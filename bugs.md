@@ -207,3 +207,5 @@ No bugs reported yet.
   - [x] Linux
 - [ ] **`url` 2.5.8 has a known vulnerability, RUSTSEC-2026-0592** (*found in testing* 2026-11-27, by the new `cargo audit` step of `scripts/check.sh`). Mac. A stack overflow in `Url::origin()` on nested `blob:` URLs; `url` comes in through `reqwest` and `tower-http`. Fixed in `url` 2.5.9: a dependency upgrade (`cargo update -p url`) left to its own PR. Until then `scripts/check.sh` ignores that one advisory, with a comment; drop the ignore with the upgrade.
   - [ ] Mac
+- [ ] **The Main Menu (☰) sits in the title bar's left corner on Linux** (*found in testing* 2026-11-29). Linux. `linux/src/main.rs` puts it there, while the Mac and Windows have it at the right end of the window's header row, as the platform rules ask for every system.
+  - [ ] Linux
