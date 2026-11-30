@@ -50,7 +50,7 @@ echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 # Master Control copies files by absolute path, so first the Linux machine's home folder.
 LIN_HOME="$(mc-exec "$LINUX_MACHINE" 'echo $HOME')"
 [ -n "$LIN_HOME" ] || { echo "release.sh: Master Control can't reach $LINUX_MACHINE" >&2; exit 1; }
-mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh linux/scripts/build.sh --bundle ~/$LIN && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
+mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh linux/scripts/build.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION linux/build/files/bin/herbs-download-manager linux/build/files/bin/hdm && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
 LINUX=$!
 # The workflow runs from the branch's copy of it and checks out COMMIT; the run is found by the name it's given.
 REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)"
@@ -81,6 +81,9 @@ if "$WT/macos/scripts/build.sh" --zip >"$LOGS/mac.log" 2>&1; then
     ditto -x -k "$OUT/$MAC" "$CHECK"
     codesign --verify --strict "$CHECK/Herb's Download Manager.app" \
         && "$CHECK/Herb's Download Manager.app/Contents/MacOS/HerbsDownloadManager" --self-check >>"$LOGS/mac.log" 2>&1 \
+        && "$WT/scripts/version-check.sh" "$VERSION" "$CHECK/Herb's Download Manager.app/Contents/MacOS/HerbsDownloadManager" \
+            "$CHECK/Herb's Download Manager.app/Contents/MacOS/hdm" >>"$LOGS/mac.log" 2>&1 \
+        && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$CHECK/Herb's Download Manager.app/Contents/Info.plist")" = "${VERSION%%+*}" ] \
         && echo "mac: $MAC" || { echo "mac: the zipped app failed its check (see $LOGS/mac.log)"; failed=1; }
     rm -rf "$CHECK"
 else
@@ -92,7 +95,15 @@ else
     echo "linux: build failed (see $LOGS/linux.log)"; failed=1
 fi
 if wait $WINDOWS && [ -f "$OUT/$WIN" ] && [ -f "$OUT/$SETUP" ] && [ -f "$OUT/$PS1" ]; then
-    echo "windows: $WIN, $SETUP, $PS1"
+    CHECK="$(mktemp -d -t hdm-release-check)"
+    ditto -x -k "$OUT/$WIN" "$CHECK"
+    if "$WT/scripts/version-check.sh" "$VERSION" "$CHECK/Herbs Download Manager/HerbsDownloadManager.exe" \
+        "$CHECK/Herbs Download Manager/hdm.exe" "$OUT/$SETUP" >>"$LOGS/windows.log" 2>&1; then
+        echo "windows: $WIN, $SETUP, $PS1"
+    else
+        echo "windows: the files don't say they're $VERSION (see $LOGS/windows.log)"; failed=1
+    fi
+    rm -rf "$CHECK"
 else
     echo "windows: build failed (see $LOGS/windows.log)"; failed=1
 fi
