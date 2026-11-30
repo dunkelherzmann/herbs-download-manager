@@ -68,11 +68,8 @@ if ! git -C "$ROOT" diff --quiet "$BASE" HEAD -- extension/; then
 fi
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
-# Ignored advisory, each with why and until when:
-# - RUSTSEC-2026-0592: url 2.5.8 (through reqwest), a stack overflow in Url::origin() on nested blob: URLs. Fixed
-#   in url 2.5.9, a dependency upgrade left to its own PR (bugs.md, 2026-11-27); drop the ignore once Cargo.lock has it.
 (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
-    && cargo audit --ignore RUSTSEC-2026-0592 2>&1) >"$LOGS/security.log" 2>&1
+    && cargo audit 2>&1) >"$LOGS/security.log" 2>&1
 echo $? >"$LOGS/security.status"
 
 # Each branch checks in its own folder: sessions check their branches at the same time, and one run deleting the
