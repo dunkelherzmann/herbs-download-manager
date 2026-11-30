@@ -21,8 +21,14 @@ pub mod settings;
 pub mod transfer;
 pub mod vault;
 
-/// The core's version, shown in the app's About window.
+const VERSION_MARK: &str = "app-version:";
+
+/// The app's version ("0.1.113"), as each platform's build writes it (core/build.rs), kept whole in the program between
+/// a mark and an end: scripts/version-check.sh looks for it in the files of a release.
+#[used]
+static MARKED_VERSION: &str = concat!("app-version:", env!("HDM_APP_VERSION"), ";");
+
+/// The core's version, shown in the app's About window and given to servers.
 pub fn version() -> &'static str {
-    // The app's version ("0.1.113"), as each platform's build writes it (core/build.rs).
-    env!("HDM_APP_VERSION")
+    &MARKED_VERSION[VERSION_MARK.len()..MARKED_VERSION.len() - 1]
 }

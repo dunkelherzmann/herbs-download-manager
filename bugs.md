@@ -209,3 +209,7 @@ No bugs reported yet.
   - [ ] Mac
 - [ ] **The Main Menu (☰) sits in the title bar's left corner on Linux** (*found in testing* 2026-11-29). Linux. `linux/src/main.rs` puts it there, while the Mac and Windows have it at the right end of the window's header row, as the platform rules ask for every system.
   - [ ] Linux
+- [x] **Servers were told the app was version 0.1.0** (*found in testing* 2026-11-30). All three systems. The User-Agent used the package's number, which nobody raises. It now gives the version About shows, and a build made without the build scripts says `0.1.0+dev` instead of passing for a release. `scripts/release.sh` also checks that every built program, and the Windows installer, says the version being released (`scripts/version-check.sh`). #86
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

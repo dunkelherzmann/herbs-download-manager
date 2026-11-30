@@ -14,7 +14,7 @@ fn builder() -> reqwest::ClientBuilder {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let b = reqwest::Client::builder()
         .http1_only()
-        .user_agent(concat!("HerbsDownloadManager/", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("HerbsDownloadManager/{}", crate::version()))
         .connect_timeout(Duration::from_secs(30));
     // The app's own way to find the system's proxy for each address, when it set one (the Linux app asks the
     // desktop, which knows GNOME's settings and automatic setup scripts); otherwise the client reads the system's
