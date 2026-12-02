@@ -182,6 +182,19 @@ class NotificationTest : Base() {
         waitUntil { !Background.serviceRunning }
     }
 
+    /** Reviewer: a finished download deleted and put back with Undo isn't a new finish. */
+    @Test fun undoAfterDeleteSaysNoFinished() {
+        val id = addDirect("$L/small.bin")
+        waitUntil { finished().isNotEmpty() }
+        nm.cancelAll()
+        model.deleteNow(listOf(id), files = false)
+        Thread.sleep(1200)
+        model.undoDelete()
+        waitUntil { model.rows.value.any { it.id == id || it.name == "small.bin" } }
+        Thread.sleep(1500)
+        assertEquals(emptyList<StatusBarNotification>(), finished())
+    }
+
     @Test fun quitStopsTheService() {
         addDirect("$L/slow.bin")
         waitUntil { Background.serviceRunning && progress() != null }

@@ -145,7 +145,8 @@ object Background {
     /** False when pausing the one download means starting over: Pause then asks first, in the app. */
     private var resumable = true
     private var shown: Shade? = null
-    private var finishedBefore: Set<ULong>? = null
+    /** Downloads seen not finished: only these say "Finished" when they finish (Undo or a restore brings back old ones). */
+    private val unfinished = mutableSetOf<ULong>()
     private var forModel: AppModel? = null
 
     val serviceRunning: Boolean get() = synchronized(this) { service != null }
@@ -171,7 +172,7 @@ object Background {
     /** After each reading of the list: the service on or off, its notification, and a "Finished" per new finish. */
     fun update(ctx: Context, model: AppModel, rows: List<DownloadRow>, queueRunning: Boolean, queueText: String?) {
         synchronized(this) {
-            if (forModel !== model) { forModel = model; finishedBefore = null }
+            if (forModel !== model) { forModel = model; unfinished.clear() }
             announceFinished(ctx, model, rows)
             shade = shadeOf(rows, queueText)
             val one = shade?.one?.let { id -> rows.firstOrNull { it.id == id } }
@@ -210,7 +211,7 @@ object Background {
             service?.let { stop(it) }
             nm(ctx).cancel(PROGRESS_ID)
             forModel = null
-            finishedBefore = null
+            unfinished.clear()
         }
     }
 
@@ -303,11 +304,12 @@ object Background {
     }
 
     private fun announceFinished(ctx: Context, model: AppModel, rows: List<DownloadRow>) {
-        val finished = rows.filter { it.status.isFinished }.map { it.id }.toSet()
-        val before = finishedBefore
-        finishedBefore = finished
-        if (before == null || !model.settings.value.notifyWhenFinished) return
-        for (r in rows) if (r.id in finished && r.id !in before) {
+        val done = rows.filter { it.status.isFinished && it.id in unfinished }
+        unfinished.retainAll(rows.map { it.id }.toSet())
+        unfinished.removeAll(done.map { it.id }.toSet())
+        unfinished += rows.filter { !it.status.isFinished }.map { it.id }
+        if (!model.settings.value.notifyWhenFinished) return
+        for (r in done) {
             channels(ctx)
             val b = Notification.Builder(ctx, FINISHED_CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)

@@ -76,6 +76,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private var queueHeld = false
 
     private var poll: Job? = null
+    /** Set by Quit: a reading of the list already under way then changes nothing (it could start the service again). */
+    @Volatile private var closed = false
 
     init {
         core.useAppTrash(File(dataDir, "Trash").path)
@@ -90,6 +92,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
 
     /** Reads the list again (twice a second, and at once after each action). */
     fun refresh() {
+        if (closed) return
         val rows = core.rows()
         _rows.value = rows
         _queueRunning.value = core.queueRunning()
@@ -215,6 +218,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
 
     /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10), stops the service and lets the list go. */
     fun quit() {
+        closed = true
         poll?.cancel()
         core.quit(5.0)
         Background.stopAll(ctx)
