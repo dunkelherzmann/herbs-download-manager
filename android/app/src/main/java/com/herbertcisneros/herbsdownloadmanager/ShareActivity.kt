@@ -13,12 +13,15 @@ import com.herbertcisneros.herbsdownloadmanager.ui.NewDownloadSheet
 import com.herbertcisneros.herbsdownloadmanager.ui.NewRequest
 import com.herbertcisneros.herbsdownloadmanager.ui.Questions
 import com.herbertcisneros.herbsdownloadmanager.ui.Ui
+import com.herbertcisneros.herbsdownloadmanager.ui.permissionAsker
 
 /**
  * Herb's DM in Android's Sharesheet (layout.md, Share): one link opens New Download over the app that shared it, and
  * Download or Add to Queue leaves you there with a short message. Several links, or none, go to the app's own window.
  */
 class ShareActivity : ComponentActivity() {
+    private val askPermissions = permissionAsker()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val links = MainActivity.sharedLinks(intent)
@@ -34,6 +37,7 @@ class ShareActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         val ui = Ui(AppModel.get(this)) { finish() }
+        ui.askPermissions = askPermissions
         ui.newDownload = NewRequest(links[0])
         ui.onAdded = { name, started ->
             Toast.makeText(this, if (started) "Downloading $name" else "Added to the queue: $name", Toast.LENGTH_SHORT).show()

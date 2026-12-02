@@ -36,6 +36,9 @@ open class Base {
         dl = File(ctx.getExternalFilesDir(null), "$name/files")
         model = AppModel.reset(ctx, File(ctx.cacheDir, "$name/data"), dl)
         model.vpnChanged(true) // no VPN note unless a test asks for it
+        // Notifications allowed, as after the first add's question (Android 13 and later ask for it).
+        if (android.os.Build.VERSION.SDK_INT >= 33) InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(ctx.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
         beforeLaunch()
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }

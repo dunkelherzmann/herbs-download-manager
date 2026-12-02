@@ -41,3 +41,15 @@
   `ublockorigin.pages.dev` (HTTP/2 200); later it checks again on its own schedule (`autoUpdatePeriod`, 37 s after
   each launch). Cosmetic filtering is proved by `BrowseTest.theAdBlockerBlocksAndHidesAndItsSwitchIsPerSite`; uBlock
   Origin applies no generic cosmetic filters to a bare IP address, so that test uses names mapped to the phone.
+- **Pictures of the notification shade** (`ShotsTest.shade`, UiAutomator): the progress notification is redrawn twice
+  a second, so a found view goes stale (`StaleObjectException`): search again in a `for` loop with `break`
+  (`return@repeat` only skips a round, and ten slow shade searches let the downloads finish before the picture). A speed
+  limit in Settings keeps them running. Check which pictures a run made before reading them.
+- **Background downloads**: `DownloadService.kt` (the specialUse foreground service, `Background` keeps its
+  notification; `AppModel.refresh()` calls `Background.update`). Its notifications have groups of their own: Android
+  bundles an app's ungrouped ones and folds the progress under Finished. Its channel is default importance without
+  sound: a low one puts it folded under "Silent".
+- **Android 16's bar of segments in a notification**: `Notification.ProgressStyle` draws at most **10** segments on
+  Android 16; with 11 or more it draws one full plain bar, as if the download were done (probed on hdm-test,
+  2026-12-02; AOSP main's `MAX_PROGRESS_SEGMENT_LIMIT` says 15, the release doesn't). So `barRuns` cuts the file in
+  tenths. A test reading the posted extras can't see this: check the shade's picture.

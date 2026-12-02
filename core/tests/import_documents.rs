@@ -1,16 +1,15 @@
 //! Import Links reads word-processor files, web archives and bookmarks on Linux and Windows as the Mac does (§5.7):
 //! their text and their hyperlinks' targets. Each fixture is made here, the way its app writes it.
 
+mod common;
+
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use hd_core::links::{find, text_of_file};
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("hd-import-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn folder(name: &str) -> common::Scratch {
+    common::Scratch::new(&format!("import-{name}"))
 }
 
 fn zip_file(path: &Path, parts: &[(&str, &str)]) {

@@ -11,15 +11,18 @@ import com.herbertcisneros.herbsdownloadmanager.ui.HdmTheme
 import com.herbertcisneros.herbsdownloadmanager.ui.Screen
 import com.herbertcisneros.herbsdownloadmanager.ui.Ui
 import com.herbertcisneros.herbsdownloadmanager.ui.openLinks
+import com.herbertcisneros.herbsdownloadmanager.ui.permissionAsker
 
 /** The app's one window: the list and every full screen. Several shared links open Add Links here. */
 class MainActivity : ComponentActivity() {
     private lateinit var ui: Ui
+    private val askPermissions = permissionAsker()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ui = Ui(AppModel.get(this)) { finish() }
+        ui.askPermissions = askPermissions
         handle(intent)
         setContent { HdmTheme { App(ui) } }
     }
@@ -32,17 +35,24 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         when (intent?.action) {
             ACTION_LINKS -> openLinks(ui, intent.getStringArrayListExtra(EXTRA_LINKS).orEmpty(), intent.getStringExtra(EXTRA_FROM) ?: "a shared text")
-            ACTION_DOWNLOAD -> {
+            ACTION_DOWNLOAD, ACTION_PAUSE -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1)
                 ui.home()
                 if (id >= 0) ui.go(Screen.Detail(id.toULong()))
+                if (id >= 0 && intent.action == ACTION_PAUSE) ui.pause(listOf(id.toULong()))
             }
+            ACTION_LIST -> ui.home()
         }
     }
 
     companion object {
         const val ACTION_LINKS = "com.herbertcisneros.herbsdownloadmanager.LINKS"
+        /** The notification of one download, or a finished one: its Download screen. */
         const val ACTION_DOWNLOAD = "com.herbertcisneros.herbsdownloadmanager.DOWNLOAD"
+        /** The notification of several folded into one: the list. */
+        const val ACTION_LIST = "com.herbertcisneros.herbsdownloadmanager.LIST"
+        /** Pause in the notification of a download that can't resume: its Download screen, asking first. */
+        const val ACTION_PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE_ASK"
         const val EXTRA_LINKS = "links"
         const val EXTRA_FROM = "from"
         const val EXTRA_ID = "id"
