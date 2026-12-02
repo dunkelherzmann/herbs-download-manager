@@ -49,27 +49,61 @@ object YouTube {
         data class Problem(val text: String) : Look
     }
 
-    /** Opens the link out of sight and waits for its player to say what it plays (up to a minute). */
+    /** Opens the link out of sight, starts its player and waits for it to say what it plays (up to 90 s). */
     suspend fun look(ctx: Context, url: String): Look {
         Gecko.start(ctx)
         withTimeoutOrNull(60_000) { Gecko.ready.first { it } } ?: return Look.Problem("The browser didn't start")
         consentAsked()
         val page = Hidden.open(ctx, pageOf(url))
-        val found = withTimeoutOrNull(60_000) {
+        val found = withTimeoutOrNull(90_000) {
             while (page.tabId == null) delay(200)
-            Gecko.ask(JSONObject().put("type", "hdm-mute").put("tabId", page.tabId), 10)
+            val tab = page.tabId!!
+            Gecko.ask(JSONObject().put("type", "hdm-mute").put("tabId", tab), 10)
             while (true) {
-                val video = Gecko.ask(JSONObject().put("type", "hdm-youtube").put("tabId", page.tabId), 10) as? JSONObject
+                val video = Gecko.ask(JSONObject().put("type", "hdm-youtube").put("tabId", tab), 10) as? JSONObject
                 if (video != null && video.optBoolean("live")) return@withTimeoutOrNull Look.Live
                 page.refreshItems()
                 val item = page.items.firstOrNull { it.optString("kind") == "youtube" && it.optLong("size") > 0 }
-                if (item != null) return@withTimeoutOrNull Look.Video(page, item)
+                if (item != null) {
+                    // youtube.js downloads with the player's own stream, so the player must really play first.
+                    return@withTimeoutOrNull if (startPlayer(tab, mute = true)) Look.Video(page, item)
+                    else Look.Problem("YouTube's player didn't start for this link")
+                }
                 delay(500)
             }
             @Suppress("UNREACHABLE_CODE") null
         }
         if (found !is Look.Video) Hidden.close(page)
         return found ?: Look.Problem("YouTube didn't say what this link plays")
+    }
+
+    /**
+     * Makes sure the YouTube player in tab `tab` plays (its time moves) and youtube.js has seen its stream (`ready`),
+     * which its download needs; on a phone the player doesn't start by itself (2026-12-02). Starts it when it doesn't
+     * play: muted for a page out of sight (`mute`); in sight with its sound, muted only if the browser won't let it
+     * start with sound. False if it didn't play within `seconds`.
+     */
+    suspend fun startPlayer(tab: Int, mute: Boolean, seconds: Int = 30): Boolean {
+        var last: Double? = null
+        for (i in 0 until seconds) {
+            val time = playTime(tab)
+            val ready = (Gecko.ask(JSONObject().put("type", "hdm-youtube").put("tabId", tab), 10) as? JSONObject)?.optBoolean("ready") == true
+            if (time != null && last != null && time != last && ready) return true
+            // Asked again every few seconds while it doesn't play (its player may not have been made yet).
+            if (time == null && i % 4 == 0) {
+                Gecko.ask(JSONObject().put("type", "hdm-play").put("tabId", tab).put("mute", mute || i >= 8), 10)
+            }
+            last = time
+            delay(1_000)
+        }
+        return false
+    }
+
+    /** The time of the page's playing video, or null when none plays. */
+    private suspend fun playTime(tab: Int): Double? {
+        val videos = (Gecko.ask(JSONObject().put("type", "hdm-player").put("tabId", tab), 10) as? JSONObject)?.optJSONArray("videos") ?: return null
+        return (0 until videos.length()).mapNotNull { videos.optJSONObject(it) }.filter { !it.optBoolean("paused", true) }
+            .maxOfOrNull { it.optDouble("time") }
     }
 
     /** YouTube's cookie question (EU) answered "Reject all", unless answered before: a page out of sight can't ask. */
@@ -109,12 +143,12 @@ object Hidden {
     /** Keeps a page while a download it feeds runs (a fed download's link starts with hdm-feed:), then closes it. */
     fun keepUntilDone(page: Page) {
         scope.launch {
-            val model = AppModel.get(page.context)
-            delay(5_000)
             while (true) {
-                val fed = withContext(Dispatchers.IO) { model.core.rows() }.filter { it.url.startsWith("hdm-feed:") }
-                if (fed.all { it.status.isFinished || it.status.isFailed || it.status.isPaused }) break
                 delay(5_000)
+                // The app's model as it is now (a new list replaces the old one, whose core is then gone).
+                val rows = runCatching { withContext(Dispatchers.IO) { AppModel.get(page.context).core.rows() } }.getOrNull() ?: break
+                val fed = rows.filter { it.url.startsWith("hdm-feed:") }
+                if (fed.all { it.status.isFinished || it.status.isFailed || it.status.isPaused }) break
             }
             close(page)
         }

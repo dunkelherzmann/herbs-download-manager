@@ -34,3 +34,21 @@
   (`browser/YouTube.kt`, `HiddenPages`), muted, whose player youtube.js downloads from, as on the desktop.
 - **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
   guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.
+- **YouTube in the in-app browser** (2026-12-02): two things stood between a found video and a finished download.
+  (1) On a phone YouTube's player doesn't start by itself (nor from a tap at the page's middle), and youtube.js
+  downloads only once it has seen the player's own stream (`ready`; else "Play the video for a moment first").
+  `YouTube.startPlayer` starts it through android.js's `hdm-play` (the player's `playVideo()`; muted out of sight,
+  with its sound in sight unless Gecko refuses) and waits until `hdm-player` shows `currentTime` moving and
+  `ready`: `look()` does it before it returns a Video, the Found sheet before it adds a YouTube item.
+  (2) content.js's `base64()` failed every piece youtube.js passed over: in Gecko a content script's
+  `new Uint8Array(pageBuffer).subarray()` throws "Permission denied to access property "constructor"" (the view
+  lives in the page's compartment behind an Xray wrapper), its `catch {}` turned that into a refused ack, youtube.js
+  stopped with no error, and the row stayed at Connecting, 0 bytes. The fix copies the buffer into the script's own
+  array first; it is an `extension/` change (desktop Firefox has the same fault), so it goes to the desktop repo.
+  How it was found: android.js read youtube.js's `__herbsDmTrace` and the page's `herbsDm*` messages from the MAIN
+  world, and repeated content.js's steps in the ISOLATED world (`scripting.executeScript` without `world`), each
+  step's error recorded.
+  With that patch both YouTube tests pass (2026-12-02); without it they can't. A page `YouTube.look()` opened stays
+  out of sight while its download runs (`Hidden.keepUntilDone`, which takes the app's model anew each round: a test's
+  new list destroys the old core): BrowseTest closes such pages in `beforeLaunch`, or the next test's Browse never
+  opened.
