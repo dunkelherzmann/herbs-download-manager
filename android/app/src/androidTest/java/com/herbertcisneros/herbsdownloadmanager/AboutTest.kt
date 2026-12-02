@@ -31,6 +31,6 @@ class AboutTest {
         val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
         assertEquals(expected, info.versionName)
         val n = expected.substringBefore('+').split('.').map { it.toLong() }
-        assertEquals(n[0] * 1_000_000 + n[1] * 1_000 + n[2], info.longVersionCode)
+        assertEquals(n[0] * 10_000_000 + n[1] * 100_000 + n[2], info.longVersionCode)
     }
 }

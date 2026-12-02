@@ -1,7 +1,10 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,10 +50,19 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 Text("By dunkelherzmann", textAlign = TextAlign.Center)
                 Text("Android version: a local build, not published.", textAlign = TextAlign.Center)
                 Text("The app's home (the desktop version):", textAlign = TextAlign.Center)
-                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(HOME_PAGE))) }) {
+                TextButton(onClick = { openLink(ctx, HOME_PAGE) }) {
                     Text(HOME_PAGE.removePrefix("https://"), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                 }
             }
         },
     )
+}
+
+/** Opens a web link in the phone's browser, or says why it can't (a phone without one). */
+fun openLink(ctx: Context, url: String) {
+    try {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(ctx, "No app on this phone opens web links.", Toast.LENGTH_LONG).show()
+    }
 }
