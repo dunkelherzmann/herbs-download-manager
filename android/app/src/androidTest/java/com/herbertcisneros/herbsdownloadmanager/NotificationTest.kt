@@ -140,12 +140,19 @@ class NotificationTest : Base() {
         addDirect("$L/slow.bin")
         waitUntil(120) { model.rows.value.single().downloaded > 6_000_000u && progress() != null }
         Thread.sleep(1200)
-        val style = Notification.Builder.recoverBuilder(ctx, progress()!!.notification).style
-        assertTrue("style: $style", style is Notification.ProgressStyle)
-        val segments = (style as Notification.ProgressStyle).progressSegments
-        val text = segments.joinToString { "${it.length}:${Integer.toHexString(it.color)}" }
-        assertTrue(text, segments.size in 2..10)
-        assertTrue(text, segments.any { it.color == BAR_DONE })
+        fun segments(): List<Notification.ProgressStyle.Segment> {
+            val style = Notification.Builder.recoverBuilder(ctx, progress()!!.notification).style
+            assertTrue("style: $style", style is Notification.ProgressStyle)
+            return (style as Notification.ProgressStyle).progressSegments
+        }
+        fun text(s: List<Notification.ProgressStyle.Segment>) = s.joinToString { "${it.length}:${Integer.toHexString(it.color)}" }
+        val first = segments()
+        assertTrue(text(first), first.size in 2..10 && first.any { it.color != BAR_TRACK })
+        // A tenth turns green once fetched with no connection working in it. While every connection still works in
+        // a tenth of its own, all the coloured ones are blue (flaky at a fixed point, 2026-12-02), so wait for one.
+        var last = first
+        waitUntil(70) { progress() != null && segments().also { last = it }.any { it.color == BAR_DONE } }
+        assertTrue(text(last), last.size in 2..10)
     }
 
     @Test fun pauseAndStopAllInTheNotification() {
