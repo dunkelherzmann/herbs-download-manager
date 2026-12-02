@@ -17,3 +17,6 @@
   sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
   through the share sheet).
 - **UI stack**: not decided yet (egui or Jetpack Compose over UniFFI); the mockups are in `design/android/`.
+- **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
+  storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
+  failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
