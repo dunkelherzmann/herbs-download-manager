@@ -118,13 +118,37 @@
         return;
       }
       if (message.type === "hdm-player") {
-        // Whether the page's videos really play (their time moves): a page out of sight may not (CLAUDE.md).
-        const [r] = await real.scripting.executeScript({
-          target: { tabId: message.tabId },
+        // Whether the page's videos really play (their time moves): a page out of sight may not (CLAUDE.md). With each
+        // one's place in the top page and the page's size in CSS pixels (`view`), for a test that taps a video; `frames`
+        // looks in the page's frames too (a frame of another site counts from its own corner).
+        const results = await real.scripting.executeScript({
+          target: { tabId: message.tabId, allFrames: !!message.frames },
           world: "MAIN",
-          func: () => [...document.querySelectorAll("video")].map((v) => ({ time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60) })),
-        }).catch((e) => [{ result: String(e) }]);
-        answer({ videos: r && r.result });
+          func: () => {
+            // A frame's corner in the top page, as far up as its parents can be read.
+            let dx = 0;
+            let dy = 0;
+            try {
+              for (let w = window; w.frameElement; w = w.parent) {
+                const f = w.frameElement.getBoundingClientRect();
+                dx += f.left + w.frameElement.clientLeft;
+                dy += f.top + w.frameElement.clientTop;
+              }
+            } catch {}
+            return {
+              top: window === window.top,
+              videos: [...document.querySelectorAll("video")].map((v) => {
+                const b = v.getBoundingClientRect();
+                return { time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
+                         rect: { left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy } };
+              }),
+              view: { width: innerWidth, height: innerHeight },
+            };
+          },
+        }).catch((e) => [{ result: { top: true, error: String(e) } }]);
+        const found = (results || []).map((r) => r && r.result).filter(Boolean);
+        const top = found.find((f) => f.top) || {};
+        answer({ videos: found.flatMap((f) => f.videos || []), view: top.view, error: top.error });
         return;
       }
       if (message.type === "hdm-play") {

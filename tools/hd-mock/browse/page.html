@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ubuntu 24.04.2 LTS</title>
 <!-- The in-app browser's test page (android BrowseTest): a download guarded by the page's cookie and address, a video
-     file guarded the same way, a stream the page fetches, files it links to, a player in a frame of another site,
+     file guarded the same way, a stream the page fetches, real files it links to (GNU Hello's releases), a player in a frame of another site,
      and two ads (an ad network's script, a banner) for the ad blocker. -->
 <script>document.cookie = "hdm=page; path=/";</script>
 <script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
@@ -23,7 +23,7 @@ iframe { border: 0; width: 100%; height: 140px; }
 <video src="/browse/clip.mp4" muted autoplay playsinline loop preload="auto"></video>
 <div class="ADBox">ADVERT</div>
 <img src="/browse/banner-ad.png" alt="" width="1" height="1">
-<p class="files"><a href="/small.bin">small.bin</a><a href="/sum.bin">sum.bin</a></p>
+<p class="files"><a href="https://ftp.gnu.org/gnu/hello/hello-2.12.1.tar.gz">hello-2.12.1.tar.gz</a><a href="https://ftp.gnu.org/gnu/hello/hello-2.10.tar.gz">hello-2.10.tar.gz</a></p>
 <iframe src="{{OTHER}}/browse/frame.html"></iframe>
 <script>
 fetch("/show/master.m3u8");

@@ -49,6 +49,13 @@
   it on Wikipedia and MDN (needs the internet).
 - **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
   guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.
+  Downloads are real files from real sites (MDN's CC0 clip, GNU Hello's releases, YouTube) wherever a real site can
+  show the case; hd-mock's own files only for a guard (cookie, Referer, token), Instagram's signed-in pages and
+  WhatsApp's encrypted file. **The helper's button** (content.js's icon on a video) is tested with real taps:
+  `tapTheHelper` taps the video (Gecko turns a tap into the mouse move the helper waits for), then the button 17 CSS px
+  in from the video's top right corner, placed through android.js's `hdm-player` (each video's `rect`, the page's
+  `view` in CSS pixels) and the GeckoView's place on screen. Tap a video off its middle when the page or YouTube has
+  a play button there.
 - **YouTube in the in-app browser** (2026-12-02): two things stood between a found video and a finished download.
   (1) On a phone YouTube's player doesn't start by itself (nor from a tap at the page's middle), and youtube.js
   downloads only once it has seen the player's own stream (`ready`; else "Play the video for a moment first").

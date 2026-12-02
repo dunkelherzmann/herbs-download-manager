@@ -236,9 +236,15 @@
   }
 
   // Everything under the point, a web component's own elements included (its shadow root, open or closed): what's
-  // under the point inside a shadow root comes before its host. Each shadow root is looked into once.
-  const shadowOf = (el) => el.shadowRoot || (api.dom && api.dom.openOrClosedShadowRoot ? api.dom.openOrClosedShadowRoot(el)
-    : typeof el.openOrClosedShadowRoot === "function" ? el.openOrClosedShadowRoot() : null);
+  // under the point inside a shadow root comes before its host. Each shadow root is looked into once. A closed one is
+  // reached through chrome.dom in Chromium, and in Firefox through the element's own openOrClosedShadowRoot, which
+  // there is a property, not a method (Android's helper found nothing in a closed shadow root, 2026-12-02).
+  const shadowOf = (el) => {
+    if (el.shadowRoot) return el.shadowRoot;
+    if (api.dom && api.dom.openOrClosedShadowRoot) return api.dom.openOrClosedShadowRoot(el);
+    const own = el.openOrClosedShadowRoot;
+    return typeof own === "function" ? own.call(el) : own || null;
+  };
   function elementsAt(scope, x, y, out = [], seen = new Set([root])) {
     seen.add(scope);
     for (const el of scope.elementsFromPoint(x, y)) {

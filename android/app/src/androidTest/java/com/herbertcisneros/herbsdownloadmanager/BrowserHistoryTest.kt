@@ -84,8 +84,13 @@ class BrowserHistoryTest : Base() {
         (kotlinx.coroutines.runBlocking { Gecko.ask(JSONObject().put("type", "hdm-private-cookies"), 20) } as JSONObject).optInt("count", -1)
 
     @Test fun visitsLandInHistoryByDayAndSearchAndRemoveWithUndo() {
-        // A page visited yesterday (its time set, as nothing else can make one).
-        places.visit(sintel, "Sintel - Wikipedia", System.currentTimeMillis() - 26 * 3_600_000L)
+        // A page visited yesterday at noon (its time set, as nothing else can make one). Not "26 hours ago": between
+        // midnight and 2 a.m. that is the day before yesterday, and the test failed at 00:13 (2026-12-03).
+        val yesterdayNoon = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.DAY_OF_YEAR, -1)
+            set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
+        }.timeInMillis
+        places.visit(sintel, "Sintel - Wikipedia", yesterdayNoon)
         browse()
         open(bunny)
         open(blender)

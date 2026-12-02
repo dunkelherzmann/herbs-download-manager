@@ -42,6 +42,12 @@ when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 | `url` 2.5.8 has a known vulnerability, RUSTSEC-2026-0592 | x | no test found (checked by the `cargo audit` step of `scripts/check.sh`) |
 | Servers were told the app was version 0.1.0 | x | `core/tests/said_version.rs` `servers_are_told_the_version_this_was_built_as` |
 
+**On the phone** (2026-12-02): `sh android/scripts/test-core.sh` runs all of `hd-core`'s test programs (the library's
+and the 18 in `core/tests`) on hdm-test and passes, `said_version` included. It failed there until the script also
+copied `version.txt` (written by `build-core.sh`, compiled in by `core/build.rs`) to the phone: without it the test
+expected VERSION's `0.1.0+dev` while the build said `0.1.401`. Before 4d701bc the script read an `echo`'s status, so
+every run said "passed".
+
 ## 2. android-applies
 
 | Bug | Done on desktop | What the Android test must check |
@@ -64,20 +70,35 @@ when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 | A pasted YouTube link lists the page's thumbnails instead of the video | x | A YouTube link given to New Download or the share sheet lists the video (title, size), not the page's pictures; a live video says it can be downloaded after the broadcast |
 | Videos playing on WhatsApp Web couldn't be downloaded | x | When no fetched file matches and a `blob:` address holds a whole file, the page's copy is handed over and kept as it is; a streamed blob is refused (core side: `core/tests/feed_download.rs` `a_whole_file_from_a_page_is_kept_as_it_is`) |
 
-### Group 2 in the in-app browser (`BrowseTest`, 2026-12-02)
+### Group 2's Android tests (2026-12-02)
+
+Android has the page's button too: content.js's helper icon shows on a video in GeckoView when it's tapped (a tap
+makes the mouse move it waits for). The `theHelper…` tests tap the video and then the helper's button with real taps
+(UiAutomator, at the places android.js's `hdm-player` reports) and check the file that arrives. Downloads are real
+files from real sites (MDN's CC0 flower clip, GNU Hello's releases, YouTube); hd-mock stands in only where a real site
+can't show the case on demand: a server that wants the page's cookie, address or a player's token, Instagram's
+signed-in feed and stories, and WhatsApp's encrypted file. The reel and story tests fail when content.js's hints are switched
+off (checked 2026-12-02): the site's reply holds a dead-end post at each end, so a pick that ignores the ids fails.
 
 | Bug | Android test |
 |---|---|
-| TikTok videos showed no picture or length | `foundOnThisPageListsWhatItPlayedAndItsFiles` (the clip answers only with the page's cookie and address; its card shows a picture and 0:06) |
-| An embedded player's stream (`/m3u8/<id>`) failed with 403 | `aPlaylistNamedByAPathPartIsFoundAndGetsThePlayersHeaders` |
-| "Take downloads" turned itself off on reloads | `aPagesDownloadOpensNewDownloadAndGoesWithItsCookiesThroughReloads` (always on in the app: no switch) |
-| Instagram reel button red (manifests in data replies) | `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded` |
-| Instagram stories (manifests kept on the site; `<`-escaped replies) | `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded`; matching a story by the id in its address is the page's button's, which Android hasn't |
-| YouTube Shorts don't download | `aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole` (internet) |
-| Embedded content (frames of other sites) | `aVideoInAnotherSitesFrameDownloadsWithTheFramesAddress`; `srcdoc` frames and shadow roots matter to the page's button only |
-| A pasted YouTube link lists the page's thumbnails | `aPastedYouTubeLinkListsTheVideoAndDownloadsIt` (internet) |
-| A paused feed video's cover picture downloaded | none: the page's button (content.js on the element under the pointer) isn't part of Android's browser, which lists what was played |
-| WhatsApp Web videos (a page's own `blob:` file) | none: only the page's button hands over a page's own file; the core's part is `core/tests/feed_download.rs` |
+| TikTok videos showed no picture or length | `BrowseTest.foundOnThisPageListsWhatItPlayedAndItsFiles` (the clip answers only with the page's cookie and address; its card shows a picture and 0:06) |
+| About showed version 0.1.0 | `AboutTest.aboutShowsTheBuildsVersionForTheAppAndTheCore` |
+| An embedded player's stream (`/m3u8/<id>`) failed with 403 | `BrowseTest.aPlaylistNamedByAPathPartIsFoundAndGetsThePlayersHeaders` |
+| "Take downloads" turned itself off on reloads | `BrowseTest.aPagesDownloadOpensNewDownloadAndGoesWithItsCookiesThroughReloads` (always on in the app: no switch) |
+| Instagram reel button red (manifests in data replies) | `BrowseTest.theHelperFindsAFeedsReelByTheLinkBesideIt` (a reel playing from a MediaSource, matched by the post its link names), `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded` |
+| Instagram stories (id in the address; manifests kept on the site; `<`-escaped replies) | `BrowseTest.theHelperFindsAStoryByTheIdInItsAddress`, `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded` |
+| YouTube Shorts don't download | `BrowseTest.aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole` (internet) |
+| Embedded content | `BrowseTest.aVideoInAnotherSitesFrameDownloadsWithTheFramesAddress` (another site's frame, its address as Referer), `theHelperFindsAVideoInAFrameThePageWrote` (`srcdoc`), `theHelperFindsAVideoInABlankFrameThePageWroteInto` (written `about:blank`), `theHelperFindsAVideoInAShadowRoot` (closed shadow root), `theHelperDownloadsAYouTubeEmbedOnAnotherSite` |
+| A paused feed video's cover picture downloaded | `BrowseTest.theHelperOnACoveredPausedVideoTakesTheVideoNotItsCover` (flower.mp4, 1,128,375 bytes, not the picture) |
+| Linux removed the Administrator Password without asking | `ScreensTest.leavingBothNewPasswordsBlankAsksBeforeRemovingTheAdministratorPassword` |
+| Pause didn't ask first for a download that can't resume | `MainScreenTest.pausingADownloadThatCantResumeAsksFirst` |
+| New Download kept an old name when the link changed (Windows, Linux) | `ScreensTest.aNewLinksNameReplacesTheNameUnlessTyped` |
+| Add Links named rows by the raw end of the link | `ScreensTest.severalSharedLinksOpenAddLinksNamedFromTheirAddress` |
+| A finished download whose file is gone did nothing | `MainScreenTest.tappingAFinishedDownloadWhoseFileIsGoneOpensItsScreen` |
+| A pasted YouTube link lists the page's thumbnails | `BrowseTest.aPastedYouTubeLinkListsTheVideoAndDownloadsIt` (internet) |
+| WhatsApp Web videos (a page's own `blob:` file) | `BrowseTest.theHelperHandsOverAPagesOwnCopyWhole` (the page decrypts its file and plays it from a `blob:` address; the file kept is the clip byte for byte); core: `core/tests/feed_download.rs` |
+| The helper's end to end on a real page | `BrowseTest.theHelpersButtonDownloadsARealPagesVideoWhole` (MDN's video example over HTTPS) |
 
 ## 3. desktop-only
 
@@ -121,6 +142,22 @@ when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 | Linux's accessibility audit could end the user's own copy | x | Flatpak kill in the Linux audit script |
 | Ctrl+Alt+T, Keep on Top's shortcut on Linux, opened a terminal | x | Ubuntu keyboard shortcut |
 | The Main Menu sits in the title bar's left corner on Linux | open | GNOME header-bar layout |
+
+Every desktop fix is in the fork: `git rev-list --count main..upstream/main` and `main..local-desktop/main` are both 0
+(2026-12-02, upstream's last commit 66f1b81 of 2026-11-30). The one open line, the Linux Main Menu's place, belongs to
+the desktop repository.
+
+## Entries added to bugs.md since (2026-12-02)
+
+| Bug | Group | Test |
+|---|---|---|
+| The import tests left their folders in the temp folder | engine | `core/tests/import_documents.rs` (its `Scratch` folders); passes on the phone with the rest of the core |
+| Android: the notification showed a plain bar, not the bar of segments | Android | `NotificationTest.barRunsAsTheMockupDrawsThem`, `oneDownloadsBarShowsItsSegments` |
+| YouTube downloads stayed at Connecting, 0 bytes, in Firefox's engine | Android (and desktop Firefox) | `BrowseTest.aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole`, `aPastedYouTubeLinkListsTheVideoAndDownloadsIt`; the desktop Firefox box belongs to the desktop repository (the `extension/content.js` fix is here, extension 1.39) |
+| Android: the helper's red "!" and the Found sheet's crash | Android | `BrowseTest.theHelperOnAVideoFindsTheExtensionsOwnVersion`, `aRealVideoOverHttpsIsListedAndDownloads`, `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays`, `theHelpersButtonDownloadsARealPagesVideoWhole` |
+| Android: a long quality squeezed a Found card's Download button | Android | `BrowseTest.aLongQualityLeavesTheCardsButtonsWhole` |
+| `test-core.sh` reported "passed" when a core test failed | Android | the script itself: it fails a run whose test fails, and passes on the phone (above) |
+| The helper found nothing in a closed shadow root in Firefox's engine (found by these tests) | Android (and desktop Firefox) | `BrowseTest.theHelperFindsAVideoInAShadowRoot` (failed before extension 1.40: Firefox's `openOrClosedShadowRoot` is a property); the desktop Firefox box belongs to the desktop repository |
 
 ## Counts
 
