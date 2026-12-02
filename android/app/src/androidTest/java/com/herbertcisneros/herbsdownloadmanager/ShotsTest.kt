@@ -202,7 +202,8 @@ class ShotsTest : Base() {
         // A running download without ranges (one connection, the whole file): a finished one would open its file.
         // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
         // there goes at the end.
-        val id = model.core.add("$NR/test.bin", emptyList(), download, null, null, 4u, true, null, false, false).id
+        // A name of its own: the list's other test.bin rows are in the tests' folder.
+        val id = model.core.add("$NR/test.bin", emptyList(), download, "ubuntu-test.bin", null, 4u, true, null, false, false).id
         model.refresh()
         inDownload = model.rows.value.first { it.id == id }.name
         waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
@@ -219,6 +220,9 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Info").performClick()
         rule.onNodeWithContentDescription("Back").performClick()
         menu()
+        // Save to is Download, as on a phone, for these pictures only.
+        val settingsBefore = model.settings.value
+        model.setSettings(settingsBefore.copy(saveTo = download))
         rule.onNodeWithText("Settings").performClick()
         shot("settings")
         // Notifications and Streams, between the first picture and the last.
@@ -227,6 +231,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Server limits").performScrollTo()
         shot("settings-3")
         rule.onNodeWithContentDescription("Back").performClick()
+        model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))
         model.pause(listOf(id))
         model.rememberFolder(dl.path)
         waitUntil { !model.rows.value.first { it.id == id }.status.isRunning }
