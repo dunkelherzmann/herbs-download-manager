@@ -17,7 +17,7 @@ fn typed(data: Vec<u8>, headers: &[&str]) -> MockFile {
 fn a_page_lists_its_files_and_streams_never_its_site() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
-    let split = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/split");
+    let split = hd_core::test_crate_dir().join("tests/media/split");
     for name in ["master.m3u8", "0.m3u8", "1.m3u8"] {
         s.put(&format!("/clip/{name}"), typed(std::fs::read(split.join(name)).unwrap(), &["Content-Type: application/vnd.apple.mpegurl"]));
     }
@@ -74,13 +74,13 @@ fn a_scan_finds_what_players_hide() {
     let s = rt.block_on(MockServer::start()).unwrap();
     let base = s.url("").trim_end_matches('/').to_string();
     let ua = hd_core::media::scan::BROWSER_UA;
-    let split = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/split");
+    let split = hd_core::test_crate_dir().join("tests/media/split");
     for name in ["master.m3u8", "0.m3u8", "1.m3u8"] {
         s.put(&format!("/hls/{name}"), typed(std::fs::read(split.join(name)).unwrap(), &["Content-Type: application/vnd.apple.mpegurl"]));
     }
     // A stream whose address names no type, sent as plain text.
     s.put("/live", typed(std::fs::read(split.join("0.m3u8")).unwrap(), &["Content-Type: text/plain"]));
-    let dash = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/dash-template/manifest.mpd")).unwrap();
+    let dash = std::fs::read(hd_core::test_crate_dir().join("tests/media/dash-template/manifest.mpd")).unwrap();
     s.put("/dash/show.mpd", typed(dash, &["Content-Type: application/dash+xml"]));
     for (path, seed) in [("/v/escaped.mp4", 1u8), ("/v/entity.mp4", 2), ("/v/encoded.mp4", 3), ("/v/b64.mp4", 4), ("/media/key/77", 5), ("/given.mp4", 6)] {
         s.put(path, typed(pattern(120_000 + seed as usize, seed), &["Content-Type: video/mp4"]));

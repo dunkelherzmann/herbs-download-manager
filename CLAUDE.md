@@ -3,6 +3,15 @@
 Read `~/.agents/library/herberts-preferences/SKILL.md` first (Herbert's global CLAUDE.md says so). `SPECIFICATION.md`
 is the product, `enhancements.md` and `bugs.md` the record of requests.
 
+## This folder is the Android fork (local only)
+
+This is a local clone of the desktop repository for the Android version (requested 2026-12-02, "keep it local for
+now"). Pushing is turned off on both remotes: `local-desktop` (`~/Projects/herbs-download-manager`) and `upstream`
+(GitHub) are fetch-only, so desktop work comes in with `git fetch upstream && git merge upstream/main` on a branch.
+Never push, open a PR or create a GitHub repo for it without Herbert's yes. Work on a branch and merge it into local
+`main` once checked (as in Herb's Cash Flow); the GitHub rules below apply to the desktop repository, not here.
+Android work: read `docs/agents/android.md` first.
+
 ## Checking and merging
 
 - The repository is public (since 2026-11-10). Releases: `scripts/release.sh` builds and checks the four files from

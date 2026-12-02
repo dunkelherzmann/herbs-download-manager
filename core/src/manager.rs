@@ -1129,7 +1129,7 @@ impl Manager {
                 let name = file.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
                 std::fs::rename(file, dir.join(name))
             }
-            None => trash::delete(file).map_err(std::io::Error::other),
+            None => crate::trash::to_system_trash(file),
         };
         let mut result = attempt();
         for _ in 0..20 {

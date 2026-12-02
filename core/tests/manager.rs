@@ -688,7 +688,7 @@ fn the_feature_scenario_passes_against_the_core() {
         ("DL".into(), dir.join("files").display().to_string()),
         ("SMALL_SHA256".into(), hd_mock::feature_small_sha256()),
     ];
-    let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/features.scenario")).unwrap();
+    let script = std::fs::read_to_string(hd_core::test_crate_dir().join("../tests/features.scenario")).unwrap();
     let results = hd_core::scenario::run(&m, &hd_core::scenario::DirectHost(m.clone()), &script, &vars);
     let report = hd_core::scenario::report(&results);
     assert!(results.len() >= 11 && results.iter().all(|r| r.passed), "{report}");

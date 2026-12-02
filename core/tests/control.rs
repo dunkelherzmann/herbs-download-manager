@@ -240,7 +240,7 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
 fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
-    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-ts");
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
     // The playlist at an address that doesn't say it's one; its pieces beside it.
     s.put("/clip/play", MockFile::new(std::fs::read(media.join("index.m3u8")).unwrap()));
     for n in 0..3 {
@@ -272,7 +272,7 @@ fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
 fn a_stream_whose_pieces_want_the_browser_downloads_as_the_browser_asked() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
-    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-ts");
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
     s.put("/guarded/index.m3u8", MockFile::new(std::fs::read(media.join("index.m3u8")).unwrap()));
     // The pieces are only given to a browser on the film's page (as guarded streams do): its User-Agent and Referer.
     for n in 0..3 {
@@ -317,7 +317,7 @@ fn a_stream_whose_pieces_want_the_browser_downloads_as_the_browser_asked() {
 fn a_stream_whose_player_sent_no_referer_goes_without_one() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
-    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-ts");
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
     s.put("/player/index.m3u8", MockFile::new(std::fs::read(media.join("index.m3u8")).unwrap()));
     // A player in an embedded frame that sends no Referer, only its Origin: its server refuses any page named.
     for n in 0..3 {
@@ -362,7 +362,7 @@ fn a_stream_whose_player_sent_no_referer_goes_without_one() {
 fn a_stream_whose_pieces_want_the_players_fetch_headers_gets_them() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
-    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-ts");
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
     s.put("/cf/index.m3u8", MockFile::new(std::fs::read(media.join("index.m3u8")).unwrap()));
     // As a Cloudflare rule against hotlinking: pieces only to a fetch from the player's own page.
     for n in 0..3 {

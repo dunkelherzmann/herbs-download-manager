@@ -13,7 +13,7 @@ use hd_core::manager::{Manager, NewDownload, Status};
 use hd_core::media::feed;
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media")
+    hd_core::test_crate_dir().join("tests/media")
 }
 
 /// A file's top-level boxes split as the browser receives them: its start section (everything before the first
