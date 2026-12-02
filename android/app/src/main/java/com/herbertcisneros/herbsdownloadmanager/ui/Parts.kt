@@ -122,10 +122,9 @@ private object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
 
 /** ☰ Main Menu, framed, at the right end of every full screen's header. */
 @Composable
-fun MenuButton(onClick: () -> Unit) {
+fun MenuButton(tip: String = "Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit", onClick: () -> Unit) {
     TipButton(
-        Icons.Outlined.Menu, "Main Menu",
-        "Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit",
+        Icons.Outlined.Menu, "Main Menu", tip,
         // The header's actions end 4 dp in: with 12 more, ☰ ends 16 dp from the edge, as rows, + and the footer do.
         modifier = Modifier.padding(end = 12.dp), look = Look.Framed,
         onClick = onClick,
@@ -168,7 +167,10 @@ fun Band(
 
 /** A screen's header: ← (when it has one), the title over an optional line, its own buttons, then ☰. */
 @Composable
-fun Header(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, onMenu: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+fun Header(
+    title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, onMenu: () -> Unit,
+    backTip: String = "Back: return to the list", actions: @Composable RowScope.() -> Unit = {},
+) {
     Band(
         title = {
             Column {
@@ -176,10 +178,10 @@ fun Header(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         },
-        navigationIcon = { if (onBack != null) BackButton(onClick = onBack) },
+        navigationIcon = { if (onBack != null) BackButton(backTip, onClick = onBack) },
         actions = {
             actions()
-            MenuButton(onMenu)
+            MenuButton(onClick = onMenu)
         },
     )
 }
@@ -194,6 +196,8 @@ fun TopAlertDialog(
     confirmButton: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     dismissButton: (@Composable () -> Unit)? = null,
+    /** A button apart at the dialog's left edge (Edit Favorite's Remove). */
+    startButton: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
@@ -226,6 +230,10 @@ fun TopAlertDialog(
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        if (startButton != null) {
+                            startButton()
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        }
                         dismissButton?.invoke()
                         confirmButton()
                     }

@@ -31,12 +31,14 @@ LIGHT = dict(name="light", bg="#ffffff", hdr="#ececec", surf="#f4f4f4", sheet="#
              dim="#666666", faint="#9a9a9a", off="#b4b4b4", line="#d9d9d9", chip="#ffffff", chipsel="#d6dde8",
              btn="#e2e2e2", acc="#3a6fc4", ok="#3c9a4c", wait="#c9c9c9", red="#c0392b", scrim="#00000066",
              field="#ffffff", frame="#bdbdbd", badge="#e07b00", page="#f0f0f0", tip="#2f2f2f", tiptext="#f2f2f2",
-             kbd="#dcdcdc", key="#ffffff", themebg="#dbe3f3", themefg="#22385f")
+             kbd="#dcdcdc", key="#ffffff", themebg="#dbe3f3", themefg="#22385f",
+             inc="#3d3358", incfield="#2c2542", incpill="#57497f", inctext="#f1eefa", incdim="#c4bbdc")
 DARK = dict(name="dark", bg="#1b1b1b", hdr="#2b2b2b", surf="#242424", sheet="#2a2a2a", text="#ececec",
             dim="#a6a6a6", faint="#7a7a7a", off="#5c5c5c", line="#3b3b3b", chip="#1b1b1b", chipsel="#3a4658",
             btn="#3a3a3a", acc="#6d9be3", ok="#57b366", wait="#555555", red="#e0705f", scrim="#00000099",
             field="#151515", frame="#555555", badge="#ff9a1f", page="#2f2f2f", tip="#e4e4e4", tiptext="#1f1f1f",
-            kbd="#262626", key="#3a3a3a", themebg="#2c3446", themefg="#c3d2f1")
+            kbd="#262626", key="#3a3a3a", themebg="#2c3446", themefg="#c3d2f1",
+            inc="#352c4f", incfield="#211b33", incpill="#4a3e6c", inctext="#f1eefa", incdim="#b9b0d2")
 
 NARROW = set("iljtfr.,()'|1I:! ")
 WIDE = set("mwMW")
@@ -199,6 +201,27 @@ class Pic:
         elif kind == "edit":
             self.path(f"M{cx-7*k},{cy+7*k} L{cx-6*k},{cy+2*k} L{cx+4*k},{cy-8*k} L{cx+8*k},{cy-4*k} "
                       f"L{cx-2*k},{cy+6*k} Z", stroke=col, sw=1.7)
+        elif kind in ("star", "staron"):  # Favorites: outline, filled once the page is a favorite
+            import math
+            pts = []
+            for i in range(10):
+                rr = (9 if i % 2 == 0 else 4) * k
+                a = -math.pi / 2 + i * math.pi / 5
+                pts.append(f"{cx + rr * math.cos(a):.1f},{cy + 1 * k + rr * math.sin(a):.1f}")
+            self.path("M" + " L".join(pts) + " Z", col if kind == "staron" else "none", col, 1.7)
+        elif kind == "mask":  # Incognito: a hat's brim over two round lenses
+            self.path(f"M{cx-6*k},{cy-3*k} L{cx-4*k},{cy-9*k} L{cx+4*k},{cy-9*k} L{cx+6*k},{cy-3*k} Z", col, col, 1.4)
+            self.l(cx - 10 * k, cy - 3 * k, cx + 10 * k, cy - 3 * k, col, 1.8, "round")
+            self.circ(cx - 5 * k, cy + 4 * k, 3.6 * k, stroke=col, sw=1.7)
+            self.circ(cx + 5 * k, cy + 4 * k, 3.6 * k, stroke=col, sw=1.7)
+            self.l(cx - 1.4 * k, cy + 4 * k, cx + 1.4 * k, cy + 4 * k, col, 1.5)
+        elif kind == "history":  # a clock with an arrow running back round it
+            self.path(f"M{cx-7*k},{cy-4*k} A{8*k} {8*k} 0 1 1 {cx-8*k},{cy+1*k}", stroke=col, sw=1.8)
+            self.path(f"M{cx-9*k},{cy-8*k} L{cx-7*k},{cy-4*k} L{cx-3*k},{cy-5*k}", stroke=col, sw=1.8)
+            self.path(f"M{cx},{cy-4*k} L{cx},{cy+1*k} L{cx+4*k},{cy+3*k}", stroke=col, sw=1.8)
+        elif kind == "sweep":  # Clear History: a broom-like sweep of lines
+            self.l(cx + 7 * k, cy - 9 * k, cx - 1 * k, cy + 1 * k, col, 1.9, "round")
+            self.path(f"M{cx-4*k},{cy-1*k} L{cx+2*k},{cy+4*k} L{cx-2*k},{cy+9*k} L{cx-9*k},{cy+4*k} Z", stroke=col, sw=1.7)
         elif kind == "copy":
             self.r(cx - 7 * k, cy - 4 * k, 11 * k, 12 * k, stroke=col, rx=2, sw=1.7)
             self.path(f"M{cx-3*k},{cy-4*k} L{cx-3*k},{cy-8*k} L{cx+8*k},{cy-8*k} L{cx+8*k},{cy+4*k} L{cx+4*k},{cy+4*k}",
@@ -1349,30 +1372,42 @@ def notification(c):
     save(p, "notification")
 
 
-def browser_top(p, X, Y, blocked=12, url="releases.example.org/24.04/"):
-    """The in-app browser's address row: back, forward, the address with the ad blocker's shield, reload, ☰."""
+def browser_top(p, X, Y, blocked=12, url="releases.example.org/24.04/", star=None, incognito=False):
+    """The in-app browser's address row: back, forward, the address with the ad blocker's shield, reload, ☰.
+    star: None (the approved first draft, no star), "star" or "staron" (Favorites, inside the field's right end).
+    incognito: the row and status bar in the incognito tint."""
     c = p.c
-    status_bar(p, X, Y, notif=True)
+    hdr = c["inc"] if incognito else c["hdr"]
+    fg = c["inctext"] if incognito else c["text"]
+    off = c["incdim"] if incognito else c["off"]
+    status_bar(p, X, Y, fill=hdr, notif=True)
+    if incognito:   # the status bar's text in the tint's colour
+        p.r(X, Y + 4, 80, 22, hdr)
+        p.t(X + 22, Y + 19, "9:41", 12, fg, bold=True)
+        small_icon(p, X + 58, Y + 6, 16, fg)
     y0 = Y + SB
-    p.r(X, y0, PW, HDR, c["hdr"])
-    p.g("back", X + 22, y0 + HDR / 2, c["text"], 0.9)
-    p.g("fwd", X + 56, y0 + HDR / 2, c["off"], 0.9)
+    p.r(X, y0, PW, HDR, hdr)
+    p.g("back", X + 22, y0 + HDR / 2, fg, 0.9)
+    p.g("fwd", X + 56, y0 + HDR / 2, off, 0.9)
     fx, fw = X + 76, PW - 76 - 92
-    p.r(fx, y0 + 9, fw, 38, c["field"], c["line"], rx=19)
-    p.t(fx + 14, y0 + 33, url, 13.5, c["text"], maxw=fw - 70)
+    p.r(fx, y0 + 9, fw, 38, c["incfield"] if incognito else c["field"], None if incognito else c["line"], rx=19)
     sx = fx + fw - 44
-    p.r(sx, y0 + 14, 38, 28, c["chipsel"], rx=14)
-    p.g("shield", sx + 12, y0 + HDR / 2, c["text"], 0.75)
-    p.t(sx + 22, y0 + 33, str(blocked), 11.5, c["text"], bold=True)
-    p.g("retry", X + PW - 70, y0 + HDR / 2, c["text"], 0.85)
-    p.r(X + PW - 46, y0 + HDR / 2 - 18, 36, 36, stroke=c["frame"], rx=10, sw=1.2)
-    p.g("menu", X + PW - 28, y0 + HDR / 2)
+    room = 70 + (30 if star else 0)
+    p.t(fx + 14, y0 + 33, url, 13.5, fg, maxw=fw - room)
+    if star:
+        p.g(star, sx - 16, y0 + HDR / 2, c["acc"] if star == "staron" and not incognito else fg, 0.85)
+    p.r(sx, y0 + 14, 38, 28, c["incpill"] if incognito else c["chipsel"], rx=14)
+    p.g("shield", sx + 12, y0 + HDR / 2, fg, 0.75)
+    p.t(sx + 22, y0 + 33, str(blocked), 11.5, fg, bold=True)
+    p.g("retry", X + PW - 70, y0 + HDR / 2, fg, 0.85)
+    p.r(X + PW - 46, y0 + HDR / 2 - 18, 36, 36, stroke=c["incdim"] if incognito else c["frame"], rx=10, sw=1.2)
+    p.g("menu", X + PW - 28, y0 + HDR / 2, fg)
     return sx + 19
 
 
-def web_page(p, X, Y, pressed=False):
+def web_page(p, X, Y, pressed=False, dy=0):
     c = p.c
-    y = Y + SB + HDR + 24
+    y = Y + SB + HDR + 24 + dy
     p.t(X + 20, y + 8, "Ubuntu 24.04.2 LTS", 20, bold=True)
     p.t(X + 20, y + 32, "a web page in Herb's DM's own browser", 12, c["faint"], italic=True)
     y += 50
@@ -1392,17 +1427,23 @@ def web_page(p, X, Y, pressed=False):
         y += 22
 
 
-def browser_bottom(p, X, Y, found=5):
+def browser_bottom(p, X, Y, found=5, incognito=False):
     c = p.c
+    hdr = c["inc"] if incognito else c["hdr"]
+    fg = c["inctext"] if incognito else c["text"]
     yb = Y + PH - NAV - 60
-    p.r(X, yb, PW, 60 + NAV, c["hdr"])
-    p.r(X, Y + PH - 24, PW, 24, c["hdr"], rx=24)
-    p.r(X + 12, yb + 10, 128, 40, stroke=c["frame"], rx=20, sw=1.2)
-    p.g("list", X + 36, yb + 30, c["text"], 0.9)
-    p.t(X + 52, yb + 35, "Downloads", 14, bold=True)
+    p.r(X, yb, PW, 60 + NAV, hdr)
+    p.r(X, Y + PH - 24, PW, 24, hdr, rx=24)
+    p.r(X + 12, yb + 10, 128, 40, stroke=c["incdim"] if incognito else c["frame"], rx=20, sw=1.2)
+    p.g("list", X + 36, yb + 30, fg, 0.9)
+    p.t(X + 52, yb + 35, "Downloads", 14, fg, bold=True)
     w = PW - 12 - 152
-    p.r(X + 152, yb + 10, w, 40, c["acc"], rx=20)
-    p.t(X + 152 + w / 2, yb + 35, f"Found on this page ({found})", 14, "#ffffff", "middle", bold=True)
+    if found:
+        p.r(X + 152, yb + 10, w, 40, c["acc"], rx=20)
+        p.t(X + 152 + w / 2, yb + 35, f"Found on this page ({found})", 14, "#ffffff", "middle", bold=True)
+    else:   # nothing found yet: outlined and dimmed, not a filled button that does nothing
+        p.r(X + 152, yb + 10, w, 40, stroke=c["incdim"] if incognito else c["line"], rx=20, sw=1.2)
+        p.t(X + 152 + w / 2, yb + 35, "Found on this page (0)", 14, c["incdim"] if incognito else c["off"], "middle", bold=True)
     return yb
 
 
@@ -1730,6 +1771,352 @@ def icon_sheet(c):
         f.write(p.svg())
 
 
+# --------------------------------------------------------------------------------------------------------
+# the browser's History, Favorites and Incognito (asked by Herbert, 2026-12-02: "It should act as a browser")
+
+HISTORY = [("Today", [("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 09:32"),
+                      ("U", "Download Ubuntu Desktop", "ubuntu.com · 09:30"),
+                      ("G", "ubuntu 24.04 iso", "Google search · 08:12")]),
+           ("Yesterday", [("A", "Big Buck Bunny", "archive.org · 21:05"),
+                          ("B", "Blender 4.3", "blender.org · 20:48")]),
+           ("Monday, November 30", [("M", "Release notes podcast", "media.example.org · 09:12"),
+                                    ("D", "Debian 13 installer images", "debian.org · 08:55")])]
+
+FAVORITES = [("U", "Ubuntu releases", "releases.ubuntu.com"), ("D", "Debian downloads", "debian.org/distrib"),
+             ("A", "Internet Archive", "archive.org"), ("B", "Blender downloads", "blender.org/download"),
+             ("M", "Release notes podcast", "media.example.org"), ("W", "Wikipedia", "en.m.wikipedia.org")]
+
+
+def site_tile(p, cx, cy, letter):
+    """The site's own small icon when it has one; a letter tile stands in for it here."""
+    c = p.c
+    p.r(cx - 14, cy - 14, 28, 28, c["btn"], rx=8)
+    p.t(cx, cy + 5, letter, 13, c["dim"], "middle", bold=True)
+
+
+def page_row(p, X, y, letter, title, sub, trail, h=64):
+    c = p.c
+    site_tile(p, X + 32, y + h / 2, letter)
+    p.t(X + 60, y + 27, title, 15, maxw=PW - 120)
+    p.t(X + 60, y + 47, sub, 12.5, c["dim"], maxw=PW - 120)
+    if trail:
+        p.g(trail, X + PW - 30, y + h / 2, c["dim"], 0.75 if trail == "close" else 0.8)
+    return y + h
+
+
+def note_bar(p, X, y_bottom, text, action=None):
+    """A short note (snackbar) for a few seconds after an action, with its way back."""
+    c = p.c
+    x, w, h = X + 12, PW - 24, 48
+    y = y_bottom - h
+    p.r(x, y, w, h, c["tip"], rx=8)
+    p.t(x + 16, y + 30, text, 14, c["tiptext"], maxw=w - (90 if action else 32))
+    if action:
+        p.t(x + w - 16, y + 30, action, 14, c["acc"] if c["name"] == "dark" else "#9cc0ff", "end", bold=True)
+    return y
+
+
+def history_list(p, X, y, groups, trail="close"):
+    c = p.c
+    for day, rows in groups:
+        p.t(X + 16, y + 26, day, 13, c["acc"], bold=True)
+        y += 36
+        for letter, title, sub in rows:
+            y = page_row(p, X, y, letter, title, sub, trail)
+    return y
+
+
+def history_screen(p, X, Y, n=7):
+    status_bar(p, X, Y)
+    xs = header(p, X, Y, "History", icons=("search", "menu"), lead="back", sub=f"{n} pages")
+    y = action_row(p, X, Y + SB + HDR, [("sweep", "Clear History…", False)])
+    return xs, y
+
+
+def history(c):
+    p = new_pic(c, 4)
+    Y = PY
+    # 1: the list, by day, newest first; ✕ removes one page, with Undo
+    X = px(0)
+    phone(p, X, Y, cap(c, "☰ ▸ History: by day, newest first"))
+    xs, y = history_screen(p, X, Y, 6)
+    groups = [(d, [r for r in rows if r[1] != "Blender 4.3"]) for d, rows in HISTORY]
+    history_list(p, X, y, groups)
+    note_bar(p, X, Y + PH - NAV - 8, "“Blender 4.3” removed", "Undo")
+    p.badge(X + 14, Y + SB + 10, 49)
+    p.badge(X + PW - 30, y + 36 + 10, 49)
+    p.badge(X + PW - 14, Y + PH - NAV - 56, 53)
+    gesture_bar(p, X, Y)
+    # 2: Search, as in the main screen
+    X = px(1)
+    phone(p, X, Y, cap(c, "Search in History"))
+    status_bar(p, X, Y)
+    xs = header(p, X, Y, None, lead="back")
+    y0 = Y + SB
+    fx, fw = X + 52, xs["right"] - X - 52 - 4
+    p.r(fx, y0 + 8, fw, 40, c["field"], c["line"], rx=20)
+    p.t(fx + 16, y0 + 33, "ubuntu", 15)
+    p.l(fx + 16 + tw("ubuntu", 15) + 2, y0 + 17, fx + 16 + tw("ubuntu", 15) + 2, y0 + 39, c["acc"], 1.6)
+    p.g("close", fx + fw - 20, y0 + 28, c["dim"], 0.7)
+    y = Y + SB + HDR + 4
+    found = [(d, [r for r in rows if "buntu" in r[1] or "buntu" in r[2]]) for d, rows in HISTORY]
+    y = history_list(p, X, y, [g for g in found if g[1]])
+    p.t(X + PW / 2, y + 30, "3 of 7 pages hold “ubuntu”", 12.5, c["faint"], "middle", italic=True)
+    p.badge(fx + 4, y0 + 8, 49)
+    gesture_bar(p, X, Y)
+    # 3: Clear History… asks for the time range
+    X = px(2)
+    phone(p, X, Y, cap(c, "Clear History… asks how far back"))
+    xs, y = history_screen(p, X, Y)
+    history_list(p, X, y, HISTORY)
+    scrim(p, X, Y)
+    dy, _ = dialog(p, X, Y, "Clear History?", ["Takes visited pages out of History.",
+                                               "Favorites, downloads and sign-ins stay."],
+                   [("Last hour", "2 pages", True), ("Today", "3 pages", False), ("Everything", "7 pages", False)],
+                   [("Clear", "text"), ("Cancel", "filled")])
+    p.badge(X + PW - 30, dy + 6, 50)
+    gesture_bar(p, X, Y)
+    # 4: nothing in History (after Everything, or before any browsing)
+    X = px(3)
+    phone(p, X, Y, cap(c, "History with nothing in it"))
+    status_bar(p, X, Y)
+    xs = header(p, X, Y, "History", icons=("search", "menu"), lead="back", sub="none yet")
+    p.r(xs["search"] - 18, Y + SB + 10, 36, 36, c["hdr"])   # nothing to search: dimmed
+    p.g("search", xs["search"], Y + SB + HDR / 2, c["off"])
+    action_row(p, X, Y + SB + HDR, [("sweep", "Clear History…", True)])
+    cy = Y + 330
+    p.r(X + PW / 2 - 28, cy - 40, 56, 56, stroke=c["faint"], rx=14, sw=1.6)
+    p.g("history", X + PW / 2, cy - 12, c["faint"], 1.2)
+    p.t(X + PW / 2, cy + 46, "No pages yet", 17, c["text"], "middle", bold=True)
+    p.t(X + PW / 2, cy + 74, "Pages you visit show here,", 14, c["dim"], "middle")
+    p.t(X + PW / 2, cy + 94, "newest first. Incognito pages don't.", 14, c["dim"], "middle")
+    p.badge(X + PW / 2 + 74, cy + 40, 49)
+    gesture_bar(p, X, Y)
+    save(p, "history")
+
+
+def favorites_screen(p, X, Y, rows):
+    c = p.c
+    status_bar(p, X, Y)
+    header(p, X, Y, "Favorites", lead="back", sub=f"{len(rows)} pages" if rows else "none yet")
+    y = Y + SB + HDR + 4
+    for letter, title, sub in rows:
+        y = page_row(p, X, y, letter, title, sub, "edit")
+    return y
+
+
+def favorites(c):
+    p = new_pic(c, 4)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "☰ ▸ Favorites: tap to open, ✎ to edit"))
+    y = favorites_screen(p, X, Y, FAVORITES)
+    p.t(X + 16, y + 34, "While browsing, ☰ ▸ Add to Favorites keeps", 12.5, c["faint"], italic=True)
+    p.t(X + 16, y + 52, "the page you're on here.", 12.5, c["faint"], italic=True)
+    p.badge(X + 14, Y + SB + 10, 51)
+    p.badge(X + PW - 14, Y + SB + HDR + 14, 51)
+    gesture_bar(p, X, Y)
+    # 2: ✎ opens Edit Favorite: rename, or remove
+    X = px(1)
+    phone(p, X, Y, cap(c, "✎ Edit Favorite: rename or remove"))
+    favorites_screen(p, X, Y, FAVORITES)
+    scrim(p, X, Y)
+    dx, dw = X + 24, PW - 48
+    dy = Y + SB + HDR + 20
+    h = 260
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    p.t(dx + 24, dy + 44, "Edit Favorite", 18, bold=True)
+    field(p, dx + 20, dy + 72, dw - 40, "Name", "Ubuntu releases", bg=c["sheet"])
+    p.l(dx + 20 + 14 + tw("Ubuntu releases", 14.5) + 2, dy + 85, dx + 20 + 14 + tw("Ubuntu releases", 14.5) + 2,
+        dy + 111, c["acc"], 1.6)
+    p.t(dx + 24, dy + 152, "releases.ubuntu.com", 13, c["dim"], maxw=dw - 48)
+    p.t(dx + 24, dy + 172, "The address of the page it opens", 12, c["faint"], maxw=dw - 48)
+    by = dy + h - 60
+    button(p, dx + 12, by, "Remove", "text", w=92)
+    button(p, dx + dw - 20 - 80, by, "Save", "filled", w=80)
+    button(p, dx + dw - 20 - 80 - 8 - 84, by, "Cancel", "text", w=84)
+    p.badge(dx + dw - 6, dy + 6, 51)
+    gesture_bar(p, X, Y)
+    # 3: nothing yet
+    X = px(2)
+    phone(p, X, Y, cap(c, "Favorites with nothing in it"))
+    favorites_screen(p, X, Y, [])
+    cy = Y + 330
+    p.r(X + PW / 2 - 28, cy - 40, 56, 56, stroke=c["faint"], rx=14, sw=1.6)
+    p.g("star", X + PW / 2, cy - 12, c["faint"], 1.2)
+    p.t(X + PW / 2, cy + 46, "No favorites yet", 17, c["text"], "middle", bold=True)
+    p.t(X + PW / 2, cy + 74, "While browsing, choose", 14, c["dim"], "middle")
+    p.t(X + PW / 2, cy + 94, "☰ ▸ Add to Favorites to keep the page here.", 14, c["dim"], "middle")
+    p.badge(X + PW / 2 + 90, cy + 40, 51)
+    gesture_bar(p, X, Y)
+    # 4: after Remove: the list without it, and the note with Undo
+    X = px(3)
+    phone(p, X, Y, cap(c, "Remove: a note with Undo"))
+    favorites_screen(p, X, Y, FAVORITES[1:])
+    note_bar(p, X, Y + PH - NAV - 8, "“Ubuntu releases” removed", "Undo")
+    p.badge(X + PW - 14, Y + PH - NAV - 56, 53)
+    gesture_bar(p, X, Y)
+    save(p, "favorites")
+
+
+def browser_menu_items(saved=False, incognito=False):
+    """☰ in the browser: its own items first, then the app's menu as on every screen [2]."""
+    own = [("Remove from Favorites" if saved else "Add to Favorites",), ("Favorites",), ("History",)]
+    if not incognito:
+        own.append(("Incognito",))
+    return own + [None, ("File", "chev"), ("Tasks", "chev"), ("Help", "chev"), None, ("Trash",), ("Settings",),
+                  ("About Herb's Download Manager",), None, ("Quit Herb's DM",)]
+
+
+def open_browser_menu(p, X, Y, items):
+    c = p.c
+    mw, mx, my = 270, X + PW - 278, Y + SB + HDR - 4
+    n = menu_height(items) + 12
+    p.r(mx, my, mw, n, c["sheet"], c["line"], rx=12)
+    menu_rows(p, X, my + 6, items, x0=mx + 18, x1=mx + mw - 22)
+    own = items.index(None)
+    p.badge(mx - 4, my + 8, 47)
+    p.badge(mx - 4, my + 6 + 40 + 8, 48)
+    p.badge(mx - 4, my + 6 + 40 * own + 12 + 8, 2)
+    return mx, my
+
+
+def browser_menu(c):
+    p = new_pic(c, 3)
+    Y = PY
+    # 1: ☰ in the browser: Add to Favorites first, then Favorites, History, Incognito, then the app's menu
+    X = px(0)
+    phone(p, X, Y, cap(c, "☰ in the browser: its own items first"))
+    web_page(p, X, Y)
+    browser_top(p, X, Y)
+    browser_bottom(p, X, Y)
+    scrim(p, X, Y)
+    p.r(X, Y + SB, PW, HDR, c["hdr"])
+    browser_top(p, X, Y)
+    open_browser_menu(p, X, Y, browser_menu_items())
+    gesture_bar(p, X, Y)
+    # 2: after Add to Favorites: a note with Undo; the item now reads Remove from Favorites
+    X = px(1)
+    phone(p, X, Y, cap(c, "☰ ▸ Add to Favorites: added"))
+    web_page(p, X, Y)
+    browser_top(p, X, Y)
+    yb = browser_bottom(p, X, Y)
+    note_bar(p, X, yb - 8, "Added to Favorites", "Undo")
+    p.badge(X + PW - 14, yb - 58, 53)
+    gesture_bar(p, X, Y)
+    # 3: the same page saved, ☰ open: Remove from Favorites
+    X = px(2)
+    phone(p, X, Y, cap(c, "A saved page: Remove from Favorites"))
+    web_page(p, X, Y)
+    browser_top(p, X, Y)
+    browser_bottom(p, X, Y)
+    scrim(p, X, Y)
+    p.r(X, Y + SB, PW, HDR, c["hdr"])
+    browser_top(p, X, Y)
+    open_browser_menu(p, X, Y, browser_menu_items(saved=True))
+    gesture_bar(p, X, Y)
+    save(p, "browser-menu")
+
+
+def browser_tooltips(c):
+    """Long press on the icon-only buttons of History and Favorites [38]."""
+    p = new_pic(c, 3)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "History: long press on ✕"))
+    xs, y = history_screen(p, X, Y)
+    history_list(p, X, y, HISTORY)
+    tooltip(p, X + PW - 50, y + 36 + 32 + 25, ["Remove from History", "take this page out (Undo brings it back)"])  # beside the first ✕
+    p.badge(X + 14, Y + SB + 10, 49)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "History: long press on 🔍"))
+    xs, y = history_screen(p, X, Y)
+    history_list(p, X, y, HISTORY)
+    tooltip(p, X + PW - 8, Y + SB + HDR + 54, ["Search History", "show only pages whose title or address", "holds some text"])
+    p.badge(X + 14, Y + SB + 10, 49)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "Favorites: long press on ✎"))
+    favorites_screen(p, X, Y, FAVORITES)
+    tooltip(p, X + PW - 50, Y + SB + HDR + 4 + 32 + 25, ["Edit Favorite", "rename this favorite or remove it"])  # beside the first row's ✎
+    p.badge(X + 14, Y + SB + 10, 51)
+    gesture_bar(p, X, Y)
+    save(p, "browser-tooltips")
+
+
+def incognito_strip(p, X, Y):
+    """Under the address row while incognito: what it means, and the one way out."""
+    c = p.c
+    y = Y + SB + HDR
+    p.r(X, y, PW, 40, c["inc"])
+    p.g("mask", X + 26, y + 20, c["inctext"], 0.85)
+    p.t(X + 46, y + 25, "Incognito · not kept in History", 13.5, c["inctext"], bold=True)
+    p.r(X + PW - 92, y + 5, 80, 30, stroke=c["incdim"], rx=15, sw=1.2)
+    p.t(X + PW - 52, y + 25, "Leave", 13.5, c["inctext"], "middle", bold=True)
+    return y + 40
+
+
+def incognito(c):
+    p = new_pic(c, 4)
+    Y = PY
+    # 1: ☰ ▸ Incognito opens an empty incognito page, the address field ready
+    X = px(0)
+    phone(p, X, Y, cap(c, "☰ ▸ Incognito: a page of its own"))
+    browser_top(p, X, Y, url="", blocked=0, incognito=True)
+    fx = X + 76
+    p.t(fx + 14, Y + SB + 33, "Search or address", 13.5, c["incdim"], maxw=PW - 76 - 92 - 70)
+    p.l(fx + 13, Y + SB + 18, fx + 13, Y + SB + 38, c["inctext"], 1.6)
+    y = incognito_strip(p, X, Y)
+    cy = y + 90
+    p.circ(X + PW / 2, cy, 34, c["surf"])
+    p.g("mask", X + PW / 2, cy + 2, c["dim"], 2.0)
+    p.t(X + PW / 2, cy + 66, "You're browsing incognito", 17, c["text"], "middle", bold=True)
+    lines = ["Pages you visit here don't go into", "History, and Browse won't reopen them.", "",
+             "Leave deletes this session's cookies", "and site data: you're signed out", "of every site you used here.", "",
+             "Downloads still go to your list, and", "favorites you add are kept."]
+    for i, ln in enumerate(lines):
+        if ln:
+            p.t(X + PW / 2, cy + 98 + 20 * i, ln, 14, c["dim"], "middle")
+    browser_bottom(p, X, Y, found=0, incognito=True)
+    p.badge(X + 14, Y + SB + 10, 52)
+    p.badge(X + PW - 14, y - 34, 52)
+    gesture_bar(p, X, Y)
+    # 2: browsing incognito: the same browser, in its own tint, with the strip
+    X = px(1)
+    phone(p, X, Y, cap(c, "Browsing incognito"))
+    web_page(p, X, Y, dy=40)
+    browser_top(p, X, Y, incognito=True)
+    incognito_strip(p, X, Y)
+    browser_bottom(p, X, Y, incognito=True)
+    p.badge(X + PW - 14, Y + SB + HDR + 6, 52)
+    gesture_bar(p, X, Y)
+    # 3: Leave: back to the page you were on before, with a note
+    X = px(2)
+    phone(p, X, Y, cap(c, "Leave: back to your own page"))
+    web_page(p, X, Y)
+    browser_top(p, X, Y)
+    yb = browser_bottom(p, X, Y)
+    note_bar(p, X, yb - 8, "Incognito ended; its cookies are deleted")
+    p.badge(X + PW - 14, yb - 58, 53)
+    gesture_bar(p, X, Y)
+    # 4: ☰ while incognito: no Incognito item (Leave on the strip is the way out)
+    X = px(3)
+    phone(p, X, Y, cap(c, "☰ while incognito: no Incognito item"))
+    web_page(p, X, Y, dy=40)
+    browser_top(p, X, Y, incognito=True)
+    incognito_strip(p, X, Y)
+    browser_bottom(p, X, Y, incognito=True)
+    scrim(p, X, Y)
+    p.r(X, Y + SB, PW, HDR + 40, c["inc"])
+    browser_top(p, X, Y, incognito=True)
+    incognito_strip(p, X, Y)
+    open_browser_menu(p, X, Y, browser_menu_items(incognito=True))
+    p.badge(X + PW - 14, Y + SB + HDR + 6, 52)
+    gesture_bar(p, X, Y)
+    save(p, "incognito")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for c in (LIGHT, DARK):
@@ -1750,6 +2137,11 @@ if __name__ == "__main__":
         trash(c)
         browser(c)
         browser_download(c)
+        browser_menu(c)
+        history(c)
+        favorites(c)
+        incognito(c)
+        browser_tooltips(c)
         about(c)
         delete(c)
         quit_question(c)

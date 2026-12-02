@@ -1100,3 +1100,27 @@ Only** (under ▾, streams) adds just its sound (see Sound only above). A stream
   (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
   kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
 
+
+## 16. Android version (this fork, local only)
+
+The Android version's screens, words and behaviour are specified in `design/android/layout.md` (with its mockups in
+`design/android/`); its notes for agents are in `docs/agents/android.md`. What it adds to the desktop app:
+
+- **The in-app browser** (Browse, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
+  unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
+- **It acts as a browser** (layout.md [47–53]): the browser's ☰ starts with Add to Favorites (Remove from Favorites
+  on a saved page), Favorites, History and Incognito, then the app's menu.
+  - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
+    address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); Search shows the pages
+    whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,
+    the default · Today · Everything, each with its count; Cancel the default) and can't be undone. A tap opens the
+    page in the browser.
+  - **Favorites** keep the page you're on under its title, in the order added; ✎ Edit Favorite renames one or
+    removes it (with Undo); a tap opens it. Adding and removing from ☰ show a note with Undo.
+  - Both are kept in the app's data folder (`browser-history.json`, `browser-favorites.json`), so they survive
+    restarts; History keeps the last 5,000 pages.
+  - **Incognito** opens one page in Gecko's private browsing, in a violet tint with the strip "Incognito · not kept
+    in History" and **Leave**. Nothing of it is remembered: no History, not the last page, not the ad blocker's
+    per-site switch. uBlock Origin and the extension run in it (allowed in private browsing), and a download from it
+    goes with its own cookies, never the normal ones. Leave, Quit or Android closing the app deletes its cookies,
+    site data and cache and returns to the page that was open before; downloads and favorites stay.
