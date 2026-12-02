@@ -30,9 +30,11 @@ open class Base {
     val NR get() = arg("NR")
 
     @Before fun fresh() {
-        val root = File(ctx.cacheDir, "test-${javaClass.simpleName}-${System.nanoTime()}")
-        dl = File(root, "files")
-        model = AppModel.reset(ctx, File(root, "data"), dl)
+        // As on a phone: the list and the Trash in the app's internal storage, the downloads on shared storage (another
+        // mount, so files can't simply be renamed into the Trash).
+        val name = "test-${javaClass.simpleName}-${System.nanoTime()}"
+        dl = File(ctx.getExternalFilesDir(null), "$name/files")
+        model = AppModel.reset(ctx, File(ctx.cacheDir, "$name/data"), dl)
         model.vpnChanged(true) // no VPN note unless a test asks for it
         beforeLaunch()
         scenario = ActivityScenario.launch(MainActivity::class.java)

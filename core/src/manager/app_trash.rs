@@ -80,6 +80,10 @@ impl Manager {
 
     /// Remembers what the last Delete removed, for `undo_remove`.
     pub(super) fn remember_removed(&self, removed: Vec<Removed>) {
+        // A Delete that removed nothing leaves the last one's Undo as it was.
+        if removed.is_empty() {
+            return;
+        }
         *self.inner.last_removed.lock().unwrap() = removed;
     }
 
@@ -280,17 +284,43 @@ fn read_item(dir: &Path) -> Option<Item> {
     serde_json::from_slice(&std::fs::read(dir.join("item.json")).ok()?).ok()
 }
 
-/// A running download may hold its file open for a moment after the pause (as `Manager::trash` waits for).
+/// Moves a file or folder. A running download may hold its file open for a moment after the pause (as
+/// `Manager::trash` waits for). Across mounts (on Android the Trash is in the app's own storage, downloads on shared
+/// storage) a rename can't work: it's copied, and the original removed only once the copy is whole.
 fn move_with_retries(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut result = std::fs::rename(from, to);
     for _ in 0..20 {
-        if result.is_ok() {
-            break;
+        match &result {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => return copy_then_remove(from, to),
+            Err(_) => {}
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
         result = std::fs::rename(from, to);
     }
     result
+}
+
+fn copy_then_remove(from: &Path, to: &Path) -> std::io::Result<()> {
+    let copied = copy_all(from, to);
+    if copied.is_err() {
+        let _ = if to.is_dir() { std::fs::remove_dir_all(to) } else { std::fs::remove_file(to) };
+        return copied;
+    }
+    if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
+}
+
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_all(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(from, to).map(|_| ())
+    }
 }
 
 /// The bytes a folder's files take (the item's own record left out).

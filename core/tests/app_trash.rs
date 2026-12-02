@@ -218,3 +218,14 @@ fn a_file_outside_the_list_goes_to_the_trash_and_comes_back_alone() {
     assert_eq!(std::fs::read(&file).unwrap(), b"old contents");
     assert!(m.rows().is_empty(), "no download was made up for it");
 }
+
+#[test]
+fn a_delete_that_removes_nothing_keeps_the_last_ones_undo() {
+    let dir = folder("undo-kept");
+    let m = open(&dir);
+    let id = m.add(NewDownload { start: false, ..new("http://127.0.0.1:9/a.zip".into(), &dir) });
+    m.remove(&[id], false);
+    m.remove(&[id + 100], false);
+    assert_eq!(m.undo_remove(), 1);
+    assert_eq!(m.rows().len(), 1);
+}
