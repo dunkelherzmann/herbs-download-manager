@@ -67,7 +67,11 @@
   });
 
   const base64 = (buffer) => {
-    const bytes = new Uint8Array(buffer);
+    // A buffer from the page's world (youtube.js's pieces) is copied into this world first: in Firefox a view of the
+    // page's buffer can't be cut (subarray reads its constructor through the page's wrapper: "Permission denied").
+    const view = new Uint8Array(buffer);
+    const bytes = new Uint8Array(view.length);
+    try { bytes.set(view); } catch { for (let i = 0; i < view.length; i++) bytes[i] = view[i]; }
     let s = "";
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
     return btoa(s);
