@@ -419,7 +419,9 @@ class BrowseTest : Base() {
             device.click(x(minOf(r.right, view.getDouble("width").toFloat()) - 17), y(maxOf(r.top, 0f) + 17))
             if (runCatching { waitUntil(15) { model.rows.value.isNotEmpty() } }.isSuccess) return
             tries += "try $attempt: $r at ×$scale in $gecko"
+            // A download that came late is the one asked for: no second tap, which would add another.
             Thread.sleep(2000)
+            if (model.rows.value.isNotEmpty()) return
         }
         throw AssertionError("the helper's button gave the app nothing: $tries")
     }
