@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
@@ -218,6 +219,21 @@ class ShotsTest : Base() {
         waitFor("resumable")
         back() // the keyboard
         shot("add-sheet")
+        // The folder button's and the stepper's tooltips (a tap on the sheet's title lets each go), then mirrors added
+        // (Designer round 7).
+        for ((name, label) in listOf("folder" to "Choose folder", "stepper" to "Fewer connections")) {
+            rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+            shot("tip-$name", wait = 300)
+            rule.onAllNodesWithText("New Download").onFirst().performClick()
+            waitUntil { !rule.exists("$label: ") }
+        }
+        rule.onNodeWithText("+ Add").performClick()
+        rule.onNode(hasText("Mirror") and hasSetTextAction()).performTextInput("$M1/small.bin")
+        back() // the keyboard
+        shot("add-sheet-mirror")
+        rule.onNodeWithText("+ Add").performClick()
+        back()
+        shot("add-sheet-mirrors")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         waitGone("New Download")
         File(download, "small.bin").delete()
