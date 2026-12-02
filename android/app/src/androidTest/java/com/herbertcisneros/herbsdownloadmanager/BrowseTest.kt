@@ -350,7 +350,8 @@ class BrowseTest : Base() {
         waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && (it.optJSONArray("qualities")?.length() ?: 0) > 1 } }
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
         foundSheet()
-        rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:$title"))).assertExists()
+        // (The sheet draws its cards as it opens: waited for, not asked at once; it failed so once, 2026-12-03.)
+        waitUntil(30) { shown(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:$title"))) }
         val download = inCard(title, "Download").fetchSemanticsNode().size
         assertTrue("Download is ${download.width}×${download.height}", download.width > download.height)
     }
