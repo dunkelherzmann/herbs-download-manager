@@ -10,7 +10,7 @@ use hd_mock::{MockFile, MockServer};
 use serde_json::{Value, json};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media")
+    hd_core::test_crate_dir().join("tests/media")
 }
 
 fn serve(s: &MockServer, name: &str) {

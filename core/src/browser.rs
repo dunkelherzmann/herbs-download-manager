@@ -60,6 +60,7 @@ pub fn extension_folder(data_dir: &Path) -> std::io::Result<PathBuf> {
     Ok(folder)
 }
 
+#[cfg(not(target_os = "android"))]
 fn manifest(host: &Path, firefox: bool) -> Vec<u8> {
     let mut m = serde_json::json!({
         "name": HOST,
@@ -76,6 +77,7 @@ fn manifest(host: &Path, firefox: bool) -> Vec<u8> {
     serde_json::to_vec_pretty(&m).unwrap_or_default()
 }
 
+#[cfg(not(target_os = "android"))]
 /// Edge's "External Extensions" file for the store extension (the Mac and Linux): Edge installs the extension from
 /// Edge Add-ons at its next start, turned off until the user turns it on.
 fn edge_external(edge_data: &Path) -> (PathBuf, Vec<u8>) {
@@ -83,10 +85,18 @@ fn edge_external(edge_data: &Path) -> (PathBuf, Vec<u8>) {
     (edge_data.join("External Extensions").join(format!("{EDGE_STORE_ID}.json")), serde_json::to_vec_pretty(&content).unwrap_or_default())
 }
 
+#[cfg(not(target_os = "android"))]
 fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
+/// Android has no desktop browsers to register with: links come in through the share sheet instead.
+#[cfg(target_os = "android")]
+pub fn register(_hdm: &Path, _data_dir: &Path) -> Vec<String> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "android"))]
 /// Registers `hdm` (at `hdm`) as the native messaging host with every browser found for this user, and the extension
 /// from Edge Add-ons with Edge, which installs it and asks to turn it on. A browser installed later is found at the
 /// app's next launch. Returns the problems, if any (the app goes on without them).
@@ -209,7 +219,7 @@ mod tests {
             assert!(names.contains(&named), "{named} missing from FILES");
         }
         // And every file of the extension's folder: one left out would be missing from the copy the app writes.
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../extension");
+        let root = crate::test_crate_dir().join("../extension");
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {
             for entry in std::fs::read_dir(&dir).unwrap().flatten() {
@@ -234,8 +244,11 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         extension_folder(&dir).unwrap();
         assert_eq!(std::fs::metadata(folder.join("manifest.json")).unwrap().modified().unwrap(), before);
-        let firefox: serde_json::Value = serde_json::from_slice(&manifest(Path::new("/x/hdm"), true)).unwrap();
-        assert_eq!((firefox["path"].as_str(), firefox["allowed_extensions"][0].as_str()), (Some("/x/hdm"), Some(FIREFOX_ID)));
+        #[cfg(not(target_os = "android"))]
+        {
+            let firefox: serde_json::Value = serde_json::from_slice(&manifest(Path::new("/x/hdm"), true)).unwrap();
+            assert_eq!((firefox["path"].as_str(), firefox["allowed_extensions"][0].as_str()), (Some("/x/hdm"), Some(FIREFOX_ID)));
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

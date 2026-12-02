@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts the headless test emulator (no window on the Mac's screen), creating it the first time, and waits until
+# Android has booted. `emulator.sh stop` shuts it down.
+set -eu
+cd "$(dirname "$0")/../.."
+. android/scripts/env.sh
+avd=hdm-test image="system-images;android-36;google_apis;arm64-v8a"
+if [ "${1:-}" = stop ]; then adb emu kill >/dev/null 2>&1 || true; exit 0; fi
+if adb get-state >/dev/null 2>&1; then echo "emulator: already running"; exit 0; fi
+[ -d "$ANDROID_HOME/system-images/android-36" ] || sdkmanager "$image"
+avdmanager list avd -c | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
+mkdir -p .build
+nohup emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot > .build/emulator.log 2>&1 &
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+echo "emulator: ready (Android $(adb shell getprop ro.build.version.release | tr -d '\r'))"

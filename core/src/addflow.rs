@@ -244,7 +244,7 @@ impl AddSession {
                 if let Some(path) = &clash.path
                     && path.exists()
                 {
-                    let _ = trash::delete(path);
+                    let _ = crate::trash::to_system_trash(path);
                 }
                 if let Some(id) = clash.id {
                     let _ = manager.remove(&[id], !clash.finished);

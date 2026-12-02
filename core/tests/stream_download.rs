@@ -11,7 +11,7 @@ use hd_core::media::join::Joiner;
 use hd_mock::{MockFile, MockServer};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media")
+    hd_core::test_crate_dir().join("tests/media")
 }
 
 /// The test's own folder (with `files` in it for downloads), removed when the test ends.
