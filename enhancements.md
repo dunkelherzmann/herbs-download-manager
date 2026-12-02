@@ -358,3 +358,5 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [ ] **The Android version handles every bug reported for the desktop app.** *Requested 2026-12-02 · Android.* His words: "make sure the android app works for all the bugs reported on the original branch repo".
   - **Plan (2026-12-02):** each entry of `bugs.md` sorted into (1) engine bugs, covered by `hd-core`'s tests, which pass on Android (`android/scripts/test-core.sh`); (2) bugs that also apply to a phone screen or the in-app browser, each given an Android test when its screen is built; (3) desktop-only bugs (installers, title bars, Win32, GNOME), each with a one-line reason. The list goes in `docs/agents/android-bugs.md`. Done when every bug in (1) and (2) passes its test on Android.
   - [ ] Android
+- [ ] **Android: support Surfshark VPN's browser extension, so downloads can go through the VPN, as a competing app's "VPN not connected… Install ProtonVPN… download fully anonymous" banner offers.** *Requested 2026-12-02 · Android.* His words: "Research adding support for Surfshark VPN's browser extension to accomplish the same."
+  - [ ] Android
