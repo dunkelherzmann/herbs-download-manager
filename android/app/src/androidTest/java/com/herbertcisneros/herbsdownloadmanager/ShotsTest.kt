@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -154,6 +155,14 @@ class ShotsTest : Base() {
         addDirect("$L/slow.bin", start = false)
         waitUntil { model.rows.value.any { it.status.isFailed } && model.rows.value.first { it.id == paused }.status.isPaused }
         shot("main-states")
+        // The end of a list longer than the screen (Designer round 5): room under the last row, clear of +. The
+        // extra rows never start, and go without a note once pictured.
+        val extra = listOf("sum.bin", "small.bin", "sum.bin", "small.bin").map { addDirect("$L/$it", start = false) }
+        repeat(3) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        Thread.sleep(1000)
+        shot("main-end")
+        model.core.remove(extra, false)
+        model.refresh()
         model.resume(listOf(paused))
         model.startQueue()
         model.vpnChanged(false)
@@ -245,6 +254,8 @@ class ShotsTest : Base() {
         shot("settings-3")
         // The very end: Network ▸ Only on Wi-Fi.
         rule.onNodeWithContentDescription("Only on Wi-Fi").performScrollTo()
+        repeat(2) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        Thread.sleep(800)
         shot("settings-4")
         rule.onNodeWithContentDescription("Back").performClick()
         model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))

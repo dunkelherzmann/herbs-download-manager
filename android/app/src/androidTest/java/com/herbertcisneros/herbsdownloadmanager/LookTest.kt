@@ -20,6 +20,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,11 +128,12 @@ class LookTest : Base() {
     @Test fun aFinishedDownloadTakesAMirror() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
-        rule.onNodeWithText("small.bin").performClick()
-        rule.onNodeWithText("Mirrors").performClick()
+        // Tapping a finished one opens its file: its More sheet has Add Mirror….
+        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("More").performClick()
         rule.onNodeWithText("Add Mirror…").performClick()
         rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performTextInput("$M1/small.bin")
         rule.onNodeWithText("Add").performClick()
-        waitFor("$M1/small.bin")
+        waitUntil { model.core.detail(model.rows.value.single().id)?.sources.orEmpty().any { it.url == "$M1/small.bin" } }
     }
 }
