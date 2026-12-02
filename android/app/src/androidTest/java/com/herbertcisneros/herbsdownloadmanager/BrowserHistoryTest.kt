@@ -34,6 +34,15 @@ import java.io.File
  * found in it still downloads. Needs the emulator's internet.
  */
 class BrowserHistoryTest : Base() {
+    companion object {
+        /**
+         * BrowseTest's Gecko preferences, written before this class can start Gecko: Gecko reads them once per test
+         * process, so whichever browser test runs first must write them (run first, this class left yelp.com
+         * unmapped and BrowseTest's ad-blocker test failed). Real https sites don't use them.
+         */
+        @org.junit.BeforeClass @JvmStatic fun geckoPrefs() = BrowseTest.geckoPrefs()
+    }
+
     override fun beforeLaunch() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             Browser.reset()
