@@ -200,8 +200,9 @@ Herb's DM's own Trash (decision 2), from ☰ ▸ Trash.
 
 ## In-app browser (`browser.png`, `browser-download.png`) [41–45]
 
-Decision 3. The engine isn't chosen yet: **GeckoView with the uBlock Origin add-on**, or **Android's system WebView
-with uBlock Origin's filter lists** applied by the app. The screens are drawn so either can show them.
+Decision 3, taken 2026-12-02: **GeckoView with the uBlock Origin add-on** (its Mozilla-signed `.xpi`), and the desktop
+browser extension running unchanged inside it, linked to the app by `android/app/src/main/browser/android.js`.
+Words typed in the address field search with Google: Android tells apps no default search engine.
 
 - **How it's reached** [41]: the labelled **Browse** button in the main screen's header (a globe and the word, not an icon alone), and ☰ ▸ File ▸ Browse. The empty list names it too. It opens the last page, or a blank page with the address field focused.
 - **Address row** [42]: ← Back · → Forward (dimmed with nothing to go forward to) · the address, with the ad blocker's shield and its count at its right end · ⟳ Reload · ☰. The address field takes a web address or words to search with the phone's default search engine.

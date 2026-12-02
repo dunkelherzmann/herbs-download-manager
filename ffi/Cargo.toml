@@ -12,3 +12,4 @@ crate-type = ["staticlib", "cdylib", "lib"]
 hd-core = { version = "0.1.0", path = "../core" }
 uniffi = "0.32.2"
 thiserror = "2"
+serde_json = "1.0.154"
