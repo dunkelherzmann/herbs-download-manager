@@ -7,6 +7,9 @@ class HdmApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // The core's temp files (a stream's preview) in the app's cache: Rust looks at TMPDIR, and without it uses
+        // /data/local/tmp, which an app can't write to.
+        runCatching { android.system.Os.setenv("TMPDIR", cacheDir.path, true) }
     }
 
     companion object {

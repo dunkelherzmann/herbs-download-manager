@@ -286,7 +286,9 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
         (segments, seconds)
     };
     let piece = pieces.into_iter().next().ok_or("The stream has no pieces yet")?;
-    let mut joiner = Joiner::new(&std::env::temp_dir().join(format!("hdm-preview-{}-{}", std::process::id(), piece.sequence)))
+    // A name of its own: Android's app makes several previews at once in one process.
+    let own = format!("hdm-preview-{}-{}-{}", std::process::id(), preview_number(), piece.sequence);
+    let mut joiner = Joiner::new(&std::env::temp_dir().join(&own))
         .map_err(|e| e.to_string())?;
     joiner.still();
     let source = joiner.source();
@@ -300,12 +302,18 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
         data = decrypt_aes128(&data, &key, &iv.unwrap_or_else(|| hls::sequence_iv(piece.sequence))).map_err(|e| e.to_string())?;
     }
     joiner.piece(source, &data, false).map_err(|e| e.to_string())?;
-    let out = std::env::temp_dir().join(format!("hdm-preview-{}-{}.mp4", std::process::id(), piece.sequence));
+    let out = std::env::temp_dir().join(format!("{own}.mp4"));
     let made = joiner.finish(&out).map_err(|e| e.to_string());
     let mp4 = made.and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
     let _ = std::fs::remove_file(&out);
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("hdm-preview-{}-{}", std::process::id(), piece.sequence)));
+    let _ = std::fs::remove_file(std::env::temp_dir().join(&own));
     Ok(Preview { mp4: mp4?, seconds })
+}
+
+/// A number no other preview in this process has: temp files are named with it (several previews run at once).
+pub fn preview_number() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Where a language's subtitles are: an HLS playlist of WebVTT pieces, or one WebVTT file (DASH).

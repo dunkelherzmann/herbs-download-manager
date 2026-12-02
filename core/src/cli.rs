@@ -374,7 +374,7 @@ fn preview(r: &Request) -> Answer {
 /// `preview` with the sign-ins of a vault given: Android's in-app browser asks with the app's own list's.
 pub fn preview_with(r: &Request, vault: &crate::vault::Vault) -> Answer {
     let manifest_file = r.manifest.as_ref().map(|text| {
-        let path = std::env::temp_dir().join(format!("hdm-preview-{}.mpd", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hdm-preview-{}-{}.mpd", std::process::id(), crate::media::download::preview_number()));
         (path.clone(), std::fs::write(&path, text))
     });
     let url = match &manifest_file {
