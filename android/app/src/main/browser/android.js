@@ -86,6 +86,34 @@
         answer({ ok: true });
         return;
       }
+      if (message.type === "hdm-player") {
+        // Whether the page's videos really play (their time moves): a page out of sight may not (CLAUDE.md).
+        const [r] = await real.scripting.executeScript({
+          target: { tabId: message.tabId },
+          world: "MAIN",
+          func: () => [...document.querySelectorAll("video")].map((v) => ({ time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60) })),
+        }).catch((e) => [{ result: String(e) }]);
+        answer({ videos: r && r.result });
+        return;
+      }
+      if (message.type === "hdm-play") {
+        // Starts the page's YouTube player, muted (a page out of sight: nobody can tap it). youtube.js needs the
+        // player's own streaming before it can download, as on the desktop where a person plays the video.
+        await real.scripting.executeScript({
+          target: { tabId: message.tabId, allFrames: true },
+          world: "MAIN",
+          func: () => {
+            const players = [document.getElementById("shorts-player"), document.getElementById("movie_player"), ...document.querySelectorAll(".html5-video-player")];
+            for (const p of players) {
+              if (!p) continue;
+              try { if (typeof p.mute === "function") p.mute(); if (typeof p.playVideo === "function") p.playVideo(); } catch {}
+            }
+            document.querySelectorAll("video").forEach((v) => { v.muted = true; v.play().catch(() => {}); });
+          },
+        }).catch(() => {});
+        answer({ ok: true });
+        return;
+      }
       if (message.type === "hdm-mute") {
         // A page the app runs out of sight plays without a sound: its players are kept muted.
         await real.scripting.executeScript({
