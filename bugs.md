@@ -230,5 +230,5 @@ No bugs reported yet.
 - [ ] **The helper found nothing in a closed shadow root in Firefox's engine** (*found in testing* 2026-12-02, Android's in-app browser). `extension/content.js` reached a closed shadow root through `chrome.dom` (Chromium) or by calling the element's `openOrClosedShadowRoot()`; in Firefox that is a property holding the root, not a method, so the call threw and a video inside a web component's closed shadow root got no button. It now reads the property when it isn't a method (extension 1.40). Desktop Firefox has the same fault; Edge was never affected. `BrowseTest.theHelperFindsAVideoInAShadowRoot` (failed before, passes now; the ten helper tests and the app's 85 tests pass, 2026-12-03).
   - [x] Android
   - [ ] Desktop (Firefox)
-- [ ] **Android: `BrowserHistoryTest` failed between midnight and 2 a.m.** (*found in testing* 2026-12-03, 00:13). It dated a visit "26 hours ago" for History's Yesterday group, which just after midnight is the day before yesterday. It now dates it yesterday at noon.
-  - [ ] Android
+- [x] **Android: `BrowserHistoryTest` failed between midnight and 2 a.m.** (*found in testing* 2026-12-03, 00:13). It dated a visit "26 hours ago" for History's Yesterday group, which just after midnight is the day before yesterday. It now dates it yesterday at noon; it passed at 00:20, and the app's 91 tests pass.
+  - [x] Android
