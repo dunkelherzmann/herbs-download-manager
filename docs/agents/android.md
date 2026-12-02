@@ -34,3 +34,10 @@
   (`browser/YouTube.kt`, `HiddenPages`), muted, whose player youtube.js downloads from, as on the desktop.
 - **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
   guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.
+- **uBlock Origin keeps its filter lists current** (proved 2026-12-02 with `sh android/scripts/prove-filter-updates.sh LOG`,
+  which turns on Gecko's HTTP log through a debug config file, opens Browse and searches the log): nine seconds after
+  its install it fetched EasyList, EasyPrivacy, its own filters, unbreak, quick fixes, badware, Peter Lowe's list and the
+  public suffix list from `cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN`, `ublockorigin.github.io` and
+  `ublockorigin.pages.dev` (HTTP/2 200); later it checks again on its own schedule (`autoUpdatePeriod`, 37 s after
+  each launch). Cosmetic filtering is proved by `BrowseTest.theAdBlockerBlocksAndHidesAndItsSwitchIsPerSite`; uBlock
+  Origin applies no generic cosmetic filters to a bare IP address, so that test uses names mapped to the phone.
