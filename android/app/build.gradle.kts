@@ -23,7 +23,12 @@ val buildCore by tasks.registering(Exec::class) {
     description = "Builds hd-core for arm64 and its Kotlin bindings (android/scripts/build-core.sh)."
     commandLine("sh", "../scripts/build-core.sh")
 }
-tasks.named("preBuild") { dependsOn(buildCore) }
+val testAssets by tasks.registering(Sync::class) {
+    description = "Copies tests/features.scenario for the app's FeaturesTest."
+    from("../../tests/features.scenario")
+    into("build/test-assets")
+}
+tasks.named("preBuild") { dependsOn(buildCore, testAssets) }
 
 android {
     namespace = "com.herbertcisneros.herbsdownloadmanager"
@@ -47,6 +52,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     sourceSets["main"].kotlin.directories += "build/core/kotlin"
     sourceSets["main"].jniLibs.directories += "build/core/jniLibs"
+    // The feature tests every app runs (tests/features.scenario), for FeaturesTest.
+    sourceSets["androidTest"].assets.directories += "build/test-assets"
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { animationsDisabled = true }
@@ -61,11 +68,11 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
-    implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(bom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }

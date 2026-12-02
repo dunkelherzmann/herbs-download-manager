@@ -45,7 +45,8 @@ fun AboutDialog(onDismiss: () -> Unit) {
         title = { Text("Herb's Download Manager", textAlign = TextAlign.Center) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Version ${BuildConfig.VERSION_NAME} (core ${coreVersion()})", textAlign = TextAlign.Center)
+                Text("Version ${BuildConfig.VERSION_NAME}", textAlign = TextAlign.Center)
+                Text("core ${coreVersion()}", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("A download manager · Many connections · Mirrors · Streams", textAlign = TextAlign.Center)
                 Text("By dunkelherzmann", textAlign = TextAlign.Center)
                 Text("Android version: a local build, not published.", textAlign = TextAlign.Center)

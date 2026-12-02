@@ -1,0 +1,337 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Environment
+import com.herbertcisneros.herbsdownloadmanager.core.AddPlan
+import com.herbertcisneros.herbsdownloadmanager.core.AddResult
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadManager
+import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
+import com.herbertcisneros.herbsdownloadmanager.core.WhenFileExists
+import com.herbertcisneros.herbsdownloadmanager.ui.NewRequest
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
+import com.herbertcisneros.herbsdownloadmanager.core.Filter
+import com.herbertcisneros.herbsdownloadmanager.core.Settings
+import com.herbertcisneros.herbsdownloadmanager.core.TrashItem
+import com.herbertcisneros.herbsdownloadmanager.core.filterMatches
+import com.herbertcisneros.herbsdownloadmanager.core.searchMatches
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** A short note in the footer for a few seconds, with an optional action ("2 removed" with Undo). */
+data class Note(val text: String, val action: String? = null, val run: (() -> Unit)? = null, val stamp: Long = System.nanoTime())
+
+/**
+ * The one download list for every screen and the background service: hd-core's manager, the list as last read (twice a
+ * second, as on the desktop), and the app's own choices kept in SharedPreferences (the chosen chip, the VPN note,
+ * Only on Wi-Fi, the last Save to folder).
+ */
+class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: File) {
+    val core: DownloadManager = DownloadManager.open(dataDir.path)
+    private val prefs = ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val _rows = MutableStateFlow<List<DownloadRow>>(emptyList())
+    val rows: StateFlow<List<DownloadRow>> = _rows
+    private val _queueRunning = MutableStateFlow(false)
+    val queueRunning: StateFlow<Boolean> = _queueRunning
+    private val _queueText = MutableStateFlow<String?>(null)
+    val queueText: StateFlow<String?> = _queueText
+    private val _note = MutableStateFlow<Note?>(null)
+    val note: StateFlow<Note?> = _note
+    private val _settings = MutableStateFlow(core.settings())
+    val settings: StateFlow<Settings> = _settings
+    private val _trash = MutableStateFlow<List<TrashItem>>(emptyList())
+    val trash: StateFlow<List<TrashItem>> = _trash
+
+    val filter = MutableStateFlow(Filter.entries.getOrElse(prefs.getInt("filter", 0)) { Filter.ALL })
+    val checkVpn = MutableStateFlow(prefs.getBoolean("checkVpn", true))
+    val onlyWifi = MutableStateFlow(prefs.getBoolean("onlyWifi", false))
+    /** The VPN state the note was dismissed in ("off"), or null while it isn't dismissed. */
+    val vpnDismissedIn = MutableStateFlow(prefs.getString("vpnDismissedIn", null))
+    val vpnOn = MutableStateFlow<Boolean?>(null)
+    /** Whether the phone is on Wi-Fi now (null until Android says); Only on Wi-Fi holds downloads back without it. */
+    val onWifi = MutableStateFlow<Boolean?>(null)
+    /** The bar of segments of each unfinished download, for the list's rows. */
+    private val _segments = MutableStateFlow<Map<ULong, List<SegmentInfo>>>(emptyMap())
+    val segments: StateFlow<Map<ULong, List<SegmentInfo>>> = _segments
+    /** The Download screen's last tab (remembered). */
+    var detailTab: Int
+        get() = prefs.getInt("detailTab", 0)
+        set(v) = prefs.edit().putInt("detailTab", v).apply()
+    /** What Only on Wi-Fi paused when the phone left Wi-Fi, to go on when it's back; and whether the queue ran. */
+    private var heldBack: List<ULong> = emptyList()
+    private var queueHeld = false
+
+    private var poll: Job? = null
+
+    init {
+        core.useAppTrash(File(dataDir, "Trash").path)
+        refresh()
+        poll = scope.launch {
+            while (true) {
+                delay(500)
+                refresh()
+            }
+        }
+    }
+
+    /** Reads the list again (twice a second, and at once after each action). */
+    fun refresh() {
+        val rows = core.rows()
+        _rows.value = rows
+        _queueRunning.value = core.queueRunning()
+        _queueText.value = core.queueText()
+        _segments.value = rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
+            .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) }
+    }
+
+    fun refreshTrash() {
+        _trash.value = core.trashItems()
+    }
+
+    fun setFilter(f: Filter) {
+        filter.value = f
+        prefs.edit().putInt("filter", f.ordinal).apply()
+    }
+
+    /** Where a new download is saved: the last folder chosen, or Settings' Save to, or the phone's Download. */
+    fun saveFolder(): String =
+        prefs.getString("lastFolder", null) ?: settings.value.saveTo ?: downloadsDir.path
+
+    fun rememberFolder(folder: String) = prefs.edit().putString("lastFolder", folder).apply()
+
+    fun setSettings(s: Settings) {
+        core.setSettings(s)
+        _settings.value = core.settings()
+    }
+
+    fun setCheckVpn(on: Boolean) {
+        checkVpn.value = on
+        // Turning the check off and on again brings a dismissed note back.
+        vpnDismissedIn.value = null
+        prefs.edit().putBoolean("checkVpn", on).remove("vpnDismissedIn").apply()
+    }
+
+    fun setOnlyWifi(on: Boolean) {
+        onlyWifi.value = on
+        prefs.edit().putBoolean("onlyWifi", on).apply()
+        applyWifiRule()
+    }
+
+    /** Android says the phone's network changed. */
+    fun networkChanged(wifi: Boolean) {
+        onWifi.value = wifi
+        applyWifiRule()
+    }
+
+    /** True while Only on Wi-Fi holds downloads back (on and off Wi-Fi). */
+    val heldForWifi get() = onlyWifi.value && onWifi.value == false
+
+    /**
+     * Only on Wi-Fi: off Wi-Fi, running downloads pause and the queue stops, remembered; back on Wi-Fi (or with the
+     * switch off) they go on by themselves.
+     */
+    private fun applyWifiRule() {
+        synchronized(this) {
+            if (heldForWifi) {
+                if (heldBack.isEmpty() && !queueHeld) {
+                    heldBack = core.rows().filter { it.status.isRunning }.map { it.id }
+                    queueHeld = core.queueRunning()
+                    core.pause(heldBack)
+                    core.stopQueue()
+                    if (heldBack.isNotEmpty() || queueHeld) showNote("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)")
+                }
+            } else if (heldBack.isNotEmpty() || queueHeld) {
+                if (queueHeld) core.startQueue()
+                core.resume(heldBack)
+                heldBack = emptyList()
+                queueHeld = false
+            }
+        }
+        refresh()
+    }
+
+    /**
+     * Adds a download. A name another file has is kept under a new one, skipped or replaced as Settings say (New
+     * Download asks first and passes the name it chose). Off Wi-Fi with Only on Wi-Fi, it waits in the queue.
+     */
+    fun add(
+        url: String, mirrors: List<String>, folder: String, name: String?, size: ULong?, connections: UInt, start: Boolean,
+        early: ULong?, stream: Boolean, soundOnly: Boolean, request: NewRequest?,
+    ): AddResult? {
+        var chosen = name
+        if (name == null) {
+            val plan = core.planAdd(url, null, folder, size)
+            if (plan is AddPlan.Clash) when (settings.value.whenFileExists) {
+                WhenFileExists.SKIP -> { early?.let { core.cancelEarly(it) }; return null }
+                WhenFileExists.REPLACE -> {
+                    plan.id?.let { core.remove(listOf(it), true) }
+                    if (plan.id == null) plan.path?.let { runCatching { core.trashFile(it) } }
+                }
+                else -> chosen = plan.keptName
+            }
+        }
+        val go = start && !heldForWifi
+        val r = core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
+        if (start && !go) showNote("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)")
+        else if (r.asMirror) showNote("Added as a mirror of “${core.rows().firstOrNull { it.id == r.id }?.name}”")
+        refresh()
+        return r
+    }
+
+    /**
+     * Follows the phone's network: whether a VPN is on (Android says only that some VPN is, never which) and whether
+     * it's on Wi-Fi. Tests leave it off and say what the network is themselves.
+     */
+    fun watchNetwork() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        fun check() {
+            val all = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
+            vpnChanged(all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) })
+            networkChanged(all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) })
+        }
+        val request = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = check()
+            override fun onLost(network: Network) = check()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = check()
+        })
+        check()
+    }
+
+    /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10) and lets the list go. */
+    fun quit() {
+        poll?.cancel()
+        core.quit(5.0)
+        synchronized(Companion) { if (model === this) model = null }
+    }
+
+    /** The VPN state changed: a note dismissed in another state shows again once no VPN is on. */
+    fun vpnChanged(on: Boolean) {
+        val was = vpnOn.value
+        vpnOn.value = on
+        if (was != null && was != on && on) {
+            vpnDismissedIn.value = null
+            prefs.edit().remove("vpnDismissedIn").apply()
+        }
+    }
+
+    fun dismissVpnNote() {
+        vpnDismissedIn.value = "off"
+        prefs.edit().putString("vpnDismissedIn", "off").apply()
+    }
+
+    fun showNote(text: String, action: String? = null, run: (() -> Unit)? = null) {
+        _note.value = Note(text, action, run)
+    }
+
+    fun clearNote(n: Note) {
+        if (_note.value?.stamp == n.stamp) _note.value = null
+    }
+
+    // --- Actions on downloads (spec §4) -------------------------------------------------------------------------
+
+    fun resume(ids: List<ULong>) = act { if (ids.isEmpty()) core.startQueue() else core.resume(ids) }
+    fun pause(ids: List<ULong>) = act { core.pause(ids) }
+    fun restart(ids: List<ULong>) = act { core.restart(ids) }
+    fun startQueue() = act { core.startQueue() }
+    fun stopQueue() = act { core.stopQueue() }
+    fun stopAll() = act { core.pauseAll() }
+
+    /** Delete: removes the entries, and with `files` moves their files to the app's Trash; "N removed" with Undo. */
+    fun delete(ids: List<ULong>, files: Boolean) {
+        scope.launch(Dispatchers.IO) { deleteNow(ids, files) }
+    }
+
+    /** Delete, waiting until it's done (a running download is let stop first, so call it off the main thread). */
+    fun deleteNow(ids: List<ULong>, files: Boolean) {
+        val kept = core.remove(ids, files)
+        refresh()
+        refreshTrash()
+        val text = if (kept.isEmpty()) "${ids.size} removed"
+        else "${ids.size} removed; ${kept.size} file${if (kept.size == 1) "" else "s"} couldn't go to the Trash"
+        showNote(text, "Undo") { undoDelete() }
+    }
+
+    fun undoDelete() {
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { core.undoRemove() }
+            refresh()
+            refreshTrash()
+            showNote(if (n == 0u) "Nothing to undo" else "$n put back")
+        }
+    }
+
+    fun restoreFromTrash(ids: List<ULong>) {
+        scope.launch {
+            val problems = withContext(Dispatchers.IO) { core.restoreFromTrash(ids) }
+            refresh()
+            refreshTrash()
+            showNote(problems.firstOrNull() ?: "${ids.size} restored")
+        }
+    }
+
+    fun deleteForever(ids: List<ULong>) {
+        scope.launch {
+            withContext(Dispatchers.IO) { core.deleteForever(ids) }
+            refreshTrash()
+        }
+    }
+
+    fun emptyTrash() {
+        scope.launch {
+            withContext(Dispatchers.IO) { core.emptyTrash() }
+            refreshTrash()
+        }
+    }
+
+    private fun act(f: () -> Unit) {
+        f()
+        refresh()
+    }
+
+    /** The rows a chip and the search show, newest first (the core's order). */
+    fun visible(rows: List<DownloadRow>, filter: Filter, search: String): List<DownloadRow> =
+        rows.filter { filterMatches(filter, it.status) && (search.isEmpty() || searchMatches(it, search)) }
+
+    companion object {
+        @Volatile private var model: AppModel? = null
+
+        /** The app's model, made at first use (the list lives in the app's own files; downloads go to Download). */
+        fun get(ctx: Context): AppModel = model ?: synchronized(this) {
+            model ?: AppModel(
+                ctx.applicationContext,
+                File(ctx.filesDir, "hdm").apply { mkdirs() },
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            ).also { model = it; it.watchNetwork() }
+        }
+
+        /** Tests: a fresh list in its own folder (the old one is let go). */
+        fun reset(ctx: Context, dataDir: File, downloadsDir: File): AppModel = synchronized(this) {
+            model?.let { it.poll?.cancel(); it.core.quit(5.0); it.core.close() }
+            ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().clear().commit()
+            AppModel(ctx.applicationContext, dataDir.apply { mkdirs() }, downloadsDir.apply { mkdirs() }).also { model = it }
+        }
+    }
+}
+
+/** Connecting, downloading or finishing (waiting in the queue isn't running). */
+val DownloadStatus.isRunning get() = this is DownloadStatus.Connecting || this is DownloadStatus.Downloading ||
+    this is DownloadStatus.Finishing
+val DownloadStatus.isFinished get() = this is DownloadStatus.Finished
+val DownloadStatus.isPaused get() = this is DownloadStatus.Paused
+val DownloadStatus.isFailed get() = this is DownloadStatus.Failed
+val DownloadStatus.isWaiting get() = this is DownloadStatus.Waiting
