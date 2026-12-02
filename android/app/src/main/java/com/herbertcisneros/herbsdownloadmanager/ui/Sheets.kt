@@ -276,7 +276,8 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
     val one = rows.singleOrNull()
     val finished = one?.status?.isFinished == true
     val ids = rows.map { it.id }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    // Open all the way: half open, its last command sat on the gesture bar.
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         // Its first line says what the commands act on: the download's name, or how many.
         Secondary(
             one?.name ?: "${rows.size} downloads",

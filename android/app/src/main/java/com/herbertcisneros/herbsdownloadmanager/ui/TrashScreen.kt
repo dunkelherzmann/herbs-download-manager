@@ -121,7 +121,8 @@ fun NoteBar(ui: Ui) {
     }
     // As the main screen's footer: the note with its Undo, never a note without the step it offers.
     note?.let { n ->
-        Surface(tonalElevation = 3.dp) {
+        // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
+        Surface(color = bandColor()) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 12.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
                 NoteText(n) { ui.model.clearNote(n); n.run?.invoke() }
             }

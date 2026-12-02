@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -226,9 +227,11 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
         }
         Secondary("Tap a source to pick it; its box turns it on or off.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal) { Text("Make Main Link") }
-            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal) { Text("Remove") }
-            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished) { Text("Add Mirror…") }
+            // Three framed buttons on one line each: less inner padding than Material's 24 dp, so they fit a phone.
+            val pad = PaddingValues(horizontal = 14.dp)
+            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Make Main Link", maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Remove", maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished, contentPadding = pad) { Text("Add Mirror…", maxLines = 1, softWrap = false) }
         }
     }
 }

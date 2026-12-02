@@ -1,15 +1,9 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,11 +65,11 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             model.showNote("Links exported")
         }
     }
-    // The screen dims behind the open menu, as behind a dialog: a popup of its own over the whole window, under the
-    // menu's. A tap on it reaches the menu's popup first, which closes.
+    // The screen dims behind the open menu, the status bar too, as behind a dialog: an empty dialog window under the
+    // menu's popup (added after it, so on top). A tap outside the menu reaches the menu's popup first, which closes.
     if (open) {
-        Popup(popupPositionProvider = WholeWindow) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
+        Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Box(Modifier.fillMaxSize())
         }
     }
     // One width for the menu and its submenus, so a submenu takes the menu's place exactly.
@@ -177,7 +171,3 @@ fun quit(ui: Ui) {
     ui.finish()
 }
 
-/** A popup over the whole window, from its top-left corner. */
-private object WholeWindow : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
-}

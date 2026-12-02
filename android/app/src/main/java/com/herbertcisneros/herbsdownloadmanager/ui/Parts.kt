@@ -219,7 +219,7 @@ fun TopAlertDialog(
                 // Taps inside the card don't dismiss it.
                 modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-                shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp,
+                shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp,
             ) {
                 Column(Modifier.padding(24.dp)) {
                     if (icon != null) Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { icon() }

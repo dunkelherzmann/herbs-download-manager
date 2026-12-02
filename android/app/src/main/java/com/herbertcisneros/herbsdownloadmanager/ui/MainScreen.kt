@@ -363,7 +363,8 @@ private fun Footer(ui: Ui) {
         delay(if (n.action != null) 8000 else 4000)
         model.clearNote(n)
     }
-    Surface(tonalElevation = 3.dp) {
+    // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
+        Surface(color = bandColor()) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             val n = note
             if (n != null) {

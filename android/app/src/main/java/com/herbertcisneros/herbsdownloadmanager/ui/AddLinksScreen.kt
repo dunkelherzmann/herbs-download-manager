@@ -98,7 +98,8 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
     Scaffold(
         topBar = { Header("Add Links", s.from, onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } } },
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
+            // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
+        Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) {
                     val downloads = if (mirrors && checked.isNotEmpty()) 1 else checked.size
                     val withMirror = if (mirrors && checked.size > 1) ", 1 with a mirror" else ""
