@@ -16,7 +16,6 @@ import android.os.IBinder
 import android.util.Log
 import android.widget.RemoteViews
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
-import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import com.herbertcisneros.herbsdownloadmanager.core.speedText
 import com.herbertcisneros.herbsdownloadmanager.ui.fileUri
@@ -61,49 +60,6 @@ fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
             running.map { r -> ShadeLine(r.name, r.size?.let { percentOf(r.downloaded, it) }) }, listOf("Pause All", "Stop Queue"),
         )
     }
-}
-
-/** One run of the notification's bar of segments: its length in thousandths of the file, and its colour. */
-data class BarRun(val length: Int, val color: Int)
-
-/** Finished green and the accent blue of the bar of segments, and its track. */
-const val BAR_DONE = 0xFF2E9E4F.toInt()
-const val BAR_HEAD = 0xFF2F6FDE.toInt()
-const val BAR_TRACK = 0x40808080
-
-/**
- * Android 16's bar of segments, as the mockup draws it: what each connection fetched in green with a blue head where it
- * works now (6% of the file, once it fetched twice that), the rest the track. Android draws no more than 15 segments
- * and none narrower than its minimum width (else one full bar, seen on the emulator), and merging pieces would make
- * the bar lie about what's done: so when any piece is narrower than 6% or there are more than 15, none (the caller
- * draws Android's plain bar filled to the percentage).
- */
-fun barRuns(segments: List<SegmentInfo>, size: ULong): List<BarRun> {
-    val total = size.toDouble()
-    if (segments.isEmpty() || total <= 0) return emptyList()
-    val runs = mutableListOf<BarRun>()
-    fun add(from: Double, to: Double, color: Int) {
-        val len = ((minOf(to, total) - from) / total * 1000).toInt()
-        if (len <= 0) return
-        if (runs.isNotEmpty() && runs.last().color == color) runs[runs.lastIndex] = BarRun(runs.last().length + len, color)
-        else runs += BarRun(len, color)
-    }
-    var at = 0.0
-    for (seg in segments.sortedBy { it.start }) {
-        // Clamped, so a range that overlaps the last one, or a position outside its range, can't make a bad bar.
-        val start = maxOf(seg.start.toDouble(), at)
-        val end = maxOf(seg.end.toDouble(), start)
-        val pos = seg.pos.toDouble().coerceIn(start, end)
-        if (start > at) add(at, start, BAR_TRACK)
-        val head = if (seg.active && pos - start >= total * 0.12) total * 0.06 else 0.0
-        add(start, pos - head, BAR_DONE)
-        add(pos - head, pos, BAR_HEAD)
-        add(pos, end, BAR_TRACK)
-        at = maxOf(at, end)
-    }
-    if (total > at) add(at, total, BAR_TRACK)
-    if (runs.size > 15 || runs.any { it.length < 60 }) return emptyList()
-    return runs
 }
 
 /** The service runs while anything downloads, or while the queue runs with downloads waiting. */
@@ -186,8 +142,6 @@ object Background {
     /** When the last start was refused (Android refuses one while the app is out of sight): tried again 10 s later. */
     private var refusedAt = 0L
     private var shade: Shade? = null
-    private var segments: List<SegmentInfo> = emptyList()
-    private var size: ULong? = null
     /** False when pausing the one download means starting over: Pause then asks first, in the app. */
     private var resumable = true
     private var shown: Shade? = null
@@ -221,8 +175,6 @@ object Background {
             announceFinished(ctx, model, rows)
             shade = shadeOf(rows, queueText)
             val one = shade?.one?.let { id -> rows.firstOrNull { it.id == id } }
-            segments = one?.let { model.segments.value[it.id] }.orEmpty()
-            size = one?.size
             resumable = one?.resumable ?: true
             wanted = needsService(rows, queueRunning)
             val s = service
@@ -323,9 +275,9 @@ object Background {
                 else -> button(ctx, t, STOP_ALL) // Stop All, Pause All
             },
         )
-        val segmented = if (s.one != null && Build.VERSION.SDK_INT >= 36) segmentsStyle(s.percent) else null
+        // Android's plain bar. Its bar of segments (Android 16, ProgressStyle) drew as a full bar for our notification
+        // on the emulator with 12 segments though 3 drew right: not used until that's understood (layout.md).
         when {
-            segmented != null -> b.setStyle(segmented)
             s.lines.isNotEmpty() -> {
                 b.setProgress(100, s.percent ?: 0, s.percent == null)
                 b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(folded(ctx, s))
@@ -333,23 +285,6 @@ object Background {
             s.one != null -> b.setProgress(100, s.percent ?: 0, s.percent == null)
         }
         return b.build()
-    }
-
-    /**
-     * Android 16's segmented bar, as the mockup draws it: what each connection fetched in green with a short blue head
-     * where it works now, the rest the track. Android allows a limited number of segments: past that, a plain bar.
-     */
-    private fun segmentsStyle(percent: Int?): Notification.Style? {
-        if (Build.VERSION.SDK_INT < 36) return null
-        if (size == null || percent == null) return null
-        val runs = barRuns(segments, size!!)
-        // Pieces too narrow to draw: Android's plain bar filled to the percentage (a one-segment ProgressStyle is drawn
-        // as a full bar, seen on the emulator).
-        if (runs.isEmpty()) return null
-        val style = Notification.ProgressStyle().setStyledByProgress(false)
-            .setProgressSegments(runs.map { r -> Notification.ProgressStyle.Segment(r.length).setColor(r.color) })
-        style.setProgress(runs.sumOf { it.length } * percent / 100)
-        return style
     }
 
     /** Several folded into one: the title, the speed and time left, a line per file with its percentage (the bar is Android's). */
