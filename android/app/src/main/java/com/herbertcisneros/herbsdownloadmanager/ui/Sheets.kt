@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
@@ -285,6 +287,8 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
         )
         @Composable fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             ListItem(
+                // No colour of its own: the sheet is one colour, as New Download is.
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text(text, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) },
                 modifier = Modifier.then(if (enabled) Modifier.clickableRow { onClose(); action() } else Modifier),
             )

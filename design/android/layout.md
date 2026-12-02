@@ -199,6 +199,7 @@ Herb's DM's own Trash (decision 2), from ☰ ▸ Trash.
 - Under the list: "Files stay here until you delete them forever or empty the Trash. Restore puts a file back in its folder and its download back in the list."
 - **Empty Trash** asks "Empty the Trash?" / "3 files (4.1 GB) are deleted for good. This can't be undone." with Empty Trash and **Cancel** (the default). **Delete Forever** asks the same way for the picked files.
 - How long files stay is not drawn: nothing empties the Trash by itself here (open question).
+- **Footer:** none, except for a few seconds after an action, when the note it left shows there as on the main screen ("1 restored", or "2 removed" with Undo when the list was changed just before).
 
 ## In-app browser (`browser.png`, `browser-download.png`) [41–45]
 

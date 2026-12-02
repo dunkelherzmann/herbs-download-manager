@@ -169,7 +169,7 @@ private fun MenuWindow(open: Boolean, onClose: () -> Unit, content: @Composable 
             Modifier.fillMaxSize()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 60.dp, end = 8.dp, bottom = 16.dp),
+                .padding(top = 60.dp, end = 16.dp, bottom = 16.dp),
             contentAlignment = Alignment.TopEnd,
         ) {
             Surface(

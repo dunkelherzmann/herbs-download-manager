@@ -129,6 +129,16 @@ class ShotsTest : Base() {
         tip("row", "Pause ")
         tip("queue", "Stop Queue")
         statusBar()
+        // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
+        model.stopQueue()
+        val paused = model.rows.value.first { it.status.isRunning }.id
+        model.pause(listOf(paused))
+        addDirect("$L/no-such-file.bin")
+        addDirect("$L/slow.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isFailed } && model.rows.value.first { it.id == paused }.status.isPaused }
+        shot("main-states")
+        model.resume(listOf(paused))
+        model.startQueue()
         model.vpnChanged(false)
         waitFor("No VPN is on")
         shot("vpn")

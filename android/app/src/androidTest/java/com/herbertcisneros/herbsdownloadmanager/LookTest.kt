@@ -11,7 +11,15 @@ import com.herbertcisneros.herbsdownloadmanager.ui.FilesLight
 import com.herbertcisneros.herbsdownloadmanager.ui.connectionCount
 import com.herbertcisneros.herbsdownloadmanager.ui.footerText
 import com.herbertcisneros.herbsdownloadmanager.ui.shortFolder
+import com.herbertcisneros.herbsdownloadmanager.ui.stateText
+import com.herbertcisneros.herbsdownloadmanager.core.ChecksumAlgorithm
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The Designer's round-2 findings (design/reviews.md, 2026-12-02): text that fits and the Files app's colours. */
@@ -42,6 +50,30 @@ class LookTest : Base() {
         assertEquals(Color(0xFF202124), FilesDark.surface)
         assertEquals(Color(0xFF8AB4F8), FilesDark.primary)
         assertEquals(Color(0xFF5F6368), FilesDark.outlineVariant)
+    }
+
+    /** Round 3: the header says the state alone; the percentage is under the bar. */
+    @Test fun theDownloadScreensHeaderSaysTheStateAlone() {
+        val id = addDirect("$NR/test.bin", start = false)
+        waitUntil { model.rows.value.any { it.id == id } }
+        val row = model.rows.value.first { it.id == id }
+        assertTrue(row.status.isPaused || row.status.isWaiting)
+        assertEquals(if (row.status.isPaused) "Paused" else "Waiting", stateText(row))
+    }
+
+    /** Round 3: Options has no Set Checksum button; a whole value applies as it's typed, an empty one clears it. */
+    @Test fun aChecksumAppliesAsItsTyped() {
+        val id = addDirect("$NR/test.bin", start = false)
+        val name = model.rows.value.first { it.id == id }.name
+        waitFor(name)
+        rule.onNodeWithText(name).performClick()
+        rule.onNode(hasText("Options") and hasClickAction()).performClick()
+        rule.onNodeWithText("Checksum to verify at the end").assertIsDisplayed()
+        rule.onNodeWithText("Set Checksum").assertDoesNotExist()
+        rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextInput("a".repeat(64))
+        waitUntil { model.core.detail(id)?.checksumAlgorithm == ChecksumAlgorithm.SHA256 }
+        rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextClearance()
+        waitUntil { model.core.detail(id)?.checksumAlgorithm == null }
     }
 
     @Test fun settingsSwitchesCarryTheirNames() {

@@ -1,5 +1,11 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Icon
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
@@ -93,7 +99,7 @@ fun DetailScreen(ui: Ui, id: ULong) {
     }
     val row = d.row
     Scaffold(topBar = {
-        Header(row.name, row.statusText, onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
+        Header(row.name, stateText(row), onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -156,15 +162,15 @@ private fun InfoTab(ui: Ui, d: DownloadDetail) {
             Text("The file isn't there any more: it was moved or deleted outside Herb's DM.", color = MaterialTheme.colorScheme.error)
         }
         Field("Link", row.url)
-        Field("Folder", folderName(row.folder))
+        Field("Folder", shortFolder(row.folder))
         val total = row.size?.let { bytesText(it) } ?: "unknown"
         Field("Size", "$total, ${if (row.resumable) "resumable" else "can't resume"}")
-        Field("Added", dateText(row.added))
-        Field("Finished", dateText(row.finished))
-        if (d.checksumAlgorithm != null || d.verified != null) {
-            Field("Checksum", listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "))
-            d.verified?.let { Field("Checked", it) }
-        }
+        Field("Added · Finished", "${dateText(row.added)} · ${dateText(row.finished)}")
+        // The checksum and its result, "none" until one is set (layout.md).
+        Field("Checksum", listOfNotNull(
+            if (d.checksumAlgorithm == null) "none" else listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "),
+            d.verified,
+        ).joinToString(" · "))
         Field("Note", row.note.ifEmpty { "none" }) {
             TipButton(Icons.Outlined.Edit, "Edit note", "Edit note: change or clear this download's note") { ui.ask = Ask.Note(row.id) }
         }
@@ -260,31 +266,42 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
             Text("Speed limit", Modifier.weight(1f))
             Switch(limitOn, { limitOn = it; applyLimit() }, Modifier.semanticsLabel("Speed limit"))
         }
-        if (limitOn) Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text("Most") })
-            Spacer(Modifier.width(8.dp))
-            UNITS.forEachIndexed { i, (u, _) -> TextButton(onClick = { unit = i; applyLimit() }) { Text(u, color = if (unit == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
+        // Limit to and Unit show while the limit is off too, dimmed (the mockup's Options).
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, enabled = limitOn, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text("Limit to") })
+            Choice("Unit", UNITS[unit].first, UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
         }
-        HorizontalDivider()
-        Text("Checksum to verify", style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Algorithm", Modifier.weight(1f))
-            TextButton(onClick = { algoMenu = true }) { Text(algorithm?.title() ?: "From the value") }
-            DropdownMenu(algoMenu, { algoMenu = false }) {
-                ChecksumAlgorithm.entries.forEach { a -> DropdownMenuItem(text = { Text(a.title()) }, onClick = { algorithm = a; algoMenu = false }) }
-            }
+        Text("Checksum to verify at the end", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+        // A checksum applies as soon as the value is whole: no button. An empty value clears it.
+        fun applyChecksum() {
+            checkProblem = if (value.isEmpty()) model.core.setChecksum(id, null, "") else model.core.setChecksum(id, algorithm ?: checksumAlgorithmOf(value), value)
         }
+        val picked = checksumAlgorithmOf(value)
+        val choices = listOf(picked?.let { "${it.title()} (picked from the length)" } ?: "Picked from the length") + ChecksumAlgorithm.entries.map { it.title() }
+        Choice("Algorithm", algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1]; applyChecksum() }
         OutlinedTextField(
-            value, { value = it.trim(); checkProblem = null }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            value, { value = it.trim(); applyChecksum() }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             isError = checkProblem != null, supportingText = checkProblem?.let { { Text(it) } },
-            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim() } },
+            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim(); applyChecksum() } },
         )
-        OutlinedButton(onClick = {
-            val a = algorithm ?: checksumAlgorithmOf(value)
-            checkProblem = model.core.setChecksum(id, a, value)
-            if (checkProblem == null) model.showNote("Checksum set")
-        }) { Text("Set Checksum") }
+    }
+}
+
+/** A framed field that opens a list to pick from (the Options tab's Unit and Algorithm). */
+@Composable
+private fun Choice(label: String, shown: String, choices: List<String>, enabled: Boolean = true, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            shown, {}, readOnly = true, enabled = enabled, singleLine = true, label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+            trailingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null) },
+        )
+        // The field itself doesn't take taps while read-only: a cover over it opens the list.
+        Box(Modifier.matchParentSize().padding(top = 8.dp).clickable(enabled = enabled, role = Role.DropdownList) { open = true }.semanticsLabel(label))
+        DropdownMenu(open, { open = false }) {
+            choices.forEachIndexed { i, c -> DropdownMenuItem(text = { Text(c) }, onClick = { open = false; onPick(i) }) }
+        }
     }
 }
 
@@ -296,3 +313,15 @@ fun ChecksumAlgorithm.title() = when (this) {
 }
 
 fun Modifier.semanticsLabel(label: String) = this.semantics { contentDescription = label }
+
+/** The header's line under the file name: the state alone ("Downloading"); the figures are under the bar. */
+fun stateText(row: DownloadRow): String = when (row.status) {
+    DownloadStatus.Waiting -> "Waiting"
+    DownloadStatus.Connecting -> "Connecting"
+    DownloadStatus.Downloading -> "Downloading"
+    DownloadStatus.Finishing -> "Finishing"
+    DownloadStatus.Paused -> "Paused"
+    DownloadStatus.Finished -> "Finished"
+    // A failed download says why.
+    is DownloadStatus.Failed -> row.statusText
+}
