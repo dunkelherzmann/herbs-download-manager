@@ -299,7 +299,8 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            if (!row.status.isFinished) {
+            // Finished and failed rows have no bar (mockup): their line says it all.
+            if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
             Secondary(rowLine(row), color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -309,9 +310,10 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
         Spacer(Modifier.width(12.dp))
         when {
             selecting -> {}
-            row.status.isRunning || row.status.isWaiting ->
+            row.status.isRunning ->
                 TipButton(Icons.Filled.Pause, "Pause ${row.name}", "Pause: stop this download, keeping what's downloaded", look = Look.Round) { ui.pause(listOf(row.id)) }
-            row.status.isPaused ->
+            // A waiting one starts now (the mockup's ▶ on a Waiting row).
+            row.status.isPaused || row.status.isWaiting ->
                 TipButton(Icons.Filled.PlayArrow, "Resume ${row.name}", "Resume: continue this download", look = Look.Round) { ui.model.resume(listOf(row.id)) }
             row.status.isFailed ->
                 TipButton(Icons.Outlined.Refresh, "Retry ${row.name}", "Retry: try this download again", look = Look.Round) { ui.model.resume(listOf(row.id)) }

@@ -112,4 +112,25 @@ class LookTest : Base() {
         rule.onNodeWithContentDescription("Check for a VPN").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Only on Wi-Fi").performScrollTo().assertIsDisplayed()
     }
+
+    /** Designer round 4: a Waiting row's button is Resume, as the mockup draws it, and starts that download now. */
+    @Test fun aWaitingRowsButtonResumesIt() {
+        addDirect("$L/slow.bin", start = false)
+        waitUntil { model.rows.value.single().status.isWaiting }
+        rule.onNodeWithContentDescription("Pause slow.bin").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Resume slow.bin").performClick()
+        waitUntil { !model.rows.value.single().status.isWaiting }
+    }
+
+    /** Spec M3: Add Mirror… works on a finished download too (the mirror is used when it restarts). */
+    @Test fun aFinishedDownloadTakesAMirror() {
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        rule.onNodeWithText("small.bin").performClick()
+        rule.onNodeWithText("Mirrors").performClick()
+        rule.onNodeWithText("Add Mirror…").performClick()
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performTextInput("$M1/small.bin")
+        rule.onNodeWithText("Add").performClick()
+        waitFor("$M1/small.bin")
+    }
 }

@@ -127,7 +127,7 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                 HorizontalDivider()
                 item("Stop All") { model.stopAll() }
                 HorizontalDivider()
-                item("Add Mirror…", chosen.size == 1 && !chosen[0].status.isFinished) { ui.ask = Ask.AddMirror(targets[0]) }
+                item("Add Mirror…", chosen.size == 1) { ui.ask = Ask.AddMirror(targets[0]) }
                 item("Properties", chosen.size == 1) { ui.go(Screen.Detail(targets[0])) }
                 HorizontalDivider()
                 item("Rename…", chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Rename(targets[0]) }

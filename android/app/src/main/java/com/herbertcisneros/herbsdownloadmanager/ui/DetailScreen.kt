@@ -57,7 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.Alignment import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -106,9 +106,17 @@ fun DetailScreen(ui: Ui, id: ULong) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SegmentBar(d.segments, row.size, row.fraction ?: if (row.status.isFinished) 1.0 else null, Modifier.padding(vertical = 8.dp), height = 10)
-                val percent = row.fraction?.let { "${(it * 100).toInt()}% · " } ?: ""
-                Text(percent + row.sizeText, style = MaterialTheme.typography.titleMedium)
-                if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
+                // The mockup's figures: the percentage large, the sizes and (while it runs) speed and time left beside it.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    row.fraction?.let {
+                        Text("${(it * 100).toInt()}%", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Column {
+                        Text(row.sizeText, style = MaterialTheme.typography.titleMedium)
+                        if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
+                    }
+                }
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
             }
             CommandRow {
@@ -233,14 +241,15 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
                 }
             }
         }
-        Secondary("Tap a source to pick it; its box turns it on or off.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Three framed buttons on one line each: less inner padding than Material's 24 dp, so they fit a phone.
             val pad = PaddingValues(horizontal = 14.dp)
             OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Make Main Link", maxLines = 1, softWrap = false) }
             OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Remove", maxLines = 1, softWrap = false) }
-            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished, contentPadding = pad) { Text("Add Mirror…", maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, contentPadding = pad) { Text("Add Mirror…", maxLines = 1, softWrap = false) }
         }
+        // The hint under the buttons, as the mockup has it.
+        Secondary("Tap a source to pick it; its box turns it on or off.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
 }
 

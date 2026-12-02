@@ -36,6 +36,10 @@ import java.io.File
 class ShotsTest : Base() {
     private val mode = InstrumentationRegistry.getArguments().getString("shots")
 
+    /** The rows read "Download" as on a phone (Designer round 4), from a private folder of that name: the shared one
+     * holds other sessions' files. */
+    override val downloadsName = "Download"
+
     // In Download: the test run uninstalls the app, and its own files with it.
     private val dir get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), folder).apply { mkdirs() }
 
@@ -160,6 +164,12 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("search").performTextInput("slow")
         shot("search")
         rule.onNodeWithContentDescription("Back").performClick()
+        // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
+        rule.onNodeWithText("test.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("More").performClick()
+        shot("more-unfinished")
+        back()
+        rule.onNodeWithContentDescription("Leave selection").performClick()
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
         shot("selection")
         rule.onNodeWithText("More").performClick()
@@ -233,6 +243,9 @@ class ShotsTest : Base() {
         shot("settings-2")
         rule.onNodeWithText("Server limits").performScrollTo()
         shot("settings-3")
+        // The very end: Network ▸ Only on Wi-Fi.
+        rule.onNodeWithContentDescription("Only on Wi-Fi").performScrollTo()
+        shot("settings-4")
         rule.onNodeWithContentDescription("Back").performClick()
         model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))
         model.pause(listOf(id))

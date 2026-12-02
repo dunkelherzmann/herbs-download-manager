@@ -82,7 +82,7 @@ fun TrashScreen(ui: Ui) {
                             val at = item.deleted.toLong() * 1000
                             val ago = if (System.currentTimeMillis() - at < 60_000) "just now"
                             else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                            Secondary("${bytesText(item.size)} · ${shortFolder(item.folder)} · deleted $ago")
+                            Secondary("${bytesText(item.size)} · from ${shortFolder(item.folder)} · deleted $ago")
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
