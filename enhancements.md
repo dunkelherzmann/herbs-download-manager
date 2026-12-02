@@ -370,3 +370,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Android
 - [ ] **Android: tabs in the in-app browser.** *Requested 2026-12-03 · Android.* His words: "the browser should support tabs". Several pages open at once, each with its own session, its own Found on this page and ad-blocker count; open, switch and close tabs; incognito tabs; the open tabs come back after a restart as the last page does now.
   - [ ] Android
+- [ ] **Android: every browser feature of Firefox for Android in the in-app browser.** *Requested 2026-12-03 · Android.* His words: "add all browser features from the source browser"; asked which, he chose Firefox for Android (the browser Browse's engine, GeckoView, comes from). Tabs are the entry above.
+  - [ ] Android
