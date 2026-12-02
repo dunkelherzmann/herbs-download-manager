@@ -230,6 +230,64 @@ browser's downloads with the page's cookies, referrer and User-Agent (the popup'
 on here). **Left out** for now: Select All, Delete All, the list's order and Naming Rules (open questions in the
 handoff). **New on Android:** the browser itself, its address row and the ad blocker's shield.
 
+## The browser's History, Favorites and Incognito (`browser-menu.png`, `history.png`, `favorites.png`, `incognito.png`, `browser-tooltips.png`) [47–53]
+
+Asked by Herbert (2026-12-02): "I also want the builtin browser to support history (viewing/clearing), incognito mode
+and favorites. It should act as a browser." The address row stays exactly as approved in `browser.png`.
+
+- **☰ in the browser** [47, 48] starts with the browser's own items, then the app's menu exactly as on every other
+  screen [2]. Text only, one left edge, like the main menu:
+  - **Add to Favorites** (or **Remove from Favorites** when the page is already one) · **Favorites** · **History** ·
+    **Incognito** — File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager — Quit Herb's DM.
+  - **Add to Favorites** [47] keeps the page you're on, under its title; the item then reads Remove from Favorites. Either
+    way a short note shows for a few seconds above the bottom bar, with **Undo** [53].
+  - **While incognito** the Incognito item is gone (Leave, on the strip, is the one way out); Add to Favorites, Favorites
+    and History stay (History shows the pages from before; incognito pages are never in it).
+  - On the other screens ☰ is unchanged; Browse is the way into the browser, and these items are reached from there.
+- **History** [49], a full screen like Trash:
+  - **Header:** ← "History" over "7 pages", 🔍 Search, ☰.
+  - **A row of its own:** **Clear History…** [50].
+  - **The list:** newest first, grouped by day under "Today", "Yesterday", then the weekday and date. Each row: the
+    site's small icon, the page's title, then site · time. **Tap** opens the page in the browser. **✕** at the right
+    end removes that page at once, with "“Blender 4.3” removed" and **Undo** [53].
+  - **Search** works as in the main screen: the header becomes ← · a field with ✕ · ☰, the list shows only the pages
+    whose title or address holds the text, with "3 of 7 pages hold “ubuntu”" under them.
+  - Empty (`history.png`, right): a history sign, "No pages yet", "Pages you visit show here, newest first. Incognito
+    pages don't."; Search and Clear History… are dimmed.
+- **Clear History?** [50], a dialog near the top: "Takes visited pages out of History. Favorites, downloads and
+  sign-ins stay." Then one choice: **Last hour** (the default) · **Today** · **Everything**, each with how many pages
+  it takes. **Clear** and **Cancel** (filled, the default). It can't be undone, so it asks; the count says how much.
+- **Favorites** [51], a full screen:
+  - **Header:** ← "Favorites" over "6 pages", ☰. No search: the list is short.
+  - **Rows:** the site's small icon, the name, the address, and **✎ Edit** at the right end; no dividers, as in History. Newest added last. **Tap**
+    opens the page.
+  - **✎** opens **Edit Favorite**: the Name field (focused), the address under it, and **Remove** · **Cancel** ·
+    **Save** (filled). Remove takes it off at once with "“Ubuntu releases” removed" and Undo [53] (`favorites.png`, right).
+  - Under the list: "While browsing, ☰ ▸ Add to Favorites keeps the page you're on here."
+  - Empty: a star, "No favorites yet", "While browsing, choose ☰ ▸ Add to Favorites to keep the page here."
+- **Incognito** [52]:
+  - **Way in:** ☰ ▸ Incognito. It opens an empty incognito page with the address field focused, and a page in the
+    middle that says what it means: not in History, not reopened by Browse; Leave deletes its cookies and site data (signed
+    out of each site used); downloads still go to the list and favorites are kept.
+  - **Looks:** the status bar, address row and bottom bar take a dark violet tint (a stand-in, the same in light and
+    dark), and a **strip** under the address row reads "Incognito · not kept in History" with **Leave**. Everything else
+    (Back, Forward, the shield, ⟳, ☰, Downloads, Found on this page) works as usual. On the empty incognito page
+    **Found on this page (0)** is outlined and dimmed, as it is on any page with nothing found.
+  - **Way out:** **Leave** on the strip, the only one. It deletes the session's cookies, site data, cache and its
+    back/forward list, and goes back to the page that was open before, with the note "Incognito ended; its cookies are
+    deleted" [53]. Quit Herb's DM, or Android closing the app, ends it the same way.
+  - **While it's on**, going to the list (Downloads, Back from the first page) keeps it: Browse comes back to the
+    incognito page, strip and all.
+  - **Nothing is remembered:** no History, not the last page, not the ad blocker's per-site switch. Downloads started in it
+    go to the list as usual, with the page's cookies sent once for that download (as [45]); the list keeps them.
+  - The ad blocker and Found on this page work as usual.
+
+**From** (rows 47–53 of `references.md`): the menu holding History, Favorites and the private mode is every phone
+browser's (Firefox, Chrome, Lightning and 1DM, ADM); grouping by day, the search and the time range from Firefox; the
+private tint and "deleted when it ends" from Firefox, and "downloads and bookmarks stay" from Chrome; remove one page from
+1DM's long-press "Remove from history" made a visible ✕. **Ours:** Add to Favorites turning into Remove from
+Favorites in the same place, the strip with Leave, and one browser page in place of private tabs.
+
 ## Share and the Sharesheet (`share.png`) [29]
 
 "Herb's DM" appears in Android's Sharesheet for links and text. One link opens the New Download sheet over the app
@@ -263,11 +321,15 @@ second says what it does, from spec §3's hover texts; a hardware keyboard's sho
 | Where | Button | Accessible label | Long-press tooltip |
 |---|---|---|---|
 | Main header | 🔍 | Search | Search: show only downloads whose name, link or note contains some text |
-| Every full screen's header | ☰ | Main Menu | Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit |
-| Search, Add Links, Download screen, Settings, Trash | ← | Back | Back: return to the list (closes the search) |
+| Every other full screen's header | ☰ | Main Menu | Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit |
+| Search, Add Links, Download screen, Settings, Trash, History, Favorites | ← | Back | Back: return to the list (closes the search) |
 | Browser | ← / → | Back / Forward | Back: the page before · Forward: the page after |
 | Browser | ⟳ | Reload | Reload: load this page again and look through it again |
 | Browser | Shield with count | Ad blocker, N blocked | Ad blocker: N items blocked on this page; turn it off for this site |
+| Browser address row | ☰ | Main Menu | Main Menu: Favorites, History, Incognito and every command, to Quit |
+| History row | ✕ | Remove PAGE from History | Remove from History: take this page out (Undo brings it back) |
+| Favorites row | ✎ | Edit PAGE | Edit Favorite: rename this favorite or remove it |
+| History header | 🔍 | Search History | Search History: show only pages whose title or address holds some text |
 | VPN note | ✕ | Dismiss | Dismiss: hide this note until the VPN changes again |
 | Search field | ✕ | Clear search | Clear search: empty the field and show every download |
 | Selection header | ✕ | Leave selection | Leave selection: unselect every download |
@@ -293,6 +355,8 @@ from spec §3 and §4.1, and their word is their label.
 - **Rename, Move To:** do it again with the old name or folder.
 - **Note:** edit it or clear it.
 - **Unticking a source:** tick it again. **Removing a source:** add it again with Add Mirror….
+- **Removing a page from History, adding or removing a favorite:** a note with **Undo** for a few seconds. **Clear History** asks first, Cancel the default; it can't be undone.
+- **Leave Incognito:** deletes that session's cookies and site data at once, by design; there's nothing to bring back.
 - **Settings:** each change can be changed back; nothing is erased.
 - **Quit:** asks while downloads run, Cancel the default.
 
@@ -307,7 +371,8 @@ from spec §3 and §4.1, and their word is their label.
 
 ## What is remembered
 
-The chosen filter chip, the Download screen's last tab, the browser's last page and each site's ad-blocker switch,
+The chosen filter chip, the Download screen's last tab, the browser's last page (never an incognito one), its History and
+Favorites, and each site's ad-blocker switch (not one set while incognito),
 the last Save to folder, and every setting. Leaving the main screen (Back or Home) keeps the app running in the background with
 its notification while anything downloads or the queue waits; Quit Herb's DM stops it.
 

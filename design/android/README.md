@@ -27,6 +27,11 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the main scr
 | `trash.png` | Herb's DM's own Trash, and Empty Trash's question |
 | `browser.png` | The in-app browser: its page, the ad blocker's panel, and Found on this page |
 | `browser-download.png` | A page starts a download: New Download over the page |
+| `browser-menu.png` | The browser's ☰ (Add to Favorites, Favorites, History, Incognito, then the app's menu), the note after adding, and Remove from Favorites on a saved page |
+| `history.png` | History by day, Search in it, Clear History's question, and History with nothing in it |
+| `favorites.png` | Favorites, Edit Favorite, the empty list, and the note after Remove |
+| `incognito.png` | A new incognito page, browsing incognito, Leave, and ☰ while incognito |
+| `browser-tooltips.png` | Long-press tooltips of History's ✕ and 🔍 and Favorites' ✎ |
 | `share.png` | Herb's DM in Android's Sharesheet, and New Download opening over the browser |
 | `about.png` | About |
 | `icon.png` | The adaptive app icon, its themed one-colour layer and the notification small icon |
