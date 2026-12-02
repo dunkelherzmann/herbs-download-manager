@@ -191,8 +191,8 @@ class NotificationTest : Base() {
         ctx.startActivity(Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_DOWNLOAD)
             .putExtra(MainActivity.EXTRA_ID, model.rows.value.first().id.toLong()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("Connections")
-        n.contentIntent.send()
-        waitUntil { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("New Download")).fetchSemanticsNodes().isNotEmpty() }
+        sendAndWaitResumed(n.contentIntent)
+        waitUntil { shown(androidx.compose.ui.test.hasContentDescription("New Download")) }
         rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
         // Stop Queue: the queue starts nothing more, running ones carry on.
         model.startQueue()

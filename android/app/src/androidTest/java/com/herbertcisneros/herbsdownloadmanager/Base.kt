@@ -56,7 +56,36 @@ open class Base {
     }
 
     fun waitFor(text: String, seconds: Long = 30, substring: Boolean = true) =
-        rule.waitUntil(seconds * 1000) { rule.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(seconds * 1000) { shown(hasText(text, substring = substring)) }
+
+    /**
+     * Sends a notification's tap and waits until the activity it brings has resumed again. MainActivity is
+     * singleTask, so the tap pauses and resumes it (onNewIntent); a Compose query while it's paused throws "No
+     * compose hierarchies found" or crashes the app in measureAndLayout (2026-12-02), so don't query before.
+     */
+    fun sendAndWaitResumed(tap: android.app.PendingIntent, seconds: Long = 30) {
+        val resumed = java.util.concurrent.CountDownLatch(1)
+        val monitor = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+        val callback = androidx.test.runner.lifecycle.ActivityLifecycleCallback { _, stage ->
+            if (stage == androidx.test.runner.lifecycle.Stage.RESUMED) resumed.countDown()
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { monitor.addLifecycleCallback(callback) }
+        try {
+            tap.send()
+            check(resumed.await(seconds, java.util.concurrent.TimeUnit.SECONDS)) { "no activity resumed after the tap" }
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { monitor.removeLifecycleCallback(callback) }
+        }
+        rule.waitForIdle()
+    }
+
+    /** Whether a node matches; false while an activity swap leaves no Compose hierarchy (that throws, 2026-12-02). */
+    fun shown(matcher: androidx.compose.ui.test.SemanticsMatcher) = try {
+        rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    } catch (e: IllegalStateException) {
+        if (e.message?.contains("No compose hierarchies") != true) throw e
+        false
+    }
 
     fun waitGone(text: String, seconds: Long = 30) =
         rule.waitUntil(seconds * 1000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }
