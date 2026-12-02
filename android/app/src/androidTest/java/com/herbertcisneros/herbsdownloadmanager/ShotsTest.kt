@@ -466,6 +466,9 @@ class ShotsTest : Base() {
         waitFor("Remove from Favorites")
         shot("browser-menu-saved")
         back()
+        rule.onNodeWithContentDescription("Main Menu").performTouchInput { longClick() }
+        shot("tip-browser-menu", wait = 300)
+        waitGone("Main Menu:", 15)
 
         // History: today's, yesterday's and earlier pages.
         places.clearSince(0)
@@ -496,7 +499,13 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("search").performTextInput("ubuntu")
         waitFor("hold “ubuntu”")
         shot("history-search")
+        rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
+        shot("tip-history-search-clear", wait = 300)
+        waitGone("Clear search:", 15)
         rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        shot("tip-history-back", wait = 300)
+        waitGone("Back:", 15)
         rule.onNodeWithText("Clear History…").performClick()
         waitFor("Takes visited pages out")
         shot("history-clear")
@@ -519,6 +528,9 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Favorites").performClick()
         waitFor("Wikipedia")
         shot("favorites")
+        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        shot("tip-favorites-back", wait = 300)
+        waitGone("Back:", 15)
         rule.onNodeWithContentDescription("Edit Ubuntu releases").performTouchInput { longClick() }
         shot("tip-favorite-edit", wait = 300)
         waitGone("Edit Favorite:", 15)
@@ -539,6 +551,8 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Incognito").performClick()
         waitFor("You're browsing incognito")
         shot("incognito-new")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        shot("incognito-new-nokeyboard")
         rule.runOnUiThread { B.incognito!!.go("$L/browse/page.html") }
         waitUntil(60) { B.incognito?.title == "Ubuntu 24.04.2 LTS" && (B.incognito?.items?.size ?: 0) >= 3 }
         androidx.test.espresso.Espresso.closeSoftKeyboard()

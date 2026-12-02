@@ -216,7 +216,7 @@ private fun AddressRow(page: Page, focus: FocusRequester, editing: (Boolean) -> 
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         when {
-                            field.text.isEmpty() -> Text("Search or type a web address", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            field.text.isEmpty() -> Text("Search or address", color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                          maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // Not editing: the address ends in an ellipsis before the shield, never half under it.
                             !focused -> Text(field.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -396,7 +396,7 @@ private fun IncognitoWelcome() {
             Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
         for (line in listOf(
             "Pages you visit here don't go into History, and Browse won't reopen them.",

@@ -40,7 +40,7 @@ class Places(private val dir: File) {
     @Synchronized fun visit(url: String, title: String, at: Long = System.currentTimeMillis()) {
         val old = _history.value.firstOrNull { it.url == url }
         val now = Visit(url, title.ifBlank { old?.title.orEmpty() }, at)
-        setHistory((listOf(now) + _history.value.filter { it.url != url }).take(MAX_VISITS))
+        setHistory((_history.value.filter { it.url != url } + now).sortedByDescending { it.at }.take(MAX_VISITS))
     }
 
     /** The page named itself (its title came after its address). */
@@ -143,6 +143,17 @@ class Places(private val dir: File) {
     companion object {
         /** History keeps the last 5,000 pages. */
         const val MAX_VISITS = 5000
+
+        /**
+         * The letter on a page's tile: its site's own name (ubuntu for releases.ubuntu.com, wikipedia for
+         * en.wikipedia.org); an address in numbers gives its first digit.
+         */
+        fun letterOf(url: String): String {
+            val host = Uri.parse(url).host.orEmpty()
+            val labels = host.split('.').filter { it.isNotEmpty() }
+            val name = if (labels.size >= 2 && !host.all { it.isDigit() || it == '.' }) labels[labels.size - 2] else host
+            return name.take(1).uppercase().ifEmpty { "?" }
+        }
 
         /** A page's site, as rows show it: its host without "www.". */
         fun siteOf(url: String): String = Uri.parse(url).host.orEmpty().removePrefix("www.").ifEmpty { url }

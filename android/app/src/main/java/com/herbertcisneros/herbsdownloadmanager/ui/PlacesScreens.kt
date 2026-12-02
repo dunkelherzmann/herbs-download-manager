@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -159,7 +161,7 @@ private fun ClearHistoryQuestion(places: Places, onDismiss: () -> Unit) {
         },
         dismissButton = {
             val ctx = LocalContext.current
-            TextButton(onClick = {
+            TextButton(colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
                 // The last page goes too when it was in the range: Browse doesn't reopen a page just cleared.
                 val last = Browser.lastPage(ctx)
                 if (last != null && places.history.value.any { it.url == last && it.at >= since }) Browser.forgetLastPage(ctx)
@@ -216,7 +218,8 @@ private fun EditFavorite(ui: Ui, f: Favorite, onDismiss: () -> Unit) {
     val places = ui.model.places
     var name by remember { mutableStateOf(TextFieldValue(f.name, TextRange(f.name.length))) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // (The dialog's window takes the focus a moment after it opens.)
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); focus.requestFocus() }
     TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Favorite") },
@@ -229,16 +232,15 @@ private fun EditFavorite(ui: Ui, f: Favorite, onDismiss: () -> Unit) {
                 Secondary("The address of the page it opens")
             }
         },
-        dismissButton = {
-            Row {
-                TextButton(onClick = {
-                    onDismiss()
-                    val (at, gone) = places.removeFavorite(f.url) ?: return@TextButton
-                    ui.model.showNote("“${gone.name}” removed", "Undo") { places.restoreFavorite(at, gone) }
-                }) { Text("Remove") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
+        // Remove apart at the left, in the text's colour; Cancel · Save at the right.
+        startButton = {
+            TextButton(onClick = {
+                onDismiss()
+                val (at, gone) = places.removeFavorite(f.url) ?: return@TextButton
+                ui.model.showNote("“${gone.name}” removed", "Undo") { places.restoreFavorite(at, gone) }
+            }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Remove") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         confirmButton = {
             Button(onClick = { places.renameFavorite(f.url, name.text.trim()); onDismiss() }, enabled = name.text.isNotBlank()) { Text("Save") }
         },
@@ -255,7 +257,7 @@ private fun PlaceRow(url: String, name: String, line: String, onOpen: () -> Unit
         SiteLetter(url)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
             Secondary(line)
         }
         button()
@@ -266,7 +268,7 @@ private fun PlaceRow(url: String, name: String, line: String, onOpen: () -> Unit
 @Composable
 private fun SiteLetter(url: String) {
     Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-        Text(Places.siteOf(url).take(1).uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+        Text(Places.letterOf(url), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
              color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

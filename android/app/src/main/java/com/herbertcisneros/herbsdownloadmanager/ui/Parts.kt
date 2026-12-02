@@ -196,6 +196,8 @@ fun TopAlertDialog(
     confirmButton: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     dismissButton: (@Composable () -> Unit)? = null,
+    /** A button apart at the dialog's left edge (Edit Favorite's Remove). */
+    startButton: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
@@ -228,6 +230,10 @@ fun TopAlertDialog(
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        if (startButton != null) {
+                            startButton()
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        }
                         dismissButton?.invoke()
                         confirmButton()
                     }
