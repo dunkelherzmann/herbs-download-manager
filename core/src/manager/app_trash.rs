@@ -46,6 +46,7 @@ pub(super) struct Removed {
 impl Manager {
     /// Gives deleted files to the app's own Trash, in this folder (Android), instead of the system's.
     pub fn use_app_trash(&self, dir: &Path) {
+        tidy(dir);
         *self.inner.app_trash.lock().unwrap() = Some(dir.to_path_buf());
     }
 
@@ -301,13 +302,110 @@ fn move_with_retries(from: &Path, to: &Path) -> std::io::Result<()> {
     result
 }
 
+/// The copy is written as `NAME.partial` and named only once whole, so a copy cut short (the app killed) is never
+/// taken for the file; and if the original can't be removed, the copy goes, so the file is never left twice.
 fn copy_then_remove(from: &Path, to: &Path) -> std::io::Result<()> {
-    let copied = copy_all(from, to);
-    if copied.is_err() {
-        let _ = if to.is_dir() { std::fs::remove_dir_all(to) } else { std::fs::remove_file(to) };
-        return copied;
+    let partial = partial_of(to);
+    let result = copy_all(from, &partial).and_then(|()| std::fs::rename(&partial, to));
+    if let Err(e) = result {
+        remove_any(&partial);
+        return Err(e);
     }
-    if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
+    if let Err(e) = if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) } {
+        // A folder may have lost some of its files already: put the copy back whole where it was.
+        if from.is_dir() && from.exists() {
+            let _ = copy_all(to, from);
+        }
+        remove_any(to);
+        return Err(e);
+    }
+    Ok(())
+}
+
+fn partial_of(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".partial");
+    path.with_file_name(name)
+}
+
+fn remove_any(path: &Path) {
+    let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+}
+
+/// What a Trash folder may hold after the app was killed midway: item folders without their record and copies cut
+/// short. Removed when the Trash is opened.
+fn tidy(trash: &Path) {
+    for d in std::fs::read_dir(trash).into_iter().flatten().flatten() {
+        let path = d.path();
+        if d.file_name().to_str().is_some_and(|n| n.parse::<u64>().is_ok()) && path.is_dir() {
+            if !path.join("item.json").exists() {
+                remove_any(&path);
+                continue;
+            }
+            for f in std::fs::read_dir(&path).into_iter().flatten().flatten() {
+                if f.file_name().to_string_lossy().ends_with(".partial") {
+                    remove_any(&f.path());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hdm-app-trash-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_copy_whose_original_cant_be_removed_is_taken_back() {
+        let dir = scratch("stuck");
+        let locked = dir.join("locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::write(locked.join("f.bin"), b"data").unwrap();
+        let mut ro = std::fs::metadata(&locked).unwrap().permissions();
+        ro.set_readonly(true);
+        std::fs::set_permissions(&locked, ro.clone()).unwrap();
+        let result = copy_then_remove(&locked.join("f.bin"), &dir.join("moved.bin"));
+        #[allow(clippy::permissions_set_readonly_false)]
+        ro.set_readonly(false);
+        std::fs::set_permissions(&locked, ro).unwrap();
+        assert!(result.is_err());
+        assert!(!dir.join("moved.bin").exists() && !dir.join("moved.bin.partial").exists());
+        assert_eq!(std::fs::read(locked.join("f.bin")).unwrap(), b"data");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_lands_whole_under_its_name() {
+        let dir = scratch("whole");
+        std::fs::create_dir_all(dir.join("parts")).unwrap();
+        std::fs::write(dir.join("parts").join("1"), b"one").unwrap();
+        copy_then_remove(&dir.join("parts"), &dir.join("moved")).unwrap();
+        assert_eq!(std::fs::read(dir.join("moved").join("1")).unwrap(), b"one");
+        assert!(!dir.join("parts").exists() && !dir.join("moved.partial").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opening_the_trash_removes_what_a_killed_app_left() {
+        let dir = scratch("tidy");
+        std::fs::create_dir_all(dir.join("1")).unwrap();
+        std::fs::write(dir.join("1").join("half.bin.partial"), b"x").unwrap();
+        std::fs::create_dir_all(dir.join("2")).unwrap();
+        std::fs::write(dir.join("2").join("item.json"), b"{}").unwrap();
+        std::fs::write(dir.join("2").join("f.bin.partial"), b"x").unwrap();
+        std::fs::write(dir.join("2").join("f.bin"), b"x").unwrap();
+        tidy(&dir);
+        assert!(!dir.join("1").exists());
+        assert!(dir.join("2").join("f.bin").exists() && !dir.join("2").join("f.bin.partial").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
