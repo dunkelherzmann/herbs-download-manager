@@ -3,7 +3,10 @@ package com.herbertcisneros.herbsdownloadmanager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
+import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,7 +35,9 @@ class MainScreenTest : Base() {
     @Test fun aDownloadShowsInTheListAndFinishes() {
         addDirect("$L/small.bin")
         waitFor("small.bin")
-        rule.waitUntil(30_000) { rule.exists("4.0 MB") && model.rows.value.single().status.isFinished }
+        waitUntil { model.rows.value.single().status.isFinished }
+        waitFor(bytesText(4uL shl 20))
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
         assertEquals(4L shl 20, File(dl, "small.bin").length())
     }
 
@@ -73,7 +78,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
         rule.onNodeWithText("Remove only the entries").assertIsSelected()
-        rule.onNode(hasText("Delete") and hasClickAction() and !hasText("Delete 1")).performClick()
+        rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         waitFor("1 removed")
         rule.onNodeWithText("small.bin").assertDoesNotExist()
         assertTrue(File(dl, "small.bin").exists())
@@ -88,12 +93,12 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Also move the files to the Trash").performClick()
-        rule.onNode(hasText("Delete") and hasClickAction() and !hasText("Delete 1")).performClick()
+        rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         waitFor("1 removed")
         assertFalse(File(dl, "small.bin").exists())
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Trash").performClick()
-        waitFor("1 file · 4.0 MB")
+        waitFor("1 file · ${bytesText(4uL shl 20)}")
         rule.onNodeWithText("small.bin").performClick()
         rule.onNodeWithText("Restore").performClick()
         waitFor("1 restored")
@@ -134,11 +139,14 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.single().status.isPaused }
     }
 
-    @Test fun theFooterStopsAndStartsTheQueue() {
-        rule.onNodeWithContentDescription("Stop Queue").performClick()
-        waitUntil { !model.queueRunning.value }
+    @Test fun theFooterStartsAndStopsTheQueue() {
+        assertFalse(model.queueRunning.value)
+        rule.onNodeWithText("Queue stopped", substring = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("Start Queue").performClick()
         waitUntil { model.queueRunning.value }
+        waitFor("Queue running")
+        rule.onNodeWithContentDescription("Stop Queue").performClick()
+        waitUntil { !model.queueRunning.value }
     }
 
     @Test fun quitAsksFirstWhileDownloadsRun() {
@@ -146,12 +154,13 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.single().status.isRunning }
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Quit Herb's DM").performClick()
-        rule.onNodeWithText("Downloads are running.").assertIsDisplayed()
+        rule.onNodeWithText("Downloads are running.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
         assertTrue(model.rows.value.single().status.isRunning)
     }
 
     @Test fun theMenuHasItsSubmenus() {
+        model.startQueue()
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Tasks").performClick()
         rule.onNodeWithText("Delete").performClick()

@@ -23,7 +23,12 @@ val buildCore by tasks.registering(Exec::class) {
     description = "Builds hd-core for arm64 and its Kotlin bindings (android/scripts/build-core.sh)."
     commandLine("sh", "../scripts/build-core.sh")
 }
-tasks.named("preBuild") { dependsOn(buildCore) }
+val testAssets by tasks.registering(Sync::class) {
+    description = "Copies tests/features.scenario for the app's FeaturesTest."
+    from("../../tests/features.scenario")
+    into("build/test-assets")
+}
+tasks.named("preBuild") { dependsOn(buildCore, testAssets) }
 
 android {
     namespace = "com.herbertcisneros.herbsdownloadmanager"
@@ -47,6 +52,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     sourceSets["main"].kotlin.directories += "build/core/kotlin"
     sourceSets["main"].jniLibs.directories += "build/core/jniLibs"
+    // The feature tests every app runs (tests/features.scenario), for FeaturesTest.
+    sourceSets["androidTest"].assets.directories += "build/test-assets"
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { animationsDisabled = true }

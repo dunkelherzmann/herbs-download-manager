@@ -253,14 +253,17 @@ class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: Fi
 
     /** Delete: removes the entries, and with `files` moves their files to the app's Trash; "N removed" with Undo. */
     fun delete(ids: List<ULong>, files: Boolean) {
-        scope.launch {
-            val kept = withContext(Dispatchers.IO) { core.remove(ids, files) }
-            refresh()
-            refreshTrash()
-            val text = if (kept.isEmpty()) "${ids.size} removed"
-            else "${ids.size} removed; ${kept.size} file${if (kept.size == 1) "" else "s"} couldn't go to the Trash"
-            showNote(text, "Undo") { undoDelete() }
-        }
+        scope.launch(Dispatchers.IO) { deleteNow(ids, files) }
+    }
+
+    /** Delete, waiting until it's done (a running download is let stop first, so call it off the main thread). */
+    fun deleteNow(ids: List<ULong>, files: Boolean) {
+        val kept = core.remove(ids, files)
+        refresh()
+        refreshTrash()
+        val text = if (kept.isEmpty()) "${ids.size} removed"
+        else "${ids.size} removed; ${kept.size} file${if (kept.size == 1) "" else "s"} couldn't go to the Trash"
+        showNote(text, "Undo") { undoDelete() }
     }
 
     fun undoDelete() {
