@@ -1,0 +1,1753 @@
+#!/usr/bin/env python3
+"""Rough phone mockups for Herb's Download Manager on Android (arrangement and proportions only).
+
+Neutral greys, placeholder glyphs; the only colours are the progress states the spec names (§6: green done,
+accent working, grey waiting), red for failures and the app icon's own blue. Orange numbers point to the rows of
+references.md. Every screen is drawn light and dark (NAME.svg and NAME-dark.svg).
+Usage: python3 mockups.py OUTDIR
+"""
+import os
+import subprocess
+import sys
+from xml.sax.saxutils import escape
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "."
+HERE = os.path.dirname(os.path.abspath(__file__))
+PW, PH = 360, 780          # phone screen in dp
+SB, HDR, NAV = 28, 56, 20  # status bar, header row, gesture bar
+INSET = 24                 # what a bottom sheet keeps free for the gesture bar
+FONT = "Roboto, 'Helvetica Neue', Arial, sans-serif"
+
+
+def version():
+    """A placeholder: a real build shows what scripts/version.sh gives at build time, and a picture can't keep up with
+    each commit, so it never shows a number of its own."""
+    return "0.1.N"
+
+
+VERSION = version()
+
+LIGHT = dict(name="light", bg="#ffffff", hdr="#ececec", surf="#f4f4f4", sheet="#f7f7f7", text="#1f1f1f",
+             dim="#666666", faint="#9a9a9a", off="#b4b4b4", line="#d9d9d9", chip="#ffffff", chipsel="#d6dde8",
+             btn="#e2e2e2", acc="#3a6fc4", ok="#3c9a4c", wait="#c9c9c9", red="#c0392b", scrim="#00000066",
+             field="#ffffff", frame="#bdbdbd", badge="#e07b00", page="#f0f0f0", tip="#2f2f2f", tiptext="#f2f2f2",
+             kbd="#dcdcdc", key="#ffffff", themebg="#dbe3f3", themefg="#22385f")
+DARK = dict(name="dark", bg="#1b1b1b", hdr="#2b2b2b", surf="#242424", sheet="#2a2a2a", text="#ececec",
+            dim="#a6a6a6", faint="#7a7a7a", off="#5c5c5c", line="#3b3b3b", chip="#1b1b1b", chipsel="#3a4658",
+            btn="#3a3a3a", acc="#6d9be3", ok="#57b366", wait="#555555", red="#e0705f", scrim="#00000099",
+            field="#151515", frame="#555555", badge="#ff9a1f", page="#2f2f2f", tip="#e4e4e4", tiptext="#1f1f1f",
+            kbd="#262626", key="#3a3a3a", themebg="#2c3446", themefg="#c3d2f1")
+
+NARROW = set("iljtfr.,()'|1I:! ")
+WIDE = set("mwMW")
+
+# The desktop icon's colours (icon/icon.svg), for the Android app icon drawn from it.
+ICON_DEFS = (
+    '<linearGradient id="hi-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#66A6E8"/>'
+    '<stop offset="0.5" stop-color="#3A78D6"/><stop offset="1" stop-color="#2450B8"/></linearGradient>'
+    '<linearGradient id="hi-lid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F2F5FA" stop-opacity="0.97"/>'
+    '<stop offset="1" stop-color="#D3DDEC" stop-opacity="0.94"/></linearGradient>'
+    '<linearGradient id="hi-base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C2CFE2"/>'
+    '<stop offset="1" stop-color="#A7B7CF"/></linearGradient>'
+    '<linearGradient id="hi-arrow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#88919F"/>'
+    '<stop offset="1" stop-color="#5D6676"/></linearGradient>'
+    '<linearGradient id="hi-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#66A6E8"/>'
+    '<stop offset="1" stop-color="#2450B8"/></linearGradient>')
+LID = "M362 318 L662 318 Q712 318 720 368 L778 640 Q786 684 740 684 L284 684 Q238 684 246 640 L304 368 Q312 318 362 318 Z"
+ARROW = "M460 196 L564 196 L564 450 L660 450 L512 598 L364 450 L460 450 Z"
+
+
+def tw(s, size):
+    w = 0.0
+    for ch in s:
+        w += 3.8 if ch in NARROW else 10.6 if ch in WIDE else 8.6 if ch.isupper() else 7.0
+    return w * size / 13
+
+
+class Pic:
+    def __init__(self, w, h, c):
+        self.w, self.h, self.c, self.o = w, h, c, []
+        self.phones, self.late = [], []
+        self.ids = 0
+
+    def uid(self):
+        self.ids += 1
+        return f"u{self.ids}"
+
+    # primitives -------------------------------------------------------------
+    def r(self, x, y, w, h, fill="none", stroke=None, rx=0, sw=1, dash=False, op=None):
+        st = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
+        d = ' stroke-dasharray="5 4"' if dash else ""
+        o = f' opacity="{op}"' if op is not None else ""
+        self.o.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}"{st}{d}{o}/>')
+
+    def t(self, x, y, s, size=14, col=None, anchor="start", bold=False, italic=False, maxw=None):
+        col = col or self.c["text"]
+        if maxw and tw(s, size) > maxw:
+            while s and tw(s + "…", size) > maxw:
+                s = s[:-1]
+            s = s.rstrip() + "…"
+        b = ' font-weight="600"' if bold else ""
+        i = ' font-style="italic"' if italic else ""
+        self.o.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{col}" text-anchor="{anchor}"{b}{i}>'
+                      f'{escape(s)}</text>')
+
+    def l(self, x1, y1, x2, y2, col=None, sw=1, cap="butt"):
+        self.o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{col or self.c["line"]}" '
+                      f'stroke-width="{sw}" stroke-linecap="{cap}"/>')
+
+    def circ(self, x, y, r, fill="none", stroke=None, sw=1.6, dash=False):
+        st = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
+        d = ' stroke-dasharray="4 3"' if dash else ""
+        self.o.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}"{st}{d}/>')
+
+    def path(self, d, fill="none", stroke=None, sw=1.8, rule=None):
+        st = f' stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round" stroke-linecap="round"' if stroke else ""
+        fr = f' fill-rule="{rule}"' if rule else ""
+        self.o.append(f'<path d="{d}" fill="{fill}"{st}{fr}/>')
+
+    def badge(self, x, y, n):
+        o, self.o = self.o, self.late
+        self.circ(x, y, 10, self.c["badge"])
+        self.t(x, y + 4, str(n), 11 if n < 10 else 10, "#ffffff", "middle", bold=True)
+        self.o = o
+
+    # glyphs (rough, monochrome) ---------------------------------------------
+    def g(self, kind, cx, cy, col=None, s=1.0):
+        col = col or self.c["text"]
+        k = s
+        if kind == "menu":
+            for dy in (-6, 0, 6):
+                self.l(cx - 9 * k, cy + dy * k, cx + 9 * k, cy + dy * k, col, 2, "round")
+        elif kind == "search":
+            self.circ(cx - 2 * k, cy - 2 * k, 6.5 * k, stroke=col, sw=2)
+            self.l(cx + 3 * k, cy + 3 * k, cx + 8 * k, cy + 8 * k, col, 2.2, "round")
+        elif kind in ("pin", "pinon"):
+            f = col if kind == "pinon" else "none"
+            self.path(f"M{cx-5*k},{cy-9*k} L{cx+5*k},{cy-9*k} L{cx+3*k},{cy-1*k} L{cx+7*k},{cy+3*k} "
+                      f"L{cx-7*k},{cy+3*k} L{cx-3*k},{cy-1*k} Z", f, col, 1.8)
+            self.l(cx, cy + 3 * k, cx, cy + 10 * k, col, 2, "round")
+        elif kind == "pause":
+            self.r(cx - 6 * k, cy - 7 * k, 4 * k, 14 * k, col, rx=1)
+            self.r(cx + 2 * k, cy - 7 * k, 4 * k, 14 * k, col, rx=1)
+        elif kind == "play":
+            self.path(f"M{cx-5*k},{cy-8*k} L{cx+8*k},{cy} L{cx-5*k},{cy+8*k} Z", col)
+        elif kind == "retry":
+            self.path(f"M{cx+7*k},{cy-1*k} A{7*k} {7*k} 0 1 1 {cx+3*k},{cy-6*k}", stroke=col, sw=2)
+            self.path(f"M{cx+1*k},{cy-10*k} L{cx+5*k},{cy-6*k} L{cx+1*k},{cy-2*k}", stroke=col, sw=2)
+        elif kind == "plus":
+            self.l(cx - 8 * k, cy, cx + 8 * k, cy, col, 2.4, "round")
+            self.l(cx, cy - 8 * k, cx, cy + 8 * k, col, 2.4, "round")
+        elif kind == "minus":
+            self.l(cx - 7 * k, cy, cx + 7 * k, cy, col, 2.4, "round")
+        elif kind == "back":
+            self.l(cx - 8 * k, cy, cx + 8 * k, cy, col, 2, "round")
+            self.path(f"M{cx-1*k},{cy-7*k} L{cx-8*k},{cy} L{cx-1*k},{cy+7*k}", stroke=col, sw=2)
+        elif kind == "close":
+            self.l(cx - 7 * k, cy - 7 * k, cx + 7 * k, cy + 7 * k, col, 2, "round")
+            self.l(cx + 7 * k, cy - 7 * k, cx - 7 * k, cy + 7 * k, col, 2, "round")
+        elif kind == "more":
+            for dy in (-6, 0, 6):
+                self.circ(cx, cy + dy * k, 2 * k, col)
+        elif kind == "trash":
+            self.r(cx - 6 * k, cy - 5 * k, 12 * k, 14 * k, stroke=col, rx=2, sw=1.8)
+            self.l(cx - 9 * k, cy - 6 * k, cx + 9 * k, cy - 6 * k, col, 1.8, "round")
+            self.l(cx - 3 * k, cy - 9 * k, cx + 3 * k, cy - 9 * k, col, 1.8, "round")
+        elif kind == "emptytrash":  # the can with nothing left in it: a sweep of three lines beside it
+            self.r(cx - 8 * k, cy - 5 * k, 11 * k, 14 * k, stroke=col, rx=2, sw=1.8)
+            self.l(cx - 10 * k, cy - 6 * k, cx + 5 * k, cy - 6 * k, col, 1.8, "round")
+            for i in range(3):
+                self.l(cx + 6 * k, cy + (i * 4 - 2) * k, cx + 10 * k, cy + (i * 4 - 2) * k, col, 1.6, "round")
+        elif kind == "paste":
+            self.r(cx - 7 * k, cy - 7 * k, 14 * k, 17 * k, stroke=col, rx=2, sw=1.8)
+            self.r(cx - 4 * k, cy - 10 * k, 8 * k, 5 * k, self.c["field"], col, rx=1, sw=1.6)
+        elif kind == "folder":
+            self.path(f"M{cx-9*k},{cy-6*k} L{cx-3*k},{cy-6*k} L{cx-1*k},{cy-3*k} L{cx+9*k},{cy-3*k} "
+                      f"L{cx+9*k},{cy+7*k} L{cx-9*k},{cy+7*k} Z", stroke=col, sw=1.8)
+        elif kind == "qstop":   # Stop Queue (spec §3: stop.circle): a circle with a small square
+            self.circ(cx, cy, 9 * k, stroke=col, sw=1.9)
+            self.r(cx - 3.5 * k, cy - 3.5 * k, 7 * k, 7 * k, col, rx=1)
+        elif kind == "qstart":  # Start Queue (spec §3): three lines, a small play before the first
+            for dy in (-6, 0, 6):
+                self.l(cx - 1 * k, cy + dy * k, cx + 10 * k, cy + dy * k, col, 2, "round")
+            self.path(f"M{cx-10*k},{cy-10*k} L{cx-4*k},{cy-6*k} L{cx-10*k},{cy-2*k} Z", col)
+        elif kind == "share":
+            for px_, py_ in ((6, -7), (-6, 0), (6, 7)):
+                self.circ(cx + px_ * k, cy + py_ * k, 2.8 * k, col)
+            self.l(cx - 6 * k, cy, cx + 6 * k, cy - 7 * k, col, 1.6)
+            self.l(cx - 6 * k, cy, cx + 6 * k, cy + 7 * k, col, 1.6)
+        elif kind == "globe":
+            self.circ(cx, cy, 8 * k, stroke=col, sw=1.7)
+            self.o.append(f'<ellipse cx="{cx}" cy="{cy}" rx="{3.5*k}" ry="{8*k}" fill="none" stroke="{col}" stroke-width="1.5"/>')
+            self.l(cx - 8 * k, cy, cx + 8 * k, cy, col, 1.5)
+        elif kind == "shield":
+            self.path(f"M{cx},{cy-8*k} L{cx+7*k},{cy-5*k} L{cx+7*k},{cy+1*k} Q{cx+7*k},{cy+6*k} {cx},{cy+9*k} "
+                      f"Q{cx-7*k},{cy+6*k} {cx-7*k},{cy+1*k} L{cx-7*k},{cy-5*k} Z", col if s < 0 else "none", col, 1.7)
+        elif kind == "fwd":
+            self.l(cx - 8 * k, cy, cx + 8 * k, cy, col, 2, "round")
+            self.path(f"M{cx+1*k},{cy-7*k} L{cx+8*k},{cy} L{cx+1*k},{cy+7*k}", stroke=col, sw=2)
+        elif kind == "list":
+            for dy in (-5, 0, 5):
+                self.circ(cx - 7 * k, cy + dy * k, 1.4 * k, col)
+                self.l(cx - 3 * k, cy + dy * k, cx + 8 * k, cy + dy * k, col, 1.8, "round")
+        elif kind == "check":
+            self.path(f"M{cx-6*k},{cy} L{cx-2*k},{cy+4*k} L{cx+6*k},{cy-5*k}", stroke=col, sw=2.2)
+        elif kind == "chev":
+            self.path(f"M{cx-3*k},{cy-6*k} L{cx+3*k},{cy} L{cx-3*k},{cy+6*k}", stroke=col, sw=2)
+        elif kind == "down":
+            self.path(f"M{cx-5*k},{cy-3*k} L{cx},{cy+3*k} L{cx+5*k},{cy-3*k}", stroke=col, sw=2)
+        elif kind == "edit":
+            self.path(f"M{cx-7*k},{cy+7*k} L{cx-6*k},{cy+2*k} L{cx+4*k},{cy-8*k} L{cx+8*k},{cy-4*k} "
+                      f"L{cx-2*k},{cy+6*k} Z", stroke=col, sw=1.7)
+        elif kind == "copy":
+            self.r(cx - 7 * k, cy - 4 * k, 11 * k, 12 * k, stroke=col, rx=2, sw=1.7)
+            self.path(f"M{cx-3*k},{cy-4*k} L{cx-3*k},{cy-8*k} L{cx+8*k},{cy-8*k} L{cx+8*k},{cy+4*k} L{cx+4*k},{cy+4*k}",
+                      stroke=col, sw=1.7)
+
+    def ftile(self, cx, cy, label, col=None):
+        """File-type icon: a page outline with a short type label (placeholder for the spec's file icons)."""
+        col = col or self.c["dim"]
+        self.path(f"M{cx-11},{cy-14} L{cx+5},{cy-14} L{cx+11},{cy-8} L{cx+11},{cy+14} L{cx-11},{cy+14} Z",
+                  stroke=col, sw=1.6)
+        self.t(cx, cy + 6, label, 7.5, col, "middle", bold=True)
+
+    def svg(self):
+        head = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+                f'width="{self.w}" height="{self.h}" viewBox="0 0 {self.w} {self.h}" font-family="{FONT}">'
+                f'<defs>{ICON_DEFS}</defs>')
+        return head + f'<rect width="{self.w}" height="{self.h}" fill="{self.c["page"]}"/>' + "".join(self.o) + "</svg>"
+
+
+# --------------------------------------------------------------------------------------------------------
+# the app icon, drawn from the desktop's icon/icon.svg (the tile's drive and arrow)
+
+def glyph(p, cx, cy, s, mono=None, gap=None):
+    """The drive and its arrow, centred at (cx, cy), s px per unit of the desktop's 1024 drawing.
+    mono: one colour (themed layer); the arrow and the drive's light are cut out with `gap` (the tile's colour)."""
+    t = f'transform="translate({cx},{cy}) scale({s}) translate(-512,-496)"'
+    if mono:
+        g = (f'<rect x="246" y="600" width="532" height="196" rx="56" fill="{mono}"/>'
+             f'<path d="{LID}" fill="{mono}"/>'
+             f'<circle cx="680" cy="740" r="30" fill="{gap}"/>'
+             f'<path d="{ARROW}" fill="{mono}" stroke="{gap}" stroke-width="40" stroke-linejoin="round"/>')
+    else:
+        g = ('<rect x="246" y="600" width="532" height="196" rx="56" fill="url(#hi-base)" stroke="#FFFFFF" '
+             'stroke-opacity="0.7" stroke-width="4"/><circle cx="680" cy="740" r="26" fill="url(#hi-light)"/>'
+             f'<path d="{LID}" fill="url(#hi-lid)" stroke="#FFFFFF" stroke-width="4"/>'
+             f'<path d="{ARROW}" fill="url(#hi-arrow)" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="8" '
+             'stroke-linejoin="round"/>')
+    p.o.append(f'<g {t}>{g}</g>')
+
+
+def squircle(cx, cy, r):
+    k = r * 0.92
+    return (f"M{cx},{cy-r} C{cx+k},{cy-r} {cx+r},{cy-k} {cx+r},{cy} C{cx+r},{cy+k} {cx+k},{cy+r} {cx},{cy+r} "
+            f"C{cx-k},{cy+r} {cx-r},{cy+k} {cx-r},{cy} C{cx-r},{cy-k} {cx-k},{cy-r} {cx},{cy-r} Z")
+
+
+def mask_path(shape, cx, cy, d):
+    r = d / 2
+    if shape == "circle":
+        return f"M{cx-r},{cy} A{r} {r} 0 1 0 {cx+r},{cy} A{r} {r} 0 1 0 {cx-r},{cy} Z"
+    if shape == "squircle":
+        return squircle(cx, cy, r)
+    if shape == "rsquare":
+        return rrect(cx - r, cy - r, d, d, d * 0.22)
+    return rrect(cx - r, cy - r, d, d, 0)
+
+
+def app_icon(p, cx, cy, d, shape="circle", themed=None):
+    """The adaptive icon as the phone shows it: d px across the 72 dp the mask lets through.
+    The logo is 52 dp tall, inside the 66 dp safe zone (P6)."""
+    cid = p.uid()
+    p.o.append(f'<clipPath id="{cid}"><path d="{mask_path(shape, cx, cy, d)}"/></clipPath><g clip-path="url(#{cid})">')
+    if themed:
+        bg, fg = themed
+        p.r(cx - d / 2, cy - d / 2, d, d, bg)
+        glyph(p, cx, cy, 52 / 600 * d / 72, mono=fg, gap=bg)
+    else:
+        p.r(cx - d / 2, cy - d / 2, d, d, "url(#hi-bg)")
+        glyph(p, cx, cy, 52 / 600 * d / 72)
+    p.o.append("</g>")
+
+
+SMALL = ("M10.2,2 H13.8 V9 H17.6 L12,14.6 L6.4,9 H10.2 Z "
+         "M5,15.6 H19 A2,2 0 0 1 21,17.6 V19.6 A2,2 0 0 1 19,21.6 H5 A2,2 0 0 1 3,19.6 V17.6 A2,2 0 0 1 5,15.6 Z "
+         "M17.4,17.4 A1.2,1.2 0 1 0 17.4,19.8 A1.2,1.2 0 1 0 17.4,17.4 Z")
+
+
+def small_icon(p, x, y, size, col):
+    """The notification's small icon: one colour, alpha only, on a 24 dp grid (the arrow coming into the drive)."""
+    p.o.append(f'<path transform="translate({x},{y}) scale({size/24})" d="{SMALL}" fill="{col}" fill-rule="evenodd"/>')
+
+
+# --------------------------------------------------------------------------------------------------------
+# building blocks, each drawn inside a phone whose screen starts at (X, Y)
+
+def rrect(x, y, w, h, r):
+    return (f"M{x+r},{y} H{x+w-r} A{r} {r} 0 0 1 {x+w},{y+r} V{y+h-r} A{r} {r} 0 0 1 {x+w-r},{y+h} "
+            f"H{x+r} A{r} {r} 0 0 1 {x},{y+h-r} V{y+r} A{r} {r} 0 0 1 {x+r},{y} Z")
+
+
+def phone(p, X, Y, caption=None):
+    c = p.c
+    p.r(X, Y, PW, PH, c["bg"], rx=24)
+    p.phones.append((X, Y, caption))
+    p._phone_bottom = Y + PH
+
+
+def frames(p):
+    """Drawn last: the page around each phone and its frame hide whatever runs past the screen's edge."""
+    c = p.c
+    for X, Y, caption in p.phones:
+        outer = rrect(X - 10, Y - 10, PW + 20, PH + 20, 34)
+        p.o.append(f'<path d="M{X-30},{Y-30} h{PW+60} v{PH+60} h-{PW+60} Z {outer}" fill="{c["page"]}" '
+                   f'fill-rule="evenodd"/>')
+        p.o.append(f'<path d="{outer} {rrect(X, Y, PW, PH, 24)}" fill="{c["frame"]}" fill-rule="evenodd"/>')
+        if caption:
+            p.t(X + PW / 2, Y + PH + 40, caption, 15, c["dim"], "middle")
+
+
+def status_bar(p, X, Y, fill=None, notif=False):
+    c = p.c
+    p.r(X, Y, PW, SB, fill or c["hdr"], rx=0)
+    p.r(X, Y, PW, 14, fill or c["hdr"], rx=24)
+    p.t(X + 22, Y + 19, "9:41", 12, c["text"], bold=True)
+    if notif:   # the app's small icon, shown while something downloads
+        small_icon(p, X + 58, Y + 6, 16, c["text"])
+    p.r(X + PW - 58, Y + 10, 12, 9, c["dim"], rx=1)
+    p.r(X + PW - 40, Y + 10, 20, 9, stroke=c["dim"], rx=2)
+    p.r(X + PW - 38, Y + 12, 12, 5, c["dim"])
+
+
+def gesture_bar(p, X, Y):
+    p.r(X + PW / 2 - 54, Y + PH - 12, 108, 4, p.c["dim"], rx=2)
+
+
+def header(p, X, Y, title, icons=("menu",), lead=None, sub=None, selected=False):
+    """The header row: back or close, title, then icon buttons; a framed ☰ always ends it (no Keep on Top on a phone)."""
+    c = p.c
+    y0 = Y + SB
+    p.r(X, y0, PW, HDR, c["chipsel"] if selected else c["hdr"])
+    tx = X + 16
+    if lead:
+        p.g(lead, X + 28, y0 + HDR / 2)
+        tx = X + 56
+    right = X + PW - 4
+    xs = {}
+    for ic in reversed(icons):
+        if ic == "browse":   # a labelled button: the way into the in-app browser
+            w = 94
+            x0 = right - w - 2
+            p.r(x0, y0 + HDR / 2 - 18, w, 36, stroke=c["frame"], rx=18, sw=1.2)
+            p.g("globe", x0 + 20, y0 + HDR / 2, c["text"], 0.9)
+            p.t(x0 + 35, y0 + HDR / 2 + 5, "Browse", 14, bold=True)
+            xs[ic] = x0 + w / 2
+            right = x0 - 2
+            continue
+        cx = right - 24
+        if ic == "menu":   # framed like the other buttons
+            p.r(cx - 18, y0 + HDR / 2 - 18, 36, 36, stroke=c["frame"], rx=10, sw=1.2)
+        p.g(ic, cx, y0 + HDR / 2)
+        xs[ic] = cx
+        right -= 44
+    maxw = right - tx - 14
+    if title is not None:
+        if sub:
+            p.t(tx, y0 + 25, title, 17, bold=True, maxw=maxw)
+            p.t(tx, y0 + 43, sub, 12, c["dim"], maxw=maxw)
+        else:
+            p.t(tx, y0 + 35, title, 20 if not lead else 19, bold=True, maxw=maxw)
+    xs["right"] = right
+    return xs
+
+
+def chips(p, X, y, items, sel=0):
+    c = p.c
+    x = X + 12
+    for i, (label, n) in enumerate(items):
+        s = f"{label}  {n}" if n is not None else label
+        w = tw(s, 13) + 28 + (12 if i == sel else 0)
+        p.r(x, y, w, 32, c["chipsel"] if i == sel else c["chip"], c["line"], rx=8)
+        if i == sel:
+            p.g("check", x + 14, y + 16, c["text"], 0.8)
+            p.t(x + 26, y + 21, s, 13, bold=True)
+        else:
+            p.t(x + 14, y + 21, s, 13)
+        x += w + 8
+        if x > X + PW:
+            break
+    # the row scrolls sideways: fade at the right edge
+    p.r(X + PW - 24, y - 2, 24, 36, c["bg"], op=0.75)
+
+
+def action_row(p, X, y, items, h=58, fill=None):
+    """A row of its own with labelled buttons (icon over a short word); items = [(glyph, label, dim)]."""
+    c = p.c
+    p.r(X, y, PW, h, fill or c["bg"])
+    w = PW / len(items)
+    for i, (ic, lab, dim) in enumerate(items):
+        cx = X + w * i + w / 2
+        col = c["off"] if dim else c["text"]
+        p.g(ic, cx, y + 20, col, 0.85)
+        p.t(cx, y + 47, lab, 11.5, col, "middle")
+    p.l(X, y + h, X + PW, y + h, c["line"], 0.8)
+    return y + h
+
+
+def segbar(p, x, y, w, h, parts, rx=2):
+    """Progress drawn as the file's segments (spec §6): parts = [(fraction, state)] with state ok/acc/wait/gap."""
+    c = p.c
+    p.r(x, y, w, h, c["surf"], c["line"], rx=rx, sw=0.8)
+    cx = x
+    for frac, st in parts:
+        ww = w * frac
+        if st != "gap":
+            p.r(cx, y, ww, h, {"ok": c["ok"], "acc": c["acc"], "wait": c["wait"]}[st], rx=0)
+        cx += ww
+    cx = x
+    for frac, st in parts[:-1]:
+        cx += w * frac
+        if h >= 8:
+            p.l(cx, y, cx, y + h, c["bg"], 1)
+
+
+def row(p, X, y, ftype, name, line2, state, prog=None, ctrl=None, checked=None, line2col=None, h=76):
+    """A download row: type icon, name, slim bar while unfinished, one secondary line, pause/resume at the right."""
+    c = p.c
+    if checked is not None:
+        p.r(X, y, PW, h, c["chipsel"] if checked else c["bg"])
+        if checked:
+            p.circ(X + 32, y + h / 2, 14, c["acc"])
+            p.g("check", X + 32, y + h / 2, "#ffffff", 0.9)
+        else:
+            p.circ(X + 32, y + h / 2, 13, stroke=c["dim"])
+    else:
+        p.ftile(X + 32, y + h / 2 - 2, ftype)
+    nx = X + 60
+    right = X + PW - (60 if ctrl else 16)
+    p.t(nx, y + 27, name, 15, maxw=right - nx)
+    if prog is not None:
+        segbar(p, nx, y + 38, right - nx, 4, prog, rx=2)
+        p.t(nx, y + 61, line2, 12.5, line2col or c["dim"], maxw=right - nx)
+    else:
+        p.t(nx, y + 50, line2, 12.5, line2col or c["dim"], maxw=right - nx)
+    if ctrl:
+        cx, cy = X + PW - 32, y + h / 2
+        p.circ(cx, cy, 20, c["btn"])
+        p.g(ctrl, cx, cy, c["text"], 0.8)
+    p.l(nx, y + h, X + PW, y + h, c["line"], 0.8)
+
+
+UBU = [(0.18, "ok"), (0.07, "acc"), (0.08, "gap"), (0.15, "ok"), (0.05, "acc"), (0.12, "gap"), (0.14, "ok"),
+       (0.04, "acc"), (0.17, "gap")]
+# The whole list, newest first (12 downloads). Unfinished rows carry (done bytes, total bytes) for the sums.
+ROWS = [
+    ("ISO", "ubuntu-24.04.2-desktop-amd64.iso", "1.9 GB / 4.0 GB · 6.2 MB/s · 6 min left", "run", UBU, "pause"),
+    ("MP4", "Big Buck Bunny 1080p.mp4", "84 MB / 690 MB · 3.1 MB/s · 3 min left", "run",
+     [(0.08, "ok"), (0.04, "acc"), (0.88, "gap")], "pause"),
+    ("TXZ", "blender-4.3-linux-x64.tar.xz", "Waiting · 380 MB", "wait", [(1.0, "gap")], "play"),
+    ("MP3", "podcast-episode-212.mp3", "Paused 63% · 41 MB / 65 MB", "paused", [(0.63, "ok"), (0.37, "gap")],
+     "play"),
+    ("PDF", "annual-report-2026.pdf", "Failed: 404 Not Found", "failed", None, "retry"),
+    ("ZIP", "photos-backup-november.zip", "2.4 GB · Finished 09:14", "done", None, None),
+    ("TXT", "release-notes.txt", "12 KB · Finished yesterday", "done", None, None),
+    ("ISO", "ubuntu-22.04.5-live-server-amd64.iso", "2.6 GB · Finished Nov 28", "done", None, None),
+    ("7Z", "fonts-collection.7z", "310 MB · Finished Nov 27", "done", None, None),
+    ("TXZ", "linux-6.12.tar.xz", "141 MB · Finished Nov 25", "done", None, None),
+    ("MP4", "lecture-recording-week-9.mp4", "Waiting · 1.1 GB", "wait", [(1.0, "gap")], "play"),
+    ("ISO", "debian-12.8.0-amd64-DVD-1.iso", "Paused 32% · 1.2 GB / 3.7 GB", "paused", [(0.32, "ok"), (0.68, "gap")],
+     "play"),
+]
+# The two running rows, in bytes, for every combined figure (Keep on Top, the folded notification).
+RUNNING = [(1.9e9, 4.0e9, 6.2e6), (84e6, 690e6, 3.1e6)]
+DONE, TOTAL = sum(d for d, _, _ in RUNNING), sum(t for _, t, _ in RUNNING)
+PCT = round(100 * DONE / TOTAL)                                    # (1.9 GB + 84 MB) / (4.0 GB + 690 MB) = 42 %
+SPEED = sum(s for _, _, s in RUNNING) / 1e6                         # 9.3 MB/s
+LEFT = max(round((t - d) / s / 60) for d, t, s in RUNNING)          # the last one to finish: 6 min
+
+
+def counts(rows):
+    st = [r[3] for r in rows]
+    return [("All", len(st)), ("Downloading", st.count("run")), ("Paused", st.count("paused") + st.count("wait")),
+            ("Finished", st.count("done")), ("Unfinished", len(st) - st.count("done"))]
+
+
+FOOTER = f"2 active · {SPEED:.1f} MB/s · Queue running, 2 waiting"
+
+
+def list_rows(p, X, y, rows, checked=None, bottom=None):
+    c = p.c
+    for i, (ft, name, l2, st, prog, ctrl) in enumerate(rows):
+        if bottom is not None and y >= bottom:
+            break
+        chk = None if checked is None else (i in checked)
+        row(p, X, y, ft, name, l2, st, prog, None if checked is not None else ctrl, chk,
+            c["red"] if st == "failed" else None)
+        y += 76
+    return y
+
+
+def vpn_banner(p, X, y):
+    """The VPN note under the chips: one sentence, a text button and ✕; returns the y under it."""
+    c = p.c
+    h = 62
+    p.r(X, y, PW, h, c["themebg"])
+    p.circ(X + 24, y + 22, 9, stroke=c["themefg"], sw=1.6)
+    p.t(X + 24, y + 26, "i", 12, c["themefg"], "middle", bold=True)
+    p.t(X + 44, y + 26, "No VPN is on. Downloads use your own connection.", 12.5, c["text"], maxw=PW - 56)
+    p.g("close", X + PW - 26, y + 46, c["dim"], 0.7)
+    p.t(X + 44, y + 49, "VPN Settings", 13, c["acc"], bold=True)
+    p.l(X + 44, y + 53, X + 44 + tw("VPN Settings", 13) + 4, y + 53, c["acc"], 1)
+    p.l(X, y + h, X + PW, y + h, c["line"], 0.8)
+    return y + h
+
+
+def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False):
+    c = p.c
+    y = Y + SB + HDR
+    p.r(X, y, PW, 48, c["bg"])
+    chips(p, X, y + 8, counts(chip_rows or rows), 0)
+    if badges:
+        p.badge(X + PW - 14, y + 6, 4)
+    y += 50
+    p.l(X, y, X + PW, y, c["line"], 0.8)
+    if banner:
+        y = vpn_banner(p, X, y)
+    return list_rows(p, X, y, rows, bottom=Y + PH - NAV - 52)
+
+
+def footer(p, X, Y, text=FOOTER, badge=True, queue="qstop", note=None):
+    """The footer: the status line (or a short note with Undo), and the Start / Stop Queue button."""
+    c = p.c
+    y = Y + PH - NAV - 52
+    p.r(X, y, PW, 52 + NAV, c["hdr"])
+    p.r(X, Y + PH - 24, PW, 24, c["hdr"], rx=24)
+    if note:
+        p.t(X + 16, y + 31, note[0], 14, c["text"], bold=True)
+        p.t(X + PW - 76, y + 31, note[1], 14, c["acc"], "end", bold=True)
+    else:
+        p.t(X + 16, y + 31, text, 12.5, c["dim"], maxw=PW - 80)
+    p.r(X + PW - 58, y + 8, 42, 36, stroke=c["frame"], rx=10, sw=1.2)
+    p.g(queue, X + PW - 37, y + 26, c["text"], 0.85)
+    if badge:
+        p.badge(X + PW - 12, y + 6, 9)
+    return y
+
+
+def fab(p, X, y_footer, badge=True):
+    c = p.c
+    x, y = X + PW - 76, y_footer - 72
+    p.r(x, y, 56, 56, c["btn"], c["line"], rx=16)
+    p.g("plus", x + 28, y + 28, c["text"], 1.0)
+    if badge:
+        p.badge(x + 4, y + 4, 8)
+
+
+def tooltip(p, x_right, y_bottom, lines):
+    """A long-press tooltip (plain, P5): drawn above its button, right edge at x_right."""
+    c = p.c
+    w = max(tw(s, 12.5) for s in lines) + 24
+    h = 14 + 18 * len(lines)
+    x, y = x_right - w, y_bottom - h
+    p.r(x, y, w, h, c["tip"], rx=6)
+    for i, s in enumerate(lines):
+        p.t(x + 12, y + 24 + 18 * i, s, 12.5, c["tiptext"], bold=(i == 0))
+
+
+def scrim(p, X, Y):
+    p.r(X, Y, PW, PH, p.c["scrim"], rx=24)
+
+
+def sheet_top(p, X, y, title=None):
+    c = p.c
+    p.r(X, y, PW, p._phone_bottom - y, c["sheet"], rx=24)
+    p.r(X + PW / 2 - 16, y + 10, 32, 4, c["faint"], rx=2)
+    if title:
+        p.t(X + 20, y + 46, title, 19, bold=True)
+    return y + 64
+
+
+def field(p, x, y, w, label, value, h=52, trailing=None, dim_value=False, bg=None):
+    c = p.c
+    p.r(x, y, w, h, c["field"], c["line"], rx=8)
+    p.r(x + 10, y - 7, tw(label, 11.5) + 8, 12, bg or c["sheet"])
+    p.t(x + 14, y + 3, label, 11.5, c["dim"])
+    p.t(x + 14, y + h / 2 + 6, value, 14.5, c["faint"] if dim_value else c["text"],
+        maxw=w - (60 if trailing else 24))
+    if trailing:
+        p.g(trailing, x + w - 26, y + h / 2, c["text"], 0.9)
+
+
+def button(p, x, y, label, kind="tonal", w=None, h=40, dim=False):
+    c = p.c
+    w = w or tw(label, 14) + 36
+    col = c["off"] if dim else c["text"]
+    if kind == "filled":
+        p.r(x, y, w, h, c["acc"], rx=h / 2)
+        p.t(x + w / 2, y + h / 2 + 5, label, 14, "#ffffff", "middle", bold=True)
+    elif kind == "outlined":
+        p.r(x, y, w, h, stroke=c["line"], rx=h / 2, sw=1.2)
+        p.t(x + w / 2, y + h / 2 + 5, label, 14, col, "middle", bold=True)
+    elif kind == "text":
+        p.t(x + w / 2, y + h / 2 + 5, label, 14, col, "middle", bold=True)
+    else:
+        p.r(x, y, w, h, c["btn"], rx=h / 2)
+        p.t(x + w / 2, y + h / 2 + 5, label, 14, col, "middle", bold=True)
+    return w
+
+
+def dialog(p, X, Y, title, lines=(), options=(), buttons=(), icon=False):
+    """A dialog near the top (convention 13) that ends at its last line. options = [(label, sub, on)];
+    buttons = [(label, kind)], the default one filled."""
+    c = p.c
+    dx, dw = X + 24, PW - 48
+    dy = Y + SB + HDR + 20
+    # measure first, then draw
+    h = 24 + (64 if icon else 0) + 30 + 20 * len(lines) + (8 if options else 0) + 56 * len(options) + 16 + 40 + 20
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    y = dy + 24
+    if icon:
+        app_icon(p, X + PW / 2, y + 24, 48)
+        y += 64
+    p.t(dx + 24, y + 20, title, 18, bold=True, maxw=dw - 48)
+    y += 30
+    for ln in lines:
+        p.t(dx + 24, y + 16, ln, 14, c["dim"], maxw=dw - 48)
+        y += 20
+    if options:
+        y += 8
+    for lab, sub, on in options:
+        p.circ(dx + 34, y + 20, 9, stroke=c["acc"] if on else c["dim"], sw=2)
+        if on:
+            p.circ(dx + 34, y + 20, 5, c["acc"])
+        p.t(dx + 54, y + 24, lab, 14.5, maxw=dw - 70)
+        p.t(dx + 54, y + 43, sub, 12, c["dim"], maxw=dw - 70)
+        y += 56
+    y += 16
+    bx = dx + dw - 20
+    for lab, kind in reversed(buttons):
+        w = tw(lab, 14) + 36
+        bx -= w
+        button(p, bx, y, lab, kind, w=w)
+        bx -= 8
+    return dy, dy + h
+
+
+def new_pic(c, n=1, extra_h=0):
+    return Pic(px(n - 1) + PW + 30, PH + 90 + extra_h, c)
+
+
+def px(i):
+    return 30 + i * (PW + 60)
+
+
+PY = 30
+
+
+def save(p, name):
+    frames(p)
+    p.o.extend(p.late)
+    if p.c["name"] == "dark" and not name.endswith("-dark"):
+        name += "-dark"
+    with open(os.path.join(OUT, name + ".svg"), "w") as f:
+        f.write(p.svg())
+
+
+def cap(c, s):
+    return s + (", dark" if c["name"] == "dark" else "")
+
+
+# --------------------------------------------------------------------------------------------------------
+# the screens
+
+def main_screen(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, f"Main screen, {c['name']}")
+    status_bar(p, X, Y, notif=True)
+    xs = header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    main_list(p, X, Y)
+    yf = footer(p, X, Y)
+    fab(p, X, yf)
+    gesture_bar(p, X, Y)
+    p.badge(X + 128, Y + SB + 16, 1)
+    if c["name"] == "dark":
+        p.badge(X + 100, Y + 12, 26)
+    p.badge(xs["search"], Y + SB + 8, 32)
+    p.badge(xs["browse"] - 40, Y + SB + 8, 41)
+    p.badge(xs["menu"] + 14, Y + SB + 8, 2)
+    yr = Y + SB + HDR + 50
+    p.badge(X + 12, yr + 14, 5)
+    p.badge(X + PW - 14, yr + 20, 6)
+    p.badge(X + 12, yr + 76 * 4 + 38, 7)
+    save(p, f"main-{c['name']}")
+
+
+def vpn(c):
+    """The main screen with the VPN note under the chips."""
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "No VPN is on: the note under the chips"))
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    main_list(p, X, Y, badges=False, banner=True)
+    yf = footer(p, X, Y, badge=False)
+    fab(p, X, yf, badge=False)
+    gesture_bar(p, X, Y)
+    yb = Y + SB + HDR + 50
+    p.badge(X + 10, yb + 6, 46)
+    save(p, "vpn")
+
+
+def main_end(c):
+    """The same list scrolled to its end: room under the last row so its Resume clears the + button."""
+    p = new_pic(c, 2)
+    Y = PY
+    for i in range(2):
+        X = px(i)
+        running = i == 0
+        phone(p, X, Y, cap(c, "The list scrolled to its end" if running else
+                           "Queue stopped; long press shows the tooltip"))
+        top = Y + SB + HDR + 50
+        yf = Y + PH - NAV - 52
+        pad = 88                                    # the + button (56) and 16 dp above and below it
+        scroll = top + 76 * len(ROWS) + pad - yf
+        first = int(scroll // 76)
+        list_rows(p, X, top - scroll + 76 * first, ROWS[first:], bottom=yf)
+        # what sits above the list stays put
+        p.r(X, Y + SB, PW, top - Y - SB, c["bg"])
+        status_bar(p, X, Y, notif=True)
+        header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+        chips(p, X, Y + SB + HDR + 8, counts(ROWS), 0)
+        p.l(X, top, X + PW, top, c["line"], 0.8)
+        p.r(X + PW - 5, yf - 96, 3, 80, c["faint"], rx=1.5)     # scroll indicator, at its end
+        if running:
+            p.t(X + 26, yf - 40, "end of the list: room for +", 12, c["faint"], italic=True)
+            p.l(X + 16, yf - pad + 4, X + 16, yf - 4, c["badge"], 1.2)
+            p.badge(X + 26, yf - pad + 14, 35)
+            footer(p, X, Y, badge=False)
+        else:
+            footer(p, X, Y, f"2 active · {SPEED:.1f} MB/s · Queue stopped, 2 waiting", badge=False, queue="qstart")
+            fab(p, X, yf, badge=False)
+            tooltip(p, X + PW - 8, yf - 4, ["Start Queue", "Download waiting items one after another"])
+            p.badge(X + PW - 20, yf - 48, 38)
+        if running:
+            fab(p, X, yf, badge=False)
+        p.badge(X + PW - 12, yf + 6, 9)
+        gesture_bar(p, X, Y)
+    save(p, "main-end")
+
+
+def main_empty(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "Main screen, empty list; queue stopped"))
+    status_bar(p, X, Y)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    y = Y + SB + HDR
+    chips(p, X, y + 8, [(l, 0) for l, _ in counts(ROWS)], 0)
+    cy = Y + 330
+    p.r(X + PW / 2 - 28, cy - 40, 56, 56, stroke=c["faint"], rx=14, sw=1.6)
+    p.g("plus", X + PW / 2, cy - 12, c["faint"], 1.1)
+    p.t(X + PW / 2, cy + 46, "No downloads yet", 17, c["text"], "middle", bold=True)
+    p.t(X + PW / 2, cy + 74, "Tap + to add a link, Browse to find", 14, c["dim"], "middle")
+    p.t(X + PW / 2, cy + 94, "files on a page, or share a link", 14, c["dim"], "middle")
+    p.t(X + PW / 2, cy + 114, "from another app.", 14, c["dim"], "middle")
+    p.badge(X + PW / 2 + 92, cy + 40, 12)
+    yf = footer(p, X, Y, "Nothing downloading · Queue stopped", badge=False, queue="qstart")
+    p.badge(X + PW - 12, yf + 6, 9)
+    fab(p, X, yf, badge=False)
+    gesture_bar(p, X, Y)
+    save(p, "main-empty")
+
+
+def search(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "Search open in the header"))
+    status_bar(p, X, Y, notif=True)
+    xs = header(p, X, Y, None, lead="back")
+    y0 = Y + SB
+    fx, fw = X + 52, xs["right"] - X - 52 - 4
+    p.r(fx, y0 + 8, fw, 40, c["field"], c["line"], rx=20)
+    p.t(fx + 16, y0 + 33, "ubuntu", 15)
+    p.l(fx + 16 + tw("ubuntu", 15) + 2, y0 + 17, fx + 16 + tw("ubuntu", 15) + 2, y0 + 39, c["acc"], 1.6)
+    p.g("close", fx + fw - 20, y0 + 28, c["dim"], 0.7)
+    found = [r for r in ROWS if "ubuntu" in r[1]]
+    main_list(p, X, Y, rows=found, badges=False)
+    p.t(X + PW / 2, Y + SB + HDR + 50 + 76 * len(found) + 32, "2 of 12 downloads hold “ubuntu”", 12.5,
+        c["faint"], "middle", italic=True)
+    # the keyboard, open while typing
+    ky = Y + PH - 270
+    p.r(X, ky, PW, 270, c["kbd"])
+    p.r(X, Y + PH - 24, PW, 24, c["kbd"], rx=24)
+    for i, n in enumerate((10, 9, 9, 5)):
+        kw = (PW - 12 - 6 * (n - 1)) / n if i < 3 else None
+        x = X + 6 + (0 if i != 1 else 16)
+        yy = ky + 12 + i * 54
+        if i < 3:
+            for j in range(n if i != 1 else n):
+                ww = kw if i != 1 else (PW - 44 - 6 * (n - 1)) / n
+                p.r(x, yy, ww, 44, c["key"], rx=6)
+                x += ww + 6
+        else:
+            for ww in (52, 40, 132, 40, 52):
+                p.r(x, yy, ww, 44, c["key"], rx=6)
+                x += ww + 6
+    p.t(X + PW / 2, Y + PH - 34, "keyboard", 12, c["faint"], "middle", italic=True)
+    p.badge(fx + 4, y0 + 8, 32)
+    gesture_bar(p, X, Y)
+    save(p, "search")
+
+
+SEL_ITEMS_2 = [("play", "Resume", False), ("pause", "Pause", False), ("trash", "Delete", False),
+               ("share", "Share", True), ("more", "More", False)]
+SEL_ITEMS_1 = [("play", "Resume", False), ("pause", "Pause", True), ("trash", "Delete", False),
+               ("share", "Share", True), ("more", "More", False)]
+
+
+def selection_screen(p, X, Y, checked, items, title):
+    c = p.c
+    status_bar(p, X, Y, c["chipsel"], notif=True)
+    header(p, X, Y, title, lead="close", selected=True)
+    y = action_row(p, X, Y + SB + HDR, items, fill=c["chipsel"])
+    list_rows(p, X, y, ROWS, checked=checked, bottom=Y + PH - NAV - 52)
+    footer(p, X, Y, f"{len(checked)} of {len(ROWS)} selected", badge=False)
+    return y
+
+
+def menu_rows(p, X, y, items, x0=None, x1=None):
+    c = p.c
+    x0 = X + 24 if x0 is None else x0
+    x1 = X + PW - 30 if x1 is None else x1
+    for it in items:
+        if it is None:
+            p.l(x0 - 4, y + 6, x1 + 10, y + 6, c["line"])
+            y += 12
+            continue
+        lab, tr, dim = (it + (None, False))[:3] if isinstance(it, tuple) else (it, None, False)
+        p.t(x0, y + 26, lab, 15, c["off"] if dim else c["text"], maxw=x1 - x0 - 10)
+        if tr:
+            p.g(tr, x1, y + 21, c["dim"], 0.8)
+        y += 40
+    return y
+
+
+def menu_height(items):
+    return sum(12 if it is None else 40 for it in items)
+
+
+def selection(c):
+    p = new_pic(c, 2)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "Long press: selection mode"))
+    selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
+    p.badge(X + 14, Y + SB + 10, 10)
+    p.badge(X + PW * 0.6, Y + SB + HDR + 12, 36)
+    p.badge(X + PW - 30, Y + SB + HDR + 10, 11)
+    # right: More opens the rest of the context menu as a sheet that ends at its last item
+    X = px(1)
+    phone(p, X, Y, cap(c, "More: the rest of the context menu"))
+    selection_screen(p, X, Y, {3}, SEL_ITEMS_1, "1 selected")
+    scrim(p, X, Y)
+    items = [("Open", None, True), ("Rename…", None, True), ("Move To…", None, True), ("Note…",), None,
+             ("Add Mirror…",), ("Connections", "chev"), ("Restart",), None, ("Copy Link",), ("Properties",)]
+    sh = 64 + 8 + menu_height(items) + 8
+    ys = sheet_top(p, X, Y + PH - INSET - sh)
+    p.t(X + 20, ys - 18, "podcast-episode-212.mp3", 14, c["dim"], maxw=PW - 40)
+    menu_rows(p, X, ys, items)
+    p.badge(X + PW - 26, ys - 30, 11)
+    gesture_bar(p, X, Y)
+    save(p, "selection")
+
+
+def main_menu(c):
+    p = new_pic(c, 3)
+    Y = PY
+    menus = [
+        (None, [("File", "chev"), ("Tasks", "chev"), ("Help", "chev"), None, ("Trash",),
+                ("Settings",), ("About Herb's Download Manager",), None, ("Quit Herb's DM",)],
+         "☰ Main Menu"),
+        ("Tasks", [("Resume",), ("Pause", None, True), None, ("Start Queue", None, True), ("Stop Queue",), None,
+                   ("Stop All",), None, ("Add Mirror…", None, True), ("Properties", None, True), None,
+                   ("Rename…", None, True), ("Move To…", None, True), ("Note…", None, True), None,
+                   ("Delete", "chev")],
+         "☰ ▸ Tasks (nothing selected)"),
+        ("Delete", [("Selected…", None, True), None, ("All Finished…",), ("All Unfinished…",),
+                    ("All Missing Files…",), ("Entire List…",)],
+         "☰ ▸ Tasks ▸ Delete"),
+    ]
+    for i, (title, items, capt) in enumerate(menus):
+        X = px(i)
+        phone(p, X, Y, cap(c, capt))
+        status_bar(p, X, Y, notif=True)
+        xs = header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+        main_list(p, X, Y, badges=False)
+        yf = footer(p, X, Y, badge=False)
+        fab(p, X, yf, badge=False)
+        scrim(p, X, Y)
+        mx0 = xs["menu"]
+        p.r(mx0 - 18, Y + SB + HDR / 2 - 18, 36, 36, c["hdr"], c["frame"], rx=10, sw=1.2)
+        p.g("menu", mx0, Y + SB + HDR / 2)
+        mw, mx, my = 270, X + PW - 278, Y + SB + HDR - 4
+        n = menu_height(items) + (44 if title else 0) + 12
+        p.r(mx, my, mw, n, c["sheet"], c["line"], rx=12)
+        y = my + 6
+        if title:
+            p.g("back", mx + 22, y + 21, c["text"], 0.8)
+            p.t(mx + 42, y + 27, title, 15, bold=True)
+            y += 44
+            p.l(mx, y - 2, mx + mw, y - 2, c["line"])
+        menu_rows(p, X, y, items, x0=mx + 18, x1=mx + mw - 22)
+        p.badge(mx - 4, my + 8, 2)
+        if i == 0:
+            p.badge(mx + mw - 30, my + 6 + 3 * 40 + 12 + 6, 40)
+        gesture_bar(p, X, Y)
+    save(p, "main-menu")
+
+
+def add_sheet_body(p, X, ys, link, badges=True, origin=None):
+    c = p.c
+    x, w = X + 20, PW - 40
+    y = ys + 8
+    if origin:
+        p.t(x + 2, ys + 2, origin, 12.5, c["dim"], maxw=w)
+        y += 20
+    field(p, x, y, w, "Link", link, trailing="paste")
+    if badges:
+        p.badge(X + PW - 12, y + 26, 14)
+    y += 70
+    p.t(x + 2, y + 18, "Mirrors", 14.5)
+    p.t(x + 2, y + 37, "none · other servers with the same file", 12, c["dim"])
+    button(p, X + PW - 20 - 84, y + 4, "+ Add", "outlined", w=84, h=36)
+    if badges:
+        p.badge(X + PW - 12, y + 6, 15)
+    y += 60
+    field(p, x, y, w, "Name", "ubuntu-24.04.2-desktop-amd64.iso")
+    y += 70
+    field(p, x, y, w, "Save to", "Download", trailing="folder")
+    if badges:
+        p.badge(X + PW - 12, y + 26, 16)
+    y += 70
+    p.t(x + 2, y + 24, "Connections", 14.5)
+    sx = X + PW - 20 - 132
+    p.r(sx, y + 2, 132, 36, stroke=c["line"], rx=18, sw=1.2)
+    p.g("minus", sx + 22, y + 20, c["text"], 0.8)
+    p.t(sx + 66, y + 25, "32", 15, anchor="middle", bold=True)
+    p.g("plus", sx + 110, y + 20, c["text"], 0.7)
+    y += 52
+    p.t(x + 2, y + 18, "4.0 GB, resumable · 120 MB downloaded already", 12.5, c["dim"], maxw=w)
+    if badges:
+        p.badge(X + PW - 12, y + 12, 17)
+    y += 34
+    p.l(X, y, X + PW, y, c["line"])
+    y += 12
+    button(p, X + 12, y, "Cancel", "text", w=80)
+    button(p, X + PW - 20 - 110 - 8 - 124, y, "Add to Queue", "outlined", w=124)
+    button(p, X + PW - 20 - 110, y, "Download", "filled", w=110)
+    if badges:
+        p.badge(X + PW - 12, y - 4, 18)
+    return y + 40
+
+
+ADD_BODY = 8 + 70 + 60 + 70 + 70 + 52 + 34 + 12 + 40     # what add_sheet_body draws below the title
+ADD_TOP = PH - INSET - 64 - ADD_BODY                     # the sheet's top: it ends under its buttons
+
+
+def add_sheet(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "+ New Download: a bottom sheet over the list"))
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    main_list(p, X, Y, badges=False)
+    yf = footer(p, X, Y, badge=False)
+    fab(p, X, yf, badge=False)
+    scrim(p, X, Y)
+    ys = sheet_top(p, X, Y + ADD_TOP, "New Download")
+    p.badge(X + 180, Y + ADD_TOP + 34, 13)
+    add_sheet_body(p, X, ys, "https://releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso")
+    gesture_bar(p, X, Y)
+    save(p, "add-sheet")
+
+
+def add_links(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "Add Links: a shared or pasted page's files"))
+    status_bar(p, X, Y)
+    header(p, X, Y, "Add Links", lead="back", sub="from releases.example.org/24.04/")
+    p.badge(X + 150, Y + SB + 8, 19)
+    y = Y + SB + HDR + 10
+    field(p, X + 16, y + 6, PW - 32, "Filter", "", h=44, trailing="search", bg=c["bg"])
+    y += 62
+    p.t(X + 20, y + 18, "6 found · 4 checked", 13, c["dim"])
+    p.t(X + PW - 20, y + 18, "Check All", 13.5, c["acc"], "end", bold=True)
+    y += 30
+    p.l(X, y, X + PW, y)
+    items = [
+        (True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · Download", None),
+        (True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · mirror of the one above", None),
+        (True, "SHA256SUMS", "1 KB · Download", None),
+        (True, "ubuntu-24.04.2-live-server-amd64.iso", "2.6 GB · Download", None),
+        (False, "ubuntu-24.04.2-netboot.tar.gz", "Offline (404 Not Found)", "red"),
+        (False, "release-video.m3u8", "Stream · 1080p · 12 min", None),
+    ]
+    for ok, name, sub, col in items:
+        bx = X + 30
+        if ok:
+            p.r(bx - 10, y + 18, 20, 20, c["acc"], rx=4)
+            p.g("check", bx, y + 28, "#ffffff", 0.75)
+        else:
+            p.r(bx - 10, y + 18, 20, 20, stroke=c["dim"], rx=4, sw=1.6)
+        p.t(X + 56, y + 26, name, 14.5, maxw=PW - 72)
+        p.t(X + 56, y + 46, sub, 12.5, c["red"] if col else c["dim"], maxw=PW - 72)
+        y += 60
+        p.l(X + 56, y, X + PW, y, c["line"], 0.8)
+    y += 8
+    for lab, on in (("Treat as mirrors of one file", True), ("Only the sound of streamed videos", False)):
+        p.r(X + PW - 64, y + 6, 44, 24, c["acc"] if on else c["btn"], rx=12)
+        p.circ(X + PW - 32 if on else X + PW - 52, y + 18, 9, "#ffffff")
+        p.t(X + 20, y + 23, lab, 14)
+        y += 38
+    yb = Y + PH - NAV - 92
+    p.r(X, yb, PW, 92 + NAV, c["hdr"])
+    p.r(X, Y + PH - 24, PW, 24, c["hdr"], rx=24)
+    p.t(X + 16, yb + 24, "4 links checked: 3 downloads, 1 with a mirror", 12.5, c["dim"])
+    button(p, X + 12, yb + 40, "Cancel", "text", w=80)
+    button(p, X + PW - 16 - 110 - 8 - 124, yb + 40, "Add to Queue", "outlined", w=124)
+    button(p, X + PW - 16 - 110, yb + 40, "Download", "filled", w=110)
+    gesture_bar(p, X, Y)
+    save(p, "add-links")
+
+
+DETAIL_ACTIONS = [("pause", "Pause", False), ("retry", "Restart", False), ("copy", "Copy Link", False),
+                  ("share", "Share", True), ("trash", "Delete", False)]
+
+
+def detail_top(p, X, Y):
+    c = p.c
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "ubuntu-24.04.2-desktop-amd64.iso", lead="back", sub="Downloading")
+    p.badge(X + 14, Y + SB + 12, 20)
+    y = Y + SB + HDR + 16
+    segbar(p, X + 16, y, PW - 32, 16, UBU, rx=4)
+    y += 52
+    p.t(X + 16, y, "47%", 26, bold=True)
+    p.t(X + 84, y - 4, "1.9 GB of 4.0 GB", 14.5)
+    p.t(X + 84, y + 15, "6.2 MB/s · 6 min left", 13.5, c["dim"])
+    y += 30
+    p.l(X, y, X + PW, y, c["line"], 0.8)
+    y = action_row(p, X, y, DETAIL_ACTIONS)
+    p.badge(X + PW - 12, y - 50, 36)
+    return y
+
+
+def tabs(p, X, y, names, sel):
+    c = p.c
+    w = PW / len(names)
+    for i, n in enumerate(names):
+        cx = X + w * i + w / 2
+        p.t(cx, y + 26, n, 14, c["text"] if i == sel else c["dim"], "middle", bold=(i == sel))
+        if i == sel:
+            p.r(cx - tw(n, 14) / 2 - 4, y + 40, tw(n, 14) + 8, 3, c["text"], rx=1.5)
+    p.l(X, y + 43, X + PW, y + 43, c["line"])
+    p.badge(X + PW - 12, y + 6, 21)
+    return y + 44
+
+
+TABS = ["Info", "Connections", "Mirrors", "Options"]
+
+
+def detail(c):
+    p = new_pic(c, 2)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Download screen ▸ Connections"))
+    y = detail_top(p, X, Y)
+    y = tabs(p, X, y, TABS, 1)
+    p.t(X + 16, y + 30, "14 of 32 connections working", 14)
+    p.r(X + PW - 104, y + 10, 40, 32, c["btn"], rx=10)
+    p.g("minus", X + PW - 84, y + 26, c["text"], 0.7)
+    p.r(X + PW - 56, y + 10, 40, 32, c["btn"], rx=10)
+    p.g("plus", X + PW - 36, y + 26, c["text"], 0.7)
+    p.badge(X + PW - 12, y + 12, 22)
+    y += 52
+    conns = [("releases.example.org", "Downloading · 512 KB/s", "0.95–1.22 GB", "acc"),
+             ("mirror.example.net", "Downloading · 480 KB/s", "1.40–1.62 GB", "acc"),
+             ("mirror.example.net", "Connecting", "2.11–2.30 GB", "wait"),
+             ("releases.example.org", "Retrying in 5 s", "3.02–3.21 GB", "wait"),
+             ("ftp.example.edu", "Downloading · 455 KB/s", "3.55–3.80 GB", "acc")]
+    for host, st, rng, col in conns:
+        if y + 58 > Y + PH - 20:
+            break
+        p.circ(X + 24, y + 26, 5, c[col])
+        p.t(X + 40, y + 24, host, 14.5, maxw=180)
+        p.t(X + PW - 16, y + 24, rng, 12.5, c["dim"], "end")
+        p.t(X + 40, y + 44, st, 12.5, c["dim"])
+        y += 58
+        p.l(X + 40, y, X + PW, y, c["line"], 0.8)
+    gesture_bar(p, X, Y)
+    # Mirrors: tap a source to pick it, then act on it with the buttons under the list
+    X = px(1)
+    phone(p, X, Y, cap(c, "Download screen ▸ Mirrors"))
+    y = detail_top(p, X, Y)
+    y = tabs(p, X, y, TABS, 2)
+    srcs = [(True, "releases.example.org/…/ubuntu-24.04.2-desktop-amd64.iso", "Link · Working · 6 conn. · 2.8 MB/s",
+             None, False),
+            (True, "mirror.example.net/ubuntu/…/ubuntu-24.04.2-desktop-amd64.iso", "Working · 5 conn. · 2.4 MB/s",
+             None, True),
+            (True, "ftp.example.edu/pub/…/ubuntu-24.04.2-desktop-amd64.iso", "Slow · 3 conn. · 1.0 MB/s", None,
+             False),
+            (False, "old.example.com/iso/ubuntu-24.04.2-desktop-amd64.iso", "Different file", "red", False)]
+    for on, url, st, col, picked in srcs:
+        if picked:
+            p.r(X, y, PW, 62, c["chipsel"])
+        bx = X + 30
+        if on:
+            p.r(bx - 10, y + 18, 20, 20, c["acc"], rx=4)
+            p.g("check", bx, y + 28, "#ffffff", 0.75)
+        else:
+            p.r(bx - 10, y + 18, 20, 20, stroke=c["dim"], rx=4, sw=1.6)
+        p.t(X + 56, y + 26, url, 14, maxw=PW - 72)
+        p.t(X + 56, y + 46, st, 12.5, c["red"] if col else c["dim"], maxw=PW - 72)
+        y += 62
+        p.l(X + 56, y, X + PW, y, c["line"], 0.8)
+    y += 14
+    bx = X + 16
+    for lab in ("Make Main Link", "Remove"):
+        bx += button(p, bx, y, lab, "outlined", h=36) + 8
+    p.badge(bx - 12, y - 2, 37)
+    button(p, X + 16, y + 46, "Add Mirror…", "outlined", h=36)
+    y += 46
+    p.t(X + 16, y + 60, "Tap a source to pick it; its box turns it on or off.", 12, c["dim"])
+    gesture_bar(p, X, Y)
+    save(p, "detail")
+
+
+def detail_info(c):
+    p = new_pic(c, 2)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Download screen ▸ Info"))
+    y = detail_top(p, X, Y)
+    y = tabs(p, X, y, TABS, 0)
+    rows = [("Link", "https://releases.example.org/24.04/ubuntu-…"), ("Folder", "Download"),
+            ("Size", "4.0 GB, resumable"), ("Added · Finished", "Today 09:02 · —"),
+            ("Checksum", "SHA-256 from the .sha256 file, at the end")]
+    for lab, val in rows:
+        p.t(X + 16, y + 24, lab, 12.5, c["dim"])
+        p.t(X + 16, y + 44, val, 14.5, maxw=PW - 32)
+        y += 52
+    p.badge(X + PW - 12, y - 40, 23)
+    p.l(X + 16, y + 2, X + PW - 16, y + 2)
+    p.t(X + 16, y + 26, "Note", 12.5, c["dim"])
+    p.t(X + 16, y + 46, "For the lab laptops", 14.5)
+    p.g("edit", X + PW - 32, y + 36, c["text"], 0.9)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "Download screen ▸ Options"))
+    y = detail_top(p, X, Y)
+    y = tabs(p, X, y, TABS, 3)
+    p.t(X + 16, y + 34, "Connections", 15)
+    sx = X + PW - 16 - 132
+    p.r(sx, y + 12, 132, 36, stroke=c["line"], rx=18, sw=1.2)
+    p.g("minus", sx + 22, y + 30, c["text"], 0.8)
+    p.t(sx + 66, y + 35, "32", 15, anchor="middle", bold=True)
+    p.g("plus", sx + 110, y + 30, c["text"], 0.7)
+    y += 60
+    p.t(X + 16, y + 26, "Speed limit", 15)
+    p.r(X + PW - 64, y + 12, 44, 24, c["btn"], rx=12)
+    p.circ(X + PW - 52, y + 24, 9, "#ffffff")
+    y += 46
+    field(p, X + 16, y, 150, "Limit to", "500", dim_value=True, bg=c["bg"])
+    field(p, X + 178, y, PW - 194, "Unit", "KB/s", trailing="down", dim_value=True, bg=c["bg"])
+    y += 72
+    p.t(X + 16, y + 20, "Checksum to verify at the end", 15)
+    y += 34
+    field(p, X + 16, y, PW - 32, "Algorithm", "SHA-256 (picked from the length)", trailing="down", bg=c["bg"])
+    y += 66
+    field(p, X + 16, y, PW - 32, "Expected value", "9f2c…41ab", trailing="paste", bg=c["bg"])
+    gesture_bar(p, X, Y)
+    save(p, "detail-info")
+
+
+def settings(c):
+    p = new_pic(c, 3)
+    Y = PY
+    groups = [
+        [("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
+         ("Connections per server", "32"), ("Downloads at once", "3"), ("Speed limit, all downloads", "Off"),
+         ("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", None),
+         ("Look for checksum files", "sw1"), ("Keep the server's date", "sw0")],
+        [("Notifications", None), ("When a download finishes", "sw1"),
+         ("Check for a VPN", "swd1"), ("Streams", None), ("Video quality", "Highest"), ("Sound language", "The stream's own"),
+         ("Subtitles", "None"), ("Scheduler", None), ("Start the queue at", "Off"), ("Stop the queue at", "Off"),
+         ("Days", "Every day")],
+        [("Sign-ins and servers", None), ("Sign-ins", "2 saved, encrypted"),
+         ("Server limits", "1 server limits connections"), ("Suggested, not asked for", None),
+         ("Only on Wi-Fi", "sugg")],
+    ]
+    for i, g in enumerate(groups):
+        X = px(i)
+        phone(p, X, Y, cap(c, ("Settings", "Settings, scrolled", "Settings, scrolled to the end")[i]))
+        y = Y + SB + HDR + 4
+        for lab, val in g:
+            if val is None:
+                p.t(X + 16, y + 26, lab, 13, c["acc"] if "Suggested" not in lab else c["badge"], bold=True)
+                y += 36
+                continue
+            if val == "sugg":
+                p.r(X + 8, y + 2, PW - 16, 58, stroke=c["badge"], rx=10, dash=True, sw=1.4)
+                p.t(X + 16, y + 26, lab, 15)
+                p.t(X + 16, y + 46, "downloads wait while on mobile data", 12.5, c["dim"])
+                p.r(X + PW - 64, y + 18, 44, 24, c["btn"], rx=12)
+                p.circ(X + PW - 52, y + 30, 9, "#ffffff")
+                p.badge(X + PW - 14, y + 4, 25)
+                y += 62
+                continue
+            if val == "swd1":
+                p.t(X + 16, y + 28, lab, 15)
+                p.t(X + 16, y + 47, "Shows a note on the main screen when no VPN is on", 12, c["dim"], maxw=PW - 96)
+                p.r(X + PW - 64, y + 20, 44, 24, c["acc"], rx=12)  # centred on the two-line row, as Material 3 does
+                p.circ(X + PW - 32, y + 32, 9, "#ffffff")
+                p.badge(X + PW - 74, y + 4, 46)
+                y += 62
+                continue
+            if val.startswith("sw"):
+                on = val == "sw1"
+                p.t(X + 16, y + 30, lab, 15)
+                p.r(X + PW - 64, y + 12, 44, 24, c["acc"] if on else c["btn"], rx=12)
+                p.circ(X + PW - 32 if on else X + PW - 52, y + 24, 9, "#ffffff")
+                y += 48
+                continue
+            p.t(X + 16, y + 24, lab, 15)
+            p.t(X + 16, y + 43, val, 12.5, c["dim"])
+            y += 53
+        status_bar(p, X, Y)
+        header(p, X, Y, "Settings", lead="back")
+        if i == 0:
+            p.badge(X + PW - 14, Y + SB + HDR + 18, 24)
+        gesture_bar(p, X, Y)
+    save(p, "settings")
+
+
+def browser_page(p, X, Y, notif=False):
+    c = p.c
+    status_bar(p, X, Y, notif=notif)
+    y0 = Y + SB
+    p.r(X, y0, PW, 56, c["hdr"])
+    p.r(X + 14, y0 + 10, PW - 28, 36, c["bg"], c["line"], rx=18)
+    p.t(X + 30, y0 + 33, "releases.example.org/24.04/", 13.5, c["dim"])
+    y = y0 + 76
+    for wv in (0.7, 0.9, 0.8, 0.5, 0.85, 0.6, 0.9, 0.75, 0.4):
+        p.r(X + 20, y, (PW - 40) * wv, 12, c["surf"], rx=4)
+        y += 26
+    p.t(X + 20, y + 20, "a browser page (another app)", 12, c["faint"], italic=True)
+
+
+def share(c):
+    p = new_pic(c, 2)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "A browser's Share: the Sharesheet"))
+    browser_page(p, X, Y)
+    scrim(p, X, Y)
+    sh = 64 + 30 + 104 + 3 * 40 + 16
+    ys = sheet_top(p, X, Y + PH - INSET - sh)
+    p.t(X + 20, ys - 20, "Sharing link", 15, bold=True)
+    p.t(X + 20, ys + 2, "releases.example.org/24.04/ubuntu-…iso", 12.5, c["dim"])
+    y = ys + 30
+    for i, lab in enumerate(["Herb's DM", "Messages", "Mail", "Notes"]):
+        cx = X + 52 + i * 86
+        if i == 0:
+            app_icon(p, cx, y + 30, 52)
+        else:
+            p.circ(cx, y + 30, 26, c["surf"], c["line"])
+        p.t(cx, y + 76, lab, 12.5, c["text"], "middle")
+    p.badge(X + 82, y + 6, 29)
+    y += 104
+    p.l(X + 16, y, X + PW - 16, y)
+    for lab in ("Copy", "Print", "Nearby Share"):
+        y += 40
+        p.t(X + 24, y, lab, 14, c["dim"])
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "…opens New Download over the browser"))
+    browser_page(p, X, Y)
+    scrim(p, X, Y)
+    ys = sheet_top(p, X, Y + ADD_TOP, "New Download")
+    add_sheet_body(p, X, ys, "https://releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso", badges=False)
+    p.badge(X + 180, Y + ADD_TOP + 34, 13)
+    gesture_bar(p, X, Y)
+    save(p, "share")
+
+
+def notif_card(p, X, y, title, text, sub, bar=None, actions=(), lines=None):
+    c = p.c
+    h = 118 + (22 if bar else 0) + (len(lines) * 20 if lines else 0)
+    p.r(X + 10, y, PW - 20, h, c["sheet"], rx=18)
+    p.circ(X + 35, y + 23, 11, c["acc"])
+    small_icon(p, X + 28, y + 16, 14, "#ffffff")
+    p.t(X + 52, y + 28, sub, 12, c["dim"], maxw=PW - 90)
+    p.t(X + 26, y + 56, title, 15, bold=True, maxw=PW - 52)
+    p.t(X + 26, y + 76, text, 13, c["dim"], maxw=PW - 52)
+    yy = y + 88
+    if lines:
+        for ln, right in lines:
+            p.t(X + 26, yy + 8, ln, 13, maxw=PW - 100)
+            p.t(X + PW - 26, yy + 8, right, 13, c["dim"], "end")
+            yy += 20
+    if bar:
+        segbar(p, X + 26, yy, PW - 52, 6, bar, rx=3)
+        yy += 22
+    ax = X + 26
+    for a in actions:
+        p.t(ax, yy + 18, a, 14, c["acc"], bold=True)
+        ax += tw(a, 14) + 28
+    return y + h
+
+
+def shade(p, X, Y):
+    c = p.c
+    p.r(X, Y, PW, PH, c["page"], rx=24)
+    status_bar(p, X, Y, c["page"], notif=True)
+    p.t(X + 22, Y + 70, "Tue, Dec 2", 15, c["dim"])
+    return Y + 92
+
+
+def notification(c):
+    p = new_pic(c, 2)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Shade: one download running"))
+    y = shade(p, X, Y)
+    y = notif_card(p, X, y, "ubuntu-24.04.2-desktop-amd64.iso", "1.9 GB / 4.0 GB · 6 min left",
+                   "Herb's DM · 6.2 MB/s", bar=UBU, actions=("Pause", "Stop All"))
+    p.badge(X + PW - 18, Y + 96, 27)
+    p.badge(X + 22, Y + 98, 39)
+    y += 10
+    y = notif_card(p, X, y, "Finished: photos-backup-november.zip", "2.4 GB · in Download", "Herb's DM · 09:14",
+                   actions=("Open",))
+    p.badge(X + PW - 18, y - 110, 28)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "Shade: two running, folded into one"))
+    y = shade(p, X, Y)
+    y = notif_card(p, X, y, f"2 downloading · {PCT}%", f"{SPEED:.1f} MB/s · {LEFT} min left",
+                   "Herb's DM · Queue running, 2 waiting",
+                   lines=[("ubuntu-24.04.2-desktop-amd64.iso", "47%"), ("Big Buck Bunny 1080p.mp4", "12%")],
+                   bar=[(DONE / TOTAL, "ok"), (1 - DONE / TOTAL, "gap")], actions=("Pause All", "Stop Queue"))
+    p.badge(X + PW - 18, Y + 96, 27)
+    p.t(X + 22, y + 24, f"{PCT}% = (1.9 GB + 84 MB) of (4.0 GB + 690 MB)", 12, c["faint"], italic=True)
+    p.t(X + 22, y + 42, f"{LEFT} min: the one that finishes last", 12, c["faint"], italic=True)
+    gesture_bar(p, X, Y)
+    save(p, "notification")
+
+
+def browser_top(p, X, Y, blocked=12, url="releases.example.org/24.04/"):
+    """The in-app browser's address row: back, forward, the address with the ad blocker's shield, reload, ☰."""
+    c = p.c
+    status_bar(p, X, Y, notif=True)
+    y0 = Y + SB
+    p.r(X, y0, PW, HDR, c["hdr"])
+    p.g("back", X + 22, y0 + HDR / 2, c["text"], 0.9)
+    p.g("fwd", X + 56, y0 + HDR / 2, c["off"], 0.9)
+    fx, fw = X + 76, PW - 76 - 92
+    p.r(fx, y0 + 9, fw, 38, c["field"], c["line"], rx=19)
+    p.t(fx + 14, y0 + 33, url, 13.5, c["text"], maxw=fw - 70)
+    sx = fx + fw - 44
+    p.r(sx, y0 + 14, 38, 28, c["chipsel"], rx=14)
+    p.g("shield", sx + 12, y0 + HDR / 2, c["text"], 0.75)
+    p.t(sx + 22, y0 + 33, str(blocked), 11.5, c["text"], bold=True)
+    p.g("retry", X + PW - 70, y0 + HDR / 2, c["text"], 0.85)
+    p.r(X + PW - 46, y0 + HDR / 2 - 18, 36, 36, stroke=c["frame"], rx=10, sw=1.2)
+    p.g("menu", X + PW - 28, y0 + HDR / 2)
+    return sx + 19
+
+
+def web_page(p, X, Y, pressed=False):
+    c = p.c
+    y = Y + SB + HDR + 24
+    p.t(X + 20, y + 8, "Ubuntu 24.04.2 LTS", 20, bold=True)
+    p.t(X + 20, y + 32, "a web page in Herb's DM's own browser", 12, c["faint"], italic=True)
+    y += 50
+    for wv in (0.9, 0.8, 0.85, 0.5):
+        p.r(X + 20, y, (PW - 40) * wv, 10, c["surf"], rx=4)
+        y += 22
+    y += 6
+    p.r(X + 20, y, 220, 44, c["acc"] if pressed else c["btn"], rx=8)
+    p.t(X + 130, y + 28, "Download 64-bit (4.0 GB)", 14, "#ffffff" if pressed else c["text"], "middle", bold=True)
+    y += 66
+    p.r(X + 20, y, PW - 40, 120, c["surf"], rx=8)
+    p.g("play", X + PW / 2, y + 60, c["faint"], 1.4)
+    p.t(X + 30, y + 112, "release video", 11, c["faint"], italic=True)
+    y += 140
+    for wv in (0.7, 0.9, 0.6, 0.8):
+        p.r(X + 20, y, (PW - 40) * wv, 10, c["surf"], rx=4)
+        y += 22
+
+
+def browser_bottom(p, X, Y, found=5):
+    c = p.c
+    yb = Y + PH - NAV - 60
+    p.r(X, yb, PW, 60 + NAV, c["hdr"])
+    p.r(X, Y + PH - 24, PW, 24, c["hdr"], rx=24)
+    p.r(X + 12, yb + 10, 128, 40, stroke=c["frame"], rx=20, sw=1.2)
+    p.g("list", X + 36, yb + 30, c["text"], 0.9)
+    p.t(X + 52, yb + 35, "Downloads", 14, bold=True)
+    w = PW - 12 - 152
+    p.r(X + 152, yb + 10, w, 40, c["acc"], rx=20)
+    p.t(X + 152 + w / 2, yb + 35, f"Found on this page ({found})", 14, "#ffffff", "middle", bold=True)
+    return yb
+
+
+def browser(c):
+    p = new_pic(c, 3)
+    Y = PY
+    # 1: the page
+    X = px(0)
+    phone(p, X, Y, cap(c, "Browse: Herb's DM's own browser"))
+    web_page(p, X, Y)
+    sx = browser_top(p, X, Y)
+    yb = browser_bottom(p, X, Y)
+    p.badge(X + 14, Y + SB + 10, 42)
+    p.badge(sx + 18, Y + SB + 8, 43)
+    p.badge(X + PW - 14, yb + 8, 44)
+    p.badge(X + 14, yb + 8, 42)
+    gesture_bar(p, X, Y)
+    # 2: the shield's panel
+    X = px(1)
+    phone(p, X, Y, cap(c, "The shield: ads blocked on this page"))
+    web_page(p, X, Y)
+    sx = browser_top(p, X, Y)
+    browser_bottom(p, X, Y)
+    scrim(p, X, Y)
+    p.r(X, Y + SB, PW, HDR, c["hdr"])
+    browser_top(p, X, Y)
+    dx, dy, dw, dh = X + 16, Y + SB + HDR + 6, PW - 32, 232
+    p.r(dx, dy, dw, dh, c["sheet"], c["line"], rx=16)
+    p.g("shield", dx + 26, dy + 30, c["text"], 1.0)
+    p.t(dx + 46, dy + 30, "Ad blocker", 16, bold=True)
+    p.t(dx + 46, dy + 48, "uBlock Origin's filter lists", 12, c["dim"])
+    p.t(dx + 20, dy + 100, "12", 34, bold=True)
+    p.t(dx + 72, dy + 92, "blocked on this page", 14)
+    p.t(dx + 72, dy + 110, "ads, trackers, pop-ups", 12, c["dim"])
+    p.l(dx + 16, dy + 132, dx + dw - 16, dy + 132, c["line"])
+    p.t(dx + 20, dy + 160, "Block ads on releases.example.org", 14, maxw=dw - 90)
+    p.r(dx + dw - 64, dy + 146, 44, 24, c["acc"], rx=12)
+    p.circ(dx + dw - 32, dy + 158, 9, "#ffffff")
+    p.t(dx + 20, dy + 192, "Off: this site loads its ads; remembered", 12, c["dim"], maxw=dw - 40)
+    p.t(dx + 20, dy + 210, "for this site only.", 12, c["dim"])
+    p.badge(dx + dw - 6, dy + 6, 43)
+    gesture_bar(p, X, Y)
+    # 3: Found on this page
+    X = px(2)
+    phone(p, X, Y, cap(c, "Found on this page: what the page loads or plays"))
+    web_page(p, X, Y)
+    browser_top(p, X, Y)
+    browser_bottom(p, X, Y)
+    scrim(p, X, Y)
+    cards = [("HLS", "Ubuntu 24.04 release video", "1080p · 12 min · cdn.example.org", "1080p"),
+             ("MP3", "Release notes podcast", "48 min · 44 MB · media.example.org", None)]
+    files = [(True, "ISO", "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · releases.example.org"),
+             (True, "TXT", "SHA256SUMS", "1 KB · releases.example.org"),
+             (False, "ISO", "ubuntu-24.04.2-live-server-amd64.iso", "2.6 GB · releases.example.org")]
+    sh = 64 + 30 + 100 * len(cards) + 34 + 54 * len(files) + 60
+    ys = sheet_top(p, X, Y + PH - INSET - sh, "Found on this page (5)")
+    p.badge(X + PW - 14, ys - 52, 44)
+    y = ys
+    p.t(X + 20, y + 16, "Played on this page", 13, c["acc"], bold=True)
+    y += 30
+    for badge_, name, facts, q in cards:
+        p.r(X + 16, y, 64, 44, c["btn"], rx=6)
+        p.g("play" if badge_ != "MP3" else "list", X + 48, y + 22, c["dim"], 0.8)
+        p.r(X + 90, y + 2, tw(badge_, 10) + 10, 16, c["chipsel"], rx=4)
+        p.t(X + 95, y + 14, badge_, 10, c["text"], bold=True)
+        p.t(X + 90 + tw(badge_, 10) + 16, y + 15, name, 14, maxw=PW - 130 - tw(badge_, 10))
+        p.t(X + 90, y + 36, facts, 12, c["dim"], maxw=PW - 106)
+        bx = X + 16
+        if q:
+            p.r(bx, y + 52, 70, 32, stroke=c["line"], rx=8, sw=1.2)
+            p.t(bx + 9, y + 73, q, 13)
+            p.g("down", bx + 57, y + 68, c["text"], 0.7)
+        button(p, X + PW - 16 - 96 - 6 - 110, y + 52, "Add to Queue", "outlined", w=110, h=32)
+        button(p, X + PW - 16 - 96, y + 52, "Download", "filled", w=96, h=32)
+        y += 100
+    p.t(X + 20, y + 16, "Files on this page", 13, c["acc"], bold=True)
+    p.r(X + PW - 128, y, 112, 26, stroke=c["line"], rx=8, sw=1.2)
+    p.t(X + PW - 118, y + 18, "At least: any", 12)
+    p.g("down", X + PW - 28, y + 13, c["text"], 0.6)
+    y += 34
+    for on, ft, name, sub in files:
+        bx = X + 30
+        if on:
+            p.r(bx - 10, y + 10, 20, 20, c["acc"], rx=4)
+            p.g("check", bx, y + 20, "#ffffff", 0.75)
+        else:
+            p.r(bx - 10, y + 10, 20, 20, stroke=c["dim"], rx=4, sw=1.6)
+        p.t(X + 56, y + 20, name, 14, maxw=PW - 72)
+        p.t(X + 56, y + 40, sub, 12, c["dim"], maxw=PW - 72)
+        y += 54
+    p.l(X, y + 2, X + PW, y + 2, c["line"])
+    p.t(X + 20, y + 34, "2 selected", 14, bold=True)
+    button(p, X + PW - 16 - 96 - 6 - 110, y + 12, "Add to Queue", "outlined", w=110, h=36)
+    button(p, X + PW - 16 - 96, y + 12, "Download", "filled", w=96, h=36)
+    gesture_bar(p, X, Y)
+    save(p, "browser")
+
+
+def browser_download(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "A page starts a download: New Download"))
+    web_page(p, X, Y, pressed=True)
+    browser_top(p, X, Y)
+    browser_bottom(p, X, Y)
+    scrim(p, X, Y)
+    top = Y + ADD_TOP - 20
+    ys = sheet_top(p, X, top, "New Download")
+    add_sheet_body(p, X, ys, "https://releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso", badges=False,
+                   origin="From releases.example.org, with its cookies")
+    p.badge(X + PW - 14, top + 30, 45)
+    gesture_bar(p, X, Y)
+    save(p, "browser-download")
+
+
+TRASHED = [("ZIP", "photos-backup-october.zip", "2.1 GB · from Download · deleted Nov 30"),
+           ("MP4", "screen-recording-draft.mp4", "1.9 GB · from Download · deleted Nov 29"),
+           ("TAR", "notes-backup.tar", "120 MB · from Backups · deleted Nov 20")]
+
+
+def trash_screen(p, X, Y, picked):
+    c = p.c
+    status_bar(p, X, Y)
+    header(p, X, Y, "Trash", lead="back", sub="3 files · 4.1 GB")
+    y = action_row(p, X, Y + SB + HDR, [("retry", "Restore", not picked), ("trash", "Delete Forever", not picked),
+                                        ("emptytrash", "Empty Trash", False)])
+    for i, (ft, name, sub) in enumerate(TRASHED):
+        on = i in picked
+        if on:
+            p.r(X, y, PW, 76, c["chipsel"])
+            p.circ(X + 32, y + 38, 14, c["acc"])
+            p.g("check", X + 32, y + 38, "#ffffff", 0.9)
+        else:
+            p.ftile(X + 32, y + 36, ft)
+        p.t(X + 60, y + 30, name, 15, maxw=PW - 76)
+        p.t(X + 60, y + 52, sub, 12.5, c["dim"], maxw=PW - 76)
+        y += 76
+        p.l(X + 60, y, X + PW, y, c["line"], 0.8)
+    p.t(X + 16, y + 34, "Files stay here until you delete them forever", 12.5, c["faint"], italic=True)
+    p.t(X + 16, y + 52, "or empty the Trash. Restore puts a file back", 12.5, c["faint"], italic=True)
+    p.t(X + 16, y + 70, "in its folder and its download back in the list.", 12.5, c["faint"], italic=True)
+    gesture_bar(p, X, Y)
+
+
+def trash(c):
+    """Herb's DM's own Trash (his decision, 2026-12-02, after File Manager+'s)."""
+    p = new_pic(c, 2)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "☰ ▸ Trash; tap a file to pick it"))
+    trash_screen(p, X, Y, {0})
+    p.badge(X + 14, Y + SB + 10, 40)
+    p.badge(X + PW - 14, Y + SB + HDR + 10, 40)
+    X = px(1)
+    phone(p, X, Y, cap(c, "Empty Trash asks first"))
+    trash_screen(p, X, Y, set())
+    scrim(p, X, Y)
+    dy, _ = dialog(p, X, Y, "Empty the Trash?", ["3 files (4.1 GB) are deleted for good.", "This can't be undone."],
+                   [], [("Empty Trash", "text"), ("Cancel", "filled")])
+    p.badge(X + PW - 30, dy + 6, 40)
+    save(p, "trash")
+
+
+def about(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "☰ ▸ About Herb's Download Manager"))
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    main_list(p, X, Y, badges=False)
+    yf = footer(p, X, Y, badge=False)
+    fab(p, X, yf, badge=False)
+    scrim(p, X, Y)
+    dx, dy, dw = X + 24, Y + SB + HDR + 20, PW - 48
+    lines = [("Herb's Download Manager", 18, "text", True), (f"Version {VERSION}", 13, "dim", False),
+             (f"(core {VERSION})", 13, "dim", False), None,
+             ("A download manager · Many connections ·", 13, "text", False), ("Mirrors · Streams", 13, "text", False),
+             None, ("By dunkelherzmann", 13, "dim", False), None,
+             ("Android version: a local build, not published.", 12, "dim", False),
+             ("The app's home (the desktop version):", 12, "dim", False),
+             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False)]
+    h = 24 + 80 + 16 + sum(10 if ln is None else 22 for ln in lines) + 16 + 40 + 20
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    app_icon(p, X + PW / 2, dy + 24 + 40, 80)
+    y = dy + 24 + 80 + 16
+    for ln in lines:
+        if ln is None:
+            y += 10
+            continue
+        s, size, col, bold = ln
+        p.t(X + PW / 2, y + 16, s, size, c[col], "middle", bold=bold, maxw=dw - 24)
+        y += 22
+    y += 16
+    button(p, dx + dw - 24 - 72, y, "OK", "filled", w=72)
+    p.badge(dx + dw - 6, dy + 6, 30)
+    p.badge(X + PW / 2 + 46, dy + 30, 31)
+    gesture_bar(p, X, Y)
+    save(p, "about")
+
+
+def delete(c):
+    p = new_pic(c, 2)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Delete: the question"))
+    selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
+    scrim(p, X, Y)
+    dy, _ = dialog(p, X, Y, "Delete 2 downloads?", [],
+                   [("Remove only the entries", "The files stay in Download", True),
+                    ("Also move the files to the Trash", "Herb's DM's own Trash: ☰ ▸ Trash", False)],
+                   [("Cancel", "text"), ("Delete", "filled")])
+    p.badge(X + PW - 30, dy + 6, 33)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "…then “2 removed” with Undo"))
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    left = [r for i, r in enumerate(ROWS) if i not in (0, 3)]
+    main_list(p, X, Y, rows=left, badges=False)
+    yf = footer(p, X, Y, badge=False, note=("2 removed", "Undo"))
+    fab(p, X, yf, badge=False)
+    p.badge(X + PW - 100, yf + 6, 33)
+    gesture_bar(p, X, Y)
+    save(p, "delete")
+
+
+def quit_question(c):
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "☰ ▸ Quit Herb's DM while downloads run"))
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    main_list(p, X, Y, badges=False)
+    yf = footer(p, X, Y, badge=False)
+    fab(p, X, yf, badge=False)
+    scrim(p, X, Y)
+    dy, _ = dialog(p, X, Y, "Downloads are running.",
+                   ["Pause them and quit? They go on", "the next time you open Herb's DM."], [],
+                   [("Quit", "text"), ("Cancel", "filled")])
+    p.badge(X + PW - 30, dy + 6, 34)
+    gesture_bar(p, X, Y)
+    save(p, "quit")
+
+
+def icon_sheet(c):
+    """The Android app icon from the desktop's: adaptive layers, the masks, the themed layer and the small icon."""
+    W, H = 1180, 700
+    p = Pic(W, H, c)
+    k = 2                                       # px per dp in the big drawings
+    s = 52 / 600 * k                            # the logo: 52 dp tall
+    p.t(40, 44, "Herb's DM on Android: the app icon, from the desktop's icon/icon.svg", 20, bold=True)
+
+    def layer(x, y, label, draw):
+        p.r(x, y, 108 * k, 108 * k, c["bg"], c["line"])
+        for i in range(1, 9):                   # a 12 dp grid
+            p.l(x + i * 12 * k, y, x + i * 12 * k, y + 108 * k, c["line"], 0.5)
+            p.l(x, y + i * 12 * k, x + 108 * k, y + i * 12 * k, c["line"], 0.5)
+        draw(x + 54 * k, y + 54 * k)
+        p.circ(x + 54 * k, y + 54 * k, 33 * k, stroke=c["badge"], sw=1.4, dash=True)
+        p.r(x + 18 * k, y + 18 * k, 72 * k, 72 * k, stroke=c["dim"], sw=1, dash=True)
+        p.t(x + 54 * k, y + 108 * k + 22, label, 13, c["dim"], "middle")
+
+    y0 = 80
+    p.t(40, y0, "1  Adaptive icon: two layers, each 108 dp; the mask shows the inner 72 dp (grey square),", 14)
+    p.t(40, y0 + 20, "   and never cuts into the 66 dp safe zone (orange circle). The logo is 52 dp tall.", 14)
+    y1 = y0 + 44
+    layer(40, y1, "Background layer: the tile's blue",
+          lambda cx, cy: p.r(cx - 54 * k, cy - 54 * k, 108 * k, 108 * k, "url(#hi-bg)"))
+    layer(300, y1, "Foreground layer: drive and arrow", lambda cx, cy: glyph(p, cx, cy, s))
+    p.t(600, y1 + 14, "As the phone masks it (72 dp shown at 96 px):", 13, c["dim"])
+    for i, (shape, lab) in enumerate((("circle", "circle"), ("squircle", "squircle"), ("rsquare", "rounded square"))):
+        cx = 650 + i * 130
+        app_icon(p, cx, y1 + 90, 96, shape)
+        p.t(cx, y1 + 160, lab, 13, c["dim"], "middle")
+    p.t(600, y1 + 196, "Home screen, 48 dp at 1:1 →", 13, c["dim"])
+    p.r(780, y1 + 172, 310, 72, c["surf"], rx=12)
+    for i in range(4):
+        cx = 812 + i * 76
+        if i == 1:
+            app_icon(p, cx, y1 + 198, 48)
+            p.t(cx, y1 + 236, "Herb's DM", 11, c["text"], "middle")
+        else:
+            p.circ(cx, y1 + 198, 24, c["btn"])
+    p.badge(40, y1, 31)
+
+    y2 = y1 + 108 * k + 56
+    p.t(40, y2, "2  Themed icon (Android 13 and later): one-colour layer; the phone tints it from the wallpaper.", 14)
+    y2 += 24
+    layer(40, y2, "Monochrome layer (alpha only)",
+          lambda cx, cy: glyph(p, cx, cy, s, mono=c["text"], gap=c["bg"]))
+    p.t(300, y2 + 14, "Tinted, as the phone shows it:", 13, c["dim"])
+    for i, (bg, fg, lab) in enumerate(((LIGHT["themebg"], LIGHT["themefg"], "light theme"),
+                                       (DARK["themebg"], DARK["themefg"], "dark theme"))):
+        cx = 350 + i * 130
+        app_icon(p, cx, y2 + 90, 96, "circle", themed=(bg, fg))
+        p.t(cx, y2 + 160, lab, 13, c["dim"], "middle")
+    p.badge(40, y2, 31)
+
+    # the notification's small icon
+    x3 = 640
+    p.t(x3, y2 - 24, "3  Notification small icon: one colour, alpha only (Android tints it white).", 14)
+    gx, gy, gk = x3, y2, 8
+    p.r(gx, gy, 24 * gk, 24 * gk, c["bg"], c["line"])
+    for i in range(1, 24):
+        p.l(gx + i * gk, gy, gx + i * gk, gy + 24 * gk, c["line"], 0.4)
+        p.l(gx, gy + i * gk, gx + 24 * gk, gy + i * gk, c["line"], 0.4)
+    p.r(gx + 2 * gk, gy + 2 * gk, 20 * gk, 20 * gk, stroke=c["badge"], sw=1, dash=True)
+    small_icon(p, gx, gy, 24 * gk, c["text"])
+    p.t(gx + 12 * gk, gy + 24 * gk + 22, "24 dp, drawn ×8", 13, c["dim"], "middle")
+    sx = gx + 24 * gk + 40
+    p.t(sx, gy + 14, "At 1:1:", 13, c["dim"])
+    p.r(sx, gy + 26, 150, 28, c["hdr"], rx=6)
+    p.t(sx + 10, gy + 45, "9:41", 12, c["text"], bold=True)
+    small_icon(p, sx + 46, gy + 30, 20, c["text"])
+    p.t(sx, gy + 84, "In the shade:", 13, c["dim"])
+    p.circ(sx + 14, gy + 108, 11, c["acc"])
+    small_icon(p, sx + 7, gy + 101, 14, "#ffffff")
+    p.t(sx + 32, gy + 113, "Herb's DM", 12, c["dim"])
+    p.t(sx, gy + 150, "At launcher size, 48 dp:", 13, c["dim"])
+    small_icon(p, sx, gy + 160, 48, c["text"])
+    p.badge(x3, y2, 39)
+    p.o.extend(p.late)
+    name = "icon" + ("-dark" if c["name"] == "dark" else "")
+    with open(os.path.join(OUT, name + ".svg"), "w") as f:
+        f.write(p.svg())
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for c in (LIGHT, DARK):
+        main_screen(c)
+        vpn(c)
+        main_end(c)
+        main_empty(c)
+        search(c)
+        selection(c)
+        main_menu(c)
+        add_sheet(c)
+        add_links(c)
+        detail(c)
+        detail_info(c)
+        settings(c)
+        share(c)
+        notification(c)
+        trash(c)
+        browser(c)
+        browser_download(c)
+        about(c)
+        delete(c)
+        quit_question(c)
+        icon_sheet(c)

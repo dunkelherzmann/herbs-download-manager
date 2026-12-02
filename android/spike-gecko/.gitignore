@@ -1,0 +1,6 @@
+app/src/main/assets/ubo.xpi
+build/
+app/build/
+.gradle/
+.kotlin/
+local.properties
