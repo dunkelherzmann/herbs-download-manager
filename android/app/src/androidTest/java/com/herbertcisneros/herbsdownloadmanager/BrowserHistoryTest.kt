@@ -157,6 +157,7 @@ class BrowserHistoryTest : Base() {
         rule.onNode(hasText("Everything") and hasClickAction()).performClick()
         rule.onNode(hasText("Clear") and hasClickAction()).performClick()
         waitFor("No pages yet")
+        assertNull("a cleared last page isn't reopened", Browser.lastPage(ctx))
         rule.onNodeWithText("Pages you visit show here, newest first. Incognito pages don't.").assertExists()
         rule.onNodeWithContentDescription("Search History").assertIsNotEnabled()
         waitUntil { Places(model.dataDir).history.value.isEmpty() }

@@ -125,15 +125,9 @@ object Gecko {
         if (ext.metaData.allowedInPrivateBrowsing) GeckoResult.fromValue(ext)
         else runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
 
-    /**
-     * Leave Incognito: deletes the private session's cookies (the private store, through android.js), then `then`
-     * closes its page, Gecko's last private one, which drops its site data and cache.
-     */
-    fun forgetIncognito(then: () -> Unit) {
-        scope.launch {
-            ask(JSONObject().put("type", "hdm-forget-private"), 10)
-            then()
-        }
+    /** Leave Incognito, once its page has closed: deletes every cookie left in the private store (through android.js). */
+    fun forgetIncognito() {
+        scope.launch { ask(JSONObject().put("type", "hdm-forget-private"), 10) }
     }
 
     /** Turns uBlock Origin on or off (a site whose ads are let through: the app has one page at a time). */

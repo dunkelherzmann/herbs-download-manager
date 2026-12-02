@@ -118,11 +118,14 @@ class Places(private val dir: File) {
         writer.launch { write(favoritesFile, json) }
     }
 
+    /** A file that can't be written (a full disk) is logged; the list in memory stays as it is. */
     private fun write(file: File, text: String) {
-        dir.mkdirs()
-        val tmp = File(dir, file.name + ".tmp")
-        tmp.writeText(text)
-        tmp.renameTo(file)
+        runCatching {
+            dir.mkdirs()
+            val tmp = File(dir, file.name + ".tmp")
+            tmp.writeText(text)
+            check(tmp.renameTo(file)) { "couldn't replace ${file.name}" }
+        }.onFailure { android.util.Log.e("HDMBROWSE", "History or Favorites couldn't be saved", it) }
     }
 
     private fun read(file: File): JSONArray = runCatching { JSONArray(file.readText()) }.getOrDefault(JSONArray())

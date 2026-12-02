@@ -328,8 +328,9 @@ object Browser {
     }
 
     /**
-     * Leave (or Quit): back to the page that was open before. The session's cookies are deleted, and closing its page
-     * (Gecko's last private one) drops its site data, cache and back/forward list. False when Incognito wasn't on.
+     * Leave (or Quit): back to the page that was open before. Its page closes at once (Gecko's last private one, which
+     * drops its site data, cache and back/forward list, so a new incognito page right after starts empty), then every
+     * cookie left in the private store is deleted. False when Incognito wasn't on.
      */
     fun leaveIncognito(): Boolean {
         val gone = incognito ?: return false
@@ -339,7 +340,8 @@ object Browser {
             it.session.setActive(true)
             Gecko.runtime.webExtensionController.setTabActive(it.session, true)
         }
-        Gecko.forgetIncognito { gone.close() }
+        gone.close()
+        Gecko.forgetIncognito()
         return true
     }
 
@@ -359,6 +361,9 @@ object Browser {
     fun lastPage(ctx: Context): String? = prefs(ctx).getString("browserLastPage", null)
 
     fun remember(ctx: Context, url: String) = prefs(ctx).edit().putString("browserLastPage", url).apply()
+
+    /** Clear History took the last page out: the next Browse after a restart opens a blank page. */
+    fun forgetLastPage(ctx: Context) = prefs(ctx).edit().remove("browserLastPage").apply()
 
     /**
      * A site's switch (layout.md [43]): on by default; off is remembered for that site only. While incognito a change
