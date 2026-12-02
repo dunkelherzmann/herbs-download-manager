@@ -28,7 +28,42 @@ val testAssets by tasks.registering(Sync::class) {
     from("../../tests/features.scenario")
     into("build/test-assets")
 }
-tasks.named("preBuild") { dependsOn(buildCore, testAssets) }
+// The in-app browser's add-ons (layout.md, In-app browser): uBlock Origin's Mozilla-signed .xpi (fetch-ubo.sh fetches it
+// and checks its SHA-256) and the desktop browser extension (extension/, unchanged) with Android's bridge
+// (src/main/browser) under a manifest made for GeckoView: background scripts with the bridge first, native messaging,
+// and the desktop-only parts (side panel, right-click menu, the browser's downloads) left out.
+val fetchUbo by tasks.registering(Exec::class) {
+    description = "Fetches uBlock Origin's signed .xpi (android/scripts/fetch-ubo.sh)."
+    commandLine("sh", "../scripts/fetch-ubo.sh")
+}
+val browserAssets by tasks.registering {
+    description = "Puts uBlock Origin and the browser extension in the app's assets for GeckoView."
+    val extension = file("../../extension")
+    val bridge = file("src/main/browser")
+    val out = file("build/browser/assets")
+    inputs.dir(extension)
+    inputs.dir(bridge)
+    inputs.file("build/browser/ubo.xpi")
+    outputs.dir(out)
+    dependsOn(fetchUbo)
+    doLast {
+        out.deleteRecursively()
+        val hdm = File(out, "hdm")
+        extension.copyRecursively(hdm)
+        bridge.copyRecursively(hdm, overwrite = true)
+        file("build/browser/ubo.xpi").copyTo(File(out, "ubo.xpi"))
+        @Suppress("UNCHECKED_CAST")
+        val m = groovy.json.JsonSlurper().parse(File(extension, "manifest.json")) as MutableMap<String, Any?>
+        listOf("key", "side_panel", "commands").forEach { m.remove(it) }
+        m["background"] = mapOf("scripts" to listOf("android.js", "naming.js", "background.js"))
+        val gone = setOf("sidePanel", "downloads", "downloads.ui", "contextMenus")
+        m["permissions"] = (m["permissions"] as List<*>).filter { it !in gone } + listOf("geckoViewAddons", "nativeMessagingFromContent")
+        m["content_scripts"] = (m["content_scripts"] as List<*>) +
+            listOf(mapOf("matches" to listOf("<all_urls>"), "js" to listOf("android-tab.js"), "run_at" to "document_start"))
+        File(hdm, "manifest.json").writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(m)))
+    }
+}
+tasks.named("preBuild") { dependsOn(buildCore, testAssets, browserAssets) }
 
 android {
     namespace = "com.herbertcisneros.herbsdownloadmanager"
@@ -52,6 +87,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     sourceSets["main"].kotlin.directories += "build/core/kotlin"
     sourceSets["main"].jniLibs.directories += "build/core/jniLibs"
+    sourceSets["main"].assets.directories += "build/browser/assets"
     // The feature tests every app runs (tests/features.scenario), for FeaturesTest.
     sourceSets["androidTest"].assets.directories += "build/test-assets"
     packaging { jniLibs { useLegacyPackaging = true } }
@@ -69,6 +105,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // The in-app browser's engine (approved 2026-12-02, the spike in android/spike-gecko).
+    implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(bom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

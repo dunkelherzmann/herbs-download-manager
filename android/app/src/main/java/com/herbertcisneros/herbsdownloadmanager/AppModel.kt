@@ -185,7 +185,10 @@ class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: Fi
             }
         }
         val go = start && !heldForWifi
-        val r = core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
+        // A page's download goes as the page asked for it (its cookies, address and the browser's User-Agent).
+        val page = request?.pageFor(url)
+        val r = if (page != null) core.addFromPage(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly, page)
+        else core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
         if (start && !go) showNote("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)")
         else if (r.asMirror) showNote("Added as a mirror of “${core.rows().firstOrNull { it.id == r.id }?.name}”")
         refresh()

@@ -368,7 +368,11 @@ pub fn native(input: &mut impl Read, output: &mut impl Write, dir: &Path) -> i32
 /// browser's cookies and page address for the link's site. Each answer is well under the browser's 1 MB limit: one
 /// picture of the smallest quality.
 fn preview(r: &Request) -> Answer {
-    let vault = crate::vault::Vault::open(None);
+    preview_with(r, &crate::vault::Vault::open(None))
+}
+
+/// `preview` with the sign-ins of a vault given: Android's in-app browser asks with the app's own list's.
+pub fn preview_with(r: &Request, vault: &crate::vault::Vault) -> Answer {
     let manifest_file = r.manifest.as_ref().map(|text| {
         let path = std::env::temp_dir().join(format!("hdm-preview-{}.mpd", std::process::id()));
         (path.clone(), std::fs::write(&path, text))
@@ -398,7 +402,7 @@ fn preview(r: &Request) -> Answer {
         .map_err(|e| e.to_string())
         .and_then(|rt| {
             rt.block_on(async {
-                tokio::time::timeout(std::time::Duration::from_secs(20), crate::media::download::preview(&crate::http::client(), &url, &vault))
+                tokio::time::timeout(std::time::Duration::from_secs(20), crate::media::download::preview(&crate::http::client(), &url, vault))
                     .await
                     .unwrap_or_else(|_| Err("The stream didn't answer in time".into()))
             })

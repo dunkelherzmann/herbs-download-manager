@@ -118,6 +118,34 @@ class ShotsTest : Base() {
         ui()
     }
 
+    /** Browse (layout.md [41–45]): the page, the ad blocker's panel, Found on this page, and a page's download. */
+    @Test fun browsePictures() {
+        assumeTrue(mode != null)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.browser.Browser.reset() }
+        rule.onNodeWithText("Browse").performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null }
+        val page = com.herbertcisneros.herbsdownloadmanager.browser.Browser.page!!
+        rule.runOnUiThread { page.go("$L/browse/page.html") }
+        waitUntil(60) { page.items.size >= 3 && page.files.isNotEmpty() && page.blocked > 0 && !page.loading }
+        Thread.sleep(1500)
+        shot("browser")
+        rule.onNodeWithTag("shield").performClick()
+        waitFor("blocked on this page")
+        shot("browser-shield")
+        androidx.test.espresso.Espresso.pressBack()
+        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        waitFor("Played on this page")
+        Thread.sleep(3000)
+        shot("browser-found")
+        rule.onNodeWithTag("file:small.bin").performScrollTo().performClick()
+        rule.onNodeWithTag("file:sum.bin").performScrollTo().performClick()
+        shot("browser-found-selected")
+        androidx.test.espresso.Espresso.pressBack()
+        rule.runOnUiThread { page.session.loadUri("$L/browse/page.html#download") }
+        waitFor("resumable", 60)
+        shot("browser-download")
+    }
+
     /** Add Links from several shared links. */
     private fun ui() {
         val intent = android.content.Intent(ctx, ShareActivity::class.java).setAction(android.content.Intent.ACTION_SEND).setType("text/plain")

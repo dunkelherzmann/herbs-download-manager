@@ -20,3 +20,17 @@
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
+- **The in-app browser** (Browse, `browser/` and `ui/BrowseScreen.kt`, `ui/FoundSheet.kt`): GeckoView 161 with uBlock
+  Origin's signed `.xpi` (`android/scripts/fetch-ubo.sh` fetches it and checks its SHA-256; not in git) and the desktop
+  extension (`extension/`) copied unchanged into the assets by Gradle's `browserAssets`, under a manifest made for
+  GeckoView and with `src/main/browser/android.js` loaded first. android.js stands in for what GeckoView lacks (the
+  downloads API's events, the right-click menu, `action`) and links the extension to the app: its `hdm` requests reach
+  the core's `browser_message` (`control::handle_browser`: add, scan, feed, preview), and the app asks what the
+  desktop list asks over the port `hdm_ui`. So a fix to the extension's finding or naming reaches Android at the next
+  build. GeckoView's native-app names must be word characters and dots (`hdm-ui` is refused). A page's own downloads
+  come through `ContentDelegate.onExternalResponse`, not the extension. The per-site ad-blocker switch turns uBlock
+  Origin off and on around each page load (`Gecko.setAdBlocker`): an extension can't change uBlock Origin's trusted
+  sites, and the app shows one page at a time. YouTube links in New Download open a page out of sight
+  (`browser/YouTube.kt`, `HiddenPages`), muted, whose player youtube.js downloads from, as on the desktop.
+- **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
+  guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.

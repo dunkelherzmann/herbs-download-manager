@@ -1,0 +1,188 @@
+package com.herbertcisneros.herbsdownloadmanager.browser
+
+import android.content.Context
+import android.util.Log
+import com.herbertcisneros.herbsdownloadmanager.AppModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import org.json.JSONTokener
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The in-app browser's engine (layout.md, In-app browser; approved 2026-12-02): one GeckoRuntime for the app, with
+ * uBlock Origin (its Mozilla-signed .xpi) and the desktop browser extension (extension/, unchanged) linked to the app
+ * by android.js. The extension's `hdm` requests are answered by the core here (`browser_message`), and the app asks
+ * the extension what the desktop list asks (`ask`).
+ */
+object Gecko {
+    const val TAG = "HDMBROWSE"
+    private const val HDM_ID = "hdm@herbsdownloadmanager.org"
+    const val UBO_ID = "uBlock0@raymondhill.net"
+    private const val HOST = "org.herbsdownloadmanager.hdm"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var started = false
+    lateinit var runtime: GeckoRuntime
+        private set
+    private lateinit var appContext: Context
+
+    /** The extension and uBlock Origin once installed (each a new object after it's enabled or disabled again). */
+    val hdm = MutableStateFlow<WebExtension?>(null)
+    val ubo = MutableStateFlow<WebExtension?>(null)
+    /** True once both add-ons run and the extension's background answers the app. */
+    val ready = MutableStateFlow(false)
+    /** Why the browser can't run, if it can't. */
+    val problem = MutableStateFlow<String?>(null)
+
+    private var uiPort: WebExtension.Port? = null
+    private val portOpen = CompletableDeferred<Unit>()
+    private val waiting = ConcurrentHashMap<Int, CompletableDeferred<Any?>>()
+    private val nextId = AtomicInteger()
+
+    /** Starts the engine and installs the add-ons (once per process); call on the main thread. */
+    fun start(ctx: Context) {
+        if (started) return
+        started = true
+        appContext = ctx.applicationContext
+        val settings = GeckoRuntimeSettings.Builder()
+            .consoleOutput(true)
+            .aboutConfigEnabled(false)
+        // Tests: Gecko preferences the instrumented tests write before the first Browse (BrowseTest); debug builds only.
+        val testConfig = java.io.File(appContext.filesDir, "geckoview-config.yaml")
+        if (com.herbertcisneros.herbsdownloadmanager.BuildConfig.DEBUG && testConfig.exists()) settings.configFilePath(testConfig.path)
+        runtime = GeckoRuntime.create(appContext, settings.build())
+        val controller = runtime.webExtensionController
+        controller.promptDelegate = object : WebExtensionController.PromptDelegate {
+            override fun onInstallPromptRequest(ext: WebExtension, permissions: Array<String>, origins: Array<String>, data: Array<String>) =
+                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, false, false))
+            override fun onUpdatePrompt(ext: WebExtension, p: Array<String>, o: Array<String>, d: Array<String>) =
+                GeckoResult.allow()
+            override fun onOptionalPrompt(ext: WebExtension, p: Array<String>, o: Array<String>, d: Array<String>) =
+                GeckoResult.allow()
+        }
+        controller.ensureBuiltIn("resource://android/assets/hdm/", HDM_ID).accept({ ext ->
+            Log.i(TAG, "extension ready: ${ext?.metaData?.version}")
+            ext ?: return@accept
+            ext.setMessageDelegate(hdmMessages, HOST)
+            ext.setMessageDelegate(uiMessages, "hdm_ui")
+            hdm.value = ext
+            installUbo(controller)
+        }, { e -> fail("The browser's extension didn't start", e) })
+    }
+
+    private fun fail(what: String, e: Throwable?) {
+        Log.e(TAG, what, e)
+        problem.value = "$what: ${e?.message ?: "no reason given"}"
+    }
+
+    /**
+     * uBlock Origin from the app's assets: installed once, and again when the app brings a newer version. Just
+     * installed, it is given eight seconds to load its lists (as in the spike) before Browse loads a page, or the first
+     * page would go unfiltered; at later starts it holds pages back itself until it's ready.
+     */
+    private fun installUbo(controller: WebExtensionController) {
+        controller.list().accept({ all ->
+            val have = all?.firstOrNull { it.id == UBO_ID }
+            if (have != null && have.metaData.version == UBO_VERSION) {
+                ubo.value = have
+                Log.i(TAG, "uBlock Origin ${have.metaData.version}, enabled ${have.metaData.enabled}")
+                return@accept
+            }
+            controller.install("resource://android/assets/ubo.xpi").accept({ ext ->
+                Log.i(TAG, "uBlock Origin installed: ${ext?.metaData?.version}")
+                scope.launch {
+                    delay(8_000)
+                    ubo.value = ext
+                }
+            }, { e -> fail("uBlock Origin couldn't be installed", e) })
+        }, { e -> fail("The browser's add-ons couldn't be listed", e) })
+    }
+
+    /** Turns uBlock Origin on or off (a site whose ads are let through: the app has one page at a time). */
+    fun setAdBlocker(on: Boolean): GeckoResult<WebExtension> {
+        val ext = ubo.value ?: return GeckoResult.fromValue(null)
+        if (ext.metaData.enabled == on) return GeckoResult.fromValue(ext)
+        val controller = runtime.webExtensionController
+        val changed = if (on) controller.enable(ext, WebExtensionController.EnableSource.USER)
+        else controller.disable(ext, WebExtensionController.EnableSource.USER)
+        return changed.map { e -> e?.also { ubo.value = it } }
+    }
+
+    /** The extension's requests for the app, as `hdm` gets them on the desktop: add, scan, feed, preview. */
+    private val hdmMessages = object : WebExtension.MessageDelegate {
+        override fun onMessage(app: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any> {
+            val result = GeckoResult<Any>()
+            scope.launch {
+                // android.js sends the request as JSON text, and takes the answer so (GeckoView's messages can't hold
+                // arrays of arrays).
+                val answer = withContext(Dispatchers.IO) {
+                    val model = AppModel.get(appContext)
+                    val request = (message as? JSONObject)?.optString("json") ?: message.toString()
+                    val text = model.core.browserMessage(request, model.saveFolder())
+                    Log.d(TAG, "extension's request ${request.take(200)}: ${text.take(300)}")
+                    model.refresh()
+                    text
+                }
+                result.complete(answer)
+            }
+            return result
+        }
+    }
+
+    /** android.js's port for the app's questions. */
+    private val uiMessages = object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            Log.i(TAG, "extension's background connected")
+            uiPort = port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    val m = message as? JSONObject ?: return
+                    val answer = runCatching { JSONTokener(m.optString("json", "null")).nextValue() }.getOrNull()
+                    waiting.remove(m.optInt("id"))?.complete(if (answer == JSONObject.NULL) null else answer)
+                }
+                override fun onDisconnect(port: WebExtension.Port) {
+                    if (uiPort === port) uiPort = null
+                }
+            })
+            portOpen.complete(Unit)
+            ready.value = true
+        }
+    }
+
+    /**
+     * Asks the extension's background what the desktop list asks (popup.js: state, add, scan, preview, set-min-size,
+     * look-again), or android.js's own questions (hdm-cookies). Null when it doesn't answer in `seconds`.
+     */
+    suspend fun ask(message: JSONObject, seconds: Long = 60): Any? {
+        withTimeoutOrNull(seconds * 1000) { portOpen.await() } ?: return null
+        val id = nextId.incrementAndGet()
+        val answer = CompletableDeferred<Any?>()
+        waiting[id] = answer
+        withContext(Dispatchers.Main) { uiPort?.postMessage(JSONObject().put("id", id).put("json", message.toString())) }
+        return withTimeoutOrNull(seconds * 1000) { answer.await() }.also {
+            waiting.remove(id)
+            Log.d(TAG, "asked ${message.optString("type")}: ${it?.toString()?.take(4000)}")
+        }
+    }
+
+    /** The cookies the browser would send with a link, as a Cookie header ("" when it has none). */
+    suspend fun cookiesFor(url: String): String =
+        (ask(JSONObject().put("type", "hdm-cookies").put("url", url), 10) as? JSONObject)?.optString("cookies").orEmpty()
+
+    /** uBlock Origin's version in the app's assets (android/scripts/fetch-ubo.sh). */
+    private const val UBO_VERSION = "1.77.4"
+}

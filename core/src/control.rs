@@ -303,6 +303,28 @@ fn safe_name(name: &str) -> String {
 /// The browser's cookies and page for the links' sites, as sign-ins for this session (they win over saved ones, whose
 /// user name and password they keep).
 fn browser_sign_ins(manager: &Manager, r: &Request) {
+    remember_browser_sign_ins(manager, r)
+}
+
+/// A page's cookies and address for a link's site, as `add` takes them from the browser extension: Android's in-app
+/// browser hands them over so for a download a page starts (New Download checks the link with them).
+pub fn remember_page_sign_in(manager: &Manager, url: &str, cookies: &str, referer: &str) {
+    let r = Request { urls: vec![url.to_string()], cookies: Some(cookies.to_string()), referer: Some(referer.to_string()), ..Default::default() };
+    remember_browser_sign_ins(manager, &r)
+}
+
+/// What the browser extension asks of the app, answered in the app itself: Android's in-app browser runs the
+/// extension and has no `hdm` between them, so the list's previews are made here too. Opening the app is a no-op.
+pub fn handle_browser(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
+    match r.command.as_str() {
+        "preview" => crate::cli::preview_with(r, manager.vault()),
+        "open" => Answer { ok: true, ..Default::default() },
+        "add" | "scan" | "feed" => handle(manager, downloads, r),
+        other => Answer::error(format!("The browser can't ask for “{other}”.")),
+    }
+}
+
+fn remember_browser_sign_ins(manager: &Manager, r: &Request) {
     let (cookies, referer) = (r.cookies.clone().unwrap_or_default(), r.referer.clone().unwrap_or_default());
     // An empty Referer from the browser is an answer too (the player sent none): it replaces an earlier one.
     if cookies.is_empty() && r.referer.is_none() {

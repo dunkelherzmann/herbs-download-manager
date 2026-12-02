@@ -1,0 +1,102 @@
+// Herb's DM for Android: the desktop browser extension (extension/, SPECIFICATION.md §13, §15) runs unchanged in the
+// in-app browser (GeckoView). This script, loaded before it, links it to the app:
+//
+// - its `runtime.sendNativeMessage("org.herbsdownloadmanager.hdm", …)` reaches the app through GeckoView's native
+//   messaging, and the app answers as `hdm` does on the desktop (add, scan, feed, preview);
+// - the app asks what the desktop list (popup.js) asks (state, add, scan, preview, set-min-size…) over the port
+//   "hdm_ui", answered by background.js's own listener;
+// - what GeckoView lacks is stood in for: the downloads API's events and the right-click menu (the app takes a page's
+//   downloads itself, through GeckoView, and has no right-click menu).
+(() => {
+  const real = globalThis.browser;
+  const quiet = { addListener() {}, removeListener() {}, hasListener: () => false };
+  // background.js's listeners for the list's questions, which the app's questions go to as well.
+  const listeners = [];
+  const onMessage = {
+    addListener(f) {
+      listeners.push(f);
+      real.runtime.onMessage.addListener(f);
+    },
+    removeListener(f) {
+      listeners.splice(listeners.indexOf(f), 1);
+      real.runtime.onMessage.removeListener(f);
+    },
+    hasListener: (f) => listeners.includes(f),
+  };
+  const stand = {
+    downloads: { onCreated: quiet, onChanged: quiet, pause: async () => {}, resume: async () => {}, cancel: async () => {},
+                 erase: async () => {}, search: async () => [] },
+    contextMenus: { create() {}, remove(id, done) { if (done) done(); }, removeAll: async () => {}, onClicked: quiet },
+    action: { setBadgeText: async () => {}, setTitle: async () => {}, setPopup: async () => {} },
+  };
+  // Calls on the real objects keep them as `this`.
+  const view = (target, own) => new Proxy(target, {
+    get(t, k) {
+      if (k in own) return own[k];
+      const v = t[k];
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  // GeckoView's messages can't hold arrays of arrays (a request's headers, [[name, value]]): the app's messages go
+  // as JSON text both ways.
+  const sendNativeMessage = async (app, message) => {
+    const answer = await real.runtime.sendNativeMessage(app, { json: JSON.stringify(message) });
+    // (A JSON object can't be its answer either: it comes as text.)
+    return typeof answer === "string" ? JSON.parse(answer) : answer;
+  };
+  const api = view(real, {
+    runtime: view(real.runtime, { onMessage, sendNativeMessage }),
+    ...Object.fromEntries(Object.entries(stand).filter(([k]) => !real[k] || (k === "downloads" && !real.downloads.onCreated))),
+  });
+  Object.defineProperty(globalThis, "browser", { value: api, configurable: true, writable: true });
+
+  // A content script (android-tab.js) asks which tab it is in, and tells the app, so the app knows each page's tab.
+  real.runtime.onMessage.addListener((message, sender, reply) => {
+    if (!message || message.type !== "hdm-my-tab") return false;
+    reply({ tab: sender.tab ? sender.tab.id : -1 });
+    return false;
+  });
+
+  // The app's questions: {id, json} in (the message as JSON text), {id, json} out (the answer).
+  const sender = { id: real.runtime.id, url: location.href };
+  const port = real.runtime.connectNative("hdm_ui");
+  port.onMessage.addListener(async ({ id, json }) => {
+    const message = JSON.parse(json);
+    const answer = (a) => port.postMessage({ id, json: JSON.stringify(a === undefined ? null : a) });
+    try {
+      if (message.type === "hdm-cookies") {
+        // The cookies the page's browser would send with a link, as a Cookie header (a download the page started).
+        const all = await real.cookies.getAll({ url: message.url });
+        answer({ cookies: all.map((c) => `${c.name}=${c.value}`).join("; ") });
+        return;
+      }
+      if (message.type === "hdm-youtube") {
+        // What YouTube's player in a tab says about its video (youtube.js), live or not: a pasted YouTube link.
+        answer(await real.tabs.sendMessage(message.tabId, { type: "yt-describe" }, { frameId: 0 }).catch(() => null));
+        return;
+      }
+      if (message.type === "hdm-mute") {
+        // A page the app runs out of sight plays without a sound: its players are kept muted.
+        await real.scripting.executeScript({
+          target: { tabId: message.tabId, allFrames: true },
+          world: "MAIN",
+          func: () => {
+            const hush = () => document.querySelectorAll("video, audio").forEach((m) => { m.muted = true; });
+            hush();
+            setInterval(hush, 500);
+          },
+        }).catch(() => {});
+        answer({ ok: true });
+        return;
+      }
+      for (const listen of listeners) {
+        let replied = false;
+        const later = listen(message, sender, (a) => { replied = true; answer(a); });
+        if (later === true || replied) return;
+      }
+      answer(null);
+    } catch (e) {
+      answer({ ok: false, error: String(e) });
+    }
+  });
+})();

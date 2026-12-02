@@ -236,6 +236,45 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+// Android's in-app browser runs the extension with no `hdm` between it and the list: the app answers its messages.
+#[test]
+fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let mut guarded = MockFile::new(pattern(5000, 9));
+    guarded.requires = vec![("cookie".into(), "session=abc".into()), ("referer".into(), "http://127.0.0.1/page".into())];
+    s.put("/guarded.bin", guarded);
+    let dir = folder("in-app");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+
+    let bare = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true}));
+    assert!(bare.error.as_deref().unwrap().contains("can't download"), "{bare:?}");
+    let added = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true, "cookies": "session=abc",
+                           "referer": "http://127.0.0.1/page"}));
+    assert!(added.ok, "{added:?}");
+    let id = m.rows()[0].id;
+    let until = Instant::now() + Duration::from_secs(30);
+    while !matches!(m.rows()[0].status, hd_core::manager::Status::Finished) {
+        assert!(Instant::now() < until, "the guarded file never finished: {:?}", m.rows()[0].status);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(std::fs::read(dir.join("files/guarded.bin")).unwrap(), pattern(5000, 9), "download {id}");
+    assert!(ask(json!({"command": "open"})).ok, "the app is open already");
+    assert!(ask(json!({"command": "remove", "ids": [id]})).error.unwrap().contains("can't ask for “remove”"));
+    let preview = ask(json!({"command": "preview", "urls": [s.url("/missing.m3u8")]}));
+    assert!(!preview.ok && preview.error.is_some(), "a preview is made here and says why it failed: {preview:?}");
+
+    // A download a page starts reaches New Download, which checks the link with the page's cookies and address.
+    control::remember_page_sign_in(&m, "https://files.example.org/a.zip", "k=v", "https://example.org/get");
+    match m.vault().for_host("files.example.org") {
+        hd_core::vault::Lookup::Found(sign_in) => assert_eq!((sign_in.cookies.as_str(), sign_in.referer.as_str()), ("k=v", "https://example.org/get")),
+        _ => panic!("the page's cookies weren't kept for the link's site"),
+    }
+    assert!(m.vault().list().is_empty(), "nor written to sign-ins.json");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
     let rt = tokio::runtime::Runtime::new().unwrap();

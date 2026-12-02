@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import com.herbertcisneros.herbsdownloadmanager.browser.HiddenPages
 import com.herbertcisneros.herbsdownloadmanager.ui.HdmTheme
 import com.herbertcisneros.herbsdownloadmanager.ui.NewDownloadSheet
 import com.herbertcisneros.herbsdownloadmanager.ui.NewRequest
@@ -39,6 +40,7 @@ class ShareActivity : ComponentActivity() {
         }
         setContent {
             HdmTheme {
+                HiddenPages()
                 val request = ui.newDownload
                 if (request != null) NewDownloadSheet(ui, request) else LaunchedEffect(Unit) { finish() }
                 ui.ask?.let { Questions(ui, it) }
