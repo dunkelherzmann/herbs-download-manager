@@ -38,7 +38,7 @@ data class Note(val text: String, val action: String? = null, val run: (() -> Un
  * second, as on the desktop), and the app's own choices kept in SharedPreferences (the chosen chip, the VPN note,
  * Only on Wi-Fi, the last Save to folder).
  */
-class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: File) {
+class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     val core: DownloadManager = DownloadManager.open(dataDir.path)
     private val prefs = ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -96,6 +96,7 @@ class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: Fi
         _queueText.value = core.queueText()
         _segments.value = rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
             .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) }
+        Background.update(ctx, this, rows, _queueRunning.value, _queueText.value)
     }
 
     fun refreshTrash() {
@@ -212,10 +213,11 @@ class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: Fi
         check()
     }
 
-    /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10) and lets the list go. */
+    /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10), stops the service and lets the list go. */
     fun quit() {
         poll?.cancel()
         core.quit(5.0)
+        Background.stopAll(ctx)
         synchronized(Companion) { if (model === this) model = null }
     }
 
@@ -322,6 +324,7 @@ class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: Fi
         /** Tests: a fresh list in its own folder (the old one is let go). */
         fun reset(ctx: Context, dataDir: File, downloadsDir: File): AppModel = synchronized(this) {
             model?.let { it.poll?.cancel(); it.core.quit(5.0); it.core.close() }
+            Background.stopAll(ctx)
             ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().clear().commit()
             AppModel(ctx.applicationContext, dataDir.apply { mkdirs() }, downloadsDir.apply { mkdirs() }).also { model = it }
         }

@@ -1,0 +1,372 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import android.widget.RemoteViews
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
+import com.herbertcisneros.herbsdownloadmanager.core.bytesText
+import com.herbertcisneros.herbsdownloadmanager.core.speedText
+import com.herbertcisneros.herbsdownloadmanager.ui.fileUri
+import com.herbertcisneros.herbsdownloadmanager.ui.mimeOf
+import java.io.File
+
+/** One line of the folded notification: a file and its own percentage (null while its size isn't known). */
+data class ShadeLine(val name: String, val percent: Int?)
+
+/**
+ * What the progress notification shows (layout.md, Notifications): one download (`one` is its id) or several folded
+ * into one. `header` follows "Herb's DM" at the top; `percent` fills the bar (null: a size isn't known).
+ */
+data class Shade(
+    val one: ULong?, val header: String?, val title: String, val text: String, val percent: Int?,
+    val lines: List<ShadeLine>, val buttons: List<String>,
+)
+
+private fun percentOf(done: ULong, all: ULong): Int? =
+    if (all == 0uL) null else (done.toDouble() * 100 / all.toDouble()).toInt().coerceIn(0, 100)
+
+/**
+ * The notification's figures from the running rows. Several fold into one: the percentage is bytes done over bytes in
+ * all (rows of unknown size left out), the speed is the sum, the time left that of the download that finishes last.
+ * Null when nothing runs and the queue isn't running.
+ */
+fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
+    val running = rows.filter { it.status.isRunning }
+    val known = running.filter { it.size != null }
+    val percent = if (known.isEmpty()) null else percentOf(known.sumOf { it.downloaded }, known.sumOf { it.size!! })
+    val left = running.filter { it.timeLeft != null }.maxByOrNull { it.timeLeft!! }
+        ?.timeLeftText?.takeIf { it.isNotEmpty() }?.let { "$it left" }
+    return when (running.size) {
+        0 -> queueText?.let { Shade(null, null, it, "", null, emptyList(), listOf("Stop Queue")) }
+        1 -> running[0].let { r ->
+            Shade(r.id, speedText(r.speed).ifEmpty { null }, r.name, listOfNotNull(r.sizeText, left).joinToString(" · "),
+                percent, emptyList(), listOf("Pause", "Stop All"))
+        }
+        else -> Shade(
+            null, queueText, "${running.size} downloading" + (percent?.let { " · $it%" } ?: ""),
+            listOfNotNull(speedText(running.sumOf { it.speed }).ifEmpty { null }, left).joinToString(" · "), percent,
+            running.map { r -> ShadeLine(r.name, r.size?.let { percentOf(r.downloaded, it) }) }, listOf("Pause All", "Stop Queue"),
+        )
+    }
+}
+
+/** The service runs while anything downloads, or while the queue runs with downloads waiting. */
+fun needsService(rows: List<DownloadRow>, queueRunning: Boolean): Boolean =
+    rows.any { it.status.isRunning } || (queueRunning && rows.any { it.status.isWaiting })
+
+/**
+ * What the first add asks for: showing notifications (Android 13 and later), and saving into Download (Android 10 and
+ * earlier; later versions let an app write its own files there without asking).
+ */
+fun permissionsFor(sdk: Int): List<String> = when {
+    sdk >= 33 -> listOf(Manifest.permission.POST_NOTIFICATIONS)
+    sdk <= 29 -> listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    else -> emptyList()
+}
+
+/** Open: the file in the app the phone uses for its kind, or Android's chooser (which says when no app opens it). */
+fun openIntent(ctx: Context, path: String): Intent {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(fileUri(ctx, path), mimeOf(path))
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return if (view.resolveActivity(ctx.packageManager) != null) view else Intent.createChooser(view, null)
+}
+
+/**
+ * The foreground service that keeps the process (and so the downloads) going while the app is out of sight. Its type
+ * is specialUse: dataSync is stopped after 6 hours. [Background] starts and stops it and keeps its notification.
+ */
+class DownloadService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android stops an app whose foreground service doesn't call startForeground soon after it's started.
+        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        if (Build.VERSION.SDK_INT >= 29) startForeground(Background.PROGRESS_ID, Background.progress(this), type)
+        else startForeground(Background.PROGRESS_ID, Background.progress(this))
+        Background.started(this)
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        Background.destroyed(this)
+        super.onDestroy()
+    }
+
+    fun end() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+}
+
+/** The notification's buttons (Pause, Stop All, Pause All, Stop Queue). */
+class ShadeActions : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val model = AppModel.get(ctx)
+        when (intent.action) {
+            Background.PAUSE -> model.pause(listOf(intent.getLongExtra(MainActivity.EXTRA_ID, -1).toULong()))
+            Background.STOP_ALL -> model.stopAll()
+            Background.STOP_QUEUE -> model.stopQueue()
+        }
+    }
+}
+
+/**
+ * The downloads outside the app: starts [DownloadService] while it's needed, keeps its progress notification, and
+ * says "Finished: name" with Open (unless Settings ▸ When a download finishes is off). [AppModel] calls [update]
+ * after each reading of the list.
+ */
+object Background {
+    const val PROGRESS_ID = 1
+    const val PROGRESS_CHANNEL = "progress"
+    const val FINISHED_CHANNEL = "finished"
+    const val PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE"
+    const val STOP_ALL = "com.herbertcisneros.herbsdownloadmanager.STOP_ALL"
+    const val STOP_QUEUE = "com.herbertcisneros.herbsdownloadmanager.STOP_QUEUE"
+    private const val FINISHED_TAG = "finished"
+    /** Finished green and the accent blue of the app's bar of segments. */
+    private const val DONE = 0xFF2E9E4F.toInt()
+    private const val ACCENT = 0xFF2F6FDE.toInt()
+    private const val TRACK = 0x40808080
+
+    private var service: DownloadService? = null
+    private var wanted = false
+    /** When the last start was refused (Android refuses one while the app is out of sight): tried again 10 s later. */
+    private var refusedAt = 0L
+    private var shade: Shade? = null
+    private var segments: List<SegmentInfo> = emptyList()
+    private var size: ULong? = null
+    /** False when pausing the one download means starting over: Pause then asks first, in the app. */
+    private var resumable = true
+    private var shown: Shade? = null
+    private var finishedBefore: Set<ULong>? = null
+    private var forModel: AppModel? = null
+
+    val serviceRunning: Boolean get() = synchronized(this) { service != null }
+
+    private fun nm(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
+
+    private fun channels(ctx: Context) {
+        val nm = nm(ctx)
+        if (nm.getNotificationChannel(PROGRESS_CHANNEL) == null) nm.createNotificationChannel(
+            NotificationChannel(PROGRESS_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Downloads in progress"; setShowBadge(false) },
+        )
+        if (nm.getNotificationChannel(FINISHED_CHANNEL) == null) nm.createNotificationChannel(
+            NotificationChannel(FINISHED_CHANNEL, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "Finished: name, with Open" },
+        )
+    }
+
+    /** After each reading of the list: the service on or off, its notification, and a "Finished" per new finish. */
+    fun update(ctx: Context, model: AppModel, rows: List<DownloadRow>, queueRunning: Boolean, queueText: String?) {
+        synchronized(this) {
+            if (forModel !== model) { forModel = model; finishedBefore = null }
+            announceFinished(ctx, model, rows)
+            shade = shadeOf(rows, queueText)
+            val one = shade?.one?.let { id -> rows.firstOrNull { it.id == id } }
+            segments = one?.let { model.segments.value[it.id] }.orEmpty()
+            size = one?.size
+            resumable = one?.resumable ?: true
+            wanted = needsService(rows, queueRunning)
+            val s = service
+            when {
+                wanted && s != null -> if (shade != shown) { shown = shade; nm(ctx).notify(PROGRESS_ID, progress(ctx)) }
+                wanted -> start(ctx)
+                s != null -> stop(s)
+            }
+        }
+    }
+
+    private fun start(ctx: Context) {
+        if (System.currentTimeMillis() - refusedAt < 10_000) return
+        try {
+            channels(ctx)
+            ctx.startForegroundService(Intent(ctx, DownloadService::class.java))
+        } catch (e: IllegalStateException) {
+            refusedAt = System.currentTimeMillis()
+            Log.w("hdm", "the download service couldn't start: $e")
+        }
+    }
+
+    private fun stop(s: DownloadService) {
+        service = null
+        shown = null
+        s.end()
+    }
+
+    /** ☰ ▸ Quit, and tests' fresh lists: the service stops and its notification goes. */
+    fun stopAll(ctx: Context) {
+        synchronized(this) {
+            wanted = false
+            service?.let { stop(it) }
+            nm(ctx).cancel(PROGRESS_ID)
+            forModel = null
+            finishedBefore = null
+        }
+    }
+
+    internal fun started(s: DownloadService) {
+        synchronized(this) {
+            service = s
+            shown = shade
+            // It was started, then nothing needed it any more before it ran.
+            if (!wanted) stop(s)
+        }
+    }
+
+    internal fun destroyed(s: DownloadService) {
+        synchronized(this) { if (service === s) { service = null; shown = null } }
+    }
+
+    private fun tap(ctx: Context, id: ULong?): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (id == null) i.action = MainActivity.ACTION_LIST
+        else i.setAction(MainActivity.ACTION_DOWNLOAD).putExtra(MainActivity.EXTRA_ID, id.toLong())
+        // Each finished download its own tap (request code), the progress notification one of its own (-1).
+        val code = id?.toInt() ?: -1
+        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun button(ctx: Context, title: String, action: String, id: ULong? = null): Notification.Action {
+        val i = Intent(ctx, ShadeActions::class.java).setAction(action)
+        id?.let { i.putExtra(MainActivity.EXTRA_ID, it.toLong()) }
+        val pi = PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(null, title, pi).build()
+    }
+
+    /** Pause on a download that can't resume: the app opens on it and asks first (it would start over). */
+    private fun askToPause(ctx: Context, id: ULong): Notification.Action {
+        val i = Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_PAUSE).putExtra(MainActivity.EXTRA_ID, id.toLong())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(null, "Pause", pi).build()
+    }
+
+    /** The progress notification as things stand. */
+    internal fun progress(ctx: Context): Notification = synchronized(this) {
+        channels(ctx)
+        val s = shade ?: Shade(null, null, "Herb's DM", "", null, emptyList(), emptyList())
+        val b = Notification.Builder(ctx, PROGRESS_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(s.title)
+            .setContentText(s.text.ifEmpty { null })
+            .setSubText(s.header)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setContentIntent(tap(ctx, s.one))
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        for (t in s.buttons) b.addAction(
+            when (t) {
+                "Pause" -> if (resumable) button(ctx, t, PAUSE, s.one) else askToPause(ctx, s.one!!)
+                "Stop Queue" -> button(ctx, t, STOP_QUEUE)
+                else -> button(ctx, t, STOP_ALL) // Stop All, Pause All
+            },
+        )
+        val segmented = if (s.one != null && Build.VERSION.SDK_INT >= 36) segmentsStyle(s.percent) else null
+        when {
+            segmented != null -> b.setStyle(segmented)
+            s.lines.isNotEmpty() -> {
+                b.setProgress(100, s.percent ?: 0, s.percent == null)
+                b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(folded(ctx, s))
+            }
+            s.one != null -> b.setProgress(100, s.percent ?: 0, s.percent == null)
+        }
+        return b.build()
+    }
+
+    /**
+     * Android 16's segmented bar, as the app's: done in green, the part a connection works on in blue, the rest the
+     * track. Android allows a limited number of segments: past that, a plain bar.
+     */
+    private fun segmentsStyle(percent: Int?): Notification.Style? {
+        if (Build.VERSION.SDK_INT < 36) return null
+        val total = size?.toDouble() ?: return null
+        if (segments.isEmpty() || total <= 0) return null
+        val runs = mutableListOf<Pair<Int, Int>>() // length in thousandths, colour
+        fun add(from: ULong, to: ULong, color: Int) {
+            val len = ((to.toDouble() - from.toDouble()) / total * 1000).toInt()
+            if (len <= 0) return
+            if (runs.isNotEmpty() && runs.last().second == color) runs[runs.lastIndex] = runs.last().first + len to color
+            else runs += len to color
+        }
+        var at = 0uL
+        for (seg in segments.sortedBy { it.start }) {
+            if (seg.start > at) add(at, seg.start, TRACK)
+            add(seg.start, seg.pos, if (seg.active) ACCENT else DONE)
+            add(seg.pos, seg.end, TRACK)
+            at = maxOf(at, seg.end)
+        }
+        if (total > at.toDouble()) add(at, size!!, TRACK)
+        if (runs.size > 15) return null
+        val style = Notification.ProgressStyle().setStyledByProgress(false)
+            .setProgressSegments(runs.map { (len, color) -> Notification.ProgressStyle.Segment(len).setColor(color) })
+        style.setProgress(runs.sumOf { it.first } * (percent ?: 0) / 100)
+        return style
+    }
+
+    /** Several folded into one: the title, the speed and time left, a line per file with its percentage, one bar. */
+    private fun folded(ctx: Context, s: Shade): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.notification_folded)
+        v.setTextViewText(R.id.title, s.title)
+        v.setTextViewText(R.id.text, s.text)
+        v.removeAllViews(R.id.lines)
+        for (line in s.lines) {
+            val l = RemoteViews(ctx.packageName, R.layout.notification_line)
+            l.setTextViewText(R.id.name, line.name)
+            l.setTextViewText(R.id.percent, line.percent?.let { "$it%" } ?: "")
+            v.addView(R.id.lines, l)
+        }
+        v.setProgressBar(R.id.bar, 100, s.percent ?: 0, s.percent == null)
+        return v
+    }
+
+    private fun announceFinished(ctx: Context, model: AppModel, rows: List<DownloadRow>) {
+        val finished = rows.filter { it.status.isFinished }.map { it.id }.toSet()
+        val before = finishedBefore
+        finishedBefore = finished
+        if (before == null || !model.settings.value.notifyWhenFinished) return
+        for (r in rows) if (r.id in finished && r.id !in before) {
+            channels(ctx)
+            val b = Notification.Builder(ctx, FINISHED_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Finished: ${r.name}")
+                .setContentText("${bytesText(r.size ?: r.downloaded)} · in ${File(r.folder).name}")
+                .setAutoCancel(true)
+                .setContentIntent(tap(ctx, r.id))
+            r.path?.let { path ->
+                val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                b.addAction(Notification.Action.Builder(null, "Open", open).build())
+            }
+            nm(ctx).notify(FINISHED_TAG, r.id.toInt(), b.build())
+        }
+    }
+
+    /**
+     * What the first add asks Android for (once, whatever the answer): the permissions of [permissionsFor] not yet
+     * given. Later adds ask nothing.
+     */
+    fun permissionsToAsk(ctx: Context): List<String> {
+        val prefs = ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("askedPermissions", false)) return emptyList()
+        return permissionsFor(Build.VERSION.SDK_INT).filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+    }
+
+    fun askedPermissions(ctx: Context) =
+        ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().putBoolean("askedPermissions", true).apply()
+}

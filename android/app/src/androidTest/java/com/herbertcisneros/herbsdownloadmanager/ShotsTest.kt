@@ -14,6 +14,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -116,6 +120,33 @@ class ShotsTest : Base() {
         shot("about")
         rule.onNodeWithText("OK").performClick()
         ui()
+    }
+
+    /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */
+    @Test fun shade() {
+        assumeTrue(mode != null)
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun open(text: String) {
+            device.openNotification()
+            device.wait(Until.hasObject(By.textStartsWith(text)), 10_000)
+            // Expanded, as the mockup draws it (a quiet notification may show folded up).
+            device.findObject(By.textStartsWith(text))?.let { if (device.findObject(By.text("Pause All")) == null && device.findObject(By.text("Pause")) == null) it.swipe(Direction.DOWN, 0.8f) }
+            Thread.sleep(1500)
+        }
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning && it.size != null && it.downloaded > 0u } }
+        Thread.sleep(2500)
+        open("slow.bin")
+        shot("shade-one")
+        device.pressBack()
+        addDirect("$NR/test.bin")
+        waitUntil { model.rows.value.count { it.status.isRunning } == 2 }
+        Thread.sleep(2500)
+        open("2 downloading")
+        shot("shade-two")
+        device.pressBack()
     }
 
     /** Add Links from several shared links. */
