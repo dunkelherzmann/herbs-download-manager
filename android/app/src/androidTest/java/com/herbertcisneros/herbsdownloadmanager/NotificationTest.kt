@@ -118,6 +118,44 @@ class NotificationTest : Base() {
         waitUntil { !Background.serviceRunning && progress() == null }
     }
 
+    @Test fun barRunsAsTheMockupDrawsThem() {
+        val seg = { start: Long, pos: Long, end: Long, active: Boolean -> com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo(start.toULong(), end.toULong(), pos.toULong(), active) }
+        // Four connections a quarter each, the first done, the others working: green as long as what each fetched, a
+        // blue head once a connection fetched 12%, the track.
+        val runs = barRuns(listOf(seg(0, 250, 250, false), seg(250, 400, 500, true), seg(500, 600, 750, true), seg(750, 900, 1000, true)), 1000u)
+        assertEquals(listOf(BarRun(340, BAR_DONE), BarRun(60, BAR_HEAD), BarRun(100, BAR_TRACK), BarRun(100, BAR_DONE), BarRun(150, BAR_TRACK),
+            BarRun(90, BAR_DONE), BarRun(60, BAR_HEAD), BarRun(100, BAR_TRACK)), runs)
+        assertEquals(runs.filter { it.color != BAR_TRACK }.sumOf { it.length }, 250 + 150 + 100 + 150) // the bar tells what's done
+        // A piece Android can't draw (narrower than 6%), or more than 15: none, so the bar shows the plain percentage.
+        assertEquals(emptyList<BarRun>(), barRuns(listOf(seg(0, 300, 500, true), seg(500, 510, 1000, true)), 1000u))
+        assertEquals(emptyList<BarRun>(), barRuns((0 until 30).map { seg(it * 100L, it * 100L + 40, it * 100L + 100, it % 2 == 0) }, 3000u))
+        // A position outside its range, or ranges that overlap, can't give a bad bar.
+        val odd = barRuns(listOf(seg(0, 900, 500, true), seg(400, 100, 1000, false)), 1000u)
+        assertTrue("$odd", odd.all { it.length > 0 } && odd.sumOf { it.length } <= 1000)
+    }
+
+    /** Android 16's bar of segments: what each connection fetched in green, its head in blue, the rest the track. */
+    @Test fun oneDownloadsBarShowsItsSegments() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 36)
+        model.setSettings(model.settings.value.copy(speedLimit = 200_000uL))
+        addDirect("$L/slow.bin")
+        // Past half, each connection has fetched more than its blue head, so green shows.
+        waitUntil(120) { model.rows.value.single().downloaded > 9_000_000u && progress() != null }
+        Thread.sleep(1200)
+        val n = progress()!!.notification
+        val style = Notification.Builder.recoverBuilder(ctx, n).style
+        if (style is Notification.ProgressStyle) {
+            // Every piece drawable, what's fetched in green.
+            val text = style.progressSegments.joinToString { "${it.length}:${Integer.toHexString(it.color)}" }
+            assertTrue(text, style.progressSegments.size in 2..15 && style.progressSegments.all { it.length >= 60 })
+            assertTrue(text, style.progressSegments.any { it.color == BAR_DONE })
+        } else {
+            // Pieces too narrow: Android's plain bar at the percentage.
+            val done = model.rows.value.single().let { it.downloaded.toDouble() / it.size!!.toDouble() * 100 }
+            assertEquals(done, n.extras.getInt(Notification.EXTRA_PROGRESS).toDouble(), 3.0)
+        }
+    }
+
     @Test fun pauseAndStopAllInTheNotification() {
         val id = addDirect("$L/slow.bin")
         waitUntil { progress()?.notification?.title == "slow.bin" }

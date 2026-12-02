@@ -63,6 +63,49 @@ fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
     }
 }
 
+/** One run of the notification's bar of segments: its length in thousandths of the file, and its colour. */
+data class BarRun(val length: Int, val color: Int)
+
+/** Finished green and the accent blue of the bar of segments, and its track. */
+const val BAR_DONE = 0xFF2E9E4F.toInt()
+const val BAR_HEAD = 0xFF2F6FDE.toInt()
+const val BAR_TRACK = 0x40808080
+
+/**
+ * Android 16's bar of segments, as the mockup draws it: what each connection fetched in green with a blue head where it
+ * works now (6% of the file, once it fetched twice that), the rest the track. Android draws no more than 15 segments
+ * and none narrower than its minimum width (else one full bar, seen on the emulator), and merging pieces would make
+ * the bar lie about what's done: so when any piece is narrower than 6% or there are more than 15, none (the caller
+ * draws Android's plain bar filled to the percentage).
+ */
+fun barRuns(segments: List<SegmentInfo>, size: ULong): List<BarRun> {
+    val total = size.toDouble()
+    if (segments.isEmpty() || total <= 0) return emptyList()
+    val runs = mutableListOf<BarRun>()
+    fun add(from: Double, to: Double, color: Int) {
+        val len = ((minOf(to, total) - from) / total * 1000).toInt()
+        if (len <= 0) return
+        if (runs.isNotEmpty() && runs.last().color == color) runs[runs.lastIndex] = BarRun(runs.last().length + len, color)
+        else runs += BarRun(len, color)
+    }
+    var at = 0.0
+    for (seg in segments.sortedBy { it.start }) {
+        // Clamped, so a range that overlaps the last one, or a position outside its range, can't make a bad bar.
+        val start = maxOf(seg.start.toDouble(), at)
+        val end = maxOf(seg.end.toDouble(), start)
+        val pos = seg.pos.toDouble().coerceIn(start, end)
+        if (start > at) add(at, start, BAR_TRACK)
+        val head = if (seg.active && pos - start >= total * 0.12) total * 0.06 else 0.0
+        add(start, pos - head, BAR_DONE)
+        add(pos - head, pos, BAR_HEAD)
+        add(pos, end, BAR_TRACK)
+        at = maxOf(at, end)
+    }
+    if (total > at) add(at, total, BAR_TRACK)
+    if (runs.size > 15 || runs.any { it.length < 60 }) return emptyList()
+    return runs
+}
+
 /** The service runs while anything downloads, or while the queue runs with downloads waiting. */
 fun needsService(rows: List<DownloadRow>, queueRunning: Boolean): Boolean =
     rows.any { it.status.isRunning } || (queueRunning && rows.any { it.status.isWaiting })
@@ -137,10 +180,6 @@ object Background {
     const val STOP_ALL = "com.herbertcisneros.herbsdownloadmanager.STOP_ALL"
     const val STOP_QUEUE = "com.herbertcisneros.herbsdownloadmanager.STOP_QUEUE"
     private const val FINISHED_TAG = "finished"
-    /** Finished green and the accent blue of the app's bar of segments. */
-    private const val DONE = 0xFF2E9E4F.toInt()
-    private const val ACCENT = 0xFF2F6FDE.toInt()
-    private const val TRACK = 0x40808080
 
     private var service: DownloadService? = null
     private var wanted = false
@@ -297,32 +336,19 @@ object Background {
     }
 
     /**
-     * Android 16's segmented bar, as the app's: done in green, the part a connection works on in blue, the rest the
-     * track. Android allows a limited number of segments: past that, a plain bar.
+     * Android 16's segmented bar, as the mockup draws it: what each connection fetched in green with a short blue head
+     * where it works now, the rest the track. Android allows a limited number of segments: past that, a plain bar.
      */
     private fun segmentsStyle(percent: Int?): Notification.Style? {
         if (Build.VERSION.SDK_INT < 36) return null
-        val total = size?.toDouble() ?: return null
-        if (segments.isEmpty() || total <= 0) return null
-        val runs = mutableListOf<Pair<Int, Int>>() // length in thousandths, colour
-        fun add(from: ULong, to: ULong, color: Int) {
-            val len = ((to.toDouble() - from.toDouble()) / total * 1000).toInt()
-            if (len <= 0) return
-            if (runs.isNotEmpty() && runs.last().second == color) runs[runs.lastIndex] = runs.last().first + len to color
-            else runs += len to color
-        }
-        var at = 0uL
-        for (seg in segments.sortedBy { it.start }) {
-            if (seg.start > at) add(at, seg.start, TRACK)
-            add(seg.start, seg.pos, if (seg.active) ACCENT else DONE)
-            add(seg.pos, seg.end, TRACK)
-            at = maxOf(at, seg.end)
-        }
-        if (total > at.toDouble()) add(at, size!!, TRACK)
-        if (runs.size > 15) return null
+        if (size == null || percent == null) return null
+        val runs = barRuns(segments, size!!)
+        // Pieces too narrow to draw: Android's plain bar filled to the percentage (a one-segment ProgressStyle is drawn
+        // as a full bar, seen on the emulator).
+        if (runs.isEmpty()) return null
         val style = Notification.ProgressStyle().setStyledByProgress(false)
-            .setProgressSegments(runs.map { (len, color) -> Notification.ProgressStyle.Segment(len).setColor(color) })
-        style.setProgress(runs.sumOf { it.first } * (percent ?: 0) / 100)
+            .setProgressSegments(runs.map { r -> Notification.ProgressStyle.Segment(r.length).setColor(r.color) })
+        style.setProgress(runs.sumOf { it.length } * percent / 100)
         return style
     }
 

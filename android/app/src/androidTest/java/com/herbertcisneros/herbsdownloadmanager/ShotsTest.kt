@@ -127,12 +127,12 @@ class ShotsTest : Base() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         fun open(text: String) {
             device.openNotification()
-            device.wait(Until.hasObject(By.textStartsWith(text)), 10_000)
+            device.wait(Until.hasObject(By.textContains(text)), 10_000)
             // Expanded, as the mockup draws it: its own expand button, when the shade shows it folded.
             // The notification is redrawn twice a second, which makes a found view stale: tried again.
             for (attempt in 1..10) {
                 try {
-                    device.findObjects(By.hasDescendant(By.textStartsWith(text)).hasDescendant(By.res("android", "expand_button")))
+                    device.findObjects(By.hasDescendant(By.textContains(text)).hasDescendant(By.res("android", "expand_button")))
                         .minByOrNull { it.visibleBounds.height() }?.findObject(By.res("android", "expand_button"))
                         ?.takeIf { it.contentDescription == "Expand" }?.click()
                     break
@@ -147,19 +147,24 @@ class ShotsTest : Base() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.any { it.status.isFinished } }
         // Slow enough to still run while the pictures are taken.
-        model.setSettings(model.settings.value.copy(speedLimit = 20_000uL))
+        model.setSettings(model.settings.value.copy(speedLimit = 40_000uL))
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.any { it.status.isRunning && it.size != null && it.downloaded > 0u } }
         Thread.sleep(2500)
         open("slow.bin")
+        open("Finished: small.bin")
         shot("shade-one")
         device.pressBack()
         addDirect("$NR/test.bin")
-        waitUntil(90) { model.rows.value.count { it.status.isRunning && it.size != null } == 2 }
+        // The queue running with one waiting, as in the mockup's header.
+        model.core.setDownloadsAtOnce(2u)
+        addDirect("$L/sum.bin", start = false)
+        model.startQueue()
+        waitUntil(90) { model.rows.value.count { it.status.isRunning && it.size != null } >= 2 }
         // As the mockup's right side: the folded notification alone.
         nm.activeNotifications.filter { it.notification.channelId == Background.FINISHED_CHANNEL }.forEach { nm.cancel(it.tag, it.id) }
         Thread.sleep(2500)
-        open("2 downloading")
+        open(" downloading · ")
         shot("shade-two")
         device.pressBack()
     }
