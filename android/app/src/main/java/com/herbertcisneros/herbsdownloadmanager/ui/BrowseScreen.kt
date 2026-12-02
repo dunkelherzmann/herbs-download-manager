@@ -162,7 +162,8 @@ fun BrowseScreen(ui: Ui) {
                 onRelease = { it.releaseSession() },
                 modifier = Modifier.fillMaxSize().testTag("page"),
             )
-            if (page.incognito && page.url.isEmpty() && !page.loading) IncognitoWelcome()
+            // Until an address is opened (a new session may report about:blank as its address).
+            if (page.incognito && page.opened == 0 && !page.url.startsWith("http")) IncognitoWelcome()
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
             // The note after an action, with its Undo, a few seconds above the bottom bar [53].
