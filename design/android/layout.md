@@ -322,7 +322,8 @@ second says what it does, from spec §3's hover texts; a hardware keyboard's sho
 |---|---|---|---|
 | Main header | 🔍 | Search | Search: show only downloads whose name, link or note contains some text |
 | Every other full screen's header | ☰ | Main Menu | Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit |
-| Search, Add Links, Download screen, Settings, Trash, History, Favorites | ← | Back | Back: return to the list (closes the search) |
+| Search, Add Links, Download screen, Settings, Trash | ← | Back | Back: return to the list (closes the search) |
+| History, Favorites | ← | Back | Back: return to the browser (in History's search: Back: close the search and show every page) |
 | Browser | ← / → | Back / Forward | Back: the page before · Forward: the page after |
 | Browser | ⟳ | Reload | Reload: load this page again and look through it again |
 | Browser | Shield with count | Ad blocker, N blocked | Ad blocker: N items blocked on this page; turn it off for this site |

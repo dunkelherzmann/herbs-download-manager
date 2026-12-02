@@ -36,7 +36,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -87,15 +100,15 @@ import org.mozilla.geckoview.GeckoView
 @Composable
 fun BrowseScreen(ui: Ui) {
     val ctx = LocalContext.current
-    val page = remember { Browser.page(ctx) }
+    val normal = remember { Browser.page(ctx) }
+    // While Incognito is on, its page is shown in place of the normal one (layout.md [52]).
+    val page = Browser.incognito ?: normal
     val problem by Gecko.problem.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var shield by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
-    val snack = remember { SnackbarHostState() }
-    val note by ui.model.note.collectAsState()
 
     DisposableEffect(page) {
         page.onDownload = { ui.newDownload = it }
@@ -104,7 +117,13 @@ fun BrowseScreen(ui: Ui) {
     // The first Browse: the last page, or a blank one with the address field ready to type in. uBlock Origin is let
     // start first, so the page's ads never load.
     LaunchedEffect(page) {
-        if (page.url.isNotEmpty()) return@LaunchedEffect
+        // (A page History or Favorites just opened counts as open.)
+        if (page.url.isNotEmpty() || page.opened > 0) return@LaunchedEffect
+        // A new incognito page: empty, the address field ready (never the last page).
+        if (page.incognito) {
+            focus.requestFocus()
+            return@LaunchedEffect
+        }
         val last = Browser.lastPage(ctx)
         if (last == null) {
             focus.requestFocus()
@@ -113,7 +132,7 @@ fun BrowseScreen(ui: Ui) {
         withTimeoutOrNull(30_000) { Gecko.ubo.first { it != null } }
         page.go(last)
     }
-    LaunchedEffect(note) { note?.let { snack.showSnackbar(it.text) } }
+    IncognitoBars(page.incognito)
     BackHandler {
         when {
             editing -> editing = false
@@ -122,22 +141,35 @@ fun BrowseScreen(ui: Ui) {
         }
     }
 
-    // A Surface, so the address row's icons take the theme's colour (light and dark).
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    // A Surface, so the address row's icons take the theme's colour (light and dark); the incognito tint under the
+    // status bar too.
+    Surface(Modifier.fillMaxSize(), color = if (page.incognito) incognitoScheme().surface else MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        AddressRow(page, focus, editing = { editing = it }, onList = { ui.back() }, onShield = { shield = true }, onMenu = { menu = true })
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Incognito(page.incognito) {
+            Column {
+                AddressRow(page, focus, editing = { editing = it }, onList = { ui.back() }, onShield = { shield = true }, onMenu = { menu = true })
+                if (page.incognito) IncognitoStrip {
+                    Browser.leaveIncognito()
+                    ui.model.showNote("Incognito ended; its cookies are deleted")
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             AndroidView(
                 factory = { c -> GeckoView(c).apply { setSession(page.session) } },
+                // Incognito on or off: the view shows the other page's session.
+                update = { view -> if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session) } },
                 onRelease = { it.releaseSession() },
                 modifier = Modifier.fillMaxSize().testTag("page"),
             )
+            if (page.incognito && page.url.isEmpty() && !page.loading) IncognitoWelcome()
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
+            // The note after an action, with its Undo, a few seconds above the bottom bar [53].
+            NoteSnack(ui, Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp))
         }
-        BottomBar(page, onDownloads = { ui.home() }, onFound = { found = true })
-        MainMenu(ui, menu) { menu = false }
+        Incognito(page.incognito) { BottomBar(page, onDownloads = { ui.home() }, onFound = { found = true }) }
+        MainMenu(ui, menu, browser = page) { menu = false }
     }
     }
     if (shield) ShieldPanel(page) { shield = false }
@@ -195,7 +227,7 @@ private fun AddressRow(page: Page, focus: FocusRequester, editing: (Boolean) -> 
             ShieldChip(page.blocked, onShield)
         }
         TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again") { page.reload() }
-        MenuButton(onMenu)
+        MenuButton("Main Menu: Favorites, History, Incognito and every command, to Quit", onMenu)
     }
 }
 
@@ -230,8 +262,12 @@ private fun BottomBar(page: Page, onDownloads: () -> Unit, onFound: () -> Unit) 
                 Spacer(Modifier.width(8.dp))
                 Text("Downloads")
             }
-            Button(onClick = onFound, modifier = Modifier.weight(1f).height(48.dp)) {
-                Text("Found on this page (${foundCount(page)})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val n = foundCount(page)
+            // Nothing found yet: outlined and dimmed, not a filled button that does nothing (layout.md [52]).
+            if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = Modifier.weight(1f).height(48.dp)) {
+                Text("Found on this page (0)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Button(onClick = onFound, modifier = Modifier.weight(1f).height(48.dp)) {
+                Text("Found on this page ($n)", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -244,7 +280,7 @@ fun foundCount(page: Page) = page.items.size + page.files.count { it.size == nul
 private fun ShieldPanel(page: Page, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val host = Uri.parse(page.url).host.orEmpty()
-    var on by remember { mutableStateOf(Browser.blocksAds(ctx, page.url)) }
+    var on by remember { mutableStateOf(Browser.blocksAds(ctx, page.url, page.incognito)) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().clickable(onClick = onClose), contentAlignment = Alignment.TopCenter) {
             Card(
@@ -272,14 +308,118 @@ private fun ShieldPanel(page: Page, onClose: () -> Unit) {
                         Text(if (host.isEmpty()) "Block ads" else "Block ads on $host", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(on, { now ->
                             on = now
-                            Browser.setBlocksAds(ctx, page.url, now)
+                            Browser.setBlocksAds(ctx, page.url, now, page.incognito)
                             page.reload()
                         }, modifier = Modifier.testTag("block-ads"), enabled = host.isNotEmpty())
                     }
-                    Text("Off: this site loads its ads; remembered for this site only.", Modifier.padding(top = 8.dp),
+                    Text(if (page.incognito) "Off: this site loads its ads while incognito; not remembered." else "Off: this site loads its ads; remembered for this site only.", Modifier.padding(top = 8.dp),
                          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
+}
+
+/** Incognito's colours (layout.md [52], `incognito.png`): a dark violet tint, light text, in light and dark alike. */
+@Composable
+fun incognitoScheme(): ColorScheme {
+    val dark = isSystemInDarkTheme()
+    val text = Color(0xFFF1EEFA)
+    val dim = if (dark) Color(0xFFB9B0D2) else Color(0xFFC4BBDC)
+    return FilesDark.copy(
+        surface = if (dark) Color(0xFF352C4F) else Color(0xFF3D3358),
+        onSurface = text,
+        surfaceVariant = if (dark) Color(0xFF211B33) else Color(0xFF2C2542), // the address field
+        onSurfaceVariant = dim,
+        secondaryContainer = if (dark) Color(0xFF4A3E6C) else Color(0xFF57497F), // the shield
+        onSecondaryContainer = text,
+        outline = dim,
+        primary = FilesLight.primary, // Found on this page, filled
+        onPrimary = Color.White,
+    )
+}
+
+/** The address row, the strip and the bottom bar in the incognito tint while it's on. */
+@Composable
+private fun Incognito(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    MaterialTheme(colorScheme = incognitoScheme()) {
+        Surface(color = MaterialTheme.colorScheme.surface, content = content)
+    }
+}
+
+/** The status bar's and the navigation bar's light icons on the tint while incognito; the theme's again after. */
+@Composable
+private fun IncognitoBars(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on) {
+        val window = (view.context as? android.app.Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val status = bars?.isAppearanceLightStatusBars
+        val navigation = bars?.isAppearanceLightNavigationBars
+        if (on && bars != null) {
+            bars.isAppearanceLightStatusBars = false
+            bars.isAppearanceLightNavigationBars = false
+        }
+        onDispose {
+            if (bars != null && status != null && navigation != null) {
+                bars.isAppearanceLightStatusBars = status
+                bars.isAppearanceLightNavigationBars = navigation
+            }
+        }
+    }
+}
+
+/** Under the address row while incognito: what it means, and Leave, the one way out [52]. */
+@Composable
+private fun IncognitoStrip(onLeave: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 6.dp).testTag("incognito-strip"), verticalAlignment = Alignment.CenterVertically) {
+        Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Text("Incognito · not kept in History", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        OutlinedButton(onClick = onLeave, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
+            Text("Leave", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** A new incognito page, before anything is opened: what incognito means, in plain words [52]. */
+@Composable
+private fun IncognitoWelcome() {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 32.dp).padding(top = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(80.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        for (line in listOf(
+            "Pages you visit here don't go into History, and Browse won't reopen them.",
+            "Leave deletes this session's cookies and site data: you're signed out of every site you used here.",
+            "Downloads still go to your list, and favorites you add are kept.",
+        )) {
+            Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Incognito's sign: a hat's brim over two round lenses (the mockups' "mask"), on Material's 24 grid. */
+val IncognitoIcon: ImageVector by lazy {
+    ImageVector.Builder("Incognito", 24.dp, 24.dp, 24f, 24f).apply {
+        // The hat.
+        path(fill = SolidColor(Color.Black)) { moveTo(6f, 9f); lineTo(8f, 3.5f); lineTo(16f, 3.5f); lineTo(18f, 9f); close() }
+        // Its brim.
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round) { moveTo(2.5f, 9.5f); lineTo(21.5f, 9.5f) }
+        // The lenses and the bridge.
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f) {
+            moveTo(10.6f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 3.4f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 10.6f, 16f); close()
+            moveTo(20.6f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 13.4f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 20.6f, 16f); close()
+        }
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f) { moveTo(10.6f, 16f); lineTo(13.4f, 16f) }
+    }.build()
 }

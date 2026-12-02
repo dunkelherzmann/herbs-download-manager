@@ -56,6 +56,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     val settings: StateFlow<Settings> = _settings
     private val _trash = MutableStateFlow<List<TrashItem>>(emptyList())
     val trash: StateFlow<List<TrashItem>> = _trash
+    /** The in-app browser's History and Favorites, in the list's own data folder. */
+    val places by lazy { com.herbertcisneros.herbsdownloadmanager.browser.Places(dataDir) }
 
     val filter = MutableStateFlow(Filter.entries.getOrElse(prefs.getInt("filter", 0)) { Filter.ALL })
     val checkVpn = MutableStateFlow(prefs.getBoolean("checkVpn", true))

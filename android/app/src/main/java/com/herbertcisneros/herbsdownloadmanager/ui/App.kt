@@ -22,6 +22,9 @@ sealed interface Screen {
     /** Add Links: several links from a share, the clipboard, a page, Import Links or Batch Download. */
     data class AddLinks(val links: List<String>, val from: String, val page: String? = null) : Screen
     data object Browse : Screen
+    /** The browser's History and Favorites (layout.md [49–51]), reached from its ☰. */
+    data object History : Screen
+    data object Favorites : Screen
 }
 
 /** The questions and small forms shown over a screen (layout.md's Questions and the ☰ commands' dialogs). */
@@ -115,6 +118,8 @@ fun App(ui: Ui) {
         Screen.Trash -> TrashScreen(ui)
         is Screen.AddLinks -> AddLinksScreen(ui, s)
         Screen.Browse -> BrowseScreen(ui)
+        Screen.History -> HistoryScreen(ui)
+        Screen.Favorites -> FavoritesScreen(ui)
     }
     HiddenPages()
     ui.newDownload?.let { NewDownloadSheet(ui, it) }

@@ -54,10 +54,12 @@ private enum class Page { Root, File, Tasks, Delete, Help }
 
 /**
  * ☰ Main Menu (layout.md): File, Tasks (with Delete), Help, then Trash, Settings, About and Quit. A submenu replaces
- * the menu, with ← to go back. Tasks acts on the selection, or on the open Download screen's download.
+ * the menu, with ← to go back. Tasks acts on the selection, or on the open Download screen's download. In the browser
+ * (`browser`, its page) the browser's own items come first [47, 48]: Add to (or Remove from) Favorites, Favorites,
+ * History, and Incognito unless it's on.
  */
 @Composable
-fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
+fun MainMenu(ui: Ui, open: Boolean, browser: com.herbertcisneros.herbsdownloadmanager.browser.Page? = null, onClose: () -> Unit) {
     var page by remember { mutableStateOf(Page.Root) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -97,6 +99,22 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
         val queue = model.queueRunning.value
         when (page) {
             Page.Root -> {
+                if (browser != null) {
+                    val places = model.places
+                    val url = browser.url
+                    val web = url.startsWith("http")
+                    if (web && places.isFavorite(url)) item("Remove from Favorites") {
+                        val (at, gone) = places.removeFavorite(url) ?: return@item
+                        model.showNote("Removed from Favorites", "Undo") { places.restoreFavorite(at, gone) }
+                    } else item("Add to Favorites", web) {
+                        places.addFavorite(url, browser.title)
+                        model.showNote("Added to Favorites", "Undo") { places.removeFavorite(url) }
+                    }
+                    item("Favorites") { ui.go(Screen.Favorites) }
+                    item("History") { ui.go(Screen.History) }
+                    if (!browser.incognito) item("Incognito") { com.herbertcisneros.herbsdownloadmanager.browser.Browser.startIncognito(ctx) }
+                    HorizontalDivider()
+                }
                 sub("File", Page.File)
                 sub("Tasks", Page.Tasks)
                 sub("Help", Page.Help)
@@ -198,6 +216,8 @@ fun openLinks(ui: Ui, links: List<String>, from: String) {
 
 /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10), stops the service and closes the app. */
 fun quit(ui: Ui) {
+    // Incognito ends with the app (layout.md [52]).
+    com.herbertcisneros.herbsdownloadmanager.browser.Browser.leaveIncognito()
     ui.model.quit()
     ui.finish()
 }

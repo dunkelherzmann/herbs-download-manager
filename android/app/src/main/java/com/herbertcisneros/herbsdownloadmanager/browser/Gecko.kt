@@ -74,13 +74,16 @@ object Gecko {
             override fun onOptionalPrompt(ext: WebExtension, p: Array<String>, o: Array<String>, d: Array<String>) =
                 GeckoResult.allow()
         }
-        controller.ensureBuiltIn("resource://android/assets/hdm/", HDM_ID).accept({ ext ->
-            Log.i(TAG, "extension ready: ${ext?.metaData?.version}")
-            ext ?: return@accept
-            ext.setMessageDelegate(hdmMessages, HOST)
-            ext.setMessageDelegate(uiMessages, "hdm_ui")
-            hdm.value = ext
-            installUbo(controller)
+        controller.ensureBuiltIn("resource://android/assets/hdm/", HDM_ID).accept({ installed ->
+            installed ?: return@accept
+            allowIncognito(installed).accept({ ext ->
+                ext ?: return@accept
+                Log.i(TAG, "extension ready: ${ext.metaData.version}, in incognito ${ext.metaData.allowedInPrivateBrowsing}")
+                ext.setMessageDelegate(hdmMessages, HOST)
+                ext.setMessageDelegate(uiMessages, "hdm_ui")
+                hdm.value = ext
+                installUbo(controller)
+            }, { e -> fail("The browser's extension didn't start in incognito pages", e) })
         }, { e -> fail("The browser's extension didn't start", e) })
     }
 
@@ -98,11 +101,13 @@ object Gecko {
         controller.list().accept({ all ->
             val have = all?.firstOrNull { it.id == UBO_ID }
             if (have != null && have.metaData.version == UBO_VERSION) {
-                ubo.value = have
-                Log.i(TAG, "uBlock Origin ${have.metaData.version}, enabled ${have.metaData.enabled}")
+                allowIncognito(have).accept({ ext ->
+                    ubo.value = ext
+                    Log.i(TAG, "uBlock Origin ${ext?.metaData?.version}, enabled ${ext?.metaData?.enabled}, in incognito ${ext?.metaData?.allowedInPrivateBrowsing}")
+                }, { e -> fail("uBlock Origin couldn't run in incognito pages", e) })
                 return@accept
             }
-            controller.install("resource://android/assets/ubo.xpi").accept({ ext ->
+            controller.install("resource://android/assets/ubo.xpi").then({ ext -> ext?.let { allowIncognito(it) } ?: GeckoResult.fromValue(null) }).accept({ ext ->
                 Log.i(TAG, "uBlock Origin installed: ${ext?.metaData?.version}")
                 scope.launch {
                     delay(8_000)
@@ -110,6 +115,25 @@ object Gecko {
                 }
             }, { e -> fail("uBlock Origin couldn't be installed", e) })
         }, { e -> fail("The browser's add-ons couldn't be listed", e) })
+    }
+
+    /**
+     * Lets an add-on run in incognito pages too (GeckoView keeps an add-on out of private sessions until allowed): the
+     * extension keeps finding media there and uBlock Origin keeps blocking (layout.md [52]). Kept across launches.
+     */
+    private fun allowIncognito(ext: WebExtension): GeckoResult<WebExtension> =
+        if (ext.metaData.allowedInPrivateBrowsing) GeckoResult.fromValue(ext)
+        else runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
+
+    /**
+     * Leave Incognito: deletes the private session's cookies (the private store, through android.js), then `then`
+     * closes its page, Gecko's last private one, which drops its site data and cache.
+     */
+    fun forgetIncognito(then: () -> Unit) {
+        scope.launch {
+            ask(JSONObject().put("type", "hdm-forget-private"), 10)
+            then()
+        }
     }
 
     /** Turns uBlock Origin on or off (a site whose ads are let through: the app has one page at a time). */
@@ -188,9 +212,9 @@ object Gecko {
         }
     }
 
-    /** The cookies the browser would send with a link, as a Cookie header ("" when it has none). */
-    suspend fun cookiesFor(url: String): String =
-        (ask(JSONObject().put("type", "hdm-cookies").put("url", url), 10) as? JSONObject)?.optString("cookies").orEmpty()
+    /** The cookies the browser would send with a link, as a Cookie header ("" when it has none); an incognito page's own. */
+    suspend fun cookiesFor(url: String, incognito: Boolean = false): String =
+        (ask(JSONObject().put("type", "hdm-cookies").put("url", url).put("private", incognito), 10) as? JSONObject)?.optString("cookies").orEmpty()
 
     /** uBlock Origin's version in the app's assets (android/scripts/fetch-ubo.sh). */
     private const val UBO_VERSION = "1.77.4"

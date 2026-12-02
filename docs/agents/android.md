@@ -37,6 +37,16 @@
   Origin off and on around each page load (`Gecko.setAdBlocker`): an extension can't change uBlock Origin's trusted
   sites, and the app shows one page at a time. YouTube links in New Download open a page out of sight
   (`browser/YouTube.kt`, `HiddenPages`), muted, whose player youtube.js downloads from, as on the desktop.
+- **History, Favorites and Incognito** (layout.md [47–53]): `browser/Places.kt` keeps History and Favorites as JSON in
+  the list's data folder (`AppModel.places`; a test's new list starts empty). `Page` records a visit at
+  `onLocationChange` and its title at `onTitleChange`, never for `hidden` or `incognito` pages. Incognito is a second
+  `Page(incognito = true)` (`usePrivateMode`) that `Browser.incognito` shows in place of the normal page; Leave
+  (`Browser.leaveIncognito`) has android.js delete the `firefox-private` cookie store, then closes the private
+  session (Gecko's last private one, which drops its site data and cache). GeckoView keeps an add-on out of private
+  sessions until `setAllowedInPrivateBrowsing` (Gecko.kt's `allowIncognito`, for both add-ons; it hands back a new
+  `WebExtension`, so the message delegates go on that one). background.js asks for cookies without a store, so
+  android.js answers from the private store while the page in sight is incognito. `BrowserHistoryTest` checks all of
+  it on Wikipedia and MDN (needs the internet).
 - **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
   guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.
 - **YouTube in the in-app browser** (2026-12-02): two things stood between a found video and a finished download.

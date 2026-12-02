@@ -176,23 +176,29 @@ fun MainScreen(ui: Ui) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchHeader(text: String, onText: (String) -> Unit, onClose: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit) {
+fun SearchHeader(
+    text: String, onText: (String) -> Unit, onClose: () -> Unit, onMenu: () -> Unit,
+    placeholder: String = "Search downloads",
+    backTip: String = "Back: return to the list (closes the search)",
+    clearTip: String = "Clear search: empty the field and show every download",
+    menu: @Composable () -> Unit,
+) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Band(
-        navigationIcon = { BackButton("Back: return to the list (closes the search)", onClose) },
+        navigationIcon = { BackButton(backTip, onClose) },
         title = {
             TextField(
-                text, onText, singleLine = true, placeholder = { Text("Search downloads") },
+                text, onText, singleLine = true, placeholder = { Text(placeholder) },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("search"),
                 colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
                 trailingIcon = {
-                    if (text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear search", "Clear search: empty the field and show every download") { onText("") }
+                    if (text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear search", clearTip) { onText("") }
                 },
                 keyboardOptions = KeyboardOptions.Default,
             )
         },
-        actions = { MenuButton(onMenu); menu() },
+        actions = { MenuButton(onClick = onMenu); menu() },
     )
 }
 

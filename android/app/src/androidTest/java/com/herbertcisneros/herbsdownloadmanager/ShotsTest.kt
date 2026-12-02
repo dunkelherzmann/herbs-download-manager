@@ -436,6 +436,123 @@ class ShotsTest : Base() {
         waitGone("load this page again", 10)
     }
 
+    /**
+     * The browser's ☰, History, Favorites and Incognito (layout.md [47–53]), as `browser-menu.png`, `history.png`,
+     * `favorites.png`, `incognito.png` and `browser-tooltips.png` draw them. History and Favorites are filled through
+     * the app's own store (with yesterday's and earlier visits, which a run can't make).
+     */
+    @Test fun browserPlacesPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        val places = model.places
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        rule.onNodeWithText("Browse").performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.page != null }
+        val page = B.page!!
+        rule.runOnUiThread { page.go("$L/browse/page.html") }
+        waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" && page.items.size >= 3 }
+        Thread.sleep(1500)
+        menu()
+        waitFor("Add to Favorites")
+        shot("browser-menu")
+        rule.onNodeWithText("Add to Favorites").performClick()
+        waitFor("Added to Favorites")
+        shot("browser-favorite-added")
+        waitGone("Added to Favorites", 15)
+        menu()
+        waitFor("Remove from Favorites")
+        shot("browser-menu-saved")
+        back()
+
+        // History: today's, yesterday's and earlier pages.
+        places.clearSince(0)
+        for ((i, v) in listOf(
+            Triple("https://www.debian.org/CD/http-ftp/", "Debian 13 installer images", now - 2 * day - 3_600_000L),
+            Triple("https://en.wikipedia.org/wiki/Big_Buck_Bunny", "Big Buck Bunny - Wikipedia", now - day),
+            Triple("https://www.blender.org/download/", "Blender 4.3", now - day - 600_000L),
+            Triple("https://www.google.com/search?q=ubuntu+24.04+iso", "ubuntu 24.04 iso - Google Search", now - 3_000_000L),
+            Triple("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop", now - 1_200_000L),
+            Triple("$L/browse/page.html", "Ubuntu 24.04.2 LTS", now - 60_000L),
+        ).withIndex()) places.visit(v.first, v.second, v.third + i)
+        menu()
+        rule.onNodeWithText("History").performClick()
+        waitFor("Clear History…")
+        shot("history")
+        rule.onNodeWithContentDescription("Remove Blender 4.3 from History").performScrollTo().performClick()
+        waitFor("“Blender 4.3” removed")
+        shot("history-removed")
+        rule.onNode(hasText("Undo") and hasClickAction()).performClick()
+        waitGone("removed", 15)
+        rule.onNodeWithContentDescription("Search History").performTouchInput { longClick() }
+        shot("tip-history-search", wait = 300)
+        waitGone("Search History:", 15)
+        rule.onAllNodesWithContentDescription("from History", substring = true).onFirst().performTouchInput { longClick() }
+        shot("tip-history-remove", wait = 300)
+        waitGone("Remove from History:", 15)
+        rule.onNodeWithContentDescription("Search History").performClick()
+        rule.onNodeWithTag("search").performTextInput("ubuntu")
+        waitFor("hold “ubuntu”")
+        shot("history-search")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Clear History…").performClick()
+        waitFor("Takes visited pages out")
+        shot("history-clear")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        val kept = places.history.value
+        places.clearSince(0)
+        waitFor("No pages yet")
+        shot("history-empty")
+        kept.forEach { places.visit(it.url, it.title, it.at) }
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Favorites.
+        places.removeFavorite("$L/browse/page.html")
+        for ((url, name) in listOf(
+            "https://releases.ubuntu.com/" to "Ubuntu releases", "https://www.debian.org/distrib/" to "Debian downloads",
+            "https://archive.org/" to "Internet Archive", "https://www.blender.org/download/" to "Blender downloads",
+            "https://en.wikipedia.org/" to "Wikipedia",
+        )) places.addFavorite(url, name)
+        menu()
+        rule.onNodeWithText("Favorites").performClick()
+        waitFor("Wikipedia")
+        shot("favorites")
+        rule.onNodeWithContentDescription("Edit Ubuntu releases").performTouchInput { longClick() }
+        shot("tip-favorite-edit", wait = 300)
+        waitGone("Edit Favorite:", 15)
+        rule.onNodeWithContentDescription("Edit Ubuntu releases").performClick()
+        waitFor("Edit Favorite")
+        shot("favorite-edit")
+        rule.onNode(hasText("Remove") and hasClickAction()).performClick()
+        waitFor("“Ubuntu releases” removed")
+        shot("favorites-removed")
+        val favs = places.favorites.value
+        favs.forEach { places.removeFavorite(it.url) }
+        waitFor("No favorites yet")
+        shot("favorites-empty")
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Incognito.
+        menu()
+        rule.onNodeWithText("Incognito").performClick()
+        waitFor("You're browsing incognito")
+        shot("incognito-new")
+        rule.runOnUiThread { B.incognito!!.go("$L/browse/page.html") }
+        waitUntil(60) { B.incognito?.title == "Ubuntu 24.04.2 LTS" && (B.incognito?.items?.size ?: 0) >= 3 }
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        Thread.sleep(1500)
+        shot("incognito")
+        menu()
+        waitFor("History")
+        shot("incognito-menu")
+        back()
+        rule.onNode(hasText("Leave") and hasClickAction()).performClick()
+        waitFor("Incognito ended")
+        shot("incognito-left", wait = 300)
+    }
+
     /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */
     @Test fun shade() {
         assumeTrue(mode != null)
