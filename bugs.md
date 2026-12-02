@@ -225,3 +225,5 @@ No bugs reported yet.
   - [x] Android
 - [ ] **`android/scripts/test-core.sh` reported "passed" when a core test failed** (*found in testing* 2026-12-02). It read the exit status of an `echo`, not of the test program, so every run passed; `said_version` fails on the phone and wasn't seen. Fixed in the script; the core's run on the phone is being redone.
   - [ ] Android
+- [ ] **Android: the list's footer and Trash's footer restart a note's few seconds when they appear** (*found in review* 2026-12-02). A note made on another screen ("“X” removed" with Undo in Favorites) shows its full 8 s again when you go back to the list or open Trash, so it lasts up to about 14 s. The browser, History and Favorites count from when the note was made (`NoteSnack`); `MainScreen`'s footer and `NoteBar` should too.
+  - [ ] Android

@@ -44,8 +44,21 @@
     // (A JSON object can't be its answer either: it comes as text.)
     return typeof answer === "string" ? JSON.parse(answer) : answer;
   };
+  // Incognito (Gecko's private browsing): background.js asks for a link's cookies without naming a store, which means
+  // the normal one. While the page in sight is incognito its own store answers, so a download or preview from an
+  // incognito page goes with that page's cookies and never with the normal ones.
+  const PRIVATE = "firefox-private";
+  const shownStore = async () => {
+    const tabs = await real.tabs.query({ active: true }).catch(() => []);
+    return tabs.some((t) => t.incognito) ? PRIVATE : undefined;
+  };
+  const getAll = async (details = {}) => {
+    const store = details.storeId || (await shownStore());
+    return real.cookies.getAll(store ? { ...details, storeId: store } : details);
+  };
   const api = view(real, {
     runtime: view(real.runtime, { onMessage, sendNativeMessage }),
+    cookies: view(real.cookies, { getAll }),
     ...Object.fromEntries(Object.entries(stand).filter(([k]) => !real[k] || (k === "downloads" && !real.downloads.onCreated))),
   });
   Object.defineProperty(globalThis, "browser", { value: api, configurable: true, writable: true });
@@ -66,8 +79,26 @@
     try {
       if (message.type === "hdm-cookies") {
         // The cookies the page's browser would send with a link, as a Cookie header (a download the page started).
-        const all = await real.cookies.getAll({ url: message.url });
+        // An incognito page's download: its own store's cookies.
+        const all = await real.cookies.getAll(message.private ? { url: message.url, storeId: PRIVATE } : { url: message.url });
         answer({ cookies: all.map((c) => `${c.name}=${c.value}`).join("; ") });
+        return;
+      }
+      if (message.type === "hdm-forget-private") {
+        // Leave Incognito: every cookie of the private store goes (its site data and cache go with its last page).
+        const all = await real.cookies.getAll({ storeId: PRIVATE, partitionKey: {} }).catch(() => []);
+        await Promise.all(all.map((c) => real.cookies.remove({
+          url: `http${c.secure ? "s" : ""}://${c.domain.replace(/^\./, "")}${c.path}`, name: c.name, storeId: PRIVATE,
+          ...(c.firstPartyDomain ? { firstPartyDomain: c.firstPartyDomain } : {}),
+          ...(c.partitionKey ? { partitionKey: c.partitionKey } : {}),
+        }).catch(() => null)));
+        answer({ removed: all.length });
+        return;
+      }
+      if (message.type === "hdm-private-cookies") {
+        // Tests: how many cookies the private store holds.
+        const all = await real.cookies.getAll({ storeId: PRIVATE, partitionKey: {} }).catch((e) => String(e));
+        answer({ count: Array.isArray(all) ? all.length : -1, error: Array.isArray(all) ? null : all });
         return;
       }
       if (message.type === "hdm-youtube") {
