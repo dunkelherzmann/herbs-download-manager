@@ -154,7 +154,7 @@ Back returns to the list. Leaving the screen never stops the download. ☰ ▸ T
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
   - **Files:** Look for checksum files · Keep the server's date
-  - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note on the main screen when no VPN is on") [46]
+  - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note when no VPN is on") [46]
   - **Streams:** Video quality · Sound language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days
   - **Sign-ins and servers:** Sign-ins (opens the list: Add, Edit, Delete, Lock/Unlock, Administrator Password) · Server limits (Forget)
