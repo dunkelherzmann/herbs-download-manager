@@ -4,4 +4,6 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 `~/.agents/library/herberts-preferences/scripts/review-log.py`. The commit is the one the review judged
 (`+changes`: uncommitted work on top of it, committed together with this line).
 
+- 2026-12-02 · Android phone mockups (design/android, 2026-12-02) and the GeckoView engine with uBlock Origin · Herbert APPROVED · @ 07242aa
 - 2026-12-02 · Android notifications (shade-one, shade-two; DownloadService.kt) · Designer FAIL, 1 high · round 5 · @ 6ee56e7 · only high: plain bar instead of the approved bar of segments, awaiting Herbert
+- 2026-12-02 · Android notification bar: plain bar (interim) · Herbert REJECTED · @ fb4c07e+changes · "No, fix segments"

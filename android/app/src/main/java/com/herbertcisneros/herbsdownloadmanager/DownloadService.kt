@@ -72,34 +72,29 @@ const val BAR_HEAD = 0xFF2F6FDE.toInt()
 const val BAR_TRACK = 0x60808080 // translucent: a light track on a light card, a dark one on a dark card
 
 /**
- * Android 16's bar of segments, as the mockup draws it: the file in 10 equal parts; a part mostly fetched is green, or
- * blue where a connection works in it now; the rest the track (so the coloured length is what's done); neighbours of one colour join. Android 16 draws at most 10
- * segments (11 or more and it draws one full bar, as if done: seen on the emulator, 2026-12-02), so the bar tells
- * what's done to within a tenth. Empty without segments (not started, size unknown).
+ * Android 16's bar of segments, as the mockup draws it: the file in 10 equal parts, as many coloured as tenths are done
+ * (rounded), the most-fetched ones: blue where a connection works now, green otherwise; the rest the track. So the
+ * coloured length is what's done, to a tenth. Android 16 draws at most 10 segments (11 or more and it draws one full
+ * bar, as if done: seen on the emulator, 2026-12-02). Empty without segments (not started, size unknown).
  */
 fun barRuns(segments: List<SegmentInfo>, size: ULong): List<BarRun> {
     val total = size.toDouble()
     if (segments.isEmpty() || total <= 0) return emptyList()
     val parts = 10
-    val runs = mutableListOf<BarRun>()
+    val done = DoubleArray(parts)
+    val working = BooleanArray(parts)
     for (b in 0 until parts) {
         val from = total * b / parts
         val to = total * (b + 1) / parts
-        val done = segments.sumOf { s ->
-            val end = minOf(s.pos.toDouble(), s.end.toDouble())
-            maxOf(0.0, minOf(end, to) - maxOf(s.start.toDouble(), from))
-        }
-        val working = segments.any { it.active && it.pos < it.end && it.pos.toDouble() >= from && it.pos.toDouble() < to }
-        val color = when {
-            done * 2 < to - from -> BAR_TRACK
-            working -> BAR_HEAD
-            else -> BAR_DONE
-        }
-        val length = (b + 1) * 1000 / parts - b * 1000 / parts
-        if (runs.isNotEmpty() && runs.last().color == color) runs[runs.lastIndex] = BarRun(runs.last().length + length, color)
-        else runs += BarRun(length, color)
+        done[b] = segments.sumOf { s -> maxOf(0.0, minOf(minOf(s.pos.toDouble(), s.end.toDouble()), to) - maxOf(s.start.toDouble(), from)) }
+        working[b] = segments.any { it.active && it.pos < it.end && it.pos.toDouble() >= from && it.pos.toDouble() < to }
     }
-    return runs
+    val coloured = Math.round(done.sum() / total * parts).toInt().coerceIn(0, parts)
+    val chosen = (0 until parts).sortedByDescending { done[it] }.take(coloured).toSet()
+    return (0 until parts).map { b ->
+        val length = (b + 1) * 1000 / parts - b * 1000 / parts
+        BarRun(length, if (b !in chosen) BAR_TRACK else if (working[b]) BAR_HEAD else BAR_DONE)
+    }
 }
 
 /** The service runs while anything downloads, or while the queue runs with downloads waiting. */

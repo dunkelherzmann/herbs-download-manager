@@ -120,13 +120,17 @@ class NotificationTest : Base() {
 
     @Test fun barRunsAsTheMockupDrawsThem() {
         val seg = { start: Long, pos: Long, end: Long, active: Boolean -> com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo(start.toULong(), end.toULong(), pos.toULong(), active) }
-        // Four connections, the first done, the others working: the file in tenths; a tenth mostly fetched is green, or
-        // blue where a connection works in it; the rest the track, so the coloured length is what's done (550 of 1000).
+        // Four connections, the first done, the others working, 550 of 1000 done: the file in tenths, 6 coloured (the
+        // most-fetched), blue where a connection works, green otherwise, the rest the track.
         val runs = barRuns(listOf(seg(0, 300, 300, false), seg(300, 500, 600, true), seg(600, 650, 900, true), seg(900, 900, 1000, true)), 1000u)
-        assertEquals(listOf(BarRun(500, BAR_DONE), BarRun(100, BAR_TRACK), BarRun(100, BAR_HEAD), BarRun(300, BAR_TRACK)), runs)
+        val (d, h, t) = Triple(BarRun(100, BAR_DONE), BarRun(100, BAR_HEAD), BarRun(100, BAR_TRACK))
+        assertEquals(listOf(d, d, d, d, d, t, h, t, t, t), runs)
+        // Several connections each partly through their tenth: the coloured count still matches what's done.
+        val spread = barRuns((0 until 10).map { seg(it * 100L, it * 100L + 55, it * 100L + 100, true) }, 1000u)
+        assertEquals(6, spread.count { it.color != BAR_TRACK }) // 550 of 1000, rounded
         // Many connections: never more than the 10 segments Android 16 draws (11 and it draws a full bar).
         val many = barRuns((0 until 30).map { seg(it * 100L, it * 100L + 40, it * 100L + 100, it % 2 == 0) }, 3000u)
-        assertTrue("$many", many.size <= 10 && many.sumOf { it.length } == 1000)
+        assertTrue("$many", many.size == 10 && many.sumOf { it.length } == 1000)
     }
 
     /** Android 16's bar of segments on the phone: at most 10, green where fetched. */
