@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flower</title>
+<!-- The helper's button on a page's video (Android BrowseTest): MDN's CC0 flower clip, a real file on a real site,
+     in each of the layouts the desktop's button bugs were about. ?cover lays a picture over the paused video (as
+     Instagram's feed does), ?blob plays the page's own copy from a blob: address (as WhatsApp Web does), ?srcdoc
+     puts it in a frame written by the page, ?shadow in a shadow root. -->
+<style>body { margin: 0; font-family: sans-serif; } .box { position: relative; width: 100%; height: 60vh; }
+video, img.cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+iframe { border: 0; width: 100%; height: 60vh; }</style></head><body>
+<div class="box" id="box"></div>
+<p>A flower, from MDN's examples.</p>
+<script>
+const src = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+const box = document.getElementById("box");
+const q = location.search;
+const video = (s, play = true) => {
+  const v = document.createElement("video");
+  Object.assign(v, { src: s, muted: true, loop: true, playsInline: true, preload: "auto", autoplay: play });
+  return v;
+};
+if (q.includes("cover")) {
+  box.append(video(src, false));
+  const img = document.createElement("img");
+  img.className = "cover";
+  img.src = "https://interactive-examples.mdn.mozilla.net/media/cc0-images/grapefruit-slice-332-332.jpg";
+  box.append(img);
+} else if (q.includes("blob")) {
+  fetch(src).then((r) => r.blob()).then((b) => box.append(video(URL.createObjectURL(b))));
+} else if (q.includes("srcdoc")) {
+  const f = document.createElement("iframe");
+  f.srcdoc = '<body style="margin:0"><video src="' + src + '" muted loop autoplay playsinline style="width:100%;height:100vh;object-fit:cover"></video></body>';
+  box.replaceWith(f);
+} else if (q.includes("shadow")) {
+  box.attachShadow({ mode: "closed" }).append(video(src));
+} else {
+  box.append(video(src));
+}
+</script>
+</body></html>
