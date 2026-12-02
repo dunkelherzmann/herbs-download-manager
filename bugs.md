@@ -213,3 +213,6 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [x] **The import tests left their folders in the temp folder** (*found in testing* 2026-12-02). Core tests. `core/tests/import_documents.rs` made six `hd-import-*-<pid>` folders on every run and never removed them (762 had piled up on the Mac). They now use the `Scratch` guard, which removes its folder when the test ends; a run of the six tests leaves none. The old ones of ended processes are deleted on the Mac. The desktop repository's copy of the test is not changed here.
+  - [x] Core tests (Mac)
+- [x] Android: the download notification showed a plain bar, not the mockup's bar of segments (Android 16 draws at most 10 segments; now the file in tenths, as many coloured as are done) (2026-12-02)

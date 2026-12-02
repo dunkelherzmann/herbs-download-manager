@@ -22,6 +22,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -344,6 +347,64 @@ class ShotsTest : Base() {
             }
         }
         save("icons", bmp)
+    }
+
+    /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */
+    @Test fun shade() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun open(text: String) {
+            device.openNotification()
+            device.wait(Until.hasObject(By.textContains(text)), 10_000)
+            // Expanded, as the mockup draws it: its own expand button, when the shade shows it folded.
+            // The notification is redrawn twice a second, which makes a found view stale: tried again.
+            for (attempt in 1..10) {
+                try {
+                    device.findObjects(By.hasDescendant(By.textContains(text)).hasDescendant(By.res("android", "expand_button")))
+                        .minByOrNull { it.visibleBounds.height() }?.findObject(By.res("android", "expand_button"))
+                        ?.takeIf { it.contentDescription == "Expand" }?.click()
+                    break
+                } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                    Thread.sleep(200)
+                }
+            }
+            Thread.sleep(1500)
+        }
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        // Slow enough to still run while the pictures are taken.
+        model.setSettings(model.settings.value.copy(speedLimit = 40_000uL))
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning && it.size != null && it.downloaded > 0u } }
+        Thread.sleep(2500)
+        open("slow.bin")
+        open("Finished: small.bin")
+        shot("shade-one")
+        device.pressBack()
+        addDirect("$NR/test.bin")
+        // The queue running with one waiting, as in the mockup's header.
+        model.core.setDownloadsAtOnce(2u)
+        addDirect("$L/sum.bin", start = false)
+        model.startQueue()
+        waitUntil(90) { model.rows.value.count { it.status.isRunning && it.size != null } >= 2 }
+        // As the mockup's right side: the folded notification alone.
+        nm.activeNotifications.filter { it.notification.channelId == Background.FINISHED_CHANNEL }.forEach { nm.cancel(it.tag, it.id) }
+        Thread.sleep(2500)
+        open(" downloading · ")
+        shot("shade-two")
+        device.pressBack()
+        // The bar of segments with fetched parts in green: slow.bin alone, past 60%.
+        model.pause(model.rows.value.filter { it.name != "slow.bin" && !it.status.isFinished }.map { it.id })
+        model.setSettings(model.settings.value.copy(speedLimit = 400_000uL))
+        waitUntil(180) { model.rows.value.single { it.name == "slow.bin" }.let { it.downloaded.toDouble() > 0.6 * it.size!!.toDouble() } }
+        model.setSettings(model.settings.value.copy(speedLimit = 20_000uL))
+        Thread.sleep(2000)
+        open("slow.bin")
+        shot("shade-segments")
+        device.pressBack()
     }
 
     /** Add Links from several shared links. */

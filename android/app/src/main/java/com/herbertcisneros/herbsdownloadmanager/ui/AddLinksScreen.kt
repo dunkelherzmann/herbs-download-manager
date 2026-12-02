@@ -150,7 +150,7 @@ private fun SwitchLine(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
     }
 
 /** Adds the checked links: one download with mirrors, or one each (a taken name kept under a new one, §5.6). */
-private fun add(ui: Ui, links: List<Found>, folder: String, mirrors: Boolean, soundOnly: Boolean, start: Boolean) {
+private fun add(ui: Ui, links: List<Found>, folder: String, mirrors: Boolean, soundOnly: Boolean, start: Boolean) = ui.adding {
     val model = ui.model
     val c = model.settings.value.connections
     if (mirrors) {

@@ -176,9 +176,13 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         val token = if (soundOnly) null else early
         early = null
         if (soundOnly) dropEarly()
-        model.add(url, findLinks(mirrors.joinToString("\n")).filter { it != url }, folder, chosen, size, connections, start, token, stream && soundOnly, soundOnly, request)
-        ui.newDownload = null
-        ui.onAdded?.invoke(chosen ?: name.ifEmpty { url }, start)
+        val mirrorLinks = findLinks(mirrors.joinToString("\n")).filter { it != url }
+        val shownName = chosen ?: name.ifEmpty { url }
+        ui.adding {
+            model.add(url, mirrorLinks, folder, chosen, size, connections, start, token, stream && soundOnly, soundOnly, request)
+            ui.newDownload = null
+            ui.onAdded?.invoke(shownName, start)
+        }
     }
 
     ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheet) {

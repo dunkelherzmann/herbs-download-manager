@@ -1474,12 +1474,6 @@ impl Manager {
     }
 }
 
-/// Seconds until `remaining` bytes arrive at `speed` bytes a second, rounded up: bytes still to come never read
-/// "0 s left".
-fn seconds_left(remaining: u64, speed: u64) -> u64 {
-    remaining.div_ceil(speed)
-}
-
 fn row(slot: &Slot) -> Row {
     let e = &slot.entry;
     let mut status = e.status.clone();
@@ -1535,7 +1529,7 @@ fn row(slot: &Slot) -> Row {
     }
     let fraction = size.filter(|&s| s > 0).map(|s| (downloaded as f64 / s as f64).min(1.0));
     let time_left = match (size, speed) {
-        (Some(s), v) if v > 0 && slot.running.is_some() => Some(seconds_left(s.saturating_sub(downloaded), v)),
+        (Some(s), v) if v > 0 && slot.running.is_some() => Some(seconds_left(s, downloaded, v)),
         _ => None,
     };
     let name = name.unwrap_or_else(|| name_from_url(&e.url));
@@ -1860,16 +1854,19 @@ fn saved_sources(e: &Entry, state: Option<&ResumeState>) -> Vec<transfer::Source
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::seconds_left;
+/// Seconds until the rest is in at this speed, rounded up: it says 0 only when nothing is left (a row read "0 s"
+/// with 1.3 MB to go at 1.4 MB/s).
+fn seconds_left(size: u64, downloaded: u64, speed: u64) -> u64 {
+    size.saturating_sub(downloaded).div_ceil(speed)
+}
 
+#[cfg(test)]
+mod time_left_tests {
     #[test]
-    fn time_left_rounds_up_while_bytes_remain() {
-        assert_eq!(seconds_left(0, 1000), 0);
-        assert_eq!(seconds_left(1, 1000), 1);
-        assert_eq!(seconds_left(900_000, 1_000_000), 1);
-        assert_eq!(seconds_left(2_000, 1_000), 2);
-        assert_eq!(seconds_left(2_001, 1_000), 3);
+    fn time_left_rounds_up_and_is_zero_only_when_nothing_is_left() {
+        assert_eq!(super::seconds_left(2_000_000, 700_000, 1_400_000), 1);
+        assert_eq!(super::seconds_left(8_400_000, 7_900_000, 615_000), 1);
+        assert_eq!(super::seconds_left(9_000_000, 900_000, 350_000), 24);
+        assert_eq!(super::seconds_left(4_000_000, 4_000_000, 1_000), 0);
     }
 }

@@ -11,7 +11,8 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 
-private fun uriOf(ctx: Context, path: String): Uri =
+/** A file as a content link other apps may read (through the app's FileProvider). */
+fun fileUri(ctx: Context, path: String): Uri =
     FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", File(path))
 
 fun mimeOf(path: String): String =
@@ -19,7 +20,7 @@ fun mimeOf(path: String): String =
 
 /** Opens a finished file in the app the phone uses for its kind, or says no app can. */
 fun openFile(ctx: Context, path: String) {
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(ctx, path), mimeOf(path))
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(fileUri(ctx, path), mimeOf(path))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         ctx.startActivity(intent)
@@ -31,7 +32,7 @@ fun openFile(ctx: Context, path: String) {
 /** Share (the desktop's Show in Finder): hands finished files to Android's Sharesheet. */
 fun shareFiles(ctx: Context, paths: List<String>) {
     if (paths.isEmpty()) return
-    val uris = ArrayList(paths.map { uriOf(ctx, it) })
+    val uris = ArrayList(paths.map { fileUri(ctx, it) })
     val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(mimeOf(paths[0]))
     else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).setType("*/*")
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

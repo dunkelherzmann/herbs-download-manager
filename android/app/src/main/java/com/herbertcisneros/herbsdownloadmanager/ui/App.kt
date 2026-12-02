@@ -6,7 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import com.herbertcisneros.herbsdownloadmanager.AppModel
+import com.herbertcisneros.herbsdownloadmanager.Background
 
 /** The app's screens; the list is always at the bottom of the stack. */
 sealed interface Screen {
@@ -54,6 +57,20 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
     /** Called once New Download added its link (the share entry says so in a short message, then closes). */
     var onAdded: ((name: String, started: Boolean) -> Unit)? = null
     val screen get() = stack.last()
+    /** Set by the activity: asks Android for these permissions, then runs the step whatever the answer. */
+    var askPermissions: ((List<String>, () -> Unit) -> Unit)? = null
+
+    /**
+     * Adds: the first add asks for what downloads need (notifications from Android 13, saving into Download up to
+     * Android 10) before it adds; later ones add at once.
+     */
+    fun adding(add: () -> Unit) {
+        val wanted = Background.permissionsToAsk(model.ctx)
+        val ask = askPermissions
+        if (wanted.isEmpty() || ask == null) return add()
+        // Asked once, counted when Android answers: an add lost with the window is asked again at the next one.
+        ask(wanted) { Background.askedPermissions(model.ctx); add() }
+    }
 
     fun go(s: Screen) {
         stack.add(s)
@@ -95,4 +112,11 @@ fun App(ui: Ui) {
     }
     ui.newDownload?.let { NewDownloadSheet(ui, it) }
     ui.ask?.let { Questions(ui, it) }
+}
+
+/** For [Ui.askPermissions]: made while the activity is being created, as Android requires. */
+fun ComponentActivity.permissionAsker(): (List<String>, () -> Unit) -> Unit {
+    var then: (() -> Unit)? = null
+    val launcher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { then?.invoke(); then = null }
+    return { permissions, next -> then = next; launcher.launch(permissions.toTypedArray()) }
 }
