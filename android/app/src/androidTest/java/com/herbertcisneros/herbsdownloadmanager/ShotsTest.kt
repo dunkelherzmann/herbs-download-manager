@@ -167,6 +167,15 @@ class ShotsTest : Base() {
         open(" downloading · ")
         shot("shade-two")
         device.pressBack()
+        // The bar of segments with fetched parts in green: slow.bin alone, past 60%.
+        model.pause(model.rows.value.filter { it.name != "slow.bin" && !it.status.isFinished }.map { it.id })
+        model.setSettings(model.settings.value.copy(speedLimit = 400_000uL))
+        waitUntil(180) { model.rows.value.single { it.name == "slow.bin" }.let { it.downloaded.toDouble() > 0.6 * it.size!!.toDouble() } }
+        model.setSettings(model.settings.value.copy(speedLimit = 20_000uL))
+        Thread.sleep(2000)
+        open("slow.bin")
+        shot("shade-segments")
+        device.pressBack()
     }
 
     /** Add Links from several shared links. */
