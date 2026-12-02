@@ -80,7 +80,7 @@ fun SettingsScreen(ui: Ui) {
     Scaffold(topBar = { Header("Settings", onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } } }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             Group("Downloads")
-            Item("Save to", shortFolder(s.saveTo ?: model.downloadsDir.path)) { folder.launch(null) }
+            Item("Save to", folderName(s.saveTo ?: model.downloadsDir.path)) { folder.launch(null) }
             Item("Connections per download", "${s.connections}") {
                 pick = Pick("Connections per download", conn, conn.indexOf("${s.connections}")) { set { copy(connections = conn[it].toUInt()) } }
             }

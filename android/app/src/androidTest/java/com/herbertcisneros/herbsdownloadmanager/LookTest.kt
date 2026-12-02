@@ -11,6 +11,7 @@ import com.herbertcisneros.herbsdownloadmanager.ui.FilesLight
 import com.herbertcisneros.herbsdownloadmanager.ui.connectionCount
 import com.herbertcisneros.herbsdownloadmanager.ui.footerText
 import com.herbertcisneros.herbsdownloadmanager.ui.shortFolder
+import com.herbertcisneros.herbsdownloadmanager.ui.folderName
 import com.herbertcisneros.herbsdownloadmanager.ui.stateText
 import com.herbertcisneros.herbsdownloadmanager.ui.rowLine
 import com.herbertcisneros.herbsdownloadmanager.core.ChecksumAlgorithm
@@ -36,6 +37,14 @@ class LookTest : Base() {
         assertEquals("Download", shortFolder("/storage/emulated/0/Download"))
         assertEquals("Download", shortFolder("/storage/emulated/0/Download/"))
         assertEquals("files", shortFolder("/storage/emulated/0/Android/data/com.herbertcisneros.herbsdownloadmanager/files"))
+    }
+
+    /** Reviewer: Settings and Info keep the folder's place, so two folders of one name never read the same. */
+    @Test fun settingsAndInfoNameAFolderWithItsPlace() {
+        val root = android.os.Environment.getExternalStorageDirectory().path
+        assertEquals("Download", folderName("$root/Download"))
+        assertEquals("Download/Movies", folderName("$root/Download/Movies"))
+        assertEquals("Documents/Download", folderName("$root/Documents/Download"))
     }
 
     @Test fun aMirrorsConnectionsFollowTheirNumber() {

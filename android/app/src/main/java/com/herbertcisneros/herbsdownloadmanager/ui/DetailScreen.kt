@@ -162,7 +162,7 @@ private fun InfoTab(ui: Ui, d: DownloadDetail) {
             Text("The file isn't there any more: it was moved or deleted outside Herb's DM.", color = MaterialTheme.colorScheme.error)
         }
         Field("Link", row.url)
-        Field("Folder", shortFolder(row.folder))
+        Field("Folder", folderName(row.folder))
         val total = row.size?.let { bytesText(it) } ?: "unknown"
         Field("Size", "$total, ${if (row.resumable) "resumable" else "can't resume"}")
         Field("Added · Finished", "${dateText(row.added)} · ${dateText(row.finished)}")

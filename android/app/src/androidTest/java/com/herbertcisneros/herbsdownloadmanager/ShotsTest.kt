@@ -189,9 +189,12 @@ class ShotsTest : Base() {
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         waitGone("New Download")
         File(download, "small.bin").delete()
-        model.rememberFolder(dl.path)
         // A running download without ranges (one connection, the whole file): a finished one would open its file.
-        val id = addDirect("$NR/test.bin")
+        // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
+        // there goes at the end.
+        val before = File(download).list().orEmpty().toSet()
+        val id = model.core.add("$NR/test.bin", emptyList(), download, null, null, 4u, true, null, false, false).id
+        model.refresh()
         waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
         // Newest first: the list's first row of that name is this one.
         rule.onAllNodesWithText(model.rows.value.first { it.id == id }.name).onFirst().performClick()
@@ -214,6 +217,9 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Server limits").performScrollTo()
         shot("settings-3")
         rule.onNodeWithContentDescription("Back").performClick()
+        model.pause(listOf(id))
+        model.rememberFolder(dl.path)
+        waitUntil { !model.rows.value.first { it.id == id }.status.isRunning }
         model.deleteNow(model.rows.value.filter { it.status.isFinished }.map { it.id }, true)
         menu()
         rule.onNodeWithText("Trash").performClick()
@@ -231,6 +237,7 @@ class ShotsTest : Base() {
         icons()
         filesApp()
         ui()
+        File(download).listFiles().orEmpty().filter { it.name !in before }.forEach { it.deleteRecursively() }
     }
 
     private fun shell(command: String) =
