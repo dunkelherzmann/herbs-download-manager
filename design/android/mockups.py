@@ -1210,7 +1210,7 @@ def settings(c):
             if val in ("swd1", "wifi0"):  # a switch with a line under its label
                 on = val == "swd1"
                 desc = ("Shows a note on the main screen when no VPN is on" if on
-                        else "Downloads wait while on mobile data and go on over Wi-Fi")
+                        else "Downloads wait while on mobile data")
                 p.t(X + 16, y + 28, lab, 15)
                 p.t(X + 16, y + 47, desc, 12, c["dim"], maxw=PW - 96)
                 p.r(X + PW - 64, y + 20, 44, 24, c["acc"] if on else c["btn"], rx=12)  # centred on the two-line row
