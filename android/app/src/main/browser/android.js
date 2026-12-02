@@ -97,18 +97,20 @@
         return;
       }
       if (message.type === "hdm-play") {
-        // Starts the page's YouTube player, muted (a page out of sight: nobody can tap it). youtube.js needs the
-        // player's own streaming before it can download, as on the desktop where a person plays the video.
+        // Starts the page's YouTube player (muted for a page out of sight, `mute`). youtube.js needs the player's own
+        // streaming before it can download, as on the desktop where a person plays the video; on a phone YouTube's
+        // player doesn't start by itself, and a page out of sight can't be tapped.
         await real.scripting.executeScript({
           target: { tabId: message.tabId, allFrames: true },
           world: "MAIN",
-          func: () => {
+          args: [!!message.mute],
+          func: (mute) => {
             const players = [document.getElementById("shorts-player"), document.getElementById("movie_player"), ...document.querySelectorAll(".html5-video-player")];
             for (const p of players) {
               if (!p) continue;
-              try { if (typeof p.mute === "function") p.mute(); if (typeof p.playVideo === "function") p.playVideo(); } catch {}
+              try { if (mute && typeof p.mute === "function") p.mute(); if (typeof p.playVideo === "function") p.playVideo(); } catch {}
             }
-            document.querySelectorAll("video").forEach((v) => { v.muted = true; v.play().catch(() => {}); });
+            document.querySelectorAll("video").forEach((v) => { if (mute) v.muted = true; v.play().catch(() => {}); });
           },
         }).catch(() => {});
         answer({ ok: true });

@@ -133,7 +133,6 @@ object Gecko {
                     val model = AppModel.get(appContext)
                     val request = (message as? JSONObject)?.optString("json") ?: message.toString()
                     val text = model.core.browserMessage(request, model.saveFolder())
-                    Log.d(TAG, "DIAGCMD " + Regex("\"command\":\"(\\w+)\"").find(request)?.groupValues?.get(1) + " " + request.length + " -> " + text.take(120))
                     if (text.startsWith("{\"ok\":false")) Log.w(TAG, "the extension's request was refused: ${text.take(300)}")
                     model.refresh()
                     text

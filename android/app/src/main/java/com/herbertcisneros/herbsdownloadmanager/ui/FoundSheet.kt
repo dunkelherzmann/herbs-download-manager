@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.herbertcisneros.herbsdownloadmanager.browser.Gecko
 import com.herbertcisneros.herbsdownloadmanager.browser.Page
 import com.herbertcisneros.herbsdownloadmanager.browser.PageFile
+import com.herbertcisneros.herbsdownloadmanager.browser.YouTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,6 +102,12 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
 
     fun add(item: JSONObject, start: Boolean, quality: String? = null) = scope.launch {
         val tab = page.tabId ?: return@launch
+        // A YouTube video downloads from its player's own stream: the player must play first (it doesn't by itself on
+        // a phone).
+        if (item.optString("kind") == "youtube" && !YouTube.startPlayer(tab, mute = false)) {
+            ui.model.showNote("YouTube's player didn't start: play the video, then download it")
+            return@launch
+        }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
         if (quality != null) message.put("quality", quality)
         val answer = Gecko.ask(message, 120) as? JSONObject

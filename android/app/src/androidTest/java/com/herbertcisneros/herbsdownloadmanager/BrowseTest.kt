@@ -18,6 +18,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.herbertcisneros.herbsdownloadmanager.browser.Browser
 import com.herbertcisneros.herbsdownloadmanager.browser.Gecko
+import com.herbertcisneros.herbsdownloadmanager.browser.Hidden
 import com.herbertcisneros.herbsdownloadmanager.browser.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,14 +46,20 @@ class BrowseTest : Base() {
     }
 
     override fun beforeLaunch() {
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { Browser.reset() }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            Browser.reset()
+            // A YouTube page an earlier test left out of sight (it stays while its download runs).
+            Hidden.pages.toList().forEach(Hidden::close)
+        }
     }
 
     private val page: Page get() = Browser.page!!
 
     private fun browse() {
         rule.onNodeWithText("Browse").performClick()
-        waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.page != null }
+        runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.page != null } }.onFailure {
+            throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.page}", it)
+        }
     }
 
     /** Opens an address and waits until it has loaded. */
@@ -266,33 +273,6 @@ class BrowseTest : Base() {
         rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
         finished(1, 300)
         assertTrue(File(model.rows.value.single().path!!).length() > 100_000)
-    }
-
-    @Test fun zzDiagnoseYouTube() {
-        browse()
-        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
-        rule.runOnUiThread { page.go("https://m.youtube.com/shorts/urnPpXD8el0") }
-        fun log(what: String) {
-            val tab = page.tabId ?: return
-            val p = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-player").put("tabId", tab), 10) }
-            val d = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-youtube").put("tabId", tab), 10) }
-            val rows = model.rows.value.joinToString { "${it.name} ${it.status} ${it.downloaded}/${it.size} ${it.url.take(40)}" }
-            android.util.Log.i("HDMDIAG", "$what url=${page.url} player=$p ready=${(d as? org.json.JSONObject)?.optBoolean("ready")} rows=$rows")
-        }
-        repeat(5) { Thread.sleep(2000); log("before") }
-        // A person's tap on the page's middle.
-        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.click(device.displayWidth / 2, device.displayHeight / 2)
-        repeat(5) { Thread.sleep(2000); log("tapped") }
-        kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", page.tabId), 10) }
-        repeat(5) { Thread.sleep(2000); log("played") }
-        val item = page.items.firstOrNull { it.optString("kind") == "youtube" }
-        android.util.Log.i("HDMDIAG", "item=$item")
-        if (item != null) {
-            val a = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "add").put("tabId", page.tabId).put("item", item).put("start", true), 120) }
-            android.util.Log.i("HDMDIAG", "add=$a")
-            repeat(20) { Thread.sleep(3000); model.refresh(); log("after") }
-        }
     }
 
     @Test fun browseOpensTheLastPageAfterARestart() {
