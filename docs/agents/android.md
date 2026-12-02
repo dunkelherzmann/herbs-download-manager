@@ -20,3 +20,8 @@
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
+- **The test emulator is shared by sessions**: `test-app.sh` takes turns through a lock, but anything a run leaves on
+  the phone is shared too. Set phone-wide state (light or dark: `cmd uimode`) inside the test, once the run holds the
+  emulator, and put it back after; save pictures in a folder of the run's own (`shots.sh` passes `shotsDir`). Before
+  this, another session's picture run switched the phone to light while ours waited, and our "dark" pictures came out
+  light (2026-12-02). A run can wait 15 minutes or more for the lock: start it in the background.

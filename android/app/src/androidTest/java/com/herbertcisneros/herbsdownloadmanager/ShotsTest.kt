@@ -34,7 +34,15 @@ class ShotsTest : Base() {
     private val mode = InstrumentationRegistry.getArguments().getString("shots")
 
     // In Download: the test run uninstalls the app, and its own files with it.
-    private val dir get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "hdm-shots").apply { mkdirs() }
+    private val dir get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), folder).apply { mkdirs() }
+
+    /** Each run's own folder (shots.sh names it): other sessions' picture runs use the same emulator. */
+    private val folder = InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots"
+
+    /** The phone goes back to light, as other sessions' runs expect it. */
+    @org.junit.After fun lightAgain() {
+        if (mode != null) shell("cmd uimode night no")
+    }
 
     private fun save(name: String, bitmap: Bitmap) =
         File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -101,6 +109,8 @@ class ShotsTest : Base() {
 
     @Test fun pictures() {
         assumeTrue(mode != null)
+        // Light or dark set here, while this run has the emulator: other sessions' runs share its setting.
+        uiMode(mode == "dark")
         waitFor("No downloads yet")
         shot("main-empty")
         model.startQueue()
@@ -198,7 +208,27 @@ class ShotsTest : Base() {
         shot("about")
         rule.onNodeWithText("OK").performClick()
         icons()
+        filesApp()
         ui()
+    }
+
+    private fun shell(command: String) =
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+
+    /** Sets the phone's light or dark mode and waits until the app's screen follows it. */
+    private fun uiMode(dark: Boolean) {
+        shell("cmd uimode night ${if (dark) "yes" else "no"}")
+        val night = android.content.res.Configuration.UI_MODE_NIGHT_YES
+        waitUntil { (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == night) == dark }
+        Thread.sleep(1500)
+    }
+
+    /** Android's own Files app in the same mode: the colours the app's light and dark follow (design.md 4). */
+    private fun filesApp() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.google.android.documentsui/com.android.documentsui.files.FilesActivity")
+        Thread.sleep(3000)
+        save("files-app", InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        shell("am force-stop com.google.android.documentsui")
     }
 
     /**
@@ -240,7 +270,7 @@ class ShotsTest : Base() {
             dr.setBounds((x * d).toInt(), (y * d).toInt(), ((x + size) * d).toInt(), ((y + size) * d).toInt()); dr.draw(c)
         }
         val launcher = ctx.packageManager.getApplicationIcon(ctx.packageName)
-        c.drawText("Launcher icon (the phone's mask)", 16 * d, 24 * d, label)
+        c.drawText("Launcher icon", 16 * d, 24 * d, label)
         draw(launcher.constantState!!.newDrawable().mutate(), 16f, 36f, 48f)
         draw(launcher.constantState!!.newDrawable().mutate(), 80f, 36f, 96f)
         if (android.os.Build.VERSION.SDK_INT >= 33 && launcher is android.graphics.drawable.AdaptiveIconDrawable && launcher.monochrome != null) {

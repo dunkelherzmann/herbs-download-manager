@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -302,6 +303,8 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Links", rows.joinToString("\n") { it.url }))
         }
         item("Properties", one != null) { ui.go(Screen.Detail(one!!.id)) }
+        // The sheet ends at its last item, with only the gesture bar's room under it.
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
