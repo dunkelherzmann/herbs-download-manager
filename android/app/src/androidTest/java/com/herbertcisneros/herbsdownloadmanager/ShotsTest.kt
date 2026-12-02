@@ -44,13 +44,14 @@ class ShotsTest : Base() {
 
     /**
      * The phone goes back to light, as other sessions' runs expect it, and the download saved into Download goes: its
-     * file and its unfinished forms ("test.bin.part"), nothing else (other sessions' files are there too).
+     * file under its own name (the core writes it there as it goes) and a copy's ".partial", nothing else: other
+     * sessions' files are there too.
      */
     @org.junit.After fun lightAgain() {
         if (mode != null) shell("cmd uimode night no")
         val name = inDownload ?: return
         val download = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
-        download.listFiles().orEmpty().filter { it.isFile && (it.name == name || it.name.startsWith("$name.")) }.forEach { it.delete() }
+        for (n in listOf(name, "$name.partial")) File(download, n).delete()
     }
 
     private fun save(name: String, bitmap: Bitmap) =

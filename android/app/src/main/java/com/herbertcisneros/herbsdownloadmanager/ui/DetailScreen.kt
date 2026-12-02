@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import androidx.compose.foundation.layout.Box
@@ -287,11 +289,16 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
                 else -> model.core.setChecksum(id, a, value)
             }
         }
+        // Unchanged from what's saved: nothing to apply, and no error left from a value on the way.
+        fun pending() = value != d.checksumValue.orEmpty() || algorithm != d.checksumAlgorithm
         LaunchedEffect(value, algorithm) {
-            if (value == d.checksumValue.orEmpty() && algorithm == d.checksumAlgorithm) return@LaunchedEffect
+            if (!pending()) { checkProblem = null; return@LaunchedEffect }
             delay(1000)
             applyChecksum()
         }
+        // Leaving the tab or the screen within that second still applies the change (Paste, then Back at once).
+        val flush by rememberUpdatedState { if (pending()) applyChecksum() }
+        DisposableEffect(id) { onDispose { flush() } }
         val picked = checksumAlgorithmOf(value)
         val choices = listOf(picked?.let { "${it.title()} (picked from the length)" } ?: "Picked from the length") + ChecksumAlgorithm.entries.map { it.title() }
         Choice("Algorithm", algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1] }

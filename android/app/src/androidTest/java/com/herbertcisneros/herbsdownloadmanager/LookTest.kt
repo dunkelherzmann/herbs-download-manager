@@ -87,8 +87,15 @@ class LookTest : Base() {
         rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextInput("a".repeat(63))
         waitFor("Not a checksum of a known length")
         assertEquals(ChecksumAlgorithm.SHA256, model.core.detail(id)?.checksumAlgorithm)
+        // Back to the saved value: the error goes.
+        rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextInput("a")
+        waitGone("Not a checksum of a known length")
         rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextClearance()
         waitUntil { model.core.detail(id)?.checksumAlgorithm == null }
+        // A value typed and the tab left at once still applies.
+        rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextInput("b".repeat(32))
+        rule.onNodeWithText("Info").performClick()
+        waitUntil { model.core.detail(id)?.checksumAlgorithm == ChecksumAlgorithm.MD5 }
     }
 
     /** Round 3: a row with nothing fetched and no size says only its state, not "0 bytes / Unknown". */
