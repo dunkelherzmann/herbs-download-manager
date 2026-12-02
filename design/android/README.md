@@ -48,7 +48,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the main scr
   1DM shows a count on each filter and puts the resume button at the right of the row. ADM opens a finished file on a
   tap, shows the menu on a long press, adds links by Share, has a Paste button on its Link field, and keeps a small
   progress window over other apps (left out: no Keep on Top on a phone). 1DM gives a download its own screen with tabs and labelled fields,
-  and lists a page's files with checkboxes (Add Links). All three offer "Only on Wi-Fi", drawn here as a suggestion only.
+  and lists a page's files with checkboxes (Add Links). All three offer "Only on Wi-Fi"; Herbert accepted it (2026-12-02).
 - **AB Download Manager's Android version** (its source code):
   - long press for selection mode, with Resume, Pause, Delete and More
   - menus in a bottom sheet
