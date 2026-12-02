@@ -321,12 +321,16 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
 }
 
 /** The row's one line: "47% · 1.9 GB of 4.0 GB · 6.2 MB/s · 6 min left" while it runs, else its state and size. */
-fun rowLine(row: DownloadRow): String = when (row.status) {
-    is DownloadStatus.Failed -> listOf(row.statusText, row.sizeText).filter { it.isNotEmpty() }.joinToString(" · ")
-    DownloadStatus.Downloading -> listOfNotNull(
-        row.fraction?.let { "${(it * 100).toInt()}%" }, row.sizeText, row.speedText, timeLeft(row),
-    ).filter { it.isNotEmpty() }.joinToString(" · ")
-    else -> listOf(row.statusText, row.sizeText).filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+fun rowLine(row: DownloadRow): String {
+    // Nothing fetched and no size known yet: "0 bytes / Unknown" says nothing (round 3), so it's left out.
+    val size = if (row.downloaded == 0uL && row.size == null) "" else row.sizeText
+    return when (row.status) {
+        is DownloadStatus.Failed -> listOf(row.statusText, size).filter { it.isNotEmpty() }.joinToString(" · ")
+        DownloadStatus.Downloading -> listOfNotNull(
+            row.fraction?.let { "${(it * 100).toInt()}%" }, size, row.speedText, timeLeft(row),
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+        else -> listOf(row.statusText, size).filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+    }
 }
 
 /** "6 min left", or nothing when it isn't known. */

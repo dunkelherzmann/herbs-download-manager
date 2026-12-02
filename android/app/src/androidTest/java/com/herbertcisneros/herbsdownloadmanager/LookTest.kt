@@ -12,6 +12,7 @@ import com.herbertcisneros.herbsdownloadmanager.ui.connectionCount
 import com.herbertcisneros.herbsdownloadmanager.ui.footerText
 import com.herbertcisneros.herbsdownloadmanager.ui.shortFolder
 import com.herbertcisneros.herbsdownloadmanager.ui.stateText
+import com.herbertcisneros.herbsdownloadmanager.ui.rowLine
 import com.herbertcisneros.herbsdownloadmanager.core.ChecksumAlgorithm
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -74,6 +75,14 @@ class LookTest : Base() {
         waitUntil { model.core.detail(id)?.checksumAlgorithm == ChecksumAlgorithm.SHA256 }
         rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextClearance()
         waitUntil { model.core.detail(id)?.checksumAlgorithm == null }
+    }
+
+    /** Round 3: a row with nothing fetched and no size says only its state, not "0 bytes / Unknown". */
+    @Test fun aRowWithNothingFetchedLeavesOutItsSize() {
+        val id = addDirect("$L/no-such-file.bin")
+        waitUntil { model.rows.value.first { it.id == id }.status.isFailed }
+        val row = model.rows.value.first { it.id == id }
+        assertEquals(row.statusText, rowLine(row))
     }
 
     @Test fun settingsSwitchesCarryTheirNames() {
