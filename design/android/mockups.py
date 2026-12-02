@@ -20,12 +20,9 @@ FONT = "Roboto, 'Helvetica Neue', Arial, sans-serif"
 
 
 def version():
-    """What scripts/version.sh gives for this repo, so About never shows a made-up number."""
-    try:
-        return subprocess.run(["sh", os.path.join(HERE, "..", "..", "scripts", "version.sh")], capture_output=True,
-                              text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "?"
+    """A placeholder: a real build shows what scripts/version.sh gives at build time, and a picture can't keep up with
+    each commit, so it never shows a number of its own."""
+    return "0.1.N"
 
 
 VERSION = version()
@@ -156,6 +153,11 @@ class Pic:
             self.r(cx - 6 * k, cy - 5 * k, 12 * k, 14 * k, stroke=col, rx=2, sw=1.8)
             self.l(cx - 9 * k, cy - 6 * k, cx + 9 * k, cy - 6 * k, col, 1.8, "round")
             self.l(cx - 3 * k, cy - 9 * k, cx + 3 * k, cy - 9 * k, col, 1.8, "round")
+        elif kind == "emptytrash":  # the can with nothing left in it: a sweep of three lines beside it
+            self.r(cx - 8 * k, cy - 5 * k, 11 * k, 14 * k, stroke=col, rx=2, sw=1.8)
+            self.l(cx - 10 * k, cy - 6 * k, cx + 5 * k, cy - 6 * k, col, 1.8, "round")
+            for i in range(3):
+                self.l(cx + 6 * k, cy + (i * 4 - 2) * k, cx + 10 * k, cy + (i * 4 - 2) * k, col, 1.6, "round")
         elif kind == "paste":
             self.r(cx - 7 * k, cy - 7 * k, 14 * k, 17 * k, stroke=col, rx=2, sw=1.8)
             self.r(cx - 4 * k, cy - 10 * k, 8 * k, 5 * k, self.c["field"], col, rx=1, sw=1.6)
@@ -1481,7 +1483,7 @@ def trash_screen(p, X, Y, picked):
     status_bar(p, X, Y)
     header(p, X, Y, "Trash", lead="back", sub="3 files · 4.1 GB")
     y = action_row(p, X, Y + SB + HDR, [("retry", "Restore", not picked), ("trash", "Delete Forever", not picked),
-                                        ("close", "Empty Trash", False)])
+                                        ("emptytrash", "Empty Trash", False)])
     for i, (ft, name, sub) in enumerate(TRASHED):
         on = i in picked
         if on:

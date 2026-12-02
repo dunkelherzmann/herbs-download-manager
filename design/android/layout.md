@@ -214,7 +214,7 @@ in that app, with a short message ("Downloading ubuntu-….iso"). The Sharesheet
 A dialog near the top, over the list, ending at its OK button:
 - the app's icon (the adaptive icon, as the phone masks it)
 - "Herb's Download Manager"
-- "Version 0.1.275+android-mockups.1" and "(core 0.1.275+android-mockups.1)": what `scripts/version.sh` gives for this repo today (main's 0.1.275, plus this branch and its one commit ahead). Built from local `main` it reads 0.1.N with no suffix. `mockups.py` runs the script, so the picture never shows a made-up number.
+- "Version 0.1.N" is a placeholder. A real build takes its version from `scripts/version.sh` at build time (the full string for versionName and the core's compiled-in constant, the number for versionCode); the "core" line reads hd-core's own constant, so the two can disagree and show it. "A local build, not published" is a build-time fact too: it goes once the Android version is published.
 - "A download manager · Many connections · Mirrors · Streams"
 - "By dunkelherzmann"
 - "Android version: a local build, not published."
