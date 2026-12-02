@@ -7,12 +7,17 @@ plugins {
 }
 
 // The version comes from scripts/version.sh, as on the desktop: "0.1.157" (or "0.1.157+branch.2") for versionName,
-// its numbers for versionCode (0.1.157 is 1000157: major, minor and patch in three digits each).
+// its numbers for versionCode: major, then minor and patch in five digits each (0.1.157 is 100157, 1.2.3 is
+// 10200003). A patch of 100000 or more would collide with the next minor, so the build stops instead.
 fun versionOf(vararg args: String): String =
     providers.exec { commandLine(listOf("sh", "../../scripts/version.sh") + args) }.standardOutput.asText.get().trim()
 val appVersion = versionOf()
 val appNumber = versionOf("--number").split(".").map { it.toInt() }
-val appCode = appNumber[0] * 1_000_000 + appNumber[1] * 1_000 + appNumber[2]
+val appCode = run {
+    val (major, minor, patch) = appNumber
+    check(patch < 100_000 && minor < 100 && major < 200) { "version $appVersion doesn't fit versionCode" }
+    major * 10_000_000 + minor * 100_000 + patch
+}
 
 val buildCore by tasks.registering(Exec::class) {
     description = "Builds hd-core for arm64 and its Kotlin bindings (android/scripts/build-core.sh)."
@@ -31,7 +36,8 @@ android {
         versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // The tests check the version against scripts/version.sh, worked out again, never the app's own constant.
+        // The tests check the APK's and the core's versions against scripts/version.sh's answer. The core's reaches
+        // the app on a path of its own (version.txt, compiled into the Rust library), so the two can disagree.
         testInstrumentationRunnerArguments["expectedVersion"] = appVersion
     }
     buildTypes {
