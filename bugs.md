@@ -219,3 +219,4 @@ No bugs reported yet.
 - [ ] **YouTube downloads stayed at Connecting, 0 bytes, in Firefox's engine** (*found in testing* 2026-12-02, Android's in-app browser). `extension/content.js`'s `base64` cut a view of the page's buffer (youtube.js's pieces), which Firefox refuses ("Permission denied to access property constructor"); the refused piece stopped youtube.js, so no piece reached the app. It now copies the bytes into its own array first (extension 1.39). Fixed in the Android fork first, at Herbert's word (2026-12-02); desktop Firefox has the same fault. BrowseTest's two YouTube tests pass (11 of 11, 2026-12-02).
   - [x] Android
   - [ ] Desktop (Firefox)
+- [ ] **Android: the extension helper's tiny icon on a video shows a red !, and tapping "Found on this page" crashes and closes the app** (Herbert, 2026-12-02, APK 0.1.393 from main f190556, his phone).
