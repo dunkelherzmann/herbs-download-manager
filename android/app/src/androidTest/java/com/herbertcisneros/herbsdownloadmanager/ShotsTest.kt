@@ -7,6 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -41,7 +44,16 @@ class ShotsTest : Base() {
         rule.waitForIdle()
         Thread.sleep(wait)
         save(name, InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
-        File(dir, "$name-$mode.controls.json").writeText(controls())
+        // A sheet or dialog's window can still be appearing: a few tries.
+        val list = (1..10).firstNotNullOfOrNull { runCatching { controls() }.getOrElse { Thread.sleep(300); null } } ?: controls()
+        File(dir, "$name-$mode.controls.json").writeText(list)
+    }
+
+    /** Back, as the gesture sends it (Espresso's waits for a window focus a sheet's window may hold). */
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        rule.waitForIdle()
+        Thread.sleep(500)
     }
 
     /**
@@ -78,15 +90,18 @@ class ShotsTest : Base() {
 
     /** A long press's tooltip on an icon-only button, pictured, then let fade. */
     private fun tip(name: String, label: String) {
-        rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+        rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
         shot("tip-$name", wait = 300)
-        Thread.sleep(2500)
+        // A tap on the title lets the tooltip go (it stays while the screen is untouched).
+        rule.onNodeWithText("Herb's DM").performClick()
+        waitUntil { !rule.exists(":") }
     }
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
     @Test fun pictures() {
         assumeTrue(mode != null)
+        waitFor("No downloads yet")
         shot("main-empty")
         model.startQueue()
         model.setSettings(model.settings.value.copy(speedLimit = 3_000_000uL))
@@ -101,7 +116,7 @@ class ShotsTest : Base() {
         shot("main")
         tip("search", "Search")
         tip("menu", "Main Menu")
-        tip("row", "Pause slow.bin")
+        tip("row", "Pause ")
         tip("queue", "Stop Queue")
         statusBar()
         model.vpnChanged(false)
@@ -116,7 +131,7 @@ class ShotsTest : Base() {
         shot("selection")
         rule.onNodeWithText("More").performClick()
         shot("selection-more")
-        androidx.test.espresso.Espresso.pressBack()
+        back()
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
         shot("delete")
         rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
@@ -125,18 +140,31 @@ class ShotsTest : Base() {
         shot("main-menu")
         rule.onNodeWithText("Tasks").performClick()
         shot("main-menu-tasks")
-        androidx.test.espresso.Espresso.pressBack()
+        back()
+        // Quit asks only while something downloads.
+        if (model.rows.value.none { it.status.isRunning }) addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning } }
         menu()
         rule.onNodeWithText("Quit Herb's DM").performClick()
         shot("quit")
         rule.onNodeWithText("Cancel").performClick()
+        // As on a phone: Save to is Download (the tests' own folder has a long private path).
+        val download = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path
+        model.rememberFolder(download)
         rule.onNodeWithContentDescription("New Download").performClick()
         rule.onNodeWithTag("link").performTextInput("$L/small.bin")
         waitFor("resumable")
+        back() // the keyboard
         shot("add-sheet")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         waitGone("New Download")
-        rule.onNodeWithText("test.bin").performClick()
+        File(download, "small.bin").delete()
+        model.rememberFolder(dl.path)
+        // A running download without ranges (one connection, the whole file): a finished one would open its file.
+        val id = addDirect("$NR/test.bin")
+        waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
+        // Newest first: the list's first row of that name is this one.
+        rule.onAllNodesWithText(model.rows.value.first { it.id == id }.name).onFirst().performClick()
         Thread.sleep(1500)
         shot("detail")
         rule.onNodeWithText("Connections").performClick()
@@ -178,14 +206,14 @@ class ShotsTest : Base() {
      * service that posts it isn't built yet), pictured as Android draws it, the top of the screen only.
      */
     private fun statusBar() {
-        val test = InstrumentationRegistry.getInstrumentation().context
+        val test = ctx
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(test.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
         }
         val nm = test.getSystemService(android.app.NotificationManager::class.java)
         nm.createNotificationChannel(android.app.NotificationChannel("shots", "Pictures", android.app.NotificationManager.IMPORTANCE_LOW))
         val n = android.app.Notification.Builder(test, "shots")
-            .setSmallIcon(android.graphics.drawable.Icon.createWithResource(ctx.packageName, R.drawable.ic_notification))
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Herb's DM · 1.4 MB/s").setContentText("slow.bin").setOngoing(true).build()
         nm.notify(1, n)
         Thread.sleep(1500)

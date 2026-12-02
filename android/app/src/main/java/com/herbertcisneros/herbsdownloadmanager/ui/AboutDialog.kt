@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -50,9 +52,11 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 Text("By dunkelherzmann", textAlign = TextAlign.Center)
                 Text("Android version: a local build, not published.", textAlign = TextAlign.Center)
                 Text("The app's home (the desktop version):", textAlign = TextAlign.Center)
-                TextButton(onClick = { openLink(ctx, HOME_PAGE) }) {
-                    Text(HOME_PAGE.removePrefix("https://"), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                }
+                // A link in the text, not a button: a button's padding left an empty band above OK.
+                Text(
+                    HOME_PAGE.removePrefix("https://"), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable(role = Role.Button) { openLink(ctx, HOME_PAGE) },
+                )
             }
         },
     )

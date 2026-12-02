@@ -52,7 +52,12 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
@@ -85,7 +90,7 @@ fun Modifier.framed(): Modifier = this.border(1.dp, MaterialTheme.colorScheme.ou
 @Composable
 fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, modifier: Modifier = Modifier, look: Look = Look.Plain, onClick: () -> Unit) {
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = rememberOnScreenTipPosition(),
         tooltip = { PlainTooltip { Text(tip) } },
         state = rememberTooltipState(),
     ) {
@@ -96,6 +101,28 @@ fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = 
             ) { Icon(icon, contentDescription = label) }
             Look.Framed -> IconButton(onClick = onClick, enabled = enabled, modifier = modifier.framed()) { Icon(icon, contentDescription = label) }
             Look.Plain -> IconButton(onClick = onClick, enabled = enabled, modifier = modifier) { Icon(icon, contentDescription = label) }
+        }
+    }
+}
+
+/**
+ * Where a tooltip goes: centred under its button (above it when there's no room below), moved sideways to stay 8 dp
+ * inside the screen, so a long tip by ☰ at the right edge is never cut off.
+ */
+@Composable
+fun rememberOnScreenTipPosition(): PopupPositionProvider {
+    val density = LocalDensity.current
+    return remember(density) {
+        val margin = with(density) { 8.dp.roundToPx() }
+        val gap = with(density) { 4.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val centred = anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2
+                val x = centred.coerceAtMost(windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
+                val below = anchorBounds.bottom + gap
+                val y = if (below + popupContentSize.height <= windowSize.height) below else anchorBounds.top - gap - popupContentSize.height
+                return IntOffset(x, y)
+            }
         }
     }
 }
@@ -117,7 +144,7 @@ fun BackButton(tip: String = "Back: return to the list", onClick: () -> Unit) =
 
 /** The header band's colour: a tint of its own, under the status bar too, so the header stands apart from the content. */
 @Composable
-fun bandColor(): Color = MaterialTheme.colorScheme.surfaceContainerHigh
+fun bandColor(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
 
 /** Selection mode's band: the selection's own tint, over the header and its row of commands. */
 @Composable

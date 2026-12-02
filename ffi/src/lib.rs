@@ -642,7 +642,7 @@ impl DownloadManager {
                     host: reqwest_host(&c.source),
                     // An open-ended stream (one connection, no Range) has no end: it fetches the rest of the file.
                     range_text: match (c.start, c.end) {
-                        (0, 0) if c.bytes > 0 => "whole file".into(),
+                        (0, 0) if c.bytes > 0 || c.speed > 0 => "whole file".into(),
                         (start, 0) if start > 0 => format!("from {}", format::bytes(start)),
                         (_, 0) => String::new(),
                         (0, end) => format!("0–{}", format::bytes(end)),
