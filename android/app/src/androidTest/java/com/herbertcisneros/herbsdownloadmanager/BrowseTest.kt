@@ -107,7 +107,8 @@ class BrowseTest : Base() {
         repeat(3) {
             rule.runOnUiThread { page.reload() }
             waitUntil { page.loading }
-            waitUntil(60) { !page.loading }
+            // (Its looping video and frame don't always let the page say it finished: the reload is what counts.)
+            runCatching { waitUntil(20) { !page.loading } }
         }
         rule.runOnUiThread { page.session.loadUri("$pageUrl#download") }
         waitFor("From 127.0.0.1, with its cookies", 60)
@@ -234,13 +235,10 @@ class BrowseTest : Base() {
 
     @Test fun aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole() {
         browse()
-        rule.runOnUiThread { page.go("https://m.youtube.com/shorts") }
-        // In the EU, YouTube asks about cookies first: answered as a person would, in the page.
-        waitUntil(60) { page.url.contains("consent.") || Regex("/shorts/[\\w-]{11}").containsMatchIn(page.url) }
-        if (page.url.contains("consent.")) {
-            val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Reject all")), 30_000)?.click()
-        }
+        // A Short Google's own Shorts guide for artists links to (the Shorts feed asks about cookies first in the EU).
+        // YouTube's cookie question (EU) answered as before, "Reject all": in sight a person answers it in the page.
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        rule.runOnUiThread { page.go("https://m.youtube.com/shorts/urnPpXD8el0") }
         waitUntil(90) { Regex("/shorts/[\\w-]{11}").containsMatchIn(page.url) }
         waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 } }
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")

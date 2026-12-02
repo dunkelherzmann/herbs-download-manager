@@ -75,6 +75,17 @@
         answer(await real.tabs.sendMessage(message.tabId, { type: "yt-describe" }, { frameId: 0 }).catch(() => null));
         return;
       }
+      if (message.type === "hdm-youtube-consent") {
+        // YouTube's cookie question in the EU, answered "Reject all" (its SOCS cookie) for a page no one can see, so
+        // the video opens instead of the question. Only when no answer was given before.
+        const had = await real.cookies.get({ url: "https://www.youtube.com/", name: "SOCS" }).catch(() => null);
+        if (!had) {
+          await real.cookies.set({ url: "https://www.youtube.com/", domain: ".youtube.com", name: "SOCS", value: "CAI",
+                                   secure: true, path: "/", expirationDate: Math.floor(Date.now() / 1000) + 365 * 86400 }).catch(() => {});
+        }
+        answer({ ok: true });
+        return;
+      }
       if (message.type === "hdm-mute") {
         // A page the app runs out of sight plays without a sound: its players are kept muted.
         await real.scripting.executeScript({

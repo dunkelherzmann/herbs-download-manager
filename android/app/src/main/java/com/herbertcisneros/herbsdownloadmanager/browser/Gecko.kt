@@ -133,7 +133,7 @@ object Gecko {
                     val model = AppModel.get(appContext)
                     val request = (message as? JSONObject)?.optString("json") ?: message.toString()
                     val text = model.core.browserMessage(request, model.saveFolder())
-                    Log.d(TAG, "extension's request ${request.take(200)}: ${text.take(300)}")
+                    if (text.startsWith("{\"ok\":false")) Log.w(TAG, "the extension's request was refused: ${text.take(300)}")
                     model.refresh()
                     text
                 }
@@ -175,7 +175,7 @@ object Gecko {
         withContext(Dispatchers.Main) { uiPort?.postMessage(JSONObject().put("id", id).put("json", message.toString())) }
         return withTimeoutOrNull(seconds * 1000) { answer.await() }.also {
             waiting.remove(id)
-            Log.d(TAG, "asked ${message.optString("type")}: ${it?.toString()?.take(4000)}")
+            if (it == null) Log.w(TAG, "no answer to ${message.optString("type")}")
         }
     }
 

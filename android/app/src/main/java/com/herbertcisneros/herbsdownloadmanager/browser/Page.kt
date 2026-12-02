@@ -2,7 +2,6 @@ package com.herbertcisneros.herbsdownloadmanager.browser
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +34,13 @@ data class PageFile(val url: String, val name: String, val size: ULong?, val kin
  */
 class Page(val context: Context, val hidden: Boolean = false) {
     private val ctx get() = context
-    val session = GeckoSession(GeckoSessionSettings.Builder().build())
+    // A page out of sight asks as a desktop browser: YouTube's desktop page starts its player by itself (its mobile
+    // page waits for a tap), and youtube.js was made with it.
+    val session = GeckoSession(
+        GeckoSessionSettings.Builder().apply {
+            if (hidden) userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP).viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
+        }.build()
+    )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     var url by mutableStateOf("")
@@ -133,7 +138,6 @@ class Page(val context: Context, val hidden: Boolean = false) {
             override fun onMessage(app: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
                 val m = message as? JSONObject ?: return GeckoResult.fromValue("{}")
                 val tab = m.optInt("tab", -1)
-                Log.i(Gecko.TAG, "page ${m.optString("url")} is tab $tab")
                 if (tab >= 0 && tabId != tab) {
                     tabId = tab
                     scope.launch { refreshItems() }
@@ -222,7 +226,6 @@ class Page(val context: Context, val hidden: Boolean = false) {
         val link = response.uri
         // The page as a browser names it in a Referer: without its #fragment.
         val page = url.substringBefore('#')
-        Log.i(Gecko.TAG, "download from the page: $link")
         scope.launch {
             val cookies = Gecko.cookiesFor(link)
             onDownload?.invoke(

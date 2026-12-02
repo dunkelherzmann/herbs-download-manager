@@ -53,6 +53,7 @@ object YouTube {
     suspend fun look(ctx: Context, url: String): Look {
         Gecko.start(ctx)
         withTimeoutOrNull(60_000) { Gecko.ready.first { it } } ?: return Look.Problem("The browser didn't start")
+        consentAsked()
         val page = Hidden.open(ctx, pageOf(url))
         val found = withTimeoutOrNull(60_000) {
             while (page.tabId == null) delay(200)
@@ -69,6 +70,11 @@ object YouTube {
         }
         if (found !is Look.Video) Hidden.close(page)
         return found ?: Look.Problem("YouTube didn't say what this link plays")
+    }
+
+    /** YouTube's cookie question (EU) answered "Reject all", unless answered before: a page out of sight can't ask. */
+    suspend fun consentAsked() {
+        Gecko.ask(JSONObject().put("type", "hdm-youtube-consent"), 10)
     }
 
     /** Downloads the video its page plays (the extension's add: the page streams it, the app joins it). */
