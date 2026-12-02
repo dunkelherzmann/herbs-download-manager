@@ -13,3 +13,8 @@ windows/target/
 /version.txt
 # The Master Control names of the Linux and Windows machines (scripts/hosts.env.example).
 /scripts/hosts.env
+# Gradle and the Rust core built for Android (android/scripts/build-core.sh)
+android/*/build/
+android/*/.gradle/
+android/*/.kotlin/
+android/*/local.properties

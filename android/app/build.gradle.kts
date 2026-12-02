@@ -1,0 +1,65 @@
+// Herb's Download Manager for Android: Jetpack Compose over hd-core (UniFFI Kotlin bindings).
+buildscript { dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") } }
+
+plugins {
+    id("com.android.application") version "9.5.3"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+}
+
+// The version comes from scripts/version.sh, as on the desktop: "0.1.157" (or "0.1.157+branch.2") for versionName,
+// its numbers for versionCode (0.1.157 is 1000157: major, minor and patch in three digits each).
+fun versionOf(vararg args: String): String =
+    providers.exec { commandLine(listOf("sh", "../../scripts/version.sh") + args) }.standardOutput.asText.get().trim()
+val appVersion = versionOf()
+val appNumber = versionOf("--number").split(".").map { it.toInt() }
+val appCode = appNumber[0] * 1_000_000 + appNumber[1] * 1_000 + appNumber[2]
+
+val buildCore by tasks.registering(Exec::class) {
+    description = "Builds hd-core for arm64 and its Kotlin bindings (android/scripts/build-core.sh)."
+    commandLine("sh", "../scripts/build-core.sh")
+}
+tasks.named("preBuild") { dependsOn(buildCore) }
+
+android {
+    namespace = "com.herbertcisneros.herbsdownloadmanager"
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        applicationId = "com.herbertcisneros.herbsdownloadmanager"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = appCode
+        versionName = appVersion
+        ndk { abiFilters += listOf("arm64-v8a") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The tests check the version against scripts/version.sh, worked out again, never the app's own constant.
+        testInstrumentationRunnerArguments["expectedVersion"] = appVersion
+    }
+    buildTypes {
+        // Local builds only, signed with the debug key until the Android version is published.
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+    }
+    buildFeatures { compose = true; buildConfig = true }
+    sourceSets["main"].kotlin.directories += "build/core/kotlin"
+    sourceSets["main"].jniLibs.directories += "build/core/jniLibs"
+    packaging { jniLibs { useLegacyPackaging = true } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    testOptions { animationsDisabled = true }
+}
+
+dependencies {
+    val bom = platform("androidx.compose:compose-bom:2026.11.01")
+    implementation(bom)
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(bom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}
