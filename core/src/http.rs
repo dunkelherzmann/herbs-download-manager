@@ -34,6 +34,13 @@ fn builder() -> reqwest::ClientBuilder {
 /// system's folder (one PEM file each).
 #[cfg(target_os = "android")]
 pub fn android_roots() -> Vec<reqwest::Certificate> {
+    // Read once (each stream preview makes a client of its own).
+    static ROOTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(read_android_roots).clone()
+}
+
+#[cfg(target_os = "android")]
+fn read_android_roots() -> Vec<reqwest::Certificate> {
     for dir in ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"] {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         let roots: Vec<_> = entries
