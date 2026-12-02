@@ -48,6 +48,22 @@ Top to bottom:
 Empty list [12]: the + sign, "No downloads yet", and "Tap + to add a link, Browse to find files on a page, or share a link from another app".
 A filter with nothing in it says "Nothing here" with the filter's name.
 
+### VPN note (`vpn.png`, `vpn-dark.png`) [46]
+
+A slim note **just under the filter chips**, above the list, in the theme's soft tint:
+(i) · "No VPN is on. Downloads use your own connection." · a text button **VPN Settings** under it (opens the phone's
+VPN settings) · **✕** at the right, on that second line.
+
+- **When it shows:** the check is on (Settings ▸ Notifications ▸ Check for a VPN) and no VPN is active. Android reports
+  whether any VPN is on; it can't tell which one, so the note names no provider and offers none.
+- **Dismiss:** ✕ hides it. It stays hidden until the VPN state changes again: a VPN comes on and later goes off, and
+  then the note shows once more. Restarting the app doesn't bring it back while the state is unchanged.
+- **It never pauses or blocks a download.** It is a note only; nothing is sold or advertised in it.
+- Turning the check off in Settings removes the note and stops asking Android. Turning it off and on again also brings a
+  dismissed note back, so it can always be seen again even if no VPN ever comes on.
+- Labels: ✕ has the accessible label **Dismiss** and the tooltip "Dismiss: hide this note until the VPN changes again";
+  **VPN Settings** is a text button, so its word is its label (it opens the phone's VPN settings).
+
 ### Search open (`search.png`) [32]
 
 - 🔍 turns the header into ← · a text field (with ✕ to clear it) · ☰. The keyboard opens.
@@ -138,10 +154,11 @@ Back returns to the list. Leaving the screen never stops the download. ☰ ▸ T
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
   - **Files:** Look for checksum files · Keep the server's date
-  - **Notifications:** When a download finishes
+  - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note on the main screen when no VPN is on") [46]
   - **Streams:** Video quality · Sound language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days
   - **Sign-ins and servers:** Sign-ins (opens the list: Add, Edit, Delete, Lock/Unlock, Administrator Password) · Server limits (Forget)
+- The picture now has three phones (Settings, scrolled, scrolled to the end) so the new row fits without crowding; the groups and their order are unchanged.
 - **Only on Wi-Fi** is drawn dashed, as a suggestion only.
 - **Left out on Android:** Watch the clipboard (Android lets only the app in front read it), and the scheduler's "when the queue is done" (the app can't sleep or shut down the phone).
 
@@ -241,6 +258,7 @@ second says what it does, from spec §3's hover texts; a hardware keyboard's sho
 | Browser | ← / → | Back / Forward | Back: the page before · Forward: the page after |
 | Browser | ⟳ | Reload | Reload: load this page again and look through it again |
 | Browser | Shield with count | Ad blocker, N blocked | Ad blocker: N items blocked on this page; turn it off for this site |
+| VPN note | ✕ | Dismiss | Dismiss: hide this note until the VPN changes again |
 | Search field | ✕ | Clear search | Clear search: empty the field and show every download |
 | Selection header | ✕ | Leave selection | Leave selection: unselect every download |
 | Download row | ⏸ / ▶ / ↻ | Pause NAME / Resume NAME / Retry NAME | Pause: stop this download, keeping what's downloaded · Resume: continue this download · Retry: try this download again |

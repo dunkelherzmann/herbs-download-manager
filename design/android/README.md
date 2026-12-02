@@ -12,6 +12,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the main scr
 |---|---|
 | `main-light.png`, `main-dark.png` | The main screen: header row (Herb's DM, Browse, Search, ☰), filter chips, the download list, the + button, the footer with Stop Queue |
 | `main-end.png` | The list scrolled to its end, with room under the last row for +; the queue stopped, with Start Queue's long-press tooltip |
+| `vpn.png` | The main screen with the VPN note under the chips: "No VPN is on", VPN Settings and ✕ |
 | `main-empty.png` | The list with nothing in it |
 | `search.png` | Search open in the header |
 | `selection.png` | Long press selects; a row of its own holds the actions, More opens the rest of the context menu |
@@ -21,7 +22,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the main scr
 | `add-sheet.png` | New Download as a bottom sheet |
 | `add-links.png` | Add Links: the files found on a shared or pasted page |
 | `detail.png`, `detail-info.png` | A download's own screen: the bar of segments, its row of commands and the Info, Connections, Mirrors and Options tabs |
-| `settings.png` | Settings as one list in groups |
+| `settings.png` | Settings as one list in groups, three phones; Notifications holds the Check for a VPN switch |
 | `notification.png` | The shade with one download running, and with two folded into one notification |
 | `trash.png` | Herb's DM's own Trash, and Empty Trash's question |
 | `browser.png` | The in-app browser: its page, the ad blocker's panel, and Found on this page |
@@ -53,6 +54,10 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the main scr
   - menus in a bottom sheet
   - the Start / Stop Queue button at the bottom
   - the add screens opening over the app that shared the link
+- **A competing download app's VPN banner** (seen in the emulator, 2026-12-02; Herbert's ask): a strip on the main screen
+  saying no VPN is connected, with an ✕. We keep the banner and its ✕ (dismiss), and add a switch in Settings to turn the
+  check off. We drop the ad: ours names no provider and sells nothing, only "VPN Settings" opens the phone's own page.
+  Android says only whether some VPN is on, so the note says no more than that. (Row 46 of `references.md`, to add.)
 - **Android itself.** From its download notifications: one per download, several folded into one, and Cancel. Android
   16 draws the notification's bar in segments, which suits the desktop's bar of segments. The Sharesheet lists an app
   by its name and icon. Material 3 supplies the filter chips and bottom sheets.

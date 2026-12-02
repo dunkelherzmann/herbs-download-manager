@@ -488,7 +488,22 @@ def list_rows(p, X, y, rows, checked=None, bottom=None):
     return y
 
 
-def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None):
+def vpn_banner(p, X, y):
+    """The VPN note under the chips: one sentence, a text button and ✕; returns the y under it."""
+    c = p.c
+    h = 62
+    p.r(X, y, PW, h, c["themebg"])
+    p.circ(X + 24, y + 22, 9, stroke=c["themefg"], sw=1.6)
+    p.t(X + 24, y + 26, "i", 12, c["themefg"], "middle", bold=True)
+    p.t(X + 44, y + 26, "No VPN is on. Downloads use your own connection.", 12.5, c["text"], maxw=PW - 56)
+    p.g("close", X + PW - 26, y + 46, c["dim"], 0.7)
+    p.t(X + 44, y + 49, "VPN Settings", 13, c["acc"], bold=True)
+    p.l(X + 44, y + 53, X + 44 + tw("VPN Settings", 13) + 4, y + 53, c["acc"], 1)
+    p.l(X, y + h, X + PW, y + h, c["line"], 0.8)
+    return y + h
+
+
+def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False):
     c = p.c
     y = Y + SB + HDR
     p.r(X, y, PW, 48, c["bg"])
@@ -497,6 +512,8 @@ def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None):
         p.badge(X + PW - 14, y + 6, 4)
     y += 50
     p.l(X, y, X + PW, y, c["line"], 0.8)
+    if banner:
+        y = vpn_banner(p, X, y)
     return list_rows(p, X, y, rows, bottom=Y + PH - NAV - 52)
 
 
@@ -665,6 +682,22 @@ def main_screen(c):
     p.badge(X + PW - 14, yr + 20, 6)
     p.badge(X + 12, yr + 76 * 4 + 38, 7)
     save(p, f"main-{c['name']}")
+
+
+def vpn(c):
+    """The main screen with the VPN note under the chips."""
+    p = new_pic(c, 1)
+    X, Y = px(0), PY
+    phone(p, X, Y, cap(c, "No VPN is on: the note under the chips"))
+    status_bar(p, X, Y, notif=True)
+    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
+    main_list(p, X, Y, badges=False, banner=True)
+    yf = footer(p, X, Y, badge=False)
+    fab(p, X, yf, badge=False)
+    gesture_bar(p, X, Y)
+    yb = Y + SB + HDR + 50
+    p.badge(X + 10, yb + 6, 46)
+    save(p, "vpn")
 
 
 def main_end(c):
@@ -1141,23 +1174,24 @@ def detail_info(c):
 
 
 def settings(c):
-    p = new_pic(c, 2)
+    p = new_pic(c, 3)
     Y = PY
     groups = [
         [("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
          ("Connections per server", "32"), ("Downloads at once", "3"), ("Speed limit, all downloads", "Off"),
          ("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", None),
-         ("Look for checksum files", "sw1"), ("Keep the server's date", "sw0"), ("Notifications", None),
-         ("When a download finishes", "sw1")],
-        [("Streams", None), ("Video quality", "Highest"), ("Sound language", "The stream's own"),
+         ("Look for checksum files", "sw1"), ("Keep the server's date", "sw0")],
+        [("Notifications", None), ("When a download finishes", "sw1"),
+         ("Check for a VPN", "swd1"), ("Streams", None), ("Video quality", "Highest"), ("Sound language", "The stream's own"),
          ("Subtitles", "None"), ("Scheduler", None), ("Start the queue at", "Off"), ("Stop the queue at", "Off"),
-         ("Days", "Every day"), ("Sign-ins and servers", None), ("Sign-ins", "2 saved, encrypted"),
+         ("Days", "Every day")],
+        [("Sign-ins and servers", None), ("Sign-ins", "2 saved, encrypted"),
          ("Server limits", "1 server limits connections"), ("Suggested, not asked for", None),
          ("Only on Wi-Fi", "sugg")],
     ]
     for i, g in enumerate(groups):
         X = px(i)
-        phone(p, X, Y, cap(c, "Settings" if i == 0 else "Settings, scrolled"))
+        phone(p, X, Y, cap(c, ("Settings", "Settings, scrolled", "Settings, scrolled to the end")[i]))
         y = Y + SB + HDR + 4
         for lab, val in g:
             if val is None:
@@ -1171,6 +1205,14 @@ def settings(c):
                 p.r(X + PW - 64, y + 18, 44, 24, c["btn"], rx=12)
                 p.circ(X + PW - 52, y + 30, 9, "#ffffff")
                 p.badge(X + PW - 14, y + 4, 25)
+                y += 62
+                continue
+            if val == "swd1":
+                p.t(X + 16, y + 28, lab, 15)
+                p.t(X + 16, y + 47, "Shows a note on the main screen when no VPN is on", 12, c["dim"], maxw=PW - 96)
+                p.r(X + PW - 64, y + 20, 44, 24, c["acc"], rx=12)  # centred on the two-line row, as Material 3 does
+                p.circ(X + PW - 32, y + 32, 9, "#ffffff")
+                p.badge(X + PW - 74, y + 4, 46)
                 y += 62
                 continue
             if val.startswith("sw"):
@@ -1689,6 +1731,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for c in (LIGHT, DARK):
         main_screen(c)
+        vpn(c)
         main_end(c)
         main_empty(c)
         search(c)
