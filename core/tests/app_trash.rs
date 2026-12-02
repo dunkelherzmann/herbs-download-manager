@@ -231,3 +231,153 @@ fn a_delete_that_removes_nothing_keeps_the_last_ones_undo() {
     assert_eq!(m.undo_remove(), 1);
     assert_eq!(m.rows().len(), 1);
 }
+
+/// A download that was added but never started: in the list, with no files.
+fn idle(m: &Manager, dir: &std::path::Path, name: &str) -> u64 {
+    m.add(NewDownload { start: false, ..new(format!("http://127.0.0.1:9/{name}"), dir) })
+}
+
+fn numbered(m: &Manager) -> Vec<(u64, String)> {
+    let mut rows: Vec<(u64, String)> = m.rows().into_iter().map(|r| (r.id, r.name)).collect();
+    rows.sort();
+    rows
+}
+
+#[test]
+fn a_download_put_back_keeps_its_number_unless_another_took_it() {
+    let dir = folder("numbers");
+    let m = open(&dir);
+    let a = idle(&m, &dir, "a.zip");
+    let b = idle(&m, &dir, "b.zip");
+    // Its number is free: it keeps it.
+    m.remove(&[a], false);
+    assert_eq!(m.undo_remove(), 1);
+    assert_eq!(numbered(&m), [(a, "a.zip".into()), (b, "b.zip".into())]);
+    // A download added meanwhile got its number: it takes a new one.
+    m.remove(&[b], false);
+    assert_eq!(idle(&m, &dir, "c.zip"), b);
+    assert_eq!(m.undo_remove(), 1);
+    assert_eq!(numbered(&m), [(a, "a.zip".into()), (b, "c.zip".into()), (b + 1, "b.zip".into())]);
+}
+
+#[test]
+fn undo_after_delete_forever_brings_back_only_what_wasnt_erased() {
+    let (_rt, s) = server(&pattern(MIB, 10), None);
+    let dir = folder("forgotten");
+    let m = open(&dir);
+    let a = m.add(new(s.url("/f.bin"), &dir));
+    let b = m.add(new(s.url("/g.bin"), &dir));
+    wait(&m, a, |s| *s == Status::Finished);
+    wait(&m, b, |s| *s == Status::Finished);
+    m.remove(&[a, b], true);
+    let erased = m.trash_items().into_iter().find(|i| i.name == "f.bin").unwrap().id;
+    m.delete_forever(&[erased]);
+    assert_eq!(m.undo_remove(), 1);
+    assert_eq!(numbered(&m), [(b, "g.bin".into())]);
+}
+
+#[test]
+fn undo_after_delete_forever_leaves_a_later_item_of_the_same_number_alone() {
+    let (_rt, s) = server(&pattern(MIB, 11), None);
+    let dir = folder("reused-number");
+    let m = open(&dir);
+    let id = m.add(new(s.url("/f.bin"), &dir));
+    wait(&m, id, |s| *s == Status::Finished);
+    m.remove(&[id], true);
+    let erased = m.trash_items()[0].id;
+    m.delete_forever(&[erased]);
+    // A file replaced in New Download takes the free number.
+    let other = dir.join("files").join("other.zip");
+    std::fs::write(&other, b"other").unwrap();
+    m.trash_file(&other).unwrap();
+    assert_eq!(m.trash_items()[0].id, erased);
+    assert_eq!(m.undo_remove(), 0);
+    assert!(!other.exists() && m.rows().is_empty());
+    assert_eq!(m.trash_items()[0].name, "other.zip");
+}
+
+#[test]
+fn restoring_an_unfinished_download_whose_name_a_file_took_keeps_both() {
+    let data = pattern(4 * MIB, 12);
+    let (_rt, s) = server(&data, Some(2 * MIB as u64));
+    let dir = folder("clash-unfinished");
+    let m = open(&dir);
+    let id = m.add(new(s.url("/f.bin"), &dir));
+    let until = Instant::now() + Duration::from_secs(20);
+    while m.rows()[0].downloaded < MIB as u64 {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    m.remove(&[id], true);
+    // Only the finished name is taken: no `.hdpart` there.
+    let taken = dir.join("files").join("f.bin");
+    std::fs::write(&taken, b"someone else's").unwrap();
+    let item = m.trash_items()[0].id;
+    assert!(m.restore_from_trash(&[item]).is_empty());
+    let row = m.rows().remove(0);
+    assert_ne!(row.name, "f.bin");
+    m.resume(&[row.id]);
+    wait(&m, row.id, |s| *s == Status::Finished);
+    assert_eq!(std::fs::read(m.rows()[0].path.clone().unwrap()).unwrap(), data);
+    assert_eq!(std::fs::read(&taken).unwrap(), b"someone else's");
+}
+
+#[test]
+fn restoring_where_another_download_now_has_its_part_file_takes_a_free_name() {
+    let data = pattern(MIB, 13);
+    let (_rt, s) = server(&data, None);
+    let dir = folder("clash-part");
+    let m = open(&dir);
+    let id = m.add(new(s.url("/f.bin"), &dir));
+    wait(&m, id, |s| *s == Status::Finished);
+    let path = m.rows()[0].path.clone().unwrap();
+    m.remove(&[id], true);
+    let part = dir.join("files").join("f.bin.hdpart");
+    std::fs::write(&part, b"half of another").unwrap();
+    let item = m.trash_items()[0].id;
+    assert!(m.restore_from_trash(&[item]).is_empty());
+    let restored = m.rows()[0].path.clone().unwrap();
+    assert_ne!(restored, path);
+    assert!(!path.exists());
+    assert_eq!(std::fs::read(&restored).unwrap(), data);
+    assert_eq!(std::fs::read(&part).unwrap(), b"half of another");
+}
+
+#[test]
+fn a_restore_that_fails_partway_leaves_the_item_whole() {
+    let dir = folder("partway");
+    let m = open(&dir);
+    let files = [dir.join("files").join("one.bin"), dir.join("files").join("two.bin")];
+    // An item of two files, the second of which has gone from the Trash.
+    let item = dir.join("Trash").join("1");
+    std::fs::create_dir_all(&item).unwrap();
+    std::fs::write(item.join("one.bin"), b"one").unwrap();
+    let record = serde_json::json!({ "files": files, "deleted": 1 });
+    std::fs::write(item.join("item.json"), record.to_string()).unwrap();
+    let problems = m.restore_from_trash(&[1]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("two.bin"), "{problems:?}");
+    assert!(!files[0].exists(), "what came back went in again");
+    assert_eq!(std::fs::read(item.join("one.bin")).unwrap(), b"one");
+    assert_eq!(m.trash_items().len(), 1);
+}
+
+#[test]
+fn an_items_size_counts_what_its_folders_hold() {
+    let dir = folder("folder-size");
+    let m = open(&dir);
+    let pieces = dir.join("files").join("clip.mp4.hdparts");
+    std::fs::create_dir_all(pieces.join("audio")).unwrap();
+    std::fs::write(pieces.join("1"), vec![0; 5000]).unwrap();
+    std::fs::write(pieces.join("audio").join("1"), vec![0; 700]).unwrap();
+    m.trash_file(&pieces).unwrap();
+    assert_eq!(m.trash_items()[0].size, 5700);
+}
+
+#[test]
+fn a_file_that_cant_be_moved_makes_no_item() {
+    let dir = folder("nothing-moved");
+    let m = open(&dir);
+    assert!(m.trash_file(&dir.join("files").join("gone.zip")).is_err());
+    assert_eq!(std::fs::read_dir(dir.join("Trash")).unwrap().count(), 0, "no empty item left");
+}

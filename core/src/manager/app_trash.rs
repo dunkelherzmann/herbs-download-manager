@@ -406,6 +406,64 @@ mod tests {
         assert!(dir.join("2").join("f.bin").exists() && !dir.join("2").join("f.bin.partial").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn opening_the_trash_leaves_what_isnt_an_item() {
+        let dir = scratch("foreign");
+        std::fs::create_dir_all(dir.join("notes")).unwrap();
+        std::fs::write(dir.join("7"), b"x").unwrap();
+        tidy(&dir);
+        assert!(dir.join("notes").exists() && dir.join("7").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn items_made_at_the_same_moment_get_their_own_numbers() {
+        let dir = scratch("numbers");
+        let start = std::sync::Barrier::new(8);
+        let mut ids: Vec<u64> = std::thread::scope(|s| {
+            let make = || {
+                start.wait();
+                (0..50).map(|_| new_item_dir(&dir).expect("a folder of its own").0).collect::<Vec<_>>()
+            };
+            let threads: Vec<_> = (0..8).map(|_| s.spawn(make)).collect();
+            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        ids.sort();
+        assert_eq!(ids, (1..=400).collect::<Vec<_>>());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_trash_that_cant_be_written_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("read-only");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        let trash = dir.clone();
+        std::thread::spawn(move || send.send(new_item_dir(&trash).map_err(|e| e.kind())));
+        let result = receive.recv_timeout(std::time::Duration::from_secs(5));
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(result.expect("it gave up"), Err(std::io::ErrorKind::PermissionDenied));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_move_that_fails_for_a_moment_is_tried_again() {
+        let dir = scratch("again");
+        let (from, to) = (dir.join("late.bin"), dir.join("moved.bin"));
+        let late = from.clone();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::fs::write(late, b"data").unwrap();
+        });
+        let result = move_with_retries(&from, &to);
+        writer.join().unwrap();
+        result.unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"data");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
