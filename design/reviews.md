@@ -8,3 +8,4 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-02 · Android notifications (shade-one, shade-two; DownloadService.kt) · Designer FAIL, 1 high · round 5 · @ 6ee56e7 · only high: plain bar instead of the approved bar of segments, awaiting Herbert
 - 2026-12-02 · Android notification bar: plain bar (interim) · Herbert REJECTED · @ fb4c07e+changes · "No, fix segments"
 - 2026-12-02 · Android notifications, bar of segments in tenths (shade-one, shade-two) · Designer PASS, 0 high · round 8 · @ 61eb63d · lows: folded bar in accent, not green (Herbert's call); light track heavy
+- 2026-12-02 · Android folded notification's bar in the system accent (blue), not the mockup's green · Herbert APPROVED · @ 7aff826
