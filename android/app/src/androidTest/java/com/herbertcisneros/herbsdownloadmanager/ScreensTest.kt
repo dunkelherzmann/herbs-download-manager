@@ -126,6 +126,26 @@ class ScreensTest : Base() {
         assertEquals(3, model.detailTab)
     }
 
+    /** Designer, 2026-12-02: one connection reads singular, and a stream without ranges shows its range. */
+    @Test fun oneConnectionReadsSingularAndShowsItsRange() {
+        addDirect("$NR/test.bin")
+        waitUntil { model.rows.value.single().status.isRunning }
+        rule.onNodeWithText("test.bin").performClick()
+        rule.onNodeWithText("Connections").performClick()
+        waitFor("1 of 1 connection working", substring = false)
+        waitFor("whole file")
+    }
+
+    /** Designer, 2026-12-02: Settings' Network group comes last, after Sign-ins and servers. */
+    @Test fun settingsEndWithTheNetworkGroup() {
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Only on Wi-Fi").performScrollTo()
+        val servers = rule.onNodeWithText("Server limits").fetchSemanticsNode().boundsInRoot.top
+        val network = rule.onNodeWithText("Network").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(network > servers)
+    }
+
     @Test fun settingsChangesApplyAtOnceAndStay() {
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Settings").performClick()

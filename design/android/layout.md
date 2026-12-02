@@ -20,6 +20,11 @@ The glyphs stand in for Material Symbols, one colour. Numbers in brackets are ro
    and the extension into the android app by having it use its own browser, incorporate ublock origin into that
    browser to prevent adds."
 
+4. **Colours match Android's own Files app** (com.google.android.documentsui), pictured on the phone in light and dark,
+   not the wallpaper's colours (2026-12-02, asked whether to follow the emulator's Files app or Files by Google's
+   wallpaper colours: "match the files app"). A fixed light and dark scheme taken from those pictures
+   (`ShotsTest` saves `files-app-light.png` and `files-app-dark.png`).
+
 ## Every full screen ends its header the same way
 
 The main screen, Search, selection mode, the Download screen, Add Links, Settings, Trash and the browser all end
@@ -197,6 +202,7 @@ Herb's DM's own Trash (decision 2), from ☰ ▸ Trash.
 - Under the list: "Files stay here until you delete them forever or empty the Trash. Restore puts a file back in its folder and its download back in the list."
 - **Empty Trash** asks "Empty the Trash?" / "3 files (4.1 GB) are deleted for good. This can't be undone." with Empty Trash and **Cancel** (the default). **Delete Forever** asks the same way for the picked files.
 - How long files stay is not drawn: nothing empties the Trash by itself here (open question).
+- **Footer:** none, except for a few seconds after an action, when the note it left shows there as on the main screen ("1 restored", or "2 removed" with Undo when the list was changed just before).
 
 ## In-app browser (`browser.png`, `browser-download.png`) [41–45]
 

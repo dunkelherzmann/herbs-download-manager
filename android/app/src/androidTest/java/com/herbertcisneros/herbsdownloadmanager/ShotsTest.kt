@@ -1,9 +1,20 @@
 package com.herbertcisneros.herbsdownloadmanager
 
 import android.graphics.Bitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,19 +39,99 @@ import java.io.File
 class ShotsTest : Base() {
     private val mode = InstrumentationRegistry.getArguments().getString("shots")
 
-    private fun shot(name: String) {
-        rule.waitForIdle()
-        Thread.sleep(700)
-        // In Download: the test run uninstalls the app, and its own files with it.
-        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "hdm-shots").apply { mkdirs() }
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    /** The rows read "Download" as on a phone (Designer round 4), from a private folder of that name: the shared one
+     * holds other sessions' files. */
+    override val downloadsName = "Download"
+
+    // In Download: the test run uninstalls the app, and its own files with it.
+    private val dir get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), folder).apply { mkdirs() }
+
+    /** Each run's own folder (shots.sh names it): other sessions' picture runs use the same emulator. */
+    private val folder = InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots"
+
+    /** The name of the one download this run saves into the shared Download folder ("test.bin"). */
+    private var inDownload: String? = null
+
+    /**
+     * The phone goes back to light, as other sessions' runs expect it, and the download saved into Download goes: its
+     * file under its own name (the core writes it there as it goes) and a copy's ".partial", nothing else: other
+     * sessions' files are there too.
+     */
+    @org.junit.After fun lightAgain() {
+        if (mode != null) shell("cmd uimode night no")
+        val name = inDownload ?: return
+        val download = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
+        for (n in listOf(name, "$name.partial")) File(download, n).delete()
+    }
+
+    private fun save(name: String, bitmap: Bitmap) =
         File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    /** The screen as a picture, and beside it NAME-MODE.controls.json: each control's role, label, place and size. */
+    private fun shot(name: String, wait: Long = 700) {
+        rule.waitForIdle()
+        Thread.sleep(wait)
+        save(name, InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        // A sheet or dialog's window can still be appearing: a few tries.
+        val list = (1..10).firstNotNullOfOrNull { runCatching { controls() }.getOrElse { Thread.sleep(300); null } } ?: controls()
+        File(dir, "$name-$mode.controls.json").writeText(list)
+    }
+
+    /** Back, as the gesture sends it (Espresso's waits for a window focus a sheet's window may hold). */
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        rule.waitForIdle()
+        Thread.sleep(500)
+    }
+
+    /**
+     * Every node of every window (screen, menus, dialogs, sheets) that shows text, has a label or acts: role, label,
+     * text, whether it's enabled, and its place and size on the screen in dp (the design check judges spacing from it).
+     */
+    private fun controls(): String {
+        val density = ctx.resources.displayMetrics.density
+        val out = org.json.JSONArray()
+        fun walk(n: SemanticsNode) {
+            val c = n.config
+            val label = c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
+            val text = (c.getOrNull(SemanticsProperties.Text).orEmpty() + listOfNotNull(c.getOrNull(SemanticsProperties.EditableText)))
+                .joinToString(" ") { it.text }.ifEmpty { null }
+            val role = c.getOrNull(SemanticsProperties.Role)?.toString()
+            val acts = c.contains(SemanticsActions.OnClick)
+            if (label != null || text != null || role != null || acts) {
+                val p = n.positionOnScreen
+                out.put(org.json.JSONObject().apply {
+                    put("role", role ?: if (acts) "Clickable" else "Text")
+                    label?.let { put("label", it) }
+                    text?.let { put("text", it) }
+                    put("enabled", !c.contains(SemanticsProperties.Disabled))
+                    c.getOrNull(SemanticsProperties.TestTag)?.let { put("tag", it) }
+                    put("x", Math.round(p.x / density)); put("y", Math.round(p.y / density))
+                    put("width", Math.round(n.size.width / density)); put("height", Math.round(n.size.height / density))
+                })
+            }
+            n.children.forEach { walk(it) }
+        }
+        rule.onAllNodes(isRoot()).fetchSemanticsNodes().forEach { walk(it) }
+        return out.toString(1)
+    }
+
+    /** A long press's tooltip on an icon-only button, pictured, then let fade. */
+    private fun tip(name: String, label: String) {
+        rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
+        shot("tip-$name", wait = 300)
+        // A tap on the title lets the tooltip go (it stays while the screen is untouched).
+        rule.onNodeWithText("Herb's DM").performClick()
+        waitUntil { !rule.exists(":") }
     }
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
     @Test fun pictures() {
         assumeTrue(mode != null)
+        // Light or dark set here, while this run has the emulator: other sessions' runs share its setting.
+        uiMode(mode == "dark")
+        waitFor("No downloads yet")
         shot("main-empty")
         model.startQueue()
         model.setSettings(model.settings.value.copy(speedLimit = 3_000_000uL))
@@ -53,6 +144,29 @@ class ShotsTest : Base() {
         waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
         Thread.sleep(2500)
         shot("main")
+        tip("search", "Search")
+        tip("menu", "Main Menu")
+        tip("row", "Pause ")
+        tip("queue", "Stop Queue")
+        statusBar()
+        // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
+        model.stopQueue()
+        val paused = model.rows.value.first { it.status.isRunning }.id
+        model.pause(listOf(paused))
+        addDirect("$L/no-such-file.bin")
+        addDirect("$L/slow.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isFailed } && model.rows.value.first { it.id == paused }.status.isPaused }
+        shot("main-states")
+        // The end of a list longer than the screen (Designer round 5): room under the last row, clear of +. The
+        // extra rows never start, and go without a note once pictured.
+        val extra = listOf("sum.bin", "small.bin", "sum.bin", "small.bin").map { addDirect("$L/$it", start = false) }
+        repeat(3) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        Thread.sleep(1000)
+        shot("main-end")
+        model.core.remove(extra, false)
+        model.refresh()
+        model.resume(listOf(paused))
+        model.startQueue()
         model.vpnChanged(false)
         waitFor("No VPN is on")
         shot("vpn")
@@ -61,11 +175,17 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("search").performTextInput("slow")
         shot("search")
         rule.onNodeWithContentDescription("Back").performClick()
+        // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
+        rule.onNodeWithText("test.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("More").performClick()
+        shot("more-unfinished")
+        back()
+        rule.onNodeWithContentDescription("Leave selection").performClick()
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
         shot("selection")
         rule.onNodeWithText("More").performClick()
         shot("selection-more")
-        androidx.test.espresso.Espresso.pressBack()
+        back()
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
         shot("delete")
         rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
@@ -74,18 +194,62 @@ class ShotsTest : Base() {
         shot("main-menu")
         rule.onNodeWithText("Tasks").performClick()
         shot("main-menu-tasks")
-        androidx.test.espresso.Espresso.pressBack()
+        rule.onNodeWithText("Delete").performClick()
+        shot("main-menu-tasks-delete")
+        back()
+        menu()
+        rule.onNodeWithText("File").performClick()
+        shot("main-menu-file")
+        back()
+        menu()
+        rule.onNodeWithText("Help").performClick()
+        shot("main-menu-help")
+        back()
+        // Quit asks only while something downloads.
+        if (model.rows.value.none { it.status.isRunning }) addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning } }
         menu()
         rule.onNodeWithText("Quit Herb's DM").performClick()
         shot("quit")
         rule.onNodeWithText("Cancel").performClick()
+        // As on a phone: Save to is Download (the tests' own folder has a long private path).
+        val download = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path
+        model.rememberFolder(download)
         rule.onNodeWithContentDescription("New Download").performClick()
         rule.onNodeWithTag("link").performTextInput("$L/small.bin")
         waitFor("resumable")
+        back() // the keyboard
         shot("add-sheet")
+        // The folder button's and the stepper's tooltips (a tap on the sheet's title lets each go), then mirrors added
+        // (Designer round 7).
+        for ((name, label) in listOf("folder" to "Choose folder", "stepper" to "Fewer connections")) {
+            rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+            shot("tip-$name", wait = 300)
+            rule.onAllNodesWithText("New Download").onFirst().performClick()
+            waitUntil { !rule.exists("$label: ") }
+        }
+        rule.onNodeWithText("+ Add").performClick()
+        rule.onNode(hasText("Mirror") and hasSetTextAction()).performTextInput("$M1/small.bin")
+        back() // the keyboard
+        shot("add-sheet-mirror")
+        rule.onNodeWithText("+ Add").performClick()
+        // A second link typed: Back then only puts the keyboard away (with no keyboard it closes the sheet).
+        rule.onAllNodes(hasText("Mirror") and hasSetTextAction()).onLast().performTextInput("$NR/small.bin")
+        back()
+        shot("add-sheet-mirrors")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         waitGone("New Download")
-        rule.onNodeWithText("test.bin").performClick()
+        File(download, "small.bin").delete()
+        // A running download without ranges (one connection, the whole file): a finished one would open its file.
+        // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
+        // there goes at the end.
+        // A link and a name of its own: the same link would join an unfinished test.bin as its mirror.
+        val id = model.core.add("$NR/test.bin?for=pictures", emptyList(), download, "ubuntu-test.bin", null, 4u, true, null, false, false).id
+        model.refresh()
+        inDownload = model.rows.value.first { it.id == id }.name
+        waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
+        // Newest first: the list's first row of that name is this one.
+        rule.onAllNodesWithText(model.rows.value.first { it.id == id }.name).onFirst().performClick()
         Thread.sleep(1500)
         shot("detail")
         rule.onNodeWithText("Connections").performClick()
@@ -97,13 +261,26 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Info").performClick()
         rule.onNodeWithContentDescription("Back").performClick()
         menu()
+        // Save to is Download, as on a phone, for these pictures only.
+        val settingsBefore = model.settings.value
+        model.setSettings(settingsBefore.copy(saveTo = download))
         rule.onNodeWithText("Settings").performClick()
         shot("settings")
-        rule.onNodeWithText("Only on Wi-Fi").performScrollTo()
+        // Notifications and Streams, between the first picture and the last.
+        rule.onNodeWithText("Subtitles").performScrollTo()
         shot("settings-2")
         rule.onNodeWithText("Server limits").performScrollTo()
         shot("settings-3")
+        // The very end: Network ▸ Only on Wi-Fi.
+        rule.onNodeWithContentDescription("Only on Wi-Fi").performScrollTo()
+        repeat(2) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        Thread.sleep(800)
+        shot("settings-4")
         rule.onNodeWithContentDescription("Back").performClick()
+        model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))
+        model.pause(listOf(id))
+        model.rememberFolder(dl.path)
+        waitUntil { !model.rows.value.first { it.id == id }.status.isRunning }
         model.deleteNow(model.rows.value.filter { it.status.isFinished }.map { it.id }, true)
         menu()
         rule.onNodeWithText("Trash").performClick()
@@ -118,7 +295,101 @@ class ShotsTest : Base() {
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         shot("about")
         rule.onNodeWithText("OK").performClick()
+        icons()
+        filesApp()
         ui()
+    }
+
+    private fun shell(command: String) =
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+
+    /** Sets the phone's light or dark mode and waits until the app's screen follows it. */
+    private fun uiMode(dark: Boolean) {
+        shell("cmd uimode night ${if (dark) "yes" else "no"}")
+        val night = android.content.res.Configuration.UI_MODE_NIGHT_YES
+        waitUntil { (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == night) == dark }
+        Thread.sleep(1500)
+    }
+
+    /** Android's own Files app in the same mode: the colours the app's light and dark follow (design.md 4). */
+    private fun filesApp() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.google.android.documentsui/com.android.documentsui.files.FilesActivity")
+        Thread.sleep(3000)
+        save("files-app", InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        shell("am force-stop com.google.android.documentsui")
+    }
+
+    /**
+     * The status bar while downloading: a notification posted with the app's small icon (by the test: the background
+     * service that posts it isn't built yet), pictured as Android draws it, the top of the screen only.
+     */
+    private fun statusBar() {
+        val test = ctx
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(test.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val nm = test.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("shots", "Pictures", android.app.NotificationManager.IMPORTANCE_LOW))
+        val n = android.app.Notification.Builder(test, "shots")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Herb's DM · 1.4 MB/s").setContentText("slow.bin").setOngoing(true).build()
+        nm.notify(1, n)
+        Thread.sleep(1500)
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        save("statusbar", Bitmap.createBitmap(screen, 0, 0, screen.width, (120 * ctx.resources.displayMetrics.density).toInt()))
+        nm.cancel(1)
+    }
+
+    /**
+     * The app's icons as the phone draws them: the adaptive icon in the phone's mask (48 and 96 dp), the themed icon
+     * (Android 13 and later, its one-colour layer in the wallpaper's colours) and the notification's small icon (24 and
+     * 48 dp, white on a dark bar and dark on a light one, as Android tints it).
+     */
+    private fun icons() {
+        val d = ctx.resources.displayMetrics.density
+        val dark = mode == "dark"
+        val bmp = Bitmap.createBitmap((400 * d).toInt(), (330 * d).toInt(), Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(if (dark) 0xFF1C1B1F.toInt() else 0xFFFFFFFF.toInt())
+        val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 14 * d; color = if (dark) 0xFFE6E1E5.toInt() else 0xFF1C1B1F.toInt()
+        }
+        fun draw(dr: android.graphics.drawable.Drawable, x: Float, y: Float, size: Float) {
+            dr.setBounds((x * d).toInt(), (y * d).toInt(), ((x + size) * d).toInt(), ((y + size) * d).toInt()); dr.draw(c)
+        }
+        val launcher = ctx.packageManager.getApplicationIcon(ctx.packageName)
+        c.drawText("Launcher icon", 16 * d, 24 * d, label)
+        draw(launcher.constantState!!.newDrawable().mutate(), 16f, 36f, 48f)
+        draw(launcher.constantState!!.newDrawable().mutate(), 80f, 36f, 96f)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && launcher is android.graphics.drawable.AdaptiveIconDrawable && launcher.monochrome != null) {
+            c.drawText("Themed icon", 200 * d, 24 * d, label)
+            val bg = ctx.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_accent1_100)
+            val fg = ctx.getColor(if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_700)
+            for ((x, size) in listOf(200f to 48f, 264f to 96f)) {
+                val mask = android.graphics.Path(launcher.iconMask)
+                val m = android.graphics.Matrix().apply { setScale(size * d / 100f, size * d / 100f); postTranslate(x * d, 36 * d) }
+                // The mask comes in a 100-unit box; drawn at the icon's size and place.
+                mask.transform(m)
+                c.save(); c.clipPath(mask); c.drawColor(bg)
+                val mono = launcher.monochrome!!.constantState!!.newDrawable().mutate()
+                mono.setTint(fg)
+                // Its layer is 108 dp of which the mask shows the inner 72 (layout.md): drawn 1.5 times the icon's size.
+                draw(mono, x - size / 4, 36f - size / 4, size * 1.5f)
+                c.restore()
+            }
+        }
+        c.drawText("Notification small icon, 24 and 48 dp", 16 * d, 172 * d, label)
+        for ((i, bar) in listOf(0xFF1C1B1F.toInt(), 0xFFF3EDF7.toInt()).withIndex()) {
+            val y = 184f + i * 70f
+            val p = android.graphics.Paint().apply { color = bar }
+            c.drawRect(16 * d, y * d, 380 * d, (y + 60) * d, p)
+            for ((x, size) in listOf(32f to 24f, 72f to 48f)) {
+                val small = ctx.getDrawable(R.drawable.ic_notification)!!.mutate()
+                small.setTint(if (i == 0) 0xFFFFFFFF.toInt() else 0xFF1C1B1F.toInt())
+                draw(small, x, y + (60 - size) / 2, size)
+            }
+        }
+        save("icons", bmp)
     }
 
     /** Browse (layout.md [41–45]): the page, the ad blocker's panel, Found on this page, and a page's download. */
@@ -168,6 +439,7 @@ class ShotsTest : Base() {
     /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */
     @Test fun shade() {
         assumeTrue(mode != null)
+        uiMode(mode == "dark")
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         fun open(text: String) {
             device.openNotification()

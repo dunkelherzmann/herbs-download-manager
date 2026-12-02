@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
@@ -107,8 +106,6 @@ fun SettingsScreen(ui: Ui) {
             Group("Notifications")
             Toggle("When a download finishes", "Shows “Finished” with Open", s.notifyWhenFinished) { set { copy(notifyWhenFinished = it) } }
             Toggle("Check for a VPN", "Shows a note when no VPN is on", checkVpn) { model.setCheckVpn(it) }
-            Group("Network")
-            Toggle("Only on Wi-Fi", "On mobile data, downloads wait and go on by themselves over Wi-Fi", onlyWifi) { model.setOnlyWifi(it) }
             Group("Streams")
             val qNames = listOf("Highest") + qualities.map { "${it}p" }
             Item("Video quality", s.streamQuality?.let { "${it}p" } ?: "Highest") {
@@ -134,11 +131,13 @@ fun SettingsScreen(ui: Ui) {
             Group("Sign-ins and servers")
             Item("Sign-ins", "Saved user names, passwords and cookies") { ui.go(Screen.SignIns) }
             Item("Server limits", hostLimitsText(model.core.hostLimits()).summary) { hosts = true }
+            Group("Network")
+            Toggle("Only on Wi-Fi", "On mobile data, downloads wait and go on by themselves over Wi-Fi", onlyWifi) { model.setOnlyWifi(it) }
         }
     }
 
     pick?.let { p ->
-        AlertDialog(
+        TopAlertDialog(
             onDismissRequest = { pick = null }, title = { Text(p.title) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
@@ -150,7 +149,7 @@ fun SettingsScreen(ui: Ui) {
     }
     if (limit) {
         var mb by remember { mutableStateOf(s.speedLimit?.let { (it / 1_000_000uL).toString() } ?: "") }
-        AlertDialog(
+        TopAlertDialog(
             onDismissRequest = { limit = false }, title = { Text("Speed limit, all downloads") },
             text = {
                 OutlinedTextField(mb, { mb = it.filter(Char::isDigit) }, label = { Text("MB/s (blank for none)") }, singleLine = true,
@@ -162,7 +161,7 @@ fun SettingsScreen(ui: Ui) {
     }
     time?.let { (title, apply) ->
         val state = rememberTimePickerState()
-        AlertDialog(
+        TopAlertDialog(
             onDismissRequest = { time = null }, title = { Text(title) }, text = { TimePicker(state) },
             dismissButton = { Row { TextButton(onClick = { apply(null); time = null }) { Text("Off") }; TextButton(onClick = { time = null }) { Text("Cancel") } } },
             confirmButton = { Button(onClick = { apply((state.hour * 60 + state.minute).toUInt()); time = null }) { Text("Set") } },
@@ -170,13 +169,13 @@ fun SettingsScreen(ui: Ui) {
     }
     if (days) {
         val on = remember { mutableStateListOf<Boolean>().apply { addAll(s.scheduleDays.ifEmpty { List(7) { true } }) } }
-        AlertDialog(
+        TopAlertDialog(
             onDismissRequest = { days = false }, title = { Text("Days") },
             text = {
                 Column {
                     DAYS.forEachIndexed { i, d ->
                         Row(Modifier.fillMaxWidth().clickable { on[i] = !on[i] }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(on[i], { on[i] = it }); Text(d)
+                            Checkbox(on[i], { on[i] = it }, Modifier.semanticsLabel(d)); Text(d)
                         }
                     }
                 }
@@ -214,7 +213,7 @@ private fun Item(title: String, value: String, onClick: () -> Unit) =
 private fun Toggle(title: String, line: String, on: Boolean, onChange: (Boolean) -> Unit) =
     ListItem(
         headlineContent = { Text(title) }, supportingContent = { Text(line) },
-        trailingContent = { Switch(on, onChange) }, modifier = Modifier.clickable { onChange(!on) },
+        trailingContent = { Switch(on, onChange, Modifier.semanticsLabel(title)) }, modifier = Modifier.clickable { onChange(!on) },
     )
 
 // --- Sign-ins (Settings ▸ Sign-ins and servers) ---------------------------------------------------------------------
@@ -280,7 +279,7 @@ private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.Ne
     var cookies by remember { mutableStateOf(initial.cookies) }
     var referer by remember { mutableStateOf(initial.referer) }
     var problem by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    TopAlertDialog(
         onDismissRequest = onDismiss, title = { Text(if (initial.site.isEmpty()) "Add Sign-in" else "Edit Sign-in") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -304,7 +303,7 @@ private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.Ne
 private fun PasswordForm(title: String, text: String, labels: List<String>, action: String, onDismiss: () -> Unit, apply: (List<String>) -> String?) {
     val values = remember { mutableStateListOf<String>().apply { repeat(labels.size) { add("") } } }
     var problem by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    TopAlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             Column {

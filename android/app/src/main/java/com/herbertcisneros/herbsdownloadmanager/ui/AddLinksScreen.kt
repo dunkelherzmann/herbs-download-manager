@@ -1,5 +1,8 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -95,7 +98,8 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
     Scaffold(
         topBar = { Header("Add Links", s.from, onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } } },
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
+            // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
+        Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) {
                     val downloads = if (mirrors && checked.isNotEmpty()) 1 else checked.size
                     val withMirror = if (mirrors && checked.size > 1) ", 1 with a mirror" else ""
@@ -110,7 +114,8 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            OutlinedTextField(filter, { filter = it }, label = { Text("Filter") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("filter"))
+            OutlinedTextField(filter, { filter = it }, label = { Text("Filter") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("filter"))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Secondary("${found.size} found · ${checked.size} checked", Modifier.weight(1f))
                 TextButton(onClick = { val all = shown.all { it.checked }; shown.forEach { it.checked = !all } }) { Text("Check All") }
@@ -119,28 +124,29 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
             LazyColumn(Modifier.weight(1f)) {
                 items(shown, key = { it.url }) { f ->
                     Row(Modifier.fillMaxWidth().clickable { f.checked = !f.checked }.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(f.checked, { f.checked = it })
+                        Checkbox(f.checked, { f.checked = it }, Modifier.semanticsLabel("Download ${f.name}"))
                         Column {
                             Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val off = f.offline
                             if (off != null) Secondary(off, color = MaterialTheme.colorScheme.error)
-                            else Secondary(listOfNotNull(f.size?.let { bytesText(it) }, folderName(folder)).joinToString(" · "))
+                            else Secondary(listOfNotNull(f.size?.let { bytesText(it) }, shortFolder(folder)).joinToString(" · "))
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+                // The switches follow the list, right under its last row.
+                if (checked.size > 1) item("mirrors") { SwitchLine("Treat as mirrors of one file", mirrors) { mirrors = it } }
+                if (checked.any { it.stream }) item("sound") { SwitchLine("Only the sound of streamed videos", soundOnly) { soundOnly = it } }
             }
-            if (checked.size > 1) SwitchLine("Treat as mirrors of one file", mirrors) { mirrors = it }
-            if (checked.any { it.stream }) SwitchLine("Only the sound of streamed videos", soundOnly) { soundOnly = it }
         }
     }
 }
 
 @Composable
 private fun SwitchLine(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f))
-        Switch(on, onChange)
+        Switch(on, onChange, Modifier.semanticsLabel(text))
     }
 
 /** Adds the checked links: one download with mirrors, or one each (a taken name kept under a new one, §5.6). */

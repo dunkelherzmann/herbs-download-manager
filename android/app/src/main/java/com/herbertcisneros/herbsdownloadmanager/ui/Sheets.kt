@@ -1,5 +1,12 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +29,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -231,7 +237,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
 
     ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)) {
-            Text("New Download", style = MaterialTheme.typography.titleLarge)
+            Text("New Download", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (request.from != null) Secondary("From ${request.from}, with its cookies", Modifier.padding(top = 2.dp))
             Spacer(Modifier.padding(4.dp))
             OutlinedTextField(
@@ -242,11 +248,17 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                     }
                 },
             )
-            // Mirrors: one folded line until one is added (add-sheet.png [15]).
+            // Mirrors: its word over what it is (or how many), and a framed + Add.
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Mirrors", style = MaterialTheme.typography.bodyLarge)
-                    Secondary(if (mirrors.isEmpty()) "none · other servers with the same file" else "${mirrors.size}")
+                    Secondary(
+                        when (mirrors.size) {
+                            0 -> "none · other servers with the same file"
+                            1 -> "1 mirror"
+                            else -> "${mirrors.size} mirrors"
+                        },
+                    )
                 }
                 OutlinedButton(onClick = { mirrors.add("") }) { Text("+ Add") }
             }
@@ -257,30 +269,23 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 )
             }
             OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
-            // Save to: an outlined field with the folder button (add-sheet.png [16]).
+            // Save to: an outlined field showing the folder; its folder button opens Android's folder picker.
             OutlinedTextField(
                 folderName(folder), {}, readOnly = true, singleLine = true, label = { Text("Save to") },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                trailingIcon = { TipButton(Icons.Outlined.FolderOpen, "Choose folder", "Choose folder: pick where the file is saved") { pickFolder.launch(null) } },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("saveTo"),
+                trailingIcon = {
+                    TipButton(Icons.Outlined.FolderOpen, "Choose folder", "Choose folder: pick where the file is saved") { pickFolder.launch(null) }
+                },
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Text("Connections", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                // − N + in one frame.
-                Row(
-                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = connections > 1u) { connections-- }
-                    Text("$connections", Modifier.width(40.dp), style = MaterialTheme.typography.titleMedium,
-                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = connections < 32u) { connections++ }
-                }
+                Stepper(connections, onChange = { connections = it })
             }
             Secondary(sizeLine, Modifier.padding(vertical = 4.dp).testTag("size"))
             if (stream) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Stream: Only the sound", Modifier.weight(1f))
-                    Switch(soundOnly, { soundOnly = it })
+                    Switch(soundOnly, { soundOnly = it }, Modifier.semanticsLabel("Stream: Only the sound"))
                 }
             }
             HorizontalDivider(Modifier.padding(top = 8.dp))
@@ -294,7 +299,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
 
     clash?.let { c ->
         val what = if (c.plan.finished) "file" else "download"
-        AlertDialog(
+        TopAlertDialog(
             onDismissRequest = { clash = null },
             title = { Text("“${name.ifEmpty { c.plan.keptName }}” is already there") },
             text = { Text("Skip the new link, replace the existing $what (it goes to the Trash), or keep both, the new one as “${c.plan.keptName}”.") },
@@ -327,9 +332,17 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
     val one = rows.singleOrNull()
     val finished = one?.status?.isFinished == true
     val ids = rows.map { it.id }
-    ModalBottomSheet(onDismissRequest = onClose) {
+    // Open all the way: half open, its last command sat on the gesture bar.
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        // Its first line says what the commands act on: the download's name, or how many.
+        Secondary(
+            one?.name ?: "${rows.size} downloads",
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("moreTitle"),
+        )
         @Composable fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             ListItem(
+                // No colour of its own: the sheet is one colour, as New Download is.
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text(text, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) },
                 modifier = Modifier.then(if (enabled) Modifier.clickableRow { onClose(); action() } else Modifier),
             )
@@ -338,8 +351,9 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
         item("Move To…", finished) { ui.ask = Ask.Move(one!!.id) }
         item("Note…", one != null) { ui.ask = Ask.Note(one!!.id) }
         HorizontalDivider()
+        // Add Mirror… on a finished download too (spec M3: used when it restarts); connections only while unfinished.
+        item("Add Mirror…", one != null) { ui.ask = Ask.AddMirror(one!!.id) }
         if (rows.none { it.status.isFinished }) {
-            item("Add Mirror…", one != null) { ui.ask = Ask.AddMirror(one!!.id) }
             item("Add Connection") { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections + 1u).coerceAtMost(32u)) }; ui.model.refresh() }
             item("Remove Connection") { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections - 1u).coerceAtLeast(1u)) }; ui.model.refresh() }
         }
@@ -349,7 +363,22 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Links", rows.joinToString("\n") { it.url }))
         }
         item("Properties", one != null) { ui.go(Screen.Detail(one!!.id)) }
+        // The sheet ends at its last item, with only the gesture bar's room under it.
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
 fun Modifier.clickableRow(onClick: () -> Unit) = this.clickable(onClick = onClick)
+
+/** A framed − N + stepper for connections, from 1 to 32 (New Download, the Download screen's tabs). */
+@Composable
+fun Stepper(value: UInt, onChange: (UInt) -> Unit) {
+    Row(
+        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = value > 1u) { onChange(value - 1u) }
+        Text("$value", Modifier.width(32.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = value < 32u) { onChange(value + 1u) }
+    }
+}

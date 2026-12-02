@@ -1,11 +1,20 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Icon
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -92,14 +102,22 @@ fun DetailScreen(ui: Ui, id: ULong) {
     }
     val row = d.row
     Scaffold(topBar = {
-        Header(row.name, row.statusText, onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
+        Header(row.name, stateText(row), onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 SegmentBar(d.segments, row.size, row.fraction ?: if (row.status.isFinished) 1.0 else null, Modifier.padding(vertical = 8.dp), height = 10)
-                val percent = row.fraction?.let { "${(it * 100).toInt()}% · " } ?: ""
-                Text(percent + row.sizeText, style = MaterialTheme.typography.titleMedium)
-                if (row.status.isRunning) Secondary(listOf(row.speedText, row.timeLeftText).filter { it.isNotEmpty() }.joinToString(" · "))
+                // The mockup's figures: the percentage large, the sizes and (while it runs) speed and time left beside it.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    row.fraction?.let {
+                        Text("${(it * 100).toInt()}%", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Column {
+                        Text(row.sizeText, style = MaterialTheme.typography.titleMedium)
+                        if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
+                    }
+                }
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
             }
             CommandRow {
@@ -117,7 +135,10 @@ fun DetailScreen(ui: Ui, id: ULong) {
             }
             PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, minTabWidth = 72.dp) {
                 TABS.forEachIndexed { i, t ->
-                    Tab(selected = tab == i, onClick = { tab = i; model.detailTab = i }, text = { Text(t, maxLines = 1, softWrap = false) })
+                    Tab(
+                        selected = tab == i, onClick = { tab = i; model.detailTab = i },
+                        selectedContentColor = MaterialTheme.colorScheme.primary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = { Text(t, maxLines = 1, softWrap = false) })
                 }
             }
             when (tab) {
@@ -155,12 +176,12 @@ private fun InfoTab(ui: Ui, d: DownloadDetail) {
         Field("Folder", folderName(row.folder))
         val total = row.size?.let { bytesText(it) } ?: "unknown"
         Field("Size", "$total, ${if (row.resumable) "resumable" else "can't resume"}")
-        Field("Added", dateText(row.added))
-        Field("Finished", dateText(row.finished))
-        if (d.checksumAlgorithm != null || d.verified != null) {
-            Field("Checksum", listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "))
-            d.verified?.let { Field("Checked", it) }
-        }
+        Field("Added · Finished", "${dateText(row.added)} · ${dateText(row.finished)}")
+        // The checksum and its result, "none" until one is set (layout.md).
+        Field("Checksum", listOfNotNull(
+            if (d.checksumAlgorithm == null) "none" else listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "),
+            d.verified,
+        ).joinToString(" · "))
         Field("Note", row.note.ifEmpty { "none" }) {
             TipButton(Icons.Outlined.Edit, "Edit note", "Edit note: change or clear this download's note") { ui.ask = Ask.Note(row.id) }
         }
@@ -173,13 +194,8 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
     val model = ui.model
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${row.activeConnections} of ${row.allowedConnections} connections working", Modifier.weight(1f))
-            TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = row.allowedConnections > 1u) {
-                model.core.setConnections(row.id, row.allowedConnections - 1u); model.refresh()
-            }
-            TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = row.allowedConnections < 32u) {
-                model.core.setConnections(row.id, row.allowedConnections + 1u); model.refresh()
-            }
+            Text(connectionsWorking(row.activeConnections, row.allowedConnections), Modifier.weight(1f))
+            Stepper(row.allowedConnections) { model.core.setConnections(row.id, it); model.refresh() }
         }
         LazyColumn {
             items(d.connections, key = { it.id.toInt() }) { c ->
@@ -192,6 +208,12 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
         }
     }
 }
+
+/** "1 connection", "3 connections". */
+fun connectionCount(n: UInt) = "$n connection${if (n == 1u) "" else "s"}"
+
+/** "14 of 32 connections working", "1 of 1 connection working": the noun follows the total. */
+fun connectionsWorking(active: UInt, allowed: UInt) = "$active of $allowed connection${if (allowed == 1u) "" else "s"} working"
 
 @Composable
 private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
@@ -213,20 +235,27 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
                     Column(Modifier.weight(1f)) {
                         Text(s.url + if (s.isOriginal) " (main link)" else "", maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                         Secondary(
-                            listOf(s.statusText, if (s.active > 0u) "${s.active} connections" else "", s.speedText).filter { it.isNotEmpty() }.joinToString(" · "),
+                            listOf(s.statusText, if (s.active > 0u) connectionCount(s.active) else "", s.speedText).filter { it.isNotEmpty() }.joinToString(" · "),
                             color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal) { Text("Make Main Link") }
-            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal) { Text("Remove") }
-            TextButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished) { Text("Add Mirror…") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Three framed buttons on one line each: less inner padding than Material's 24 dp, so they fit a phone.
+            val pad = PaddingValues(horizontal = 14.dp)
+            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Make Main Link", maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Remove", maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, contentPadding = pad) { Text("Add Mirror…", maxLines = 1, softWrap = false) }
         }
+        // The hint under the buttons, as the mockup has it.
+        Secondary("Tap a source to pick it; its box turns it on or off.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
 }
+
+/** What a value of no known length gets: the lengths that are. */
+const val CHECKSUM_LENGTHS = "Not a checksum of a known length: MD5 has 32 hexadecimal digits, SHA-1 40, SHA-256 64 and SHA-512 128."
 
 private val UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
 
@@ -246,43 +275,67 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Connections", Modifier.weight(1f))
-            TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = d.row.allowedConnections > 1u) {
-                model.core.setConnections(id, d.row.allowedConnections - 1u); model.refresh()
-            }
-            Text("${d.row.allowedConnections}")
-            TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = d.row.allowedConnections < 32u) {
-                model.core.setConnections(id, d.row.allowedConnections + 1u); model.refresh()
-            }
+            Stepper(d.row.allowedConnections) { model.core.setConnections(id, it); model.refresh() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Speed limit", Modifier.weight(1f))
-            Switch(limitOn, { limitOn = it; applyLimit() })
+            Switch(limitOn, { limitOn = it; applyLimit() }, Modifier.semanticsLabel("Speed limit"))
         }
-        if (limitOn) Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text("Most") })
-            Spacer(Modifier.width(8.dp))
-            UNITS.forEachIndexed { i, (u, _) -> TextButton(onClick = { unit = i; applyLimit() }) { Text(u, color = if (unit == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
+        // Limit to and Unit show while the limit is off too, dimmed (the mockup's Options).
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, enabled = limitOn, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text("Limit to") })
+            Choice("Unit", UNITS[unit].first, UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
         }
-        HorizontalDivider()
-        Text("Checksum to verify", style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Algorithm", Modifier.weight(1f))
-            TextButton(onClick = { algoMenu = true }) { Text(algorithm?.title() ?: "From the value") }
-            DropdownMenu(algoMenu, { algoMenu = false }) {
-                ChecksumAlgorithm.entries.forEach { a -> DropdownMenuItem(text = { Text(a.title()) }, onClick = { algorithm = a; algoMenu = false }) }
+        Text("Checksum to verify at the end", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+        // No button: a second after the last change the value applies, so a value typed key by key isn't taken as an
+        // MD5 or SHA-1 on the way to 64 digits. An empty value clears the checksum. A value of no known length, or one
+        // that doesn't fit the chosen algorithm, says why and keeps the checksum set before.
+        fun applyChecksum() {
+            val a = algorithm ?: checksumAlgorithmOf(value)
+            checkProblem = when {
+                value.isEmpty() -> model.core.setChecksum(id, null, "")
+                a == null -> CHECKSUM_LENGTHS
+                else -> model.core.setChecksum(id, a, value)
             }
         }
+        // Unchanged from what's saved: nothing to apply, and no error left from a value on the way.
+        // Automatic counts as the algorithm the value's length gives, so an applied automatic value isn't applied (and a
+        // finished file hashed) again on leaving.
+        fun pending() = value != d.checksumValue.orEmpty() || (algorithm ?: checksumAlgorithmOf(value)) != d.checksumAlgorithm
+        LaunchedEffect(value, algorithm) {
+            if (!pending()) { checkProblem = null; return@LaunchedEffect }
+            delay(1000)
+            applyChecksum()
+        }
+        // Leaving the tab or the screen within that second still applies the change (Paste, then Back at once).
+        val flush by rememberUpdatedState { if (pending()) applyChecksum() }
+        DisposableEffect(id) { onDispose { flush() } }
+        val picked = checksumAlgorithmOf(value)
+        val choices = listOf(picked?.let { "${it.title()} (picked from the length)" } ?: "Picked from the length") + ChecksumAlgorithm.entries.map { it.title() }
+        Choice("Algorithm", algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1] }
         OutlinedTextField(
-            value, { value = it.trim(); checkProblem = null }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            value, { value = it.trim() }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             isError = checkProblem != null, supportingText = checkProblem?.let { { Text(it) } },
             trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim() } },
         )
-        OutlinedButton(onClick = {
-            val a = algorithm ?: checksumAlgorithmOf(value)
-            checkProblem = model.core.setChecksum(id, a, value)
-            if (checkProblem == null) model.showNote("Checksum set")
-        }) { Text("Set Checksum") }
+    }
+}
+
+/** A framed field that opens a list to pick from (the Options tab's Unit and Algorithm). */
+@Composable
+private fun Choice(label: String, shown: String, choices: List<String>, enabled: Boolean = true, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            shown, {}, readOnly = true, enabled = enabled, singleLine = true, label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+            trailingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null) },
+        )
+        // The field itself doesn't take taps while read-only: a cover over it opens the list.
+        Box(Modifier.matchParentSize().padding(top = 8.dp).clickable(enabled = enabled, role = Role.DropdownList) { open = true }.semanticsLabel(label))
+        DropdownMenu(open, { open = false }) {
+            choices.forEachIndexed { i, c -> DropdownMenuItem(text = { Text(c) }, onClick = { open = false; onPick(i) }) }
+        }
     }
 }
 
@@ -294,3 +347,15 @@ fun ChecksumAlgorithm.title() = when (this) {
 }
 
 fun Modifier.semanticsLabel(label: String) = this.semantics { contentDescription = label }
+
+/** The header's line under the file name: the state alone ("Downloading"); the figures are under the bar. */
+fun stateText(row: DownloadRow): String = when (row.status) {
+    DownloadStatus.Waiting -> "Waiting"
+    DownloadStatus.Connecting -> "Connecting"
+    DownloadStatus.Downloading -> "Downloading"
+    DownloadStatus.Finishing -> "Finishing"
+    DownloadStatus.Paused -> "Paused"
+    DownloadStatus.Finished -> "Finished"
+    // A failed download says why.
+    is DownloadStatus.Failed -> row.statusText
+}

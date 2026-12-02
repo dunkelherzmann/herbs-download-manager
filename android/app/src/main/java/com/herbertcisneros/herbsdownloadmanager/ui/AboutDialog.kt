@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,10 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +36,9 @@ const val HOME_PAGE = "https://github.com/dunkelherzmann/herbs-download-manager"
 @Composable
 fun AboutDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    AlertDialog(
+    TopAlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        confirmButton = { Button(onClick = onDismiss) { Text("OK") } },
         icon = {
             val icon = ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher)!!.toBitmap(192, 192).asImageBitmap()
             Image(icon, contentDescription = null, modifier = Modifier.size(64.dp).clip(CircleShape))
@@ -51,9 +52,11 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 Text("By dunkelherzmann", textAlign = TextAlign.Center)
                 Text("Android version: a local build, not published.", textAlign = TextAlign.Center)
                 Text("The app's home (the desktop version):", textAlign = TextAlign.Center)
-                TextButton(onClick = { openLink(ctx, HOME_PAGE) }) {
-                    Text(HOME_PAGE.removePrefix("https://"), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                }
+                // A link in the text, not a button: a button's padding left an empty band above OK.
+                Text(
+                    HOME_PAGE.removePrefix("https://"), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable(role = Role.Button) { openLink(ctx, HOME_PAGE) },
+                )
             }
         },
     )

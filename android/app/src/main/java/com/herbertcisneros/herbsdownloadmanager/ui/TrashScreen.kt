@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Surface
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,7 +82,7 @@ fun TrashScreen(ui: Ui) {
                             val at = item.deleted.toLong() * 1000
                             val ago = if (System.currentTimeMillis() - at < 60_000) "just now"
                             else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                            Secondary("${bytesText(item.size)} · ${folderName(item.folder)} · deleted $ago")
+                            Secondary("${bytesText(item.size)} · from ${shortFolder(item.folder)} · deleted $ago")
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -108,14 +110,22 @@ fun TrashScreen(ui: Ui) {
     }
 }
 
-/** The footer's note on screens without the queue footer ("1 restored"). */
+/** The footer's note on screens without the queue footer ("1 restored", "2 removed" with Undo). */
 @Composable
 fun NoteBar(ui: Ui) {
     val note by ui.model.note.collectAsState()
     LaunchedEffect(note) {
         val n = note ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(4000)
+        kotlinx.coroutines.delay(if (n.action != null) 8000 else 4000)
         ui.model.clearNote(n)
     }
-    note?.let { Text(it.text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding().padding(16.dp)) }
+    // As the main screen's footer: the note with its Undo, never a note without the step it offers.
+    note?.let { n ->
+        // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
+        Surface(color = bandColor()) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 12.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                NoteText(n) { ui.model.clearNote(n); n.run?.invoke() }
+            }
+        }
+    }
 }

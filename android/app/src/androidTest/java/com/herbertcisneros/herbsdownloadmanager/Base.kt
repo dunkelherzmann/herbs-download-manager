@@ -33,7 +33,7 @@ open class Base {
         // As on a phone: the list and the Trash in the app's internal storage, the downloads on shared storage (another
         // mount, so files can't simply be renamed into the Trash).
         val name = "test-${javaClass.simpleName}-${System.nanoTime()}"
-        dl = File(ctx.getExternalFilesDir(null), "$name/files")
+        dl = File(ctx.getExternalFilesDir(null), "$name/$downloadsName")
         model = AppModel.reset(ctx, File(ctx.cacheDir, "$name/data"), dl)
         model.vpnChanged(true) // no VPN note unless a test asks for it
         // Notifications allowed, as after the first add's question (Android 13 and later ask for it).
@@ -44,6 +44,9 @@ open class Base {
     }
 
     open fun beforeLaunch() {}
+
+    /** The name of the test's own downloads folder (the rows show it). */
+    open val downloadsName = "files"
 
     @After fun close() {
         scenario?.close()

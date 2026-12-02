@@ -1,5 +1,23 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.fillMaxSize
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,11 +25,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,16 +78,19 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             model.showNote("Links exported")
         }
     }
-    DropdownMenu(expanded = open, onDismissRequest = close) {
+    MenuWindow(open, close) {
         @Composable fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             DropdownMenuItem(text = { Text(text) }, enabled = enabled, onClick = { close(); action() })
         @Composable fun sub(text: String, to: Page) =
             DropdownMenuItem(text = { Text(text) }, onClick = { page = to }, trailingIcon = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) })
-        @Composable fun backTo(to: Page, title: String) =
+        // A submenu's title: ← then its name, left-aligned, over a line.
+        @Composable fun backTo(to: Page, title: String) {
             DropdownMenuItem(
-                text = { Text(title) }, onClick = { page = to },
-                leadingIcon = { IconButton(onClick = { page = to }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                text = { Text(title, fontWeight = FontWeight.Bold) }, onClick = { page = to },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") },
             )
+            HorizontalDivider()
+        }
         val targets = ui.targets()
         val rows = model.rows.value
         val chosen = rows.filter { it.id in targets }
@@ -104,7 +127,7 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                 HorizontalDivider()
                 item("Stop All") { model.stopAll() }
                 HorizontalDivider()
-                item("Add Mirror…", chosen.size == 1 && !chosen[0].status.isFinished) { ui.ask = Ask.AddMirror(targets[0]) }
+                item("Add Mirror…", chosen.size == 1) { ui.ask = Ask.AddMirror(targets[0]) }
                 item("Properties", chosen.size == 1) { ui.go(Screen.Detail(targets[0])) }
                 HorizontalDivider()
                 item("Rename…", chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Rename(targets[0]) }
@@ -133,6 +156,32 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
     }
 }
 
+/**
+ * The menu's window: a dialog over the dimmed screen (the status bar too, as behind any dialog) holding the menu under
+ * ☰ at the right. A tap beside the menu or Back closes it. One width for the menu and its submenus, so a submenu
+ * takes the menu's place exactly. (A DropdownMenu can't dim: a dim window of its own came out over the menu.)
+ */
+@Composable
+private fun MenuWindow(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (!open) return
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 60.dp, end = 16.dp, bottom = 16.dp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Surface(
+                Modifier.width(280.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 3.dp,
+            ) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
+            }
+        }
+    }
+}
+
 fun clipboardText(ctx: Context): String {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
     return cm.primaryClip?.let { clip -> (0 until clip.itemCount).joinToString("\n") { clip.getItemAt(it).coerceToText(ctx).toString() } }.orEmpty()
@@ -152,3 +201,4 @@ fun quit(ui: Ui) {
     ui.model.quit()
     ui.finish()
 }
+
