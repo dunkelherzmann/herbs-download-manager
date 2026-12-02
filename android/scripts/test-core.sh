@@ -23,13 +23,17 @@ adb shell "rm -rf $dev && mkdir -p $dev/bin $dev/tmp $dev/repo/core/tests $dev/r
 adb push -q core/tests/media "$dev/repo/core/tests/"
 adb push -q extension "$dev/repo/"
 adb push -q VERSION "$dev/repo/"
+# The version the tests were built as (core/build.rs): version.txt, which build-core.sh writes, or HDM_VERSION.
+# Without them on the phone said_version expects VERSION's "+dev" number and fails.
+[ -f version.txt ] && adb push -q version.txt "$dev/repo/"
+said=${HDM_VERSION:+HDM_VERSION=$HDM_VERSION }
 adb push -q tests/features.scenario "$dev/repo/tests/"
 failed=0
 while read -r exe; do
   name=$(basename "$exe")
   adb push -q "$exe" "$dev/bin/" </dev/null
   # adb shell would eat the list from standard input; a test program hung for 10 minutes is killed and fails.
-  out=$(adb shell "cd $dev/tmp && HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
+  out=$(adb shell "cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
   echo "$out" | grep -E '^test result|^test .* FAILED$' | sed "s/^/$name: /"
   [ "$(echo "$out" | tail -1)" = hdm-exit=0 ] || { echo "$name: exited $(echo "$out" | tail -1)" >&2; failed=1; }
 done < .build/android-tests.txt
