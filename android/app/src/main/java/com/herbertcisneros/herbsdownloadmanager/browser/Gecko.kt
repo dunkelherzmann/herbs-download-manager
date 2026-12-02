@@ -130,7 +130,8 @@ object Gecko {
                 // android.js sends the request as JSON text, and takes the answer so (GeckoView's messages can't hold
                 // arrays of arrays).
                 val answer = withContext(Dispatchers.IO) {
-                    // A list let go meanwhile (a test's new list) answers as a refusal rather than ending the app.
+                    // A list let go meanwhile (a test's new list), or the core's own error, answers as a refusal rather
+                    // than ending the app (an uncaught core error closed it as the Found sheet opened, bugs.md 2026-12-02).
                     try {
                         val model = AppModel.get(appContext)
                         val request = (message as? JSONObject)?.optString("json") ?: message.toString()
@@ -140,6 +141,9 @@ object Gecko {
                         text
                     } catch (e: IllegalStateException) {
                         JSONObject().put("ok", false).put("error", "Herb's DM's list was closed").toString()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "the extension's request failed in the core", e)
+                        JSONObject().put("ok", false).put("error", "Herb's DM couldn't do it: ${e.message ?: e.javaClass.simpleName}").toString()
                     }
                 }
                 result.complete(answer)

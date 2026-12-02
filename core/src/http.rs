@@ -16,6 +16,11 @@ fn builder() -> reqwest::ClientBuilder {
         .http1_only()
         .user_agent(format!("HerbsDownloadManager/{}", crate::version()))
         .connect_timeout(Duration::from_secs(30));
+    // Android: the system's trusted certificates, read from its own store. reqwest's usual check (the platform verifier)
+    // needs a handle on Android's Java runtime that the core doesn't have, and failed every HTTPS request ("Expect
+    // rustls-platform-verifier to be initialized", bugs.md 2026-12-02).
+    #[cfg(target_os = "android")]
+    let b = b.tls_certs_only(android_roots());
     // The app's own way to find the system's proxy for each address, when it set one (the Linux app asks the
     // desktop, which knows GNOME's settings and automatic setup scripts); otherwise the client reads the system's
     // fixed proxy settings itself (macOS, Windows) and the usual environment variables.
@@ -23,6 +28,24 @@ fn builder() -> reqwest::ClientBuilder {
         Some(resolve) => b.proxy(reqwest::Proxy::custom(move |url| resolve(url).and_then(|p| reqwest::Url::parse(&p).ok()))),
         None => b,
     }
+}
+
+/// The certificates Android trusts: Conscrypt's store, which Android 14 and later update on their own, else the
+/// system's folder (one PEM file each).
+#[cfg(target_os = "android")]
+pub fn android_roots() -> Vec<reqwest::Certificate> {
+    for dir in ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"] {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let roots: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| std::fs::read(e.path()).ok())
+            .filter_map(|pem| reqwest::Certificate::from_pem(&pem).ok())
+            .collect();
+        if !roots.is_empty() {
+            return roots;
+        }
+    }
+    Vec::new()
 }
 
 /// Finds the proxy for an address: its URL ("http://proxy:8080", "socks5://…"), or None to connect directly.
@@ -340,5 +363,12 @@ mod tests {
         assert_eq!(file_name(&h, &url), "_.._etc_passwd");
         let root = reqwest::Url::parse("https://example.com/").unwrap();
         assert_eq!(file_name(&HeaderMap::new(), &root), "download");
+    }
+
+    /// Android: the client trusts the system's certificates (bugs.md 2026-12-02: every HTTPS request failed).
+    #[cfg(target_os = "android")]
+    #[test]
+    fn android_trusts_the_systems_certificates() {
+        assert!(super::android_roots().len() > 100, "Android's certificate store wasn't read");
     }
 }

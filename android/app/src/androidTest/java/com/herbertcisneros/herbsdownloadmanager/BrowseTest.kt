@@ -275,6 +275,82 @@ class BrowseTest : Base() {
         assertTrue(File(model.rows.value.single().path!!).length() > 100_000)
     }
 
+    /**
+     * bugs.md 2026-12-02 (Herbert's phone): the helper's icon on a video showed a red "!". content.js asks the
+     * background script "hello" before each tap and refuses unless it names the manifest's version (an old background
+     * script still running); background.js said 1.38 under a 1.39 manifest, so every tap failed.
+     */
+    @Test fun theHelperOnAVideoFindsTheExtensionsOwnVersion() {
+        browse()
+        val answer = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hello"), 20) } as org.json.JSONObject
+        assertEquals(Gecko.hdm.value!!.metaData.version, answer.optString("script"))
+    }
+
+    /**
+     * bugs.md 2026-12-02: Found on this page ended the app. A real video page over HTTPS (MDN's CC0 flower clip): the
+     * core's HTTPS failed on Android (reqwest's certificate check wants a JVM handle the core never had: "Expect
+     * rustls-platform-verifier to be initialized"), so its preview and its download failed. The clip downloads whole.
+     */
+    @Test fun aRealVideoOverHttpsIsListedAndDownloads() {
+        browse()
+        open("https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html")
+        waitUntil(60) { page.items.any { it.optString("url").contains("/media/cc0-videos/flower.") } }
+        val label = page.items.first { it.optString("url").contains("/media/cc0-videos/flower.") }.optString("url").substringAfterLast('/')
+        foundSheet()
+        rule.onNode(hasTestTag("picture") and hasAnyAncestor(hasTestTag("played:$label"))).let { pic ->
+            waitUntil(60) { runCatching { pic.assertExists() }.isSuccess }
+        }
+        inCard(label, "Download").performScrollTo().performClick()
+        finished(1, 120)
+        val row = model.rows.value.single()
+        assertTrue("$label is whole: ${row.size} bytes", row.size != null && row.size!! > 100_000uL && File(row.path!!).length().toULong() == row.size)
+    }
+
+    /**
+     * bugs.md 2026-12-02: a stream's preview is made by the core (the extension's "preview"); its error over HTTPS
+     * reached Gecko.kt as an exception it didn't catch, and the app closed as the Found sheet opened. A public Vimeo
+     * video, played: the core answers its preview (Vimeo's stream says it's protected, so a refusal) and the app stays.
+     */
+    @Test fun aRealStreamsPreviewOverHttpsAnswersAndTheAppStays() {
+        browse()
+        open("https://vimeo.com/76979871")
+        val streamed = setOf("stream", "dash", "page-dash")
+        // Its player starts when asked (android.js's hdm-play), every few seconds until the stream is listed.
+        var asked = 0L
+        waitUntil(120) {
+            val tab = page.tabId
+            if (tab != null && System.currentTimeMillis() - asked > 5000) {
+                asked = System.currentTimeMillis()
+                kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", tab).put("mute", true), 10) }
+            }
+            page.items.any { it.optString("kind") in streamed }
+        }
+        val item = page.items.first { it.optString("kind") in streamed }
+        val answer = kotlinx.coroutines.runBlocking {
+            Gecko.ask(org.json.JSONObject().put("type", "preview").put("tabId", page.tabId).put("item", item), 60)
+        } as org.json.JSONObject
+        assertTrue("the core answered: $answer", answer.has("ok") && (answer.optBoolean("ok") || answer.optString("error").isNotEmpty()))
+        foundSheet()
+        waitFor("Played on this page")
+        inCard(page.title, "Download").assertExists()
+    }
+
+    /**
+     * Found in testing 2026-12-02: a long quality ("2160p · 712.4 MB", Big Buck Bunny in 4K on YouTube) squeezed the
+     * card's Download button into a column of letters. The buttons keep their size; the picker takes what's left.
+     */
+    @Test fun aLongQualityLeavesTheCardsButtonsWhole() {
+        browse()
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        rule.runOnUiThread { page.go("https://m.youtube.com/watch?v=aqz-KE-bpKQ") }
+        waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && (it.optJSONArray("qualities")?.length() ?: 0) > 1 } }
+        val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
+        foundSheet()
+        rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:$title"))).assertExists()
+        val download = inCard(title, "Download").fetchSemanticsNode().size
+        assertTrue("Download is ${download.width}×${download.height}", download.width > download.height)
+    }
+
     @Test fun browseOpensTheLastPageAfterARestart() {
         browse()
         open(pageUrl)
