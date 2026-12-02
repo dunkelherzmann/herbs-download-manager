@@ -80,6 +80,9 @@ class BrowseTest : Base() {
         waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" }
         waitUntil { !page.loading }
         rule.onNodeWithTag("address").assertTextContains("127.0.0.1:8480/browse/page.html")
+        // Its player in a frame from another site (frame.html, :8481) never takes the address.
+        Thread.sleep(3000)
+        assertEquals(pageUrl, page.url)
         Espresso.pressBack()
         waitFor("No downloads yet")
         browse()

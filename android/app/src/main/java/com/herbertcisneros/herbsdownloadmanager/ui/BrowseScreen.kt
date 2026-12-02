@@ -122,7 +122,9 @@ fun BrowseScreen(ui: Ui) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().imePadding()) {
+    // A Surface, so the address row's icons take the theme's colour (light and dark).
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         AddressRow(page, focus, editing = { editing = it }, onList = { ui.back() }, onShield = { shield = true }, onMenu = { menu = true })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
@@ -137,6 +139,7 @@ fun BrowseScreen(ui: Ui) {
         BottomBar(page, onDownloads = { ui.home() }, onFound = { found = true })
         MainMenu(ui, menu) { menu = false }
     }
+    }
     if (shield) ShieldPanel(page) { shield = false }
     if (found) FoundSheet(ui, page) { found = false }
 }
@@ -148,11 +151,14 @@ private fun AddressRow(page: Page, focus: FocusRequester, editing: (Boolean) -> 
     var field by remember { mutableStateOf(TextFieldValue("")) }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(page.url, focused) { if (!focused) field = TextFieldValue(shownAddress(page.url)) }
+    // A page the app opened (an address typed, the last page): the field shows its address, the keyboard goes. A page
+    // that changes its own address while you type leaves the field alone.
+    LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        TipButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", "Back: the previous page, and from the first page back to the list") {
+        TipButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", "Back: the page before (from the first page, the list)") {
             if (page.canBack) page.session.goBack() else onList()
         }
-        TipButton(Icons.AutoMirrored.Outlined.ArrowForward, "Forward", "Forward: the next page again", enabled = page.canForward) { page.session.goForward() }
+        TipButton(Icons.AutoMirrored.Outlined.ArrowForward, "Forward", "Forward: the page after", enabled = page.canForward) { page.session.goForward() }
         Row(
             Modifier.weight(1f).height(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(22.dp))
                 .padding(start = 14.dp, end = 4.dp),
@@ -176,14 +182,19 @@ private fun AddressRow(page: Page, focus: FocusRequester, editing: (Boolean) -> 
                 }.semantics { contentDescription = "Address" },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (field.text.isEmpty()) Text("Search or type a web address", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        inner()
+                        when {
+                            field.text.isEmpty() -> Text("Search or type a web address", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // Not editing: the address ends in an ellipsis before the shield, never half under it.
+                            !focused -> Text(field.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (focused || field.text.isEmpty()) inner()
                     }
                 },
             )
             ShieldChip(page.blocked, onShield)
         }
-        TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again") { page.reload() }
+        TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again") { page.reload() }
         MenuButton(onMenu)
     }
 }
@@ -197,7 +208,7 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
     Row(
         Modifier.height(34.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(17.dp))
             .clickable(onClick = onClick).padding(horizontal = 10.dp).testTag("shield")
-            .semantics { contentDescription = "Ad blocker: $count blocked on this page" },
+            .semantics { contentDescription = "Ad blocker, $count blocked" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
