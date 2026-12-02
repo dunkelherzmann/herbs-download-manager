@@ -139,7 +139,10 @@ class BrowseTest : Base() {
     @Test fun foundOnThisPageListsWhatItPlayedAndItsFiles() {
         browse()
         open(pageUrl)
-        waitUntil(60) { page.items.size >= 3 && page.files.any { it.name == "hello-2.10.tar.gz" } }
+        runCatching { waitUntil(60) { page.items.size >= 3 } }.onFailure { throw AssertionError("played: ${page.items.map { it.optString("url") }}", it) }
+        // The scan asks each linked file's server for its size (up to 120 s; GNU's server is far away and sometimes slow).
+        runCatching { waitUntil(150) { page.files.any { it.name == "hello-2.10.tar.gz" } } }
+            .onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
         foundSheet()
         waitFor("Played on this page")
         rule.onNode(hasTestTag("picture") and hasAnyAncestor(hasTestTag("played:clip.mp4"))).let { pic ->
