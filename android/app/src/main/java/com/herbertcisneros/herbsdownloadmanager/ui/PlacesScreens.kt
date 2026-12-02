@@ -52,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -218,15 +220,19 @@ private fun EditFavorite(ui: Ui, f: Favorite, onDismiss: () -> Unit) {
     val places = ui.model.places
     var name by remember { mutableStateOf(TextFieldValue(f.name, TextRange(f.name.length))) }
     val focus = remember { FocusRequester() }
-    // (The dialog's window takes the focus a moment after it opens.)
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); focus.requestFocus() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // Asked until the field has had the focus once; then it's the person's to move.
+    var hadFocus by remember { mutableStateOf(false) }
     TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Favorite") },
         text = {
             Column {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
-                                  modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("favorite-name"))
+                                  modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("favorite-name")
+                                      .onFocusChanged { if (it.isFocused) hadFocus = true }
+                                      // Focused once it's laid out in the dialog's window (a request before that is lost).
+                                      .onGloballyPositioned { if (!hadFocus) { focus.requestFocus(); keyboard?.show() } })
                 Text(shortAddress(f.url), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
                      maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Secondary("The address of the page it opens")

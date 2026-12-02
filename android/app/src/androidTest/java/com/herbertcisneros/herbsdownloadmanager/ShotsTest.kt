@@ -543,6 +543,7 @@ class ShotsTest : Base() {
         val favs = places.favorites.value
         favs.forEach { places.removeFavorite(it.url) }
         waitFor("No favorites yet")
+        waitGone("removed", 15)
         shot("favorites-empty")
         rule.onNodeWithContentDescription("Back").performClick()
 

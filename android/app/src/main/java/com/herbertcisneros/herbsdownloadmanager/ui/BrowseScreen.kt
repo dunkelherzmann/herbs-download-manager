@@ -216,7 +216,7 @@ private fun AddressRow(page: Page, focus: FocusRequester, editing: (Boolean) -> 
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         when {
-                            field.text.isEmpty() -> Text("Search or address", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            field.text.isEmpty() -> Text("Search or address", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                                                          maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // Not editing: the address ends in an ellipsis before the shield, never half under it.
                             !focused -> Text(field.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
