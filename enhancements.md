@@ -365,3 +365,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Android
 - [x] **Android: "Only on Wi-Fi" in Settings.** *Accepted 2026-12-02 · Android* (a suggestion from the study of 1DM, ADM and FDM, which all offer it; he answered "accepted"). Settings ▸ Network ▸ Only on Wi-Fi, off by default: while on, downloads wait on mobile data and go on by themselves over Wi-Fi.
   - [x] Android
+- [ ] **Android: the in-app browser acts as a browser: history (view and clear), incognito mode and favorites.** *Requested 2026-12-02 · Android.* His words: "I also want the builtin browser to support history (viewing/clearing), incognito mode and favorites. It should act as a browser."
+  - [ ] Android

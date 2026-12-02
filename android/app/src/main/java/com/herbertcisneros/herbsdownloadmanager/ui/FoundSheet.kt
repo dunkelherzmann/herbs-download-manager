@@ -286,12 +286,15 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
                 Secondary(factsOf(item, preview), Modifier.padding(top = 4.dp))
             }
         }
-        // The buttons at the same right edge on every card; a stream's quality picker at the left.
+        // The buttons at the same right edge on every card, at their full size; a stream's quality picker at the left
+        // in the width left over (a long "2160p · 712.4 MB" squeezed Download into a column of letters).
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (choices.size > 1) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
-                quality = choices[i].first
+            Box(Modifier.weight(1f)) {
+                if (choices.size > 1) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
+                    quality = choices[i].first
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { add(item, false, quality.takeIf { choices.size > 1 }) }) { Text("Add to Queue") }
             Spacer(Modifier.width(8.dp))
             Button(onClick = { add(item, true, quality.takeIf { choices.size > 1 }) }) { Text("Download") }
@@ -322,7 +325,7 @@ private fun Picker(text: String, options: List<String>, label: String, onPick: (
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.testTag(label)) {
-            Text(text, maxLines = 1)
+            Text(text, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(open, { open = false }) {
