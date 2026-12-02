@@ -371,11 +371,12 @@ impl From<manager::Row> for DownloadRow {
 
 #[derive(Debug, uniffi::Error, thiserror::Error)]
 pub enum CoreError {
-    #[error("{message}")]
-    Io { message: String },
+    // The field isn't called `message`: Kotlin's exceptions have a `message` of their own (the Android bindings).
+    #[error("{text}")]
+    Io { text: String },
     /// A message to show as it is ("404 Not Found", "That isn't a web link").
-    #[error("{message}")]
-    Message { message: String },
+    #[error("{text}")]
+    Message { text: String },
 }
 
 /// What the server says about a link (New Download's Name and Size, A3 and A6).
@@ -418,7 +419,7 @@ impl DownloadManager {
     pub fn open(data_dir: String) -> Result<std::sync::Arc<Self>, CoreError> {
         Manager::open(std::path::Path::new(&data_dir))
             .map(|inner| std::sync::Arc::new(DownloadManager { inner }))
-            .map_err(|e| CoreError::Io { message: e.to_string() })
+            .map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
     /// Adds a link; `start` runs it at once, otherwise it waits in the queue. A link to the same file as an
@@ -519,7 +520,7 @@ impl DownloadManager {
 
     /// The browser extension, unpacked in the data folder, for Load Unpacked.
     pub fn extension_folder(&self) -> Result<String, CoreError> {
-        hd_core::browser::extension_folder(self.inner.data_dir()).map(|p| p.display().to_string()).map_err(|e| CoreError::Io { message: e.to_string() })
+        hd_core::browser::extension_folder(self.inner.data_dir()).map(|p| p.display().to_string()).map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
     /// The footer's words for the queue: "Queue running, 2 waiting, stops at 07:00, then sleeps".
@@ -574,7 +575,7 @@ impl DownloadManager {
     /// Lets `hdm` (the command line and MCP server) control this list while the app runs (§12). `downloads` is the
     /// Downloads folder, used when Settings ▸ Save to is unset.
     pub fn start_control_server(&self, downloads: String) -> Result<(), CoreError> {
-        hd_core::control::serve(&self.inner, downloads.into()).map_err(|e| CoreError::Io { message: e.to_string() })
+        hd_core::control::serve(&self.inner, downloads.into()).map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
     pub fn quit(&self, seconds: f64) -> bool {
@@ -591,7 +592,7 @@ impl DownloadManager {
         self.inner
             .probe(&url)
             .map(|p| LinkInfo { name: p.name, size: p.size, resumable: p.resumable, page: p.page })
-            .map_err(|message| CoreError::Message { message })
+            .map_err(|text| CoreError::Message { text })
     }
 
     /// Reads a web page and lists its files and media, each checked. Blocks: call it off the main thread.
@@ -603,7 +604,7 @@ impl DownloadManager {
     pub fn scan_page_played(&self, url: String, played_seen: Vec<String>) -> Result<PageScan, CoreError> {
         let seen: Vec<_> = played_seen.iter().filter_map(|j| hd_core::media::played::parse(j)).collect();
         let given = hd_core::media::scan::Given { played: hd_core::media::played::picked(&seen), ..Default::default() };
-        let scan = self.inner.scan_page_given(&url, given).map_err(|message| CoreError::Message { message })?;
+        let scan = self.inner.scan_page_given(&url, given).map_err(|text| CoreError::Message { text })?;
         Ok(PageScan {
             title: scan.title,
             found: scan
@@ -867,7 +868,7 @@ pub fn absolute_html(html: String, base: String) -> String {
 /// The links a batch pattern like `https://e.com/img^(###1-100).jpg` makes (§5.5).
 #[uniffi::export]
 pub fn expand_batch(pattern: String) -> Result<Vec<String>, CoreError> {
-    hd_core::links::expand_batch(&pattern).map_err(|message| CoreError::Message { message })
+    hd_core::links::expand_batch(&pattern).map_err(|text| CoreError::Message { text })
 }
 
 /// The name a new file gets in a folder: the name itself, or "name (2).ext"… when taken.
@@ -1132,7 +1133,7 @@ impl From<NewSignIn> for hd_core::vault::SignIn {
 }
 
 fn message(r: Result<(), String>) -> Result<(), CoreError> {
-    r.map_err(|message| CoreError::Message { message })
+    r.map_err(|text| CoreError::Message { text })
 }
 
 #[uniffi::export]
@@ -1212,7 +1213,7 @@ pub fn site_of(text: String) -> String {
 impl DownloadManager {
     /// Rename…: a finished download's file gets a new name in its folder; returns the new path.
     pub fn rename_file(&self, id: u64, name: String) -> Result<String, CoreError> {
-        self.inner.rename_file(id, &name).map(|p| p.display().to_string()).map_err(|message| CoreError::Message { message })
+        self.inner.rename_file(id, &name).map(|p| p.display().to_string()).map_err(|text| CoreError::Message { text })
     }
 
     /// Note…: the download's own note; blank removes it.
@@ -1225,7 +1226,7 @@ impl DownloadManager {
         self.inner
             .move_file(id, std::path::Path::new(&target))
             .map(|p| p.display().to_string())
-            .map_err(|message| CoreError::Message { message })
+            .map_err(|text| CoreError::Message { text })
     }
 }
 
