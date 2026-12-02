@@ -119,8 +119,10 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
         )
     }
 
+    // Over the page, below the address row (layout.md [44]): at most 80% of the screen, its list scrolling.
+    val most = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().heightIn(max = most)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Text("Found on this page (${foundCount(page)})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 if (page.items.isNotEmpty()) {
@@ -275,12 +277,14 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
                 Secondary(factsOf(item, preview), Modifier.padding(top = 4.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The buttons at the same right edge on every card; a stream's quality picker at the left.
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (choices.size > 1) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
                 quality = choices[i].first
-            } else Spacer(Modifier)
+            }
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { add(item, false, quality.takeIf { choices.size > 1 }) }) { Text("Add to Queue") }
+            Spacer(Modifier.width(8.dp))
             Button(onClick = { add(item, true, quality.takeIf { choices.size > 1 }) }) { Text("Download") }
         }
     }

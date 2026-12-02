@@ -295,6 +295,36 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+// Android's app makes the list's previews in one process, several at once: each must get its own temp files.
+#[test]
+fn previews_made_at_once_in_one_process_each_get_their_own() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    for folder in ["h264-ts", "hevc-ts"] {
+        let media = hd_core::test_crate_dir().join("tests/media").join(folder);
+        for name in ["index.m3u8", "s0.ts", "s1.ts", "s2.ts"] {
+            s.put(&format!("/{folder}/{name}"), MockFile::new(std::fs::read(media.join(name)).unwrap()));
+        }
+    }
+    let dir = folder("previews");
+    let m = Manager::open(&dir).unwrap();
+    let preview = |folder: &str| {
+        let r: Request = serde_json::from_value(json!({"command": "preview", "urls": [s.url(&format!("/{folder}/index.m3u8"))]})).unwrap();
+        control::handle_browser(&m, &dir.join("files"), &r)
+    };
+    let alone = (preview("h264-ts").preview.unwrap().mp4, preview("hevc-ts").preview.unwrap().mp4);
+    for _ in 0..4 {
+        let (a, b) = std::thread::scope(|t| {
+            let a = t.spawn(|| preview("h264-ts"));
+            let b = t.spawn(|| preview("hevc-ts"));
+            (a.join().unwrap(), b.join().unwrap())
+        });
+        assert_eq!(a.preview.expect("the first preview").mp4, alone.0, "the first stream's own picture");
+        assert_eq!(b.preview.expect("the second preview").mp4, alone.1, "the second stream's own picture");
+    }
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
     let rt = tokio::runtime::Runtime::new().unwrap();

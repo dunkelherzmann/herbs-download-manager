@@ -121,14 +121,18 @@ class ShotsTest : Base() {
     /** Browse (layout.md [41–45]): the page, the ad blocker's panel, Found on this page, and a page's download. */
     @Test fun browsePictures() {
         assumeTrue(mode != null)
+        // www.example.net answers on the phone (hd-mock), over plain http: Gecko preferences for tests (Gecko.kt).
+        java.io.File(ctx.filesDir, "geckoview-config.yaml").writeText(
+            "prefs:\n  network.dns.localDomains: \"www.example.net\"\n  dom.security.https_first: false\n" +
+                "  dom.security.https_first_schemeless: false\n"
+        )
         InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.browser.Browser.reset() }
         rule.onNodeWithText("Browse").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null }
         val page = com.herbertcisneros.herbsdownloadmanager.browser.Browser.page!!
         rule.runOnUiThread { page.go("$L/browse/page.html") }
-        waitUntil(60) { page.items.size >= 3 && page.files.isNotEmpty() && page.blocked > 0 && !page.loading }
+        waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } && page.items.size >= 3 && page.files.isNotEmpty() }
         Thread.sleep(1500)
-        shot("browser")
         rule.onNodeWithTag("shield").performClick()
         waitFor("blocked on this page")
         shot("browser-shield")
@@ -144,6 +148,18 @@ class ShotsTest : Base() {
         rule.runOnUiThread { page.session.loadUri("$L/browse/page.html#download") }
         waitFor("resumable", 60)
         shot("browser-download")
+        androidx.test.espresso.Espresso.pressBack()
+        // The page on a named site (the phone itself, as BrowseTest maps it): uBlock Origin hides its ADVERT box there,
+        // as it doesn't on a bare address.
+        rule.runOnUiThread { page.go("http://www.example.net:8480/browse/page.html") }
+        waitUntil(60) { page.url.contains("example.net") && page.blocked > 0 }
+        Thread.sleep(3000)
+        shot("browser")
+        rule.onNodeWithContentDescription("Reload").performTouchInput { longClick() }
+        waitFor("load this page again")
+        shot("browser-tooltip")
+        // (A long press's tooltip goes by itself; Back would leave Browse.)
+        waitGone("load this page again", 10)
     }
 
     /** Add Links from several shared links. */

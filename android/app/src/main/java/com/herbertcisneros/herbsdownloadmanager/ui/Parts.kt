@@ -30,7 +30,6 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
@@ -56,11 +55,31 @@ import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
 @Composable
 fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = BelowInside,
         tooltip = { PlainTooltip { Text(tip) } },
         state = rememberTooltipState(),
     ) {
         IconButton(onClick = onClick, enabled = enabled, modifier = modifier) { Icon(icon, contentDescription = label) }
+    }
+}
+
+/**
+ * Where a tooltip goes: under its button (a header's buttons sit right under the status bar, where one above would be
+ * drawn over the clock), and inside the screen with a 16 px margin, so both lines read whole at the right edge.
+ */
+private object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: androidx.compose.ui.unit.IntRect,
+        windowSize: androidx.compose.ui.unit.IntSize,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        popupContentSize: androidx.compose.ui.unit.IntSize,
+    ): androidx.compose.ui.unit.IntOffset {
+        val margin = 16
+        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
+            .coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+        val below = anchorBounds.bottom + 8
+        val y = if (below + popupContentSize.height <= windowSize.height) below else anchorBounds.top - popupContentSize.height - 8
+        return androidx.compose.ui.unit.IntOffset(x, y.coerceAtLeast(0))
     }
 }
 

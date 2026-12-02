@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -237,11 +238,13 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                     }
                 },
             )
-            // Mirrors: one folded line until one is added.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Text("Mirrors", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
-                Secondary(if (mirrors.isEmpty()) "none · other servers with the same file" else "${mirrors.size}", Modifier.weight(1f))
-                TextButton(onClick = { mirrors.add("") }) { Text("+ Add") }
+            // Mirrors: one folded line until one is added (add-sheet.png [15]).
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mirrors", style = MaterialTheme.typography.bodyLarge)
+                    Secondary(if (mirrors.isEmpty()) "none · other servers with the same file" else "${mirrors.size}")
+                }
+                OutlinedButton(onClick = { mirrors.add("") }) { Text("+ Add") }
             }
             mirrors.forEachIndexed { i, m ->
                 OutlinedTextField(
@@ -250,17 +253,24 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 )
             }
             OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
+            // Save to: an outlined field with the folder button (add-sheet.png [16]).
+            OutlinedTextField(
+                folderName(folder), {}, readOnly = true, singleLine = true, label = { Text("Save to") },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                trailingIcon = { TipButton(Icons.Outlined.FolderOpen, "Choose folder", "Choose folder: pick where the file is saved") { pickFolder.launch(null) } },
+            )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("Save to", Modifier.width(96.dp))
-                Text(folderName(folder), Modifier.weight(1f))
-                TipButton(Icons.Outlined.FolderOpen, "Choose folder", "Choose folder: pick where the file is saved") { pickFolder.launch(null) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Connections", Modifier.width(96.dp))
-                Spacer(Modifier.weight(1f))
-                TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = connections > 1u) { connections-- }
-                Text("$connections", style = MaterialTheme.typography.titleMedium)
-                TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = connections < 32u) { connections++ }
+                Text("Connections", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                // − N + in one frame.
+                Row(
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = connections > 1u) { connections-- }
+                    Text("$connections", Modifier.width(40.dp), style = MaterialTheme.typography.titleMedium,
+                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = connections < 32u) { connections++ }
+                }
             }
             Secondary(sizeLine, Modifier.padding(vertical = 4.dp).testTag("size"))
             if (stream) {
@@ -269,8 +279,9 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                     Switch(soundOnly, { soundOnly = it })
                 }
             }
+            HorizontalDivider(Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = { close() }) { Text("Cancel") }
+                TextButton(onClick = { close() }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }) { Text("Add to Queue") }
                 Button(onClick = { add(true) }) { Text("Download") }
             }

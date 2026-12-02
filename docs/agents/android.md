@@ -52,3 +52,10 @@
   out of sight while its download runs (`Hidden.keepUntilDone`, which takes the app's model anew each round: a test's
   new list destroys the old core): BrowseTest closes such pages in `beforeLaunch`, or the next test's Browse never
   opened.
+- **uBlock Origin keeps its filter lists current** (proved 2026-12-02 with `sh android/scripts/prove-filter-updates.sh LOG`,
+  which turns on Gecko's HTTP log through a debug config file, opens Browse and searches the log): nine seconds after
+  its install it fetched EasyList, EasyPrivacy, its own filters, unbreak, quick fixes, badware, Peter Lowe's list and the
+  public suffix list from `cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN`, `ublockorigin.github.io` and
+  `ublockorigin.pages.dev` (HTTP/2 200); later it checks again on its own schedule (`autoUpdatePeriod`, 37 s after
+  each launch). Cosmetic filtering is proved by `BrowseTest.theAdBlockerBlocksAndHidesAndItsSwitchIsPerSite`; uBlock
+  Origin applies no generic cosmetic filters to a bare IP address, so that test uses names mapped to the phone.

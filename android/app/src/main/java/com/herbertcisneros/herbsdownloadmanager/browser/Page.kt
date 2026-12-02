@@ -56,6 +56,8 @@ class Page(val context: Context, val hidden: Boolean = false) {
     var items by mutableStateOf<List<JSONObject>>(emptyList())
     var files by mutableStateOf<List<PageFile>>(emptyList())
     var scanning by mutableStateOf(false)
+    /** Counts the loads the app starts (an address typed, the last page): the address field shows the new one. */
+    var opened by mutableIntStateOf(0)
     /** The smallest file "Files on this page" shows (the desktop list's At least, kept by the extension). */
     var minSize by mutableStateOf(0L)
     /** Read from the extension once; the sheet sets it after (a read under way mustn't undo a choice). */
@@ -65,6 +67,8 @@ class Page(val context: Context, val hidden: Boolean = false) {
     /** A download the page started: New Download opens with it. */
     var onDownload: ((NewRequest) -> Unit)? = null
     private var scan: Job? = null
+    /** The address the last page load asked for (or was redirected to). */
+    private var started = ""
     private var scannedUrl = ""
 
     init {
@@ -78,11 +82,15 @@ class Page(val context: Context, val hidden: Boolean = false) {
             override fun onLocationChange(session: GeckoSession, url: String?, perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) {
                 val now = url.orEmpty()
                 if (now == this@Page.url) return
+                // GeckoView reports a frame's address too (a player embedded from another site): the page's own
+                // address is the one its load started with, or one within its own site (pushState, #).
+                if (now != started && origin(now) != origin(this@Page.url)) return
                 // Another page: what the last one played and held goes (the extension starts afresh too).
                 if (now.substringBefore('#') != this@Page.url.substringBefore('#')) {
                     items = emptyList()
                     files = emptyList()
-                    blocked = 0
+                    // (The blocked count is uBlock Origin's own badge, which it sets for each page: GeckoView only
+                    // tells a changed badge, so a reset here would leave 0 on a page with the last page's count.)
                 }
                 this@Page.url = now
                 if (now.startsWith("http") && !hidden) Browser.remember(ctx, now)
@@ -92,6 +100,8 @@ class Page(val context: Context, val hidden: Boolean = false) {
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
                 // The ad blocker as the site's switch says, before the page loads.
                 if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT || !request.uri.startsWith("http")) return GeckoResult.allow()
+                // The page's own address from here on (a redirect too).
+                started = request.uri
                 return Gecko.setAdBlocker(Browser.blocksAds(ctx, request.uri)).map { AllowOrDeny.ALLOW }
             }
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
@@ -111,7 +121,10 @@ class Page(val context: Context, val hidden: Boolean = false) {
             }
         }
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { loading = true }
+            override fun onPageStart(session: GeckoSession, url: String) {
+                loading = true
+                started = url
+            }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 loading = false
                 if (success) scanSoon()
@@ -168,11 +181,16 @@ class Page(val context: Context, val hidden: Boolean = false) {
 
     /** Opens an address, or searches for words (layout.md: the address field takes either). */
     fun go(text: String) {
+        opened++
         val target = addressOf(text)
         Gecko.setAdBlocker(Browser.blocksAds(ctx, target)).accept { session.loadUri(target) }
     }
 
-    fun reload() = Gecko.setAdBlocker(Browser.blocksAds(ctx, url)).accept { session.reload() }
+    /** Reload: the page loads again and is looked through again (layout.md's tooltip). */
+    fun reload() = Gecko.setAdBlocker(Browser.blocksAds(ctx, url)).accept {
+        scannedUrl = ""
+        session.reload()
+    }
 
     /** The extension's items for this page, as the desktop list shows them (state). */
     suspend fun refreshItems() {
@@ -242,6 +260,9 @@ class Page(val context: Context, val hidden: Boolean = false) {
     }
 
     companion object {
+        /** scheme://host:port of an address ("" for none). */
+        fun origin(url: String): String = Uri.parse(url).let { if (it.host == null) "" else "${it.scheme}://${it.host}:${it.port}" }
+
         /** An address as typed, or a search for words with Google (Android names no default search engine to apps). */
         fun addressOf(text: String): String {
             val t = text.trim()
