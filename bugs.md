@@ -225,3 +225,6 @@ No bugs reported yet.
   - [x] Android
 - [ ] **`android/scripts/test-core.sh` reported "passed" when a core test failed** (*found in testing* 2026-12-02). It read the exit status of an `echo`, not of the test program, so every run passed; `said_version` fails on the phone and wasn't seen. Fixed in the script; the core's run on the phone is being redone.
   - [ ] Android
+- [ ] **The helper found nothing in a closed shadow root in Firefox's engine** (*found in testing* 2026-12-02, Android's in-app browser). `extension/content.js` reached a closed shadow root through `chrome.dom` (Chromium) or by calling the element's `openOrClosedShadowRoot()`; in Firefox that is a property holding the root, not a method, so the call threw and a video inside a web component's closed shadow root got no button. It now reads the property when it isn't a method (extension 1.40). Desktop Firefox has the same fault; Edge was never affected. `BrowseTest.theHelperFindsAVideoInAShadowRoot`.
+  - [ ] Android
+  - [ ] Desktop (Firefox)

@@ -511,11 +511,18 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
         ("feed.html", include_str!("../browse/feed.html")),
         ("story.html", include_str!("../browse/story.html")),
         ("ads.html", include_str!("../browse/ads.html")),
+        ("helper.html", include_str!("../browse/helper.html")),
+        ("reels.html", include_str!("../browse/reels.html")),
+        ("stories/herb/31415926/", include_str!("../browse/stories.html")),
     ] {
         first.put(&format!("/browse/{name}"), page(text));
     }
     other.put("/browse/frame.html", page(include_str!("../browse/frame.html")));
     let clip = include_bytes!("../browse/clip.mp4").to_vec();
+    // helper.html?blob's encrypted copy of the clip (as WhatsApp Web fetches its videos): each byte XORed with 0x5a.
+    let mut enc = MockFile::new(clip.iter().map(|b| b ^ 0x5a).collect());
+    enc.headers = vec!["Content-Type: application/octet-stream".into()];
+    first.put("/browse/clip.enc", enc);
     let guard = |data: Vec<u8>, page: &str, cookie: bool| {
         let mut f = MockFile::new(data);
         f.requires = vec![("referer".into(), page.to_string())];
@@ -551,17 +558,43 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
         first.put(&format!("/m3u8/{name}"), token(bytes));
     }
     // The feed's data reply: a post holding its reel's DASH manifest (the reel at /reel/), its < written as \u003C.
-    let manifest = include_str!("../../../core/tests/media/dash-ondemand/manifest.mpd")
-        .lines()
-        .filter(|l| !l.contains("missing-low"))
-        .collect::<Vec<_>>()
-        .join("\n")
-        .replace("<BaseURL>", &format!("<BaseURL>{}", first.url("/reel/")));
-    let escaped = manifest.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('<', "\\u003C");
-    let reply = format!("for (;;);{{\"data\":{{\"items\":[{{\"pk\":\"3141\",\"code\":\"Cfeed\",\"video_dash_manifest\":\"{escaped}\"}}]}}}}");
-    let mut feed = MockFile::new(reply.into_bytes());
-    feed.headers = vec!["Content-Type: application/json".into()];
-    first.put("/browse/feed.json", feed);
+    let manifest = |base: &str| {
+        let text = include_str!("../../../core/tests/media/dash-ondemand/manifest.mpd")
+            .lines()
+            .filter(|l| !l.contains("missing-low"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("<BaseURL>", &format!("<BaseURL>{}", first.url(base)));
+        text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('<', "\\u003C")
+    };
+    let post = |pk: &str, code: &str, base: &str| {
+        format!("{{\"pk\":\"{pk}\",\"code\":\"{code}\",\"video_dash_manifest\":\"{}\"}}", manifest(base))
+    };
+    let reply = |posts: &[String]| {
+        let mut f = MockFile::new(format!("for (;;);{{\"data\":{{\"items\":[{}]}}}}", posts.join(",")).into_bytes());
+        f.headers = vec!["Content-Type: application/json".into()];
+        f
+    };
+    first.put("/browse/feed.json", reply(&[post("3141", "Cfeed", "/reel/")]));
+    // reels.html's and the story's data reply: four posts of the same length; only the reel the feed's link names
+    // (Cfeed001, at /reel/) and the story its address names (31415926, at /story/) lead to a file, the first and the
+    // last to nothing, so a pick that ignores the ids (the first or the newest listed) fails.
+    first.put(
+        "/browse/posts.json",
+        reply(&[
+            post("27182818", "Cdecoy01", "/reel-gone/"),
+            post("16180339", "Cfeed001", "/reel/"),
+            post("31415926", "Cstory01", "/story/"),
+            post("14142135", "Cdecoy02", "/story-gone/"),
+        ]),
+    );
+    // The story's own copy of the reel's files (the extension keeps one of identical manifests: each post's differs).
+    for (name, bytes) in [
+        ("video.mp4", &include_bytes!("../../../core/tests/media/dash-ondemand/video.mp4")[..]),
+        ("audio.mp4", &include_bytes!("../../../core/tests/media/dash-ondemand/audio.mp4")[..]),
+    ] {
+        first.put(&format!("/story/{name}"), MockFile::new(bytes.to_vec()));
+    }
 }
 
 /// small.bin's SHA-256, for the scenario's checksum set by hand.

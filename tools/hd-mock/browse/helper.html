@@ -3,8 +3,10 @@
 <title>Flower</title>
 <!-- The helper's button on a page's video (Android BrowseTest): MDN's CC0 flower clip, a real file on a real site,
      in each of the layouts the desktop's button bugs were about. ?cover lays a picture over the paused video (as
-     Instagram's feed does), ?blob plays the page's own copy from a blob: address (as WhatsApp Web does), ?srcdoc
-     puts it in a frame written by the page, ?shadow in a shadow root. -->
+     Instagram's feed does), ?blob plays the page's own decrypted copy of clip.mp4 from a blob: address (as WhatsApp
+     Web does: no real site shows that without signing in), ?srcdoc puts it in a frame written by the page (srcdoc),
+     ?written in an about:blank frame the page writes into, ?shadow in a closed shadow root, ?youtube is YouTube's
+     embed. -->
 <style>body { margin: 0; font-family: sans-serif; } .box { position: relative; width: 100%; height: 60vh; }
 video, img.cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 iframe { border: 0; width: 100%; height: 60vh; }</style></head><body>
@@ -26,13 +28,36 @@ if (q.includes("cover")) {
   img.src = "https://interactive-examples.mdn.mozilla.net/media/cc0-images/grapefruit-slice-332-332.jpg";
   box.append(img);
 } else if (q.includes("blob")) {
-  fetch(src).then((r) => r.blob()).then((b) => box.append(video(URL.createObjectURL(b))));
+  // As WhatsApp Web: the file it fetches is encrypted (clip.enc, clip.mp4 with each byte XORed with 0x5a), so nothing
+  // the tab fetched is the video; the page plays its own decrypted copy from a blob: address.
+  fetch("/browse/clip.enc").then((r) => r.arrayBuffer()).then((b) => {
+    const bytes = new Uint8Array(b).map((x) => x ^ 0x5a);
+    box.append(video(URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }))));
+  });
 } else if (q.includes("srcdoc")) {
   const f = document.createElement("iframe");
   f.srcdoc = '<body style="margin:0"><video src="' + src + '" muted loop autoplay playsinline style="width:100%;height:100vh;object-fit:cover"></video></body>';
   box.replaceWith(f);
+} else if (q.includes("written")) {
+  // A frame the page writes into itself (about:blank, document.open and write), which erases the listeners in it.
+  const f = document.createElement("iframe");
+  box.replaceWith(f);
+  const d = f.contentDocument;
+  d.open();
+  d.write('<body style="margin:0"><video src="' + src + '" muted loop autoplay playsinline style="width:100%;height:100vh;object-fit:cover"></video></body>');
+  d.close();
+} else if (q.includes("youtube")) {
+  // YouTube's own embed on another site (Me at the zoo, without cookies).
+  const f = document.createElement("iframe");
+  f.src = "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?playsinline=1&mute=1";
+  f.allow = "autoplay; encrypted-media";
+  box.replaceWith(f);
 } else if (q.includes("shadow")) {
-  box.attachShadow({ mode: "closed" }).append(video(src));
+  // (The page's styles don't reach into a shadow root: the video's own size comes with it.)
+  const shadow = box.attachShadow({ mode: "closed" });
+  const look = document.createElement("style");
+  look.textContent = "video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }";
+  shadow.append(look, video(src));
 } else {
   box.append(video(src));
 }
