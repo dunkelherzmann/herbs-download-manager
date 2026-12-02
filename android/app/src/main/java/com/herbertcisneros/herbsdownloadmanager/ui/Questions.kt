@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -96,7 +95,7 @@ fun CoreException.text(): String = when (this) {
 /** A question with a safe Cancel (the default, filled when `safeFirst`) and the action. */
 @Composable
 fun Question(title: String, text: String, action: String, safeFirst: Boolean = false, onDismiss: () -> Unit, onAction: () -> Unit) {
-    AlertDialog(
+    TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
@@ -110,7 +109,7 @@ fun Question(title: String, text: String, action: String, safeFirst: Boolean = f
 fun TextQuestion(title: String, label: String, initial: String, action: String, onDismiss: () -> Unit, allowEmpty: Boolean = false, apply: (String) -> String?) {
     var text by remember { mutableStateOf(initial) }
     var problem by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -131,7 +130,7 @@ fun TextQuestion(title: String, label: String, initial: String, action: String, 
 private fun DeleteQuestion(ui: Ui, ids: List<ULong>, onDismiss: () -> Unit) {
     var files by remember { mutableStateOf(false) }
     val n = ids.size
-    AlertDialog(
+    TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete $n download${if (n == 1) "" else "s"}?") },
         text = {

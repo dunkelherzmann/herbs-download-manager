@@ -1474,6 +1474,12 @@ impl Manager {
     }
 }
 
+/// Seconds until `remaining` bytes arrive at `speed` bytes a second, rounded up: bytes still to come never read
+/// "0 s left".
+fn seconds_left(remaining: u64, speed: u64) -> u64 {
+    remaining.div_ceil(speed)
+}
+
 fn row(slot: &Slot) -> Row {
     let e = &slot.entry;
     let mut status = e.status.clone();
@@ -1529,7 +1535,7 @@ fn row(slot: &Slot) -> Row {
     }
     let fraction = size.filter(|&s| s > 0).map(|s| (downloaded as f64 / s as f64).min(1.0));
     let time_left = match (size, speed) {
-        (Some(s), v) if v > 0 && slot.running.is_some() => Some(s.saturating_sub(downloaded) / v),
+        (Some(s), v) if v > 0 && slot.running.is_some() => Some(seconds_left(s.saturating_sub(downloaded), v)),
         _ => None,
     };
     let name = name.unwrap_or_else(|| name_from_url(&e.url));
@@ -1851,5 +1857,19 @@ fn saved_sources(e: &Entry, state: Option<&ResumeState>) -> Vec<transfer::Source
             .chain(e.mirrors.iter())
             .map(|u| info(u, transfer::SourceStatus::Idle, true))
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seconds_left;
+
+    #[test]
+    fn time_left_rounds_up_while_bytes_remain() {
+        assert_eq!(seconds_left(0, 1000), 0);
+        assert_eq!(seconds_left(1, 1000), 1);
+        assert_eq!(seconds_left(900_000, 1_000_000), 1);
+        assert_eq!(seconds_left(2_000, 1_000), 2);
+        assert_eq!(seconds_left(2_001, 1_000), 3);
     }
 }

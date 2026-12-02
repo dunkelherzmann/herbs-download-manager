@@ -11,7 +11,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,16 +61,20 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             model.showNote("Links exported")
         }
     }
-    DropdownMenu(expanded = open, onDismissRequest = close) {
+    // One width for the menu and its submenus, so a submenu takes the menu's place exactly.
+    DropdownMenu(expanded = open, onDismissRequest = close, modifier = Modifier.width(280.dp)) {
         @Composable fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             DropdownMenuItem(text = { Text(text) }, enabled = enabled, onClick = { close(); action() })
         @Composable fun sub(text: String, to: Page) =
             DropdownMenuItem(text = { Text(text) }, onClick = { page = to }, trailingIcon = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) })
-        @Composable fun backTo(to: Page, title: String) =
+        // A submenu's title: ← then its name, left-aligned, over a line.
+        @Composable fun backTo(to: Page, title: String) {
             DropdownMenuItem(
-                text = { Text(title) }, onClick = { page = to },
-                leadingIcon = { IconButton(onClick = { page = to }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                text = { Text(title, fontWeight = FontWeight.Bold) }, onClick = { page = to },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") },
             )
+            HorizontalDivider()
+        }
         val targets = ui.targets()
         val rows = model.rows.value
         val chosen = rows.filter { it.id in targets }

@@ -1,6 +1,28 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.herbertcisneros.herbsdownloadmanager.Note
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,19 +70,33 @@ import androidx.compose.ui.unit.sp
 import com.herbertcisneros.herbsdownloadmanager.core.FileKind
 import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
 
+/** How an icon-only button is drawn: bare, framed like ☰ (a rounded outline), or round and tinted (a row's ⏸ ▶ ↻). */
+enum class Look { Plain, Framed, Round }
+
+/** The frame ☰ and the footer's queue button share. */
+@Composable
+fun Modifier.framed(): Modifier = this.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+
 /**
  * An icon-only button with its accessible label and a plain tooltip on long press (layout.md's table): the tooltip's
  * first line is the label, the second what it does.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, modifier: Modifier = Modifier, look: Look = Look.Plain, onClick: () -> Unit) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(tip) } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = modifier) { Icon(icon, contentDescription = label) }
+        when (look) {
+            Look.Round -> FilledTonalIconButton(
+                onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) { Icon(icon, contentDescription = label) }
+            Look.Framed -> IconButton(onClick = onClick, enabled = enabled, modifier = modifier.framed()) { Icon(icon, contentDescription = label) }
+            Look.Plain -> IconButton(onClick = onClick, enabled = enabled, modifier = modifier) { Icon(icon, contentDescription = label) }
+        }
     }
 }
 
@@ -70,7 +106,7 @@ fun MenuButton(onClick: () -> Unit) {
     TipButton(
         Icons.Outlined.Menu, "Main Menu",
         "Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit",
-        modifier = Modifier.padding(end = 4.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+        modifier = Modifier.padding(end = 4.dp), look = Look.Framed,
         onClick = onClick,
     )
 }
@@ -79,11 +115,40 @@ fun MenuButton(onClick: () -> Unit) {
 fun BackButton(tip: String = "Back: return to the list", onClick: () -> Unit) =
     TipButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tip, onClick = onClick)
 
-/** A screen's header: ← (when it has one), the title over an optional line, its own buttons, then ☰. */
+/** The header band's colour: a tint of its own, under the status bar too, so the header stands apart from the content. */
+@Composable
+fun bandColor(): Color = MaterialTheme.colorScheme.surfaceContainerHigh
+
+/** Selection mode's band: the selection's own tint, over the header and its row of commands. */
+@Composable
+fun selectionColor(): Color = MaterialTheme.colorScheme.secondaryContainer
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun bandColors(color: Color = bandColor()) = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color)
+
+/** A header row in its tinted band (the status bar's too), ending in ☰ (layout.md: every full screen). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Band(
+    title: @Composable () -> Unit,
+    navigationIcon: @Composable () -> Unit = {},
+    color: Color = bandColor(),
+    actions: @Composable RowScope.() -> Unit,
+    below: @Composable () -> Unit = {},
+) {
+    Surface(color = color) {
+        Column {
+            TopAppBar(title = title, navigationIcon = navigationIcon, actions = actions, colors = bandColors(color))
+            below()
+        }
+    }
+}
+
+/** A screen's header: ← (when it has one), the title over an optional line, its own buttons, then ☰. */
+@Composable
 fun Header(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, onMenu: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(
+    Band(
         title = {
             Column {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -98,10 +163,88 @@ fun Header(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null
     )
 }
 
+/**
+ * A dialog near the top, under the header, ending at its last line (layout.md's Questions, convention 13), over a
+ * dimmed screen; Material's AlertDialog sits mid-screen. The same parts as AlertDialog, laid out as Material 3 does.
+ */
+@Composable
+fun TopAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+) {
+    Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismissRequest)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .imePadding()
+                .padding(start = 24.dp, end = 24.dp, top = 72.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Surface(
+                // Taps inside the card don't dismiss it.
+                modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp,
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    if (icon != null) Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { icon() }
+                    if (title != null) {
+                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                            Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = if (icon != null) Alignment.Center else Alignment.CenterStart) { title() }
+                        }
+                    }
+                    if (text != null) {
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box(Modifier.weight(1f, fill = false)) { text() } }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        dismissButton?.invoke()
+                        confirmButton()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The footer's note after an action ("2 removed" with Undo), on every screen that shows one. */
+@Composable
+fun RowScope.NoteText(note: Note, onAction: () -> Unit) {
+    Text(note.text, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+    if (note.action != null) TextButton(onClick = onAction) { Text(note.action) }
+}
+
+/**
+ * Start Queue's glyph (spec §3): three lines with a small play before the first, on Material's 24 grid. Material's
+ * PlaylistPlay puts the play after the lines.
+ */
+val StartQueueIcon: ImageVector by lazy {
+    ImageVector.Builder("StartQueue", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            // The play, before the first line.
+            moveTo(3f, 4f); lineTo(8f, 7f); lineTo(3f, 10f); close()
+            // The first line, after the play; then two full lines.
+            moveTo(10f, 6f); lineTo(21f, 6f); lineTo(21f, 8f); lineTo(10f, 8f); close()
+            moveTo(3f, 12f); lineTo(21f, 12f); lineTo(21f, 14f); lineTo(3f, 14f); close()
+            moveTo(3f, 18f); lineTo(21f, 18f); lineTo(21f, 20f); lineTo(3f, 20f); close()
+        }
+    }.build()
+}
+
 /** A command in a screen's own row: an icon over its word, which is its label (selection mode, the Download screen). */
 @Composable
 fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f)) {
+    TextButton(
+        onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null)
             Text(word, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)

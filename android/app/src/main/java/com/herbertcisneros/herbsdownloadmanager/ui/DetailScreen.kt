@@ -99,7 +99,7 @@ fun DetailScreen(ui: Ui, id: ULong) {
                 SegmentBar(d.segments, row.size, row.fraction ?: if (row.status.isFinished) 1.0 else null, Modifier.padding(vertical = 8.dp), height = 10)
                 val percent = row.fraction?.let { "${(it * 100).toInt()}% · " } ?: ""
                 Text(percent + row.sizeText, style = MaterialTheme.typography.titleMedium)
-                if (row.status.isRunning) Secondary(listOf(row.speedText, row.timeLeftText).filter { it.isNotEmpty() }.joinToString(" · "))
+                if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
             }
             CommandRow {
@@ -173,13 +173,8 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
     val model = ui.model
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${row.activeConnections} of ${row.allowedConnections} connections working", Modifier.weight(1f))
-            TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = row.allowedConnections > 1u) {
-                model.core.setConnections(row.id, row.allowedConnections - 1u); model.refresh()
-            }
-            TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = row.allowedConnections < 32u) {
-                model.core.setConnections(row.id, row.allowedConnections + 1u); model.refresh()
-            }
+            Text(connectionsWorking(row.activeConnections, row.allowedConnections), Modifier.weight(1f))
+            Stepper(row.allowedConnections) { model.core.setConnections(row.id, it); model.refresh() }
         }
         LazyColumn {
             items(d.connections, key = { it.id.toInt() }) { c ->
@@ -192,6 +187,9 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
         }
     }
 }
+
+/** "14 of 32 connections working", "1 of 1 connection working": the noun follows the total. */
+fun connectionsWorking(active: UInt, allowed: UInt) = "$active of $allowed connection${if (allowed == 1u) "" else "s"} working"
 
 @Composable
 private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
@@ -246,13 +244,7 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Connections", Modifier.weight(1f))
-            TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = d.row.allowedConnections > 1u) {
-                model.core.setConnections(id, d.row.allowedConnections - 1u); model.refresh()
-            }
-            Text("${d.row.allowedConnections}")
-            TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = d.row.allowedConnections < 32u) {
-                model.core.setConnections(id, d.row.allowedConnections + 1u); model.refresh()
-            }
+            Stepper(d.row.allowedConnections) { model.core.setConnections(id, it); model.refresh() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Speed limit", Modifier.weight(1f))

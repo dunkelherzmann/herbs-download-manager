@@ -1,5 +1,8 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -110,7 +113,8 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            OutlinedTextField(filter, { filter = it }, label = { Text("Filter") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("filter"))
+            OutlinedTextField(filter, { filter = it }, label = { Text("Filter") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("filter"))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Secondary("${found.size} found · ${checked.size} checked", Modifier.weight(1f))
                 TextButton(onClick = { val all = shown.all { it.checked }; shown.forEach { it.checked = !all } }) { Text("Check All") }
@@ -129,16 +133,17 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+                // The switches follow the list, right under its last row.
+                if (checked.size > 1) item("mirrors") { SwitchLine("Treat as mirrors of one file", mirrors) { mirrors = it } }
+                if (checked.any { it.stream }) item("sound") { SwitchLine("Only the sound of streamed videos", soundOnly) { soundOnly = it } }
             }
-            if (checked.size > 1) SwitchLine("Treat as mirrors of one file", mirrors) { mirrors = it }
-            if (checked.any { it.stream }) SwitchLine("Only the sound of streamed videos", soundOnly) { soundOnly = it }
         }
     }
 }
 
 @Composable
 private fun SwitchLine(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f))
         Switch(on, onChange)
     }

@@ -1,7 +1,12 @@
 package com.herbertcisneros.herbsdownloadmanager
 
 import android.graphics.Bitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -25,13 +30,57 @@ import java.io.File
 class ShotsTest : Base() {
     private val mode = InstrumentationRegistry.getArguments().getString("shots")
 
-    private fun shot(name: String) {
-        rule.waitForIdle()
-        Thread.sleep(700)
-        // In Download: the test run uninstalls the app, and its own files with it.
-        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "hdm-shots").apply { mkdirs() }
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    // In Download: the test run uninstalls the app, and its own files with it.
+    private val dir get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "hdm-shots").apply { mkdirs() }
+
+    private fun save(name: String, bitmap: Bitmap) =
         File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    /** The screen as a picture, and beside it NAME-MODE.controls.json: each control's role, label, place and size. */
+    private fun shot(name: String, wait: Long = 700) {
+        rule.waitForIdle()
+        Thread.sleep(wait)
+        save(name, InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        File(dir, "$name-$mode.controls.json").writeText(controls())
+    }
+
+    /**
+     * Every node of every window (screen, menus, dialogs, sheets) that shows text, has a label or acts: role, label,
+     * text, whether it's enabled, and its place and size on the screen in dp (the design check judges spacing from it).
+     */
+    private fun controls(): String {
+        val density = ctx.resources.displayMetrics.density
+        val out = org.json.JSONArray()
+        fun walk(n: SemanticsNode) {
+            val c = n.config
+            val label = c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
+            val text = (c.getOrNull(SemanticsProperties.Text).orEmpty() + listOfNotNull(c.getOrNull(SemanticsProperties.EditableText)))
+                .joinToString(" ") { it.text }.ifEmpty { null }
+            val role = c.getOrNull(SemanticsProperties.Role)?.toString()
+            val acts = c.contains(SemanticsActions.OnClick)
+            if (label != null || text != null || role != null || acts) {
+                val p = n.positionOnScreen
+                out.put(org.json.JSONObject().apply {
+                    put("role", role ?: if (acts) "Clickable" else "Text")
+                    label?.let { put("label", it) }
+                    text?.let { put("text", it) }
+                    put("enabled", !c.contains(SemanticsProperties.Disabled))
+                    c.getOrNull(SemanticsProperties.TestTag)?.let { put("tag", it) }
+                    put("x", Math.round(p.x / density)); put("y", Math.round(p.y / density))
+                    put("width", Math.round(n.size.width / density)); put("height", Math.round(n.size.height / density))
+                })
+            }
+            n.children.forEach { walk(it) }
+        }
+        rule.onAllNodes(isRoot()).fetchSemanticsNodes().forEach { walk(it) }
+        return out.toString(1)
+    }
+
+    /** A long press's tooltip on an icon-only button, pictured, then let fade. */
+    private fun tip(name: String, label: String) {
+        rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+        shot("tip-$name", wait = 300)
+        Thread.sleep(2500)
     }
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
@@ -50,6 +99,11 @@ class ShotsTest : Base() {
         waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
         Thread.sleep(2500)
         shot("main")
+        tip("search", "Search")
+        tip("menu", "Main Menu")
+        tip("row", "Pause slow.bin")
+        tip("queue", "Stop Queue")
+        statusBar()
         model.vpnChanged(false)
         waitFor("No VPN is on")
         shot("vpn")
@@ -115,7 +169,81 @@ class ShotsTest : Base() {
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         shot("about")
         rule.onNodeWithText("OK").performClick()
+        icons()
         ui()
+    }
+
+    /**
+     * The status bar while downloading: a notification posted with the app's small icon (by the test: the background
+     * service that posts it isn't built yet), pictured as Android draws it, the top of the screen only.
+     */
+    private fun statusBar() {
+        val test = InstrumentationRegistry.getInstrumentation().context
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(test.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val nm = test.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("shots", "Pictures", android.app.NotificationManager.IMPORTANCE_LOW))
+        val n = android.app.Notification.Builder(test, "shots")
+            .setSmallIcon(android.graphics.drawable.Icon.createWithResource(ctx.packageName, R.drawable.ic_notification))
+            .setContentTitle("Herb's DM · 1.4 MB/s").setContentText("slow.bin").setOngoing(true).build()
+        nm.notify(1, n)
+        Thread.sleep(1500)
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        save("statusbar", Bitmap.createBitmap(screen, 0, 0, screen.width, (120 * ctx.resources.displayMetrics.density).toInt()))
+        nm.cancel(1)
+    }
+
+    /**
+     * The app's icons as the phone draws them: the adaptive icon in the phone's mask (48 and 96 dp), the themed icon
+     * (Android 13 and later, its one-colour layer in the wallpaper's colours) and the notification's small icon (24 and
+     * 48 dp, white on a dark bar and dark on a light one, as Android tints it).
+     */
+    private fun icons() {
+        val d = ctx.resources.displayMetrics.density
+        val dark = mode == "dark"
+        val bmp = Bitmap.createBitmap((400 * d).toInt(), (330 * d).toInt(), Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(if (dark) 0xFF1C1B1F.toInt() else 0xFFFFFFFF.toInt())
+        val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 14 * d; color = if (dark) 0xFFE6E1E5.toInt() else 0xFF1C1B1F.toInt()
+        }
+        fun draw(dr: android.graphics.drawable.Drawable, x: Float, y: Float, size: Float) {
+            dr.setBounds((x * d).toInt(), (y * d).toInt(), ((x + size) * d).toInt(), ((y + size) * d).toInt()); dr.draw(c)
+        }
+        val launcher = ctx.packageManager.getApplicationIcon(ctx.packageName)
+        c.drawText("Launcher icon (the phone's mask)", 16 * d, 24 * d, label)
+        draw(launcher.constantState!!.newDrawable().mutate(), 16f, 36f, 48f)
+        draw(launcher.constantState!!.newDrawable().mutate(), 80f, 36f, 96f)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && launcher is android.graphics.drawable.AdaptiveIconDrawable && launcher.monochrome != null) {
+            c.drawText("Themed icon", 200 * d, 24 * d, label)
+            val bg = ctx.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_accent1_100)
+            val fg = ctx.getColor(if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_700)
+            for ((x, size) in listOf(200f to 48f, 264f to 96f)) {
+                val mask = android.graphics.Path(launcher.iconMask)
+                val m = android.graphics.Matrix().apply { setScale(size * d / 100f, size * d / 100f); postTranslate(x * d, 36 * d) }
+                // The mask comes in a 100-unit box; drawn at the icon's size and place.
+                mask.transform(m)
+                c.save(); c.clipPath(mask); c.drawColor(bg)
+                val mono = launcher.monochrome!!.constantState!!.newDrawable().mutate()
+                mono.setTint(fg)
+                // Its layer is 108 dp of which the mask shows the inner 72 (layout.md): drawn 1.5 times the icon's size.
+                draw(mono, x - size / 4, 36f - size / 4, size * 1.5f)
+                c.restore()
+            }
+        }
+        c.drawText("Notification small icon, 24 and 48 dp", 16 * d, 172 * d, label)
+        for ((i, bar) in listOf(0xFF1C1B1F.toInt(), 0xFFF3EDF7.toInt()).withIndex()) {
+            val y = 184f + i * 70f
+            val p = android.graphics.Paint().apply { color = bar }
+            c.drawRect(16 * d, y * d, 380 * d, (y + 60) * d, p)
+            for ((x, size) in listOf(32f to 24f, 72f to 48f)) {
+                val small = ctx.getDrawable(R.drawable.ic_notification)!!.mutate()
+                small.setTint(if (i == 0) 0xFFFFFFFF.toInt() else 0xFF1C1B1F.toInt())
+                draw(small, x, y + (60 - size) / 2, size)
+            }
+        }
+        save("icons", bmp)
     }
 
     /** Add Links from several shared links. */

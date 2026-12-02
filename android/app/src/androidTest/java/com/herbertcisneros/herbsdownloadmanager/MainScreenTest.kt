@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.herbertcisneros.herbsdownloadmanager.core.Filter
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.assertTextEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,6 +103,11 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("small.bin").performClick()
         rule.onNodeWithText("Restore").performClick()
         waitFor("1 restored")
+        // A delete made meanwhile shows its Undo here too (Designer: the Trash showed "N removed" without it).
+        model.deleteNow(model.rows.value.map { it.id }, false)
+        waitFor("1 removed")
+        rule.onNodeWithText("Undo").performClick()
+        waitFor("1 put back")
         assertTrue(File(dl, "small.bin").exists())
         rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithText("small.bin").assertIsDisplayed()
@@ -139,9 +145,29 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.single().status.isPaused }
     }
 
+    /** Designer, 2026-12-02: selection shows every row's circle, no row buttons, and "N of M selected" in the footer. */
+    @Test fun selectionShowsItsCountAndHidesTheRowsButtons() {
+        addDirect("$L/slow.bin")
+        addDirect("$L/small.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isRunning } }
+        rule.onNodeWithContentDescription("Pause slow.bin").assertIsDisplayed()
+        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("1 of 2 selected").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Pause slow.bin").assertDoesNotExist()
+        rule.onNodeWithText("More").performClick()
+        rule.onNodeWithTag("moreTitle").assertTextEquals("small.bin")
+    }
+
+    /** Designer, 2026-12-02: a running row says "N s left", never a bare figure. */
+    @Test fun aRunningRowSaysHowLongIsLeft() {
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().timeLeftText.isNotEmpty() }
+        waitFor(" left")
+    }
+
     @Test fun theFooterStartsAndStopsTheQueue() {
         assertFalse(model.queueRunning.value)
-        rule.onNodeWithText("Queue stopped", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Nothing downloading · Queue stopped").assertIsDisplayed()
         rule.onNodeWithContentDescription("Start Queue").performClick()
         waitUntil { model.queueRunning.value }
         waitFor("Queue running")
