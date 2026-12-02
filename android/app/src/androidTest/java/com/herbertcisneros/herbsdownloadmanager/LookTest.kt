@@ -82,6 +82,11 @@ class LookTest : Base() {
         rule.onNodeWithText("Set Checksum").assertDoesNotExist()
         rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextInput("a".repeat(64))
         waitUntil { model.core.detail(id)?.checksumAlgorithm == ChecksumAlgorithm.SHA256 }
+        // Reviewer: a value of no known length says so and keeps the checksum set before.
+        rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextClearance()
+        rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextInput("a".repeat(63))
+        waitFor("Not a checksum of a known length")
+        assertEquals(ChecksumAlgorithm.SHA256, model.core.detail(id)?.checksumAlgorithm)
         rule.onNode(hasText("Expected value") and hasSetTextAction()).performTextClearance()
         waitUntil { model.core.detail(id)?.checksumAlgorithm == null }
     }

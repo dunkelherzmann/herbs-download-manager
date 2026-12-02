@@ -39,9 +39,18 @@ class ShotsTest : Base() {
     /** Each run's own folder (shots.sh names it): other sessions' picture runs use the same emulator. */
     private val folder = InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots"
 
-    /** The phone goes back to light, as other sessions' runs expect it. */
+    /** The name of the one download this run saves into the shared Download folder ("test.bin"). */
+    private var inDownload: String? = null
+
+    /**
+     * The phone goes back to light, as other sessions' runs expect it, and the download saved into Download goes: its
+     * file and its unfinished forms ("test.bin.part"), nothing else (other sessions' files are there too).
+     */
     @org.junit.After fun lightAgain() {
         if (mode != null) shell("cmd uimode night no")
+        val name = inDownload ?: return
+        val download = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
+        download.listFiles().orEmpty().filter { it.isFile && (it.name == name || it.name.startsWith("$name.")) }.forEach { it.delete() }
     }
 
     private fun save(name: String, bitmap: Bitmap) =
@@ -192,9 +201,9 @@ class ShotsTest : Base() {
         // A running download without ranges (one connection, the whole file): a finished one would open its file.
         // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
         // there goes at the end.
-        val before = File(download).list().orEmpty().toSet()
         val id = model.core.add("$NR/test.bin", emptyList(), download, null, null, 4u, true, null, false, false).id
         model.refresh()
+        inDownload = model.rows.value.first { it.id == id }.name
         waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
         // Newest first: the list's first row of that name is this one.
         rule.onAllNodesWithText(model.rows.value.first { it.id == id }.name).onFirst().performClick()
@@ -237,7 +246,6 @@ class ShotsTest : Base() {
         icons()
         filesApp()
         ui()
-        File(download).listFiles().orEmpty().filter { it.name !in before }.forEach { it.deleteRecursively() }
     }
 
     private fun shell(command: String) =

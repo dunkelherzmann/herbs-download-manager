@@ -242,6 +242,9 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
     }
 }
 
+/** What a value of no known length gets: the lengths that are. */
+const val CHECKSUM_LENGTHS = "Not a checksum of a known length: MD5 has 32 hexadecimal digits, SHA-1 40, SHA-256 64 and SHA-512 128."
+
 private val UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
 
 @Composable
@@ -273,17 +276,29 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
             Choice("Unit", UNITS[unit].first, UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
         }
         Text("Checksum to verify at the end", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-        // A checksum applies as soon as the value is whole: no button. An empty value clears it.
+        // No button: a second after the last change the value applies, so a value typed key by key isn't taken as an
+        // MD5 or SHA-1 on the way to 64 digits. An empty value clears the checksum. A value of no known length, or one
+        // that doesn't fit the chosen algorithm, says why and keeps the checksum set before.
         fun applyChecksum() {
-            checkProblem = if (value.isEmpty()) model.core.setChecksum(id, null, "") else model.core.setChecksum(id, algorithm ?: checksumAlgorithmOf(value), value)
+            val a = algorithm ?: checksumAlgorithmOf(value)
+            checkProblem = when {
+                value.isEmpty() -> model.core.setChecksum(id, null, "")
+                a == null -> CHECKSUM_LENGTHS
+                else -> model.core.setChecksum(id, a, value)
+            }
+        }
+        LaunchedEffect(value, algorithm) {
+            if (value == d.checksumValue.orEmpty() && algorithm == d.checksumAlgorithm) return@LaunchedEffect
+            delay(1000)
+            applyChecksum()
         }
         val picked = checksumAlgorithmOf(value)
         val choices = listOf(picked?.let { "${it.title()} (picked from the length)" } ?: "Picked from the length") + ChecksumAlgorithm.entries.map { it.title() }
-        Choice("Algorithm", algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1]; applyChecksum() }
+        Choice("Algorithm", algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1] }
         OutlinedTextField(
-            value, { value = it.trim(); applyChecksum() }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            value, { value = it.trim() }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             isError = checkProblem != null, supportingText = checkProblem?.let { { Text(it) } },
-            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim(); applyChecksum() } },
+            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim() } },
         )
     }
 }
