@@ -63,6 +63,7 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Browser
 import com.herbertcisneros.herbsdownloadmanager.browser.Favorite
 import com.herbertcisneros.herbsdownloadmanager.browser.Places
 import com.herbertcisneros.herbsdownloadmanager.browser.Visit
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -289,7 +290,10 @@ fun NoteSnack(ui: Ui, modifier: Modifier = Modifier) {
     val note by ui.model.note.collectAsState()
     LaunchedEffect(note) {
         val n = note ?: return@LaunchedEffect
-        val answer = snack.showSnackbar(n.text, n.action, duration = if (n.action != null) SnackbarDuration.Long else SnackbarDuration.Short)
+        // A note lives its few seconds from when it was made (as the footer's, NoteBar), wherever it's shown: one
+        // left on a screen you went away from doesn't come back on the next.
+        val left = (if (n.action != null) 8000L else 4000L) - (System.nanoTime() - n.stamp) / 1_000_000
+        val answer = if (left > 0) withTimeoutOrNull(left) { snack.showSnackbar(n.text, n.action, duration = SnackbarDuration.Indefinite) } else null
         ui.model.clearNote(n)
         if (answer == SnackbarResult.ActionPerformed) n.run?.invoke()
     }
