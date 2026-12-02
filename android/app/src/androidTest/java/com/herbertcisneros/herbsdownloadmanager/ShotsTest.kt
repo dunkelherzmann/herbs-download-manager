@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assume.assumeTrue
@@ -129,12 +128,26 @@ class ShotsTest : Base() {
         fun open(text: String) {
             device.openNotification()
             device.wait(Until.hasObject(By.textStartsWith(text)), 10_000)
-            // Expanded, as the mockup draws it (a quiet notification may show folded up).
-            device.findObject(By.textStartsWith(text))?.let { if (device.findObject(By.text("Pause All")) == null && device.findObject(By.text("Pause")) == null) it.swipe(Direction.DOWN, 0.8f) }
+            // Expanded, as the mockup draws it: its own expand button, when the shade shows it folded.
+            // The notification is redrawn twice a second, which makes a found view stale: tried again.
+            for (attempt in 1..10) {
+                try {
+                    device.findObjects(By.hasDescendant(By.textStartsWith(text)).hasDescendant(By.res("android", "expand_button")))
+                        .minByOrNull { it.visibleBounds.height() }?.findObject(By.res("android", "expand_button"))
+                        ?.takeIf { it.contentDescription == "Expand" }?.click()
+                    break
+                } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                    Thread.sleep(200)
+                }
+            }
             Thread.sleep(1500)
         }
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.any { it.status.isFinished } }
+        // Slow enough to still run while the pictures are taken.
+        model.setSettings(model.settings.value.copy(speedLimit = 20_000uL))
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.any { it.status.isRunning && it.size != null && it.downloaded > 0u } }
         Thread.sleep(2500)
@@ -142,7 +155,9 @@ class ShotsTest : Base() {
         shot("shade-one")
         device.pressBack()
         addDirect("$NR/test.bin")
-        waitUntil { model.rows.value.count { it.status.isRunning } == 2 }
+        waitUntil(90) { model.rows.value.count { it.status.isRunning && it.size != null } == 2 }
+        // As the mockup's right side: the folded notification alone.
+        nm.activeNotifications.filter { it.notification.channelId == Background.FINISHED_CHANNEL }.forEach { nm.cancel(it.tag, it.id) }
         Thread.sleep(2500)
         open("2 downloading")
         shot("shade-two")

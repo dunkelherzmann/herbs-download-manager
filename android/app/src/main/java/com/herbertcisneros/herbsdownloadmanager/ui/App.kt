@@ -68,8 +68,8 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         val wanted = Background.permissionsToAsk(model.ctx)
         val ask = askPermissions
         if (wanted.isEmpty() || ask == null) return add()
-        Background.askedPermissions(model.ctx)
-        ask(wanted, add)
+        // Asked once, counted when Android answers: an add lost with the window is asked again at the next one.
+        ask(wanted) { Background.askedPermissions(model.ctx); add() }
     }
 
     fun go(s: Screen) {

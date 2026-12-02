@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Several downloads folded into one notification (layout.md, Notifications): the title, the speed and time left, a
-     line per file with its own percentage, one bar. -->
+     line per file with its own percentage. The one bar under them is Android's own (setProgress), drawn below a
+     decorated custom view. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -25,12 +26,4 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:orientation="vertical" />
-    <ProgressBar
-        android:id="@+id/bar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="4dp"
-        android:max="100" />
 </LinearLayout>

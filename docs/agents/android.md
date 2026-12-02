@@ -20,3 +20,11 @@
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
+- **Pictures of the notification shade** (`ShotsTest.shade`, UiAutomator): the progress notification is redrawn twice
+  a second, so a found view goes stale (`StaleObjectException`): search again in a `for` loop with `break`
+  (`return@repeat` only skips a round, and ten slow shade searches let the downloads finish before the picture). A speed
+  limit in Settings keeps them running. Check which pictures a run made before reading them.
+- **Background downloads**: `DownloadService.kt` (the specialUse foreground service, `Background` keeps its
+  notification; `AppModel.refresh()` calls `Background.update`). Its notifications have groups of their own: Android
+  bundles an app's ungrouped ones and folds the progress under Finished. Its channel is default importance without
+  sound: a low one puts it folded under "Silent".

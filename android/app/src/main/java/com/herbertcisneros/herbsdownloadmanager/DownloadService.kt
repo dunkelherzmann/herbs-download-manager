@@ -130,7 +130,8 @@ class ShadeActions : BroadcastReceiver() {
  */
 object Background {
     const val PROGRESS_ID = 1
-    const val PROGRESS_CHANNEL = "progress"
+    /** Default importance, without sound: a quiet (low) channel puts it folded under "Silent", below Finished. */
+    const val PROGRESS_CHANNEL = "downloads"
     const val FINISHED_CHANNEL = "finished"
     const val PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE"
     const val STOP_ALL = "com.herbertcisneros.herbsdownloadmanager.STOP_ALL"
@@ -161,8 +162,12 @@ object Background {
     private fun channels(ctx: Context) {
         val nm = nm(ctx)
         if (nm.getNotificationChannel(PROGRESS_CHANNEL) == null) nm.createNotificationChannel(
-            NotificationChannel(PROGRESS_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
-                .apply { description = "Downloads in progress"; setShowBadge(false) },
+            NotificationChannel(PROGRESS_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Downloads in progress"
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            },
         )
         if (nm.getNotificationChannel(FINISHED_CHANNEL) == null) nm.createNotificationChannel(
             NotificationChannel(FINISHED_CHANNEL, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
@@ -268,6 +273,8 @@ object Background {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_PROGRESS)
+            // A group of its own: Android bundles an app's ungrouped notifications, which folds this one under Finished.
+            .setGroup(PROGRESS_CHANNEL)
             .setContentIntent(tap(ctx, s.one))
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         for (t in s.buttons) b.addAction(
@@ -319,7 +326,7 @@ object Background {
         return style
     }
 
-    /** Several folded into one: the title, the speed and time left, a line per file with its percentage, one bar. */
+    /** Several folded into one: the title, the speed and time left, a line per file with its percentage (the bar is Android's). */
     private fun folded(ctx: Context, s: Shade): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.notification_folded)
         v.setTextViewText(R.id.title, s.title)
@@ -331,7 +338,6 @@ object Background {
             l.setTextViewText(R.id.percent, line.percent?.let { "$it%" } ?: "")
             v.addView(R.id.lines, l)
         }
-        v.setProgressBar(R.id.bar, 100, s.percent ?: 0, s.percent == null)
         return v
     }
 
@@ -347,6 +353,7 @@ object Background {
                 .setContentTitle("Finished: ${r.name}")
                 .setContentText("${bytesText(r.size ?: r.downloaded)} · in ${File(r.folder).name}")
                 .setAutoCancel(true)
+                .setGroup(FINISHED_CHANNEL)
                 .setContentIntent(tap(ctx, r.id))
             r.path?.let { path ->
                 val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
