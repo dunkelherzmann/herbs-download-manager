@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -232,6 +233,8 @@ class ShotsTest : Base() {
         back() // the keyboard
         shot("add-sheet-mirror")
         rule.onNodeWithText("+ Add").performClick()
+        // A second link typed: Back then only puts the keyboard away (with no keyboard it closes the sheet).
+        rule.onAllNodes(hasText("Mirror") and hasSetTextAction()).onLast().performTextInput("$NR/small.bin")
         back()
         shot("add-sheet-mirrors")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
