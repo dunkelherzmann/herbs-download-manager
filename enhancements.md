@@ -368,3 +368,5 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [x] **Android: the in-app browser acts as a browser: history (view and clear), incognito mode and favorites.** *Requested 2026-12-02 · Android.* His words: "I also want the builtin browser to support history (viewing/clearing), incognito mode and favorites. It should act as a browser."
   - His choice (2026-12-02): "Yes, build them" — the Drafter's mockups (`design/android/browser-menu`, `history`, `favorites`, `incognito`, `browser-tooltips`; `layout.md` [47–53]): the items at the top of the browser's ☰ (no star in the address field), History by day with Search, ✕ and Clear History… (Last hour, Today, Everything), Favorites with ✎ Edit Favorite, and Incognito with its violet strip and Leave.
   - [x] Android
+- [ ] **Android: tabs in the in-app browser.** *Requested 2026-12-03 · Android.* His words: "the browser should support tabs". Several pages open at once, each with its own session, its own Found on this page and ad-blocker count; open, switch and close tabs; incognito tabs; the open tabs come back after a restart as the last page does now.
+  - [ ] Android
