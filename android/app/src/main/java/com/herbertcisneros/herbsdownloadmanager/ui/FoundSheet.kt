@@ -100,13 +100,22 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
     val shown = page.files.filter { it.size == null || it.size >= page.minSize.toULong() }
     LaunchedEffect(page.url) { page.refreshItems() }
 
+    val starting = remember { mutableStateListOf<String>() }
+
     fun add(item: JSONObject, start: Boolean, quality: String? = null) = scope.launch {
         val tab = page.tabId ?: return@launch
         // A YouTube video downloads from its player's own stream: the player must play first (it doesn't by itself on
-        // a phone).
-        if (item.optString("kind") == "youtube" && !YouTube.startPlayer(tab, mute = false)) {
-            ui.model.showNote("YouTube's player didn't start: play the video, then download it")
-            return@launch
+        // a phone). Starting it takes up to 30 s: a second tap meanwhile adds nothing.
+        if (item.optString("kind") == "youtube") {
+            val key = item.optString("url")
+            if (key in starting) return@launch
+            starting.add(key)
+            ui.model.showNote("Starting YouTube's player")
+            val playing = try { YouTube.startPlayer(tab, mute = false) } finally { starting.remove(key) }
+            if (!playing) {
+                ui.model.showNote("YouTube's player didn't start: play the video, then download it")
+                return@launch
+            }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
         if (quality != null) message.put("quality", quality)

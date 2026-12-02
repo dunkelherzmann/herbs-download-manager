@@ -130,12 +130,17 @@ object Gecko {
                 // android.js sends the request as JSON text, and takes the answer so (GeckoView's messages can't hold
                 // arrays of arrays).
                 val answer = withContext(Dispatchers.IO) {
-                    val model = AppModel.get(appContext)
-                    val request = (message as? JSONObject)?.optString("json") ?: message.toString()
-                    val text = model.core.browserMessage(request, model.saveFolder())
-                    if (text.startsWith("{\"ok\":false")) Log.w(TAG, "the extension's request was refused: ${text.take(300)}")
-                    model.refresh()
-                    text
+                    // A list let go meanwhile (a test's new list) answers as a refusal rather than ending the app.
+                    try {
+                        val model = AppModel.get(appContext)
+                        val request = (message as? JSONObject)?.optString("json") ?: message.toString()
+                        val text = model.core.browserMessage(request, model.saveFolder())
+                        if (text.startsWith("{\"ok\":false")) Log.w(TAG, "the extension's request was refused: ${text.take(300)}")
+                        model.refresh()
+                        text
+                    } catch (e: IllegalStateException) {
+                        JSONObject().put("ok", false).put("error", "Herb's DM's list was closed").toString()
+                    }
                 }
                 result.complete(answer)
             }
