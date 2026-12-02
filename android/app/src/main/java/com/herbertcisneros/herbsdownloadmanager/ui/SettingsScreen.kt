@@ -175,7 +175,7 @@ fun SettingsScreen(ui: Ui) {
                 Column {
                     DAYS.forEachIndexed { i, d ->
                         Row(Modifier.fillMaxWidth().clickable { on[i] = !on[i] }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(on[i], { on[i] = it }); Text(d)
+                            Checkbox(on[i], { on[i] = it }, Modifier.semanticsLabel(d)); Text(d)
                         }
                     }
                 }
@@ -213,7 +213,7 @@ private fun Item(title: String, value: String, onClick: () -> Unit) =
 private fun Toggle(title: String, line: String, on: Boolean, onChange: (Boolean) -> Unit) =
     ListItem(
         headlineContent = { Text(title) }, supportingContent = { Text(line) },
-        trailingContent = { Switch(on, onChange) }, modifier = Modifier.clickable { onChange(!on) },
+        trailingContent = { Switch(on, onChange, Modifier.semanticsLabel(title)) }, modifier = Modifier.clickable { onChange(!on) },
     )
 
 // --- Sign-ins (Settings ▸ Sign-ins and servers) ---------------------------------------------------------------------

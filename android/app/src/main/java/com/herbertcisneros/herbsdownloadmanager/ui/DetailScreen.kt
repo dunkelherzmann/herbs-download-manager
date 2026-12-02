@@ -117,7 +117,10 @@ fun DetailScreen(ui: Ui, id: ULong) {
             }
             PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, minTabWidth = 72.dp) {
                 TABS.forEachIndexed { i, t ->
-                    Tab(selected = tab == i, onClick = { tab = i; model.detailTab = i }, text = { Text(t, maxLines = 1, softWrap = false) })
+                    Tab(
+                        selected = tab == i, onClick = { tab = i; model.detailTab = i },
+                        selectedContentColor = MaterialTheme.colorScheme.primary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = { Text(t, maxLines = 1, softWrap = false) })
                 }
             }
             when (tab) {
@@ -188,6 +191,9 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
     }
 }
 
+/** "1 connection", "3 connections". */
+fun connectionCount(n: UInt) = "$n connection${if (n == 1u) "" else "s"}"
+
 /** "14 of 32 connections working", "1 of 1 connection working": the noun follows the total. */
 fun connectionsWorking(active: UInt, allowed: UInt) = "$active of $allowed connection${if (allowed == 1u) "" else "s"} working"
 
@@ -211,17 +217,18 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
                     Column(Modifier.weight(1f)) {
                         Text(s.url + if (s.isOriginal) " (main link)" else "", maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                         Secondary(
-                            listOf(s.statusText, if (s.active > 0u) "${s.active} connections" else "", s.speedText).filter { it.isNotEmpty() }.joinToString(" · "),
+                            listOf(s.statusText, if (s.active > 0u) connectionCount(s.active) else "", s.speedText).filter { it.isNotEmpty() }.joinToString(" · "),
                             color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Secondary("Tap a source to pick it; its box turns it on or off.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal) { Text("Make Main Link") }
             OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal) { Text("Remove") }
-            TextButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished) { Text("Add Mirror…") }
+            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished) { Text("Add Mirror…") }
         }
     }
 }
@@ -248,7 +255,7 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Speed limit", Modifier.weight(1f))
-            Switch(limitOn, { limitOn = it; applyLimit() })
+            Switch(limitOn, { limitOn = it; applyLimit() }, Modifier.semanticsLabel("Speed limit"))
         }
         if (limitOn) Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, modifier = Modifier.weight(1f),

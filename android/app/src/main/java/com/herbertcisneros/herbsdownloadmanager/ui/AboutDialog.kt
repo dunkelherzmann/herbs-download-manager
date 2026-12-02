@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +38,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     TopAlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        confirmButton = { Button(onClick = onDismiss) { Text("OK") } },
         icon = {
             val icon = ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher)!!.toBitmap(192, 192).asImageBitmap()
             Image(icon, contentDescription = null, modifier = Modifier.size(64.dp).clip(CircleShape))

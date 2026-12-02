@@ -68,6 +68,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,9 +79,9 @@ import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
 /** How an icon-only button is drawn: bare, framed like ☰ (a rounded outline), or round and tinted (a row's ⏸ ▶ ↻). */
 enum class Look { Plain, Framed, Round }
 
-/** The frame ☰ and the footer's queue button share. */
+/** The frame ☰ and the footer's queue button share: the outline colour, so it shows on the selection's tint too. */
 @Composable
-fun Modifier.framed(): Modifier = this.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+fun Modifier.framed(): Modifier = this.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
 
 /**
  * An icon-only button with its accessible label and a plain tooltip on long press (layout.md's table): the tooltip's
@@ -133,7 +134,8 @@ fun MenuButton(onClick: () -> Unit) {
     TipButton(
         Icons.Outlined.Menu, "Main Menu",
         "Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit",
-        modifier = Modifier.padding(end = 4.dp), look = Look.Framed,
+        // The header's actions end 4 dp in: with 12 more, ☰ ends 16 dp from the edge, as rows, + and the footer do.
+        modifier = Modifier.padding(end = 12.dp), look = Look.Framed,
         onClick = onClick,
     )
 }
@@ -178,7 +180,7 @@ fun Header(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null
     Band(
         title = {
             Column {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         },
@@ -222,7 +224,7 @@ fun TopAlertDialog(
                 Column(Modifier.padding(24.dp)) {
                     if (icon != null) Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { icon() }
                     if (title != null) {
-                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                        ProvideTextStyle(MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)) {
                             Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = if (icon != null) Alignment.Center else Alignment.CenterStart) { title() }
                         }
                     }
@@ -231,7 +233,7 @@ fun TopAlertDialog(
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box(Modifier.weight(1f, fill = false)) { text() } }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         dismissButton?.invoke()
                         confirmButton()
                     }

@@ -229,7 +229,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             if (stream) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Stream: Only the sound", Modifier.weight(1f))
-                    Switch(soundOnly, { soundOnly = it })
+                    Switch(soundOnly, { soundOnly = it }, Modifier.semanticsLabel("Stream: Only the sound"))
                 }
             }
             HorizontalDivider(Modifier.padding(top = 4.dp))

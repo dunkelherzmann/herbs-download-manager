@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -200,7 +202,10 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (f in Filter.entries) {
             val n = rows.count { filterMatches(f, it.status) }
-            FilterChip(selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterTitle(f)} $n") })
+            FilterChip(
+                selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterTitle(f)} $n") },
+                leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+            )
         }
     }
 }
@@ -239,15 +244,20 @@ fun openVpnSettings(ctx: android.content.Context) {
 
 @Composable
 private fun Empty() {
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
+    // The block sits in the upper part of the list, nearer the header than the middle.
+    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(0.5f))
+        Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
         Text("No downloads yet", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
             "Tap + to add a link, Browse to find files on a page, or share a link from another app",
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -273,7 +283,7 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                 },
                 onLongClick = { if (!selected) ui.selection.add(row.id) },
             )
-            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 12.dp),
+            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // In selection mode every row shows its circle: ticked once selected, empty until then.
@@ -294,9 +304,11 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             }
             Secondary(rowLine(row), color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        // Selection mode acts through its own row of commands: the rows' buttons step aside.
+        // 12 dp between the bar and the button. Selection mode acts through its own row of commands: the rows'
+        // buttons step aside.
+        Spacer(Modifier.width(12.dp))
         when {
-            selecting -> Spacer(Modifier.width(12.dp))
+            selecting -> {}
             row.status.isRunning || row.status.isWaiting ->
                 TipButton(Icons.Filled.Pause, "Pause ${row.name}", "Pause: stop this download, keeping what's downloaded", look = Look.Round) { ui.pause(listOf(row.id)) }
             row.status.isPaused ->
@@ -352,7 +364,7 @@ private fun Footer(ui: Ui) {
         model.clearNote(n)
     }
     Surface(tonalElevation = 3.dp) {
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 12.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             val n = note
             if (n != null) {
                 NoteText(n) { model.clearNote(n); n.run?.invoke() }
@@ -360,17 +372,8 @@ private fun Footer(ui: Ui) {
                 Text("${ui.selection.size} of ${rows.size} selected", Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
             } else {
                 val active = rows.filter { it.status.isRunning }
-                val waiting = rows.count { it.status.isWaiting }
-                val parts = buildList {
-                    if (active.isNotEmpty()) {
-                        add("${active.size} active")
-                        add(speedText(active.sumOf { it.speed }))
-                    } else if (waiting == 0) {
-                        add("Nothing downloading")
-                    }
-                    add(queueText ?: if (running) "Queue running" + (if (waiting > 0) ", $waiting waiting" else "") else "Queue stopped")
-                }
-                Text(parts.joinToString(" · "), Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                val text = footerText(active.size, speedText(active.sumOf { it.speed }), rows.count { it.status.isWaiting }, running, queueText)
+                Text(text, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
             }
             if (running) {
                 TipButton(Icons.Outlined.StopCircle, "Stop Queue", "Stop Queue: stop starting new items from the queue", look = Look.Framed) { model.stopQueue() }
@@ -379,4 +382,21 @@ private fun Footer(ui: Ui) {
             }
         }
     }
+}
+
+/**
+ * The footer's line: how many run and how fast, then the queue ("2 active · 3.3 MB/s · Queue running"). A part with
+ * nothing to say (no speed yet) is left out, never shown as an empty "·  ·".
+ */
+fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queueText: String?): String {
+    val parts = buildList {
+        if (active > 0) {
+            add("$active active")
+            add(speed)
+        } else if (waiting == 0) {
+            add("Nothing downloading")
+        }
+        add(queueText ?: if (running) "Queue running" + (if (waiting > 0) ", $waiting waiting" else "") else "Queue stopped")
+    }
+    return parts.filter { it.isNotBlank() }.joinToString(" · ")
 }

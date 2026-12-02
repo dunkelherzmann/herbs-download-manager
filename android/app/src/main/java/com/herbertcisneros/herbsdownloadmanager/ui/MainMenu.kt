@@ -1,5 +1,15 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,6 +69,13 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
         scope.launch {
             withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { it.write(model.core.linksTree(ids).toByteArray()) } }
             model.showNote("Links exported")
+        }
+    }
+    // The screen dims behind the open menu, as behind a dialog: a popup of its own over the whole window, under the
+    // menu's. A tap on it reaches the menu's popup first, which closes.
+    if (open) {
+        Popup(popupPositionProvider = WholeWindow) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
         }
     }
     // One width for the menu and its submenus, so a submenu takes the menu's place exactly.
@@ -158,4 +175,9 @@ fun openLinks(ui: Ui, links: List<String>, from: String) {
 fun quit(ui: Ui) {
     ui.model.quit()
     ui.finish()
+}
+
+/** A popup over the whole window, from its top-left corner. */
+private object WholeWindow : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }

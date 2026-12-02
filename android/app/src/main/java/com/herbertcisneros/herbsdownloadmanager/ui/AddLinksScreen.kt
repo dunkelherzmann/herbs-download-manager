@@ -123,12 +123,12 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
             LazyColumn(Modifier.weight(1f)) {
                 items(shown, key = { it.url }) { f ->
                     Row(Modifier.fillMaxWidth().clickable { f.checked = !f.checked }.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(f.checked, { f.checked = it })
+                        Checkbox(f.checked, { f.checked = it }, Modifier.semanticsLabel("Download ${f.name}"))
                         Column {
                             Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val off = f.offline
                             if (off != null) Secondary(off, color = MaterialTheme.colorScheme.error)
-                            else Secondary(listOfNotNull(f.size?.let { bytesText(it) }, folderName(folder)).joinToString(" · "))
+                            else Secondary(listOfNotNull(f.size?.let { bytesText(it) }, shortFolder(folder)).joinToString(" · "))
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -145,7 +145,7 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
 private fun SwitchLine(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f))
-        Switch(on, onChange)
+        Switch(on, onChange, Modifier.semanticsLabel(text))
     }
 
 /** Adds the checked links: one download with mirrors, or one each (a taken name kept under a new one, §5.6). */

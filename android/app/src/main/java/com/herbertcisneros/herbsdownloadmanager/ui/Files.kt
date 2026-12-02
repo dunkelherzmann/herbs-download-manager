@@ -50,6 +50,9 @@ fun treeUriToPath(uri: Uri): String? {
 }
 
 /** A folder's name to show: "Download", or the path under the phone's storage ("Download/Videos"). */
+/** A folder's own name, the last part of its path ("Download"): rows whose one line has no room for the path. */
+fun shortFolder(path: String): String = File(path.trimEnd('/')).name.ifEmpty { path }
+
 fun folderName(path: String): String {
     val root = Environment.getExternalStorageDirectory().path
     return if (path.startsWith("$root/")) path.removePrefix("$root/") else File(path).name.ifEmpty { path }
