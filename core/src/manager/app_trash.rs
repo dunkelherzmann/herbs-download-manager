@@ -1,0 +1,324 @@
+//! The app's own Trash, for Android, which has no system Trash for files (design/android/layout.md, decision 2), and
+//! Undo after Delete on every system that asks for it.
+//!
+//! Each deleted download is an item: a numbered folder in the Trash holding its files (the finished file, or the
+//! `.hdpart` and `.hdparts` of an unfinished one) and `item.json` with its list entry, its resume state and where the
+//! files came from. Restore moves the files back (under a free name when that name is taken now) and puts the
+//! download back in the list; Undo does the same for the last Delete, whether or not its files went to the Trash.
+
+use super::*;
+
+/// One deleted download in the Trash, for its list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrashItem {
+    pub id: u64,
+    pub name: String,
+    /// Bytes its files take.
+    pub size: u64,
+    /// The folder its files came from.
+    pub folder: PathBuf,
+    /// Seconds since 1970.
+    pub deleted: u64,
+}
+
+/// `item.json` in an item's folder.
+#[derive(Serialize, Deserialize)]
+struct Item {
+    /// None for a file that wasn't in the list (one New Download's Replace put away).
+    #[serde(default)]
+    entry: Option<Entry>,
+    /// The resume state's file, as it was (an unfinished download goes on where it stopped).
+    #[serde(default)]
+    state: Option<String>,
+    /// Where each file was; the item's folder holds them under these names.
+    files: Vec<PathBuf>,
+    deleted: u64,
+}
+
+/// What the last Delete removed, for Undo.
+pub(super) struct Removed {
+    entry: Entry,
+    state: Option<String>,
+    /// The Trash item its files went to.
+    item: Option<u64>,
+}
+
+impl Manager {
+    /// Gives deleted files to the app's own Trash, in this folder (Android), instead of the system's.
+    pub fn use_app_trash(&self, dir: &Path) {
+        *self.inner.app_trash.lock().unwrap() = Some(dir.to_path_buf());
+    }
+
+    pub(super) fn app_trash(&self) -> Option<PathBuf> {
+        self.inner.app_trash.lock().unwrap().clone()
+    }
+
+    /// Takes a removed download's resume state and, when its files are to go, moves them into a new Trash item.
+    /// Returns what Undo needs, and the files that couldn't be moved.
+    pub(super) fn put_away(&self, entry: &Entry, files: &[PathBuf], trash: &Path) -> (Removed, Vec<PathBuf>) {
+        let state_file = self.state_file(entry.id);
+        let state = std::fs::read_to_string(&state_file).ok();
+        let _ = std::fs::remove_file(&state_file);
+        let mut removed = Removed { entry: entry.clone(), state, item: None };
+        if files.is_empty() {
+            return (removed, Vec::new());
+        }
+        let (item, kept) = new_item(trash, Some(entry.clone()), removed.state.clone(), files);
+        removed.item = item;
+        (removed, kept)
+    }
+
+    /// Replace in New Download, for a file that isn't in the list: it goes to the Trash, so replacing can be undone
+    /// (Restore puts the file back, without a download).
+    pub fn trash_file(&self, file: &Path) -> std::io::Result<()> {
+        let trash = self.app_trash().ok_or_else(|| std::io::Error::other("there's no Trash"))?;
+        match new_item(&trash, None, None, &[file.to_path_buf()]) {
+            (Some(_), kept) if kept.is_empty() => Ok(()),
+            _ => Err(std::io::Error::other(format!("{} couldn't go to the Trash", file.display()))),
+        }
+    }
+
+    /// Remembers what the last Delete removed, for `undo_remove`.
+    pub(super) fn remember_removed(&self, removed: Vec<Removed>) {
+        *self.inner.last_removed.lock().unwrap() = removed;
+    }
+
+    /// Undo after Delete: puts the downloads the last Delete removed back in the list, and their files back from
+    /// the Trash. Returns how many came back; a second Undo does nothing.
+    pub fn undo_remove(&self) -> usize {
+        let removed = std::mem::take(&mut *self.inner.last_removed.lock().unwrap());
+        let mut back = 0;
+        for r in removed {
+            let ok = match r.item {
+                Some(item) => self.restore_from_trash(&[item]).is_empty(),
+                None => {
+                    self.put_back(r.entry, r.state);
+                    true
+                }
+            };
+            back += ok as usize;
+        }
+        back
+    }
+
+    /// The Trash's items, most recently deleted first.
+    pub fn trash_items(&self) -> Vec<TrashItem> {
+        let Some(trash) = self.app_trash() else { return Vec::new() };
+        let mut items: Vec<TrashItem> = std::fs::read_dir(&trash)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|d| {
+                let id = d.file_name().to_str()?.parse::<u64>().ok()?;
+                let item = read_item(&d.path())?;
+                let file = item.entry.as_ref().and_then(|e| e.dest.clone()).or_else(|| item.files.first().cloned());
+                let name = match (&item.entry, &file) {
+                    (_, Some(f)) if f.file_name().is_some() => f.file_name().unwrap().to_string_lossy().into_owned(),
+                    (Some(e), _) => e.name.clone().unwrap_or_else(|| name_from_url(&e.url)),
+                    _ => return None,
+                };
+                let folder = match &item.entry {
+                    Some(e) => e.folder.clone(),
+                    None => file?.parent()?.to_path_buf(),
+                };
+                Some(TrashItem { id, name, size: disk_size(&d.path()), folder, deleted: item.deleted })
+            })
+            .collect();
+        items.sort_by(|a, b| b.deleted.cmp(&a.deleted).then(b.id.cmp(&a.id)));
+        items
+    }
+
+    /// Restore: moves each item's files back to their folder (under a free name when another file took the name
+    /// meanwhile) and its download back into the list, paused if it was unfinished. Returns why an item couldn't
+    /// come back, one line each.
+    pub fn restore_from_trash(&self, ids: &[u64]) -> Vec<String> {
+        let Some(trash) = self.app_trash() else { return vec!["There's no Trash.".into()] };
+        let mut problems = Vec::new();
+        for &id in ids {
+            let dir = trash.join(id.to_string());
+            let Some(mut item) = read_item(&dir) else {
+                problems.push(format!("Item {id} isn't in the Trash any more."));
+                continue;
+            };
+            let originals = item.files.clone();
+            // A name taken meanwhile: the download and its files take a free one.
+            let dest = item.entry.as_ref().and_then(|e| e.dest.clone()).or_else(|| originals.first().cloned());
+            if let Some(dest) = dest {
+                let taken = item.files.iter().any(|f| f.exists()) || dest.exists() || transfer::part_path(&dest).exists();
+                if taken && let (Some(folder), Some(name)) = (dest.parent(), dest.file_name()) {
+                    let free = folder.join(free_name(folder, &name.to_string_lossy()));
+                    item.files = item.files.iter().map(|f| renamed(f, &dest, &free)).collect();
+                    item.state = item.state.map(|s| s.replace(&json_text(&dest), &json_text(&free)));
+                    if let Some(e) = item.entry.as_mut() {
+                        e.name = Some(free.file_name().unwrap().to_string_lossy().into_owned());
+                        e.dest = Some(free);
+                    }
+                }
+            }
+            let mut back: Vec<(PathBuf, PathBuf)> = Vec::new();
+            for (file, original) in item.files.iter().zip(&originals) {
+                let from = dir.join(original.file_name().unwrap_or_default());
+                if let Some(parent) = file.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                match move_with_retries(&from, file) {
+                    Ok(()) => back.push((file.clone(), from)),
+                    Err(e) => {
+                        problems.push(format!("{} couldn't be put back: {e}", file.display()));
+                        break;
+                    }
+                }
+            }
+            if back.len() < item.files.len() {
+                // All or nothing: what came back goes in again, so the item stays whole.
+                for (file, from) in back {
+                    let _ = move_with_retries(&file, &from);
+                }
+                continue;
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            if let Some(entry) = item.entry {
+                self.put_back(entry, item.state);
+            }
+        }
+        problems
+    }
+
+    /// Delete Forever: erases these items' files for good.
+    pub fn delete_forever(&self, ids: &[u64]) {
+        let Some(trash) = self.app_trash() else { return };
+        for id in ids {
+            let _ = std::fs::remove_dir_all(trash.join(id.to_string()));
+        }
+        self.forget_trashed(ids);
+    }
+
+    /// Empty Trash: erases every item's files for good.
+    pub fn empty_trash(&self) {
+        let ids: Vec<u64> = self.trash_items().into_iter().map(|i| i.id).collect();
+        self.delete_forever(&ids);
+    }
+
+    /// Undo can't bring back what was erased.
+    fn forget_trashed(&self, ids: &[u64]) {
+        self.inner.last_removed.lock().unwrap().retain(|r| !r.item.is_some_and(|i| ids.contains(&i)));
+    }
+
+    /// Puts a removed download back in the list, under a new number when its own was taken meanwhile.
+    fn put_back(&self, mut entry: Entry, state: Option<String>) {
+        if entry.status.is_running() {
+            entry.status = Status::Paused;
+        }
+        {
+            let mut slots = self.inner.slots.lock().unwrap();
+            if slots.iter().any(|s| s.entry.id == entry.id) {
+                entry.id = slots.iter().map(|s| s.entry.id).max().unwrap_or(0) + 1;
+            }
+            if let Some(text) = &state {
+                let file = self.state_file(entry.id);
+                if std::fs::write(&file, text).is_ok()
+                    && let Ok(state) = ResumeState::load(&file)
+                    && entry.status != Status::Finished
+                {
+                    entry.size = state.size.or(entry.size);
+                    entry.dest = Some(state.dest);
+                    if state.resumable {
+                        entry.downloaded = state.segments.iter().map(|g| g.pos - g.start).sum();
+                    }
+                }
+            }
+            slots.push(Slot { entry, running: None });
+        }
+        self.save();
+        self.pump();
+    }
+}
+
+/// Moves files into a new Trash item with its record. Returns the item (none when nothing could be moved) and
+/// the files left where they were.
+fn new_item(trash: &Path, entry: Option<Entry>, state: Option<String>, files: &[PathBuf]) -> (Option<u64>, Vec<PathBuf>) {
+    let Ok((id, dir)) = new_item_dir(trash) else { return (None, files.to_vec()) };
+    let mut moved = Vec::new();
+    let mut kept = Vec::new();
+    for file in files {
+        match file.file_name().map(|n| dir.join(n)) {
+            Some(to) if move_with_retries(file, &to).is_ok() => moved.push(file.clone()),
+            _ => kept.push(file.clone()),
+        }
+    }
+    let item = Item { entry, state, files: moved, deleted: now() };
+    match serde_json::to_vec_pretty(&item).map(|text| std::fs::write(dir.join("item.json"), text)) {
+        Ok(Ok(())) if !item.files.is_empty() => (Some(id), kept),
+        // Without its record the item couldn't be listed: put the files back.
+        _ => {
+            for file in &item.files {
+                let _ = move_with_retries(&dir.join(file.file_name().unwrap()), file);
+                kept.push(file.clone());
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            (None, kept)
+        }
+    }
+}
+
+/// A new numbered folder in the Trash: one more than the highest there.
+fn new_item_dir(trash: &Path) -> std::io::Result<(u64, PathBuf)> {
+    std::fs::create_dir_all(trash)?;
+    let mut id = std::fs::read_dir(trash)?.flatten().filter_map(|d| d.file_name().to_str()?.parse::<u64>().ok()).max().unwrap_or(0);
+    loop {
+        id += 1;
+        let dir = trash.join(id.to_string());
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok((id, dir)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+fn read_item(dir: &Path) -> Option<Item> {
+    serde_json::from_slice(&std::fs::read(dir.join("item.json")).ok()?).ok()
+}
+
+/// A running download may hold its file open for a moment after the pause (as `Manager::trash` waits for).
+fn move_with_retries(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut result = std::fs::rename(from, to);
+    for _ in 0..20 {
+        if result.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        result = std::fs::rename(from, to);
+    }
+    result
+}
+
+/// The bytes a folder's files take (the item's own record left out).
+fn disk_size(dir: &Path) -> u64 {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|d| d.file_name() != "item.json")
+        .map(|d| match d.metadata() {
+            Ok(m) if m.is_dir() => disk_size(&d.path()),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+/// `file` (the download's file, or its `.hdpart` or `.hdparts`) as it is named when `dest` becomes `free`.
+fn renamed(file: &Path, dest: &Path, free: &Path) -> PathBuf {
+    let (file_s, dest_s) = (file.to_string_lossy(), dest.to_string_lossy());
+    match file_s.strip_prefix(dest_s.as_ref()) {
+        Some(suffix) => PathBuf::from(format!("{}{suffix}", free.to_string_lossy())),
+        None => file.to_path_buf(),
+    }
+}
+
+/// A path as it is written inside a JSON string (the resume state names its file).
+fn json_text(path: &Path) -> String {
+    let quoted = serde_json::to_string(&path.to_string_lossy()).unwrap_or_default();
+    quoted.trim_matches('"').to_string()
+}

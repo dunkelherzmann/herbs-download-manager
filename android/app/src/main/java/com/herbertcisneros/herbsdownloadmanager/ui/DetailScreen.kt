@@ -1,0 +1,294 @@
+package com.herbertcisneros.herbsdownloadmanager.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.herbertcisneros.herbsdownloadmanager.core.ChecksumAlgorithm
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadDetail
+import com.herbertcisneros.herbsdownloadmanager.core.bytesText
+import com.herbertcisneros.herbsdownloadmanager.core.checksumAlgorithmOf
+import com.herbertcisneros.herbsdownloadmanager.isFailed
+import com.herbertcisneros.herbsdownloadmanager.isFinished
+import com.herbertcisneros.herbsdownloadmanager.isPaused
+import com.herbertcisneros.herbsdownloadmanager.isRunning
+import com.herbertcisneros.herbsdownloadmanager.isWaiting
+import kotlinx.coroutines.delay
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+
+private val TABS = listOf("Info", "Connections", "Mirrors", "Options")
+
+/** A download's own screen (layout.md): bar of segments, figures, its row of commands and four tabs. */
+@Composable
+fun DetailScreen(ui: Ui, id: ULong) {
+    val model = ui.model
+    val ctx = LocalContext.current
+    var detail by remember { mutableStateOf(model.core.detail(id)) }
+    var menu by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(model.detailTab) }
+    LaunchedEffect(id) {
+        while (true) {
+            detail = model.core.detail(id)
+            delay(500)
+        }
+    }
+    val d = detail ?: run {
+        // Removed meanwhile (Delete from ☰ ▸ Tasks): back to the list.
+        LaunchedEffect(Unit) { ui.back() }
+        return
+    }
+    val row = d.row
+    Scaffold(topBar = {
+        Header(row.name, row.statusText, onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                SegmentBar(d.segments, row.size, row.fraction ?: if (row.status.isFinished) 1.0 else null, Modifier.padding(vertical = 8.dp), height = 10)
+                val percent = row.fraction?.let { "${(it * 100).toInt()}% · " } ?: ""
+                Text(percent + row.sizeText, style = MaterialTheme.typography.titleMedium)
+                if (row.status.isRunning) Secondary(listOf(row.speedText, row.timeLeftText).filter { it.isNotEmpty() }.joinToString(" · "))
+                if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
+            }
+            CommandRow {
+                when {
+                    row.status.isRunning || row.status.isWaiting -> Command(Icons.Outlined.Pause, "Pause") { ui.pause(listOf(id)) }
+                    else -> Command(Icons.Outlined.PlayArrow, "Resume", row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
+                }
+                Command(Icons.Outlined.RestartAlt, "Restart") { ui.ask = Ask.Restart(listOf(id)) }
+                Command(Icons.Outlined.ContentCopy, "Copy Link") {
+                    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
+                    model.showNote("Link copied")
+                }
+                Command(Icons.Outlined.Share, "Share", row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
+                Command(Icons.Outlined.Delete, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
+            }
+            PrimaryTabRow(selectedTabIndex = tab) {
+                TABS.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i; model.detailTab = i }, text = { Text(t) }) }
+            }
+            when (tab) {
+                0 -> InfoTab(ui, d)
+                1 -> ConnectionsTab(ui, d)
+                2 -> MirrorsTab(ui, d)
+                else -> OptionsTab(ui, d)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, trailing: @Composable (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Secondary(label)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+        trailing?.invoke()
+    }
+}
+
+private fun dateText(seconds: ULong?): String =
+    seconds?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.toLong() * 1000)) } ?: "—"
+
+@Composable
+private fun InfoTab(ui: Ui, d: DownloadDetail) {
+    val row = d.row
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        if (row.status.isFinished && row.path?.let { File(it).exists() } != true) {
+            Text("The file isn't there any more: it was moved or deleted outside Herb's DM.", color = MaterialTheme.colorScheme.error)
+        }
+        Field("Link", row.url)
+        Field("Folder", folderName(row.folder))
+        val total = row.size?.let { bytesText(it) } ?: "unknown"
+        Field("Size", "$total, ${if (row.resumable) "resumable" else "can't resume"}")
+        Field("Added", dateText(row.added))
+        Field("Finished", dateText(row.finished))
+        if (d.checksumAlgorithm != null || d.verified != null) {
+            Field("Checksum", listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "))
+            d.verified?.let { Field("Checked", it) }
+        }
+        Field("Note", row.note.ifEmpty { "none" }) {
+            TipButton(Icons.Outlined.Edit, "Edit note", "Edit note: change or clear this download's note") { ui.ask = Ask.Note(row.id) }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
+    val row = d.row
+    val model = ui.model
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${row.activeConnections} of ${row.allowedConnections} connections working", Modifier.weight(1f))
+            TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = row.allowedConnections > 1u) {
+                model.core.setConnections(row.id, row.allowedConnections - 1u); model.refresh()
+            }
+            TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = row.allowedConnections < 32u) {
+                model.core.setConnections(row.id, row.allowedConnections + 1u); model.refresh()
+            }
+        }
+        LazyColumn {
+            items(d.connections, key = { it.id.toInt() }) { c ->
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Text(c.host, style = MaterialTheme.typography.bodyMedium)
+                    Secondary(listOf(c.state, c.rangeText, c.downloadedText, c.speedText).filter { it.isNotEmpty() }.joinToString(" · "))
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
+    val model = ui.model
+    var picked by remember { mutableStateOf<String?>(null) }
+    val pick = d.sources.firstOrNull { it.url == picked }
+    Column(Modifier.padding(vertical = 8.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(d.sources, key = { it.url }) { s ->
+                val bad = s.statusText.startsWith("Failed") || s.statusText.startsWith("Different") || s.statusText.startsWith("File changed")
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (s.url == picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                        .clickable { picked = s.url }.padding(end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(s.enabled, { on -> model.core.setSourceEnabled(d.row.id, s.url, on) },
+                        modifier = Modifier.semanticsLabel("Use ${s.url}"))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.url + if (s.isOriginal) " (main link)" else "", maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                        Secondary(
+                            listOf(s.statusText, if (s.active > 0u) "${s.active} connections" else "", s.speedText).filter { it.isNotEmpty() }.joinToString(" · "),
+                            color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal) { Text("Make Main Link") }
+            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal) { Text("Remove") }
+            TextButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, enabled = !d.row.status.isFinished) { Text("Add Mirror…") }
+        }
+    }
+}
+
+private val UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
+
+@Composable
+private fun OptionsTab(ui: Ui, d: DownloadDetail) {
+    val model = ui.model
+    val ctx = LocalContext.current
+    val id = d.row.id
+    var limitOn by remember(id) { mutableStateOf(d.speedLimit != null) }
+    var unit by remember(id) { mutableIntStateOf(if ((d.speedLimit ?: 0uL) >= 1_000_000uL) 1 else 0) }
+    var amount by remember(id) { mutableStateOf(d.speedLimit?.let { (it / UNITS[unit].second).toString() } ?: "500") }
+    var algorithm by remember(id) { mutableStateOf(d.checksumAlgorithm) }
+    var value by remember(id) { mutableStateOf(d.checksumValue.orEmpty()) }
+    var checkProblem by remember(id) { mutableStateOf<String?>(null) }
+    var algoMenu by remember { mutableStateOf(false) }
+    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) amount.toULongOrNull()?.let { it * UNITS[unit].second } else null)
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Connections", Modifier.weight(1f))
+            TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = d.row.allowedConnections > 1u) {
+                model.core.setConnections(id, d.row.allowedConnections - 1u); model.refresh()
+            }
+            Text("${d.row.allowedConnections}")
+            TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = d.row.allowedConnections < 32u) {
+                model.core.setConnections(id, d.row.allowedConnections + 1u); model.refresh()
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Speed limit", Modifier.weight(1f))
+            Switch(limitOn, { limitOn = it; applyLimit() })
+        }
+        if (limitOn) Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text("Most") })
+            Spacer(Modifier.width(8.dp))
+            UNITS.forEachIndexed { i, (u, _) -> TextButton(onClick = { unit = i; applyLimit() }) { Text(u, color = if (unit == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
+        }
+        HorizontalDivider()
+        Text("Checksum to verify", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Algorithm", Modifier.weight(1f))
+            TextButton(onClick = { algoMenu = true }) { Text(algorithm?.title() ?: "From the value") }
+            DropdownMenu(algoMenu, { algoMenu = false }) {
+                ChecksumAlgorithm.entries.forEach { a -> DropdownMenuItem(text = { Text(a.title()) }, onClick = { algorithm = a; algoMenu = false }) }
+            }
+        }
+        OutlinedTextField(
+            value, { value = it.trim(); checkProblem = null }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            isError = checkProblem != null, supportingText = checkProblem?.let { { Text(it) } },
+            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim() } },
+        )
+        OutlinedButton(onClick = {
+            val a = algorithm ?: checksumAlgorithmOf(value)
+            checkProblem = model.core.setChecksum(id, a, value)
+            if (checkProblem == null) model.showNote("Checksum set")
+        }) { Text("Set Checksum") }
+    }
+}
+
+fun ChecksumAlgorithm.title() = when (this) {
+    ChecksumAlgorithm.MD5 -> "MD5"
+    ChecksumAlgorithm.SHA1 -> "SHA-1"
+    ChecksumAlgorithm.SHA256 -> "SHA-256"
+    ChecksumAlgorithm.SHA512 -> "SHA-512"
+}
+
+fun Modifier.semanticsLabel(label: String) = this.semantics { contentDescription = label }

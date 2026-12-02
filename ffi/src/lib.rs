@@ -1254,3 +1254,69 @@ impl DownloadManager {
         self.inner.cancel_early(token);
     }
 }
+
+// --- The app's own Trash (Android) and Undo after Delete ------------------------------------------------------------
+
+/// One deleted download in the app's own Trash.
+#[derive(uniffi::Record)]
+pub struct TrashItem {
+    pub id: u64,
+    pub name: String,
+    /// Bytes its files take.
+    pub size: u64,
+    /// The folder its files came from.
+    pub folder: String,
+    /// Seconds since 1970.
+    pub deleted: u64,
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Deleted files go to the app's own Trash in this folder, with their downloads, instead of the system's.
+    pub fn use_app_trash(&self, dir: String) {
+        self.inner.use_app_trash(std::path::Path::new(&dir));
+    }
+
+    /// The Trash's items, most recently deleted first.
+    pub fn trash_items(&self) -> Vec<TrashItem> {
+        self.inner
+            .trash_items()
+            .into_iter()
+            .map(|i| TrashItem { id: i.id, name: i.name, size: i.size, folder: i.folder.to_string_lossy().into_owned(), deleted: i.deleted })
+            .collect()
+    }
+
+    /// Puts these items' files back in their folders and their downloads back in the list; returns what couldn't be.
+    pub fn restore_from_trash(&self, ids: Vec<u64>) -> Vec<String> {
+        self.inner.restore_from_trash(&ids)
+    }
+
+    /// Erases these items' files for good.
+    pub fn delete_forever(&self, ids: Vec<u64>) {
+        self.inner.delete_forever(&ids);
+    }
+
+    /// Erases every item's files for good.
+    pub fn empty_trash(&self) {
+        self.inner.empty_trash();
+    }
+
+    /// Undo after Delete: the last Delete's downloads back in the list, with their files; returns how many.
+    pub fn undo_remove(&self) -> u32 {
+        self.inner.undo_remove() as u32
+    }
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Replace in New Download, for a file that isn't in the list: it goes to the app's own Trash.
+    pub fn trash_file(&self, path: String) -> Result<(), CoreError> {
+        self.inner.trash_file(std::path::Path::new(&path)).map_err(|e| CoreError::Io { text: e.to_string() })
+    }
+}
+
+/// A link's file name before the server answers (Add Links' rows): the last path part, decoded, without the query.
+#[uniffi::export]
+pub fn link_name(url: String) -> String {
+    hd_core::manager::name_from_url(&url)
+}
