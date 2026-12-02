@@ -76,3 +76,6 @@
   Android 16; with 11 or more it draws one full plain bar, as if the download were done (probed on hdm-test,
   2026-12-02; AOSP main's `MAX_PROGRESS_SEGMENT_LIMIT` says 15, the release doesn't). So `barRuns` cuts the file in
   tenths. A test reading the posted extras can't see this: check the shade's picture.
+- **Tapping a notification in a test**: use `Base.sendAndWaitResumed(pendingIntent)`, not `send()` then a Compose
+  query. MainActivity is singleTask, so the tap pauses and resumes it, and a query while it's paused throws "No compose
+  hierarchies found" or crashes the app in `measureAndLayout` (2026-12-02; catching the exception alone wasn't enough).
