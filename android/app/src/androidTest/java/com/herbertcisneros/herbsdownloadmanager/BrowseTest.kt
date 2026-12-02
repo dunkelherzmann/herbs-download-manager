@@ -140,7 +140,8 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("file:sum.bin").performScrollTo()
         rule.onNodeWithTag("Smallest file to show").performClick()
         rule.onNodeWithText("10 MB").performClick()
-        waitFor("No files of 10 MB or more on this page.")
+        // Both are smaller: they leave the list (files of unknown size stay).
+        waitUntil { !rule.exists("small.bin") && !rule.exists("sum.bin") }
         rule.onNodeWithTag("Smallest file to show").performClick()
         rule.onNodeWithText("any").performClick()
         rule.onNodeWithTag("file:small.bin").performScrollTo().performClick()
@@ -234,6 +235,12 @@ class BrowseTest : Base() {
     @Test fun aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole() {
         browse()
         rule.runOnUiThread { page.go("https://m.youtube.com/shorts") }
+        // In the EU, YouTube asks about cookies first: answered as a person would, in the page.
+        waitUntil(60) { page.url.contains("consent.") || Regex("/shorts/[\\w-]{11}").containsMatchIn(page.url) }
+        if (page.url.contains("consent.")) {
+            val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Reject all")), 30_000)?.click()
+        }
         waitUntil(90) { Regex("/shorts/[\\w-]{11}").containsMatchIn(page.url) }
         waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 } }
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
@@ -254,7 +261,7 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("link").performTextInput("https://www.youtube.com/watch?v=jNQXAC9IVRw")
         waitFor("YouTube video ·", 120)
         rule.onNodeWithTag("name").assertTextContains("Me at the zoo", substring = true)
-        rule.onNode(hasText("MB", substring = true) and hasTestTag("size")).assertExists()
+        rule.onNode(hasText("YouTube video ·", substring = true) and hasText("0:19", substring = true) and hasTestTag("size")).assertExists()
         rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
         finished(1, 300)
         assertTrue(File(model.rows.value.single().path!!).length() > 100_000)

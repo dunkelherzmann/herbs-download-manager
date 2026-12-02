@@ -262,6 +262,26 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     assert_eq!(std::fs::read(dir.join("files/guarded.bin")).unwrap(), pattern(5000, 9), "download {id}");
     assert!(ask(json!({"command": "open"})).ok, "the app is open already");
     assert!(ask(json!({"command": "remove", "ids": [id]})).error.unwrap().contains("can't ask for “remove”"));
+    // android-bugs.md: an embedded player's stream at /m3u8/<id> whose playlist, too, wants the player's token. The
+    // check before adding asks with the player's headers, as the download does.
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
+    let token = |data: Vec<u8>| {
+        let mut f = MockFile::new(data);
+        f.requires = vec![("x-token".into(), "t1".into())];
+        f
+    };
+    s.put("/m3u8/abc", token(std::fs::read(media.join("index.m3u8")).unwrap()));
+    for n in 0..3 {
+        s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
+    }
+    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4",
+                            "referer": "http://127.0.0.1/player", "headers": [["X-Token", "t1"]]}));
+    assert!(stream.ok, "{stream:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "player.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let preview = ask(json!({"command": "preview", "urls": [s.url("/missing.m3u8")]}));
     assert!(!preview.ok && preview.error.is_some(), "a preview is made here and says why it failed: {preview:?}");
 

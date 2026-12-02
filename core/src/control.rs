@@ -526,9 +526,18 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 None => folder,
             };
             browser_sign_ins(manager, &r);
+            // Asked for as the browser asked: its User-Agent and the page, and the player's own headers.
+            let dress = (r.user_agent.is_some() || r.referer.is_some() || r.origin.is_some() || !r.headers.is_empty())
+                .then(|| crate::transfer::Dress {
+                    user_agent: r.user_agent.clone(),
+                    referer: r.referer.clone(),
+                    origin: r.origin.clone(),
+                    headers: r.headers.clone(),
+                });
             if r.check {
                 for url in &r.urls {
-                    if let Err(e) = manager.probe(url) {
+                    // Checked as it will be downloaded: a playlist that wants the player's token gets it here too.
+                    if let Err(e) = manager.probe_dressed(url, dress.as_ref()) {
                         return Answer::error(format!("Herb's Download Manager can't download “{url}”: {e}"));
                     }
                 }
@@ -553,14 +562,6 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             {
                 return Answer::error(format!("Sound only works for streamed video (.m3u8, .mpd), and “{url}” isn't one"));
             }
-            // Asked for as the browser asked: its User-Agent and the page.
-            let dress = (r.user_agent.is_some() || r.referer.is_some() || r.origin.is_some() || !r.headers.is_empty())
-                .then(|| crate::transfer::Dress {
-                    user_agent: r.user_agent.clone(),
-                    referer: r.referer.clone(),
-                    origin: r.origin.clone(),
-                    headers: r.headers.clone(),
-                });
             let links = r
                 .urls
                 .iter()
