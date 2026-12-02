@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,16 +77,18 @@ fun TrashScreen(ui: Ui) {
                         Spacer(Modifier.width(16.dp))
                         Column {
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val ago = DateUtils.getRelativeTimeSpanString(item.deleted.toLong() * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                            val at = item.deleted.toLong() * 1000
+                            val ago = if (System.currentTimeMillis() - at < 60_000) "just now"
+                            else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
                             Secondary("${bytesText(item.size)} · ${folderName(item.folder)} · deleted $ago")
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
-            Secondary(
+            Text(
                 "Files stay here until you delete them forever or empty the Trash. Restore puts a file back in its folder and its download back in the list.",
-                Modifier.padding(16.dp),
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -114,5 +117,5 @@ fun NoteBar(ui: Ui) {
         kotlinx.coroutines.delay(4000)
         ui.model.clearNote(n)
     }
-    note?.let { Text(it.text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) }
+    note?.let { Text(it.text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding().padding(16.dp)) }
 }

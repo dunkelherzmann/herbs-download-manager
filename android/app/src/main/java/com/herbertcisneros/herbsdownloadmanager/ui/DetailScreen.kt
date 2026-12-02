@@ -35,7 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -115,8 +115,10 @@ fun DetailScreen(ui: Ui, id: ULong) {
                 Command(Icons.Outlined.Share, "Share", row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
                 Command(Icons.Outlined.Delete, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
             }
-            PrimaryTabRow(selectedTabIndex = tab) {
-                TABS.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i; model.detailTab = i }, text = { Text(t) }) }
+            PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, minTabWidth = 72.dp) {
+                TABS.forEachIndexed { i, t ->
+                    Tab(selected = tab == i, onClick = { tab = i; model.detailTab = i }, text = { Text(t, maxLines = 1, softWrap = false) })
+                }
             }
             when (tab) {
                 0 -> InfoTab(ui, d)

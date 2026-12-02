@@ -1,0 +1,130 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Pictures of the real screens for the design check, run only by android/scripts/shots.sh (argument shots=light or
+ * dark): each is saved in Download/hdm-shots as NAME-light.png or NAME-dark.png.
+ */
+class ShotsTest : Base() {
+    private val mode = InstrumentationRegistry.getArguments().getString("shots")
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(700)
+        // In Download: the test run uninstalls the app, and its own files with it.
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "hdm-shots").apply { mkdirs() }
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
+
+    @Test fun pictures() {
+        assumeTrue(mode != null)
+        shot("main-empty")
+        model.startQueue()
+        model.setSettings(model.settings.value.copy(speedLimit = 3_000_000uL))
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        addDirect("$L/sum.bin")
+        addDirect("$L/slow.bin")
+        addDirect("$M1/slow.bin".replace("slow", "small"), start = false)
+        addDirect("$NR/test.bin")
+        waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
+        Thread.sleep(2500)
+        shot("main")
+        model.vpnChanged(false)
+        waitFor("No VPN is on")
+        shot("vpn")
+        model.dismissVpnNote()
+        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithTag("search").performTextInput("slow")
+        shot("search")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        shot("selection")
+        rule.onNodeWithText("More").performClick()
+        shot("selection-more")
+        androidx.test.espresso.Espresso.pressBack()
+        rule.onNode(hasText("Delete") and hasClickAction()).performClick()
+        shot("delete")
+        rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        rule.onNodeWithContentDescription("Leave selection").performClick()
+        menu()
+        shot("main-menu")
+        rule.onNodeWithText("Tasks").performClick()
+        shot("main-menu-tasks")
+        androidx.test.espresso.Espresso.pressBack()
+        menu()
+        rule.onNodeWithText("Quit Herb's DM").performClick()
+        shot("quit")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithContentDescription("New Download").performClick()
+        rule.onNodeWithTag("link").performTextInput("$L/small.bin")
+        waitFor("resumable")
+        shot("add-sheet")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        waitGone("New Download")
+        rule.onNodeWithText("test.bin").performClick()
+        Thread.sleep(1500)
+        shot("detail")
+        rule.onNodeWithText("Connections").performClick()
+        shot("detail-connections")
+        rule.onNodeWithText("Mirrors").performClick()
+        shot("detail-mirrors")
+        rule.onNode(hasText("Options") and hasClickAction()).performClick()
+        shot("detail-options")
+        rule.onNodeWithText("Info").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        menu()
+        rule.onNodeWithText("Settings").performClick()
+        shot("settings")
+        rule.onNodeWithText("Only on Wi-Fi").performScrollTo()
+        shot("settings-2")
+        rule.onNodeWithText("Server limits").performScrollTo()
+        shot("settings-3")
+        rule.onNodeWithContentDescription("Back").performClick()
+        model.deleteNow(model.rows.value.filter { it.status.isFinished }.map { it.id }, true)
+        menu()
+        rule.onNodeWithText("Trash").performClick()
+        waitFor("small.bin")
+        rule.onNodeWithText("small.bin").performClick()
+        shot("trash")
+        rule.onNodeWithText("Empty Trash").performClick()
+        shot("trash-empty")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        menu()
+        rule.onNodeWithText("About Herb's Download Manager").performClick()
+        shot("about")
+        rule.onNodeWithText("OK").performClick()
+        ui()
+    }
+
+    /** Add Links from several shared links. */
+    private fun ui() {
+        val intent = android.content.Intent(ctx, ShareActivity::class.java).setAction(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT, "$L/My%20Movie.mkv\n$L/small.bin\n$L/sum.bin\n$M1/slow.bin")
+        androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
+        waitFor("Add Links")
+        Thread.sleep(2500)
+        shot("add-links")
+    }
+}
