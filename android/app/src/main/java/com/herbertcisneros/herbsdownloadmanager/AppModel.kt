@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import kotlinx.coroutines.cancelAndJoin
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -321,7 +322,9 @@ class AppModel(private val ctx: Context, val dataDir: File, val downloadsDir: Fi
 
         /** Tests: a fresh list in its own folder (the old one is let go). */
         fun reset(ctx: Context, dataDir: File, downloadsDir: File): AppModel = synchronized(this) {
-            model?.let { it.poll?.cancel(); it.core.quit(5.0); it.core.close() }
+            // Every job of the old list stops first, and one in the middle of a refresh() finishes it: cancel alone
+            // let a refresh call the closed core ("DownloadManager object has already been destroyed", flaky tests).
+            model?.let { kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
             ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().clear().commit()
             AppModel(ctx.applicationContext, dataDir.apply { mkdirs() }, downloadsDir.apply { mkdirs() }).also { model = it }
         }
