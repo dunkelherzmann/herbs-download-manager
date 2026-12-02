@@ -301,8 +301,9 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
         item("Move To…", finished) { ui.ask = Ask.Move(one!!.id) }
         item("Note…", one != null) { ui.ask = Ask.Note(one!!.id) }
         HorizontalDivider()
+        // Add Mirror… on a finished download too (spec M3: used when it restarts); connections only while unfinished.
+        item("Add Mirror…", one != null) { ui.ask = Ask.AddMirror(one!!.id) }
         if (rows.none { it.status.isFinished }) {
-            item("Add Mirror…", one != null) { ui.ask = Ask.AddMirror(one!!.id) }
             item("Add Connection") { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections + 1u).coerceAtMost(32u)) }; ui.model.refresh() }
             item("Remove Connection") { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections - 1u).coerceAtLeast(1u)) }; ui.model.refresh() }
         }
