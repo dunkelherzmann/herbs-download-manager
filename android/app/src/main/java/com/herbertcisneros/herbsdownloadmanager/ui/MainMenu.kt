@@ -1,5 +1,19 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -11,7 +25,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,15 +78,7 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             model.showNote("Links exported")
         }
     }
-    // The screen dims behind the open menu, the status bar too, as behind a dialog: an empty dialog window under the
-    // menu's popup (added after it, so on top). A tap outside the menu reaches the menu's popup first, which closes.
-    if (open) {
-        Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            Box(Modifier.fillMaxSize())
-        }
-    }
-    // One width for the menu and its submenus, so a submenu takes the menu's place exactly.
-    DropdownMenu(expanded = open, onDismissRequest = close, modifier = Modifier.width(280.dp)) {
+    MenuWindow(open, close) {
         @Composable fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             DropdownMenuItem(text = { Text(text) }, enabled = enabled, onClick = { close(); action() })
         @Composable fun sub(text: String, to: Page) =
@@ -146,6 +151,32 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             Page.Help -> {
                 backTo(Page.Root, "Help")
                 item("Herb's Download Manager Help") { openLink(ctx, HELP_PAGE) }
+            }
+        }
+    }
+}
+
+/**
+ * The menu's window: a dialog over the dimmed screen (the status bar too, as behind any dialog) holding the menu under
+ * ☰ at the right. A tap beside the menu or Back closes it. One width for the menu and its submenus, so a submenu
+ * takes the menu's place exactly. (A DropdownMenu can't dim: a dim window of its own came out over the menu.)
+ */
+@Composable
+private fun MenuWindow(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (!open) return
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 60.dp, end = 8.dp, bottom = 16.dp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Surface(
+                Modifier.width(280.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 3.dp,
+            ) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
             }
         }
     }
