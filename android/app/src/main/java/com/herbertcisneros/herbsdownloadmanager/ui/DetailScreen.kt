@@ -290,7 +290,9 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
             }
         }
         // Unchanged from what's saved: nothing to apply, and no error left from a value on the way.
-        fun pending() = value != d.checksumValue.orEmpty() || algorithm != d.checksumAlgorithm
+        // Automatic counts as the algorithm the value's length gives, so an applied automatic value isn't applied (and a
+        // finished file hashed) again on leaving.
+        fun pending() = value != d.checksumValue.orEmpty() || (algorithm ?: checksumAlgorithmOf(value)) != d.checksumAlgorithm
         LaunchedEffect(value, algorithm) {
             if (!pending()) { checkProblem = null; return@LaunchedEffect }
             delay(1000)
