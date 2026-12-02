@@ -28,8 +28,7 @@
   notification; `AppModel.refresh()` calls `Background.update`). Its notifications have groups of their own: Android
   bundles an app's ungrouped ones and folds the progress under Finished. Its channel is default importance without
   sound: a low one puts it folded under "Silent".
-- **Android 16's bar of segments in a notification (open)**: `Notification.ProgressStyle` with 12 segments (83/84 long,
-  green/blue/translucent or opaque grey, sum 1000, `setStyledByProgress(false)`) drew as one full plain bar on the
-  hdm-test emulator, with or without text, buttons, ongoing or repeated posts; 3 segments (400/100/500) drew right.
-  The posted extras were valid (`android.progressSegments`, `progressMax` 1000). AOSP main has no width rule that
-  explains it. So the notification uses the plain bar; the segment code is in commit 5be4888 (`barRuns`).
+- **Android 16's bar of segments in a notification**: `Notification.ProgressStyle` draws at most **10** segments on
+  Android 16; with 11 or more it draws one full plain bar, as if the download were done (probed on hdm-test,
+  2026-12-02; AOSP main's `MAX_PROGRESS_SEGMENT_LIMIT` says 15, the release doesn't). So `barRuns` cuts the file in
+  tenths. A test reading the posted extras can't see this: check the shade's picture.

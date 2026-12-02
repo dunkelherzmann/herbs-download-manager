@@ -118,6 +118,32 @@ class NotificationTest : Base() {
         waitUntil { !Background.serviceRunning && progress() == null }
     }
 
+    @Test fun barRunsAsTheMockupDrawsThem() {
+        val seg = { start: Long, pos: Long, end: Long, active: Boolean -> com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo(start.toULong(), end.toULong(), pos.toULong(), active) }
+        // Four connections, the first done, the others working: the file in tenths, green where fetched, blue where a
+        // connection works, the track.
+        val runs = barRuns(listOf(seg(0, 300, 300, false), seg(300, 500, 600, true), seg(600, 650, 900, true), seg(900, 900, 1000, true)), 1000u)
+        assertEquals(listOf(BarRun(500, BAR_DONE), BarRun(200, BAR_HEAD), BarRun(200, BAR_TRACK), BarRun(100, BAR_HEAD)), runs)
+        // Many connections: never more than the 10 segments Android 16 draws (11 and it draws a full bar).
+        val many = barRuns((0 until 30).map { seg(it * 100L, it * 100L + 40, it * 100L + 100, it % 2 == 0) }, 3000u)
+        assertTrue("$many", many.size <= 10 && many.sumOf { it.length } == 1000)
+    }
+
+    /** Android 16's bar of segments on the phone: at most 10, green where fetched. */
+    @Test fun oneDownloadsBarShowsItsSegments() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 36)
+        model.setSettings(model.settings.value.copy(speedLimit = 200_000uL))
+        addDirect("$L/slow.bin")
+        waitUntil(120) { model.rows.value.single().downloaded > 6_000_000u && progress() != null }
+        Thread.sleep(1200)
+        val style = Notification.Builder.recoverBuilder(ctx, progress()!!.notification).style
+        assertTrue("style: $style", style is Notification.ProgressStyle)
+        val segments = (style as Notification.ProgressStyle).progressSegments
+        val text = segments.joinToString { "${it.length}:${Integer.toHexString(it.color)}" }
+        assertTrue(text, segments.size in 2..10)
+        assertTrue(text, segments.any { it.color == BAR_DONE })
+    }
+
     @Test fun pauseAndStopAllInTheNotification() {
         val id = addDirect("$L/slow.bin")
         waitUntil { progress()?.notification?.title == "slow.bin" }

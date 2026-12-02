@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.util.Log
 import android.widget.RemoteViews
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import com.herbertcisneros.herbsdownloadmanager.core.speedText
 import com.herbertcisneros.herbsdownloadmanager.ui.fileUri
@@ -60,6 +61,45 @@ fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
             running.map { r -> ShadeLine(r.name, r.size?.let { percentOf(r.downloaded, it) }) }, listOf("Pause All", "Stop Queue"),
         )
     }
+}
+
+/** One run of the notification's bar of segments: its length in thousandths of the file, and its colour. */
+data class BarRun(val length: Int, val color: Int)
+
+/** Finished green, the accent blue where a connection works, and the track (the app's bar of segments). */
+const val BAR_DONE = 0xFF2E9E4F.toInt()
+const val BAR_HEAD = 0xFF2F6FDE.toInt()
+const val BAR_TRACK = 0xFFBDBDBD.toInt()
+
+/**
+ * Android 16's bar of segments, as the mockup draws it: the file in 10 equal parts, each green once mostly fetched,
+ * blue where a connection works now, the track otherwise; neighbours of one colour join. Android 16 draws at most 10
+ * segments (11 or more and it draws one full bar, as if done: seen on the emulator, 2026-12-02), so the bar tells
+ * what's done to within a tenth. Empty without segments (not started, size unknown).
+ */
+fun barRuns(segments: List<SegmentInfo>, size: ULong): List<BarRun> {
+    val total = size.toDouble()
+    if (segments.isEmpty() || total <= 0) return emptyList()
+    val parts = 10
+    val runs = mutableListOf<BarRun>()
+    for (b in 0 until parts) {
+        val from = total * b / parts
+        val to = total * (b + 1) / parts
+        val done = segments.sumOf { s ->
+            val end = minOf(s.pos.toDouble(), s.end.toDouble())
+            maxOf(0.0, minOf(end, to) - maxOf(s.start.toDouble(), from))
+        }
+        val working = segments.any { it.active && it.pos < it.end && it.pos.toDouble() >= from && it.pos.toDouble() < to }
+        val color = when {
+            working -> BAR_HEAD
+            done * 2 >= to - from -> BAR_DONE
+            else -> BAR_TRACK
+        }
+        val length = (b + 1) * 1000 / parts - b * 1000 / parts
+        if (runs.isNotEmpty() && runs.last().color == color) runs[runs.lastIndex] = BarRun(runs.last().length + length, color)
+        else runs += BarRun(length, color)
+    }
+    return runs
 }
 
 /** The service runs while anything downloads, or while the queue runs with downloads waiting. */
@@ -145,6 +185,9 @@ object Background {
     /** False when pausing the one download means starting over: Pause then asks first, in the app. */
     private var resumable = true
     private var shown: Shade? = null
+    /** The one download's ranges and size, for its bar of segments. */
+    private var segments: List<SegmentInfo> = emptyList()
+    private var size: ULong? = null
     /** Downloads seen not finished: only these say "Finished" when they finish (Undo or a restore brings back old ones). */
     private val unfinished = mutableSetOf<ULong>()
     private var forModel: AppModel? = null
@@ -177,6 +220,8 @@ object Background {
             shade = shadeOf(rows, queueText)
             val one = shade?.one?.let { id -> rows.firstOrNull { it.id == id } }
             resumable = one?.resumable ?: true
+            segments = one?.let { model.segments.value[it.id] }.orEmpty()
+            size = one?.size
             wanted = needsService(rows, queueRunning)
             val s = service
             when {
@@ -276,9 +321,13 @@ object Background {
                 else -> button(ctx, t, STOP_ALL) // Stop All, Pause All
             },
         )
-        // Android's plain bar. Its bar of segments (Android 16, ProgressStyle) drew as a full bar for our notification
-        // on the emulator with 12 segments though 3 drew right: not used until that's understood (layout.md).
+        val runs = if (s.one != null && s.percent != null && Build.VERSION.SDK_INT >= 36) barRuns(segments, size ?: 0uL) else emptyList()
         when {
+            runs.isNotEmpty() && Build.VERSION.SDK_INT >= 36 -> b.setStyle(
+                Notification.ProgressStyle().setStyledByProgress(false)
+                    .setProgressSegments(runs.map { r -> Notification.ProgressStyle.Segment(r.length).setColor(r.color) })
+                    .setProgress(10 * s.percent!!),
+            )
             s.lines.isNotEmpty() -> {
                 b.setProgress(100, s.percent ?: 0, s.percent == null)
                 b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(folded(ctx, s))

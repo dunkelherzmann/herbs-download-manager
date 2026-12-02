@@ -178,9 +178,8 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
 - **One download running** (`notification.png`, left):
   - The small icon [39], "Herb's DM · 6.2 MB/s" above the file name.
   - "1.9 GB / 4.0 GB · 6 min left" under it, then the bar of segments (Android 16 and later; a plain bar before).
-    Built 2026-12-02 with Android's plain bar on every version: its bar of segments (ProgressStyle) drew as one full
-    bar for our notification on the Android 16 emulator with 12 segments, while a test notification with 3 drew right.
-    Open until that's understood (`docs/agents/android.md`).
+    The file in 10 equal parts, each green once mostly fetched, blue where a connection works now, the track otherwise:
+    Android 16 draws at most 10 segments (11 or more and it draws one full bar, as if done).
   - Buttons: Pause, Stop All. Tapping it opens the Download screen.
 - **Two running, folded into one** (`notification.png`, right): one notification, "2 downloading · 42%", "9.3 MB/s · 6 min left", a line per file with its own percentage, one bar, and Pause All and Stop Queue. Tapping it opens the list.
 - **Finished:** "Finished: name" with Open. Settings ▸ Notifications turns this off.
