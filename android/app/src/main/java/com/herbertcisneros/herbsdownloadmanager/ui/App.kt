@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.herbertcisneros.herbsdownloadmanager.AppModel
+import com.herbertcisneros.herbsdownloadmanager.browser.HiddenPages
 import com.herbertcisneros.herbsdownloadmanager.Background
 
 /** The app's screens; the list is always at the bottom of the stack. */
@@ -46,7 +47,12 @@ data class NewRequest(
     val cookies: String? = null,
     val userAgent: String? = null,
     val from: String? = null,
-)
+) {
+    /** What the page that started this download asks the link's server with, while the link is still the page's. */
+    fun pageFor(link: String): com.herbertcisneros.herbsdownloadmanager.core.PageRequest? =
+        if (link == url && (referer != null || cookies != null || userAgent != null))
+            com.herbertcisneros.herbsdownloadmanager.core.PageRequest(referer, cookies, userAgent) else null
+}
 
 /** The state every screen shares: where we are, the question open, the selection, New Download. */
 class Ui(val model: AppModel, val finish: () -> Unit) {
@@ -110,6 +116,7 @@ fun App(ui: Ui) {
         is Screen.AddLinks -> AddLinksScreen(ui, s)
         Screen.Browse -> BrowseScreen(ui)
     }
+    HiddenPages()
     ui.newDownload?.let { NewDownloadSheet(ui, it) }
     ui.ask?.let { Questions(ui, it) }
 }

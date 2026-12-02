@@ -52,12 +52,6 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
@@ -91,7 +85,7 @@ fun Modifier.framed(): Modifier = this.border(1.dp, MaterialTheme.colorScheme.ou
 @Composable
 fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, modifier: Modifier = Modifier, look: Look = Look.Plain, onClick: () -> Unit) {
     TooltipBox(
-        positionProvider = rememberOnScreenTipPosition(),
+        positionProvider = BelowInside,
         tooltip = { PlainTooltip { Text(tip) } },
         state = rememberTooltipState(),
     ) {
@@ -107,24 +101,22 @@ fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = 
 }
 
 /**
- * Where a tooltip goes: centred under its button (above it when there's no room below), moved sideways to stay 8 dp
- * inside the screen, so a long tip by ☰ at the right edge is never cut off.
+ * Where a tooltip goes: under its button (a header's buttons sit right under the status bar, where one above would be
+ * drawn over the clock), and inside the screen with a 16 px margin, so both lines read whole at the right edge.
  */
-@Composable
-fun rememberOnScreenTipPosition(): PopupPositionProvider {
-    val density = LocalDensity.current
-    return remember(density) {
-        val margin = with(density) { 8.dp.roundToPx() }
-        val gap = with(density) { 4.dp.roundToPx() }
-        object : PopupPositionProvider {
-            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                val centred = anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2
-                val x = centred.coerceAtMost(windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
-                val below = anchorBounds.bottom + gap
-                val y = if (below + popupContentSize.height <= windowSize.height) below else anchorBounds.top - gap - popupContentSize.height
-                return IntOffset(x, y)
-            }
-        }
+private object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: androidx.compose.ui.unit.IntRect,
+        windowSize: androidx.compose.ui.unit.IntSize,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        popupContentSize: androidx.compose.ui.unit.IntSize,
+    ): androidx.compose.ui.unit.IntOffset {
+        val margin = 16
+        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
+            .coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+        val below = anchorBounds.bottom + 8
+        val y = if (below + popupContentSize.height <= windowSize.height) below else anchorBounds.top - popupContentSize.height - 8
+        return androidx.compose.ui.unit.IntOffset(x, y.coerceAtLeast(0))
     }
 }
 

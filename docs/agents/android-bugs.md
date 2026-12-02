@@ -64,6 +64,21 @@ when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 | A pasted YouTube link lists the page's thumbnails instead of the video | x | A YouTube link given to New Download or the share sheet lists the video (title, size), not the page's pictures; a live video says it can be downloaded after the broadcast |
 | Videos playing on WhatsApp Web couldn't be downloaded | x | When no fetched file matches and a `blob:` address holds a whole file, the page's copy is handed over and kept as it is; a streamed blob is refused (core side: `core/tests/feed_download.rs` `a_whole_file_from_a_page_is_kept_as_it_is`) |
 
+### Group 2 in the in-app browser (`BrowseTest`, 2026-12-02)
+
+| Bug | Android test |
+|---|---|
+| TikTok videos showed no picture or length | `foundOnThisPageListsWhatItPlayedAndItsFiles` (the clip answers only with the page's cookie and address; its card shows a picture and 0:06) |
+| An embedded player's stream (`/m3u8/<id>`) failed with 403 | `aPlaylistNamedByAPathPartIsFoundAndGetsThePlayersHeaders` |
+| "Take downloads" turned itself off on reloads | `aPagesDownloadOpensNewDownloadAndGoesWithItsCookiesThroughReloads` (always on in the app: no switch) |
+| Instagram reel button red (manifests in data replies) | `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded` |
+| Instagram stories (manifests kept on the site; `<`-escaped replies) | `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded`; matching a story by the id in its address is the page's button's, which Android hasn't |
+| YouTube Shorts don't download | `aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole` (internet) |
+| Embedded content (frames of other sites) | `aVideoInAnotherSitesFrameDownloadsWithTheFramesAddress`; `srcdoc` frames and shadow roots matter to the page's button only |
+| A pasted YouTube link lists the page's thumbnails | `aPastedYouTubeLinkListsTheVideoAndDownloadsIt` (internet) |
+| A paused feed video's cover picture downloaded | none: the page's button (content.js on the element under the pointer) isn't part of Android's browser, which lists what was played |
+| WhatsApp Web videos (a page's own `blob:` file) | none: only the page's button hands over a page's own file; the core's part is `core/tests/feed_download.rs` |
+
 ## 3. desktop-only
 
 | Bug | Done on desktop | Reason |

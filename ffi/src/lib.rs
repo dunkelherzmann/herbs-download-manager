@@ -407,6 +407,15 @@ pub struct PageScan {
     pub found: Vec<FoundLink>,
 }
 
+/// What the in-app browser knows of a download a page started: the page (its Referer), its cookies for the link (a
+/// Cookie header) and the browser's User-Agent.
+#[derive(uniffi::Record)]
+pub struct PageRequest {
+    pub referer: Option<String>,
+    pub cookies: Option<String>,
+    pub user_agent: Option<String>,
+}
+
 /// The download list, kept in a folder (the app's data folder).
 #[derive(uniffi::Object)]
 pub struct DownloadManager {
@@ -438,6 +447,68 @@ impl DownloadManager {
         stream: bool,
         sound_only: bool,
     ) -> AddResult {
+        self.add_dressed(url, mirrors, folder, name, size, connections, start, early, stream, sound_only, None)
+    }
+
+    /// `add` for a download a page started in the in-app browser: asked for as the browser asked (its User-Agent, the
+    /// page as Referer) and with the page's cookies, kept for this session as a sign-in for the link's site, as the
+    /// desktop browser extension's downloads are (§13).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_from_page(
+        &self,
+        url: String,
+        mirrors: Vec<String>,
+        folder: String,
+        name: Option<String>,
+        size: Option<u64>,
+        connections: u32,
+        start: bool,
+        early: Option<u64>,
+        stream: bool,
+        sound_only: bool,
+        page: PageRequest,
+    ) -> AddResult {
+        self.remember_page(url.clone(), page.cookies.clone().unwrap_or_default(), page.referer.clone().unwrap_or_default());
+        let dress = hd_core::transfer::Dress { user_agent: page.user_agent, referer: page.referer, origin: None, headers: Vec::new() };
+        self.add_dressed(url, mirrors, folder, name, size, connections, start, early, stream, sound_only, Some(dress))
+    }
+
+    /// A page's cookies and address for a link's site, for this session only (New Download checks a link a page
+    /// started with them, so a guarded link answers).
+    pub fn remember_page(&self, url: String, cookies: String, referer: String) {
+        if !cookies.is_empty() || !referer.is_empty() {
+            hd_core::control::remember_page_sign_in(&self.inner, &url, &cookies, &referer);
+        }
+    }
+
+    /// A message of the in-app browser's extension (the desktop extension's `hdm` requests: add, scan, feed,
+    /// preview), as JSON, answered as JSON. `downloads`: where an add saves when Settings ▸ Save to is unset. Blocks.
+    pub fn browser_message(&self, json: String, downloads: String) -> String {
+        let answer = match serde_json::from_str::<hd_core::control::Request>(&json) {
+            Ok(r) => hd_core::control::handle_browser(&self.inner, std::path::Path::new(&downloads), &r),
+            Err(e) => hd_core::control::Answer { error: Some(format!("Not a request: {e}")), ..Default::default() },
+        };
+        serde_json::to_string(&answer).unwrap_or_else(|_| r#"{"ok":false}"#.into())
+    }
+}
+
+// Not exported: the private helper both adds share.
+impl DownloadManager {
+    #[allow(clippy::too_many_arguments)]
+    fn add_dressed(
+        &self,
+        url: String,
+        mirrors: Vec<String>,
+        folder: String,
+        name: Option<String>,
+        size: Option<u64>,
+        connections: u32,
+        start: bool,
+        early: Option<u64>,
+        stream: bool,
+        sound_only: bool,
+        dress: Option<hd_core::transfer::Dress>,
+    ) -> AddResult {
         let s = self.inner.settings();
         // Sound only: Settings' quality and sound language, the picture left out.
         let choice = sound_only.then(|| hd_core::media::StreamChoice { sound_only: true, ..s.stream_choice() });
@@ -454,10 +525,14 @@ impl DownloadManager {
             early,
             stream,
             choice,
-            dress: None,
+            dress,
         });
         AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
     }
+}
+
+#[uniffi::export]
+impl DownloadManager {
 
     /// What adding a link would do: become a mirror of an unfinished download of the same file, clash with a
     /// different file of that name in the list or the folder, or be a new download.

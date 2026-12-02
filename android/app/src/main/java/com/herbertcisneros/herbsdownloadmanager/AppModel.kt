@@ -94,13 +94,19 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     /** Reads the list again (twice a second, and at once after each action). */
     fun refresh() {
         if (closed) return
-        val rows = core.rows()
-        _rows.value = rows
-        _queueRunning.value = core.queueRunning()
-        _queueText.value = core.queueText()
-        _segments.value = rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
-            .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) }
-        Background.update(ctx, this, rows, _queueRunning.value, _queueText.value)
+        try {
+            val rows = core.rows()
+            _rows.value = rows
+            _queueRunning.value = core.queueRunning()
+            _queueText.value = core.queueText()
+            _segments.value = rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
+                .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) }
+            if (closed) return
+            Background.update(ctx, this, rows, _queueRunning.value, _queueText.value)
+        } catch (e: IllegalStateException) {
+            // The list was let go while it was read (Quit, or a test's new list): nothing to show any more.
+            if (!closed) throw e
+        }
     }
 
     fun refreshTrash() {
@@ -190,7 +196,10 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
             }
         }
         val go = start && !heldForWifi
-        val r = core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
+        // A page's download goes as the page asked for it (its cookies, address and the browser's User-Agent).
+        val page = request?.pageFor(url)
+        val r = if (page != null) core.addFromPage(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly, page)
+        else core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
         if (start && !go) showNote("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)")
         else if (r.asMirror) showNote("Added as a mirror of “${core.rows().firstOrNull { it.id == r.id }?.name}”")
         refresh()
@@ -330,7 +339,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         fun reset(ctx: Context, dataDir: File, downloadsDir: File): AppModel = synchronized(this) {
             // Every job of the old list stops first, and one in the middle of a refresh() finishes it: cancel alone
             // let a refresh call the closed core ("DownloadManager object has already been destroyed", flaky tests).
-            model?.let { kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
+            model?.let { it.closed = true; kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
             Background.stopAll(ctx)
             ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().clear().commit()
             AppModel(ctx.applicationContext, dataDir.apply { mkdirs() }, downloadsDir.apply { mkdirs() }).also { model = it }

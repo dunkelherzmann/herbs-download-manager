@@ -236,6 +236,95 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+// Android's in-app browser runs the extension with no `hdm` between it and the list: the app answers its messages.
+#[test]
+fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let mut guarded = MockFile::new(pattern(5000, 9));
+    guarded.requires = vec![("cookie".into(), "session=abc".into()), ("referer".into(), "http://127.0.0.1/page".into())];
+    s.put("/guarded.bin", guarded);
+    let dir = folder("in-app");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+
+    let bare = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true}));
+    assert!(bare.error.as_deref().unwrap().contains("can't download"), "{bare:?}");
+    let added = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true, "cookies": "session=abc",
+                           "referer": "http://127.0.0.1/page"}));
+    assert!(added.ok, "{added:?}");
+    let id = m.rows()[0].id;
+    let until = Instant::now() + Duration::from_secs(30);
+    while !matches!(m.rows()[0].status, hd_core::manager::Status::Finished) {
+        assert!(Instant::now() < until, "the guarded file never finished: {:?}", m.rows()[0].status);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(std::fs::read(dir.join("files/guarded.bin")).unwrap(), pattern(5000, 9), "download {id}");
+    assert!(ask(json!({"command": "open"})).ok, "the app is open already");
+    assert!(ask(json!({"command": "remove", "ids": [id]})).error.unwrap().contains("can't ask for “remove”"));
+    // android-bugs.md: an embedded player's stream at /m3u8/<id> whose playlist, too, wants the player's token. The
+    // check before adding asks with the player's headers, as the download does.
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
+    let token = |data: Vec<u8>| {
+        let mut f = MockFile::new(data);
+        f.requires = vec![("x-token".into(), "t1".into())];
+        f
+    };
+    s.put("/m3u8/abc", token(std::fs::read(media.join("index.m3u8")).unwrap()));
+    for n in 0..3 {
+        s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
+    }
+    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4",
+                            "referer": "http://127.0.0.1/player", "headers": [["X-Token", "t1"]]}));
+    assert!(stream.ok, "{stream:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "player.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let preview = ask(json!({"command": "preview", "urls": [s.url("/missing.m3u8")]}));
+    assert!(!preview.ok && preview.error.is_some(), "a preview is made here and says why it failed: {preview:?}");
+
+    // A download a page starts reaches New Download, which checks the link with the page's cookies and address.
+    control::remember_page_sign_in(&m, "https://files.example.org/a.zip", "k=v", "https://example.org/get");
+    match m.vault().for_host("files.example.org") {
+        hd_core::vault::Lookup::Found(sign_in) => assert_eq!((sign_in.cookies.as_str(), sign_in.referer.as_str()), ("k=v", "https://example.org/get")),
+        _ => panic!("the page's cookies weren't kept for the link's site"),
+    }
+    assert!(m.vault().list().is_empty(), "nor written to sign-ins.json");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+// Android's app makes the list's previews in one process, several at once: each must get its own temp files.
+#[test]
+fn previews_made_at_once_in_one_process_each_get_their_own() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    for folder in ["h264-ts", "hevc-ts"] {
+        let media = hd_core::test_crate_dir().join("tests/media").join(folder);
+        for name in ["index.m3u8", "s0.ts", "s1.ts", "s2.ts"] {
+            s.put(&format!("/{folder}/{name}"), MockFile::new(std::fs::read(media.join(name)).unwrap()));
+        }
+    }
+    let dir = folder("previews");
+    let m = Manager::open(&dir).unwrap();
+    let preview = |folder: &str| {
+        let r: Request = serde_json::from_value(json!({"command": "preview", "urls": [s.url(&format!("/{folder}/index.m3u8"))]})).unwrap();
+        control::handle_browser(&m, &dir.join("files"), &r)
+    };
+    let alone = (preview("h264-ts").preview.unwrap().mp4, preview("hevc-ts").preview.unwrap().mp4);
+    for _ in 0..4 {
+        let (a, b) = std::thread::scope(|t| {
+            let a = t.spawn(|| preview("h264-ts"));
+            let b = t.spawn(|| preview("hevc-ts"));
+            (a.join().unwrap(), b.join().unwrap())
+        });
+        assert_eq!(a.preview.expect("the first preview").mp4, alone.0, "the first stream's own picture");
+        assert_eq!(b.preview.expect("the second preview").mp4, alone.1, "the second stream's own picture");
+    }
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
     let rt = tokio::runtime::Runtime::new().unwrap();
