@@ -74,7 +74,7 @@ impl Manager {
     pub fn trash_file(&self, file: &Path) -> std::io::Result<()> {
         let trash = self.app_trash().ok_or_else(|| std::io::Error::other("there's no Trash"))?;
         match new_item(&trash, None, None, &[file.to_path_buf()]) {
-            (Some(_), kept) if kept.is_empty() => Ok(()),
+            (Some(_), _) => Ok(()),
             _ => Err(std::io::Error::other(format!("{} couldn't go to the Trash", file.display()))),
         }
     }

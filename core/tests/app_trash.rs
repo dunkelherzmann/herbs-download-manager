@@ -197,6 +197,8 @@ fn an_unfinished_download_restored_from_the_trash_goes_on_where_it_stopped() {
     let row = m.rows().remove(0);
     assert_eq!(row.status, Status::Paused, "restored, not started");
     assert!(row.downloaded >= 2 * MIB as u64);
+    // Its progress is what its resume state says it has, never more than the file.
+    assert!(row.downloaded < 8 * MIB as u64, "{}", row.downloaded);
     m.resume(&[row.id]);
     wait(&m, row.id, |s| *s == Status::Finished);
     assert_eq!(std::fs::read(m.rows()[0].path.clone().unwrap()).unwrap(), data);
