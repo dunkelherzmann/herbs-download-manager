@@ -1186,8 +1186,8 @@ def settings(c):
          ("Subtitles", "None"), ("Scheduler", None), ("Start the queue at", "Off"), ("Stop the queue at", "Off"),
          ("Days", "Every day")],
         [("Sign-ins and servers", None), ("Sign-ins", "2 saved, encrypted"),
-         ("Server limits", "1 server limits connections"), ("Suggested, not asked for", None),
-         ("Only on Wi-Fi", "sugg")],
+         ("Server limits", "1 server limits connections"), ("Network", None),
+         ("Only on Wi-Fi", "wifi0")],
     ]
     for i, g in enumerate(groups):
         X = px(i)
@@ -1207,12 +1207,15 @@ def settings(c):
                 p.badge(X + PW - 14, y + 4, 25)
                 y += 62
                 continue
-            if val == "swd1":
+            if val in ("swd1", "wifi0"):  # a switch with a line under its label
+                on = val == "swd1"
+                desc = ("Shows a note on the main screen when no VPN is on" if on
+                        else "Downloads wait while on mobile data and go on over Wi-Fi")
                 p.t(X + 16, y + 28, lab, 15)
-                p.t(X + 16, y + 47, "Shows a note on the main screen when no VPN is on", 12, c["dim"], maxw=PW - 96)
-                p.r(X + PW - 64, y + 20, 44, 24, c["acc"], rx=12)  # centred on the two-line row, as Material 3 does
-                p.circ(X + PW - 32, y + 32, 9, "#ffffff")
-                p.badge(X + PW - 74, y + 4, 46)
+                p.t(X + 16, y + 47, desc, 12, c["dim"], maxw=PW - 96)
+                p.r(X + PW - 64, y + 20, 44, 24, c["acc"] if on else c["btn"], rx=12)  # centred on the two-line row
+                p.circ(X + PW - 32 if on else X + PW - 52, y + 32, 9, "#ffffff")
+                p.badge(X + PW - 74, y + 4, 46 if on else 25)
                 y += 62
                 continue
             if val.startswith("sw"):
