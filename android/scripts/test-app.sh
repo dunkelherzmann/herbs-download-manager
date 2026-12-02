@@ -5,6 +5,14 @@ set -u
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
 sh ../scripts/emulator.sh >/dev/null
+# One run at a time on the emulator (several sessions share it): wait for the lock, and free it at the end.
+lock="$HOME/Library/Caches/hdm-test-emulator.lock"
+until mkdir "$lock" 2>/dev/null; do
+    # A lock whose run has gone (killed) is taken over.
+    if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi
+    sleep 5
+done
+echo $$ > "$lock/pid"
 # The test servers (hd-mock) on the Mac, reached from the emulator through adb reverse: 8480-8482 the feature
 # servers ($L, $M1, $M2), 8490 a file without ranges that can't resume ($NR).
 (cd ../.. && cargo build -q --release -p hd-mock) || exit 1
@@ -13,7 +21,7 @@ mkdir -p build
 mock1=$!
 ../../target/release/hd-mock --size 8 --mirrors 0 --port 8490 --no-ranges --rate 512 >/dev/null 2>&1 &
 mock2=$!
-trap 'kill $mock1 $mock2 2>/dev/null' EXIT
+trap 'kill $mock1 $mock2 2>/dev/null; rm -rf "$lock"' EXIT
 for p in 8480 8481 8482 8490; do adb reverse tcp:$p tcp:$p >/dev/null; done
 until grep -q sha256 build/hd-mock.log 2>/dev/null; do sleep 0.2; done
 sha="$(awk '/sha256/ { print $3 }' build/hd-mock.log)"
