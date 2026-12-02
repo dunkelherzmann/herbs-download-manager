@@ -25,11 +25,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
@@ -113,6 +116,17 @@ fun MainMenu(ui: Ui, open: Boolean, browser: com.herbertcisneros.herbsdownloadma
                     item("Favorites") { ui.go(Screen.Favorites) }
                     item("History") { ui.go(Screen.History) }
                     if (!browser.incognito) item("Incognito") { com.herbertcisneros.herbsdownloadmanager.browser.Browser.startIncognito(ctx) }
+                    // Desktop site: a switch, its check showing while it's on (as phone browsers show it).
+                    DropdownMenuItem(
+                        text = { Text("Desktop site") }, enabled = web,
+                        trailingIcon = { if (browser.desktop) Icon(Icons.Outlined.Check, "On") },
+                        modifier = Modifier.semantics { stateDescription = if (browser.desktop) "On" else "Off" },
+                        onClick = {
+                            close()
+                            browser.showDesktopSite(!browser.desktop)
+                            model.showNote(if (browser.desktop) "Desktop site: the page loads as on a computer" else "Mobile site: the page loads as on a phone")
+                        },
+                    )
                     HorizontalDivider()
                 }
                 sub("File", Page.File)

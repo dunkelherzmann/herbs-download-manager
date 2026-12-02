@@ -238,7 +238,11 @@ and favorites. It should act as a browser." The address row stays exactly as app
 - **☰ in the browser** [47, 48] starts with the browser's own items, then the app's menu exactly as on every other
   screen [2]. Text only, one left edge, like the main menu:
   - **Add to Favorites** (or **Remove from Favorites** when the page is already one) · **Favorites** · **History** ·
-    **Incognito** — File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager — Quit Herb's DM.
+    **Incognito** · **Desktop site** — File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager —
+    Quit Herb's DM.
+  - **Desktop site** (2026-12-03) loads the page again as a computer's browser, at a computer's page width, with a ✓
+    after it while it's on; choosing it again goes back to the phone's site. A note says which. It stays with the page
+    until turned off (WhatsApp Web turns phones away; phone browsers offer the same item).
   - **Add to Favorites** [47] keeps the page you're on, under its title; the item then reads Remove from Favorites. Either
     way a short note shows for a few seconds above the bottom bar, with **Undo** [53].
   - **While incognito** the Incognito item is gone (Leave, on the strip, is the one way out); Add to Favorites, Favorites

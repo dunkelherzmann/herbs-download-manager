@@ -1109,7 +1109,9 @@ The Android version's screens, words and behaviour are specified in `design/andr
 - **The in-app browser** (Browse, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
   unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
 - **It acts as a browser** (layout.md [47–53]): the browser's ☰ starts with Add to Favorites (Remove from Favorites
-  on a saved page), Favorites, History and Incognito, then the app's menu.
+  on a saved page), Favorites, History, Incognito and Desktop site, then the app's menu. Desktop site (a ✓ while on)
+  loads the page again as a computer's browser at a computer's page width, until chosen again; downloads go with that
+  User-Agent.
   - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
     address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); Search shows the pages
     whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,

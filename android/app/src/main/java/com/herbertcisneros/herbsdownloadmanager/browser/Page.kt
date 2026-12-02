@@ -69,6 +69,24 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     var minSizeKnown = false
     var userAgent: String = GeckoSession.getDefaultUserAgent()
         private set
+    /**
+     * Desktop site (☰ ▸ Desktop site, Herbert 2026-12-03): the page asks as a computer's browser, at a computer's page
+     * width, until it's turned off, as phone browsers offer it (WhatsApp Web turns phones away). A page out of sight
+     * always asks so.
+     */
+    var desktop by mutableStateOf(hidden)
+        private set
+
+    /** Turns Desktop site on or off and loads the page again as the new kind of browser. */
+    fun showDesktopSite(on: Boolean) {
+        if (on == desktop) return
+        desktop = on
+        session.settings.userAgentMode = if (on) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        session.settings.viewportMode = if (on) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        // Downloads go with the browser's own User-Agent (a server may tie a link to it).
+        session.userAgent.accept { ua -> if (ua != null) userAgent = ua }
+        if (url.startsWith("http")) session.reload()
+    }
     /** A download the page started: New Download opens with it. */
     var onDownload: ((NewRequest) -> Unit)? = null
     private var scan: Job? = null

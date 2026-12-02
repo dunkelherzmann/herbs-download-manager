@@ -568,6 +568,26 @@ class BrowseTest : Base() {
         assertTrue(theDownload().length() > 50_000)
     }
 
+    /**
+     * enhancements.md 2026-12-03 (WhatsApp Web turns phones away): ☰ ▸ Desktop site loads the page again as a computer's
+     * browser at a computer's width, its check shows while it's on, and downloads go with that User-Agent; again, off.
+     */
+    @Test fun desktopSiteLoadsThePageAsAComputerAndBack() {
+        browse()
+        open("$L/browse/ua.html")
+        waitUntil(30) { page.title == "phone narrow" }
+        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
+        rule.onNodeWithText("Desktop site").performClick()
+        waitUntil(30) { page.title == "computer wide" }
+        assertTrue(page.desktop && !page.userAgent.contains("Mobile"))
+        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
+        rule.onNode(hasText("Desktop site") and hasClickAction()).assertExists()
+        rule.onNodeWithContentDescription("On").assertExists()
+        rule.onNodeWithText("Desktop site").performClick()
+        waitUntil(30) { page.title == "phone narrow" }
+        assertTrue(!page.desktop && page.userAgent.contains("Mobile"))
+    }
+
     @Test fun browseOpensTheLastPageAfterARestart() {
         browse()
         open(pageUrl)
