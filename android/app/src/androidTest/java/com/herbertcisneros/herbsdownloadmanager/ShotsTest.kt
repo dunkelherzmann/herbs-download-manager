@@ -202,8 +202,8 @@ class ShotsTest : Base() {
         // A running download without ranges (one connection, the whole file): a finished one would open its file.
         // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
         // there goes at the end.
-        // A name of its own: the list's other test.bin rows are in the tests' folder.
-        val id = model.core.add("$NR/test.bin", emptyList(), download, "ubuntu-test.bin", null, 4u, true, null, false, false).id
+        // A link and a name of its own: the same link would join an unfinished test.bin as its mirror.
+        val id = model.core.add("$NR/test.bin?for=pictures", emptyList(), download, "ubuntu-test.bin", null, 4u, true, null, false, false).id
         model.refresh()
         inDownload = model.rows.value.first { it.id == id }.name
         waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
