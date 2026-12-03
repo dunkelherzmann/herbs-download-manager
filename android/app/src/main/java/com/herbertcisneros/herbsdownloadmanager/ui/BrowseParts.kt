@@ -708,11 +708,11 @@ fun NewTabPage(ui: Ui, page: Page) {
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 24.dp).testTag("new-tab")) {
         if (favorites.isNotEmpty()) {
-            Text("Favorites", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Favorites", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             TileRow(favorites.take(4).map { it.name.ifEmpty { it.url } to it.url }, Icons.Outlined.StarOutline) { page.go(it) }
         }
         if (most.isNotEmpty()) {
-            Text("Most visited", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Most visited", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             TileRow(most.map { (Uri.parse(it.url).host ?: it.url) to it.url }, Icons.Outlined.History) { page.go(it) }
         }
     }

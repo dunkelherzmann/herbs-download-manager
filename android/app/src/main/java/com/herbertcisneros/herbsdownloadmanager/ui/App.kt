@@ -100,7 +100,14 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
     var askPermissions: ((List<String>, () -> Unit) -> Unit)? = null
     private val tabsFile = java.io.File(model.dataDir, "tabs.json")
 
+    companion object {
+        /** The window's Ui, the last one made (tests reach the tabs through it). */
+        @Volatile var last: Ui? = null
+            private set
+    }
+
     init {
+        last = this
         restoreTabs()
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         browser.onNewWindow = { opener, page ->
@@ -160,6 +167,8 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         if (web != null) switchTo(web.id) else newTab()
     }
     private var lastWeb: Long? = null
+    /** The normal web tab last in sight: Leave goes back to it. */
+    private var lastNormalWeb: Long? = null
 
     /** ☰ ▸ New Tab, Tabs ▸ New Tab: a blank web tab just after the one in sight [56]. */
     fun newTab(incognito: Boolean = false, openedBy: Long? = null): AppTab {
@@ -195,7 +204,7 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         if (id == currentId) return
         cameFrom = currentId
         currentId = id
-        if (current.root is Screen.Web) lastWeb = id
+        (current.root as? Screen.Web)?.let { lastWeb = id; if (!it.incognito) lastNormalWeb = id }
         saveTabs()
     }
 
@@ -239,9 +248,10 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         val web = tab.root as? Screen.Web
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         val page = web?.let { browser.pages[it.page] }
-        val url = page?.url ?: tab.savedUrl
-        val title = page?.title ?: tab.savedTitle
-        val state = page?.state ?: tab.savedState
+        // (A blank tab comes back blank.)
+        val url = (page?.url ?: tab.savedUrl).takeIf { it.startsWith("http") } ?: ""
+        val title = if (url.isEmpty()) "" else page?.title ?: tab.savedTitle
+        val state = if (url.isEmpty()) null else page?.state ?: tab.savedState
         if (web?.incognito == true && tabs.count { (it.root as? Screen.Web)?.incognito == true } == 1) return leaveIncognito()
         tabs.removeAt(at)
         web?.let { browser.close(it.page) }
@@ -267,7 +277,8 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         val saved = gone.map { tab ->
             val web = tab.root as? Screen.Web
             val page = web?.let { browser.pages[it.page] }
-            Triple(tab, page?.url ?: tab.savedUrl, page?.state ?: tab.savedState) to (page?.title ?: tab.savedTitle)
+            val url = (page?.url ?: tab.savedUrl).takeIf { it.startsWith("http") } ?: ""
+            Triple(tab, url, if (url.isEmpty()) null else page?.state ?: tab.savedState) to (if (url.isEmpty()) "" else page?.title ?: tab.savedTitle)
         }
         gone.forEach { tab -> tabs.remove(tab); (tab.root as? Screen.Web)?.let { browser.close(it.page) } }
         if (tabs.none { it.id == currentId }) currentId = 0
@@ -292,7 +303,8 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         tabs.removeAll(gone)
         com.herbertcisneros.herbsdownloadmanager.browser.Browser.leaveIncognito()
         if (wasShown || tabs.none { it.id == currentId }) {
-            currentId = cameFrom?.takeIf { c -> tabs.any { it.id == c } } ?: lastWeb?.takeIf { w -> tabs.any { it.id == w } } ?: 0
+            // Back to your own tab (incognito.png): the normal page last in sight, or the tab you came from.
+            currentId = listOf(lastNormalWeb, cameFrom).firstOrNull { c -> c != null && tabs.any { it.id == c } } ?: 0
         }
         model.showNote("Incognito ended; its cookies are deleted")
     }
@@ -314,8 +326,13 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
                 is Screen.Web -> {
                     if (r.incognito) continue
                     val page = browser.pages[r.page]
-                    o.put("kind", "web").put("url", page?.url ?: tab.savedUrl).put("title", page?.title ?: tab.savedTitle)
-                    (page?.state ?: tab.savedState)?.let { o.put("state", it) }
+                    val url = page?.url ?: tab.savedUrl
+                    // A blank tab (about:blank) comes back blank, with its new-tab page.
+                    if (!url.startsWith("http")) o.put("kind", "web").put("url", "").put("title", "")
+                    else {
+                        o.put("kind", "web").put("url", url).put("title", page?.title ?: tab.savedTitle)
+                        (page?.state ?: tab.savedState)?.let { o.put("state", it) }
+                    }
                 }
                 else -> continue
             }
@@ -351,7 +368,7 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
             if (i == saved.optInt("shown") && tab != null) shownId = tab.id
         }
         currentId = shownId
-        if (current.root is Screen.Web) lastWeb = currentId
+        (current.root as? Screen.Web)?.let { lastWeb = currentId; lastNormalWeb = currentId }
     }
 
     /** The downloads ☰ ▸ Tasks acts on: the open Download screen's, or the selection. */

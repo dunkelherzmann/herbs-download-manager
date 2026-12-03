@@ -121,7 +121,7 @@ class ScreensTest : Base() {
         rule.onNodeWithText("Options").performClick()
         rule.onNodeWithText("Speed limit").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Herb's DM").assertIsDisplayed()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
         // The last tab is remembered.
         assertEquals(3, model.detailTab)
     }

@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Browser features</title>
+<style>
+  body { margin: 0; font: 18px sans-serif; }
+  /* Android's BrowseTest presses these by where they are in the view: the link fills the top 40%, the list the next 20%. */
+  #link { display: block; height: 40vh; background: #cde; color: #036; }
+  #pick { display: block; width: 100%; height: 20vh; margin-top: 5vh; font-size: 24px; }
+  /* The answer the page gives, for the test to read. */
+</style></head>
+<body>
+<a id="link" href="page.html">Ubuntu's release page</a>
+<select id="pick" onchange="document.title = 'Picked ' + this.value">
+  <option value="none">Pick a release</option>
+  <option value="noble">Noble Numbat</option>
+  <option value="plucky">Plucky Puffin</option>
+</select>
+<p>needle one, needle two, needle three.</p>
+</body></html>

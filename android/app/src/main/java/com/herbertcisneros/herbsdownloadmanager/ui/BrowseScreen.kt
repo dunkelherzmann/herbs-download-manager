@@ -6,6 +6,8 @@ import androidx.compose.material.icons.outlined.Close
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,7 +123,11 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
         val state = tab.savedState
         val url = tab.savedUrl
         if (state == null && url.isEmpty()) {
-            focus.requestFocus()
+            // After ☰'s sheet has gone (it takes the focus back as it closes).
+            androidx.compose.runtime.snapshotFlow { ui.menu }.first { !it }
+            kotlinx.coroutines.delay(350)
+            // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.)
+            if (page.opened == 0) runCatching { focus.requestFocus() }
             return@LaunchedEffect
         }
         withTimeoutOrNull(30_000) { Gecko.ubo.first { it != null } }
@@ -159,7 +165,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
             // Found on this page above the bars, and above a note while one shows [64].
             Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                if (!editing && !page.fullScreen) FoundButton(page) { found = true }
+                if (!editing && !page.fullScreen && !blank) FoundButton(page) { found = true }
                 NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
             }
             // Suggestions while typing, just above the field [84].
@@ -175,7 +181,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
                     ModeStrips(page) { look = true }
                     if (page.finding) FindBar(page)
                     else AddressField(page, focus, editing = { editing = it }, onType = { typed = it }, onShield = { shield = true })
-                    ButtonRow(
+                    // While typing, the field rides on the keyboard and the row stays under it [63].
+                    if (!editing) ButtonRow(
                         ui, onBack = { if (page.canBack) page.session.goBack() else ui.back() },
                         onForward = { page.session.goForward() }, forwardEnabled = page.canForward, incognito = page.incognito,
                     )
@@ -247,10 +254,15 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
     LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp).height(40.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp)).padding(start = 7.dp, end = 2.dp),
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            .let { if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else it }
+            .padding(start = 7.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!focused) ShieldChip(page.blocked, onShield)
+        // A blank tab has no page to block on: the search sign, as while typing.
+        if (!focused && page.url.startsWith("http")) ShieldChip(page.blocked, onShield)
+        else Icon(androidx.compose.material.icons.Icons.Outlined.Search, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
         BasicTextField(
             field, { field = it; onType(it.text) },
@@ -266,7 +278,7 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
                 focused = it.isFocused
                 editing(it.isFocused)
                 // The whole address to edit, selected, while the field has the focus; the site's address otherwise.
-                if (it.isFocused) field = TextFieldValue(page.url, TextRange(0, page.url.length))
+                if (it.isFocused) shownAddress(page.url).let { u -> field = TextFieldValue(if (u.isEmpty()) "" else page.url, TextRange(0, if (u.isEmpty()) 0 else page.url.length)) }
             }.semantics { contentDescription = "Address" },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
@@ -288,7 +300,7 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
 
 /** The address as the field shows it when not editing: its site (the host and port). */
 private fun shownAddress(url: String) =
-    if (url.startsWith("http")) url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#') else url
+    if (url == "about:blank") "" else if (url.startsWith("http")) url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#') else url
 
 /** The ad blocker's shield and how many it blocked on this page [43]: 26 dp tall at the field's start. */
 @Composable
@@ -312,7 +324,7 @@ private fun FoundButton(page: Page, onFound: () -> Unit) {
     val text = "Found on this page ($n)"
     val modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).height(36.dp)
     if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface)) {
         Text(text, fontSize = 13.5.sp, maxLines = 1)
     } else Button(onClick = onFound, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp)) {
         Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -455,7 +467,7 @@ private fun IncognitoWelcome() {
         Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
         for (line in listOf(
-            "Pages you visit here don't go into History, and Browse won't reopen them.",
+            "Pages you open here don't go into History, and don't come back after a restart.",
             "Leave deletes this session's cookies and site data: you're signed out of every site you used here.",
             "Downloads still go to your list, and favorites you add are kept.",
         )) {

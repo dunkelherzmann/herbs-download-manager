@@ -103,5 +103,10 @@ open class Base {
     }
 }
 
+/** The text field of a 40 dp field over the bars (Search downloads, Search History: `FieldPill`, tagged "search"). */
+fun SemanticsNodeInteractionsProvider.searchField() = onNode(
+    androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search"))
+)
+
 fun SemanticsNodeInteractionsProvider.exists(text: String) =
     onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()

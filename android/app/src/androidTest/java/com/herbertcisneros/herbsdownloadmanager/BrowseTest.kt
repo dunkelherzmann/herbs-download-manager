@@ -53,12 +53,14 @@ class BrowseTest : Base() {
         }
     }
 
-    private val page: Page get() = Browser.page!!
+    /** The page of the web tab in sight. */
+    private val page: Page get() = Browser.shown!!
+    private val ui get() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
 
     private fun browse() {
-        rule.onNodeWithText("Browse").performClick()
-        runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.page != null } }.onFailure {
-            throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.page}", it)
+        if (ui.screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
+            throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
         }
     }
 
@@ -81,7 +83,7 @@ class BrowseTest : Base() {
     @Test fun theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt() {
         browse()
         // No last page yet: a blank page with the address field ready.
-        rule.onNodeWithTag("address").assertIsFocused()
+        waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
         rule.onNodeWithTag("address").performTextInput(pageUrl)
         rule.onNodeWithTag("address").performImeAction()
         waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" }
@@ -568,12 +570,209 @@ class BrowseTest : Base() {
         assertTrue(theDownload().length() > 50_000)
     }
 
-    @Test fun browseOpensTheLastPageAfterARestart() {
+    /** The tab button: Tabs, every tab. */
+    private fun tabs() = rule.onNodeWithTag("tabs-button").performClick()
+
+    /** Taps the Undo of the note in sight. */
+    private fun undo() = rule.onNode(hasText("Undo") and hasClickAction()).performClick()
+
+    /** ☰ ▸ a tile of its grid. */
+    private fun tile(name: String) {
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithTag("tile:$name").performClick()
+    }
+
+    /** The web tabs' pages, in the tabs' order. */
+    /**
+     * Tabs (layout.md [54–57, 97–100]): ☰ ▸ New Tab opens a second page in a tab of its own; the tab button counts every
+     * tab; Tabs switches between them, each keeping its page; ✕ closes one with Undo, which brings it back with its
+     * page; Close All leaves Downloads, with Undo.
+     */
+    @Test fun tabsOpenSwitchAndCloseWithUndo() {
         browse()
         open(pageUrl)
+        val first = page
+        tile("New Tab")
+        waitUntil { Browser.shown != null && Browser.shown !== first }
+        open("$L/browse/player.html")
+        rule.onNodeWithContentDescription("Tabs, 3 open").assertExists()
+        tabs()
+        rule.onNodeWithTag("tab:Downloads").assertExists()
+        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        waitUntil { Browser.shown === first }
+        assertEquals("each tab keeps its page", pageUrl, page.url)
+        // ✕ on the player's tab: closed, then back with its page through Undo.
+        tabs()
+        val playerTitle = ui.tabs.mapNotNull { t -> (t.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.let { Browser.pages[it.page] } }
+            .first { it !== first }.title
+        rule.onNodeWithContentDescription("Close tab $playerTitle").performClick()
+        waitFor("Tab closed")
+        assertEquals(2, ui.tabs.size)
+        undo()
+        waitUntil { ui.tabs.size == 3 }
+        rule.onNodeWithTag("tab:$playerTitle").performClick()
+        waitUntil(60) { Browser.shown != null && page.url == "$L/browse/player.html" && !page.loading }
+        // Close All: Downloads stays, with Undo.
+        tabs()
+        rule.onNodeWithText("Close All").performClick()
+        waitFor("2 tabs closed")
+        assertEquals(1, ui.tabs.size)
+        rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
+        undo()
+        waitUntil { ui.tabs.size == 3 }
+    }
+
+    /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
+    @Test fun aPagesNewWindowOpensATabAndBackReturnsToItsOpener() {
+        browse()
+        open(pageUrl)
+        val opener = page
+        rule.runOnUiThread { opener.session.loadUri("javascript:void(window.open('$L/browse/features.html'))") }
+        waitUntil(30) { Browser.shown != null && Browser.shown !== opener }
+        waitUntil(60) { page.url == "$L/browse/features.html" }
+        assertEquals(3, ui.tabs.size)
+        Espresso.pressBack()
+        waitUntil { Browser.shown === opener }
+        assertEquals("the opened tab closed", 2, ui.tabs.size)
+    }
+
+    /**
+     * What a page found stays with its tab (layout.md [64]): page.html's videos and files in its tab, the player's
+     * stream in the other; switching back shows the first tab's list unchanged.
+     */
+    @Test fun whatAPageFoundStaysWithItsTab() {
+        browse()
+        open(pageUrl)
+        val first = page
+        waitUntil(60) { first.items.any { it.optString("url").endsWith("/clip.mp4") } }
+        tile("New Tab")
+        waitUntil { Browser.shown != null && Browser.shown !== first }
+        open("$L/browse/player.html")
+        val second = page
+        waitUntil(60) { second.items.any { it.optString("kind") == "stream" } }
+        assertTrue("the player's tab lists only its own", second.items.none { it.optString("url").endsWith("/clip.mp4") })
+        foundSheet()
+        waitFor("Embedded player")
+        assertTrue(!rule.exists("clip.mp4"))
+        Espresso.pressBack()
+        tabs()
+        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        waitUntil { Browser.shown === first }
+        foundSheet()
+        waitFor("clip.mp4")
+        assertTrue(!rule.exists("Embedded player"))
+        // Its download goes with its own page (clip.mp4 answers only page.html's cookie and address).
+        inCard("clip.mp4", "Download").performScrollTo().performClick()
+        finished(1)
+        assertTrue(File(dl, "clip.mp4").length() > 100_000)
+    }
+
+    /**
+     * Tabs come back after a restart (layout.md [61, 107]): every normal tab in its order, the one in sight in front,
+     * its page loaded; incognito tabs don't.
+     */
+    @Test fun tabsComeBackAfterARelaunchButIncognitoOnesDont() {
+        browse()
+        open(pageUrl)
+        tile("New Tab")
+        waitUntil { Browser.shown != null && page.url != pageUrl }
+        open("$L/browse/player.html")
+        tile("New Incognito Tab")
+        waitUntil { Browser.shown?.incognito == true }
+        tabs()
+        rule.onNodeWithText("Tabs 3").performClick()
+        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        waitUntil { page.url == pageUrl }
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Browser.reset() }
         relaunch()
+        waitUntil(90) { Browser.shown != null && page.url == pageUrl }
+        assertEquals("Downloads and both pages, no incognito tab", 3, ui.tabs.size)
+        assertTrue(ui.tabs.none { (it.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.incognito == true })
+        assertEquals("in their order", listOf(pageUrl, "$L/browse/player.html"), ui.tabs.drop(1).map { t ->
+            Browser.pages[(t.root as com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web).page]?.url ?: t.savedUrl
+        })
+        tabs()
+        rule.onNodeWithTag("tab:Embedded player").performClick()
+        waitUntil(60) { page.url == "$L/browse/player.html" }
+    }
+
+    /**
+     * Found on this page can be cleared (bugs.md, layout.md [106]): ✕ takes one item off with Undo; Delete All takes
+     * every one off, closes the sheet and leaves Found reading (0), with Undo; Reload brings them back.
+     */
+    @Test fun foundsRemoveAndDeleteAllWithUndo() {
         browse()
+        open(pageUrl)
+        waitUntil(60) { page.items.size >= 3 }
+        foundSheet()
+        waitFor("Played on this page")
+        rule.onNodeWithContentDescription("Remove framed.mp4 from this list").performScrollTo().performClick()
+        waitFor("Removed from the list")
+        assertTrue(page.foundItems.none { it.optString("url").endsWith("/framed.mp4") })
+        undo()
+        waitUntil { page.foundItems.any { it.optString("url").endsWith("/framed.mp4") } }
+        rule.onNodeWithText("Delete All").performClick()
+        waitFor("Found list emptied")
+        rule.onNodeWithText("Found on this page (0)").assertExists()
+        assertEquals(0, com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page))
+        undo()
+        waitUntil { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) >= 3 }
+        // Taken off again, they come back with Reload; nothing in the download list was touched.
+        foundSheet()
+        rule.onNodeWithText("Delete All").performClick()
+        waitUntil { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) == 0 }
+        rule.runOnUiThread { page.reload() }
+        waitUntil(60) { page.foundItems.size >= 3 }
+        assertEquals(0, model.rows.value.size)
+    }
+
+    private val featuresUrl get() = "$L/browse/features.html"
+
+    /** A point of the page's view, as fractions of its width and height, on the screen. */
+    private fun at(x: Float, y: Float): Pair<Int, Int> = geckoOnScreen().let { r -> (r.left + r.width() * x).toInt() to (r.top + r.height() * y).toInt() }
+
+    /** Find in Page [67]: ☰ ▸ Find in Page counts the matches and steps through them; ✕ closes it. */
+    @Test fun findInPageCountsAndStepsThroughMatches() {
+        browse()
+        open(featuresUrl)
+        tile("Find in Page")
+        rule.onNodeWithTag("find").performTextInput("needle")
+        waitUntil(15) { page.findResult?.total == 3 }
+        waitFor("1 of 3")
+        rule.onNodeWithContentDescription("Next result").performClick()
+        waitFor("2 of 3")
+        rule.onNodeWithContentDescription("Close Find").performClick()
+        waitUntil { !page.finding }
+        rule.onNodeWithTag("address").assertExists()
+    }
+
+    /** A page's drop-down list [77] opens as the app's own choice box; the choice reaches the page. */
+    @Test fun aDropDownListOpensAsAChoiceAndThePageGetsIt() {
+        browse()
+        open(featuresUrl)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val (x, y) = at(0.5f, 0.55f)
+        device.click(x, y)
+        waitUntil(15) { shown(hasTestTag("choices")) }
+        rule.onNodeWithText("Plucky Puffin").performClick()
+        waitUntil(15) { page.title == "Picked plucky" }
+    }
+
+    /** A long press on a link [73]: its menu, whose Open in New Tab opens it behind, with Show. */
+    @Test fun aLongPressOnALinkShowsItsMenu() {
+        browse()
+        open(featuresUrl)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val (x, y) = at(0.5f, 0.2f)
+        device.swipe(x, y, x, y, 200) // about a second's press
+        waitUntil(15) { shown(hasTestTag("long-press")) }
+        waitFor("$L/browse/page.html")
+        rule.onNodeWithTag("menu:Download with Herb's DM").assertExists()
+        rule.onNodeWithTag("menu:Open in New Tab").performClick()
+        waitFor("New tab opened")
+        waitUntil { ui.tabs.size == 3 }
+        assertEquals("opened behind", featuresUrl, page.url)
+        rule.onNode(hasText("Show") and hasClickAction()).performClick()
         waitUntil(60) { page.url == pageUrl }
     }
 }

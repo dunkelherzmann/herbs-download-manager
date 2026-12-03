@@ -153,11 +153,12 @@ private fun RowScope.Slot(
     content: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    TooltipBox(
+    // (TooltipBox doesn't pass a weight on to the row: the slot's Box holds it.)
+    Box(Modifier.weight(1f)) { TooltipBox(
         positionProvider = AboveInside,
         tooltip = { PlainTooltip { Text(tip) } },
         state = rememberTooltipState(),
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
             Modifier.fillMaxWidth().height(48.dp)
@@ -186,7 +187,7 @@ private fun RowScope.Slot(
                 }
             }
         }
-    }
+    }}
 }
 
 /** The tab button's square [54]: a 22 dp rounded square with the count (∞ past 99). */

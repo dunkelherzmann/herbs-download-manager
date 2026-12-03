@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.isDialog
@@ -121,7 +122,7 @@ class ShotsTest : Base() {
         rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
         shot("tip-$name", wait = 300)
         // A tap on the title lets the tooltip go (it stays while the screen is untouched).
-        rule.onNodeWithText("Herb's DM").performClick()
+        rule.onAllNodesWithText("Downloads").onFirst().performClick()
         waitUntil { !rule.exists(":") }
     }
 
@@ -144,7 +145,8 @@ class ShotsTest : Base() {
         waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
         Thread.sleep(2500)
         shot("main")
-        tip("search", "Search")
+        tip("new", "New Download")
+        tip("tabs", "Tabs, ")
         tip("menu", "Main Menu")
         tip("row", "Pause ")
         tip("queue", "Stop Queue")
@@ -171,10 +173,10 @@ class ShotsTest : Base() {
         waitFor("No VPN is on")
         shot("vpn")
         model.dismissVpnNote()
-        rule.onNodeWithContentDescription("Search").performClick()
-        rule.onNodeWithTag("search").performTextInput("slow")
+        rule.searchField().performTextInput("slow")
         shot("search")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
         rule.onNodeWithText("test.bin").performTouchInput { longClick() }
         rule.onNodeWithText("More").performClick()
@@ -266,6 +268,10 @@ class ShotsTest : Base() {
         model.setSettings(settingsBefore.copy(saveTo = download))
         rule.onNodeWithText("Settings").performClick()
         shot("settings")
+        // Tabs: Downloads, the download's tab and Settings (tabs.png, second).
+        rule.onNodeWithTag("tabs-button").performClick()
+        shot("tabs-app")
+        back()
         // Notifications and Streams, between the first picture and the last.
         rule.onNodeWithText("Subtitles").performScrollTo()
         shot("settings-2")
@@ -395,15 +401,28 @@ class ShotsTest : Base() {
     /** Browse (layout.md [41–45]): the page, the ad blocker's panel, Found on this page, and a page's download. */
     @Test fun browsePictures() {
         assumeTrue(mode != null)
+        uiMode(mode == "dark")
         // www.example.net answers on the phone (hd-mock), over plain http: Gecko preferences for tests (Gecko.kt).
         java.io.File(ctx.filesDir, "geckoview-config.yaml").writeText(
             "prefs:\n  network.dns.localDomains: \"www.example.net\"\n  dom.security.https_first: false\n" +
                 "  dom.security.https_first_schemeless: false\n"
         )
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.browser.Browser.reset() }
-        rule.onNodeWithText("Browse").performClick()
-        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null }
-        val page = com.herbertcisneros.herbsdownloadmanager.browser.Browser.page!!
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        // A few pages in History, for the new tab's Most visited and the suggestions.
+        for ((url, title) in listOf("https://ubuntu.com/download/desktop" to "Download Ubuntu Desktop", "https://www.debian.org/" to "Debian",
+                                    "https://archive.org/" to "Internet Archive")) model.places.visit(url, title)
+        model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
+        waitFor("Most visited")
+        shot("new-tab")
+        rule.onNodeWithTag("address").performTextInput("ubu")
+        waitFor("Search with")
+        shot("new-tab-typing")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.runOnUiThread { page.go("$L/browse/page.html") }
         waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } && page.items.size >= 3 && page.files.isNotEmpty() }
         Thread.sleep(1500)
@@ -418,7 +437,15 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("file:small.bin").performScrollTo().performClick()
         rule.onNodeWithTag("file:sum.bin").performScrollTo().performClick()
         shot("browser-found-selected")
-        androidx.test.espresso.Espresso.pressBack()
+        // ✕ on one item, then Delete All (browser.png, fourth and fifth).
+        rule.onNodeWithContentDescription("Remove framed.mp4 from this list").performScrollTo().performClick()
+        waitFor("Removed from the list")
+        shot("browser-found-removed", wait = 300)
+        rule.onNodeWithText("Delete All").performClick()
+        waitFor("Found list emptied")
+        shot("browser-found-emptied", wait = 300)
+        rule.onNode(hasText("Undo") and hasClickAction()).performClick()
+        waitGone("Found list emptied", 15)
         rule.runOnUiThread { page.session.loadUri("$L/browse/page.html#download") }
         waitFor("resumable", 60)
         shot("browser-download")
@@ -434,6 +461,62 @@ class ShotsTest : Base() {
         shot("browser-tooltip")
         // (A long press's tooltip goes by itself; Back would leave Browse.)
         waitGone("load this page again", 10)
+        // The row's tooltips (bar-tooltips.png), each let go before the next.
+        for ((name, label, tip) in listOf(Triple("back", "Back", "Back: "), Triple("downloads", "Downloads", "Downloads: "),
+                                         Triple("tabs", "Tabs, ", "Tabs: "), Triple("menu", "Main Menu", "Main Menu: "))) {
+            rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
+            shot("tip-bar-$name", wait = 300)
+            waitGone(tip, 15)
+        }
+
+        // Firefox's features (find-reader.png, long-press.png, prompts.png).
+        rule.runOnUiThread { page.go("$L/browse/features.html") }
+        waitUntil(60) { page.title == "Browser features" && !page.loading }
+        menu()
+        rule.onNodeWithTag("tile:Find in Page").performClick()
+        rule.onNodeWithTag("find").performTextInput("needle")
+        waitFor("1 of 3")
+        shot("find")
+        rule.onNodeWithContentDescription("Close Find").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val view = geckoOnScreen()
+        val x = view.centerX()
+        device.swipe(x, view.top + view.height() / 5, x, view.top + view.height() / 5, 200)
+        waitUntil(15) { rule.onAllNodes(hasTestTag("long-press")).fetchSemanticsNodes().isNotEmpty() }
+        shot("long-press")
+        back()
+        waitUntil(15) { page.contextMenu == null }
+        device.click(x, view.top + (view.height() * 0.55f).toInt())
+        waitUntil(15) { rule.onAllNodes(hasTestTag("choices")).fetchSemanticsNodes().isNotEmpty() }
+        shot("prompt-choice")
+        rule.onNodeWithText("Noble Numbat").performClick()
+        waitUntil(15) { page.title == "Picked noble" }
+
+        // Settings ▸ Browser (settings-browser.png).
+        menu()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Search engine").performScrollTo()
+        Thread.sleep(800)
+        shot("settings-browser")
+        rule.onNodeWithText("Search engine").performClick()
+        shot("settings-browser-engine")
+        back()
+    }
+
+    /** Where the page's view is on the screen, in pixels. */
+    private fun geckoOnScreen(): android.graphics.Rect {
+        var bounds: android.graphics.Rect? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).first()
+            fun find(v: android.view.View): org.mozilla.geckoview.GeckoView? = v as? org.mozilla.geckoview.GeckoView
+                ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+            val gecko = find(activity.window.decorView) ?: error("no GeckoView on screen")
+            val at = IntArray(2).also(gecko::getLocationOnScreen)
+            bounds = android.graphics.Rect(at[0], at[1], at[0] + gecko.width, at[1] + gecko.height)
+        }
+        return bounds!!
     }
 
     /**
@@ -449,9 +532,9 @@ class ShotsTest : Base() {
         val places = model.places
         val now = System.currentTimeMillis()
         val day = 86_400_000L
-        rule.onNodeWithText("Browse").performClick()
-        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.page != null }
-        val page = B.page!!
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/page.html") }
         waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" && page.items.size >= 3 }
         Thread.sleep(1500)
@@ -489,20 +572,17 @@ class ShotsTest : Base() {
         shot("history-removed")
         rule.onNode(hasText("Undo") and hasClickAction()).performClick()
         waitGone("removed", 15)
-        rule.onNodeWithContentDescription("Search History").performTouchInput { longClick() }
-        shot("tip-history-search", wait = 300)
-        waitGone("Search History:", 15)
         rule.onAllNodesWithContentDescription("from History", substring = true).onFirst().performTouchInput { longClick() }
         shot("tip-history-remove", wait = 300)
         waitGone("Remove from History:", 15)
-        rule.onNodeWithContentDescription("Search History").performClick()
-        rule.onNodeWithTag("search").performTextInput("ubuntu")
+        rule.searchField().performTextInput("ubuntu")
         waitFor("hold “ubuntu”")
         shot("history-search")
         rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
         shot("tip-history-search-clear", wait = 300)
         waitGone("Clear search:", 15)
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
         shot("tip-history-back", wait = 300)
         waitGone("Back:", 15)
@@ -549,13 +629,14 @@ class ShotsTest : Base() {
 
         // Incognito.
         menu()
-        rule.onNodeWithText("Incognito").performClick()
+        rule.onNodeWithText("New Incognito Tab").performClick()
         waitFor("You're browsing incognito")
         shot("incognito-new")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         shot("incognito-new-nokeyboard")
-        rule.runOnUiThread { B.incognito!!.go("$L/browse/page.html") }
-        waitUntil(60) { B.incognito?.title == "Ubuntu 24.04.2 LTS" && (B.incognito?.items?.size ?: 0) >= 3 }
+        val private = B.shown!!
+        rule.runOnUiThread { private.go("$L/browse/page.html") }
+        waitUntil(60) { private.title == "Ubuntu 24.04.2 LTS" && private.items.size >= 3 }
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         Thread.sleep(1500)
         shot("incognito")
@@ -563,9 +644,27 @@ class ShotsTest : Base() {
         waitFor("History")
         shot("incognito-menu")
         back()
+        // Tabs ▸ Incognito, in the tint (tabs.png, third).
+        rule.onNodeWithTag("tabs-button").performClick()
+        waitFor("Leave closes every incognito tab")
+        shot("tabs-incognito")
+        back()
         rule.onNode(hasText("Leave") and hasClickAction()).performClick()
         waitFor("Incognito ended")
         shot("incognito-left", wait = 300)
+        // Tabs: Downloads and the pages (tabs.png, second), then ✕ on one with Undo (fifth) and Close All (fourth).
+        val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
+        waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
+        rule.onNodeWithTag("tabs-button").performClick()
+        waitFor("Tabs 3")
+        shot("tabs")
+        rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
+        waitFor("Tab closed")
+        shot("tabs-closed", wait = 300)
+        rule.onNodeWithText("Close All").performClick()
+        waitFor("tab closed")
+        shot("tabs-closed-all", wait = 300)
     }
 
     /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */

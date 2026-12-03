@@ -75,10 +75,13 @@ fun TabsScreen(ui: Ui) {
     val normal = ui.tabs.filter { (it.root as? Screen.Web)?.incognito != true }
     val private = ui.tabs.filter { (it.root as? Screen.Web)?.incognito == true }
     val tinted = incognito && private.isNotEmpty()
+    // The bars take the incognito tint; the list keeps the theme's colours (tabs.png).
+    val listScheme = MaterialTheme.colorScheme
     Incognito(tinted) {
         TabScaffoldTabs(ui, incognito, normal.size, private.size, tinted, onSection = { incognito = it }) { pad ->
             val list = if (incognito) private else normal
-            LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("tabs")) {
+            MaterialTheme(colorScheme = listScheme) { Surface(Modifier.padding(pad).fillMaxSize(), color = listScheme.surface) {
+            LazyColumn(Modifier.fillMaxSize().testTag("tabs")) {
                 items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
                 item {
                     Text(
@@ -90,7 +93,7 @@ fun TabsScreen(ui: Ui) {
                 }
             }
         }
-    }
+    }}}
 }
 
 @Composable
@@ -108,7 +111,9 @@ private fun TabScaffoldTabs(
                                         modifier = Modifier.semantics { contentDescription = "Tabs, $normal open" }) { Text("Tabs $normal") }
                         SegmentedButton(incognito, { onSection(true) }, SegmentedButtonDefaults.itemShape(1, 2), icon = {},
                                         modifier = Modifier.semantics { contentDescription = "Incognito, $private open" }.testTag("incognito-section")) {
-                            Text(if (private == 0) "Incognito" else "Incognito $private")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(IncognitoIcon, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (private == 0) "Incognito" else "Incognito $private")
+                            }
                         }
                     }
                 }
@@ -119,13 +124,13 @@ private fun TabScaffoldTabs(
                 Column(Modifier.navigationBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (incognito) {
-                            OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp)) { Text("Leave", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Leave", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
                             Spacer(Modifier.weight(1f))
                             Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp)) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Incognito Tab", fontWeight = FontWeight.Bold)
                             }
                         } else {
-                            OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp)) { Text("Close All", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp)) { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Close All", fontWeight = FontWeight.Bold) }
                             Spacer(Modifier.weight(1f))
                             Button(onClick = { ui.newTab() }, modifier = Modifier.height(40.dp)) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Tab", fontWeight = FontWeight.Bold)

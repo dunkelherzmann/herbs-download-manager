@@ -2,6 +2,7 @@ package com.herbertcisneros.herbsdownloadmanager
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -29,8 +30,11 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
         rule.onNodeWithText("Tap + to add a link, Browse to find files on a page, or share a link from another app").assertIsDisplayed()
         rule.onNodeWithText("Browse").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Search").assertIsDisplayed()
+        rule.searchField().assertIsDisplayed()
         rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
+        // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
+        rule.onNodeWithContentDescription("Tabs, 1 open").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").assertIsNotEnabled()
     }
 
     @Test fun aDownloadShowsInTheListAndFinishes() {
@@ -59,15 +63,15 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Nothing here").assertIsDisplayed()
     }
 
-    @Test fun searchShowsOnlyWhatMatchesAndBackClosesIt() {
+    @Test fun searchShowsOnlyWhatMatchesAndClearShowsAll() {
         addDirect("$L/small.bin", start = false)
         addDirect("$L/sum.bin", start = false)
         waitFor("sum.bin")
-        rule.onNodeWithContentDescription("Search").performClick()
-        rule.onNodeWithTag("search").performTextInput("sum")
+        rule.searchField().performTextInput("sum")
         waitFor("1 of 2 downloads hold “sum”")
         rule.onNodeWithText("small.bin").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.onNodeWithText("small.bin").assertIsDisplayed()
     }
 
@@ -119,7 +123,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
         rule.onNode(hasText("Pause") and hasClickAction()).assertIsNotEnabled()
         rule.onNodeWithContentDescription("Leave selection").performClick()
-        rule.onNodeWithText("Herb's DM").assertIsDisplayed()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
     }
 
     /** android-bugs.md: double-clicking a finished download whose file is gone did nothing. */
@@ -152,7 +156,7 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithContentDescription("Pause slow.bin").assertIsDisplayed()
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
-        rule.onNodeWithText("1 of 2 selected").assertIsDisplayed()
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
         rule.onNodeWithContentDescription("Pause slow.bin").assertDoesNotExist()
         rule.onNodeWithText("More").performClick()
         rule.onNodeWithTag("moreTitle").assertTextEquals("small.bin")
@@ -191,7 +195,8 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Tasks").performClick()
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("All Finished…").assertIsDisplayed()
-        rule.onNode(hasContentDescription("Back") and hasClickAction()).performClick()
+        // (The tab's own ‹ is dimmed: Downloads is the only tab.)
+        rule.onAllNodes(hasContentDescription("Back") and hasClickAction()).filterToOne(androidx.compose.ui.test.isEnabled()).performClick()
         rule.onNodeWithText("Start Queue").assertIsNotEnabled()
     }
 }

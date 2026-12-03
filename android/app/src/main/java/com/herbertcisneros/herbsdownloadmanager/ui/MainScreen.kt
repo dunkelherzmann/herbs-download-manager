@@ -20,6 +20,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -182,8 +185,21 @@ fun MainScreen(ui: Ui) {
 private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
     val (icon, label, tip) = if (running) Triple(Icons.Outlined.StopCircle, "Stop Queue", "Stop Queue: stop starting new items from the queue")
     else Triple(StartQueueIcon, "Start Queue", "Start Queue: download waiting items one after another")
-    TipButton(icon, label, tip, modifier = Modifier.size(46.dp, 32.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp)),
-              onClick = if (running) stop else start)
+    // Drawn as the pill itself: an IconButton keeps a 48 dp box around anything smaller and frames that instead.
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    androidx.compose.material3.TooltipBox(
+        positionProvider = androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(tip) } },
+        state = androidx.compose.material3.rememberTooltipState(),
+    ) {
+        Box(
+            Modifier.size(46.dp, 32.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = if (running) stop else start)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
+    }
 }
 
 /**
