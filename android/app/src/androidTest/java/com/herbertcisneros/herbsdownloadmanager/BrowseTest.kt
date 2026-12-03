@@ -67,17 +67,40 @@ class BrowseTest : Base() {
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
         }
-        // A new tab's field takes the keyboard: let it come and go before a page opens, as a person's typing does (a
-        // page opened while it was still coming was laid out for the smaller view, and a test's taps missed).
-        Thread.sleep(1200)
+        settleKeyboard()
+    }
+
+    /** Whether the keyboard is on screen (the window's insets, as Android reports them). */
+    private fun keyboardShown(): Boolean {
+        var up = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
+            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
+            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        return up
+    }
+
+    /**
+     * A new tab's field takes the keyboard: wait until it has come, put it away and wait until it has gone, before a
+     * page opens, as a person's typing does. A page opened while the keyboard was still sliding up was laid out for
+     * the smaller view, part of it stayed black, and the tests' taps landed on the wrong things (Dailymotion's cookie
+     * question took "Personalise" for "Continue without accepting").
+     */
+    private fun settleKeyboard() {
+        runCatching { waitUntil(5) { keyboardShown() } }
         Espresso.closeSoftKeyboard()
-        Thread.sleep(500)
+        waitUntil(10) { !keyboardShown() }
+        Thread.sleep(700) // the view grown back to its whole height
     }
 
     /** Opens an address and waits until it has loaded. */
     private fun open(url: String) {
         rule.runOnUiThread { page.go(url) }
         waitUntil(60) { Browser.shown?.url == url && !(Browser.shown?.loading ?: true) }
+        // Drawn at the view's whole height before a test taps it.
+        if (keyboardShown()) settleKeyboard() else Thread.sleep(700)
     }
 
     private fun foundSheet() = rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
