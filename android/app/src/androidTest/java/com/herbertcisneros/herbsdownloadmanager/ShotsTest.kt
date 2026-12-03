@@ -500,7 +500,10 @@ class ShotsTest : Base() {
                                    "helper-tall" to "https://m.youtube.com/shorts/urnPpXD8el0")) {
             rule.runOnUiThread { page.go(url) }
             val rect = { players().optJSONArray("videos")?.optJSONObject(0)?.optJSONObject("rect") }
-            waitUntil(90) { page.url.contains(url.substringAfter("youtube.com")) && (rect()?.optDouble("bottom") ?: 0.0) > 100 }
+            waitUntil(90) { page.url.contains(url.substringAfter("youtube.com")) && !page.loading }
+            // A phone's YouTube sizes its video once the player plays: started as the app starts it, muted.
+            kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.startPlayer(page.tabId!!, mute = true, seconds = 60) }
+            waitUntil(30) { (rect()?.optDouble("bottom") ?: 0.0) > 100 }
             Thread.sleep(4000) // its player settled
             val r = rect()!!
             val v = geckoOnScreen()
