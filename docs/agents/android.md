@@ -67,6 +67,9 @@
   `WebExtension`, so the message delegates go on that one). background.js asks for cookies without a store, so
   android.js answers from the private store while the page in sight is incognito. `BrowserHistoryTest` checks all of
   it on Wikipedia and MDN (needs the internet).
+- **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
+  `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
+  button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).
 - **Browser tests** (`BrowseTest`) open real sites' own pages with their real files (Herbert, 2026-12-03, "use real
   sites and not pseudo sites you serve": a page we served around a real player passed while the real site failed),
   so they need the emulator's internet: the University of Oregon's Vimeo and YouTube guides (players framed from
