@@ -436,3 +436,4 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [x] **No backup and restore of the app's data in Herb's DM.** *Decided 2026-12-04 · Mac, Linux, Windows.* His words: "download managers dont need to backup restore their data, skip this bit and note the reason why in trackers". Why: a download manager keeps nothing that is hard to make again (the downloads are ordinary files, and the list is only links and progress), so the general rule that every app backs up and restores its data doesn't apply here. The egui mockups' Back Up / Restore proposal was removed (`design/desktop/layout.md` [30]). Nothing to build.

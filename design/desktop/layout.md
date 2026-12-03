@@ -25,7 +25,6 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 | `titlebar-compare` | **Choose A or B**: the whole main window with each option on macOS, Linux and Windows, the costs under each |
 | `title-bars` | Option A's title bar on macOS, Linux (GNOME's round tiles) and Windows 11 (maximize a square) over the same header row |
 | `system-words` | The words and keys that differ per system: the ☰ menu's end, the context menu, the Delete alert |
-| `backup` | Proposal: Back Up and Restore in ☰ File, with their dialogs |
 | `system-menus` | What stays the system's own: the Mac menu bar's app menu, Linux's and Windows' icon menus, the notification |
 
 ## What egui changes, and its limits that shape the layout
@@ -118,7 +117,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 
 | Menu | Items (as today, `MainMenu.swift`) |
 |---|---|
-| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · (proposal [30]: Back Up Herb's DM… · Restore from Backup… · —) · Close Window ⌘W |
+| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W |
 | Edit | Undo ⌘Z · Redo ⇧⌘Z · — · Cut ⌘X · Copy ⌘C · Paste ⌘V · Select All ⌘A · — · Find ⌘F. Undo also takes back Remove from List [13]; Paste with no text field active opens Add Links (§5.2) |
 | Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Note… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) |
 | View | Show Sidebar / Hide Sidebar ⌃⌘S · Keep on Top ⌃⌘T (ticked while on) · Columns ▸ (every column but Name, ticked when shown) · Show Download Window ⌘O |
@@ -287,17 +286,10 @@ for an agent · OK: close; the report stays in the folder. ☰ Help could later 
 ☰ stays at the right end of the toolbar on every system in both (the spec's left corner on Linux is replaced,
 references.md 4).
 
-## Back up and restore (`backup`) [30]: a proposal
+## Back up and restore [30]: not wanted
 
-Not a current feature: drawn because his rules ask it of every app that keeps data; build only if he says yes.
-☰ File ▸ **Back Up Herb's DM…**: what goes in (ticks: the download list with notes and mirrors; settings and the
-scheduler; sign-ins, kept encrypted as they are), "Downloaded files aren't in it", Cancel · *Back Up…* (then the
-system's save panel, "Herb's DM backup 2026-12-03.hdmbackup"). ☰ File ▸ **Restore from Backup…** (the system's
-open panel), then "Restore from “…”?": the list, settings and sign-ins are replaced; what's there now is backed up
-first beside it, so Restore can be taken back; running downloads are paused first. *Cancel* · Restore. Hover texts:
-Back Up: save the download list, settings and sign-ins to one file you can restore on this or another computer ·
-Restore: put back the list, settings and sign-ins from a backup file. Way back: the automatic backup made before a
-restore.
+Left out at his word (2026-12-04): "download managers dont need to backup restore their data". The downloads
+list rebuilds itself from the files and links; nothing here is hard to make again.
 
 ## Words per system
 
@@ -324,7 +316,6 @@ restore.
 | Move to Trash Too | the files are in the Trash / Recycle Bin, put back from there; Undo brings the entries back (new) |
 | Replace (name in use) | the old file is in the Trash |
 | Rename…, Move To… | Rename or Move To again; Edit ▸ Undo (new) |
-| Restore from Backup (proposal) | the automatic backup made just before it |
 | Note… | Note… again, or Edit ▸ Undo (new) |
 | Restart… | none: asked first, Cancel the default (the data is gone, as today) |
 | Pause, Resume, queue, Stop All | the opposite button |
@@ -403,4 +394,4 @@ restore.
 - **Stream options per link** (`hdm add --quality --sound --subtitles --from --to`): no place in the window today
   either, only Settings' defaults and the extension. Not dropped by this move; a gap `design.md` asks to name.
 - **Type-to-select** in the list (AppKit selects the row whose name you start typing): egui has none; to build.
-- **Backup and restore** of the app's data (his rule for every app): nothing today; drawn as a proposal [30].
+- **Backup and restore** of the app's data: not wanted in a download manager (his word, 2026-12-04) [30].

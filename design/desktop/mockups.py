@@ -1188,55 +1188,6 @@ def system_words(c):
     return p
 
 
-def backup(c):
-    """A proposal (his rule: every app backs up and restores its data): ☰ File ▸ Back Up… and Restore…, and their
-    dialogs."""
-    p = Pic(1560, 420, c)
-    p.t(20, 30, "Proposal: Back up and restore the app's data (☰ ▸ File)", 15, bold=True)
-    hgt, ys, _ = menu(p, 20, 46, [("New Download…", "⌘N"), ("Import Links…", "⇧⌘O"), ("Add from Clipboard", "⇧⌘V"),
-                                  ("Batch Download…", "⇧⌘N"), ("Export Links…", "⇧⌘E"), "-",
-                                  ("Back Up Herb's DM…", ""), ("Restore from Backup…", ""), "-",
-                                  ("Close Window", "⌘W")], w=270, hl="Back Up Herb's DM…")
-    p.badge(30, 280, 46)
-    tip(p, 290, ys["Back Up Herb's DM…"] + 2, "Back Up: save the download list, settings and sign-ins to one file you "
-        "can restore on this or another computer")
-
-    def card(x, y, w, title, lines, buttons, extra=None):
-        h = 132 + 18 * len(lines) + (extra[1] if extra else 0)
-        p.r(x + 2, y + 4, w, h, "#00000022", rx=12)
-        p.r(x, y, w, h, c["sheet"], c["frame"], rx=12)
-        p.raw(f'<image href="../../icon/icon.svg" x="{x + w / 2 - 22}" y="{y + 12}" width="44" height="44"/>')
-        p.t(x + w / 2, y + 76, title, 13.5, anchor="middle", bold=True)
-        yy = y + 96
-        for ln in lines:
-            p.t(x + w / 2, yy, ln, 12, c["dim"], "middle")
-            yy += 18
-        if extra:
-            extra[0](x, yy - 6)
-            yy += extra[1]
-        total = sum(b[1] for b in buttons) + 8 * (len(buttons) - 1)
-        bx = x + (w - total) / 2
-        for lab, bw, kind in buttons:
-            button(p, bx, yy + 2, lab, w=bw, default=kind == "default", danger=kind == "danger")
-            bx += bw + 8
-        p.badge(30, x + w - 10, y + 6)
-
-    def what(x, yy):
-        for i, (on, lab) in enumerate([(True, "The download list, with notes and mirrors"),
-                                        (True, "Settings and the scheduler"),
-                                        (True, "Sign-ins (kept encrypted as they are)")]):
-            checkbox(p, x + 60, yy + 22 * i, on, lab, size=12.5)
-    card(640, 70, 420, "Back Up Herb's DM", ["The backup is one file, “Herb's DM backup 2026-12-03.hdmbackup”.",
-         "Downloaded files aren't in it: they stay where they are."],
-         [("Cancel", 76, ""), ("Back Up…", 96, "default")], extra=(what, 70))
-    card(1080, 70, 460, "Restore from “Herb's DM backup 2026-12-01.hdmbackup”?",
-         ["The list, settings and sign-ins are replaced by the backup's.", "What's here now is backed up first, beside it,",
-          "so Restore can be taken back by restoring that one.", "Running downloads are paused first."],
-         [("Cancel", 76, "default"), ("Restore", 84, "")])
-    return p
-
-
-
 def system_menus(c):
     """The menus that stay the system's own: the Mac menu bar's app menu, the Dock icon's menu, Linux's status-area
     and Windows' notification-area icon menus, and the finished notification."""
@@ -1287,7 +1238,6 @@ def main():
         "title-bars": title_bars,
         "titlebar-compare": titlebar_compare,
         "system-words": system_words,
-        "backup": backup,
         "system-menus": system_menus,
     }
     for name, f in pics.items():
