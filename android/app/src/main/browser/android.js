@@ -192,11 +192,13 @@
         // A debug build's look at a page (ProbeReceiver): in each frame, what is under a point (`fx`, `fy`: parts of
         // its width and height) and its big pictures, videos and canvases, shadow roots included; with `css` (a list
         // of selectors, for a test of the ad blocker), how many elements each matches and how many of them show; and the
-        // helper's button, if it shows (a failed helper test says it). Read only.
+        // helper's button, if it shows (a failed helper test says it); with `find`, the buttons and links whose words
+        // are exactly those, each with its place in the top page (`rect`, CSS pixels; `placed` when its frame could
+        // tell where it is), for a test that taps one as a person would (a site's cookie question). Read only.
         const results = await real.scripting.executeScript({
           target: { tabId: message.tabId, allFrames: true },
-          args: [message.fx ?? -1, message.fy ?? -1, message.css || []],
-          func: (fx, fy, css) => {
+          args: [message.fx ?? -1, message.fy ?? -1, message.css || [], message.find || ""],
+          func: (fx, fy, css, find) => {
             const show = (el) => {
               const r = el.getBoundingClientRect();
               const bg = getComputedStyle(el).backgroundImage || "";
@@ -206,9 +208,14 @@
             };
             const big = (el) => { const r = el.getBoundingClientRect(); return r.width >= 100 && r.height >= 100; };
             const media = [];
+            const buttons = [];
             const walk = (root) => {
               for (const el of root.querySelectorAll("*")) {
                 if (/^(IMG|VIDEO|AUDIO|CANVAS|IMAGE|svg)$/i.test(el.tagName) && big(el)) media.push(show(el));
+                if (find && el.matches("button, a, [role=button]") && (el.innerText || el.textContent || "").trim() === find) {
+                  const r = el.getBoundingClientRect();
+                  if (r.width > 0 && r.height > 0) buttons.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+                }
                 const inner = el.shadowRoot || (typeof el.openOrClosedShadowRoot === "function" ? el.openOrClosedShadowRoot() : el.openOrClosedShadowRoot);
                 if (inner && typeof inner === "object") walk(inner);
               }
@@ -219,7 +226,21 @@
               const all = [...document.querySelectorAll(sel)];
               return { sel, n: all.length, shown: all.filter((el) => getComputedStyle(el).display !== "none").length };
             });
-            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30), css: styles,
+            // This frame's corner in the top page, as far up as its parents can be read.
+            let dx = 0;
+            let dy = 0;
+            let placed = false;
+            try {
+              let w = window;
+              for (; w.frameElement; w = w.parent) {
+                const f = w.frameElement.getBoundingClientRect();
+                dx += f.left + w.frameElement.clientLeft;
+                dy += f.top + w.frameElement.clientTop;
+              }
+              placed = w === window.top;
+            } catch {}
+            const found = buttons.map((b) => ({ placed, rect: { left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy } }));
+            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30), css: styles, found,
               // The helper's button (content.js) in this frame: whether it shows, where, for what.
               helper: (() => {
                 const host = document.querySelector("herbs-dm-button");

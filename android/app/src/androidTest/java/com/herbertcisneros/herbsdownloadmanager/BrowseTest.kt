@@ -107,26 +107,36 @@ class BrowseTest : Base() {
     }
 
     /**
-     * A site's cookie question (in the EU) answered as a person would, with its least choice (`answer`), if it shows
-     * within `seconds`: it lies over the page and takes the taps meant for it. Gecko reports the page's accessibility
-     * bounds as if its view began at the screen's top; it begins under the status bar (bugs.md 2026-12-03), so the tap
-     * goes that much lower than reported.
+     * A site's cookie question (in the EU) answered as a person would, with its least choice (`answer`, its button's
+     * words), if it shows within `seconds`: it lies over the page and takes the taps meant for it. The button is found
+     * in the page (android.js's hdm-probe `find`: Gecko doesn't always give a frame's or a web component's buttons to
+     * Android's accessibility) and tapped where it is, with a real tap.
      */
     private fun answerCookies(answer: String, seconds: Long = 20) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val where = {
+            val probe = kotlinx.coroutines.runBlocking {
+                Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId).put("find", answer), 10)
+            } as? org.json.JSONObject
+            val frames = probe?.optJSONArray("frames")
+            (0 until (frames?.length() ?: 0)).flatMap { i ->
+                val found = frames!!.optJSONObject(i)?.optJSONArray("found") ?: org.json.JSONArray()
+                (0 until found.length()).map { found.getJSONObject(it) }
+            }.firstOrNull { it.optBoolean("placed") }?.let { rectOf(it.getJSONObject("rect")) }
+        }
         val end = System.currentTimeMillis() + seconds * 1000
         var tapped = false
         while (System.currentTimeMillis() < end) {
-            val button = device.findObject(androidx.test.uiautomator.By.text(answer))
-            if (button == null) {
+            val r = where()
+            if (r == null) {
                 if (tapped) return
             } else {
-                val reported = device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds?.top ?: 0
-                val b = button.visibleBounds
-                device.click(b.centerX(), b.centerY() + geckoOnScreen().top - reported)
+                val gecko = geckoOnScreen()
+                val scale = gecko.width() / players().getJSONObject("view").getDouble("width")
+                device.click((gecko.left + r.centerX() * scale).toInt(), (gecko.top + r.centerY() * scale).toInt())
                 tapped = true
             }
-            Thread.sleep(1000)
+            Thread.sleep(1500)
         }
         if (tapped) throw AssertionError("\"$answer\" tapped, and the cookie question stayed")
     }
