@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -76,7 +77,9 @@ fun TabScaffold(
             Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().imePadding()) {
                     foot()
-                    if (!typing) ButtonRow(ui)
+                    // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.)
+                    val keyboard = keyboardUp()
+                    if (!(typing && keyboard)) ButtonRow(ui)
                 }
             }
         },
@@ -233,3 +236,8 @@ fun FollowShownPage(ui: Ui) {
         if (web == null || ui.showTabs) Browser.show(null)
     }
 }
+
+/** Whether the keyboard is up. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun keyboardUp(): Boolean = androidx.compose.foundation.layout.WindowInsets.isImeVisible
