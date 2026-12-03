@@ -563,9 +563,14 @@ class ShotsTest : Base() {
         shot("reader-text")
         back()
         rule.runOnUiThread { B.shown?.readerView(false) }
+        // Translate's question on a page in another language (translate.png): German into the phone's English.
+        rule.runOnUiThread { ui.openPage("https://de.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
+        waitUntil(90) { B.shown?.url?.contains("de.wikipedia") == true && B.shown?.loading == false }
+        runCatching { waitUntil(20) { B.shown?.pageLanguage?.startsWith("de") == true } }
         menu()
         rule.onNodeWithTag("tile:Translate").performClick()
         waitFor("Translate this page?")
+        runCatching { waitFor("about", 20) } // the download's size
         shot("translate")
         rule.onNode(hasText("Not Now") and hasClickAction()).performClick()
     }

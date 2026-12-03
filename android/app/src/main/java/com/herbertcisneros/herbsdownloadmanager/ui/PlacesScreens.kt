@@ -270,7 +270,7 @@ private fun SiteLetter(url: String) {
 
 /** An empty History or Favorites: a sign, what it is, and how it fills. */
 @Composable
-private fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
+fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
     Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(0.6f))
         Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {

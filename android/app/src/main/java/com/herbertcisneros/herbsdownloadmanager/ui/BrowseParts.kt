@@ -1,5 +1,10 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.material.icons.outlined.ArrowDropDown
+
 import androidx.compose.foundation.border
 
 import android.content.ClipData
@@ -164,7 +169,7 @@ fun ReaderView(page: Page, look: Boolean, onLookDone: () -> Unit) {
         else -> Color(0xFFFFFFFF) to Color(0xFF1C1B1F)
     }
     val family = if (settings.serif) FontFamily.Serif else FontFamily.SansSerif
-    val body = remember(article.html) { AnnotatedString.fromHtml(article.html) }
+    val body = remember(article.html) { AnnotatedString.fromHtml(readableHtml(article.html)) }
     Column(Modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp).testTag("reader")) {
         Text(article.title, color = fg, fontFamily = family, fontSize = (24 * settings.size / 100).sp, fontWeight = FontWeight.Bold, lineHeight = (30 * settings.size / 100).sp)
         Text("${article.site} · ${article.minutes} min to read", color = fg.copy(alpha = 0.7f), fontFamily = family, fontSize = 13.sp,
@@ -249,47 +254,53 @@ fun TranslateDialog(page: Page) {
         size = null
         if (from.isNotEmpty() && from != to) TranslationsController.RuntimeTranslation.checkPairDownloadSize(from, to).accept({ size = it }, { size = null })
     }
-    TopAlertDialog(
-        onDismissRequest = { page.askTranslate = false },
-        title = { Text("Translate this page?") },
-        text = {
-            Column {
-                LanguagePicker("From", from, languages) { from = it }
-                LanguagePicker("To", to, languages) { to = it }
-                val mb = size?.let { (it + 500_000) / 1_000_000 }
-                Text(
-                    if (mb == null || mb == 0L) "Translating happens on the phone; a language not on it yet is downloaded once from Mozilla (free, no account)."
-                    else "${languageName(from)} needs a one-time download of about $mb MB from Mozilla (free, no account); after that it translates on the phone.",
-                    Modifier.padding(top = 12.dp), fontSize = 13.sp,
-                )
+    // A sheet over the page (translate.png): From and To as fields, the download's size, Translate the filled default.
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { page.askTranslate = false }, modifier = Modifier.testTag("translate")) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Text("Translate this page?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(16.dp))
+            LanguageField("From", from, if (from == page.pageLanguage) "the page's language" else null, languages) { from = it }
+            Spacer(Modifier.height(12.dp))
+            LanguageField("To", to, if (to == java.util.Locale.getDefault().language) "the phone's language" else null, languages) { to = it }
+            val mb = size?.let { (it + 500_000) / 1_000_000 }
+            Text(
+                when {
+                    from == to -> "The page is already in ${languageName(to)}: choose another language to translate into."
+                    mb == null || mb == 0L -> "Translating happens on the phone; a language not on it yet is downloaded once from Mozilla (free, no account)."
+                    else -> "${languageName(from)} needs a one-time download of about $mb MB from Mozilla (free, no account); after that it translates on the phone."
+                },
+                Modifier.padding(top = 16.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { page.askTranslate = false }) { Text("Not Now") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { page.askTranslate = false; page.translate(from, to) }, enabled = from.isNotEmpty() && from != to) { Text("Translate") }
             }
-        },
-        dismissButton = { Button(onClick = { page.askTranslate = false }) { Text("Not Now") } },
-        confirmButton = { TextButton(onClick = { page.askTranslate = false; page.translate(from, to) }, enabled = from.isNotEmpty() && from != to) { Text("Translate") } },
-    )
-}
-
-@Composable
-private fun LanguagePicker(label: String, code: String, languages: List<TranslationsController.Language>, onPick: (String) -> Unit) {
-    val names = languages.map { it.localizedDisplayName ?: it.code }
-    val name = languages.firstOrNull { it.code == code }?.localizedDisplayName ?: languageName(code)
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(56.dp), style = MaterialTheme.typography.labelLarge)
-        PickerField(name, names, label) { i -> onPick(languages[i].code) }
-    }
-}
-
-/** A field that opens a list to pick from. */
-@Composable
-private fun PickerField(text: String, options: List<String>, label: String, onPick: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }, enabled = options.isNotEmpty(), modifier = Modifier.testTag(label)) { Text("$text ▾") }
-        androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
-            options.forEachIndexed { i, o -> androidx.compose.material3.DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
         }
     }
 }
+
+/** A language as an outlined field with its label and why it's chosen ("the page's language"); a tap lists the others. */
+@Composable
+private fun LanguageField(label: String, code: String, why: String?, languages: List<TranslationsController.Language>, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val name = languages.firstOrNull { it.code == code }?.localizedDisplayName ?: languageName(code)
+    Box {
+        androidx.compose.material3.OutlinedTextField(
+            value = if (why == null) name else "$name ($why)", onValueChange = {}, readOnly = true, label = { Text(label) },
+            trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag(label),
+        )
+        // Over the field, so a tap anywhere on it opens the list.
+        Box(Modifier.matchParentSize().clickable(enabled = languages.isNotEmpty()) { open = true }.semantics { contentDescription = "$label: $name" })
+        androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
+            languages.forEach { l -> androidx.compose.material3.DropdownMenuItem(text = { Text(l.localizedDisplayName ?: l.code) }, onClick = { open = false; onPick(l.code) }) }
+        }
+    }
+}
+
+
+/** A field that opens a list to pick from. */
 
 /** The page's own questions [77–80, 89]: each a dialog near the top, or Android's own picker. */
 @Composable
@@ -767,3 +778,13 @@ fun Suggestions(ui: Ui, text: String, onPick: (String) -> Unit) {
     }
 }
 
+
+/**
+ * An article's HTML as Reader View's text shows it: pictures and embedded media left out (the text view would draw
+ * each as an object box), a table's cells kept apart and its rows on lines of their own.
+ */
+fun readableHtml(html: String): String = html
+    .replace(Regex("(?is)<(svg|picture|video|audio|iframe|object|math)\\b.*?</\\1>"), "")
+    .replace(Regex("(?i)<(img|source|embed)\\b[^>]*>"), "")
+    .replace(Regex("(?i)</t[dh]>")) { " " + it.value }
+    .replace(Regex("(?i)</tr>"), "<br></tr>")

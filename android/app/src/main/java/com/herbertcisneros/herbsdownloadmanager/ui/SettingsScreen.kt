@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -235,7 +237,12 @@ fun SignInsScreen(ui: Ui) {
     var delete by remember { mutableStateOf<String?>(null) }
     val locked = store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.LOCKED
     val hasPassword = locked || store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.UNLOCKED
-    TabScaffold(ui, "Sign-ins", foot = {
+    val subtitle = when {
+        locked -> "locked"
+        rows.isEmpty() -> "none yet"
+        else -> "${rows.size} saved" + if (rows.all { it.encrypted }) ", encrypted" else ""
+    }
+    TabScaffold(ui, "Sign-ins", subtitle, foot = {
         CommandRow {
             Command(Icons.Outlined.PersonAdd, "Add", !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
             if (locked) Command(Icons.Outlined.LockOpen, "Unlock") { unlock = true }
@@ -245,6 +252,11 @@ fun SignInsScreen(ui: Ui) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (locked) Secondary("Saved sign-ins are locked: Unlock with the Administrator Password to see or change them.", Modifier.padding(16.dp))
+            else if (rows.isEmpty()) {
+                EmptyPlaces(Icons.Outlined.Key, "No sign-ins yet",
+                            "Add keeps a site's user name, password or cookies for its downloads; Browse can save the ones you sign in with.")
+                return@Column
+            }
             LazyColumn {
                 items(rows, key = { it.site }) { r ->
                     ListItem(
@@ -466,10 +478,12 @@ fun SitePermissionsScreen(ui: Ui) {
     var version by remember { mutableStateOf(0) }
     val sites = remember(version) { P.all(ctx).toSortedMap() }
     TabScaffold(ui, "Site permissions", if (sites.isEmpty()) "none yet" else "${sites.size} site${if (sites.size == 1) "" else "s"}") { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize()) {
-            if (sites.isEmpty()) item {
-                Secondary("A site that wants your location, camera, microphone or notifications asks first; answers kept for a site show here.", Modifier.padding(16.dp))
-            }
+        // (Outside the list: the empty state fills the page.)
+        if (sites.isEmpty()) Box(Modifier.padding(pad).fillMaxSize()) {
+            EmptyPlaces(Icons.Outlined.Shield, "No site has asked yet",
+                        "A site that wants your location, camera, microphone or notifications asks first; the answers it keeps show here, and ✕ forgets one.")
+        }
+        else LazyColumn(Modifier.padding(pad).fillMaxSize()) {
             items(sites.keys.toList(), key = { it }) { host ->
                 ListItem(
                     headlineContent = { Text(host) },
