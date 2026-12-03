@@ -183,7 +183,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
                     if (page.finding) FindBar(page)
                     else AddressField(page, focus, editing = { editing = it }, onType = { typed = it }, onShield = { shield = true })
                     // While typing, the field rides on the keyboard and the row stays under it [63].
-                    if (!editing) ButtonRow(
+                    if (!editing && !page.finding) ButtonRow(
                         ui, onBack = { if (page.canBack) page.session.goBack() else ui.back() },
                         onForward = { page.session.goForward() }, forwardEnabled = page.canForward, incognito = page.incognito,
                     )
@@ -295,7 +295,7 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
         if (focused && field.text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear address", "Clear: empty the field", modifier = Modifier.size(36.dp)) {
             field = TextFieldValue("")
         }
-        else TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again", modifier = Modifier.size(36.dp)) { page.reload() }
+        else if (page.url.startsWith("http")) TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again", modifier = Modifier.size(36.dp)) { page.reload() }
     }
 }
 
@@ -325,7 +325,8 @@ private fun FoundButton(page: Page, onFound: () -> Unit) {
     val text = "Found on this page ($n)"
     val modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).height(36.dp)
     if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface)) {
+                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
+                               border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Text(text, fontSize = 13.5.sp, maxLines = 1)
     } else Button(onClick = onFound, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp)) {
         Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)

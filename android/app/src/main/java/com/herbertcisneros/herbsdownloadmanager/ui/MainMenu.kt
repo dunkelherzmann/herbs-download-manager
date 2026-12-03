@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.Add
@@ -240,8 +241,10 @@ private fun RowScope.Tile(icon: ImageVector, name: String, enabled: Boolean, che
     val alpha = if (enabled) 1f else 0.38f
     Column(
         Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("tile:$name"),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top,
     ) {
+        // Every icon on one line, a two-line name wrapping downward.
+        Spacer(Modifier.height(8.dp))
         Box(Modifier.size(44.dp, 36.dp).background(
             if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center) {

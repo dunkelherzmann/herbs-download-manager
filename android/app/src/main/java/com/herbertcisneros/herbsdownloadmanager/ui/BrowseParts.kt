@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.border
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -111,9 +113,11 @@ fun FindBar(page: Page) {
     val none = text.isNotEmpty() && r != null && !r.found
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp).height(40.dp).testTag("find-bar"), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).height(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp),
+            Modifier.weight(1f).height(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+                .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             BasicTextField(
                 text, { text = it; page.find(it) }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
@@ -395,7 +399,8 @@ private fun AuthAsk(ui: Ui, p: PagePrompt, host: String, q: PromptDelegate.AuthP
         title = { Text("Sign in to $host") },
         text = {
             Column {
-                q.message?.takeIf { it.isNotEmpty() }?.let { Text(it, Modifier.padding(bottom = 8.dp)) }
+                // In plain words (prompts.png); Gecko's own message repeats the address in technical terms.
+                Text("The site asks for a user name and password.", Modifier.padding(bottom = 8.dp))
                 OutlinedTextField(user, { user = it }, label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("auth-user"))
                 PasswordField(pass, { pass = it }, "Password", Modifier.padding(top = 8.dp).testTag("auth-password"))
                 if (!incognito) Row(Modifier.padding(top = 8.dp).clickable { remember = !remember }, verticalAlignment = Alignment.CenterVertically) {

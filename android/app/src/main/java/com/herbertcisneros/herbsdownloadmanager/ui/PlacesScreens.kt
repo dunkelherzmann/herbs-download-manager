@@ -91,12 +91,14 @@ fun HistoryScreen(ui: Ui) {
     val searching = search.isNotEmpty()
     val shown = if (searching) visits.filter { it.title.contains(search, true) || it.url.contains(search, true) } else visits
 
-    TabScaffold(ui, "History", pagesText(visits.size), foot = {
+    var typing by remember { mutableStateOf(false) }
+    TabScaffold(ui, "History", pagesText(visits.size), typing = typing, foot = {
         // Search History beside Clear History… over the button row [49, 50].
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             FieldPill(search, { search = it }, "Search History", Icons.Outlined.Search, clearLabel = "Clear search",
-                      clearTip = "Clear search: empty the field and show every page", modifier = Modifier.weight(1f).testTag("search"),
+                      clearTip = "Clear search: empty the field and show every page", modifier = Modifier.weight(1f).testTag("search")
+                          .onFocusChanged { typing = it.isFocused },
                       enabled = visits.isNotEmpty())
             OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(40.dp),
                            contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Clear History…", fontWeight = FontWeight.Bold) }

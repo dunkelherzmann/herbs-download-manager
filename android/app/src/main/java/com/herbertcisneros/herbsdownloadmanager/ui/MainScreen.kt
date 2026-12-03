@@ -138,6 +138,7 @@ fun MainScreen(ui: Ui) {
         titleColor = if (selecting) selectionColor() else bandColor(),
         titleStart = if (selecting) { { TitleClose("Leave selection", "Leave selection: unselect every download") { ui.selection.clear() } } } else null,
         titleEnd = { if (!selecting) QueueButton(running, model::startQueue, model::stopQueue) },
+        typing = searchFocused,
         foot = {
             if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }
             else Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -157,7 +158,8 @@ fun MainScreen(ui: Ui) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (!selecting) Chips(matching, filter) { model.setFilter(it) }
+            // The chips stay in selection mode (selection.png).
+            Chips(matching, filter) { model.setFilter(it) }
             if (search.isNotEmpty()) {
                 Secondary("${matching.size} of ${rows.size} downloads hold “$search”", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarOutline
@@ -165,8 +166,16 @@ private fun TabRow(ui: Ui, tab: AppTab) {
     ) {
         Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(10.dp))
-        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(14.dp))
+        // A page: its site's letter on a tile (tabs.png); other tabs their kind's icon.
+        val site = (tab.root as? Screen.Web)?.takeIf { !it.incognito }?.let { w ->
+            Uri.parse(Browser.pages[w.page]?.url ?: tab.savedUrl).host?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
+        }
+        if (site != null) Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
+                              contentAlignment = Alignment.Center) {
+            Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        else Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(if (site != null) 10.dp else 14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -181,7 +190,7 @@ private fun TabRow(ui: Ui, tab: AppTab) {
 private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
     val rows by ui.model.rows.collectAsState()
     return when (val r = tab.root) {
-        Screen.Main -> Triple(Icons.Outlined.Inbox, "Downloads",
+        Screen.Main -> Triple(Icons.Outlined.MoveToInbox, "Downloads",
             "${rows.size} download${if (rows.size == 1) "" else "s"}" + rows.count { it.status.isRunning }.let { if (it > 0) " · $it running" else "" })
         Screen.Settings -> Triple(Icons.Outlined.Settings, "Settings", when (tab.stack.last()) { Screen.SignIns -> "Sign-ins"; Screen.SitePermissions -> "Site permissions"; else -> "" })
         Screen.Trash -> Triple(Icons.Outlined.Delete, "Trash", "")

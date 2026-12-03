@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,7 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -65,15 +66,17 @@ fun TabScaffold(
     titleStart: (@Composable () -> Unit)? = null,
     titleEnd: @Composable RowScope.() -> Unit = {},
     foot: @Composable ColumnScope.() -> Unit = {},
+    /** A field over the row has the keyboard: the field rides on it and the row goes under it [32, 63]. */
+    typing: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         topBar = { TitleRow(title, subtitle, titleColor, titleStart, titleEnd) },
         bottomBar = {
             Surface(color = bandColor()) {
-                Column(Modifier.navigationBarsPadding()) {
+                Column(Modifier.navigationBarsPadding().imePadding()) {
                     foot()
-                    ButtonRow(ui)
+                    if (!typing) ButtonRow(ui)
                 }
             }
         },
@@ -130,7 +133,7 @@ fun ButtonRow(
         Slot(Icons.AutoMirrored.Outlined.ArrowBack, "Back", "Back: the page before; from the first, the tab that opened this one", canBack, onClick = back)
         Slot(Icons.AutoMirrored.Outlined.ArrowForward, "Forward", "Forward: the page after", forwardEnabled && onForward != null) { onForward?.invoke() }
         if (downloads) Slot(Icons.Outlined.Add, "New Download", "New Download: add a link to download", filled = true) { ui.newDownload = NewRequest() }
-        else Slot(Icons.Outlined.Inbox, "Downloads", "Downloads: the Downloads tab; this tab stays open") { ui.home() }
+        else Slot(Icons.Outlined.MoveToInbox, "Downloads", "Downloads: the Downloads tab; this tab stays open") { ui.home() }
         val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito != true }
         val label = if (incognito) "Tabs, $count incognito open" else "Tabs, $count open"
         Slot(null, label, "Tabs: $count open; see, switch and close tabs", pressed = ui.showTabs, tag = "tabs-button",
