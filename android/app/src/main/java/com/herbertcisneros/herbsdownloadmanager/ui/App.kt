@@ -19,6 +19,8 @@ sealed interface Screen {
     data class Detail(val id: ULong) : Screen
     data object Settings : Screen
     data object SignIns : Screen
+    /** Settings ▸ Site permissions, a page of the Settings tab [92]. */
+    data object SitePermissions : Screen
     data object Trash : Screen
     /** Add Links: several links from a share, the clipboard, a page, Import Links or Batch Download. */
     data class AddLinks(val links: List<String>, val from: String, val page: String? = null) : Screen
@@ -142,7 +144,7 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         showTabs = false
         when (s) {
             Screen.Main -> home()
-            Screen.SignIns -> {
+            Screen.SignIns, Screen.SitePermissions -> {
                 if (current.root != Screen.Settings) go(Screen.Settings)
                 current.stack.add(s)
             }
@@ -257,9 +259,9 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         }
     }
 
-    /** Tabs ▸ Close All: every normal tab but Downloads closes, with Undo [57]. */
-    fun closeAll() {
-        val gone = tabs.drop(1).filter { (it.root as? Screen.Web)?.incognito != true }
+    /** Tabs ▸ Close All: every normal tab but Downloads closes, with Undo [57] (Delete Browsing Data: page tabs, no Undo). */
+    fun closeAll(note: Boolean = true, webOnly: Boolean = false) {
+        val gone = tabs.drop(1).filter { (it.root as? Screen.Web)?.incognito != true && (!webOnly || it.root is Screen.Web) }
         if (gone.isEmpty()) return
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         val saved = gone.map { tab ->
@@ -271,6 +273,7 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         if (tabs.none { it.id == currentId }) currentId = 0
         showTabs = false
         saveTabs()
+        if (!note) return
         model.showNote("${gone.size} ${if (gone.size == 1) "tab" else "tabs"} closed", "Undo") {
             for ((t, title) in saved) {
                 val (tab, url, state) = t
@@ -375,6 +378,7 @@ fun App(ui: Ui) {
         is Screen.Detail -> DetailScreen(ui, s.id)
         Screen.Settings -> SettingsScreen(ui)
         Screen.SignIns -> SignInsScreen(ui)
+        Screen.SitePermissions -> SitePermissionsScreen(ui)
         Screen.Trash -> TrashScreen(ui)
         is Screen.AddLinks -> AddLinksScreen(ui, s)
         is Screen.Web -> androidx.compose.runtime.key(s.page) { BrowseScreen(ui, ui.current, s) }

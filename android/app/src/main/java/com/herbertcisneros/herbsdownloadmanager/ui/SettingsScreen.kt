@@ -1,5 +1,9 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -132,6 +136,7 @@ fun SettingsScreen(ui: Ui) {
             Item("Server limits", hostLimitsText(model.core.hostLimits()).summary) { hosts = true }
             Group("Network")
             Toggle("Only on Wi-Fi", "On mobile data, downloads wait and go on by themselves over Wi-Fi", onlyWifi) { model.setOnlyWifi(it) }
+            BrowserGroup(ui)
         }
     }
 
@@ -244,7 +249,10 @@ fun SignInsScreen(ui: Ui) {
                 items(rows, key = { it.site }) { r ->
                     ListItem(
                         headlineContent = { Text(r.site) },
-                        supportingContent = { Text(listOf(r.user, if (r.encrypted) "encrypted" else "plain text").filter { it.isNotEmpty() }.joinToString(" · ")) },
+                        supportingContent = {
+                            val from = if (r.site in com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.fromBrowse(core.let { ui.model.ctx })) "saved from Browse" else "for downloads"
+                            Text(listOf(r.user, from, if (r.encrypted) "encrypted" else "plain text").filter { it.isNotEmpty() }.joinToString(" · "))
+                        },
                         trailingContent = { TextButton(onClick = { delete = r.site }) { Text("Delete") } },
                         modifier = Modifier.clickable(enabled = !locked) {
                             edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(r.site, r.user, r.password.orEmpty(), r.cookies.orEmpty(), r.referer)
@@ -359,6 +367,119 @@ private fun AdminPasswordForm(core: com.herbertcisneros.herbsdownloadmanager.cor
             when {
                 new != confirm -> "The new passwords don't match."
                 else -> try { core.createAdminPassword(new); null } catch (e: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { e.text() }
+            }
+        }
+    }
+}
+
+/**
+ * Settings ▸ Browser (layout.md [86–95]): Search engine, Text size, Save passwords, Site permissions, HTTPS-Only Mode
+ * and Delete Browsing Data.
+ */
+@Composable
+private fun BrowserGroup(ui: Ui) {
+    val ctx = ui.model.ctx
+    val B = com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings
+    var engine by remember { mutableStateOf(B.engine(ctx)) }
+    var size by remember { mutableStateOf(B.textSize(ctx)) }
+    var save by remember { mutableStateOf(B.savePasswords(ctx)) }
+    var https by remember { mutableStateOf(B.httpsOnly(ctx)) }
+    var pickEngine by remember { mutableStateOf(false) }
+    var sizing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    Group("Browser")
+    Item("Search engine", engine) { pickEngine = true }
+    Item("Text size", if (size == 100) "As the phone's (100%)" else "$size%") { sizing = true }
+    Toggle("Save passwords", "Asks before keeping one in Sign-ins", save) { save = it; B.setSavePasswords(ctx, it) }
+    Item("Site permissions", "Location, camera, microphone and notifications, asked per site") { ui.go(Screen.SitePermissions) }
+    Toggle("HTTPS-Only Mode", "Tries every address over https; says so when a site has no secure version", https) { https = it; B.setHttpsOnly(ctx, it) }
+    Item("Delete Browsing Data…", "Cookies and site data, cached files, open tabs, site permissions, translation languages") { deleting = true }
+
+    if (pickEngine) TopAlertDialog(
+        onDismissRequest = { pickEngine = false }, title = { Text("Search engine") },
+        text = { Column { for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false } } },
+        confirmButton = { TextButton(onClick = { pickEngine = false }) { Text("Cancel") } },
+    )
+    if (sizing) {
+        var now by remember { mutableStateOf(size.toFloat()) }
+        TopAlertDialog(
+            onDismissRequest = { sizing = false }, title = { Text("Text size") },
+            text = {
+                Column {
+                    Text("Pages in Browse read at this size.", fontSize = (16 * now / 100).sp)
+                    Text("${now.toInt()}%", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.material3.Slider(now, { now = (it / 10).roundToInt() * 10f; B.setTextSize(ctx, now.toInt()) }, valueRange = 50f..200f,
+                        modifier = Modifier.testTag("text-size"))
+                    Text("100% is the phone's own size.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            dismissButton = { TextButton(onClick = { now = 100f; B.setTextSize(ctx, 100) }) { Text("As the Phone's") } },
+            confirmButton = { Button(onClick = { size = now.toInt(); B.setTextSize(ctx, size); sizing = false }) { Text("Done") } },
+        )
+    }
+    if (deleting) DeleteBrowsingData(ui) { deleting = false }
+}
+
+/** Delete Browsing Data [95]: what to delete, each with what it means; can't be undone, so it asks (Cancel the default). */
+@Composable
+private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
+    var cookies by remember { mutableStateOf(true) }
+    var cache by remember { mutableStateOf(true) }
+    var tabs by remember { mutableStateOf(false) }
+    var permissions by remember { mutableStateOf(false) }
+    var languages by remember { mutableStateOf(false) }
+    val open = ui.tabs.count { it.root is Screen.Web && (it.root as Screen.Web).incognito.not() }
+    TopAlertDialog(
+        onDismissRequest = onDone, title = { Text("Delete browsing data?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable fun box(on: Boolean, title: String, line: String, set: (Boolean) -> Unit) =
+                    Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(on, set)
+                        Column { Text(title); Secondary(line) }
+                    }
+                box(cookies, "Cookies and site data", "Signs you out of most sites") { cookies = it }
+                box(cache, "Cached pictures and files", "Pages load them again") { cache = it }
+                box(tabs, "Open tabs", "$open page tab${if (open == 1) "" else "s"} (not incognito)") { tabs = it }
+                box(permissions, "Site permissions", "Sites ask again") { permissions = it }
+                box(languages, "Translation languages", "Downloaded again when needed") { languages = it }
+                Text("Favorites, sign-ins, History and downloads stay.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        dismissButton = { TextButton(onClick = {
+            com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.deleteData(ui.model.ctx, cookies, cache, permissions, languages)
+            if (tabs) ui.closeAll(note = false, webOnly = true)
+            ui.model.showNote("Browsing data deleted")
+            onDone()
+        }, enabled = cookies || cache || tabs || permissions || languages) { Text("Delete") } },
+        confirmButton = { Button(onClick = onDone) { Text("Cancel") } },
+    )
+}
+
+/** Settings ▸ Site permissions [92]: each site answered, with what it was told, and ✕ to forget it (Undo). */
+@Composable
+fun SitePermissionsScreen(ui: Ui) {
+    val ctx = ui.model.ctx
+    val P = com.herbertcisneros.herbsdownloadmanager.browser.SitePermissions
+    var version by remember { mutableStateOf(0) }
+    val sites = remember(version) { P.all(ctx).toSortedMap() }
+    TabScaffold(ui, "Site permissions", if (sites.isEmpty()) "none yet" else "${sites.size} site${if (sites.size == 1) "" else "s"}") { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize()) {
+            if (sites.isEmpty()) item {
+                Secondary("A site that wants your location, camera, microphone or notifications asks first; answers kept for a site show here.", Modifier.padding(16.dp))
+            }
+            items(sites.keys.toList(), key = { it }) { host ->
+                ListItem(
+                    headlineContent = { Text(host) },
+                    supportingContent = { Text(sites[host].orEmpty().entries.joinToString(" · ") { (k, v) -> "$k ${if (v) "allowed" else "blocked"}" }) },
+                    trailingContent = {
+                        TipButton(Icons.Outlined.Close, "Forget $host's answers", "Forget: the site asks again next time (Undo brings it back)") {
+                            val saved = P.forget(ctx, host)
+                            version++
+                            if (saved != null) ui.model.showNote("$host forgotten", "Undo") { P.restore(ctx, host, saved); version++ }
+                        }
+                    },
+                )
             }
         }
     }

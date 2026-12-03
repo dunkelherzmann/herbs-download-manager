@@ -174,7 +174,7 @@ private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
     return when (val r = tab.root) {
         Screen.Main -> Triple(Icons.Outlined.Inbox, "Downloads",
             "${rows.size} download${if (rows.size == 1) "" else "s"}" + rows.count { it.status.isRunning }.let { if (it > 0) " · $it running" else "" })
-        Screen.Settings -> Triple(Icons.Outlined.Settings, "Settings", if (tab.stack.last() == Screen.SignIns) "Sign-ins" else "")
+        Screen.Settings -> Triple(Icons.Outlined.Settings, "Settings", when (tab.stack.last()) { Screen.SignIns -> "Sign-ins"; Screen.SitePermissions -> "Site permissions"; else -> "" })
         Screen.Trash -> Triple(Icons.Outlined.Delete, "Trash", "")
         Screen.History -> Triple(Icons.Outlined.History, "History", "")
         Screen.Favorites -> Triple(Icons.Outlined.StarOutline, "Favorites", "")
@@ -193,6 +193,6 @@ private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
             Triple(if (r.incognito) IncognitoIcon else Icons.Outlined.Public, title,
                    listOf(host, if (found > 0) "$found found" else "").filter { it.isNotEmpty() }.joinToString(" · "))
         }
-        Screen.SignIns, Screen.Browse -> Triple(Icons.Outlined.Settings, "Settings", "")
+        Screen.SignIns, Screen.SitePermissions, Screen.Browse -> Triple(Icons.Outlined.Settings, "Settings", "")
     }
 }
