@@ -298,6 +298,40 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         showNote(text, "Undo") { undoDelete() }
     }
 
+    /** Move to Trash: the entries and their files go to the app's Trash (☰ ▸ Trash); "N moved to the Trash" with Undo. */
+    fun trash(ids: List<ULong>) {
+        scope.launch(Dispatchers.IO) { trashNow(ids) }
+    }
+
+    fun trashNow(ids: List<ULong>) {
+        val kept = core.remove(ids, true)
+        refresh()
+        refreshTrash()
+        val text = if (kept.isEmpty()) "${ids.size} moved to the Trash"
+        else "${ids.size} moved to the Trash; ${kept.size} file${if (kept.size == 1) "" else "s"} couldn't go"
+        showNote(text, "Undo") { undoDelete() }
+    }
+
+    /**
+     * Delete (enhancements.md 2026-12-03, Herbert: "delete deletes it permanently"): the entries and their files are
+     * gone for good, not kept in the Trash. The core puts them in the Trash as it removes them; what it put there now is
+     * erased at once, and a file it couldn't move is deleted where it is.
+     */
+    fun deleteForGood(ids: List<ULong>) {
+        scope.launch(Dispatchers.IO) { deleteForGoodNow(ids) }
+    }
+
+    fun deleteForGoodNow(ids: List<ULong>) {
+        val before = core.trashItems().map { it.id }.toSet()
+        val kept = core.remove(ids, true)
+        val added = core.trashItems().map { it.id }.filter { it !in before }
+        core.deleteForever(added)
+        val left = kept.filter { runCatching { !java.io.File(it).delete() }.getOrDefault(true) && java.io.File(it).exists() }
+        refresh()
+        refreshTrash()
+        showNote(if (left.isEmpty()) "${ids.size} deleted" else "${ids.size} deleted; ${left.size} file${if (left.size == 1) "" else "s"} couldn't be")
+    }
+
     fun undoDelete() {
         scope.launch {
             val n = withContext(Dispatchers.IO) { core.undoRemove() }

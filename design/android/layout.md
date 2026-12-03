@@ -114,11 +114,12 @@ Top to bottom:
 4. **Download list** [5]: one row per download, newest first, as on the desktop.
    - Each row holds the file-type icon, the name, a slim bar of segments while unfinished, and one line of secondary text.
    - Pause / Resume / Retry sits at the right end [6].
-   - Tap a finished download to open it, or an unfinished one for its own tab. Long press opens the row's menu
-     (2026-12-03, Herbert: "tap and hold until pop up menu appears offering to open file, share file, share link";
-     `row-menu.png`): **Open File** and **Share File** (dimmed until the file is there), **Share Link** (the download's
-     address, at any time) and **Select**, which starts a selection [7]. In selection mode a long press selects or
-     unselects, as a tap does.
+   - Tap a finished download to open it, or an unfinished one for its own tab. Long press selects the download
+     and then opens its menu (2026-12-03, Herbert: "tap and hold until pop up menu appears offering to open file, share
+     file, share link" and "tap-and-hold should select the file first then show the menu so that if no option from the
+     menu is chosen the file is still selected"; `row-menu.png`): **Open File** and **Share File** (dimmed until the
+     file is there), **Share Link** (the download's address, at any time), then **Move to Trash** and **Delete…**, for
+     that download alone. Closed with nothing chosen, the download stays selected [7], ready for Select All.
    - **Thumbnails** (2026-12-03, Settings ▸ Files ▸ Show Thumbnails, on): a finished picture, video or song with a
      cover shows a 40 dp picture with rounded corners in place of its icon (`list-thumbnails.png`); the others keep
      their icon, centred in the same 40 dp so the names line up.
@@ -161,7 +162,7 @@ VPN settings) · **✕** at the right, on that second line.
 - **Title row:** ✕, "N selected", **Select All** at its right end, tinted. Back or ✕ leaves selection mode. The chips
   stay. Select All (2026-12-03) selects every download the list shows (its chip and search); once all of them are, it
   reads Deselect All and unselects them. ☰ ▸ Tasks ▸ Select All does the same from the list outside selection mode.
-- **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file). Search gives way to it while selecting; the middle slot stays + New Download.
+- **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Trash · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file). Search gives way to it while selecting; the middle slot stays + New Download.
 - **Rows:** a tick in place of the file icon.
 - **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Rename… · Move To… · Note… — Add Mirror… · Connections ▸ (Add Connection, Remove Connection) · Restart — Copy Link · Properties.
   - Items that don't apply are hidden (Connections on a finished download) or dimmed (Open, Rename and Move To on an unfinished one).
@@ -180,7 +181,7 @@ handle, a grid of labelled icons, then the app's menu as text rows, ending at it
   dimmed (nothing to act on); Reader View is also dimmed on a page with no article.
 - **Then the app's menu as text:**
   - **File** ▸ New Download… · Browse · Add from Clipboard · Import Links… · Batch Download… · Export Links…
-  - **Tasks** ▸ (spec §4) Resume · Pause · — · Start Queue · Stop Queue · — · Stop All · — · Add Mirror… · Properties · — · Rename… · Move To… · Note… · — · Delete ▸
+  - **Tasks** ▸ (spec §4) Resume · Pause · — · Start Queue · Stop Queue · — · Stop All · — · Add Mirror… · Properties · — · Rename… · Move To… · Note… · — · Move to Trash ▸ · Delete ▸ (each: Selected · All Finished · All Unfinished · All Missing Files · Entire List; Delete's with …, as it asks)
     - **Delete** ▸ Selected… · — · All Finished… · All Unfinished… · All Missing Files… · Entire List…
     - They act on the selection, or on the download whose tab is in sight. Items that need one are dimmed when nothing is selected; Resume with nothing selected starts the waiting downloads (spec T2). Start Queue is dimmed while the queue runs, Stop Queue while it's stopped.
   - **Help** ▸ Herb's Download Manager Help (opens `HELP.md` on the desktop app's page: the Android version has no page of its own)
@@ -265,11 +266,15 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
 
 Both are dialogs near the top that end at their last line, over a dimmed screen.
 
-- **Delete** (from selection mode, a download's tab or ☰ ▸ Tasks ▸ Delete): "Delete 2 downloads?" with two choices:
-  - ● **Remove only the entries** (the default): "The files stay in Download".
-  - ○ **Also move the files to the Trash**: "Herb's DM's own Trash: ☰ ▸ Trash" (decision 2).
-  - Cancel · **Delete** (filled).
-  - Then the status line says **"2 removed"** with **Undo** for a few seconds (`delete.png`, right). Undo puts the entries back, and the files too if they went to the Trash; later, ☰ ▸ Trash ▸ Restore does.
+- **Trash and Delete are two commands** (2026-12-03, Herbert: "Trash sends the file to the bin, while delete deletes it
+  permanently; apply to the entire app"), side by side in selection mode, a download's tab, ☰ ▸ Tasks and the long-press
+  menu:
+  - **Trash** (Move to Trash) asks nothing: the entries and their files go to ☰ ▸ Trash, and the status line says
+    **"2 moved to the Trash"** with **Undo**; later, ☰ ▸ Trash ▸ Restore puts them back.
+  - **Delete** asks, "Delete 2 downloads?" (`delete-for-good.png`): ● **Delete the files for good** (the default: "They
+    can't be brought back. Move to Trash keeps them instead") or ○ **Remove only the entries** ("The files stay in
+    Download"; "2 removed" with Undo). Delete · **Cancel** (filled, the default: it can't be undone). Deleted for good,
+    nothing goes to the Trash and the status line says **"2 deleted"**, with no Undo.
 - **Quit Herb's DM** while downloads run: "Downloads are running." / "Pause them and quit? They go on the next time you open Herb's DM." with Quit and **Cancel** (filled, the default; spec §10).
 
 ## Notifications (`notification.png`) [27, 28, 39]

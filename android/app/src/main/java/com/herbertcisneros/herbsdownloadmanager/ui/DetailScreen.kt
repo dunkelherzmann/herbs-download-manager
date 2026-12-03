@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -112,7 +113,8 @@ fun DetailScreen(ui: Ui, id: ULong) {
                 model.showNote("Link copied")
             }
             Command(Icons.Outlined.Share, "Share", row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
-            Command(Icons.Outlined.Delete, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
+            Command(Icons.Outlined.Delete, "Trash") { model.trash(listOf(id)); ui.back() }
+            Command(Icons.Outlined.DeleteForever, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

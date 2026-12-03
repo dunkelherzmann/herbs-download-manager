@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,26 +126,30 @@ fun TextQuestion(title: String, label: String, initial: String, action: String, 
     )
 }
 
-/** Delete (layout.md): remove only the entries (the default), or also move the files to Herb's DM's own Trash. */
+/**
+ * Delete (enhancements.md 2026-12-03, Herbert: "Trash sends the file to the bin, while delete deletes it permanently"):
+ * the files deleted for good (the default), or only the entries taken off the list (the files stay, and Undo puts the
+ * entries back). Deleting can't be undone, so Cancel is the default; Move to Trash is the way to keep them.
+ */
 @Composable
 private fun DeleteQuestion(ui: Ui, ids: List<ULong>, onDismiss: () -> Unit) {
-    var files by remember { mutableStateOf(false) }
+    var files by remember { mutableStateOf(true) }
     val n = ids.size
     TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete $n download${if (n == 1) "" else "s"}?") },
         text = {
             Column(Modifier.selectableGroup()) {
+                Choice("Delete the files for good", "They can't be brought back. Move to Trash keeps them instead", files) { files = true }
                 Choice("Remove only the entries", "The files stay in Download", !files) { files = false }
-                Choice("Also move the files to the Trash", "Herb's DM's own Trash: ☰ ▸ Trash", files) { files = true }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = {
-            Button(onClick = { onDismiss(); ui.selection.removeAll(ids); ui.model.delete(ids, files); if (ui.screen is Screen.Detail) ui.back() }) {
-                Text("Delete")
-            }
-        },
+        dismissButton = { TextButton(onClick = {
+            onDismiss(); ui.selection.removeAll(ids)
+            if (files) ui.model.deleteForGood(ids) else ui.model.delete(ids, false)
+            if (ui.screen is Screen.Detail) ui.back()
+        }, modifier = Modifier.testTag("confirm-delete")) { Text("Delete") } },
+        confirmButton = { Button(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
