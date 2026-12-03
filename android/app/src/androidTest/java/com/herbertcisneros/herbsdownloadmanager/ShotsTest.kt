@@ -456,6 +456,9 @@ class ShotsTest : Base() {
         rule.runOnUiThread { page.go("http://www.example.net:8480/browse/page.html") }
         waitUntil(60) { page.url.contains("example.net") && page.blocked > 0 }
         Thread.sleep(3000)
+        // (The page's guarded clip answers this site name with a sign-in request: not this picture's subject.)
+        rule.runOnUiThread { page.prompt?.dismiss() }
+        Thread.sleep(500)
         shot("browser")
         rule.onNodeWithContentDescription("Reload").performTouchInput { longClick() }
         waitFor("load this page again")
