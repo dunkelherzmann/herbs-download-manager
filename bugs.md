@@ -232,3 +232,5 @@ No bugs reported yet.
   - [ ] Desktop (Firefox)
 - [x] **Android: `BrowserHistoryTest` failed between midnight and 2 a.m.** (*found in testing* 2026-12-03, 00:13). It dated a visit "26 hours ago" for History's Yesterday group, which just after midnight is the day before yesterday. It now dates it yesterday at noon; it passed at 00:20, and the app's 91 tests pass.
   - [x] Android
+- [ ] **Android: Found on this page has no way to clear its list, as the extension's Delete All and each card's ✕ do** (*reported* 2026-12-03, Android). His words: "No option to clear found on this page results like in the extension", with a picture of the sheet on WhatsApp Web listing 24 files. The extension's list has Delete All (every item off the list until Reload or another page) and ✕ on each item (`remove-all`, `remove` in background.js); the Found sheet has neither. Built with the browser's tabs (each tab's own list).
+  - [ ] Android
