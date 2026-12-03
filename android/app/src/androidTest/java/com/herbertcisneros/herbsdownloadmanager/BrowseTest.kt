@@ -58,7 +58,11 @@ class BrowseTest : Base() {
     private val ui get() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
 
     private fun browse() {
-        if (ui.screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        if (ui.screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) {
+            // (A restored tab may be in sight: Browse is on Downloads.)
+            if (ui.screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.onNodeWithContentDescription("Downloads").performClick()
+            rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        }
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
         }
@@ -67,7 +71,7 @@ class BrowseTest : Base() {
     /** Opens an address and waits until it has loaded. */
     private fun open(url: String) {
         rule.runOnUiThread { page.go(url) }
-        waitUntil(60) { page.url == url && !page.loading }
+        waitUntil(60) { Browser.shown?.url == url && !(Browser.shown?.loading ?: true) }
     }
 
     private fun foundSheet() = rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
@@ -87,8 +91,9 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("address").performTextInput(pageUrl)
         rule.onNodeWithTag("address").performImeAction()
         waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" }
-        waitUntil { !page.loading }
-        rule.onNodeWithTag("address").assertTextContains("127.0.0.1:8480/browse/page.html")
+        waitUntil { !(Browser.shown?.loading ?: true) }
+        // Out of editing the field shows the site (layout.md [63]).
+        rule.onNodeWithTag("address").assertTextContains("127.0.0.1:8480")
         // Its player in a frame from another site (frame.html, :8481) never takes the address.
         Thread.sleep(3000)
         assertEquals(pageUrl, page.url)
@@ -118,9 +123,9 @@ class BrowseTest : Base() {
         open(pageUrl)
         repeat(3) {
             rule.runOnUiThread { page.reload() }
-            waitUntil { page.loading }
+            waitUntil { (Browser.shown?.loading ?: true) }
             // (Its looping video and frame don't always let the page say it finished: the reload is what counts.)
-            runCatching { waitUntil(20) { !page.loading } }
+            runCatching { waitUntil(20) { !(Browser.shown?.loading ?: true) } }
         }
         rule.runOnUiThread { page.session.loadUri("$pageUrl#download") }
         waitFor("From 127.0.0.1, with its cookies", 60)
@@ -255,7 +260,7 @@ class BrowseTest : Base() {
         // YouTube's cookie question (EU) answered as before, "Reject all": in sight a person answers it in the page.
         kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
         rule.runOnUiThread { page.go("https://m.youtube.com/shorts/urnPpXD8el0") }
-        waitUntil(90) { Regex("/shorts/[\\w-]{11}").containsMatchIn(page.url) }
+        waitUntil(90) { Regex("/shorts/[\\w-]{11}").containsMatchIn(Browser.shown?.url.orEmpty()) }
         waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 } }
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
         foundSheet()
@@ -611,7 +616,7 @@ class BrowseTest : Base() {
         undo()
         waitUntil { ui.tabs.size == 3 }
         rule.onNodeWithTag("tab:$playerTitle").performClick()
-        waitUntil(60) { Browser.shown != null && page.url == "$L/browse/player.html" && !page.loading }
+        waitUntil(60) { Browser.shown != null && Browser.shown?.url == "$L/browse/player.html" && !(Browser.shown?.loading ?: true) }
         // Close All: Downloads stays, with Undo.
         tabs()
         rule.onNodeWithText("Close All").performClick()
@@ -625,11 +630,12 @@ class BrowseTest : Base() {
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
     @Test fun aPagesNewWindowOpensATabAndBackReturnsToItsOpener() {
         browse()
-        open(pageUrl)
+        open(featuresUrl)
         val opener = page
-        rule.runOnUiThread { opener.session.loadUri("javascript:void(window.open('$L/browse/features.html'))") }
+        val (x, y) = at(0.5f, 0.77f)
+        androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(x, y)
         waitUntil(30) { Browser.shown != null && Browser.shown !== opener }
-        waitUntil(60) { page.url == "$L/browse/features.html" }
+        waitUntil(60) { Browser.shown?.url == "$L/browse/player.html" }
         assertEquals(3, ui.tabs.size)
         Espresso.pressBack()
         waitUntil { Browser.shown === opener }
@@ -675,17 +681,17 @@ class BrowseTest : Base() {
         browse()
         open(pageUrl)
         tile("New Tab")
-        waitUntil { Browser.shown != null && page.url != pageUrl }
+        waitUntil { Browser.shown != null && Browser.shown?.url != pageUrl }
         open("$L/browse/player.html")
         tile("New Incognito Tab")
         waitUntil { Browser.shown?.incognito == true }
         tabs()
         rule.onNodeWithText("Tabs 3").performClick()
         rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
-        waitUntil { page.url == pageUrl }
+        waitUntil { Browser.shown?.url == pageUrl }
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Browser.reset() }
         relaunch()
-        waitUntil(90) { Browser.shown != null && page.url == pageUrl }
+        waitUntil(90) { Browser.shown != null && Browser.shown?.url == pageUrl }
         assertEquals("Downloads and both pages, no incognito tab", 3, ui.tabs.size)
         assertTrue(ui.tabs.none { (it.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.incognito == true })
         assertEquals("in their order", listOf(pageUrl, "$L/browse/player.html"), ui.tabs.drop(1).map { t ->
@@ -693,7 +699,7 @@ class BrowseTest : Base() {
         })
         tabs()
         rule.onNodeWithTag("tab:Embedded player").performClick()
-        waitUntil(60) { page.url == "$L/browse/player.html" }
+        waitUntil(60) { Browser.shown?.url == "$L/browse/player.html" }
     }
 
     /**
@@ -751,9 +757,11 @@ class BrowseTest : Base() {
         browse()
         open(featuresUrl)
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val (x, y) = at(0.5f, 0.55f)
+        val (x, y) = at(0.5f, 0.58f)
         device.click(x, y)
-        waitUntil(15) { shown(hasTestTag("choices")) }
+        runCatching { waitUntil(15) { shown(hasText("Plucky Puffin")) } }.onFailure {
+            throw AssertionError("no choice box after a tap at $x,$y in ${geckoOnScreen()}: page ${page.url} \"${page.title}\", prompt ${page.prompt}", it)
+        }
         rule.onNodeWithText("Plucky Puffin").performClick()
         waitUntil(15) { page.title == "Picked plucky" }
     }
@@ -773,6 +781,6 @@ class BrowseTest : Base() {
         waitUntil { ui.tabs.size == 3 }
         assertEquals("opened behind", featuresUrl, page.url)
         rule.onNode(hasText("Show") and hasClickAction()).performClick()
-        waitUntil(60) { page.url == pageUrl }
+        waitUntil(60) { Browser.shown?.url == pageUrl }
     }
 }

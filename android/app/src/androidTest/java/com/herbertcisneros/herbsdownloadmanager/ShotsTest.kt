@@ -488,7 +488,7 @@ class ShotsTest : Base() {
         back()
         waitUntil(15) { page.contextMenu == null }
         device.click(x, view.top + (view.height() * 0.55f).toInt())
-        waitUntil(15) { rule.onAllNodes(hasTestTag("choices")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(15) { rule.onAllNodes(hasText("Noble Numbat")).fetchSemanticsNodes().isNotEmpty() }
         shot("prompt-choice")
         rule.onNodeWithText("Noble Numbat").performClick()
         waitUntil(15) { page.title == "Picked noble" }

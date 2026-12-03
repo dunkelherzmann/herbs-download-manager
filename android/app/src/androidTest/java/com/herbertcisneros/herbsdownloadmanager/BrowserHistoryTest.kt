@@ -60,8 +60,12 @@ class BrowserHistoryTest : Base() {
 
     private fun browse() {
         // (After a relaunch the web tab is in sight already.)
-        if (com.herbertcisneros.herbsdownloadmanager.ui.Ui.last?.screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)
+        val screen = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last?.screen
+        if (screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) {
+            // (A restored tab may be in sight: Browse is on Downloads.)
+            if (screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.onNodeWithContentDescription("Downloads").performClick()
             rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        }
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}", it)
         }
@@ -70,7 +74,7 @@ class BrowserHistoryTest : Base() {
     /** Opens an address in the page in sight and waits until it has loaded and named itself. */
     private fun open(url: String) {
         rule.runOnUiThread { page.go(url) }
-        waitUntil(90) { page.url == url && !page.loading }
+        waitUntil(90) { Browser.shown?.url == url && !(Browser.shown?.loading ?: true) }
         runCatching { waitUntil(15) { page.title.isNotEmpty() } }
     }
 
@@ -128,7 +132,7 @@ class BrowserHistoryTest : Base() {
 
         // A tap opens the page in the browser.
         rule.onNodeWithTag("place:$sintel").performClick()
-        waitUntil(90) { page.url == sintel && !page.loading }
+        waitUntil(90) { Browser.shown?.url == sintel && !(Browser.shown?.loading ?: true) }
         waitFor("Found on this page")
         // Survives a restart: read again from the app's storage.
         waitUntil { Places(model.dataDir).history.value.map { it.url } == listOf(sintel, blender, bunny) }
@@ -175,7 +179,8 @@ class BrowserHistoryTest : Base() {
         waitFor("No pages yet")
         assertNull("a cleared last page isn't reopened", Browser.lastPage(ctx))
         rule.onNodeWithText("Pages you visit show here, newest first. Incognito pages don't.").assertExists()
-        rule.searchField().assertIsNotEnabled()
+        // Nothing to search: the field is dimmed.
+        assertTrue(rule.onAllNodes(hasAnyAncestor(hasTestTag("search")) and androidx.compose.ui.test.isNotEnabled()).fetchSemanticsNodes().isNotEmpty())
         waitUntil { Places(model.dataDir).history.value.isEmpty() }
     }
 
@@ -227,7 +232,7 @@ class BrowserHistoryTest : Base() {
 
         // A tap opens it.
         rule.onNodeWithTag("place:$blender").performClick()
-        waitUntil(90) { page.url == blender }
+        waitUntil(90) { Browser.shown?.url == blender }
     }
 
     @Test fun incognitoKeepsNoHistoryLeavesNoCookiesAndItsVideosStillDownload() {
