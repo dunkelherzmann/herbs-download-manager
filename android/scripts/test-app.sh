@@ -21,7 +21,11 @@ mkdir -p build
 mock1=$!
 ../../target/release/hd-mock --size 8 --mirrors 0 --port 8490 --no-ranges --rate 512 >/dev/null 2>&1 &
 mock2=$!
-trap 'kill $mock1 $mock2 2>/dev/null; rm -rf "$lock"' EXIT
+# Stopped on the Mac (killed), its tests would go on running on the phone and tap over the next run's (14 helper tests
+# failed so, 2026-12-03): the tests and the app are stopped on the phone too.
+stop_phone() { adb shell am force-stop com.herbertcisneros.herbsdownloadmanager.test >/dev/null 2>&1; adb shell am force-stop com.herbertcisneros.herbsdownloadmanager >/dev/null 2>&1; }
+trap 'kill $mock1 $mock2 2>/dev/null; stop_phone; rm -rf "$lock"' EXIT
+trap 'exit 143' TERM INT
 for p in 8480 8481 8482 8490; do adb reverse tcp:$p tcp:$p >/dev/null; done
 until grep -q sha256 build/hd-mock.log 2>/dev/null; do sleep 0.2; done
 sha="$(awk '/sha256/ { print $3 }' build/hd-mock.log)"

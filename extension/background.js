@@ -595,6 +595,12 @@ const STREAMED = ["stream", "dash", "page-dash", "youtube"];
 // The listed item an element of the page plays (`player`: {src, kind, seconds, width, height}), or null.
 async function itemForPlayer(tab, player, frame = null) {
   const src = player.src || "";
+  // A file only the page can read (its own blob:, or an address its service worker answers): the page's copy.
+  const pageCopy = () => ({ kind: player.kind, pageFile: true, src, url: "", size: player.blob.size, mime: player.blob.type || "",
+                            seconds: player.seconds || 0, frameId: frame && frame.id ? frame.id : 0, seen: Date.now(), hidden: false,
+                            name: player.kind === "image" ? pictureName(tab, player.blob.type) : undefined });
+  if (web(src) && player.blob && player.blob.size > 0) return pageCopy();
+  if (/^blob:/.test(src) && player.kind === "image") return player.blob && player.blob.size > 0 ? pageCopy() : null;
   if (web(src)) {
     // Its own address: a file as it is (a picture, a sound, a video), named by its link.
     const known = (await itemsOf(tab.id)).find((i) => i.url === src);
@@ -637,6 +643,12 @@ async function itemForPlayer(tab, player, frame = null) {
   // Else one with this length (within 1.5 s), else the stream the list shows first.
   const dashed = player.seconds ? streams.filter((i) => i.kind === "page-dash" && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
   return dashed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
+}
+
+// A picture the page holds itself, named after its page and its type ("Status.jpg").
+function pictureName(tab, type) {
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" }[type] || "jpg";
+  return `${cleanName((tab && tab.title) || "Picture")}.${ext}`;
 }
 
 // How many addresses each tab had read to see whether they're streams (MAYBE_STREAM), at most 20.

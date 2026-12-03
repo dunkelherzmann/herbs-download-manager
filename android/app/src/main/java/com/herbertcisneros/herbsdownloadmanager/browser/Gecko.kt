@@ -156,6 +156,7 @@ object Gecko {
                         val text = model.core.browserMessage(request, model.saveFolder())
                         if (text.startsWith("{\"ok\":false")) Log.w(TAG, "the extension's request was refused: ${text.take(300)}")
                         model.refresh()
+                        added(model, request, text)
                         text
                     } catch (e: IllegalStateException) {
                         JSONObject().put("ok", false).put("error", "Herb's DM's list was closed").toString()
@@ -168,6 +169,25 @@ object Gecko {
             }
             return result
         }
+    }
+
+    /**
+     * A download the browser added (the helper's button, Found on this page, a page's own download) says so: a bubble
+     * naming it, as the buttons' tooltips look, over the browser and the Found sheet (AddedBubble), and a tick of the phone (Herbert, 2026-12-03: "there's no visual
+     * or audible cue letting me know that the download has been added").
+     */
+    private fun added(model: AppModel, request: String, answer: String) {
+        val asked = runCatching { JSONObject(request) }.getOrNull() ?: return
+        if (asked.optString("command") != "add" || runCatching { !JSONObject(answer).optBoolean("ok") }.getOrDefault(true)) return
+        // (A name sent as null is no name: optString would make it "null".) Else the download just added.
+        val given = if (asked.isNull("name")) "" else asked.optString("name")
+        val name = given.ifEmpty { model.rows.value.maxByOrNull { it.added }?.name.orEmpty() }
+        val what = if (name.isEmpty()) "" else " “$name”"
+        model.showAdded(if (asked.optBoolean("queue")) "Added to the queue:$what" else "Downloading$what")
+        val vibrator = appContext.getSystemService(android.os.Vibrator::class.java) ?: return
+        val tick = if (android.os.Build.VERSION.SDK_INT >= 29) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)
+        else android.os.VibrationEffect.createOneShot(20, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+        runCatching { vibrator.vibrate(tick) }
     }
 
     /** android.js's port for the app's questions. */

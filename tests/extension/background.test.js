@@ -348,6 +348,27 @@ test("the page's button on a file the page holds itself (WhatsApp Web) has the p
   assert.match(b.sent.filter((m) => m.command === "add")[1].name, /\.ogg$/);
 });
 
+test("a status's picture at a blob: address, and a video its service worker serves, come from the page's copy (WhatsApp)", async () => {
+  const WHATSAPP = { id: 1, url: "https://web.whatsapp.com/", title: "WhatsApp" };
+  const b = load({ tabs: [WHATSAPP], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
+  const picture = { src: "blob:https://web.whatsapp.com/9a1", kind: "image", seconds: 0, blob: { size: 120000, type: "image/jpeg" } };
+  assert.equal((await b.ask({ type: "page-button", player: picture }, { tab: WHATSAPP, frameId: 0 })).ok, true);
+  const add = b.sent.filter((m) => m.command === "add").at(-1);
+  assert.deepEqual([add.size, add.name], [120000, "WhatsApp.jpg"]);
+  assert.equal(b.toTabs.at(-1).src, picture.src, "the page sends its copy");
+  // A picture the page holds whose size can't be read isn't offered.
+  const none = await b.ask({ type: "page-button", player: { ...picture, blob: null } }, { tab: WHATSAPP, frameId: 0 });
+  assert.equal(none.ok, false);
+  // Its own site's address the network answers 404 (its service worker plays it): the page's copy, never the address.
+  const video = { src: "https://web.whatsapp.com/stream/video?key=false_status@broadcast_3AB7", kind: "video", seconds: 30,
+                  blob: { size: 2000000, type: "video/mp4" } };
+  await b.ask({ type: "page-button", player: video }, { tab: WHATSAPP, frameId: 0 });
+  const last = b.sent.filter((m) => m.command === "add").at(-1);
+  assert.equal(last.urls, undefined, "not the address");
+  assert.equal(last.size, 2000000);
+  assert.equal(b.toTabs.at(-1).src, video.src);
+});
+
 test("Take downloads is set to the switch's state, never flipped", async () => {
   const b = load({ tabs: [PAGE] });
   assert.equal((await b.ask({ type: "set-on", on: true, tabId: 1 })).on, true);

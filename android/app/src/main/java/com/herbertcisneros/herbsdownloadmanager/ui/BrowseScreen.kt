@@ -168,6 +168,8 @@ fun BrowseScreen(ui: Ui) {
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
             // The note after an action, with its Undo, a few seconds above the bottom bar [53].
             NoteSnack(ui, Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp))
+            // A page's download added: a bubble just above Downloads, where it went.
+            AddedBubble(ui, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
         }
         Incognito(page.incognito) { BottomBar(page, onDownloads = { ui.home() }, onFound = { found = true }) }
         MainMenu(ui, menu, browser = page) { menu = false }

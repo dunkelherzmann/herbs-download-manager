@@ -520,6 +520,9 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
     }
     other.put("/browse/frame.html", page(include_str!("../browse/frame.html")));
     let clip = include_bytes!("../browse/clip.mp4").to_vec();
+    let mut sw = MockFile::new(include_bytes!("../browse/sw.js").to_vec());
+    sw.headers = vec!["Content-Type: text/javascript".into()];
+    first.put("/browse/sw.js", sw);
     // helper.html?blob's encrypted copy of the clip (as WhatsApp Web fetches its videos): each byte XORed with 0x5a.
     let mut enc = MockFile::new(clip.iter().map(|b| b ^ 0x5a).collect());
     enc.headers = vec!["Content-Type: application/octet-stream".into()];
