@@ -565,6 +565,12 @@ class BrowseTest : Base() {
         throw AssertionError("not brought into view: ${css()} in ${players().optJSONObject("view")}")
     }
 
+    /** The top part of the page a test page's video fills (helper.html, reels.html, stories.html: 100% × 60vh). */
+    private fun topOfPage(): android.graphics.RectF {
+        val view = players().getJSONObject("view")
+        return android.graphics.RectF(0f, 0f, view.getDouble("width").toFloat(), 0.6f * view.getDouble("height").toFloat())
+    }
+
     /**
      * The middle of the helper's button over `r` (CSS pixels) in a page `w` × `h` wide, where content.js's `place()`
      * puts it on a touch screen: level with the middle of what's on screen of the element, its near edge 48 px right of
