@@ -385,7 +385,7 @@ private fun AdminPasswordForm(core: com.herbertcisneros.herbsdownloadmanager.cor
 }
 
 /**
- * Settings ▸ Browser (layout.md [86–95]): Search engine, Text size, Save passwords, Site permissions, HTTPS-Only Mode
+ * Settings ▸ Browser (layout.md [86–95]): Search engine, Text size, Passwords, Site permissions, HTTPS-Only Mode
  * and Delete Browsing Data.
  */
 @Composable
@@ -394,7 +394,6 @@ private fun BrowserGroup(ui: Ui) {
     val B = com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings
     var engine by remember { mutableStateOf(B.engine(ctx)) }
     var size by remember { mutableStateOf(B.textSize(ctx)) }
-    var save by remember { mutableStateOf(B.savePasswords(ctx)) }
     var https by remember { mutableStateOf(B.httpsOnly(ctx)) }
     var pickEngine by remember { mutableStateOf(false) }
     var sizing by remember { mutableStateOf(false) }
@@ -402,7 +401,8 @@ private fun BrowserGroup(ui: Ui) {
     Group("Browser")
     Item("Search engine", engine) { pickEngine = true }
     Item("Text size", if (size == 100) "As the phone's (100%)" else "$size%") { sizing = true }
-    Toggle("Save passwords", "Asks before keeping one in Sign-ins", save) { save = it; B.setSavePasswords(ctx, it) }
+    // Passwords on pages are the phone's password manager's (Android's autofill service), never the app's own.
+    Item("Passwords", "Filled and saved by the phone's password manager (Google, Bitwarden…)") { openAutofillSettings(ctx) }
     // Its value, as every row shows (settings-browser.png): how many sites have answers.
     val answered = remember { com.herbertcisneros.herbsdownloadmanager.browser.SitePermissions.all(ctx).size }
     Item("Site permissions", if (answered == 0) "No site has asked yet" else "Answers for $answered site${if (answered == 1) "" else "s"}") { ui.go(Screen.SitePermissions) }
@@ -499,4 +499,15 @@ fun SitePermissionsScreen(ui: Ui) {
             }
         }
     }
+}
+
+/**
+ * The phone's "Passwords, passkeys & autofill" page (Android 14 and later), where its password manager is chosen; the
+ * phone's Settings on older ones. Not ACTION_REQUEST_SET_AUTOFILL_SERVICE: that asks to make this app the service.
+ */
+private fun openAutofillSettings(ctx: android.content.Context) {
+    val pick = android.content.Intent(if (android.os.Build.VERSION.SDK_INT >= 34) android.provider.Settings.ACTION_CREDENTIAL_PROVIDER
+        else android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    val anyway = android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(pick) }.onFailure { runCatching { ctx.startActivity(anyway) } }
 }

@@ -4,6 +4,7 @@
 set -u
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
+mkdir -p build  # a fresh worktree has none yet
 ./gradlew -q assembleDebug assembleDebugAndroidTest > build/compile.log 2>&1
 status=$?
 grep '^e:' build/compile.log | sed 's|^e: file://.*/herbsdownloadmanager/||'

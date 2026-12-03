@@ -249,7 +249,7 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
   - **Streams:** Video quality · Sound language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days
   - **Sign-ins and servers:** Sign-ins (opens the list: Add, Edit, Delete, Lock/Unlock, Administrator Password) · Server limits (Forget)
-  - **Browser** (`settings-browser.png`) [86–95]: Search engine · Text size · Save passwords · Site permissions · HTTPS-Only Mode · Delete Browsing Data; the third picture of `settings.png` is now "scrolled further", Browser comes after Network
+  - **Browser** (`settings-browser.png`) [86–95]: Search engine · Text size · Passwords · Site permissions · HTTPS-Only Mode · Delete Browsing Data; the third picture of `settings.png` is now "scrolled further", Browser comes after Network
 - The picture now has three phones (Settings, scrolled, scrolled to the end) so the new row fits without crowding; the groups and their order are unchanged.
 - **Network ▸ Only on Wi-Fi** (accepted by Herbert, 2026-12-02): off by default; when on, downloads wait while the phone is on mobile data and go on by themselves over Wi-Fi.
 - **Left out on Android:** Watch the clipboard (Android lets only the app in front read it), and the scheduler's "when the queue is done" (the app can't sleep or shut down the phone).
@@ -524,17 +524,13 @@ Copilot, sign-in, rewards and news feed are left out.
   - **Text size** [88]: as the phone's (100%) by default. The row opens "Text size" (`settings-browser-more.png`,
     right): a sample line at the size chosen, a slider from 50% to 200% with the value over its knob, pages changing as
     it moves, **As the Phone's** (back to 100%) and **Done** (filled).
-  - **Save passwords** [89, 90]: a switch, on. A page's sign-in form, once sent, asks **"Save password for SITE?"**
-    (User name and Password, editable) with **Never for This Site** · **Save** · **Not Now** (filled, the default:
-    nothing is kept unless asked). Saved passwords go into
-    the app's **Sign-ins** (☰ ▸ Settings ▸ Sign-ins), one store with the download sign-ins, behind the Administrator
-    Password (spec §9.1). **The first Save** asks to create it (`browse-more.png`, middle): "Protect saved passwords",
-    Administrator Password (with the eye) and Repeat it, **Store as Plain Text instead**, **Create** · **Cancel**
-    (filled, the default: Cancel keeps nothing). Browse fills them in on
-    their sites once Sign-ins are unlocked. Sign-ins lists each one (site, user name, "saved from Browse" or "for
-    downloads") with **✎**: Edit Sign-in (Site, User name, Password, **Delete** · **Cancel** · **Save**; Delete asks
-    first, Cancel the default). Over the button row: **Add** · **Lock** · **Change Password** [104]. Locked, it asks for the
-    Administrator Password first. Never for This Site is kept as an entry, removable with ✎ ▸ Delete.
+  - **Passwords** [89, 90] (changed 2026-12-03, Herbert: "I just don't want the app to use it's own password manager
+    but the system's"): Browse has no password store of its own. It never asks to save a password and never fills one
+    from Sign-ins; a page's sign-in fields go to Android's autofill service, so the phone's password manager (Google,
+    Bitwarden, Edge…, whichever is chosen in Android's settings) fills and saves them. The row, "Filled and saved by the
+    phone's password manager (Google, Bitwarden…)", opens Android's "Passwords, passkeys & autofill" page (Android 14
+    and later; the phone's Settings before). Sign-ins (☰ ▸ Settings ▸ Sign-ins) stay for downloads from servers that
+    ask, and pages keep their cookies and stay signed in. Sign-ins saved from Browse before stay listed as such.
   - **Site permissions** [91, 92]: a site that wants the location, camera, microphone or notifications asks first:
     a sheet "Allow SITE to use your location?", **Remember for this site** (on), **Allow** · **Don't Allow** (filled,
     the default). Allowed, Android then asks for Herb's DM's own permission if it hasn't it yet. The Settings screen

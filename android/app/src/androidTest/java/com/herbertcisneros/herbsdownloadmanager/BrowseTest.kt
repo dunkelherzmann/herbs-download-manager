@@ -949,6 +949,25 @@ class BrowseTest : Base() {
     }
 
     /**
+     * enhancements.md 2026-12-03 (Herbert): "I just don't want the app to use it's own password manager but the
+     * system's". A real sign-in page (GitHub's): Gecko has no login store of the app's to fill from or save into, and
+     * the page's user and password fields reach Android's autofill (the GeckoView's own delegate, which hands them to
+     * the phone's password manager: Google, Bitwarden, Edge…).
+     */
+    @Test fun signInFieldsGoToThePhonesPasswordManagerNotTheApps() {
+        browse()
+        open("https://github.com/login") { it.startsWith("https://github.com/login") }
+        assertTrue("the app keeps no login store", rule.runOnIdle { Gecko.runtime.autocompleteStorageDelegate == null })
+        fun hints(n: org.mozilla.geckoview.Autofill.Node?): List<Int> = n?.let { listOf(it.hint) + it.children.flatMap { c -> hints(c) } }.orEmpty()
+        val seen = { rule.runOnIdle { hints(page.session.autofillSession.root) } }
+        val P = org.mozilla.geckoview.Autofill.Hint.PASSWORD
+        val U = setOf(org.mozilla.geckoview.Autofill.Hint.USERNAME, org.mozilla.geckoview.Autofill.Hint.EMAIL_ADDRESS)
+        runCatching { waitUntil(60) { seen().let { h -> P in h && h.any { it in U } } } }
+            .onFailure { throw AssertionError("autofill fields: ${seen().map { org.mozilla.geckoview.Autofill.Hint.toString(it) }}", it) }
+        assertTrue("the GeckoView hands the fields to Android's autofill", rule.runOnIdle { page.session.autofillDelegate != null })
+    }
+
+    /**
      * bugs.md 2026-12-03 (Herbert, hdm-signin): a Dailymotion video failed. Its master playlist
      * (cdndirector.dailymotion.com …m3u8?sec=…) answers anyone but its player 403, while its quality and sound playlists
      * don't: the extension reads it and hands its text to the app. A real video, played in the page, downloads whole
