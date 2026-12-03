@@ -380,6 +380,6 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **The helper's button can be hidden: right-click it, or long-press it for a pop-up.** *Requested 2026-12-03 · Android (the extension's code, shared with the desktop).* His words: "make it possible to dismiss the helper icon by right clicking on it and offer to dismiss it with a pop up by tapping and holding on it". A right-click on the button hides it at once (the browser's own menu doesn't open); a long press opens a small pop-up under it, Cancel then Hide. Hidden on that picture or video until the page loads again; others still get it. `BrowseTest.aLongPressOnTheHelperOffersToHideIt` (the right-click isn't tested on the phone, which has no right button).
-  - [ ] Android
+- [ ] **The helper's button can be hidden: right-click it, or long-press it for a pop-up.** *Requested 2026-12-03 · Android (the extension's code, shared with the desktop).* His words: "make it possible to dismiss the helper icon by right clicking on it and offer to dismiss it with a pop up by tapping and holding on it". A right-click on the button hides it at once (the browser's own menu doesn't open); a long press opens a small pop-up under it, Cancel then Hide. Hidden on that picture or video until the page loads again; others still get it. `BrowseTest.aLongPressOnTheHelperOffersToHideIt` (the right-click isn't tested on the phone, which has no right button). Herbert confirmed it on the test phone ("All four work", 2026-12-03).
+  - [x] Android
   - [ ] Desktop
