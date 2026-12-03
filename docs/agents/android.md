@@ -67,12 +67,19 @@
   `WebExtension`, so the message delegates go on that one). background.js asks for cookies without a store, so
   android.js answers from the private store while the page in sight is incognito. `BrowserHistoryTest` checks all of
   it on Wikipedia and MDN (needs the internet).
-- **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
-  guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.
-  Downloads are real files from real sites (MDN's CC0 clip, GNU Hello's releases, YouTube) wherever a real site can
-  show the case, on the real site's own pages (never a page hd-mock serves around a real player: Herbert, 2026-12-03,
-  "use real sites and not pseudo sites you serve"); hd-mock's own files only for a guard (cookie, Referer, token), Instagram's signed-in pages and
-  WhatsApp's encrypted file. **The helper's button** (content.js's icon on a video) is tested with real taps:
+- **Browser tests** (`BrowseTest`) open real sites' own pages with their real files (Herbert, 2026-12-03, "use real
+  sites and not pseudo sites you serve": a page we served around a real player passed while the real site failed),
+  so they need the emulator's internet: the University of Oregon's Vimeo and YouTube guides (players framed from
+  another site), GNU Hello's release list, MDN (a frame of mdnplay.dev inside web components), Svelte's "Media
+  elements" example (a sandboxed srcdoc frame), W3Schools' Tryit editor (a blank frame written with document.write)
+  and its ads, Reddit (a video in a shadow root), Wikipedia (Desktop Site). hd-mock's pages (`tools/hd-mock/browse/`,
+  on $L, a player on $M1) stay only where no public page shows the case signed out, each test's comment saying why: a
+  guard (the page's cookie and Referer, a player's token: they answer 401 without it), Instagram's feed and stories,
+  Facebook's stories, WhatsApp's files. A real page found later for one of those replaces it. A move to a real page
+  must still fail on the fault it guards (check with the fault put back). Real pages put their videos far down: the
+  tests scroll to them as a finger does (`bringIntoView`, slow swipes near the view's edge), and place a video in a
+  frame that can't see where it is (another site's, a sandboxed one) by its frame (`videoAt`, `hdm-player`'s
+  `iframes`). The ad blocker's test reads whether a page's ad box shows through `hdm-probe`'s `css`. **The helper's button** (content.js's icon on a video) is tested with real taps:
   `tapTheHelper` taps the video (Gecko turns a tap into the mouse move the helper waits for), then the button where
   content.js's `place()` puts it (`helperAt`: level with the middle of what's on screen of the video, its near edge
   48 CSS px right of it, left when there's no room), placed through android.js's `hdm-player` (each video's `rect`, the page's

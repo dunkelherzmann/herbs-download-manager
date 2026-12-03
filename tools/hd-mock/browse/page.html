@@ -1,11 +1,10 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ubuntu 24.04.2 LTS</title>
-<!-- The in-app browser's test page (android BrowseTest): a download guarded by the page's cookie and address, a video
-     file guarded the same way, a stream the page fetches, real files it links to (GNU Hello's releases), a player in a frame of another site,
-     and two ads (an ad network's script, a banner) for the ad blocker. -->
+<!-- The in-app browser's guard tests (android BrowseTest): a download guarded by the page's cookie and address, a
+     video file guarded the same way, and a player in a frame of another site whose video answers only that frame's
+     address. Everything else is tested on real sites' own pages. -->
 <script>document.cookie = "hdm=page; path=/";</script>
-<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
 <style>
 body { font-family: sans-serif; margin: 20px; color: #222; background: #fff; }
 h1 { font-size: 26px; margin: 0 0 4px; }
@@ -13,20 +12,14 @@ h1 { font-size: 26px; margin: 0 0 4px; }
 a.button { display: inline-block; background: #e6e6e6; color: #111; padding: 14px 22px; border-radius: 8px;
            text-decoration: none; font-weight: 600; }
 video { width: 100%; margin: 20px 0 8px; background: #eee; border-radius: 8px; }
-.ADBox { background: #fc0; padding: 20px; }
-.files a { display: block; margin: 8px 0; }
 iframe { border: 0; width: 100%; height: 140px; }
 </style></head><body>
 <h1>Ubuntu 24.04.2 LTS</h1>
 <p class="sub">a web page in Herb's DM's own browser</p>
 <p><a class="button" id="get" href="/browse/guarded.bin">Download 64-bit (2 MB)</a></p>
 <video src="/browse/clip.mp4" muted autoplay playsinline loop preload="auto"></video>
-<div class="ADBox">ADVERT</div>
-<img src="/browse/banner-ad.png" alt="" width="1" height="1">
-<p class="files"><a href="https://ftp.gnu.org/gnu/hello/hello-2.12.1.tar.gz">hello-2.12.1.tar.gz</a><a href="https://ftp.gnu.org/gnu/hello/hello-2.10.tar.gz">hello-2.10.tar.gz</a></p>
 <iframe src="{{OTHER}}/browse/frame.html"></iframe>
 <script>
-fetch("/show/master.m3u8");
 // Tests: "#download" taps the download link, as a person would.
 const tap = () => { if (location.hash === "#download") setTimeout(() => document.getElementById("get").click(), 500); };
 addEventListener("hashchange", tap);

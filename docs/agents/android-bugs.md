@@ -74,22 +74,22 @@ every run said "passed".
 
 Android has the page's button too: content.js's helper icon shows on a video in GeckoView when it's tapped (a tap
 makes the mouse move it waits for). The `theHelper…` tests tap the video and then the helper's button with real taps
-(UiAutomator, at the places android.js's `hdm-player` reports) and check the file that arrives. Downloads are real
-files from real sites (MDN's CC0 flower clip, GNU Hello's releases, YouTube); hd-mock stands in only where a real site
-can't show the case on demand: a server that wants the page's cookie, address or a player's token, Instagram's
-signed-in feed and stories, and WhatsApp's encrypted file. The reel and story tests fail when content.js's hints are switched
+(UiAutomator, at the places android.js's `hdm-player` reports) and check the file that arrives, on real sites' own
+pages (android.md's Browser tests lists them); hd-mock stands in only where no public page shows the case signed out:
+a server that wants the page's cookie, address or a player's token, Instagram's feed and stories, Facebook's stories
+and WhatsApp's files. The reel and story tests fail when content.js's hints are switched
 off (checked 2026-12-02): the site's reply holds a dead-end post at each end, so a pick that ignores the ids fails.
 
 | Bug | Android test |
 |---|---|
-| TikTok videos showed no picture or length | `BrowseTest.foundOnThisPageListsWhatItPlayedAndItsFiles` (the clip answers only with the page's cookie and address; its card shows a picture and 0:06) |
+| TikTok videos showed no picture or length | `BrowseTest.aGuardedVideosPictureAndLengthComeAsThePageAsks` (the clip answers only with the page's cookie and address; its card shows a picture and 0:06) |
 | About showed version 0.1.0 | `AboutTest.aboutShowsTheBuildsVersionForTheAppAndTheCore` |
 | An embedded player's stream (`/m3u8/<id>`) failed with 403 | `BrowseTest.aPlaylistNamedByAPathPartIsFoundAndGetsThePlayersHeaders` |
 | "Take downloads" turned itself off on reloads | `BrowseTest.aPagesDownloadOpensNewDownloadAndGoesWithItsCookiesThroughReloads` (always on in the app: no switch) |
 | Instagram reel button red (manifests in data replies) | `BrowseTest.theHelperFindsAFeedsReelByTheLinkBesideIt` (a reel playing from a MediaSource, matched by the post its link names), `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded` |
 | Instagram stories (id in the address; manifests kept on the site; `<`-escaped replies) | `BrowseTest.theHelperFindsAStoryByTheIdInItsAddress`, `aFeedsManifestIsListedKeptOnTheSiteAndDownloaded` |
 | YouTube Shorts don't download | `BrowseTest.aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole` (internet) |
-| Embedded content | `BrowseTest.aVideoInAnotherSitesFrameDownloadsWithTheFramesAddress` (another site's frame, its address as Referer), `theHelperFindsAVideoInAFrameThePageWrote` (`srcdoc`), `theHelperFindsAVideoInABlankFrameThePageWroteInto` (written `about:blank`), `theHelperFindsAVideoInAShadowRoot` (closed shadow root), `theHelperDownloadsAYouTubeEmbedOnAnotherSite` |
+| Embedded content | `BrowseTest.aVideoInAnotherSitesFrameDownloadsWithTheFramesAddress` (another site's frame, its address as Referer), `theHelperFindsAVideoInAFrameThePageWrote` (Svelte's sandboxed `srcdoc` result frame), `theHelperFindsAVideoInABlankFrameThePageWroteInto` (W3Schools' Tryit, a written `about:blank`), `theHelperFindsAVideoInAShadowRoot` (Reddit's player), `theHelperDownloadsAYouTubeEmbedOnAnotherSite` (the University of Oregon's YouTube guide), `whatAPageFoundStaysWithItsTab` (MDN's frame of mdnplay.dev) |
 | A paused feed video's cover picture downloaded | `BrowseTest.theHelperOnACoveredPausedVideoTakesTheVideoNotItsCover` (flower.mp4, 1,128,375 bytes, not the picture) |
 | Linux removed the Administrator Password without asking | `ScreensTest.leavingBothNewPasswordsBlankAsksBeforeRemovingTheAdministratorPassword` |
 | Pause didn't ask first for a download that can't resume | `MainScreenTest.pausingADownloadThatCantResumeAsksFirst` |
