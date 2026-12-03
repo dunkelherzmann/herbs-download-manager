@@ -308,6 +308,14 @@ struct Queue {
     quitting: bool,
 }
 
+/// What `remove` does with a download's files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Files {
+    Keep,
+    Trash,
+    Erase,
+}
+
 /// The download list. Cheap to clone; every clone is the same list.
 #[derive(Clone)]
 pub struct Manager {
@@ -853,6 +861,18 @@ impl Manager {
     /// `.hdpart` of an unfinished one) to the Trash, never erasing them. Returns the files that couldn't go to the
     /// Trash (a volume without one): they are left where they are.
     pub fn remove(&self, ids: &[u64], delete_files: bool) -> Vec<PathBuf> {
+        self.remove_with(ids, if delete_files { Files::Trash } else { Files::Keep })
+    }
+
+    /// Delete Files for Good (the desktop apps' Delete alert, 2026-12-04): removes these downloads and erases their
+    /// files (the finished file, or the `.hdpart` and a stream's pieces), never through any Trash, and leaves nothing
+    /// for Undo. Returns the files that couldn't be erased.
+    pub fn remove_for_good(&self, ids: &[u64]) -> Vec<PathBuf> {
+        self.remove_with(ids, Files::Erase)
+    }
+
+    fn remove_with(&self, ids: &[u64], what: Files) -> Vec<PathBuf> {
+        let delete_files = what != Files::Keep;
         let removed: Vec<Slot> = {
             let mut slots = self.inner.slots.lock().unwrap();
             let (gone, kept): (Vec<Slot>, Vec<Slot>) = slots.drain(..).partition(|s| ids.contains(&s.entry.id));
@@ -861,7 +881,7 @@ impl Manager {
         };
         let mut kept = Vec::new();
         let mut undo = Vec::new();
-        let app_trash = self.app_trash();
+        let app_trash = if what == Files::Erase { None } else { self.app_trash() };
         for r in removed.iter().filter_map(|s| s.running.as_ref()) {
             r.control.pause();
         }
@@ -889,6 +909,10 @@ impl Manager {
                 }
                 _ => Vec::new(),
             };
+            if what == Files::Erase {
+                kept.extend(files.into_iter().filter(|f| if f.is_dir() { std::fs::remove_dir_all(f).is_err() } else { std::fs::remove_file(f).is_err() }));
+                continue;
+            }
             match &app_trash {
                 // The app's own Trash keeps each download with its files, so Restore and Undo can put both back.
                 Some(trash) => {
@@ -903,6 +927,10 @@ impl Manager {
                     kept.extend(files.into_iter().filter(|f| self.trash(f).is_err()));
                 }
             }
+        }
+        if what == Files::Erase {
+            // Nothing of a delete for good comes back, and an older Delete's Undo would bring back the wrong thing.
+            self.inner.last_removed.lock().unwrap().clear();
         }
         self.remember_removed(undo);
         self.save();
