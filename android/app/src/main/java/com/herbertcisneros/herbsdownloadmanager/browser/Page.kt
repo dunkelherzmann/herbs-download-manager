@@ -116,6 +116,17 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     var userAgent: String = GeckoSession.getDefaultUserAgent()
         private set
     private var scan: Job? = null
+    /** GeckoView closed the session (its content process ended): it opens again when the tab is shown. */
+    @Volatile private var stopped = false
+    /** How often GeckoView stopped the page (tests' messages). */
+    var stops = 0
+        private set
+    /** Stops in sight at this page's address: one that keeps crashing opens again only when its tab is shown again. */
+    private var stopsHere = 0
+    /** What the page had found when its process ended: it stays on Found on this page until another page or Reload. */
+    private var foundBefore: List<JSONObject> = emptyList()
+    /** The session opened again and hasn't reached a web address yet. */
+    private var reviving = false
     /** The address the last page load asked for (or was redirected to). */
     private var started = ""
     private var scannedUrl = ""
@@ -134,10 +145,19 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                 if (!hidden && (element.linkUri != null || element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE)) contextMenu = element
             }
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { this@Page.fullScreen = fullScreen }
+            // Android killed the page's content process (a tab out of sight, for memory), or it crashed: GeckoView has
+            // closed the session, and the extension, told the tab was removed, has forgotten its list.
+            override fun onKill(session: GeckoSession) = stopped("killed")
+            override fun onCrash(session: GeckoSession) = stopped("crashed")
         }
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) {
                 val now = url.orEmpty()
+                // A page opened again (revive) starts at about:blank before its own address: not another page.
+                if (reviving) {
+                    if (!now.startsWith("http")) return
+                    reviving = false
+                }
                 if (now == this@Page.url) return
                 // GeckoView reports a frame's address too (a player embedded from another site): the page's own
                 // address is the one its load started with, or one within its own site (pushState, #).
@@ -146,6 +166,8 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                 val another = now.substringBefore('#') != this@Page.url.substringBefore('#')
                 if (another) {
                     items = emptyList()
+                    foundBefore = emptyList()
+                    stopsHere = 0
                     files = emptyList()
                     removed.clear()
                     reader = null
@@ -359,18 +381,73 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     }
 
     /** Reload: the page loads again and is looked through again (layout.md's tooltip). */
-    fun reload() = Gecko.setAdBlocker(Browser.blocksAds(ctx, url, incognito)).accept {
+    fun reload() {
+        // (A page stopped in sight that kept crashing: Reload opens it again.)
+        if (stopped) {
+            foundBefore = emptyList()
+            return revive()
+        }
+        reloadNow()
+    }
+
+    private fun reloadNow() = Gecko.setAdBlocker(Browser.blocksAds(ctx, url, incognito)).accept {
         scannedUrl = ""
         removed.clear()
+        foundBefore = emptyList()
         session.reload()
+    }
+
+    /**
+     * GeckoView closed the session as its content process ended (Android kills a tab's out of sight for memory). The
+     * extension's tab is gone with its list, so the app keeps what the page found and asks the dead tab nothing more;
+     * the page opens again when its tab is shown (at once if it is in sight).
+     */
+    private fun stopped(how: String) {
+        android.util.Log.w("HerbsDM", "the page's process $how: $url")
+        stops++
+        if (Browser.shown === this) stopsHere++
+        if (stopped) return
+        stopped = true
+        foundBefore = merged(foundBefore, items)
+        tabId = null
+        if (Browser.shown === this && stopsHere <= 2) revive()
+    }
+
+    /** Opens a stopped page's session again, at its Back and Forward list (or its address). */
+    fun revive() {
+        if (!stopped) return
+        stopped = false
+        reviving = url.startsWith("http")
+        session.open(Gecko.runtime)
+        val at = url
+        val saved = state
+        Gecko.setAdBlocker(Browser.blocksAds(ctx, at, incognito)).accept {
+            if (saved == null || !restore(saved)) { if (at.startsWith("http")) session.loadUri(at) }
+        }
+    }
+
+    /**
+     * What the page found before its process ended, with what its new tab found since; the newer for one find. The
+     * page played again is the same find at a new address when only its host changed, its path and query the same
+     * (MDN's player frame has a host of its own at each load).
+     */
+    private fun merged(before: List<JSONObject>, now: List<JSONObject>): List<JSONObject> {
+        val path = { i: JSONObject -> Uri.parse(i.optString("url")).let { u -> u.path.orEmpty() + "?" + u.query.orEmpty() } }
+        val same = { a: JSONObject, b: JSONObject ->
+            foundKey(a) == foundKey(b) || (a.optString("kind") == b.optString("kind") && path(a) != "?" && path(a) == path(b))
+        }
+        return before.filter { b -> now.none { same(b, it) } } + now
     }
 
     /** The extension's items for this page, as the desktop list shows them (state). */
     suspend fun refreshItems() {
         val tab = tabId ?: return
         val state = Gecko.ask(JSONObject().put("type", "state").put("tabId", tab), 20) as? JSONObject ?: return
+        // A reply after the page's process ended is the extension's empty list for a removed tab (GeckoView closes the
+        // session, then calls onKill on this thread, before it tells the extension): what the page found stays.
+        if (stopped) return
         val list = state.optJSONArray("items") ?: JSONArray()
-        items = (0 until list.length()).map { list.getJSONObject(it) }
+        items = merged(foundBefore, (0 until list.length()).map { list.getJSONObject(it) })
         if (!minSizeKnown) {
             minSizeKnown = true
             minSize = state.optLong("minSize", 0)
@@ -501,6 +578,7 @@ object Browser {
         shown?.let { if (pages.containsValue(it)) hide(it) }
         shown = page
         page ?: return
+        page.revive()
         page.session.setActive(true)
         Gecko.runtime.webExtensionController.setTabActive(page.session, true)
         // uBlock Origin is one switch for every page: the site in sight decides it.

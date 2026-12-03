@@ -67,6 +67,16 @@
   `WebExtension`, so the message delegates go on that one). background.js asks for cookies without a store, so
   android.js answers from the private store while the page in sight is incognito. `BrowserHistoryTest` checks all of
   it on Wikipedia and MDN (needs the internet).
+- **A tab's page can be stopped under it** (2026-12-03): Android kills the content process of a tab out of sight for
+  memory (on hdm-test, MDN's tab while the Vimeo guide played). GeckoView then closes the session itself and calls
+  `ContentDelegate.onKill` (`onCrash` for a crash); its chrome window closes, so the extension gets `tabs.onRemoved`
+  (`isWindowClosing: false`) and background.js forgets the tab's list, while the app's tab still shows the page. `Page`
+  keeps what the page found (`foundBefore`), stops asking the dead tab, and opens the session again when the tab is shown
+  (`Page.revive`, from `Browser.show`; a reopened session reports about:blank before its address, ignored meanwhile).
+  `BrowseTest.aTabWhosePageWasStoppedKeepsWhatItFound` sends the session GeckoView's `GeckoView:ContentKill` event
+  (through its package-private `getEventDispatcher`): `about:crashcontent` loaded in the tab reads as another page, and
+  in a session of its own it crashed another content process. Finding it: a probe in background.js recording `tabs.onUpdated`, `tabs.onRemoved` and
+  each `setItems`, carried in the `state` reply and printed by the failing test.
 - **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
   `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
   button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).

@@ -143,6 +143,17 @@ class BrowseTest : Base() {
 
     private fun foundSheet() = rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
 
+    /**
+     * Opens Found on this page and waits until `ready` holds, tapping again (up to three times) if the sheet didn't
+     * show it: a tab whose page came back (Page.revive) still lays out its page and bars, and a tap then missed.
+     */
+    private fun foundSheetUntil(ready: () -> Boolean) {
+        for (round in 1..3) {
+            if (round == 1) foundSheet() else runCatching { foundSheet() }
+            if (runCatching { waitUntil(10) { ready() } }.isSuccess) return
+        }
+    }
+
     private fun inCard(label: String, text: String) =
         rule.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(hasTestTag("played:$label")))
 
@@ -1126,9 +1137,10 @@ class BrowseTest : Base() {
         tabs()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
-        foundSheet()
         var label = ""
-        runCatching { waitUntil(30) { labels().firstOrNull { shown(hasTestTag("played:$it")) }?.also { label = it } != null } }
+        val card = { labels().firstOrNull { shown(hasTestTag("played:$it")) }?.also { label = it } != null }
+        foundSheetUntil(card)
+        runCatching { waitUntil(10) { card() } }
             .onFailure {
                 val state = kotlinx.coroutines.runBlocking {
                     Gecko.ask(org.json.JSONObject().put("type", "state").put("tabId", first.tabId ?: -1), 10)
@@ -1137,6 +1149,61 @@ class BrowseTest : Base() {
                     "shown ${Browser.shown === first}); its list ${state?.optJSONArray("items")?.length()} items, gone ${state?.optJSONArray("gone")}", it)
             }
         assertTrue(!shown(hasTestTag("played:${second.title}")))
+        inCard(label, "Download").performScrollTo().performClick()
+        val file = theDownload()
+        assertTrue("${file.name}: ${file.length()} bytes", file.name.startsWith("flower.") && file.length() > 100_000)
+    }
+
+    /**
+     * A tab whose page Android stopped keeps what it found (layout.md [64]): out of sight, a tab's page runs in a
+     * content process Android may kill for memory, and GeckoView then closes its session (the extension hears the tab
+     * removed and forgets its list). Back in sight the tab shows its page again, its Found list as it was, and its video
+     * downloads whole. The test sends the session GeckoView's own kill event (GeckoView:ContentKill); in the BrowseTest
+     * class runs Android killed MDN's tab while the Vimeo guide played (bugs.md, 2026-12-03).
+     */
+    @Test fun aTabWhosePageWasStoppedKeepsWhatItFound() {
+        browse()
+        open("https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video")
+        val first = page
+        val address = first.url
+        val flower = { first.items.firstOrNull { it.optString("url").contains("/flower.") } }
+        runCatching { waitUntil(60) { flower() != null } }.onFailure { throw AssertionError("played: ${first.items.map { it.optString("url") }}", it) }
+        val label = flower()!!.let { it.optString("name").ifEmpty { it.optString("url").substringBefore('?').substringAfterLast('/') } }
+        // (MDN's player frame has an address of its own at each load: what the page played before is told apart from
+        // what it plays again.)
+        val played = flower()!!.optString("url")
+        val kept = { first.items.any { it.optString("url") == played } }
+        tile("New Tab")
+        waitUntil { Browser.shown != null && Browser.shown !== first }
+        open(gnuHello)
+        val tab = first.tabId
+        val isOpen = { java.util.concurrent.atomic.AtomicBoolean().also { r -> InstrumentationRegistry.getInstrumentation().runOnMainSync { r.set(first.session.isOpen) } }.get() }
+        // What Gecko tells the session when Android kills its content process: GeckoView closes the session, then calls
+        // onKill. (A load of about:crashcontent in the tab would read as another page, and one in a session of its own
+        // crashed another process.)
+        rule.runOnUiThread {
+            val events = org.mozilla.geckoview.GeckoSession::class.java.getDeclaredMethod("getEventDispatcher").apply { isAccessible = true }
+            (events.invoke(first.session) as org.mozilla.gecko.EventDispatcher).dispatch("GeckoView:ContentKill", null)
+        }
+        runCatching { waitUntil(30) { !isOpen() } }.onFailure { throw AssertionError("the first tab's page went on running", it) }
+        Thread.sleep(3000) // the list read again meanwhile (every 2 s)
+        assertTrue("the stopped tab's list lost $played: ${first.items.map { it.optString("url") }} (stopped ${first.stops} times)", kept())
+        tabs()
+        rule.onNodeWithTag("tab:${first.title}").performClick()
+        waitUntil { Browser.shown === first }
+        // Its page again, in a new tab of the extension's, whose list has been read.
+        runCatching { waitUntil(60) { isOpen() && first.url == address && !first.loading && first.tabId.let { it != null && it != tab } } }
+            .onFailure { throw AssertionError("the page didn't come back: open ${isOpen()}, at ${first.url}, loading ${first.loading}, tab ${first.tabId} (was $tab)", it) }
+        Thread.sleep(3000)
+        // What it found then, or the same video played again (at its frame's new address), listed once.
+        val flowers = first.items.filter { it.optString("url").substringBefore('?').endsWith("/$label") }
+        assertTrue("the list as the page came back: ${first.items.map { it.optString("url") }} (stopped ${first.stops} times, tab ${first.tabId})", flowers.size == 1)
+        foundSheetUntil { shown(hasTestTag("played:$label")) }
+        runCatching { waitUntil(10) { shown(hasTestTag("played:$label")) } }
+            .onFailure { throw AssertionError("no card for $label (${ui.tabs.size} tabs): the tab ${first.tabId}'s list ${first.items.map { it.optString("url") }}, found ${first.foundItems.size}; " +
+                "on screen ${runCatching { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a card") { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }.orEmpty().startsWith("played:") })
+                    .fetchSemanticsNodes().map { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null } } }.getOrNull()}, " +
+                "texts ${rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString() ?: n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString() }}", it) }
         inCard(label, "Download").performScrollTo().performClick()
         val file = theDownload()
         assertTrue("${file.name}: ${file.length()} bytes", file.name.startsWith("flower.") && file.length() > 100_000)
