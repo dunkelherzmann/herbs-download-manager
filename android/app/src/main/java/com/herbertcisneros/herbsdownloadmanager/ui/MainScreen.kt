@@ -26,6 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Deselect
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.FilterChipDefaults
@@ -109,6 +111,8 @@ fun MainScreen(ui: Ui) {
 
     val matching = if (searching && search.isNotEmpty()) rows.filter { com.herbertcisneros.herbsdownloadmanager.core.searchMatches(it, search) } else rows
     val shown = matching.filter { filterMatches(filter, it.status) }
+    LaunchedEffect(shown) { ui.shown = shown.map { it.id } }
+    val allShown = shown.isNotEmpty() && ui.selection.containsAll(shown.map { it.id })
 
     Scaffold(
         topBar = {
@@ -118,7 +122,12 @@ fun MainScreen(ui: Ui) {
                     title = { Text("${ui.selection.size} selected", fontWeight = FontWeight.Bold) },
                     navigationIcon = { TipButton(Icons.Outlined.Close, "Leave selection", "Leave selection: unselect every download") { ui.selection.clear() } },
                     color = selectionColor(),
-                    actions = { MenuButton { menu = true }; MainMenu(ui, menu) { menu = false } },
+                    actions = {
+                        // Select All, or Deselect All once every download shown is selected.
+                        if (allShown) TipButton(Icons.Outlined.Deselect, "Deselect All", "Deselect All: unselect every download shown") { ui.selectAllShown() }
+                        else TipButton(Icons.Outlined.SelectAll, "Select All", "Select All: select every download shown") { ui.selectAllShown() }
+                        MenuButton { menu = true }; MainMenu(ui, menu) { menu = false }
+                    },
                     below = { SelectionCommands(ui, rows.filter { it.id in ui.selection }) },
                 )
                 searching -> SearchHeader(search, { search = it }, onClose = { searching = false; search = "" }, onMenu = { menu = true }) {

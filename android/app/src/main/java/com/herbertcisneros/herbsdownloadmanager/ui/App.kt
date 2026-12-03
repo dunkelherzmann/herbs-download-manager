@@ -63,6 +63,14 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
     var ask by mutableStateOf<Ask?>(null)
     var newDownload by mutableStateOf<NewRequest?>(null)
     val selection = mutableStateListOf<ULong>()
+    /** The downloads the list shows now (its chip and search), for Select All. */
+    var shown by mutableStateOf<List<ULong>>(emptyList())
+
+    /** Select All, or Deselect All once every download shown is selected (enhancements.md 2026-12-03). */
+    fun selectAllShown() {
+        if (shown.isNotEmpty() && selection.containsAll(shown)) selection.clear()
+        else selection.addAll(shown.filter { it !in selection })
+    }
     /** Called once New Download added its link (the share entry says so in a short message, then closes). */
     var onAdded: ((name: String, started: Boolean) -> Unit)? = null
     val screen get() = stack.last()

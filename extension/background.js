@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.40";
+const SCRIPT_VERSION = "1.41";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -400,7 +400,9 @@ async function variantsOf(url) {
         live = false;
       }
     }
-    return { urls, qualities, sounds, live };
+    // A master's own text, kept with the item: Dailymotion's answers no one but its player, and only for a while
+    // (bugs.md 2026-12-03), so the app may need this copy when it's added later.
+    return { urls, qualities, sounds, live, master: variants.length && text.length <= 64 * 1024 ? text : undefined };
   } catch {
     return { urls: [], qualities: [], sounds: [], live: false };
   }
@@ -593,6 +595,12 @@ const STREAMED = ["stream", "dash", "page-dash", "youtube"];
 // The listed item an element of the page plays (`player`: {src, kind, seconds, width, height}), or null.
 async function itemForPlayer(tab, player, frame = null) {
   const src = player.src || "";
+  // A file only the page can read (its own blob:, or an address its service worker answers): the page's copy.
+  const pageCopy = () => ({ kind: player.kind, pageFile: true, src, url: "", size: player.blob.size, mime: player.blob.type || "",
+                            seconds: player.seconds || 0, frameId: frame && frame.id ? frame.id : 0, seen: Date.now(), hidden: false,
+                            name: player.kind === "image" ? pictureName(tab, player.blob.type) : undefined });
+  if (web(src) && player.blob && player.blob.size > 0) return pageCopy();
+  if (/^blob:/.test(src) && player.kind === "image") return player.blob && player.blob.size > 0 ? pageCopy() : null;
   if (web(src)) {
     // Its own address: a file as it is (a picture, a sound, a video), named by its link.
     const known = (await itemsOf(tab.id)).find((i) => i.url === src);
@@ -637,6 +645,12 @@ async function itemForPlayer(tab, player, frame = null) {
   return dashed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
 }
 
+// A picture the page holds itself, named after its page and its type ("Status.jpg").
+function pictureName(tab, type) {
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" }[type] || "jpg";
+  return `${cleanName((tab && tab.title) || "Picture")}.${ext}`;
+}
+
 // How many addresses each tab had read to see whether they're streams (MAYBE_STREAM), at most 20.
 const probes = new Map();
 
@@ -673,6 +687,7 @@ function note(d, found) {
       item.qualities = found.qualities;
       item.sounds = found.sounds;
       item.live = found.live;
+      if (found.master) item.master = found.master;
       for (const i of items) if (variants.includes(i.url)) i.hidden = true;
     }
     items.push(item);
@@ -880,6 +895,10 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         return;
       }
       const item = await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
+      // What the tap found, in the browser's console (Android's log): why a button turned red is otherwise unseen.
+      const p = message.player || {};
+      console.info(`page-button: ${p.kind} ${String(p.src || "").slice(0, 80)} ${Math.round(p.seconds || 0)} s ${p.width || 0}x${p.height || 0}`
+        + ` blob ${p.blob ? `${p.blob.size} ${p.blob.type}` : "none"} -> ${item ? item.kind + (item.pageFile ? " (page's copy)" : "") : "nothing"}`);
       if (!item) {
         reply({ ok: false, error: "Nothing to download yet: play it first." });
         return;
@@ -998,8 +1017,30 @@ async function addItem(tab, item, message) {
     }
   } else {
     answer = await send(item.url, tab && tab.url, options, tab ? tab.id : -1, message.frame);
+    // A master playlist that refuses anyone but its player (Dailymotion's, bugs.md 2026-12-03), whose quality and
+    // sound playlists don't: read here as the player read it, and handed over as text the app downloads from.
+    if (answer && answer.ok === false && options.stream && item.kind === "stream" && REFUSED.test(answer.error || "")) {
+      // Read again for fresh tokens, else the copy kept when it was listed (its own token may have run out).
+      const kept = tab ? (await itemsOf(tab.id)).find((i) => i.url === item.url) : null;
+      const text = (await masterText(item.url)) || item.master || (kept && kept.master);
+      if (text) answer = await send(item.url, tab && tab.url, { ...options, manifest: text }, tab ? tab.id : -1, message.frame);
+    }
   }
   return answer || { ok: false, error: `${NAME} didn't answer.` };
+}
+
+// The app's words for a server that refused it (403, or a sign-in it asked for).
+const REFUSED = /\b40[13]\b|user name and password/;
+
+// A master playlist's text as the page's player gets it (its cookies and headers), or null when it isn't one.
+async function masterText(url) {
+  try {
+    const r = await fetchAsPage(url);
+    const text = r.ok ? await r.text() : "";
+    return text.trimStart().startsWith("#EXTM3U") && text.includes("#EXT-X-STREAM-INF") && text.length <= 4 * 1024 * 1024 ? text : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- YouTube (§15) -----------------------------------------------------------------------------------------------

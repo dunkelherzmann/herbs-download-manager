@@ -151,6 +151,37 @@
         answer({ videos: found.flatMap((f) => f.videos || []), view: top.view, error: top.error });
         return;
       }
+      if (message.type === "hdm-probe") {
+        // A debug build's look at a page (ProbeReceiver): in each frame, what is under a point (`fx`, `fy`: parts of
+        // its width and height) and its big pictures, videos and canvases, shadow roots included. Read only.
+        const results = await real.scripting.executeScript({
+          target: { tabId: message.tabId, allFrames: true },
+          args: [message.fx ?? -1, message.fy ?? -1],
+          func: (fx, fy) => {
+            const show = (el) => {
+              const r = el.getBoundingClientRect();
+              const bg = getComputedStyle(el).backgroundImage || "";
+              return { tag: el.tagName, cls: String(el.className || "").slice(0, 40), src: String(el.currentSrc || el.src || "").slice(0, 140),
+                       obj: el.srcObject ? String(el.srcObject) : undefined, bg: bg === "none" ? undefined : bg.slice(0, 140),
+                       secs: el.duration || undefined, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] };
+            };
+            const big = (el) => { const r = el.getBoundingClientRect(); return r.width >= 100 && r.height >= 100; };
+            const media = [];
+            const walk = (root) => {
+              for (const el of root.querySelectorAll("*")) {
+                if (/^(IMG|VIDEO|AUDIO|CANVAS|IMAGE|svg)$/i.test(el.tagName) && big(el)) media.push(show(el));
+                const inner = el.shadowRoot || (typeof el.openOrClosedShadowRoot === "function" ? el.openOrClosedShadowRoot() : el.openOrClosedShadowRoot);
+                if (inner && typeof inner === "object") walk(inner);
+              }
+            };
+            walk(document);
+            const at = fx >= 0 ? document.elementsFromPoint(innerWidth * fx, innerHeight * fy).slice(0, 15).map(show) : [];
+            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30) };
+          },
+        }).catch((e) => [{ result: { error: String(e) } }]);
+        answer({ frames: (results || []).map((r) => r && r.result) });
+        return;
+      }
       if (message.type === "hdm-play") {
         // Starts the page's YouTube player (muted for a page out of sight, `mute`). youtube.js needs the player's own
         // streaming before it can download, as on the desktop where a person plays the video; on a phone YouTube's

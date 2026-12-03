@@ -295,6 +295,51 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// bugs.md 2026-12-03: a Dailymotion video failed. Its master playlist answers anyone but its player 403 (the app
+/// can't read it), while its quality and sound playlists and their pieces answer anyone; the browser reads the master
+/// and hands its text over. The kept copy's relative addresses (a line, and a sound playlist's `URI="…"`) are made
+/// whole against the master's address, and the video downloads with its sound.
+#[test]
+fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let media = hd_core::test_crate_dir().join("tests/media/split");
+    let mut refused = MockFile::new(std::fs::read(media.join("master.m3u8")).unwrap());
+    refused.requires = vec![("x-only-the-player".into(), "yes".into())];
+    s.put("/dm/manifest/master.m3u8", refused);
+    for name in ["0.m3u8", "1.m3u8", "0_s0.ts", "0_s1.ts", "0_s2.ts", "1_s0.ts", "1_s1.ts", "1_s2.ts", "1_s3.ts"] {
+        s.put(&format!("/dm/manifest/{name}"), MockFile::new(std::fs::read(media.join(name)).unwrap()));
+    }
+    let dir = folder("browser-master");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+    let master = s.url("/dm/manifest/master.m3u8");
+    let refused = ask(json!({"command": "add", "urls": [master], "check": true, "stream": true, "name": "dm.mp4"}));
+    assert!(!refused.ok && refused.error.is_some(), "the app can't read it: {refused:?}");
+    let text = std::fs::read_to_string(media.join("master.m3u8")).unwrap();
+    let added = ask(json!({"command": "add", "urls": [master], "manifest": text, "check": true, "stream": true, "name": "dm.mp4"}));
+    assert!(added.ok, "{added:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "dm.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // A playlist of 4 MB or more isn't kept (a page's text can't make the app write without end).
+    let huge = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024));
+    let too_big = ask(json!({"command": "add", "urls": [master], "manifest": huge, "stream": true, "name": "big.mp4"}));
+    assert!(too_big.error.as_deref().is_some_and(|e| e.contains("too big")), "{too_big:?}");
+    let just = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024 - 40));
+    assert!(just.len() <= 4 * 1024 * 1024);
+    let fits = ask(json!({"command": "add", "urls": [master], "manifest": just, "stream": true, "name": "fits.mp4", "queue": true}));
+    assert!(fits.ok, "one just under the limit is kept: {fits:?}");
+    let kept = std::fs::read_dir(dir.join("manifests")).unwrap().map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap()).collect::<Vec<_>>();
+    let copy = kept.iter().find(|k| k.starts_with("#EXTM3U") && k.contains("GROUP-ID")).expect("the master's copy is kept");
+    assert!(copy.contains(&format!("URI=\"{}\"", s.url("/dm/manifest/1.m3u8"))) && copy.contains(&s.url("/dm/manifest/0.m3u8")), "{copy}");
+    let file = std::fs::read(dir.join("files/dm.mp4")).unwrap();
+    assert!(file.len() > 10_000, "{} bytes", file.len());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 // Android's app makes the list's previews in one process, several at once: each must get its own temp files.
 #[test]
 fn previews_made_at_once_in_one_process_each_get_their_own() {

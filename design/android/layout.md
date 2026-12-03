@@ -77,7 +77,9 @@ VPN settings) · **✕** at the right, on that second line.
 
 ### Selection mode (`selection.png`) [10, 11, 36]
 
-- **Header:** ✕, "N selected", ☰. Back or ✕ leaves selection mode.
+- **Header:** ✕, "N selected", Select All, ☰. Back or ✕ leaves selection mode. Select All (2026-12-03) selects every
+  download the list shows (its chip and search); once all of them are, it reads Deselect All and unselects them.
+  ☰ ▸ Tasks ▸ Select All does the same from the list outside selection mode.
 - **A row of its own** under the header, in place of the chips: **Resume · Pause · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file).
 - **Rows:** a tick in place of the file icon.
 - **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Rename… · Move To… · Note… — Add Mirror… · Connections ▸ (Add Connection, Remove Connection) · Restart — Copy Link · Properties.
@@ -238,7 +240,11 @@ and favorites. It should act as a browser." The address row stays exactly as app
 - **☰ in the browser** [47, 48] starts with the browser's own items, then the app's menu exactly as on every other
   screen [2]. Text only, one left edge, like the main menu:
   - **Add to Favorites** (or **Remove from Favorites** when the page is already one) · **Favorites** · **History** ·
-    **Incognito** — File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager — Quit Herb's DM.
+    **Incognito** · **Desktop site** — File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager —
+    Quit Herb's DM.
+  - **Desktop site** (2026-12-03) loads the page again as a computer's browser, at a computer's page width, with a ✓
+    after it while it's on; choosing it again goes back to the phone's site. A note says which. It stays with the page
+    until turned off (WhatsApp Web turns phones away; phone browsers offer the same item).
   - **Add to Favorites** [47] keeps the page you're on, under its title; the item then reads Remove from Favorites. Either
     way a short note shows for a few seconds above the bottom bar, with **Undo** [53].
   - **While incognito** the Incognito item is gone (Leave, on the strip, is the one way out); Add to Favorites, Favorites

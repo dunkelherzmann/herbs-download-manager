@@ -172,6 +172,33 @@ test("a stream a player in an embedded frame fetched is handed over with the pla
   assert.equal(plain(b.sent.find((m) => m.urls && m.urls[0] === other)).referer, PAGE.url);
 });
 
+test("a master playlist the app is refused is read here and handed over as text (Dailymotion)", async () => {
+  const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nhttps://vod.example.net/sec(x)/360/manifest.m3u8\n";
+  const url = "https://cdndirector.example.com/manifest/video/x1.m3u8?sec=abc";
+  const b = load({ tabs: [PAGE], fetch: () => ({ body: master }),
+                   native: (m) => (m.manifest ? { ok: true } : { ok: false, error: `can't download “${url}”: 403 Forbidden` }) });
+  const answer = await b.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });
+  assert.equal(answer.ok, true);
+  const adds = b.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(adds.length, 2, "asked once with the address, then with the playlist's text");
+  assert.equal(adds[1].manifest, master);
+  assert.deepEqual(adds[1].urls, [url], "its address goes too, for the addresses in it");
+  // Its token run out (the playlist answers the browser too with 403 now): the copy kept when it was listed goes.
+  let reads = 0;
+  const d = load({ tabs: [PAGE], fetch: () => (++reads === 1 ? { body: master, headers: { "content-type": "application/vnd.apple.mpegurl" } } : { status: 403, body: "" }),
+                   native: (m) => (m.manifest ? { ok: true } : { ok: false, error: `can't download “${url}”: 403 Forbidden` }) });
+  await d.respond({ url, responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }] });
+  const late = await d.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true, quality: "360" });
+  assert.equal(late.ok, true, "added from the kept copy");
+  const lateAdds = d.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(lateAdds.at(-1).manifest, master);
+  assert.equal(lateAdds.at(-1).quality, "360", "with the quality chosen");
+  // Any other failure isn't asked again.
+  const c = load({ tabs: [PAGE], fetch: () => ({ body: master }), native: () => ({ ok: false, error: "404 Not Found" }) });
+  await c.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });
+  assert.equal(c.sent.filter((m) => m.command === "add").length, 1);
+});
+
 test("a player that sent no Referer is handed over without one, even after the background script slept", async () => {
   const b = load({ tabs: [PAGE], fetch: () => ({ body: VOD }) });
   const url = "https://player.example.org/m3u8/7075342";
@@ -319,6 +346,27 @@ test("the page's button on a file the page holds itself (WhatsApp Web) has the p
   // A sound the page holds is named by its type.
   await b.ask({ type: "page-button", player: { src: "blob:https://web.whatsapp.com/77", kind: "audio", seconds: 9, blob: { size: 9000, type: "audio/ogg" } } }, { tab: WHATSAPP });
   assert.match(b.sent.filter((m) => m.command === "add")[1].name, /\.ogg$/);
+});
+
+test("a status's picture at a blob: address, and a video its service worker serves, come from the page's copy (WhatsApp)", async () => {
+  const WHATSAPP = { id: 1, url: "https://web.whatsapp.com/", title: "WhatsApp" };
+  const b = load({ tabs: [WHATSAPP], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
+  const picture = { src: "blob:https://web.whatsapp.com/9a1", kind: "image", seconds: 0, blob: { size: 120000, type: "image/jpeg" } };
+  assert.equal((await b.ask({ type: "page-button", player: picture }, { tab: WHATSAPP, frameId: 0 })).ok, true);
+  const add = b.sent.filter((m) => m.command === "add").at(-1);
+  assert.deepEqual([add.size, add.name], [120000, "WhatsApp.jpg"]);
+  assert.equal(b.toTabs.at(-1).src, picture.src, "the page sends its copy");
+  // A picture the page holds whose size can't be read isn't offered.
+  const none = await b.ask({ type: "page-button", player: { ...picture, blob: null } }, { tab: WHATSAPP, frameId: 0 });
+  assert.equal(none.ok, false);
+  // Its own site's address the network answers 404 (its service worker plays it): the page's copy, never the address.
+  const video = { src: "https://web.whatsapp.com/stream/video?key=false_status@broadcast_3AB7", kind: "video", seconds: 30,
+                  blob: { size: 2000000, type: "video/mp4" } };
+  await b.ask({ type: "page-button", player: video }, { tab: WHATSAPP, frameId: 0 });
+  const last = b.sent.filter((m) => m.command === "add").at(-1);
+  assert.equal(last.urls, undefined, "not the address");
+  assert.equal(last.size, 2000000);
+  assert.equal(b.toTabs.at(-1).src, video.src);
 });
 
 test("Take downloads is set to the switch's state, never flipped", async () => {
