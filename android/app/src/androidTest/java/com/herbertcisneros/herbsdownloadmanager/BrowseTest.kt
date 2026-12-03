@@ -171,7 +171,8 @@ class BrowseTest : Base() {
         waitUntil(60) { !(Browser.shown?.loading ?: true) }
         // Out of editing the field shows the site (layout.md [63]).
         rule.onNodeWithTag("address").assertTextContains("digital.uoregon.edu")
-        // Its players in frames from another site (player.vimeo.com) never take the address.
+        // A frame's address never takes the page's (Page.kt's onLocationChange guard). No test fails without that guard
+        // now: GeckoView 161 reported no frame's address here, nor on hd-mock's page that once showed it (2026-12-03).
         Thread.sleep(5000)
         assertEquals(vimeoGuide, page.url)
         Espresso.pressBack()
@@ -590,6 +591,15 @@ class BrowseTest : Base() {
         return android.graphics.PointF(left + size / 2, (maxOf(r.top, 0f) + minOf(r.bottom, h)) / 2)
     }
 
+    /** The helper's button in each frame that has one (hdm-probe's `helper`: its class first, "shown" while it shows). */
+    private fun helperStates(): List<String> {
+        val answer = kotlinx.coroutines.runBlocking {
+            Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
+        } as? org.json.JSONObject
+        val frames = answer?.optJSONArray("frames") ?: org.json.JSONArray()
+        return (0 until frames.length()).mapNotNull { i -> frames.optJSONObject(i)?.optString("helper")?.takeIf { it.isNotEmpty() && it != "null" } }
+    }
+
     /**
      * Taps `css` (a video's place in the page, CSS pixels) halfway down and `across` its width with a real tap, which Gecko turns into the
      * mouse move content.js shows its helper button at, then taps that button where content.js puts it on a touch
@@ -840,15 +850,18 @@ class BrowseTest : Base() {
         val side = at(r.left + 0.2f * r.width(), r.centerY())
         device.click(side[0], side[1])
         Thread.sleep(700)
+        assertTrue("the button shows: ${helperStates()}", helperStates().any { it.startsWith("shown") })
         // Held a second: the pop-up opens under the button (44 px), its Hide 72 px wide right of Cancel.
         device.swipe(button[0], button[1], button[0], button[1], 200)
         Thread.sleep(700)
+        assertTrue("the pop-up opens: ${helperStates()}", helperStates().any { it.contains("(ask open") })
         val hide = at(b.x + 39, b.y + 52)
         device.click(hide[0], hide[1])
         Thread.sleep(700)
         // The button is gone from this video: a tap that would show it, then one where it was, add nothing.
         device.click(side[0], side[1])
         Thread.sleep(700)
+        assertTrue("the button stays hidden: ${helperStates()}", helperStates().none { it.startsWith("shown") })
         device.click(button[0], button[1])
         Thread.sleep(8000)
         assertEquals("nothing downloaded", 0, model.rows.value.size)

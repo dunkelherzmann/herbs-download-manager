@@ -251,7 +251,8 @@
                 if (!b) return null;
                 const r = b.getBoundingClientRect();
                 const mid = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).slice(0, 4).map((el) => el.tagName);
-                return `${b.className} at ${b.style.left},${b.style.top}: ${b.title} (box ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}, ` +
+                const ask = host.openOrClosedShadowRoot.querySelector("#ask");
+                return `${b.className} at ${b.style.left},${b.style.top}: ${b.title} (ask ${ask ? ask.className || "closed" : "none"}, box ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}, ` +
                   `host ${getComputedStyle(host).display}/${getComputedStyle(host).visibility}, button ${getComputedStyle(b).display}/${getComputedStyle(b).pointerEvents}, at its middle ${mid}, ` +
                   `touch ${b.hasAttribute("data-touch")}: ${["(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"].map((q) => `${q} ${matchMedia(q).matches}`)} ` +
                   `points ${navigator.maxTouchPoints}, top ${(() => { try { return window.top.matchMedia("(pointer: coarse)").matches; } catch (e) { return String(e).slice(0, 40); } })()})`;
