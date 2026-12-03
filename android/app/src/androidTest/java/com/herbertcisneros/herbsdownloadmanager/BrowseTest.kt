@@ -3,6 +3,7 @@ package com.herbertcisneros.herbsdownloadmanager
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -185,6 +186,10 @@ class BrowseTest : Base() {
         waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } }
         foundSheet()
         inCard("framed.mp4", "Download").performScrollTo().performClick()
+        // Herbert, 2026-12-03: a tiny bubble says it was added, over the sheet too.
+        // (After the app has checked the file with its server.)
+        runCatching { waitUntil(30) { shown(hasText("Downloading “framed.mp4”", substring = true) and hasAnyAncestor(hasTestTag("added-bubble"))) } }
+            .onFailure { throw AssertionError("no bubble over the sheet; the last one posted: ${model.addedBubble.value}", it) }
         finished(1)
         assertTrue(File(dl, "framed.mp4").length() > 100_000)
     }
@@ -411,8 +416,8 @@ class BrowseTest : Base() {
 
     /**
      * Taps `css` (a video's place in the page, CSS pixels) halfway down and `across` its width with a real tap, which Gecko turns into the
-     * mouse move content.js shows its helper button at, then taps that button where content.js puts it (6 px in from
-     * the video's top right corner, 22 px wide), until the app has the download (a tap made before the page's video was
+     * mouse move content.js shows its helper button at, then taps that button where content.js puts it on a touch
+     * screen (the middle of what's on screen of the video), until the app has the download (a tap made before the page's video was
      * ready gets a red "!" and is tried again).
      */
     private fun tapTheHelper(across: Float = 0.5f, css: () -> android.graphics.RectF) {
@@ -427,7 +432,10 @@ class BrowseTest : Base() {
             fun y(c: Float) = (gecko.top + c * scale).toInt()
             device.click(x(r.left + across * r.width()), y(r.centerY()))
             Thread.sleep(700)
-            device.click(x(minOf(r.right, view.getDouble("width").toFloat()) - 17), y(maxOf(r.top, 0f) + 17))
+            // On a touch screen the button sits in the middle of what's on screen of the element.
+            val w = view.getDouble("width").toFloat()
+            val h = view.getDouble("height").toFloat()
+            device.click(x((maxOf(r.left, 0f) + minOf(r.right, w)) / 2), y((maxOf(r.top, 0f) + minOf(r.bottom, h)) / 2))
             if (runCatching { waitUntil(15) { model.rows.value.isNotEmpty() } }.isSuccess) return
             tries += "try $attempt: $r at ×$scale in $gecko"
             // A download that came late is the one asked for: no second tap, which would add another.
@@ -483,6 +491,8 @@ class BrowseTest : Base() {
     @Test fun theHelperOnACoveredPausedVideoTakesTheVideoNotItsCover() {
         openHelper("cover")
         tapTheHelper(css = ::topOfPage)
+        // The helper's add says so too (the bubble over the page).
+        assertTrue("${model.addedBubble.value}", model.addedBubble.value?.first?.startsWith("Downloading") == true)
         val file = theDownload()
         assertEquals("flower.mp4", file.name)
         assertEquals(flowerSize, file.length())
@@ -544,6 +554,76 @@ class BrowseTest : Base() {
         assertTrue("${file.name}: ${file.length()} bytes", file.name.endsWith(".mp4") && file.length() > 100_000)
     }
 
+    /**
+     * bugs.md 2026-12-03 (Herbert, Facebook's stories): no helper on a story's picture or video. Facebook makes them
+     * ignore the pointer under a layer that takes the taps, so the point found neither; a picture or video whose box
+     * holds the point is taken all the same.
+     */
+    @Test fun theHelperFindsAPictureThatIgnoresThePointer() {
+        openHelper("inert-picture")
+        tapTheHelper(css = ::topOfPage)
+        val file = theDownload()
+        assertEquals("grapefruit-slice-332-332.jpg", file.name)
+    }
+
+    @Test fun theHelperFindsAPlayingVideoThatIgnoresThePointer() {
+        openHelper("inert-video")
+        tapTheHelper(css = ::topOfPage)
+        assertEquals(flowerSize, theDownload().length())
+    }
+
+    /** bugs.md 2026-12-03 (Herbert, WhatsApp's statuses): a picture the page shows from its own blob: comes whole. */
+    @Test fun theHelperHandsOverAPicturesPageCopy() {
+        openHelper("own-picture")
+        tapTheHelper(css = ::topOfPage)
+        val file = theDownload()
+        assertTrue("${file.name}", file.name.endsWith(".jpg"))
+        // MDN's grapefruit-slice-332-332.jpg.
+        assertEquals(java.net.URL("https://interactive-examples.mdn.mozilla.net/media/cc0-images/grapefruit-slice-332-332.jpg").openStream().use { it.readBytes() }.size.toLong(), file.length())
+    }
+
+    /**
+     * bugs.md 2026-12-03 (Herbert, WhatsApp's statuses): a video at its own site's address that only the page's service
+     * worker answers (the network says 404) comes from the page's copy.
+     */
+    @Test fun theHelperHandsOverAVideoOnlyThePagesServiceWorkerServes() {
+        openHelper("sw")
+        Thread.sleep(4000)
+        tapTheHelper(css = ::topOfPage)
+        assertEquals(flowerSize, theDownload().length())
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert): a long press on the helper's button asks, in a small pop-up under it
+     * (Cancel, Hide), and Hide takes the button off that video until the page loads again: tapped again, nothing.
+     */
+    @Test fun aLongPressOnTheHelperOffersToHideIt() {
+        openHelper("cover")
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val gecko = geckoOnScreen()
+        val view = players().getJSONObject("view")
+        val scale = gecko.width() / view.getDouble("width")
+        val r = topOfPage()
+        val cx = r.centerX()
+        val cy = r.centerY()
+        fun at(x: Float, y: Float) = intArrayOf((gecko.left + x * scale).toInt(), (gecko.top + y * scale).toInt())
+        val middle = at(cx, cy)
+        device.click(middle[0], middle[1])
+        Thread.sleep(700)
+        // Held a second: the pop-up opens under the button (44 px), its Hide 72 px wide right of Cancel.
+        device.swipe(middle[0], middle[1], middle[0], middle[1], 200)
+        Thread.sleep(700)
+        val hide = at(cx + 39, cy + 52)
+        device.click(hide[0], hide[1])
+        Thread.sleep(700)
+        // The button is gone from this video: two taps (the second where it was) add nothing.
+        device.click(middle[0], middle[1])
+        Thread.sleep(700)
+        device.click(middle[0], middle[1])
+        Thread.sleep(8000)
+        assertEquals("nothing downloaded", 0, model.rows.value.size)
+    }
+
     /** android-bugs.md: embedded content — a video inside a web component's closed shadow root. */
     @Test fun theHelperFindsAVideoInAShadowRoot() {
         openHelper("shadow")
@@ -575,6 +655,100 @@ class BrowseTest : Base() {
         assertTrue(theDownload().length() > 50_000)
     }
 
+    /**
+     * enhancements.md 2026-12-03 (WhatsApp Web turns phones away): ☰ ▸ Desktop site loads the page again as a computer's
+     * browser at a computer's width, its check shows while it's on, and downloads go with that User-Agent; again, off.
+     */
+    @Test fun desktopSiteLoadsThePageAsAComputerAndBack() {
+        browse()
+        open("$L/browse/ua.html")
+        waitUntil(30) { page.title == "phone narrow" }
+        tile("Desktop Site")
+        waitUntil(30) { page.title == "computer wide" }
+        assertTrue(page.desktop && !page.userAgent.contains("Mobile"))
+        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
+        rule.onNode(hasTestTag("tile:Desktop Site") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "On")).performClick()
+        waitUntil(30) { page.title == "phone narrow" }
+        assertTrue(!page.desktop && page.userAgent.contains("Mobile"))
+    }
+
+    /**
+     * bugs.md 2026-12-03 (Herbert, hdm-signin): a Dailymotion video failed. Its master playlist
+     * (cdndirector.dailymotion.com …m3u8?sec=…) answers anyone but its player 403, while its quality and sound playlists
+     * don't: the extension reads it and hands its text to the app. A real video, played in the page, downloads whole
+     * from Found on this page.
+     */
+    @Test fun aDailymotionVideoDownloadsWhole() {
+        browse()
+        open("https://www.dailymotion.com/video/xbvb2eu")
+        // Dailymotion's cookie question (EU) holds its player back: answered as a person would, "Continue without
+        // accepting".
+        // (It may show late, after the page has loaded: looked for while the stream is awaited.)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val streamed = setOf("stream", "dash", "page-dash")
+        var asked = 0L
+        runCatching {
+            waitUntil(180) {
+                device.findObject(androidx.test.uiautomator.By.text("Continue without accepting"))?.click()
+                val tab = page.tabId
+                if (tab != null && System.currentTimeMillis() - asked > 5000) {
+                    asked = System.currentTimeMillis()
+                    kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", tab).put("mute", true), 10) }
+                }
+                page.items.any { it.optString("kind") in streamed }
+            }
+        }.onFailure { throw AssertionError("no stream listed: ${page.items}", it) }
+        val item = page.items.first { it.optString("kind") in streamed }
+        android.util.Log.i("HDMTEST", "dailymotion item: $item")
+        // bugs.md 2026-12-03 (Herbert): with a quality chosen, a while after the page loaded, Download was refused. The
+        // master's token runs out: the copy the extension kept when it listed the video goes then. Two minutes, a
+        // lower quality, as he did.
+        Thread.sleep(120_000)
+        foundSheet()
+        rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:${page.title}"))).performScrollTo().performClick()
+        rule.onNode(hasText("480p", substring = true) and hasClickAction()).performClick()
+        inCard(page.title, "Download").performScrollTo().performClick()
+        runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
+        val row = model.rows.value.singleOrNull()
+        assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}; item $item", row != null && row.status.isFinished)
+        val file = File(row!!.path!!)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
+        // An MP4 the picture and sound were joined into.
+        assertTrue(file.inputStream().use { String(it.readNBytes(12), Charsets.ISO_8859_1) }.contains("ftyp"))
+    }
+
+    /**
+     * A streaming site whose player is embedded from another domain (Herbert's example: animeav1.com's episodes play in
+     * player.zilla-networks.com's frame). On a real site's own page: the University of Oregon's Vimeo guide, whose
+     * videos play in Vimeo's player (player.vimeo.com) framed by the page. Vimeo's player plays from a JSON playlist of
+     * its own, so nothing was listed; its settings name the video's HLS playlist, which is. Found on this page lists the
+     * 3:24 video before it plays, and it downloads whole and plays: a picture and a sound track that both run 3:24.
+     */
+    @Test fun aStreamFromAPlayerEmbeddedFromAnotherDomainDownloadsWholeAndPlays() {
+        browse()
+        open("https://digital.uoregon.edu/drupal/videos/vimeo")
+        // "Building an earthquake-resilient society in Cascadia and beyond", 204 s.
+        runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
+            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
+        foundSheet()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))))
+            .performScrollTo().performClick()
+        runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
+        val row = model.rows.value.singleOrNull()
+        assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}", row != null && row.status.isFinished)
+        val file = File(row!!.path!!)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
+        // Plays: the phone's own media reader finds a picture and a sound, each the video's length.
+        val reader = android.media.MediaExtractor().apply { setDataSource(file.path) }
+        val tracks = (0 until reader.trackCount).map { reader.getTrackFormat(it) }
+        reader.release()
+        val seconds = { mime: String -> tracks.firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)!!.startsWith(mime) }?.getLong(android.media.MediaFormat.KEY_DURATION)?.div(1_000_000.0) }
+        android.util.Log.i("HDMTEST", "embedded file ${file.path} ${file.length()} bytes: picture ${seconds("video/")} s, sound ${seconds("audio/")} s")
+        assertTrue("tracks: $tracks", (seconds("video/") ?: 0.0) in 200.0..208.0 && (seconds("audio/") ?: 0.0) in 200.0..208.0)
+    }
+
+
     /** The tab button: Tabs, every tab. */
     private fun tabs() = rule.onNodeWithTag("tabs-button").performClick()
 
@@ -587,7 +761,6 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("tile:$name").performClick()
     }
 
-    /** The web tabs' pages, in the tabs' order. */
     /**
      * Tabs (layout.md [54–57, 97–100]): ☰ ▸ New Tab opens a second page in a tab of its own; the tab button counts every
      * tab; Tabs switches between them, each keeping its page; ✕ closes one with Undo, which brings it back with its

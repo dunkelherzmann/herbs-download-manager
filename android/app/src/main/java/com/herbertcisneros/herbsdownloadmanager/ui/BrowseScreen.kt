@@ -173,6 +173,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
                 if (!editing && !page.fullScreen && !blank) FoundButton(page) { found = true }
                 NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
             }
+            // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
+            AddedBubble(ui, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
             // Suggestions while typing, just above the field [84].
             if (editing) Box(Modifier.align(Alignment.BottomCenter)) {
                 Suggestions(ui, typed) { page.go(it); typed = "" }

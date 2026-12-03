@@ -252,6 +252,13 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         prefs.edit().putString("vpnDismissedIn", "off").apply()
     }
 
+    /** "Downloading “…”" after a page's download was added, for the browser's bubble (AddedBubble): its text and when. */
+    val addedBubble = MutableStateFlow<Pair<String, Long>?>(null)
+
+    fun showAdded(text: String) {
+        addedBubble.value = text to System.nanoTime()
+    }
+
     fun showNote(text: String, action: String? = null, run: (() -> Unit)? = null) {
         _note.value = Note(text, action, run)
     }

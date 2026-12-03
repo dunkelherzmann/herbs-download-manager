@@ -134,10 +134,8 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
         val answer = Gecko.ask(message, 120) as? JSONObject
         val ok = answer?.optBoolean("ok") == true
         ui.model.refresh()
-        ui.model.showNote(
-            if (ok) answer?.optString("message")?.ifEmpty { null } ?: (if (start) "Downloading" else "Added to the queue")
-            else answer?.optString("error")?.ifEmpty { null } ?: "Herb's DM couldn't add it"
-        )
+        // (An add says so itself, with a tick of the phone: Gecko.added.)
+        if (!ok) ui.model.showNote(answer?.optString("error")?.ifEmpty { null } ?: "Herb's DM couldn't add it")
     }
 
     // Over the page, below the address row (layout.md [44]): at most 80% of the screen, its list scrolling.
@@ -207,6 +205,9 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
                     Button(onClick = { addPicked(true) }, modifier = Modifier.testTag("download-selected")) { Text("Download") }
                 }
             }
+            // The bubble after Download, and a note when it failed, show here too: the sheet covers the browser's.
+            AddedBubble(ui, Modifier.padding(start = 20.dp, bottom = 6.dp))
+            NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
         }
     }
 }

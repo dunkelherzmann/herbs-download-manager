@@ -55,6 +55,14 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -333,3 +341,33 @@ fun Secondary(text: String, modifier: Modifier = Modifier, color: Color = Materi
 @Composable
 fun SmallIcon(icon: ImageVector, modifier: Modifier = Modifier) =
     Icon(icon, contentDescription = null, modifier = modifier.size(24.dp), tint = LocalContentColor.current)
+
+
+/**
+ * The bubble after a page's download was added ("Downloading “clip.mp4”", "Added to the queue: …"), for two and a half
+ * seconds, in the look of the buttons' tooltips (Herbert, 2026-12-03: "a tiny popup bubble like this one for back").
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AddedBubble(ui: Ui, modifier: Modifier = Modifier) {
+    val added by ui.model.addedBubble.collectAsState()
+    var shown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(added) {
+        val (text, stamp) = added ?: return@LaunchedEffect
+        val left = 2500L - (System.nanoTime() - stamp) / 1_000_000
+        if (left <= 0) return@LaunchedEffect
+        shown = text
+        kotlinx.coroutines.delay(left)
+        shown = null
+    }
+    val text = shown ?: return
+    androidx.compose.material3.Surface(
+        modifier.testTag("added-bubble").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        shape = androidx.compose.material3.TooltipDefaults.plainTooltipContainerShape,
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+    ) {
+        Text(text, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2,
+             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}

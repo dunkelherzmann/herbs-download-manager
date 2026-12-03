@@ -633,14 +633,18 @@ downloads to the app. The browser keeps a download the app doesn't take.
     another page.
   - **Reload** (⌘R, Ctrl+R in the list) loads the tab again, starting the list afresh (deleted items come back), and
     once the page has loaded, looks through it again (Find Files on This Page).
-- **The page's own download button.** On every page and frame, a small button with the app's icon shows in the top
-  right corner of the file under the pointer, and goes 0.8 s after the pointer leaves. Files are: a link to a file
+- **The page's own download button.** On every page and frame, a small button with the app's icon shows in the
+  middle of what's on screen of the file under the pointer or finger (a corner held players' own ✕), 22 px with a
+  mouse and 44 px on a touch screen, and goes 0.8 s after the pointer leaves. Files are: a link to a file
   (its address ends in a file type the page scan knows, §15, such as `.zip`, `.pdf`, `.dmg`, `.mp4` or `.m3u8`, or
   the link has `download`), a picture (from 48 × 48 pixels), a picture drawn as an element's background (not the
   page's own), a video or sound (players' layers over a video don't hide it, nor a picture covering most of it, such as
   the cover Instagram's feed shows before a video plays), and an embedded document (`<embed>`,
   `<object>`). A link to a file wins over what it holds, so a thumbnail that links to its full picture gives that
-  picture; the button sits in the corner of the bigger of the two, and beside a link too small to hold it. Its hover
+  picture; the button sits in the middle of the bigger of the two, and beside a link too small to hold it. A
+  picture, video or sound only the page can read (its own `blob:`, or its own site's address that its service worker
+  answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
+  (Facebook's stories) is found all the same. Its hover
   text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
   once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
   the click. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
@@ -935,7 +939,10 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   in its query) is read once to see whether it is one, at most 20 a page. A playlist is read again as its page asked
   for it: with the headers the page sent (kept 10 minutes), Referer, Origin and User-Agent set by a browser rule for
   that one address and removed after. A master
-  playlist is read once and its quality and sound playlists are left out of the list. The button shows how many
+  playlist is read once and its quality and sound playlists are left out of the list. Vimeo's player
+  (`player.vimeo.com`, usually framed by another site's page) plays from a JSON playlist of its own (`playlist.json`),
+  which isn't listed; its HLS master, which its settings in its frame name with the video's length, is, once the
+  player's frame has loaded (before it plays) and when it reads its playlist. The button shows how many
   items the tab has; the list is forgotten when the tab goes to another page. Each item is a card: its preview on
   the left, then a badge for its kind (HLS, DASH, MP4, MP3, PDF…) before its name (a stream: the page's title; two
   lines at most), a line with what it is ("Video stream", "Video", "Sound"), its size and site, or how adding it
@@ -1120,7 +1127,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,
   Desktop Site, Reader View, Translate, Save as PDF, Print), then File, Tasks, Help, Trash, Settings, About and Quit.
 - **Firefox for Android's browser features** (layout.md [62–96], `firefox-features.md`): several pages at once, each
-  with its own Found on this page; Find in Page; Desktop Site per tab; Share; Reader View (Mozilla's Readability);
+  with its own Found on this page; Find in Page; Desktop Site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader View (Mozilla's Readability);
   Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
   the page's own questions (drop-down lists, alerts, dates, colours, files, sign-ins) as the app's dialogs; full
   screen video; links to other apps asked first; site permissions; HTTPS-Only Mode; a new-tab page with Favorites

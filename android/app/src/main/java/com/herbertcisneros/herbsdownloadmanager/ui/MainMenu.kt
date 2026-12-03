@@ -53,11 +53,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
@@ -181,6 +184,12 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             }
             Page.Tasks -> {
                 backTo(Page.Root, "Tasks")
+                // On the list: every download it shows (or none again, once all are selected).
+                if (ui.screen == Screen.Main) {
+                    val all = ui.shown.isNotEmpty() && ui.selection.containsAll(ui.shown)
+                    item(if (all) "Deselect All" else "Select All", ui.shown.isNotEmpty()) { ui.selectAllShown() }
+                    HorizontalDivider()
+                }
                 // Resume with nothing selected starts the waiting downloads (spec T2).
                 item("Resume") { model.resume(targets) }
                 item("Pause", chosen.isNotEmpty()) { ui.pause(targets) }
@@ -240,7 +249,9 @@ private fun GridRow(content: @Composable RowScope.() -> Unit) =
 private fun RowScope.Tile(icon: ImageVector, name: String, enabled: Boolean, checked: Boolean, onClick: () -> Unit) {
     val alpha = if (enabled) 1f else 0.38f
     Column(
-        Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("tile:$name"),
+        Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("tile:$name")
+            // A switch's tile (Desktop Site) says it's on, as its tint shows.
+            .semantics { if (checked) stateDescription = "On" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top,
     ) {
         // Every icon on one line, a two-line name wrapping downward.

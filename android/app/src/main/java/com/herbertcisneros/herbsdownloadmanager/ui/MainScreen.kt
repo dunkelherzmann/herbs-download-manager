@@ -40,6 +40,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Deselect
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.FilterChipDefaults
@@ -131,13 +133,21 @@ fun MainScreen(ui: Ui) {
     val active = rows.filter { it.status.isRunning }
     val status = footerText(active.size, speedText(active.sumOf { it.speed }), rows.count { it.status.isWaiting }, running, queueText)
 
+    LaunchedEffect(shown) { ui.shown = shown.map { it.id } }
+    val allShown = shown.isNotEmpty() && ui.selection.containsAll(shown.map { it.id })
+
     TabScaffold(
         ui,
         title = if (selecting) "${ui.selection.size} selected" else "Downloads",
         subtitle = if (selecting) null else status,
         titleColor = if (selecting) selectionColor() else bandColor(),
         titleStart = if (selecting) { { TitleClose("Leave selection", "Leave selection: unselect every download") { ui.selection.clear() } } } else null,
-        titleEnd = { if (!selecting) QueueButton(running, model::startQueue, model::stopQueue) },
+        titleEnd = {
+            if (!selecting) QueueButton(running, model::startQueue, model::stopQueue)
+            // Select All, or Deselect All once every download shown is selected.
+            else if (allShown) TipButton(Icons.Outlined.Deselect, "Deselect All", "Deselect All: unselect every download shown") { ui.selectAllShown() }
+            else TipButton(Icons.Outlined.SelectAll, "Select All", "Select All: select every download shown") { ui.selectAllShown() }
+        },
         typing = searchFocused,
         foot = {
             if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }

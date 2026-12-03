@@ -151,7 +151,9 @@ VPN settings) · **✕** at the right, on that second line.
 
 ### Selection mode (`selection.png`) [10, 11, 104]
 
-- **Title row:** ✕, "N selected", tinted. Back or ✕ leaves selection mode. The chips stay.
+- **Title row:** ✕, "N selected", **Select All** at its right end, tinted. Back or ✕ leaves selection mode. The chips
+  stay. Select All (2026-12-03) selects every download the list shows (its chip and search); once all of them are, it
+  reads Deselect All and unselects them. ☰ ▸ Tasks ▸ Select All does the same from the list outside selection mode.
 - **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file). Search gives way to it while selecting; the middle slot stays + New Download.
 - **Rows:** a tick in place of the file icon.
 - **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Rename… · Move To… · Note… — Add Mirror… · Connections ▸ (Add Connection, Remove Connection) · Restart — Copy Link · Properties.
@@ -338,10 +340,12 @@ and favorites. It should act as a browser." The address row stays exactly as app
   screen [2]. Text only, one left edge, like the main menu:
   - Now (2026-12-03) the sheet of labelled icons described under "☰ in Browse" below [66]; Add to Favorites, Favorites
     and History are in its grid, Incognito became New Incognito Tab [59].
+  - **Desktop Site** (2026-12-03, WhatsApp Web turns phones away) is the grid's tile [68]: the page loads again as a
+    computer's browser at a computer's page width, the tile tinted (read "On") while it is; again, the phone's site.
   - **Add to Favorites** [47] keeps the page you're on, under its title; the item then reads Remove from Favorites. Either
     way a short note shows for a few seconds above the bottom bar, with **Undo** [53].
-  - **While incognito** the Incognito item is gone (Leave, on the strip, is the one way out); Add to Favorites, Favorites
-    and History stay (History shows the pages from before; incognito pages are never in it).
+  - **While incognito** the same items show; Leave, on the strip, ends incognito (History shows the pages from before;
+    incognito pages are never in it).
   - On the other screens ☰ is unchanged; Browse is the way into the browser, and these items are reached from there.
 - **History** [49], a full screen like Trash:
   - A tab [99]. **Title row:** "History" over "7 pages".

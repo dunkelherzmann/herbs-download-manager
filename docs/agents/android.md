@@ -70,7 +70,8 @@
 - **Browser tests** (`BrowseTest`) load hd-mock's pages from `tools/hd-mock/browse/` (on $L, a player on $M1); what they
   guard answers 401 without the page's cookie and address. The two YouTube tests need the emulator's internet.
   Downloads are real files from real sites (MDN's CC0 clip, GNU Hello's releases, YouTube) wherever a real site can
-  show the case; hd-mock's own files only for a guard (cookie, Referer, token), Instagram's signed-in pages and
+  show the case, on the real site's own pages (never a page hd-mock serves around a real player: Herbert, 2026-12-03,
+  "use real sites and not pseudo sites you serve"); hd-mock's own files only for a guard (cookie, Referer, token), Instagram's signed-in pages and
   WhatsApp's encrypted file. **The helper's button** (content.js's icon on a video) is tested with real taps:
   `tapTheHelper` taps the video (Gecko turns a tap into the mouse move the helper waits for), then the button 17 CSS px
   in from the video's top right corner, placed through android.js's `hdm-player` (each video's `rect`, the page's
