@@ -372,3 +372,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Android
 - [ ] **Android: every browser feature of Firefox for Android in the in-app browser.** *Requested 2026-12-03 · Android.* His words: "add all browser features from the source browser"; asked which, he chose Firefox for Android (the browser Browse's engine, GeckoView, comes from). Tabs are the entry above.
   - [ ] Android
+- [ ] **Android: the whole app's look rebased on Edge for Android.** *Requested 2026-12-03 · Android.* His words: "Can you rebase HDM's for Android's UI based on Edge for Android, toolbar on the bottom, icons same size as edge uses, etc?" with a picture of Edge's start page (`design/android/inspiration/edge-android-home.png`). Asked whether only Browse or the whole app, he chose the whole app: Browse with Edge's address field at the bottom and its row of ‹ › + tabs ☰ under it, and every screen with Edge's icon sizes, spacing and controls at the bottom within thumb reach.
+  - [ ] Android
