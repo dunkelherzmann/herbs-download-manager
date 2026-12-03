@@ -30,7 +30,9 @@ GeckoView's documentation; the research is in the session's notes. Each feature 
 - Desktop Site (per tab)
 - Share (the page's address to another app)
 - Reader View (the page's text alone, with its font settings)
-- Translate (done on the phone; each language's model is downloaded once from Mozilla, free, no account)
+- Translate (done on the phone; each language pair's model is downloaded once from Mozilla, free, no account: about
+  32 MB, e.g. German→English; a pair without English goes through English and takes two, about 65 MB. Sizes from
+  Mozilla's Remote Settings `translations-models` records, read 2026-12-03)
 - Save as PDF and Print
 
 **Long press on a link, picture or text**
