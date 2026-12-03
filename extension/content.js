@@ -288,7 +288,9 @@
       const r = el.getBoundingClientRect();
       if (x < r.left || x > r.right || y < r.top || y > r.bottom || r.width < SIZE + 8 || r.height < SIZE + 8) continue;
       const style = getComputedStyle(el);
-      if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) continue;
+      // Only what the point can't find because it ignores the pointer: a hidden slide or a picture under a dialog
+      // doesn't (the point finds what's over it).
+      if (style.pointerEvents !== "none" || style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) continue;
       out.unshift(el);
     }
     return out;
