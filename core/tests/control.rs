@@ -324,10 +324,20 @@ fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
         assert!(Instant::now() < until, "never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }
+    // A playlist without the address it came from can't be made whole, and text that is neither kind is refused.
+    let lost = ask(json!({"command": "add", "urls": [], "manifest": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n0.m3u8\n", "stream": true}));
+    assert!(lost.error.as_deref().is_some_and(|e| e.contains("address it came from")), "{lost:?}");
+    let neither = ask(json!({"command": "add", "urls": [master], "manifest": "hello", "stream": true}));
+    assert!(neither.error.as_deref().is_some_and(|e| e.contains("isn't a DASH manifest or an HLS playlist")), "{neither:?}");
     // A playlist of 4 MB or more isn't kept (a page's text can't make the app write without end).
     let huge = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024));
     let too_big = ask(json!({"command": "add", "urls": [master], "manifest": huge, "stream": true, "name": "big.mp4"}));
     assert!(too_big.error.as_deref().is_some_and(|e| e.contains("too big")), "{too_big:?}");
+    // Short lines under the limit that would grow past 16 MB once each is a whole address aren't kept either.
+    let swelling = format!("#EXTM3U\n{}", "a\n".repeat(1_000_000));
+    assert!(swelling.len() < 4 * 1024 * 1024);
+    let swelled = ask(json!({"command": "add", "urls": [master], "manifest": swelling, "stream": true, "name": "swell.mp4"}));
+    assert!(swelled.error.as_deref().is_some_and(|e| e.contains("too big")), "{swelled:?}");
     let just = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024 - 40));
     assert!(just.len() <= 4 * 1024 * 1024);
     let fits = ask(json!({"command": "add", "urls": [master], "manifest": just, "stream": true, "name": "fits.mp4", "queue": true}));
@@ -366,6 +376,38 @@ fn previews_made_at_once_in_one_process_each_get_their_own() {
         });
         assert_eq!(a.preview.expect("the first preview").mp4, alone.0, "the first stream's own picture");
         assert_eq!(b.preview.expect("the second preview").mp4, alone.1, "the second stream's own picture");
+    }
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// An embedded player's stream whose playlist, too, wants the player's token: the check before adding asks with the
+/// player's headers, as the download does.
+#[test]
+fn the_check_before_adding_asks_with_the_players_headers() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
+    let token = |data: Vec<u8>| {
+        let mut f = MockFile::new(data);
+        f.requires = vec![("x-token".into(), "t1".into())];
+        f
+    };
+    s.put("/m3u8/abc", token(std::fs::read(media.join("index.m3u8")).unwrap()));
+    for n in 0..3 {
+        s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
+    }
+    let dir = folder("player-headers");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+    let bare = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "bare.mp4"}));
+    assert!(bare.error.as_deref().is_some_and(|e| e.contains("can't download")), "{bare:?}");
+    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4",
+                            "referer": "http://127.0.0.1/player", "headers": [["X-Token", "t1"]]}));
+    assert!(stream.ok, "{stream:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "player.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
     }
     assert!(m.quit(Duration::from_secs(5)));
 }
