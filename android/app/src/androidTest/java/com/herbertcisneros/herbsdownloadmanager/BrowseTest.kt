@@ -240,6 +240,8 @@ class BrowseTest : Base() {
             .onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
         foundSheet()
         rule.onNodeWithTag("file:hello-2.10.tar.gz").performScrollTo()
+        // Each file shows its type (enhancements.md 2026-12-03): GZ for a .tar.gz, and an archive's icon, no picture.
+        rule.onNode(hasTestTag("file-type") and hasText("GZ") and hasAnyAncestor(hasTestTag("file:hello-2.10.tar.gz")), useUnmergedTree = true).assertExists()
         // (Its list is long: the picker at its top is scrolled back to.)
         rule.onNodeWithTag("Smallest file to show").performScrollTo().performClick()
         rule.onNodeWithText("10 MB").performClick()
@@ -929,6 +931,27 @@ class BrowseTest : Base() {
      * enhancements.md 2026-12-03 (WhatsApp Web turns phones away): ☰ ▸ Desktop site loads the page again as a computer's
      * browser at a computer's width, its check shows while it's on, and downloads go with that User-Agent; again, off.
      */
+    /**
+     * enhancements.md 2026-12-03 (Herbert): Found's items with "thumbnail and filetype". Wikimedia Commons' page of
+     * Example.jpg: the scan lists the page's own pictures (its donate.png, donate.gif on 2026-12-03, not the linked
+     * full-size picture). The first picture's row shows the picture, fetched as the page would, and its type.
+     */
+    @Test fun foundFilesShowTheirPictureAndType() {
+        browse()
+        open("https://commons.wikimedia.org/wiki/File:Example.jpg") { it.contains("commons") && it.contains("Example.jpg") }
+        val isPicture = { n: String -> Regex("\\.(png|jpe?g|gif|webp)$", RegexOption.IGNORE_CASE).containsMatchIn(n) }
+        runCatching { waitUntil(120) { page.files.any { isPicture(it.name) } } }
+            .onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
+        val name = page.files.first { isPicture(it.name) }.name
+        foundSheet()
+        rule.onNodeWithTag("file:$name").performScrollTo()
+        val type = name.substringAfterLast('.').uppercase()
+        rule.onNode(hasTestTag("file-type") and hasText(type) and hasAnyAncestor(hasTestTag("file:$name")), useUnmergedTree = true).assertExists()
+        val picture = hasTestTag("file-picture") and hasAnyAncestor(hasTestTag("file:$name"))
+        runCatching { rule.waitUntil(30_000) { rule.onAllNodes(picture, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }
+            .onFailure { throw AssertionError("no picture for $name: ${page.files.firstOrNull { it.name == name }}", it) }
+    }
+
     @Test fun desktopSiteLoadsThePageAsAComputerAndBack() {
         browse()
         // Wikipedia's mobile page, laid out at the phone's width.

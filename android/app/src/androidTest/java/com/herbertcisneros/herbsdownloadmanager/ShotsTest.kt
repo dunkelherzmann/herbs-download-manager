@@ -418,6 +418,24 @@ class ShotsTest : Base() {
         shot("row-menu", wait = 400)
     }
 
+    /** Found on this page's files with their thumbnail and type (enhancements.md 2026-12-03), on Wikimedia Commons. */
+    @Test fun foundFilesPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.runOnUiThread { page.go("https://commons.wikimedia.org/wiki/File:Example.jpg") }
+        waitUntil(120) { page.files.size >= 2 && !page.scanning }
+        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        waitFor("Files on this page")
+        rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("file-picture"), useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
+        shot("found-files")
+    }
+
     @Test fun browsePictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
