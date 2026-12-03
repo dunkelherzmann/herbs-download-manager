@@ -232,7 +232,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 
 | Alert | Buttons, left to right (default *in italics*) |
 |---|---|
-| Delete “x”? / Delete N downloads? | Cancel · *Remove from List* · Move to Trash Too (red). Missing files: Cancel · *Remove from List* |
+| Delete “x”? / Delete N downloads? | Cancel · *Remove from List* · Move to Trash Too · Delete Files for Good (red, last; "erased, can't be put back"; his choice of 2026-12-04). Missing files: Cancel · *Remove from List* |
 | A different “x” is already in … (§5.6) | Skip · Replace (red) · *Keep Both*; "Do the same for the rest" when more follow |
 | This download can't be resumed and will start over. Pause anyway? | *Cancel* · Pause |
 | Restart “x”? | *Cancel* · Restart (red) |
@@ -298,6 +298,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Hide Herb's DM ⌘H | (none: Close Window) | Hide Herb's DM Ctrl+H (to the notification area) |
 | Show in Finder | Show in Folder | Show in Folder |
 | Trash, Move to Trash Too | Trash, Move to Trash Too | Recycle Bin, Move to Recycle Bin Too |
+| Delete Files for Good | Delete Files for Good | Delete Files for Good |
 | Delete ⌘⌫ | Delete | Delete |
 | Rename… (no key) | Rename… F2 | Rename… F2 |
 | Help ⌘? | F1 | F1 |
@@ -312,6 +313,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 |---|---|
 | Remove from List | **Undo** in the footer and Edit ▸ Undo ⌘Z [13] (new) |
 | Move to Trash Too | the files are in the Trash / Recycle Bin, put back from there; Undo brings the entries back (new) |
+| Delete Files for Good | none, on purpose: the alert says so (his choice, 2026-12-04) |
 | Replace (name in use) | the old file is in the Trash |
 | Rename…, Move To… | Rename or Move To again; Edit ▸ Undo (new) |
 | Note… | Note… again, or Edit ▸ Undo (new) |
