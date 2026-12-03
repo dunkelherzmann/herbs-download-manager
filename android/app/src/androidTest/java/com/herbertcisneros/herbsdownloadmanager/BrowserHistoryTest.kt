@@ -216,8 +216,7 @@ class BrowserHistoryTest : Base() {
 
         // A restart: the app's storage has them, and Favorites shows them again.
         waitUntil { Places(model.dataDir).favorites.value.map { it.name to it.url } == listOf("Peach" to bunny, places.favorites.value[1].name to blender) }
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { Browser.reset() }
-        relaunch()
+        restartApp()
         browse()
         menu("Favorites")
         waitFor("Peach")

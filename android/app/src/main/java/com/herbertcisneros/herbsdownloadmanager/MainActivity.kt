@@ -21,7 +21,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        ui = Ui(AppModel.get(this)) { finish() }
+        // The same tabs and pages when Android makes the window anew (turning the phone, a theme change).
+        ui = Ui.forMain(AppModel.get(this)) { finish() }
         ui.askPermissions = askPermissions
         handle(intent)
         setContent { HdmTheme { App(ui) } }

@@ -124,13 +124,17 @@ private fun TabScaffoldTabs(
                 Column(Modifier.navigationBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (incognito) {
-                            OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Leave", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
+                            OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp),
+                                           colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Leave", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
                             Spacer(Modifier.weight(1f))
                             Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp)) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Incognito Tab", fontWeight = FontWeight.Bold)
                             }
                         } else {
-                            OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp)) { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Close All", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp),
+                                           colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Close All", fontWeight = FontWeight.Bold) }
                             Spacer(Modifier.weight(1f))
                             Button(onClick = { ui.newTab() }, modifier = Modifier.height(40.dp)) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Tab", fontWeight = FontWeight.Bold)

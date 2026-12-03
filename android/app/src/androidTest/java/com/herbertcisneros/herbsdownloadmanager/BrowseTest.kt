@@ -689,8 +689,7 @@ class BrowseTest : Base() {
         rule.onNodeWithText("Tabs 3").performClick()
         rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
         waitUntil { Browser.shown?.url == pageUrl }
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { Browser.reset() }
-        relaunch()
+        restartApp()
         waitUntil(90) { Browser.shown != null && Browser.shown?.url == pageUrl }
         assertEquals("Downloads and both pages, no incognito tab", 3, ui.tabs.size)
         assertTrue(ui.tabs.none { (it.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.incognito == true })
@@ -700,6 +699,30 @@ class BrowseTest : Base() {
         tabs()
         rule.onNodeWithTag("tab:Embedded player").performClick()
         waitUntil(60) { Browser.shown?.url == "$L/browse/player.html" }
+    }
+
+    /**
+     * Turning the phone makes the window anew (reviewer, 2026-12-03): the same tabs with their live pages, the
+     * incognito one too, and no page left running without a tab.
+     */
+    @Test fun tabsAndPagesSurviveTheWindowBeingMadeAnew() {
+        browse()
+        open(pageUrl)
+        val first = page
+        tile("New Incognito Tab")
+        waitUntil { Browser.shown?.incognito == true }
+        val private = page
+        val tabsBefore = ui.tabs.map { it.id }
+        val pagesBefore = Browser.pages.keys.toSet()
+        recreate()
+        waitUntil { Browser.shown === private }
+        assertEquals(tabsBefore, ui.tabs.map { it.id })
+        assertEquals("no page lost or added", pagesBefore, Browser.pages.keys.toSet())
+        tabs()
+        rule.onNodeWithText("Tabs 2").performClick()
+        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        waitUntil { Browser.shown === first }
+        assertEquals("the page wasn't reloaded from scratch", pageUrl, first.url)
     }
 
     /**

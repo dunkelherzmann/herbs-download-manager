@@ -339,11 +339,12 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
         }
     }
 
-    /** Puts back a saved state (a tab after a restart): its address, Back and Forward list. */
-    fun restore(saved: String) {
+    /** Puts back a saved state (a tab after a restart): its address, Back and Forward list. False if it can't be read. */
+    fun restore(saved: String): Boolean {
+        val restored = runCatching { GeckoSession.SessionState.fromString(saved) }.getOrNull() ?: return false
         opened++
-        val restored = runCatching { GeckoSession.SessionState.fromString(saved) }.getOrNull() ?: return
         session.restoreState(restored)
+        return true
     }
 
     /** What Found on this page shows: the items and files not taken off its list. */

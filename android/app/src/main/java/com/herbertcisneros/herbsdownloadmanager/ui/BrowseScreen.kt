@@ -131,7 +131,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             return@LaunchedEffect
         }
         withTimeoutOrNull(30_000) { Gecko.ubo.first { it != null } }
-        if (state != null) page.restore(state) else page.go(url)
+        // A state Gecko can no longer read (after an update) falls back to the address.
+        if (state == null || !page.restore(state)) { if (url.isNotEmpty()) page.go(url) }
         tab.savedState = null
     }
     IncognitoBars(page.incognito)

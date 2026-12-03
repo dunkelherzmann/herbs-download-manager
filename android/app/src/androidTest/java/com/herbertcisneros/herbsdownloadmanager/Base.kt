@@ -58,6 +58,18 @@ open class Base {
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
+    /** As after the app's process ended: no pages, no tabs in memory (they come back from tabs.json), a new window. */
+    fun restartApp() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            com.herbertcisneros.herbsdownloadmanager.browser.Browser.reset()
+            com.herbertcisneros.herbsdownloadmanager.ui.Ui.forget()
+        }
+        relaunch()
+    }
+
+    /** Android makes the window anew (turning the phone, a theme change). */
+    fun recreate() { scenario!!.recreate() }
+
     fun waitFor(text: String, seconds: Long = 30, substring: Boolean = true) =
         rule.waitUntil(seconds * 1000) { shown(hasText(text, substring = substring)) }
 

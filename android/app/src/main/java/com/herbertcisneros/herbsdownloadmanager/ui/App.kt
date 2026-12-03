@@ -77,7 +77,11 @@ class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
 }
 
 /** The state every screen shares: the tabs, the one in sight, the question open, the selection, New Download. */
-class Ui(val model: AppModel, val finish: () -> Unit) {
+/**
+ * `main` false for the share window's own Ui (New Download over another app): it neither takes over the browser's
+ * callbacks nor reads or writes the tabs.
+ */
+class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) {
     /** Every tab, Downloads first (it can't be closed [98]). */
     val tabs = mutableStateListOf(AppTab(0, Screen.Main, null))
     var currentId by mutableStateOf(0L)
@@ -100,13 +104,34 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
     var askPermissions: ((List<String>, () -> Unit) -> Unit)? = null
     private val tabsFile = java.io.File(model.dataDir, "tabs.json")
 
+    /** The web tab last in sight (declared before `init`, which restores it). */
+    private var lastWeb: Long? = null
+    /** The normal web tab last in sight: Leave goes back to it. */
+    private var lastNormalWeb: Long? = null
+
     companion object {
         /** The window's Ui, the last one made (tests reach the tabs through it). */
         @Volatile var last: Ui? = null
             private set
+
+        /**
+         * The main window's Ui, kept for the process: turning the phone, a theme change or reopening the app after Back
+         * makes a new activity, which takes the same tabs and live pages back (a new Ui would reload every tab and
+         * leave the old pages, incognito ones too, running with no tab). A new list (a test's) makes a new one.
+         */
+        fun forMain(model: AppModel, finish: () -> Unit): Ui =
+            last?.takeIf { it.main && it.model === model }?.also { it.finish = finish } ?: Ui(model, finish)
+
+        /** Tests: the next window starts as after a restart of the app (its tabs read back from tabs.json). */
+        fun forget() { last = null }
     }
 
     init {
+        if (main) start()
+    }
+
+    /** The main window's start: its tabs read back, the browser's callbacks wired to it. */
+    private fun start() {
         last = this
         restoreTabs()
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
@@ -166,9 +191,6 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         val web = lastWeb?.let { id -> tabs.firstOrNull { it.id == id } } ?: tabs.lastOrNull { (it.root as? Screen.Web)?.incognito == false }
         if (web != null) switchTo(web.id) else newTab()
     }
-    private var lastWeb: Long? = null
-    /** The normal web tab last in sight: Leave goes back to it. */
-    private var lastNormalWeb: Long? = null
 
     /** ☰ ▸ New Tab, Tabs ▸ New Tab: a blank web tab just after the one in sight [56]. */
     fun newTab(incognito: Boolean = false, openedBy: Long? = null): AppTab {
@@ -311,6 +333,7 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
 
     /** Every normal tab, in order, with the one in sight, for after a restart [61, 107]. */
     fun saveTabs() {
+        if (!main) return
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         val list = org.json.JSONArray()
         var shown = 0
@@ -339,7 +362,12 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
             if (tab.id == currentId) shown = list.length()
             list.put(o)
         }
-        runCatching { tabsFile.writeText(org.json.JSONObject().put("tabs", list).put("shown", shown).toString()) }
+        // Written beside it, then renamed over it: a write cut short never leaves a broken file.
+        runCatching {
+            val tmp = java.io.File(tabsFile.path + ".tmp")
+            tmp.writeText(org.json.JSONObject().put("tabs", list).put("shown", shown).toString())
+            check(tmp.renameTo(tabsFile))
+        }
     }
 
     private fun restoreTabs() {

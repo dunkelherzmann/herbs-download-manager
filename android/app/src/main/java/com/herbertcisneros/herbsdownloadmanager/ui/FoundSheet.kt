@@ -144,8 +144,8 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
     val most = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().heightIn(max = most)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // The title and Delete All stay at the top while the list scrolls under them.
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Found on this page (${foundCount(page)})", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     // Delete All [106]: every item off this tab's list until Reload or another page, with Undo.
                     TipText("Delete All", "Delete All: take every item off this list (they stay off until Reload or another page)",
@@ -156,7 +156,8 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
                         onClose()
                         ui.model.showNote("Found list emptied", "Undo") { page.removed.removeAll(gone.toSet()) }
                     }
-                }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 if (items.isNotEmpty()) {
                     Heading("Played on this page")
                     items.forEach { item -> PlayedCard(page, item, previews, ::add) { remove(Page.foundKey(item)) } }
