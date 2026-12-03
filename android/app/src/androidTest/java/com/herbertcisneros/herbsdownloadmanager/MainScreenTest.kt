@@ -2,6 +2,7 @@ package com.herbertcisneros.herbsdownloadmanager
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -78,7 +79,7 @@ class MainScreenTest : Base() {
     @Test fun deleteRemovesTheEntryAndUndoPutsItBack() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         rule.onNodeWithText("1 selected").assertIsDisplayed()
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
@@ -95,7 +96,7 @@ class MainScreenTest : Base() {
     @Test fun deletingTheFileMovesItToTheTrashAndRestorePutsItBack() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Also move the files to the Trash").performClick()
         rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
@@ -120,7 +121,7 @@ class MainScreenTest : Base() {
     @Test fun selectionDimsWhatDoesntApply() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         rule.onNode(hasText("Pause") and hasClickAction()).assertIsNotEnabled()
         rule.onNodeWithContentDescription("Leave selection").performClick()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
@@ -135,7 +136,7 @@ class MainScreenTest : Base() {
         addDirect("$L/small.bin")
         addDirect("$L/sum.bin")
         waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         waitFor("1 selected")
         rule.onNodeWithContentDescription("Select All").performClick()
         waitFor("2 selected")
@@ -176,7 +177,7 @@ class MainScreenTest : Base() {
         addDirect("$L/small.bin", start = false)
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithContentDescription("Pause slow.bin").assertIsDisplayed()
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         rule.onNodeWithText("1 selected").assertIsDisplayed()
         rule.onNodeWithContentDescription("Pause slow.bin").assertDoesNotExist()
         rule.onNodeWithText("More").performClick()
@@ -219,6 +220,55 @@ class MainScreenTest : Base() {
         // (The tab's own ‹ is dimmed: Downloads is the only tab.)
         rule.onAllNodes(hasContentDescription("Back") and hasClickAction()).filterToOne(androidx.compose.ui.test.isEnabled()).performClick()
         rule.onNodeWithText("Start Queue").assertIsNotEnabled()
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert): "tap and hold until pop up menu appears offering to open file, share file,
+     * share link". A finished download offers all three; Share Link opens Android's Sharesheet. One still downloading
+     * offers Share Link only (its file isn't there yet); Select starts a selection.
+     */
+    @Test fun aLongPressOffersOpenFileShareFileAndShareLink() {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning } }
+        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Open File").assertIsEnabled()
+        rule.onNodeWithText("Share File").assertIsEnabled()
+        rule.onNodeWithText("Share Link").performClick()
+        val sheet = androidx.test.uiautomator.By.pkg(java.util.regex.Pattern.compile("com\\.android\\.intentresolver|android"))
+        assertTrue("the Sharesheet opens", device.wait(androidx.test.uiautomator.Until.hasObject(sheet), 10_000))
+        device.pressBack()
+        device.wait(androidx.test.uiautomator.Until.gone(sheet), 10_000)
+        rule.onNodeWithText("slow.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Open File").assertIsNotEnabled()
+        rule.onNodeWithText("Share File").assertIsNotEnabled()
+        rule.onNodeWithText("Share Link").assertIsEnabled()
+        rule.onNode(hasText("Select") and androidx.compose.ui.test.hasClickAction()).performClick()
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert): thumbnails "of downloaded content in downloads that support it (pictures,
+     * videos, audio with pic tag)", with a switch. A picture, a video and a song with a cover get one; a song without
+     * a cover keeps its icon; Show Thumbnails off shows none.
+     */
+    @Test fun thumbnailsShowPicturesVideoFramesAndCoversAndTheSwitchHidesThem() {
+        val names = listOf("picture.png", "clip.mp4", "song.mp3", "plain.mp3")
+        for (n in names) addDirect("$L/thumbs/$n")
+        waitUntil(60) { model.rows.value.size == 4 && model.rows.value.all { it.status.isFinished } }
+        val made = model.rows.value.associate { it.name to (com.herbertcisneros.herbsdownloadmanager.ui.Thumbnails.of(it.path!!, it.kind) != null) }
+        assertEquals(mapOf("picture.png" to true, "clip.mp4" to true, "song.mp3" to true, "plain.mp3" to false), made)
+        val shown = { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size }
+        try {
+            rule.runOnIdle { model.setShowThumbnails(true) }
+            runCatching { rule.waitUntil(20_000) { shown() == 3 } }.onFailure { throw AssertionError("thumbnails shown: ${shown()}", it) }
+            rule.runOnIdle { model.setShowThumbnails(false) }
+            rule.waitUntil(10_000) { shown() == 0 }
+        } finally {
+            rule.runOnIdle { model.setShowThumbnails(true) }
+        }
     }
 }
 

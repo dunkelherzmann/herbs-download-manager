@@ -129,7 +129,7 @@ class LookTest : Base() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
         // Tapping a finished one opens its file: its More sheet has Add Mirror….
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         rule.onNodeWithText("More").performClick()
         rule.onNodeWithText("Add Mirror…").performClick()
         rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performTextInput("$M1/small.bin")

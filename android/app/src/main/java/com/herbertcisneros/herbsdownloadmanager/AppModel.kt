@@ -61,6 +61,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
 
     val filter = MutableStateFlow(Filter.entries.getOrElse(prefs.getInt("filter", 0)) { Filter.ALL })
     val checkVpn = MutableStateFlow(prefs.getBoolean("checkVpn", true))
+    /** Settings ▸ Show Thumbnails: pictures, video frames and audio covers in the list in place of the file-type icon. */
+    val showThumbnails = MutableStateFlow(prefs.getBoolean("showThumbnails", true))
     val onlyWifi = MutableStateFlow(prefs.getBoolean("onlyWifi", false))
     /** The VPN state the note was dismissed in ("off"), or null while it isn't dismissed. */
     val vpnDismissedIn = MutableStateFlow(prefs.getString("vpnDismissedIn", null))
@@ -129,6 +131,11 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     fun setSettings(s: Settings) {
         core.setSettings(s)
         _settings.value = core.settings()
+    }
+
+    fun setShowThumbnails(on: Boolean) {
+        showThumbnails.value = on
+        prefs.edit().putBoolean("showThumbnails", on).apply()
     }
 
     fun setCheckVpn(on: Boolean) {

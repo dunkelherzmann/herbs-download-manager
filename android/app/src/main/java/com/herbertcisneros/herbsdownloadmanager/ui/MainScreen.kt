@@ -60,6 +60,11 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -311,13 +316,20 @@ private fun Empty() {
     }
 }
 
-/** A row: the file's icon (a tick once selected), the name, the bar while unfinished, one line of figures, ⏸ ▶ ↻. */
+/**
+ * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,
+ * ⏸ ▶ ↻. A long press opens its menu (enhancements.md 2026-12-03): Open File, Share File, Share Link, Select.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
     val ctx = LocalContext.current
     val segments by ui.model.segments.collectAsState()
+    val thumbnails by ui.model.showThumbnails.collectAsState()
     val selecting = ui.selection.isNotEmpty()
+    var menu by remember { mutableStateOf(false) }
+    val fileThere = row.status.isFinished && row.path?.let { File(it).exists() } == true
+    Box {
     Row(
         Modifier
             .fillMaxWidth()
@@ -327,25 +339,33 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                     when {
                         selecting -> if (selected) ui.selection.remove(row.id) else ui.selection.add(row.id)
                         // A finished file opens; one whose file is gone opens its screen instead (android-bugs.md).
-                        row.status.isFinished && row.path?.let { File(it).exists() } == true -> openFile(ctx, row.path!!)
+                        fileThere -> openFile(ctx, row.path!!)
                         else -> ui.go(Screen.Detail(row.id))
                     }
                 },
-                onLongClick = { if (!selected) ui.selection.add(row.id) },
+                onLongClick = {
+                    if (selecting) { if (selected) ui.selection.remove(row.id) else ui.selection.add(row.id) } else menu = true
+                },
             )
             .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // In selection mode every row shows its circle: ticked once selected, empty until then.
-        Icon(
-            when {
-                selected -> Icons.Filled.CheckCircle
-                selecting -> Icons.Outlined.RadioButtonUnchecked
-                else -> kindIcon(row.kind)
-            },
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val icon = @Composable {
+            Icon(
+                when {
+                    selected -> Icons.Filled.CheckCircle
+                    selecting -> Icons.Outlined.RadioButtonUnchecked
+                    else -> kindIcon(row.kind)
+                },
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // With thumbnails on, every row's picture or icon takes a 40 dp square, so the names line up.
+        if (thumbnails) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            if (!selecting && fileThere && Thumbnails.has(row.kind)) RowThumbnail(row.path!!, row.kind, icon) else icon()
+        } else icon()
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
@@ -369,6 +389,17 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                 TipButton(Icons.Outlined.Refresh, "Retry ${row.name}", "Retry: try this download again", look = Look.Round) { ui.model.resume(listOf(row.id)) }
             else -> Spacer(Modifier.width(48.dp))
         }
+    }
+    DropdownMenu(menu, { menu = false }, offset = DpOffset(56.dp, 0.dp), modifier = Modifier.testTag("row-menu")) {
+        DropdownMenuItem(text = { Text("Open File") }, enabled = fileThere, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
+            onClick = { menu = false; openFile(ctx, row.path!!) })
+        DropdownMenuItem(text = { Text("Share File") }, enabled = fileThere, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+            onClick = { menu = false; shareFiles(ctx, listOf(row.path!!)) })
+        DropdownMenuItem(text = { Text("Share Link") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+            onClick = { menu = false; shareLink(ctx, row.url, row.name) })
+        DropdownMenuItem(text = { Text("Select") }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+            onClick = { menu = false; ui.selection.add(row.id) })
+    }
     }
 }
 
