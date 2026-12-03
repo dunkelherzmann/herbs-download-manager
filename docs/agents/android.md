@@ -73,8 +73,9 @@
   show the case, on the real site's own pages (never a page hd-mock serves around a real player: Herbert, 2026-12-03,
   "use real sites and not pseudo sites you serve"); hd-mock's own files only for a guard (cookie, Referer, token), Instagram's signed-in pages and
   WhatsApp's encrypted file. **The helper's button** (content.js's icon on a video) is tested with real taps:
-  `tapTheHelper` taps the video (Gecko turns a tap into the mouse move the helper waits for), then the button 17 CSS px
-  in from the video's top right corner, placed through android.js's `hdm-player` (each video's `rect`, the page's
+  `tapTheHelper` taps the video (Gecko turns a tap into the mouse move the helper waits for), then the button where
+  content.js's `place()` puts it (`helperAt`: level with the middle of what's on screen of the video, its near edge
+  48 CSS px right of it, left when there's no room), placed through android.js's `hdm-player` (each video's `rect`, the page's
   `view` in CSS pixels) and the GeckoView's place on screen. Tap a video off its middle when the page or YouTube has
   a play button there.
 - **YouTube in the in-app browser** (2026-12-02): two things stood between a found video and a finished download.
