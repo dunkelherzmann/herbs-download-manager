@@ -35,8 +35,8 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
   three lights), on Linux its own top of the frame with GNOME's round buttons where GNOME's layout puts them and
   moving and resizing by hand, on Windows its own caption row with Windows' 46-wide buttons over Windows' frame.
   A costs one row (about 40 points) and looks different from today; B costs that hand-drawn frame top and buttons on
-  Linux and Windows, Windows' snap menu over maximize built by hand, and the app's name drawn by us. Every other
-  picture shows A until Herbert chooses; with B only the top row changes.
+  Linux and Windows, Windows' snap menu over maximize built by hand, and the app's name drawn by us. He chose A
+  (2026-12-04).
 - **No native menus** [4, 12]: ☰ and the context menus are egui popups. They can't leave the window: a submenu that
   would cross the right edge opens to the left, and a long menu in a small window scrolls. The smallest window
   (760 × 420 today) still fits ☰ with Tasks ▸ Delete ▸ open. Shortcuts are read by the app itself
@@ -61,9 +61,7 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 
 Top to bottom:
 
-1. **Title bar** [1]: the system's own, smallest, "Herb's Download Manager" only (option A; with B, items 1 and 2 are
-   one row: the window buttons, the name, then the toolbar ending in Search, 📌, ☰, and on Linux and Windows the
-   window buttons at the right end).
+1. **Title bar** [1]: the system's own, smallest, "Herb's Download Manager" only (option A, his choice of 2026-12-04).
 2. **Header row** [2]: New Download │ Resume, Pause │ Start Queue, Stop Queue │ Stop All │ Delete │ Settings; at the
    right end **Search** [9], **Keep on Top** [3], **☰** [4]. Framed icon buttons, dimmed when they don't apply.
 3. **Sidebar** [5] at the left, from under the header row to the footer, resizable by its edge (190–360 wide):
@@ -347,7 +345,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Window title "Herb's Download Manager" | title bar [1] |
 | Toolbar T1 New Download … T8 Settings, separators | header row [2], same order |
 | T10 Search, T11 Keep on Top, T9 ☰ | header row's right end: Search, 📌, ☰ (📌 and Search swap) |
-| Toolbar in the title bar (unified) | option B keeps it; option A puts it in a row under the title bar: Herbert chooses [1] |
+| Toolbar in the title bar (unified) | a row under the system's title bar (option A, his choice of 2026-12-04) [1] |
 | Sidebar: 5 filters, 7 groups each, counts, resize 190–360, collapse | sidebar [5], same |
 | List: 11 columns, sort, hide/show (header menu, View ▸ Columns), widths remembered | list [6], same |
 | List: drag a column to another place (AppKit) | **gap**: TableBuilder can't; see open questions |
