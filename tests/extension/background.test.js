@@ -172,6 +172,23 @@ test("a stream a player in an embedded frame fetched is handed over with the pla
   assert.equal(plain(b.sent.find((m) => m.urls && m.urls[0] === other)).referer, PAGE.url);
 });
 
+test("a master playlist the app is refused is read here and handed over as text (Dailymotion)", async () => {
+  const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nhttps://vod.example.net/sec(x)/360/manifest.m3u8\n";
+  const url = "https://cdndirector.example.com/manifest/video/x1.m3u8?sec=abc";
+  const b = load({ tabs: [PAGE], fetch: () => ({ body: master }),
+                   native: (m) => (m.manifest ? { ok: true } : { ok: false, error: `can't download “${url}”: 403 Forbidden` }) });
+  const answer = await b.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });
+  assert.equal(answer.ok, true);
+  const adds = b.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(adds.length, 2, "asked once with the address, then with the playlist's text");
+  assert.equal(adds[1].manifest, master);
+  assert.deepEqual(adds[1].urls, [url], "its address goes too, for the addresses in it");
+  // Any other failure isn't asked again.
+  const c = load({ tabs: [PAGE], fetch: () => ({ body: master }), native: () => ({ ok: false, error: "404 Not Found" }) });
+  await c.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });
+  assert.equal(c.sent.filter((m) => m.command === "add").length, 1);
+});
+
 test("a player that sent no Referer is handed over without one, even after the background script slept", async () => {
   const b = load({ tabs: [PAGE], fetch: () => ({ body: VOD }) });
   const url = "https://player.example.org/m3u8/7075342";

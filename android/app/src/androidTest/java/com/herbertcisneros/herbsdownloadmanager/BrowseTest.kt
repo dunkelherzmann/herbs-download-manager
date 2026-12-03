@@ -588,6 +588,45 @@ class BrowseTest : Base() {
         assertTrue(!page.desktop && page.userAgent.contains("Mobile"))
     }
 
+    /**
+     * bugs.md 2026-12-03 (Herbert, hdm-signin): a Dailymotion video failed. Its master playlist
+     * (cdndirector.dailymotion.com …m3u8?sec=…) answers anyone but its player 403, while its quality and sound playlists
+     * don't: the extension reads it and hands its text to the app. A real video, played in the page, downloads whole
+     * from Found on this page.
+     */
+    @Test fun aDailymotionVideoDownloadsWhole() {
+        browse()
+        open("https://www.dailymotion.com/video/xbvb2eu")
+        // Dailymotion's cookie question (EU) holds its player back: answered as a person would, "Continue without
+        // accepting".
+        // (It may show late, after the page has loaded: looked for while the stream is awaited.)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val streamed = setOf("stream", "dash", "page-dash")
+        var asked = 0L
+        runCatching {
+            waitUntil(180) {
+                device.findObject(androidx.test.uiautomator.By.text("Continue without accepting"))?.click()
+                val tab = page.tabId
+                if (tab != null && System.currentTimeMillis() - asked > 5000) {
+                    asked = System.currentTimeMillis()
+                    kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", tab).put("mute", true), 10) }
+                }
+                page.items.any { it.optString("kind") in streamed }
+            }
+        }.onFailure { throw AssertionError("no stream listed: ${page.items}", it) }
+        val item = page.items.first { it.optString("kind") in streamed }
+        android.util.Log.i("HDMTEST", "dailymotion item: $item")
+        foundSheet()
+        inCard(page.title, "Download").performScrollTo().performClick()
+        runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
+        val row = model.rows.value.singleOrNull()
+        assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}; item $item", row != null && row.status.isFinished)
+        val file = File(row!!.path!!)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
+        // An MP4 the picture and sound were joined into.
+        assertTrue(file.inputStream().use { String(it.readNBytes(12), Charsets.ISO_8859_1) }.contains("ftyp"))
+    }
+
     @Test fun browseOpensTheLastPageAfterARestart() {
         browse()
         open(pageUrl)

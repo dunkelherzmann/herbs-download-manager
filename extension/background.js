@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.40";
+const SCRIPT_VERSION = "1.41";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -998,8 +998,28 @@ async function addItem(tab, item, message) {
     }
   } else {
     answer = await send(item.url, tab && tab.url, options, tab ? tab.id : -1, message.frame);
+    // A master playlist that refuses anyone but its player (Dailymotion's, bugs.md 2026-12-03), whose quality and
+    // sound playlists don't: read here as the player read it, and handed over as text the app downloads from.
+    if (answer && answer.ok === false && options.stream && item.kind === "stream" && REFUSED.test(answer.error || "")) {
+      const text = await masterText(item.url);
+      if (text) answer = await send(item.url, tab && tab.url, { ...options, manifest: text }, tab ? tab.id : -1, message.frame);
+    }
   }
   return answer || { ok: false, error: `${NAME} didn't answer.` };
+}
+
+// The app's words for a server that refused it (403, or a sign-in it asked for).
+const REFUSED = /\b40[13]\b|user name and password/;
+
+// A master playlist's text as the page's player gets it (its cookies and headers), or null when it isn't one.
+async function masterText(url) {
+  try {
+    const r = await fetchAsPage(url);
+    const text = r.ok ? await r.text() : "";
+    return text.trimStart().startsWith("#EXTM3U") && text.includes("#EXT-X-STREAM-INF") && text.length <= 4 * 1024 * 1024 ? text : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- YouTube (§15) -----------------------------------------------------------------------------------------------

@@ -80,7 +80,8 @@ pub struct Request {
     /// add, a stream: download only its sound (`.m4a`, or `.mp3`), never re-encoded.
     pub sound_only: bool,
     /// add, from the browser extension: a DASH manifest a page carries in its data (Facebook's reels) instead of a
-    /// link. Saved in the app's data folder and downloaded from there; `urls` may then be empty.
+    /// link, or an HLS master playlist the browser read that refuses anyone else (`urls` then holds its address, for
+    /// the addresses in it). Saved in the app's data folder and downloaded from there; `urls` may be empty for DASH.
     pub manifest: Option<String>,
     /// add and scan, from the browser extension: the browser's User-Agent, sent with the download's requests.
     pub user_agent: Option<String>,
@@ -268,18 +269,58 @@ pub fn serve(manager: &Manager, downloads: PathBuf) -> std::io::Result<()> {
 }
 
 /// Written so only the user can read it (the token lets anyone who has it control the app).
-/// Keeps a DASH manifest from a page as `manifests/<sha256>.mpd` in the data folder; returns its `file:` link.
-fn save_manifest(manager: &Manager, text: &str) -> Result<String, String> {
-    if !text.contains("<MPD") || text.len() > 4 * 1024 * 1024 {
-        return Err("That isn't a DASH manifest".into());
+/// Keeps a manifest the browser read as `manifests/<sha256>.mpd` (or `.m3u8`) in the data folder; returns its
+/// `file:` link. A DASH manifest from a page's data (Facebook's reels), or an HLS master playlist only the browser may
+/// read (Dailymotion's answers anyone but its player 403, while its quality playlists and pieces don't): the
+/// playlist's addresses are made whole against `base`, the address it came from, as the kept copy has none of its own.
+fn save_manifest(manager: &Manager, text: &str, base: Option<&str>) -> Result<String, String> {
+    if text.len() > 4 * 1024 * 1024 {
+        return Err("That manifest is too big".into());
     }
+    let (text, kind) = if text.contains("<MPD") {
+        (text.to_string(), "mpd")
+    } else if text.trim_start().starts_with("#EXTM3U") {
+        let base = base.and_then(|b| reqwest::Url::parse(b).ok()).ok_or("A playlist needs the address it came from")?;
+        (absolute_playlist(text, &base), "m3u8")
+    } else {
+        return Err("That isn't a DASH manifest or an HLS playlist".into());
+    };
     let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
     let name: String = digest.as_ref()[..12].iter().map(|b| format!("{b:02x}")).collect();
     let dir = manager.data_dir().join("manifests");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{name}.mpd"));
+    let path = dir.join(format!("{name}.{kind}"));
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     reqwest::Url::from_file_path(&path).map(|u| u.to_string()).map_err(|_| "The manifest couldn't be kept".into())
+}
+
+/// An HLS playlist with each address in it (a line of its own, or a tag's `URI="…"`) made whole against `base`.
+fn absolute_playlist(text: &str, base: &reqwest::Url) -> String {
+    let whole = |u: &str| base.join(u).map(|u| u.to_string()).unwrap_or_else(|_| u.to_string());
+    let mut out = String::with_capacity(text.len() + 1024);
+    for line in text.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if !t.starts_with('#') {
+            out.push_str(&whole(t));
+        } else if let Some(at) = t.find("URI=\"") {
+            let start = at + 5;
+            match t[start..].find('"') {
+                Some(len) => {
+                    out.push_str(&t[..start]);
+                    out.push_str(&whole(&t[start..start + len]));
+                    out.push_str(&t[start + len..]);
+                }
+                None => out.push_str(t),
+            }
+        } else {
+            out.push_str(t);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// A name from a page's title made fit for a file: no folder separators or characters Windows refuses, at most 120
@@ -478,7 +519,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 r.check = false;
             }
             if let Some(text) = r.manifest.take() {
-                match save_manifest(manager, &text) {
+                match save_manifest(manager, &text, r.urls.first().map(String::as_str)) {
                     Ok(link) => {
                         r.urls = vec![link];
                         r.stream = true;
