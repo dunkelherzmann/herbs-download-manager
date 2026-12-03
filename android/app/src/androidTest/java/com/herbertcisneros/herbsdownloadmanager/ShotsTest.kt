@@ -38,6 +38,11 @@ import java.io.File
  * dark): each is saved in Download/hdm-shots as NAME-light.png or NAME-dark.png.
  */
 class ShotsTest : Base() {
+    companion object {
+        /** Gecko reads its test preferences (the test sites' names) once, as it starts: before any test of the class. */
+        @org.junit.BeforeClass @JvmStatic fun geckoPrefs() = BrowseTest.geckoPrefs()
+    }
+
     private val mode = InstrumentationRegistry.getArguments().getString("shots")
 
     /** The rows read "Download" as on a phone (Designer round 4), from a private folder of that name: the shared one
@@ -402,11 +407,7 @@ class ShotsTest : Base() {
     @Test fun browsePictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
-        // www.example.net answers on the phone (hd-mock), over plain http: Gecko preferences for tests (Gecko.kt).
-        java.io.File(ctx.filesDir, "geckoview-config.yaml").writeText(
-            "prefs:\n  network.dns.localDomains: \"www.example.net\"\n  dom.security.https_first: false\n" +
-                "  dom.security.https_first_schemeless: false\n"
-        )
+        // (www.example.net answers on the phone: geckoPrefs.)
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
         // A few pages in History, for the new tab's Most visited and the suggestions.
@@ -468,20 +469,21 @@ class ShotsTest : Base() {
             shot("tip-bar-$name", wait = 300)
             waitGone(tip, 15)
         }
+    }
 
-        // Firefox's features (find-reader.png, long-press.png, prompts.png).
+    /** Firefox's features (find-reader.png, long-press.png, prompts.png, settings-browser.png), from a fresh start. */
+    @Test fun featurePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/features.html") }
         waitUntil(60) { page.title == "Browser features" && !page.loading }
-        menu()
-        rule.onNodeWithTag("tile:Find in Page").performClick()
-        rule.onNodeWithTag("find").performTextInput("needle")
-        waitFor("1 of 3")
-        shot("find")
-        rule.onNodeWithContentDescription("Close Find").performClick()
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
-        // The page's view grows back as the keyboard goes: measured once it has settled, pressed again if a press
-        // didn't land.
-        Thread.sleep(1000)
+        Thread.sleep(1500) // its layout settled
+        // Pressed again if a press didn't land. (Before Find, which scrolls the page to its matches.)
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         for (round in 1..3) {
             val v = geckoOnScreen()
@@ -499,6 +501,13 @@ class ShotsTest : Base() {
         shot("prompt-choice")
         rule.onNodeWithText("Noble Numbat").performClick()
         waitUntil(15) { page.title == "Picked noble" }
+        menu()
+        rule.onNodeWithTag("tile:Find in Page").performClick()
+        rule.onNodeWithTag("find").performTextInput("needle")
+        waitFor("1 of 3")
+        shot("find")
+        rule.onNodeWithContentDescription("Close Find").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         // Settings ▸ Browser (settings-browser.png).
         menu()
