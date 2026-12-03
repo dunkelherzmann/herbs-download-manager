@@ -114,7 +114,14 @@ Top to bottom:
 4. **Download list** [5]: one row per download, newest first, as on the desktop.
    - Each row holds the file-type icon, the name, a slim bar of segments while unfinished, and one line of secondary text.
    - Pause / Resume / Retry sits at the right end [6].
-   - Tap a finished download to open it, or an unfinished one for its own tab. Long press selects [7].
+   - Tap a finished download to open it, or an unfinished one for its own tab. Long press opens the row's menu
+     (2026-12-03, Herbert: "tap and hold until pop up menu appears offering to open file, share file, share link";
+     `row-menu.png`): **Open File** and **Share File** (dimmed until the file is there), **Share Link** (the download's
+     address, at any time) and **Select**, which starts a selection [7]. In selection mode a long press selects or
+     unselects, as a tap does.
+   - **Thumbnails** (2026-12-03, Settings ▸ Files ▸ Show Thumbnails, on): a finished picture, video or song with a
+     cover shows a 40 dp picture with rounded corners in place of its icon (`list-thumbnails.png`); the others keep
+     their icon, centred in the same 40 dp so the names line up.
    - The list ends just above the bars (`main-end.png`, left): nothing floats over it any more, so the extra room of [35] is gone.
 5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every tab ("Added as a
    mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
@@ -244,7 +251,7 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
   permissions open as pages inside it (Back returns to Settings).
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
-  - **Files:** Look for checksum files · Keep the server's date
+  - **Files:** Look for checksum files · Keep the server's date · Show Thumbnails
   - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note when no VPN is on") [46]
   - **Streams:** Video quality · Sound language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days

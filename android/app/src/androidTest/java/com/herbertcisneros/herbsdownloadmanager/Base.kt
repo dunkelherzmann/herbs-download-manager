@@ -1,5 +1,9 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasText
@@ -106,6 +110,12 @@ open class Base {
         rule.waitUntil(seconds * 1000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }
 
     fun waitUntil(seconds: Long = 30, what: () -> Boolean) = rule.waitUntil(seconds * 1000) { what() }
+
+    /** Starts a selection with this download: a long press opens the row's menu, whose Select selects it. */
+    fun selectRow(name: String) {
+        rule.onNodeWithText(name).performTouchInput { longClick() }
+        rule.onNode(androidx.compose.ui.test.hasText("Select") and androidx.compose.ui.test.hasClickAction()).performClick()
+    }
 
     /** Adds a download straight through the model (tests of other screens). */
     fun addDirect(url: String, start: Boolean = true): ULong {

@@ -65,6 +65,7 @@ fun SettingsScreen(ui: Ui) {
     val model = ui.model
     val s by model.settings.collectAsState()
     val checkVpn by model.checkVpn.collectAsState()
+    val thumbnails by model.showThumbnails.collectAsState()
     val onlyWifi by model.onlyWifi.collectAsState()
     var pick by remember { mutableStateOf<Pick?>(null) }
     var limit by remember { mutableStateOf(false) }
@@ -108,6 +109,7 @@ fun SettingsScreen(ui: Ui) {
             Group("Files")
             Toggle("Look for checksum files", "Checks a download against a .sha256 or .md5 file beside it on the server", s.lookForChecksumFiles) { set { copy(lookForChecksumFiles = it) } }
             Toggle("Keep the server's date", "A finished file keeps the date the server gives it", s.keepServerDate) { set { copy(keepServerDate = it) } }
+            Toggle("Show Thumbnails", "Pictures, video frames and album covers in the list", thumbnails) { model.setShowThumbnails(it) }
             Group("Notifications")
             Toggle("When a download finishes", "Shows “Finished” with Open", s.notifyWhenFinished) { set { copy(notifyWhenFinished = it) } }
             Toggle("Check for a VPN", "Shows a note when no VPN is on", checkVpn) { model.setCheckVpn(it) }

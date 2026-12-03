@@ -183,12 +183,12 @@ class ShotsTest : Base() {
         rule.onNodeWithContentDescription("Clear search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
-        rule.onNodeWithText("test.bin").performTouchInput { longClick() }
+        selectRow("test.bin")
         rule.onNodeWithText("More").performClick()
         shot("more-unfinished")
         back()
         rule.onNodeWithContentDescription("Leave selection").performClick()
-        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        selectRow("small.bin")
         shot("selection")
         rule.onNodeWithText("More").performClick()
         shot("selection-more")
@@ -404,6 +404,20 @@ class ShotsTest : Base() {
     }
 
     /** Browse (layout.md [41–45]): the page, the ad blocker's panel, Found on this page, and a page's download. */
+    /** Thumbnails in the list and a download's long-press menu (enhancements.md 2026-12-03). */
+    @Test fun thumbnailsAndRowMenuPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        for (n in listOf("picture.png", "clip.mp4", "song.mp3", "plain.mp3", "small.bin")) {
+            addDirect(if (n == "small.bin") "$L/small.bin" else "$L/thumbs/$n")
+        }
+        waitUntil(60) { model.rows.value.size == 5 && model.rows.value.all { it.status.isFinished } }
+        rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size == 3 }
+        shot("list-thumbnails")
+        rule.onNodeWithText("picture.png").performTouchInput { longClick() }
+        shot("row-menu", wait = 400)
+    }
+
     @Test fun browsePictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")

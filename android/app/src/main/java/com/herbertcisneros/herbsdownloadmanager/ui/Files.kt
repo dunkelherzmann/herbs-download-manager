@@ -29,6 +29,12 @@ fun openFile(ctx: Context, path: String) {
     }
 }
 
+/** Share Link: a download's address (before, during or after it downloads) to Android's Sharesheet. */
+fun shareLink(ctx: Context, url: String, name: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url).putExtra(Intent.EXTRA_SUBJECT, name)
+    ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 /** Share (the desktop's Show in Finder): hands finished files to Android's Sharesheet. */
 fun shareFiles(ctx: Context, paths: List<String>) {
     if (paths.isEmpty()) return

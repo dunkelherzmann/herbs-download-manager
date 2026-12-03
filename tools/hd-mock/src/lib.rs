@@ -453,6 +453,16 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         ] {
             server.put(&format!("/reel/{name}"), MockFile::new(bytes.to_vec()));
         }
+        // Thumbnails in the list (Android, enhancements.md 2026-12-03): a picture, a video, a song with its cover and one
+        // without (tools/hd-mock/thumbs, made with ffmpeg).
+        for (name, bytes) in [
+            ("picture.png", &include_bytes!("../thumbs/picture.png")[..]),
+            ("clip.mp4", &include_bytes!("../browse/clip.mp4")[..]),
+            ("song.mp3", &include_bytes!("../thumbs/song.mp3")[..]),
+            ("plain.mp3", &include_bytes!("../thumbs/plain.mp3")[..]),
+        ] {
+            server.put(&format!("/thumbs/{name}"), MockFile::new(bytes.to_vec()));
+        }
         // A stream in two qualities (S13): 1080p is core/tests/media/hevc-ts at /hevc/, 360p the clip above.
         for (name, bytes) in [
             ("index.m3u8", &include_bytes!("../../../core/tests/media/hevc-ts/index.m3u8")[..]),
