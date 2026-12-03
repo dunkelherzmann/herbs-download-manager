@@ -87,7 +87,7 @@ fn main() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(APP_NAME)
         .with_app_id(APP_ID)
-        .with_inner_size([1100.0, 640.0])
+        .with_inner_size(hdm_app::FIRST_SIZE)
         .with_min_inner_size([760.0, 420.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
         viewport = viewport.with_icon(icon);

@@ -557,9 +557,10 @@ impl MainWindow {
                 .sense(Sense::click())
                 .cell_layout(EguiLayout::left_to_right(Align::Center))
                 .auto_shrink(false);
-            for (i, c) in columns.iter().enumerate() {
-                table = table.column(if i + 1 == columns.len() {
-                    TableColumn::remainder().at_least(60.0).clip(true)
+            // Name takes what the others leave, so the shown columns fit the window (an old Linux bug).
+            for c in &columns {
+                table = table.column(if *c == Column::Name {
+                    TableColumn::remainder().at_least(120.0).clip(true).resizable(false)
                 } else {
                     TableColumn::initial(layout.width(*c)).at_least(40.0).clip(true)
                 });

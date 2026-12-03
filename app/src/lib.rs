@@ -14,6 +14,8 @@ pub mod theme;
 pub const APP_NAME: &str = "Herb\u{2019}s Download Manager";
 pub const APP_ID: &str = "org.herbsdownloadmanager.app";
 pub const VERSION: &str = env!("HDM_VERSION");
+/// The main window's size at its first start (the approved mockup's, design/desktop/main.svg).
+pub const FIRST_SIZE: [f32; 2] = [1200.0, 700.0];
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128.png");
 
 /// Leaves OpenGL out of the graphics choices on Windows, where Direct3D 12 and Vulkan cover every PC: some OpenGL

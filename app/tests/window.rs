@@ -46,7 +46,7 @@ fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, Ap
         .with_clock(noon)
         .with_home(Some("/Users/test".into()));
     let builder = Harness::builder()
-        .with_size(vec2(1100.0, 640.0))
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
         .with_pixels_per_point(2.0)
         .with_theme(theme)
         .with_os(egui::os::OperatingSystem::Mac)
@@ -112,6 +112,21 @@ fn the_filled_list_shows_every_download_with_the_footer_summing_up() {
     assert!(h.state().footer_text().starts_with("2 selected"));
     // Pause is dimmed with only finished downloads selected; Resume, too.
     assert!(h.get_by_role_and_label(Role::Button, t::PAUSE).accesskit_node().is_disabled());
+}
+
+/// Every column shown at first fits the window's first size whole, Name taking what's left (an old Linux bug: the
+/// last columns ran off the right edge).
+#[test]
+fn every_column_shown_at_first_fits_the_first_window_size() {
+    let h = harness(&Fake::with(sample()), Theme::Light);
+    let right = hdm_app::FIRST_SIZE[0];
+    let shown: Vec<_> = hdm_app::list::Column::ALL.into_iter().filter(|c| c.shown_at_first()).collect();
+    // A title's own hit area runs past its column, so its edges are read from where each column starts.
+    let lefts: Vec<f32> = shown.iter().map(|c| h.get_by_role_and_label(Role::Button, c.title()).rect().left()).collect();
+    let last = shown.last().unwrap();
+    let end = lefts.last().unwrap() + hdm_app::list::Layout::default().width(*last);
+    assert!(end <= right, "{} ends at {end} past the window's {right}", last.title());
+    assert!(lefts[1] - lefts[0] >= 180.0, "Name keeps room for a file's name: {}", lefts[1] - lefts[0]);
 }
 
 #[test]

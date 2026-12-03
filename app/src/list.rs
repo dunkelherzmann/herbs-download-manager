@@ -75,20 +75,21 @@ impl Column {
         }
     }
 
-    /// Widths that fit the window's first size (1100 wide) with every column shown at first whole.
+    /// Widths that fit the window's first size (`FIRST_SIZE`, as the mockup has them) with every column shown at
+    /// first whole; Name takes what's left, so its width here is only remembered, never used.
     pub fn initial_width(self) -> f32 {
         match self {
             Column::Name => 220.0,
-            Column::Note => 90.0,
-            Column::Status => 130.0,
-            Column::Size => 120.0,
-            Column::Speed => 76.0,
-            Column::TimeLeft => 74.0,
-            Column::Connections => 92.0,
-            Column::Mirrors => 66.0,
-            Column::Added => 150.0,
-            Column::Finished => 150.0,
-            Column::Location => 200.0,
+            Column::Note => 92.0,
+            Column::Status => 124.0,
+            Column::Size => 116.0,
+            Column::Speed => 68.0,
+            Column::TimeLeft => 64.0,
+            Column::Connections => 84.0,
+            Column::Mirrors => 56.0,
+            Column::Added => 128.0,
+            Column::Finished => 128.0,
+            Column::Location => 180.0,
         }
     }
 
