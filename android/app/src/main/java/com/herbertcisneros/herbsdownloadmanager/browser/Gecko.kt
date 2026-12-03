@@ -64,7 +64,11 @@ object Gecko {
         // Tests: Gecko preferences the instrumented tests write before the first Browse (BrowseTest); debug builds only.
         val testConfig = java.io.File(appContext.filesDir, "geckoview-config.yaml")
         if (com.herbertcisneros.herbsdownloadmanager.BuildConfig.DEBUG && testConfig.exists()) settings.configFilePath(testConfig.path)
+        // Text size (Settings ▸ Browser [88]): the app's own, not the phone's font scale on top of it.
+        settings.automaticFontSizeAdjustment(false).fontSizeFactor(BrowserSettings.textSize(appContext) / 100f)
         runtime = GeckoRuntime.create(appContext, settings.build())
+        Logins.context = appContext
+        runtime.autocompleteStorageDelegate = Logins
         val controller = runtime.webExtensionController
         controller.promptDelegate = object : WebExtensionController.PromptDelegate {
             override fun onInstallPromptRequest(ext: WebExtension, permissions: Array<String>, origins: Array<String>, data: Array<String>) =
@@ -124,6 +128,11 @@ object Gecko {
     private fun allowIncognito(ext: WebExtension): GeckoResult<WebExtension> =
         if (ext.metaData.allowedInPrivateBrowsing) GeckoResult.fromValue(ext)
         else runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
+
+    /** Text size [88], at once for every page. */
+    fun applyTextSize(percent: Int) {
+        if (started) runtime.settings.fontSizeFactor = percent / 100f
+    }
 
     /** Leave Incognito, once its page has closed: deletes every cookie left in the private store (through android.js). */
     fun forgetIncognito() {

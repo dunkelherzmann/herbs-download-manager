@@ -110,6 +110,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     var found by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    var look by remember { mutableStateOf(false) }
 
     LaunchedEffect(page) { Browser.show(page) }
     // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
@@ -127,8 +129,12 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
         tab.savedState = null
     }
     IncognitoBars(page.incognito)
+    FullScreen(page.fullScreen)
     BackHandler {
         when {
+            page.fullScreen -> page.session.exitFullScreen()
+            page.finding -> page.closeFind()
+            page.reader != null -> page.readerView(false)
             editing -> editing = false
             page.canBack -> page.session.goBack()
             else -> ui.back()
@@ -139,26 +145,36 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setSession(page.session) } },
+                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page) } },
                 update = { view -> if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session) } },
                 onRelease = { it.releaseSession() },
                 modifier = Modifier.fillMaxSize().testTag("page"),
             )
             // Until an address is opened (a new session may report about:blank as its address).
-            if (page.incognito && page.opened == 0 && !page.url.startsWith("http")) IncognitoWelcome()
+            val blank = page.opened == 0 && !page.url.startsWith("http")
+            if (page.incognito && blank) IncognitoWelcome() else if (blank) NewTabPage(ui, page)
+            ReaderView(page, look) { look = false }
+            NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
             // Found on this page above the bars, and above a note while one shows [64].
             Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                if (!editing) FoundButton(page) { found = true }
+                if (!editing && !page.fullScreen) FoundButton(page) { found = true }
                 NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
             }
+            // Suggestions while typing, just above the field [84].
+            if (editing) Box(Modifier.align(Alignment.BottomCenter)) {
+                Suggestions(ui, typed) { page.go(it); typed = "" }
+            }
         }
+        if (!page.fullScreen) 
         Incognito(page.incognito) {
             Surface(color = if (page.incognito) MaterialTheme.colorScheme.surface else bandColor()) {
                 Column(Modifier.navigationBarsPadding()) {
                     if (page.incognito) IncognitoStrip { ui.leaveIncognito() }
-                    AddressField(page, focus, editing = { editing = it }, onShield = { shield = true })
+                    ModeStrips(page) { look = true }
+                    if (page.finding) FindBar(page)
+                    else AddressField(page, focus, editing = { editing = it }, onType = { typed = it }, onShield = { shield = true })
                     ButtonRow(
                         ui, onBack = { if (page.canBack) page.session.goBack() else ui.back() },
                         onForward = { page.session.goForward() }, forwardEnabled = page.canForward, incognito = page.incognito,
@@ -170,6 +186,50 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     }
     if (shield) ShieldPanel(page) { shield = false }
     if (found) FoundSheet(ui, page) { found = false }
+    PagePrompts(ui, page)
+    TranslateDialog(page)
+    LongPressSheet(ui, page)
+    AppLinkAsk(ui, page)
+    PermissionSheet(page)
+}
+
+/** A page's video in full screen [81]: the status and navigation bars hidden, turning with the phone; Back leaves. */
+@Composable
+private fun FullScreen(on: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(on) {
+        val activity = view.context as? android.app.Activity ?: return@LaunchedEffect
+        val bars = WindowCompat.getInsetsController(activity.window, view)
+        if (on) {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        } else {
+            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+}
+
+/**
+ * Pull to reload [85]: pulling the page down from its top (its own scroll at 0) by more than a fifth of the screen
+ * reloads it. The touches still reach the page.
+ */
+@android.annotation.SuppressLint("ClickableViewAccessibility")
+private fun pullToReload(view: GeckoView, page: Page) {
+    var top = 0f
+    var atTop = false
+    var scrollY = 0
+    page.session.scrollDelegate = object : org.mozilla.geckoview.GeckoSession.ScrollDelegate {
+        override fun onScrollChanged(session: org.mozilla.geckoview.GeckoSession, x: Int, y: Int) { scrollY = y }
+    }
+    view.setOnTouchListener { v, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { top = e.y; atTop = scrollY == 0 }
+            android.view.MotionEvent.ACTION_UP -> if (atTop && scrollY == 0 && e.y - top > v.height / 5f && e.pointerCount == 1) page.reload()
+        }
+        false
+    }
 }
 
 /**
@@ -177,7 +237,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
  * the site (the whole address while editing), ⟳ at its end. It takes an address or words to search for.
  */
 @Composable
-private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -> Unit, onShield: () -> Unit) {
+private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -> Unit, onType: (String) -> Unit, onShield: () -> Unit) {
     val focusManager = LocalFocusManager.current
     var field by remember { mutableStateOf(TextFieldValue("")) }
     var focused by remember { mutableStateOf(false) }
@@ -193,7 +253,7 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
         if (!focused) ShieldChip(page.blocked, onShield)
         Spacer(Modifier.width(8.dp))
         BasicTextField(
-            field, { field = it },
+            field, { field = it; onType(it.text) },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

@@ -85,6 +85,25 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     var reader by mutableStateOf<Article?>(null)
     /** ☰ ▸ Translate asked: its question is open [71]. */
     var askTranslate by mutableStateOf(false)
+    /** The page's language, as the translation engine found it [71]. */
+    var pageLanguage by mutableStateOf<String?>(null)
+    /** Translating, or translated: its strip [71]. */
+    var translation by mutableStateOf<Translation?>(null)
+    /** Find in Page's result: "2 of 7" [67]. */
+    var findResult by mutableStateOf<GeckoSession.FinderResult?>(null)
+    /** A question the page asks (a drop-down list, an alert, a sign-in…) [77–80, 89]. */
+    var prompt by mutableStateOf<PagePrompt?>(null)
+    /** What a long press was on (a link, a picture) [73, 74]. */
+    var contextMenu by mutableStateOf<GeckoSession.ContentDelegate.ContextElement?>(null)
+    /** A page's video in full screen [81]. */
+    var fullScreen by mutableStateOf(false)
+    /** A link for another app, asking first [82]. */
+    var appLink by mutableStateOf<AppLink?>(null)
+    /** A site asking for a permission [91]. */
+    var permission by mutableStateOf<PermissionAsk?>(null)
+    /** Boxes (alert, confirm) this page asked since it loaded; after the second, "Don't let this page ask again". */
+    var dialogs = 0
+    var quiet = false
     /** Gecko's state of this page (its address, Back and Forward list), kept for the tab after a restart [61]. */
     var state: String? = null
         private set
@@ -110,6 +129,11 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) = pageDownload(response)
             // window.close() from the page: its tab closes.
             override fun onCloseRequest(session: GeckoSession) { Browser.onCloseRequest?.invoke(this@Page) }
+            // A long press on a link or a picture: its sheet [73, 74] (selected text has Android's own bar [75]).
+            override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
+                if (!hidden && (element.linkUri != null || element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE)) contextMenu = element
+            }
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { this@Page.fullScreen = fullScreen }
         }
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) {
@@ -124,6 +148,11 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                     items = emptyList()
                     files = emptyList()
                     removed.clear()
+                    reader = null
+                    readable = false
+                    translation = null
+                    dialogs = 0
+                    quiet = false
                     // (The blocked count is uBlock Origin's own badge, which it sets for each page: GeckoView only
                     // tells a changed badge, so a reset here would leave 0 on a page with the last page's count.)
                 }
@@ -135,9 +164,34 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                     Browser.places(ctx)?.visit(now, if (another) "" else title)
                 }
             }
+            override fun onLoadError(session: GeckoSession, uri: String?, error: org.mozilla.geckoview.WebRequestError): GeckoResult<String>? {
+                // HTTPS-Only Mode [93]: the site has no secure version: the tab says so, with Go Back and Continue.
+                val tried = insecure
+                if (tried != null && uri?.removePrefix("https://") == tried.removePrefix("http://")) {
+                    insecure = null
+                    noSecure = tried
+                }
+                return null
+            }
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can }
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { canForward = can }
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+                // A link for another app (mail, phone, maps, a store's intent://): asked first [82].
+                if (!hidden && AppLink.isForAnApp(request.uri)) {
+                    val link = AppLink.of(ctx, request.uri)
+                    when {
+                        link != null -> appLink = link
+                        else -> AppLink.fallback(request.uri)?.let { session.loadUri(it) } ?: Browser.onNote?.invoke("No app on this phone opens this link")
+                    }
+                    return GeckoResult.deny()
+                }
+                // HTTPS-Only Mode [93]: a plain http address is tried over https first.
+                if (!hidden && request.uri.startsWith("http://") && BrowserSettings.httpsOnly(ctx) && Uri.parse(request.uri).host !in httpAllowed &&
+                    request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT) {
+                    insecure = request.uri
+                    session.loadUri("https://" + request.uri.removePrefix("http://"))
+                    return GeckoResult.deny()
+                }
                 // The ad blocker as the site's switch says, before the page loads.
                 if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT || !request.uri.startsWith("http")) return GeckoResult.allow()
                 // The page's own address from here on (a redirect too).
@@ -157,16 +211,8 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                 return GeckoResult.fromValue(page.session)
             }
         }
-        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
-            // Players may start by themselves: muted anywhere, with sound only on the page in sight. Nothing else
-            // (location, notifications, camera) is granted.
-            override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int> {
-                val allowed = perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE ||
-                    (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE && !hidden)
-                return GeckoResult.fromValue(if (allowed) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
-                                             else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
-            }
-        }
+        session.permissionDelegate = SitePermissions.delegate(this)
+        installFeatures()
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 loading = true
@@ -174,7 +220,11 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 loading = false
-                if (success) scanSoon()
+                if (success) {
+                    scanSoon()
+                    checkReadable()
+                    insecure = null
+                }
             }
             override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
                 if (!kept) return
@@ -232,6 +282,43 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
         })
     }
 
+    /** HTTPS-Only Mode [93]: the http address tried over https, and the one that had no secure version. */
+    private var insecure: String? = null
+    var noSecure by mutableStateOf<String?>(null)
+    /** Sites this tab may load over plain http (Continue to HTTP Site). */
+    private val httpAllowed = mutableSetOf<String>()
+
+    /** Continue to HTTP Site: this tab loads the site over plain http from now on. */
+    fun continueInsecure() {
+        val url = noSecure ?: return
+        noSecure = null
+        Uri.parse(url).host?.let { httpAllowed.add(it) }
+        session.loadUri(url)
+    }
+
+    /** Whether the page has an article for Reader View (Readability's own check, through android.js). */
+    private fun checkReadable() {
+        if (hidden || !url.startsWith("http")) return
+        scope.launch {
+            withTimeoutOrNull(10_000) { while (tabId == null) delay(100) } ?: return@launch
+            val answer = Gecko.ask(JSONObject().put("type", "hdm-reader").put("tabId", tabId).put("check", true), 15) as? JSONObject
+            readable = answer?.optBoolean("readable") == true
+        }
+    }
+
+    /** Find in Page [67]: the next match (or the one before), "n of m". Empty text clears the marks. */
+    fun find(text: String, backwards: Boolean = false) {
+        if (text.isEmpty()) { session.finder.clear(); findResult = null; return }
+        val flags = if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0
+        session.finder.find(text, flags).accept { findResult = it }
+    }
+
+    fun closeFind() {
+        session.finder.clear()
+        findResult = null
+        finding = false
+    }
+
     /** Desktop Site [68]: the page reloads asking for its desktop version; this tab only. */
     fun useDesktopSite(on: Boolean) {
         desktop = on
@@ -266,7 +353,7 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     /** Opens an address, or searches for words (layout.md: the address field takes either). */
     fun go(text: String) {
         opened++
-        val target = addressOf(text)
+        val target = addressOf(text, BrowserSettings.searchUrl(ctx))
         Gecko.setAdBlocker(Browser.blocksAds(ctx, target, incognito)).accept { session.loadUri(target) }
     }
 
@@ -352,13 +439,13 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
         fun origin(url: String): String = Uri.parse(url).let { if (it.host == null) "" else "${it.scheme}://${it.host}:${it.port}" }
 
         /** An address as typed, or a search for words with Google (Android names no default search engine to apps). */
-        fun addressOf(text: String): String {
+        fun addressOf(text: String, search: String = BrowserSettings.engines[0].second): String {
             val t = text.trim()
             if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(t) || t.startsWith("about:")) return t
             if (!t.contains(' ') && Regex("^[^/]+\\.[a-zA-Z]{2,}(:\\d+)?(/.*)?$|^localhost(:\\d+)?(/.*)?$|^\\d+\\.\\d+\\.\\d+\\.\\d+(:\\d+)?(/.*)?$").matches(t)) {
                 return "https://$t"
             }
-            return "https://www.google.com/search?q=" + Uri.encode(t)
+            return search + Uri.encode(t)
         }
 
         /** A file's name from a Content-Disposition (`filename*=UTF-8''…` before `filename="…"`), as background.js reads it. */
@@ -388,6 +475,8 @@ object Browser {
     var onNewWindow: ((opener: Page, page: Page) -> Unit)? = null
     /** A page's state changed (another address, Back or Forward): the Ui keeps its tabs for a restart. */
     var onStateChange: ((Page) -> Unit)? = null
+    /** A short note above the bars ("No app on this phone opens this link"). */
+    var onNote: ((String) -> Unit)? = null
     /** A page closed itself (`window.close()`): the Ui closes its tab. */
     var onCloseRequest: ((Page) -> Unit)? = null
     /** A download a page started, wherever it is: New Download opens with it. */

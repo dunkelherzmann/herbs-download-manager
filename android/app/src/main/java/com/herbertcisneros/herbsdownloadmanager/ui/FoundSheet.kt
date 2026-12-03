@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material.icons.outlined.Close
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -97,7 +99,17 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val picked = remember { mutableStateListOf<String>() }
     val previews = remember { mutableStateMapOf<String, Preview>() }
-    val shown = page.files.filter { it.size == null || it.size >= page.minSize.toULong() }
+    val shown = page.foundFiles
+    val items = page.foundItems
+    val files = page.files.filter { it.url !in page.removed }
+    // ✕ on one item: "Removed from the list" with Undo, just above the selection bar, for a few seconds [106].
+    var undo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(8000); undo = null } }
+    fun remove(key: String) {
+        page.removed.add(key)
+        picked.remove(key)
+        undo = key
+    }
     LaunchedEffect(page.url) { page.refreshItems() }
 
     val starting = remember { mutableStateListOf<String>() }
@@ -133,12 +145,23 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().heightIn(max = most)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                Text("Found on this page (${foundCount(page)})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                if (page.items.isNotEmpty()) {
-                    Heading("Played on this page")
-                    page.items.forEach { item -> PlayedCard(page, item, previews, ::add) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Found on this page (${foundCount(page)})", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    // Delete All [106]: every item off this tab's list until Reload or another page, with Undo.
+                    TipText("Delete All", "Delete All: take every item off this list (they stay off until Reload or another page)",
+                            enabled = items.isNotEmpty() || files.isNotEmpty()) {
+                        val gone = items.map { Page.foundKey(it) } + files.map { it.url }
+                        page.removed.addAll(gone)
+                        picked.clear()
+                        onClose()
+                        ui.model.showNote("Found list emptied", "Undo") { page.removed.removeAll(gone.toSet()) }
+                    }
                 }
-                if (page.files.isNotEmpty()) {
+                if (items.isNotEmpty()) {
+                    Heading("Played on this page")
+                    items.forEach { item -> PlayedCard(page, item, previews, ::add) { remove(Page.foundKey(item)) } }
+                }
+                if (files.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Files on this page", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
                              style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -150,15 +173,25 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
                         }
                     }
                     if (shown.isEmpty()) Secondary("No files of ${AT_LEAST.first { it.first == page.minSize }.second} or more on this page.")
-                    shown.forEach { f -> FileRow(f, f.url in picked) { on -> if (on) picked.add(f.url) else picked.remove(f.url) } }
+                    shown.forEach { f -> FileRow(f, f.url in picked, onRemove = { remove(f.url) }) { on -> if (on) picked.add(f.url) else picked.remove(f.url) } }
                 }
                 when {
-                    page.items.isNotEmpty() || page.files.isNotEmpty() -> {}
+                    items.isNotEmpty() || files.isNotEmpty() -> {}
                     page.scanning -> Secondary("Looking through the page…", Modifier.padding(vertical = 16.dp))
                     else -> Text("Nothing found on this page yet. A video shows here once it plays.", Modifier.padding(vertical = 16.dp),
                                  style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.padding(6.dp))
+            }
+            undo?.let { key ->
+                Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Removed from the list", Modifier.weight(1f), color = MaterialTheme.colorScheme.inverseOnSurface)
+                        androidx.compose.material3.TextButton(onClick = { page.removed.remove(key); undo = null }) {
+                            Text("Undo", color = MaterialTheme.colorScheme.inversePrimary)
+                        }
+                    }
+                }
             }
             if (picked.isNotEmpty()) {
                 HorizontalDivider()
@@ -242,7 +275,7 @@ private fun factsOf(item: JSONObject, preview: Preview?): String {
 }
 
 @Composable
-private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String, Preview>, add: (JSONObject, Boolean, String?) -> Unit) {
+private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String, Preview>, add: (JSONObject, Boolean, String?) -> Unit, onRemove: () -> Unit) {
     val ctx = LocalContext.current
     val key = item.optString("url").ifEmpty { item.optString("manifest").take(200) }
     val label = labelOf(item, page)
@@ -285,6 +318,7 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
                 }
                 Secondary(factsOf(item, preview), Modifier.padding(top = 4.dp))
             }
+            TipButton(Icons.Outlined.Close, "Remove $label from this list", "Remove from this list", modifier = Modifier.size(36.dp), onClick = onRemove)
         }
         // The buttons at the same right edge on every card, at their full size; a stream's quality picker at the left
         // in the width left over (a long "2160p · 712.4 MB" squeezed Download into a column of letters).
@@ -303,15 +337,26 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
 }
 
 @Composable
-private fun FileRow(f: PageFile, checked: Boolean, onCheck: (Boolean) -> Unit) {
+private fun FileRow(f: PageFile, checked: Boolean, onRemove: () -> Unit, onCheck: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onCheck(!checked) }.testTag("file:${f.name}"), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheck)
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(f.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Secondary(listOf(f.size?.let { sizeText(it.toLong()) }.orEmpty(), hostOf(f.url)).filter { it.isNotEmpty() }.joinToString(" · "))
         }
+        TipButton(Icons.Outlined.Close, "Remove ${f.name} from this list", "Remove from this list", modifier = Modifier.size(36.dp), onClick = onRemove)
     }
 }
+
+/** A text button with a tooltip on long press (Delete All). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TipText(text: String, tip: String, enabled: Boolean, onClick: () -> Unit) =
+    androidx.compose.material3.TooltipBox(
+        positionProvider = androidx.compose.material3.TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(tip) } },
+        state = androidx.compose.material3.rememberTooltipState(),
+    ) { androidx.compose.material3.TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag("delete-all")) { Text(text, fontWeight = FontWeight.Bold) } }
 
 @Composable
 private fun AtLeast(min: Long, onChoose: (Long) -> Unit) {

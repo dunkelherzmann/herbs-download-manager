@@ -108,6 +108,14 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         browser.onCloseRequest = { page -> tabOf(page.id)?.let { close(it.id) } }
         browser.onDownload = { newDownload = it }
         browser.onStateChange = { saveTabs() }
+        browser.onNote = { model.showNote(it) }
+        com.herbertcisneros.herbsdownloadmanager.browser.SitePermissions.askAndroid = { wanted, done ->
+            val ask = askPermissions
+            if (ask == null) done(false)
+            else ask(wanted) {
+                done(wanted.all { androidx.core.content.ContextCompat.checkSelfPermission(model.ctx, it) == android.content.pm.PackageManager.PERMISSION_GRANTED })
+            }
+        }
     }
 
     /**
