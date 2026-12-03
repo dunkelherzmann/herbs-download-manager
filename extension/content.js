@@ -44,8 +44,11 @@
   // Pictures smaller than this (icons, avatars, spacers) get no button.
   const PICTURE_MIN = 48;
 
-  // The button lives in its own shadow root, so the page's styles can't reach it.
+  // The button lives in its own shadow root, so the page's styles can't reach it. The host itself is a custom element
+  // the page never defines, and a page may hide those until they're defined (Reddit's `:not(:defined)` rule made the
+  // button invisible and untappable, 2026-12-03): its own style, marked important, outranks every rule of the page.
   const host = document.createElement("herbs-dm-button");
+  host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
     :host { all: initial; }

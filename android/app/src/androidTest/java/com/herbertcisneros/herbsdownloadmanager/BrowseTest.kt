@@ -540,18 +540,20 @@ class BrowseTest : Base() {
 
     /**
      * Scrolls the page as a finger does, slowly (no fling), until `css` (a place in the page, CSS pixels) is in sight
-     * away from the view's edges (a real page's video is often far down it). The finger moves near the view's left
-     * edge, off the page's players.
+     * away from the view's edges (a real page's video is often far down it), or wholly in sight on a page a swipe
+     * doesn't move (W3Schools' Tryit editor). The finger moves near the view's left edge, off the page's players.
      */
     private fun bringIntoView(css: () -> android.graphics.RectF?) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        var last: android.graphics.RectF? = null
         for (round in 1..12) {
             val r = css()
             val view = players().optJSONObject("view")
             if (r == null || view == null) { Thread.sleep(1000); continue }
             val h = view.getDouble("height").toFloat()
             val fits = if (r.height() < 0.7f * h) r.top >= 0.12f * h && r.bottom <= 0.88f * h else r.top <= 0.15f * h && r.top >= -0.15f * h
-            if (fits) return
+            if (fits || (r == last && r.top >= 0 && r.bottom <= h)) return
+            last = r
             val gecko = geckoOnScreen()
             val scale = gecko.width() / view.getDouble("width")
             // Down by how far its middle is from the view's (its top, for one taller than the view).
