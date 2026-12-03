@@ -510,9 +510,7 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
         ("player.html", include_str!("../browse/player.html")),
         ("feed.html", include_str!("../browse/feed.html")),
         ("story.html", include_str!("../browse/story.html")),
-        ("ads.html", include_str!("../browse/ads.html")),
         ("helper.html", include_str!("../browse/helper.html")),
-        ("ua.html", include_str!("../browse/ua.html")),
         ("reels.html", include_str!("../browse/reels.html")),
         ("features.html", include_str!("../browse/features.html")),
         ("stories/herb/31415926/", include_str!("../browse/stories.html")),
@@ -542,11 +540,6 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
     first.put("/browse/guarded.bin", download);
     first.put("/browse/clip.mp4", guard(clip.clone(), &page_url, true));
     other.put("/browse/framed.mp4", guard(clip, &other.url("/browse/frame.html"), false));
-    // A 1×1 PNG, loaded only while the ad blocker is off.
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\0\x05\0\x01\xff\x89\x99=\x1d\0\0\0\0IEND\xaeB`\x82";
-    let mut banner = MockFile::new(PNG.to_vec());
-    banner.headers = vec!["Content-Type: image/png".into()];
-    first.put("/browse/banner-ad.png", banner);
     // The player's stream: its playlist at /m3u8/abc (no .m3u8 file in the address) and its pieces, each wanting the
     // player's token.
     let token = |data: &[u8]| {

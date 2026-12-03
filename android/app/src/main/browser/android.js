@@ -146,39 +146,57 @@
           target: { tabId: message.tabId, allFrames: !!message.frames },
           world: "MAIN",
           func: () => {
-            // A frame's corner in the top page, as far up as its parents can be read.
+            // A frame's corner in the top page, as far up as its parents can be read (`placed`: all the way up; a
+            // frame of another site, or a sandboxed one, counts from its own corner).
             let dx = 0;
             let dy = 0;
+            let placed = false;
             try {
-              for (let w = window; w.frameElement; w = w.parent) {
+              let w = window;
+              for (; w.frameElement; w = w.parent) {
                 const f = w.frameElement.getBoundingClientRect();
                 dx += f.left + w.frameElement.clientLeft;
                 dy += f.top + w.frameElement.clientTop;
               }
+              // (frameElement is null in a frame its parent can't read.)
+              placed = w === window.top;
             } catch {}
+            const box = (b) => ({ left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy });
             return {
               top: window === window.top,
-              videos: [...document.querySelectorAll("video")].map((v) => {
-                const b = v.getBoundingClientRect();
+              // (Inside open shadow roots too: Reddit's player keeps its video in one.)
+              videos: (function all(root) {
+                return [...root.querySelectorAll("video"), ...[...root.querySelectorAll("*")].filter((el) => el.shadowRoot).flatMap((el) => all(el.shadowRoot))];
+              })(document).map((v) => {
                 return { time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
-                         rect: { left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy } };
+                         rect: box(v.getBoundingClientRect()), placed, frame: window === window.top ? "" : location.href.slice(0, 200) };
               }),
-              view: { width: innerWidth, height: innerHeight },
+              // The top page's frames, where each is in it: a test taps a video in a frame that couldn't place itself.
+              iframes: window !== window.top ? [] : [...document.querySelectorAll("iframe")].map((f) => {
+                const b = f.getBoundingClientRect();
+                return { src: String(f.getAttribute("src") || "").slice(0, 200), srcdoc: f.hasAttribute("srcdoc"),
+                         shown: getComputedStyle(f).visibility !== "hidden" && b.width > 0 && b.height > 0,
+                         rect: { left: b.left + f.clientLeft, top: b.top + f.clientTop, right: b.left + f.clientLeft + f.clientWidth, bottom: b.top + f.clientTop + f.clientHeight } };
+              }),
+              // (And what the page sees: its width and the browser it was told it is.)
+              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent },
             };
           },
         }).catch((e) => [{ result: { top: true, error: String(e) } }]);
         const found = (results || []).map((r) => r && r.result).filter(Boolean);
         const top = found.find((f) => f.top) || {};
-        answer({ videos: found.flatMap((f) => f.videos || []), view: top.view, error: top.error });
+        answer({ videos: found.flatMap((f) => f.videos || []), iframes: top.iframes || [], view: top.view, error: top.error });
         return;
       }
       if (message.type === "hdm-probe") {
         // A debug build's look at a page (ProbeReceiver): in each frame, what is under a point (`fx`, `fy`: parts of
-        // its width and height) and its big pictures, videos and canvases, shadow roots included. Read only.
+        // its width and height) and its big pictures, videos and canvases, shadow roots included; with `css` (a list
+        // of selectors, for a test of the ad blocker), how many elements each matches and how many of them show; and the
+        // helper's button, if it shows (a failed helper test says it). Read only.
         const results = await real.scripting.executeScript({
           target: { tabId: message.tabId, allFrames: true },
-          args: [message.fx ?? -1, message.fy ?? -1],
-          func: (fx, fy) => {
+          args: [message.fx ?? -1, message.fy ?? -1, message.css || []],
+          func: (fx, fy, css) => {
             const show = (el) => {
               const r = el.getBoundingClientRect();
               const bg = getComputedStyle(el).backgroundImage || "";
@@ -197,7 +215,18 @@
             };
             walk(document);
             const at = fx >= 0 ? document.elementsFromPoint(innerWidth * fx, innerHeight * fy).slice(0, 15).map(show) : [];
-            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30) };
+            const styles = css.map((sel) => {
+              const all = [...document.querySelectorAll(sel)];
+              return { sel, n: all.length, shown: all.filter((el) => getComputedStyle(el).display !== "none").length };
+            });
+            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30), css: styles,
+              // The helper's button (content.js) in this frame: whether it shows, where, for what.
+              helper: (() => {
+                const host = document.querySelector("herbs-dm-button");
+                const b = host && host.openOrClosedShadowRoot && host.openOrClosedShadowRoot.querySelector("button:not(#keep):not(#drop)");
+                return b ? `${b.className} at ${b.style.left},${b.style.top}: ${b.title}` : null;
+              })(),
+            };
           },
         }).catch((e) => [{ result: { error: String(e) } }]);
         answer({ frames: (results || []).map((r) => r && r.result) });

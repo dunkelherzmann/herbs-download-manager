@@ -27,21 +27,23 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Browse, the in-app browser (layout.md [41–45]), against hd-mock's test pages (tools/hd-mock/browse): the address
- * row, a page's download taken with its cookies and address, Found on this page, the ad blocker and its switch per
- * site, and each browser bug of android-bugs.md group 2 that applies to it.
+ * Browse, the in-app browser (layout.md [41–45]): the address row, a page's download taken with its cookies and
+ * address, Found on this page, the ad blocker and its switch per site, and each browser bug of android-bugs.md group 2
+ * that applies to it. On real sites' own pages with their real files (Herbert, 2026-12-03: "use real sites and not
+ * pseudo sites you serve"); hd-mock's pages (tools/hd-mock/browse) only where no public page shows the case without
+ * signing in, each test saying why: a guard (the page's cookie, Referer or token), Instagram's, Facebook's and
+ * WhatsApp's signed-in layouts. Needs the emulator's internet.
  */
 class BrowseTest : Base() {
     companion object {
         /**
-         * yelp.com and www.example.net answer on the phone (hd-mock through adb reverse), over plain http, for uBlock Origin's yelp.com
-         * cosmetic filter: Gecko preferences for the tests only (Gecko.kt reads the file in debug builds).
+         * hd-mock's pages answer over plain http at 127.0.0.1: Gecko preferences for the tests only (Gecko.kt reads the
+         * file in debug builds).
          */
         @org.junit.BeforeClass @JvmStatic fun geckoPrefs() {
             val ctx = InstrumentationRegistry.getInstrumentation().targetContext
             File(ctx.filesDir, "geckoview-config.yaml").writeText(
-                "prefs:\n  network.dns.localDomains: \"yelp.com, www.example.net\"\n  dom.security.https_first: false\n  dom.security.https_first_schemeless: false\n" +
-                    "  network.stricttransportsecurity.preloadlist: false\n"
+                "prefs:\n  dom.security.https_first: false\n  dom.security.https_first_schemeless: false\n"
             )
         }
     }
@@ -95,12 +97,38 @@ class BrowseTest : Base() {
         Thread.sleep(700) // the view grown back to its whole height
     }
 
-    /** Opens an address and waits until it has loaded. */
-    private fun open(url: String) {
+    /** Opens an address and waits until it has loaded (at `lands`: a site may send the page on to another address). */
+    private fun open(url: String, lands: (String) -> Boolean = { it == url }) {
         rule.runOnUiThread { page.go(url) }
-        waitUntil(60) { Browser.shown?.url == url && !(Browser.shown?.loading ?: true) }
+        runCatching { waitUntil(60) { lands(Browser.shown?.url.orEmpty()) && !(Browser.shown?.loading ?: true) } }
+            .onFailure { throw AssertionError("$url didn't load: at ${Browser.shown?.url}, loading ${Browser.shown?.loading}, \"${Browser.shown?.title}\"", it) }
         // Drawn at the view's whole height before a test taps it.
         if (keyboardShown()) settleKeyboard() else Thread.sleep(700)
+    }
+
+    /**
+     * A site's cookie question (in the EU) answered as a person would, with its least choice (`answer`), if it shows
+     * within `seconds`: it lies over the page and takes the taps meant for it. Gecko reports the page's accessibility
+     * bounds as if its view began at the screen's top; it begins under the status bar (bugs.md 2026-12-03), so the tap
+     * goes that much lower than reported.
+     */
+    private fun answerCookies(answer: String, seconds: Long = 20) {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val end = System.currentTimeMillis() + seconds * 1000
+        var tapped = false
+        while (System.currentTimeMillis() < end) {
+            val button = device.findObject(androidx.test.uiautomator.By.text(answer))
+            if (button == null) {
+                if (tapped) return
+            } else {
+                val reported = device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds?.top ?: 0
+                val b = button.visibleBounds
+                device.click(b.centerX(), b.centerY() + geckoOnScreen().top - reported)
+                tapped = true
+            }
+            Thread.sleep(1000)
+        }
+        if (tapped) throw AssertionError("\"$answer\" tapped, and the cookie question stayed")
     }
 
     private fun foundSheet() = rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
@@ -111,26 +139,36 @@ class BrowseTest : Base() {
     private fun finished(n: Int, seconds: Long = 90) =
         waitUntil(seconds) { model.rows.value.size == n && model.rows.value.all { it.status.isFinished } }
 
+    /** hd-mock's page whose download, video and stream answer only its cookie and address (the guard tests). */
     private val pageUrl get() = "$L/browse/page.html"
+
+    /** The University of Oregon's guide to Vimeo videos: three of Vimeo's players framed by the page (player.vimeo.com). */
+    private val vimeoGuide = "https://digital.uoregon.edu/drupal/videos/vimeo"
+
+    /** GNU Hello's releases, a real server's own list of real files. */
+    private val gnuHello = "https://ftp.gnu.org/gnu/hello/"
+
+    /** MDN's video example: its CC0 flower clip (interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4). */
+    private val mdnVideo = "https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html"
 
     @Test fun theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt() {
         browse()
         // No last page yet: a blank page with the address field ready.
         waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
-        rule.onNodeWithTag("address").performTextInput(pageUrl)
+        rule.onNodeWithTag("address").performTextInput(vimeoGuide)
         rule.onNodeWithTag("address").performImeAction()
-        waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" }
-        waitUntil { !(Browser.shown?.loading ?: true) }
+        waitUntil(60) { page.title.contains("Vimeo") }
+        waitUntil(60) { !(Browser.shown?.loading ?: true) }
         // Out of editing the field shows the site (layout.md [63]).
-        rule.onNodeWithTag("address").assertTextContains("127.0.0.1:8480")
-        // Its player in a frame from another site (frame.html, :8481) never takes the address.
-        Thread.sleep(3000)
-        assertEquals(pageUrl, page.url)
+        rule.onNodeWithTag("address").assertTextContains("digital.uoregon.edu")
+        // Its players in frames from another site (player.vimeo.com) never take the address.
+        Thread.sleep(5000)
+        assertEquals(vimeoGuide, page.url)
         Espresso.pressBack()
         waitFor("No downloads yet")
         browse()
         waitFor("Found on this page")
-        assertEquals("leaving the browser keeps the page", pageUrl, page.url)
+        assertEquals("leaving the browser keeps the page", vimeoGuide, page.url)
     }
 
     @Test fun theAddressFieldTakesAnAddressOrWords() {
@@ -146,6 +184,8 @@ class BrowseTest : Base() {
      * A page's download opens New Download with the page's cookies, address and User-Agent, and the server that
      * wants them gives the file (layout.md [45]). android-bugs.md: "Take downloads" turned itself off on reloads —
      * here the browser takes them always, through any number of reloads.
+     * On hd-mock: the point is the guard (guarded.bin answers 401 without the page's cookie and address), and no public
+     * page's download refuses a request without its cookie, so a real page passes with the cookies lost.
      */
     @Test fun aPagesDownloadOpensNewDownloadAndGoesWithItsCookiesThroughReloads() {
         browse()
@@ -167,32 +207,23 @@ class BrowseTest : Base() {
     }
 
     /**
-     * Found on this page lists what the page played (a stream, a video file, a player in another site's frame) and the
-     * files it links to (real ones: GNU Hello's releases), with the At least filter and the selection bar.
-     * android-bugs.md: TikTok videos showed no picture or length — the clip answers only a request with the page's
-     * cookie and address, so its picture and length show only when the preview asks as the page would.
+     * Found on this page lists the files a page links to, with the At least filter and the selection bar: GNU Hello's
+     * releases, a real server's own list of its files, two of them downloaded whole.
      */
-    @Test fun foundOnThisPageListsWhatItPlayedAndItsFiles() {
+    @Test fun foundOnThisPageListsARealPagesFilesAndDownloadsTheSelected() {
         browse()
-        open(pageUrl)
-        runCatching { waitUntil(60) { page.items.size >= 3 } }.onFailure { throw AssertionError("played: ${page.items.map { it.optString("url") }}", it) }
+        open(gnuHello)
         // The scan asks each linked file's server for its size (up to 120 s; GNU's server is far away and sometimes slow).
-        runCatching { waitUntil(150) { page.files.any { it.name == "hello-2.10.tar.gz" } } }
+        runCatching { waitUntil(150) { page.files.any { it.name == "hello-2.10.tar.gz" } && page.files.any { it.name == "hello-2.12.1.tar.gz" } } }
             .onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
         foundSheet()
-        waitFor("Played on this page")
-        rule.onNode(hasTestTag("picture") and hasAnyAncestor(hasTestTag("played:clip.mp4"))).let { pic ->
-            waitUntil(30) { runCatching { pic.assertExists() }.isSuccess }
-        }
-        rule.onNode(hasText("0:06", substring = true) and hasAnyAncestor(hasTestTag("played:clip.mp4"))).assertExists()
-        rule.onNode(hasText("HLS") and hasAnyAncestor(hasTestTag("played:Ubuntu 24.04.2 LTS"))).assertExists()
-        rule.onNode(hasTestTag("Quality to download") and hasText("1080p") and hasAnyAncestor(hasTestTag("played:Ubuntu 24.04.2 LTS"))).assertExists()
         rule.onNodeWithTag("file:hello-2.10.tar.gz").performScrollTo()
-        rule.onNodeWithTag("Smallest file to show").performClick()
+        // (Its list is long: the picker at its top is scrolled back to.)
+        rule.onNodeWithTag("Smallest file to show").performScrollTo().performClick()
         rule.onNodeWithText("10 MB").performClick()
         // Both are smaller: they leave the list (files of unknown size stay).
         waitUntil { !rule.exists("hello-2.12.1.tar.gz") && !rule.exists("hello-2.10.tar.gz") }
-        rule.onNodeWithTag("Smallest file to show").performClick()
+        rule.onNodeWithTag("Smallest file to show").performScrollTo().performClick()
         rule.onNodeWithText("any").performClick()
         rule.onNodeWithTag("file:hello-2.12.1.tar.gz").performScrollTo().performClick()
         rule.onNodeWithTag("file:hello-2.10.tar.gz").performScrollTo().performClick()
@@ -205,8 +236,30 @@ class BrowseTest : Base() {
     }
 
     /**
+     * android-bugs.md: TikTok videos showed no picture or length in Found on this page — the clip answers only a request
+     * with the page's cookie and address, so its picture and length show only when the preview asks as the page would.
+     * On hd-mock: the point is the guard, and TikTok's own pages hold their videos back from a phone's browser signed
+     * out (checked 2026-12-03: a profile shows "Get the full app experience" and no video), as no other public page we
+     * found guards a video by the page's cookie.
+     */
+    @Test fun aGuardedVideosPictureAndLengthComeAsThePageAsks() {
+        browse()
+        open(pageUrl)
+        runCatching { waitUntil(60) { page.items.any { it.optString("url").endsWith("/clip.mp4") } } }
+            .onFailure { throw AssertionError("played: ${page.items.map { it.optString("url") }}", it) }
+        foundSheet()
+        waitFor("Played on this page")
+        rule.onNode(hasTestTag("picture") and hasAnyAncestor(hasTestTag("played:clip.mp4"))).let { pic ->
+            waitUntil(30) { runCatching { pic.assertExists() }.isSuccess }
+        }
+        rule.onNode(hasText("0:06", substring = true) and hasAnyAncestor(hasTestTag("played:clip.mp4"))).assertExists()
+    }
+
+    /**
      * android-bugs.md: embedded content — a video in another site's frame is listed, and goes with its frame's own
      * address as Referer (framed.mp4 answers nothing else).
+     * On hd-mock: the point is the guard (a real frame's video, MDN's in whatAPageFoundStaysWithItsTab, downloads with
+     * any Referer, so a wrong one passes there).
      */
     @Test fun aVideoInAnotherSitesFrameDownloadsWithTheFramesAddress() {
         browse()
@@ -225,6 +278,8 @@ class BrowseTest : Base() {
     /**
      * android-bugs.md: an embedded player's stream (/m3u8/<id>) failed with 403 — a playlist whose address has no
      * .m3u8 file is recognised, and the player's own headers (here its token) go with the playlist and every piece.
+     * On hd-mock: the point is the guard (the player's own token header), which the site that showed the bug keeps
+     * behind its sign-in and no public player we know asks for.
      */
     @Test fun aPlaylistNamedByAPathPartIsFoundAndGetsThePlayersHeaders() {
         browse()
@@ -239,6 +294,7 @@ class BrowseTest : Base() {
     /**
      * android-bugs.md: Instagram reels and stories — a feed's reel whose DASH manifest comes in a data reply (its <
      * escaped) is listed and downloaded, and stays listed while the tab stays on the site.
+     * On hd-mock: Instagram's feed and stories show only signed in.
      */
     @Test fun aFeedsManifestIsListedKeptOnTheSiteAndDownloaded() {
         browse()
@@ -253,38 +309,49 @@ class BrowseTest : Base() {
         assertTrue(File(dl, "Story.mp4").length() > 50_000)
     }
 
+    /** How many of the page's elements `sel` matches, and how many of them show (android.js's hdm-probe), all frames. */
+    private fun boxes(sel: String): Pair<Int, Int> {
+        val answer = kotlinx.coroutines.runBlocking {
+            Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId).put("css", org.json.JSONArray().put(sel)), 10)
+        } as? org.json.JSONObject ?: return 0 to 0
+        val frames = answer.optJSONArray("frames") ?: return 0 to 0
+        var n = 0
+        var shown = 0
+        for (i in 0 until frames.length()) {
+            val c = frames.optJSONObject(i)?.optJSONArray("css")?.optJSONObject(0) ?: continue
+            n += c.optInt("n")
+            shown += c.optInt("shown")
+        }
+        return n to shown
+    }
+
     /**
-     * The ad blocker (layout.md [43]): uBlock Origin blocks a banner its lists name and hides a box its cosmetic
-     * filters name, and counts them; its switch lets one site's ads through, remembered for that site only.
+     * The ad blocker (layout.md [43]) on real sites: uBlock Origin blocks W3Schools' ad networks and hides its ad box
+     * (#bottomads, EasyList's generic ###bottomads), and counts them; its switch lets that site's ads through,
+     * remembered for that site only: Tutorialspoint keeps its ad box (.google-bottom-ads, EasyList's generic
+     * ##.google-bottom-ads) hidden.
      */
     @Test fun theAdBlockerBlocksAndHidesAndItsSwitchIsPerSite() {
         browse()
-        // yelp.com (the phone itself here): a banner blocked by address, a box hidden by a generic cosmetic filter and
-        // one by yelp.com's own.
-        val yelp = "http://yelp.com:8480/browse/ads.html"
-        val blocked = "Ads: box hidden, yelp box hidden, picture blocked"
-        open(yelp)
-        runCatching { waitUntil(30) { page.title == blocked } }
-        assertEquals(blocked, page.title)
-        waitUntil(10) { page.blocked >= 1 }
+        val w3 = "https://www.w3schools.com/html/"
+        open(w3)
+        runCatching { waitUntil(60) { page.blocked >= 1 && boxes("#bottomads").let { it.first >= 1 && it.second == 0 } } }
+            .onFailure { throw AssertionError("blocked ${page.blocked}, #bottomads (matched, shown) ${boxes("#bottomads")}", it) }
         rule.onNodeWithTag("shield").performClick()
         waitFor("blocked on this page")
-        rule.onNodeWithText("Block ads on yelp.com").assertExists()
+        rule.onNodeWithText("Block ads on www.w3schools.com").assertExists()
         rule.onNodeWithTag("block-ads").performClick()
-        waitUntil(30) { page.title == "Ads: checking" }
-        val shown = "Ads: box shown, yelp box shown, picture loaded"
-        runCatching { waitUntil(30) { page.title == shown } }
-        assertEquals(shown, page.title)
+        // The page loads again with its ads.
+        runCatching { waitUntil(60) { boxes("#bottomads").second >= 1 } }
+            .onFailure { throw AssertionError("#bottomads (matched, shown) ${boxes("#bottomads")}", it) }
         Espresso.pressBack()
-        // Another site keeps its ads blocked (yelp.com's own filter doesn't apply there); yelp.com stays as it was set.
-        // (A named site: uBlock Origin applies no generic cosmetic filters to a bare address such as 127.0.0.1.)
-        val other = "http://www.example.net:8480/browse/ads.html"
+        // Another site keeps its ads blocked; W3Schools stays as it was set.
+        val other = "https://www.tutorialspoint.com/python/index.htm"
         open(other)
-        val elsewhere = "Ads: box hidden, yelp box shown, picture blocked"
-        runCatching { waitUntil(30) { page.title == elsewhere } }
-        assertEquals(elsewhere, page.title)
+        runCatching { waitUntil(60) { boxes(".google-bottom-ads").let { it.first >= 1 && it.second == 0 } } }
+            .onFailure { throw AssertionError(".google-bottom-ads (matched, shown) ${boxes(".google-bottom-ads")}", it) }
         relaunch()
-        assertTrue(!Browser.blocksAds(ctx, yelp) && Browser.blocksAds(ctx, other))
+        assertTrue(!Browser.blocksAds(ctx, w3) && Browser.blocksAds(ctx, other))
     }
 
     @Test fun aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole() {
@@ -436,6 +503,56 @@ class BrowseTest : Base() {
         Gecko.ask(org.json.JSONObject().put("type", "hdm-player").put("tabId", page.tabId).put("frames", true), 10)
     } as? org.json.JSONObject ?: org.json.JSONObject()
 
+    private fun rectOf(o: org.json.JSONObject) =
+        android.graphics.RectF(o.getDouble("left").toFloat(), o.getDouble("top").toFloat(), o.getDouble("right").toFloat(), o.getDouble("bottom").toFloat())
+
+    /**
+     * The place in the page (CSS pixels) of the first video `which` picks: a video in a frame that can't see where it is
+     * (another site's, a sandboxed one) is placed by its frame in the page, the first shown one `frame` picks.
+     */
+    private fun videoAt(frame: (org.json.JSONObject) -> Boolean = { true }, which: (org.json.JSONObject) -> Boolean = { true }): android.graphics.RectF? {
+        val p = players()
+        val videos = p.optJSONArray("videos") ?: return null
+        val v = (0 until videos.length()).map { videos.getJSONObject(it) }.firstOrNull(which) ?: return null
+        val r = rectOf(v.getJSONObject("rect"))
+        if (v.optBoolean("placed", true)) return r
+        val iframes = p.optJSONArray("iframes") ?: return null
+        val f = (0 until iframes.length()).map { iframes.getJSONObject(it) }.firstOrNull { it.optBoolean("shown") && frame(it) } ?: return null
+        val at = rectOf(f.getJSONObject("rect"))
+        return android.graphics.RectF(r.left + at.left, r.top + at.top, r.right + at.left, r.bottom + at.top)
+    }
+
+    /** The place in the page (CSS pixels) of the first shown frame `frame` picks. */
+    private fun frameAt(frame: (org.json.JSONObject) -> Boolean): android.graphics.RectF? {
+        val iframes = players().optJSONArray("iframes") ?: return null
+        return (0 until iframes.length()).map { iframes.getJSONObject(it) }.firstOrNull { it.optBoolean("shown") && frame(it) }?.let { rectOf(it.getJSONObject("rect")) }
+    }
+
+    /**
+     * Scrolls the page as a finger does, slowly (no fling), until `css` (a place in the page, CSS pixels) is in sight
+     * away from the view's edges (a real page's video is often far down it). The finger moves near the view's left
+     * edge, off the page's players.
+     */
+    private fun bringIntoView(css: () -> android.graphics.RectF?) {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        for (round in 1..12) {
+            val r = css()
+            val view = players().optJSONObject("view")
+            if (r == null || view == null) { Thread.sleep(1000); continue }
+            val h = view.getDouble("height").toFloat()
+            val fits = if (r.height() < 0.7f * h) r.top >= 0.12f * h && r.bottom <= 0.88f * h else r.top <= 0.15f * h && r.top >= -0.15f * h
+            if (fits) return
+            val gecko = geckoOnScreen()
+            val scale = gecko.width() / view.getDouble("width")
+            // Down by how far its middle is from the view's (its top, for one taller than the view).
+            val by = ((if (r.height() < 0.7f * h) r.centerY() - h / 2 else r.top - 0.05f * h) * scale).toInt().coerceIn(-gecko.height() * 6 / 10, gecko.height() * 6 / 10)
+            val x = gecko.left + gecko.width() / 20
+            device.swipe(x, gecko.centerY() + by / 2, x, gecko.centerY() - by / 2, 80)
+            Thread.sleep(1500)
+        }
+        throw AssertionError("not brought into view: ${css()} in ${players().optJSONObject("view")}")
+    }
+
     /** The top part of the page a test page's video fills (helper.html, reels.html, stories.html: 100% × 60vh). */
     private fun topOfPage(): android.graphics.RectF {
         val view = players().getJSONObject("view")
@@ -470,7 +587,11 @@ class BrowseTest : Base() {
             Thread.sleep(2000)
             if (model.rows.value.isNotEmpty()) return
         }
-        throw AssertionError("the helper's button gave the app nothing: $tries")
+        val r = css()
+    val view = players().getJSONObject("view")
+    val probe = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId)
+        .put("fx", r.centerX() / view.getDouble("width")).put("fy", r.centerY() / view.getDouble("height")), 10) }
+    throw AssertionError("the helper's button gave the app nothing: $tries; videos ${players()}; at the video's middle $probe")
     }
 
     /** The one download, once finished: its file whole. */
@@ -515,6 +636,9 @@ class BrowseTest : Base() {
     /**
      * android-bugs.md: the page's button on a paused Instagram feed video downloaded its cover picture. A picture laid
      * over most of the paused video stands for it: the MP4 is taken, not the picture.
+     * On hd-mock (helper.html?cover, with MDN's real clip and picture): Instagram's feed shows only signed in, and no
+     * public page we found lays a picture over a paused video (checked 2026-12-03: Pexels, Wikipedia, video.js, Plyr,
+     * Vimeo, TED).
      */
     @Test fun theHelperOnACoveredPausedVideoTakesTheVideoNotItsCover() {
         openHelper("cover")
@@ -531,6 +655,7 @@ class BrowseTest : Base() {
     /**
      * android-bugs.md: videos playing on WhatsApp Web couldn't be downloaded. The page fetched an encrypted file and plays
      * its own decrypted copy from a blob: address: the page's copy is handed over and kept byte for byte.
+     * On hd-mock (helper.html?blob): WhatsApp's encrypted files show only signed in.
      */
     @Test fun theHelperHandsOverAPagesOwnCopyWhole() {
         openHelper("blob")
@@ -540,26 +665,51 @@ class BrowseTest : Base() {
         assertEquals("1132139a1c734008c954a8e3c571b2f8e9be6986c7d3162cb1cdf903d8db8af6", sha256(file))
     }
 
-    /** android-bugs.md: embedded content — a video in a frame the page wrote itself (srcdoc). */
+    /**
+     * android-bugs.md: embedded content — a video in a frame the page wrote itself (srcdoc). Svelte's own "Media
+     * elements" example plays Blender Studio's Caminandes: Llamigos (CC-BY) in its result frame, a sandboxed srcdoc one.
+     */
     @Test fun theHelperFindsAVideoInAFrameThePageWrote() {
-        openHelper("srcdoc")
-        tapTheHelper(css = ::topOfPage)
-        assertEquals(flowerSize, theDownload().length())
-    }
-
-    /** android-bugs.md: embedded content — a video in an about:blank frame the page wrote into (document.write). */
-    @Test fun theHelperFindsAVideoInABlankFrameThePageWroteInto() {
-        openHelper("written")
-        tapTheHelper(css = ::topOfPage)
-        assertEquals(flowerSize, theDownload().length())
+        browse()
+        open("https://svelte.dev/playground/media-elements")
+        val video = { videoAt({ it.optBoolean("srcdoc") }) { it.optString("src").contains("caminandes") } }
+        runCatching { waitUntil(90) { video() != null } }.onFailure { throw AssertionError("no video placed: ${players()}", it) }
+        bringIntoView(video)
+        tapTheHelper(0.3f) { video()!! }
+        val file = theDownload(300)
+        assertEquals("caminandes-llamigos.mp4", file.name)
+        assertEquals(13_230_908L, file.length())
     }
 
     /**
-     * android-bugs.md: embedded content — YouTube's embed on another site. A person starts its player with a tap on its
-     * play button (youtube.js needs the player's own stream), then taps the helper off the player's middle.
+     * android-bugs.md: embedded content — a video in an about:blank frame the page wrote into (document.write).
+     * W3Schools' Tryit editor writes its example's result so (document.open and write), here its video example.
+     */
+    @Test fun theHelperFindsAVideoInABlankFrameThePageWroteInto() {
+        browse()
+        open("https://www.w3schools.com/html/tryit.asp?filename=tryhtml5_video")
+        answerCookies("Decline")
+        val video = { videoAt { it.optString("src").contains("mov_bbb") } }
+        runCatching { waitUntil(90) { video() != null } }.onFailure { throw AssertionError("no video: ${players()}", it) }
+        bringIntoView(video)
+        // Off the middle, where its controls have their play button.
+        tapTheHelper(0.2f) { video()!! }
+        val file = theDownload()
+        assertEquals("mov_bbb.mp4", file.name)
+        assertEquals(788_493L, file.length())
+    }
+
+    /**
+     * android-bugs.md: embedded content — YouTube's embed on another site: the University of Oregon's guide to YouTube
+     * videos, far down its page. A person scrolls to it, starts its player with a tap on its play button (youtube.js
+     * needs the player's own stream), then taps the helper off the player's middle.
      */
     @Test fun theHelperDownloadsAYouTubeEmbedOnAnotherSite() {
-        openHelper("youtube")
+        browse()
+        open("https://digital.uoregon.edu/drupal/videos/youtube")
+        val embed = { f: org.json.JSONObject -> f.optString("src").contains("youtube.com/embed/") }
+        runCatching { waitUntil(60) { frameAt(embed) != null } }.onFailure { throw AssertionError("no embed: ${players()}", it) }
+        bringIntoView { frameAt(embed) }
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val playing = {
             val videos = players().optJSONArray("videos")
@@ -567,19 +717,15 @@ class BrowseTest : Base() {
         }
         for (attempt in 1..3) {
             val gecko = geckoOnScreen()
-            val r = topOfPage()
+            val r = frameAt(embed)!!
             val scale = gecko.width() / players().getJSONObject("view").getDouble("width")
             device.click((gecko.left + r.centerX() * scale).toInt(), (gecko.top + r.centerY() * scale).toInt())
             if (runCatching { waitUntil(30) { playing() } }.isSuccess) break
         }
-        assertTrue("YouTube's embed plays", playing())
+        assertTrue("YouTube's embed plays: ${players()}", playing())
         // At the playing video's own place: its picture is letterboxed inside the frame, and the frame's top holds
         // YouTube's title bar, whose cover picture the helper offers there.
-        tapTheHelper(0.2f) {
-            val videos = players().getJSONArray("videos")
-            val v = (0 until videos.length()).map { videos.getJSONObject(it) }.first { !it.optBoolean("paused", true) }.getJSONObject("rect")
-            android.graphics.RectF(v.getDouble("left").toFloat(), v.getDouble("top").toFloat(), v.getDouble("right").toFloat(), v.getDouble("bottom").toFloat())
-        }
+        tapTheHelper(0.2f) { videoAt(embed) { !it.optBoolean("paused", true) }!! }
         val file = theDownload(600)
         assertTrue("${file.name}: ${file.length()} bytes", file.name.endsWith(".mp4") && file.length() > 100_000)
     }
@@ -588,6 +734,9 @@ class BrowseTest : Base() {
      * bugs.md 2026-12-03 (Herbert, Facebook's stories): no helper on a story's picture or video. Facebook makes them
      * ignore the pointer under a layer that takes the taps, so the point found neither; a picture or video whose box
      * holds the point is taken all the same.
+     * On hd-mock (helper.html?inert-picture, ?inert-video, with MDN's real clip and picture): Facebook's stories show
+     * only signed in, and the public pages we found with such pictures move them as the page scrolls or slides
+     * (checked 2026-12-03: Spotify's and Webflow's front pages), which a tap can't hold on to.
      */
     @Test fun theHelperFindsAPictureThatIgnoresThePointer() {
         openHelper("inert-picture")
@@ -602,7 +751,10 @@ class BrowseTest : Base() {
         assertEquals(flowerSize, theDownload().length())
     }
 
-    /** bugs.md 2026-12-03 (Herbert, WhatsApp's statuses): a picture the page shows from its own blob: comes whole. */
+    /**
+     * bugs.md 2026-12-03 (Herbert, WhatsApp's statuses): a picture the page shows from its own blob: comes whole.
+     * On hd-mock (helper.html?own-picture, MDN's real picture): WhatsApp's statuses show only signed in.
+     */
     @Test fun theHelperHandsOverAPicturesPageCopy() {
         openHelper("own-picture")
         tapTheHelper(css = ::topOfPage)
@@ -615,6 +767,7 @@ class BrowseTest : Base() {
     /**
      * bugs.md 2026-12-03 (Herbert, WhatsApp's statuses): a video at its own site's address that only the page's service
      * worker answers (the network says 404) comes from the page's copy.
+     * On hd-mock (helper.html?sw, MDN's real clip): WhatsApp's statuses show only signed in.
      */
     @Test fun theHelperHandsOverAVideoOnlyThePagesServiceWorkerServes() {
         openHelper("sw")
@@ -628,42 +781,62 @@ class BrowseTest : Base() {
      * (Cancel, Hide), and Hide takes the button off that video until the page loads again: tapped again, nothing.
      */
     @Test fun aLongPressOnTheHelperOffersToHideIt() {
-        openHelper("cover")
+        browse()
+        open(mdnVideo)
+        val video = { videoAt() }
+        waitUntil(60) { (video()?.bottom ?: 0f) > 50 }
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val gecko = geckoOnScreen()
         val view = players().getJSONObject("view")
         val scale = gecko.width() / view.getDouble("width")
-        val r = topOfPage()
+        val r = video()!!
         val cx = r.centerX()
         val cy = r.centerY()
         fun at(x: Float, y: Float) = intArrayOf((gecko.left + x * scale).toInt(), (gecko.top + y * scale).toInt())
-        val middle = at(cx, cy)
-        device.click(middle[0], middle[1])
+        // A tap off the middle (the page's own play button is there) shows the button in the middle.
+        val side = at(r.left + 0.2f * r.width(), cy)
+        device.click(side[0], side[1])
         Thread.sleep(700)
         // Held a second: the pop-up opens under the button (44 px), its Hide 72 px wide right of Cancel.
+        val middle = at(cx, cy)
         device.swipe(middle[0], middle[1], middle[0], middle[1], 200)
         Thread.sleep(700)
         val hide = at(cx + 39, cy + 52)
         device.click(hide[0], hide[1])
         Thread.sleep(700)
-        // The button is gone from this video: two taps (the second where it was) add nothing.
-        device.click(middle[0], middle[1])
+        // The button is gone from this video: a tap that would show it, then one where it was, add nothing.
+        device.click(side[0], side[1])
         Thread.sleep(700)
         device.click(middle[0], middle[1])
         Thread.sleep(8000)
         assertEquals("nothing downloaded", 0, model.rows.value.size)
     }
 
-    /** android-bugs.md: embedded content — a video inside a web component's closed shadow root. */
+    /**
+     * android-bugs.md: embedded content — a video inside a web component's shadow root (where the point finds only the
+     * component). Reddit's player keeps its video in its own: a post's video (r/aww, "Bunnies flop over when they feel
+     * completely safe", 0:30) downloads whole and plays.
+     */
     @Test fun theHelperFindsAVideoInAShadowRoot() {
-        openHelper("shadow")
-        tapTheHelper(css = ::topOfPage)
-        assertEquals(flowerSize, theDownload().length())
+        browse()
+        open("https://www.reddit.com/r/aww/comments/exng3g/bunnies_flop_over_when_they_feel_completely_safe/") { it.contains("/comments/exng3g/") }
+        answerCookies("Reject Optional Cookies")
+        val video = { videoAt { it.optString("src").contains("redd.it") } }
+        runCatching { waitUntil(90) { video() != null } }.onFailure { throw AssertionError("no video: ${players()}", it) }
+        bringIntoView(video)
+        tapTheHelper(0.2f) { video()!! }
+        val file = theDownload(300)
+        val reader = android.media.MediaExtractor().apply { setDataSource(file.path) }
+        val tracks = (0 until reader.trackCount).map { reader.getTrackFormat(it) }
+        reader.release()
+        val picture = tracks.firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)!!.startsWith("video/") }
+        assertTrue("${file.name} plays: $tracks", picture != null && picture.getLong(android.media.MediaFormat.KEY_DURATION) / 1_000_000.0 in 28.0..32.0)
     }
 
     /**
      * android-bugs.md: the page's button turned red on an Instagram reel. A reel playing from a MediaSource in a feed is
      * found through the manifest of the post the link beside it names (Cfeed001); the site's other posts lead nowhere.
+     * On hd-mock: Instagram's feed shows only signed in.
      */
     @Test fun theHelperFindsAFeedsReelByTheLinkBesideIt() {
         browse()
@@ -676,6 +849,7 @@ class BrowseTest : Base() {
     /**
      * android-bugs.md: the page's button still turned red on Instagram stories. A story is matched by the id in its
      * address (/stories/herb/31415926/), the only one of the site's posts that leads to a file.
+     * On hd-mock: Instagram's stories show only signed in.
      */
     @Test fun theHelperFindsAStoryByTheIdInItsAddress() {
         browse()
@@ -691,15 +865,20 @@ class BrowseTest : Base() {
      */
     @Test fun desktopSiteLoadsThePageAsAComputerAndBack() {
         browse()
-        open("$L/browse/ua.html")
-        waitUntil(30) { page.title == "phone narrow" }
+        // Wikipedia's mobile page, laid out at the phone's width.
+        open("https://en.m.wikipedia.org/wiki/Web_browser") { it.contains("wikipedia.org/wiki/Web_browser") }
+        // What the page sees: how wide it is, and which browser it was told it is.
+        val sees = { players().optJSONObject("view") }
+        val computer = { v: org.json.JSONObject? -> v != null && v.optDouble("width") >= 900 && !v.optString("ua").contains("Mobile") }
+        val phone = { v: org.json.JSONObject? -> v != null && v.optDouble("width") < 900 && v.optString("ua").contains("Mobile") }
+        runCatching { waitUntil(30) { phone(sees()) } }.onFailure { throw AssertionError("as a phone: ${sees()}", it) }
         tile("Desktop Site")
-        waitUntil(30) { page.title == "computer wide" }
+        runCatching { waitUntil(60) { !page.loading && computer(sees()) } }.onFailure { throw AssertionError("as a computer: ${sees()}", it) }
         assertTrue(page.desktop && !page.userAgent.contains("Mobile"))
         rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
         rule.onNode(hasTestTag("tile:Desktop Site") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "On")).performClick()
-        waitUntil(30) { page.title == "phone narrow" }
+        runCatching { waitUntil(60) { !page.loading && phone(sees()) } }.onFailure { throw AssertionError("as a phone again: ${sees()}", it) }
         assertTrue(!page.desktop && page.userAgent.contains("Mobile"))
     }
 
@@ -769,8 +948,12 @@ class BrowseTest : Base() {
         runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
             .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
         foundSheet()
-        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))))
-            .performScrollTo().performClick()
+        // Its card says it's a stream, with its qualities to pick from (once the core has read its playlist).
+        val card = hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))
+        rule.onNode(hasText("HLS") and hasAnyAncestor(card)).assertExists()
+        runCatching { waitUntil(30) { shown(hasTestTag("Quality to download") and hasAnyAncestor(card)) } }
+            .onFailure { throw AssertionError("no quality to pick", it) }
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
         runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
         val row = model.rows.value.singleOrNull()
         assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}", row != null && row.status.isFinished)
@@ -805,18 +988,20 @@ class BrowseTest : Base() {
      */
     @Test fun tabsOpenSwitchAndCloseWithUndo() {
         browse()
-        open(pageUrl)
+        open(gnuHello)
         val first = page
+        waitUntil(30) { first.title.isNotEmpty() }
         tile("New Tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
-        open("$L/browse/player.html")
+        open(vimeoGuide)
+        waitUntil(30) { page.title.contains("Vimeo") }
         rule.onNodeWithContentDescription("Tabs, 3 open").assertExists()
         tabs()
         rule.onNodeWithTag("tab:Downloads").assertExists()
-        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
-        assertEquals("each tab keeps its page", pageUrl, page.url)
-        // ✕ on the player's tab: closed, then back with its page through Undo.
+        assertEquals("each tab keeps its page", gnuHello, page.url)
+        // ✕ on the other tab: closed, then back with its page through Undo.
         tabs()
         val playerTitle = ui.tabs.mapNotNull { t -> (t.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.let { Browser.pages[it.page] } }
             .first { it !== first }.title
@@ -826,7 +1011,7 @@ class BrowseTest : Base() {
         undo()
         waitUntil { ui.tabs.size == 3 }
         rule.onNodeWithTag("tab:$playerTitle").performClick()
-        waitUntil(60) { Browser.shown != null && Browser.shown?.url == "$L/browse/player.html" && !(Browser.shown?.loading ?: true) }
+        waitUntil(60) { Browser.shown != null && Browser.shown?.url == vimeoGuide && !(Browser.shown?.loading ?: true) }
         // Close All: Downloads stays, with Undo.
         tabs()
         rule.onNodeWithText("Close All").performClick()
@@ -859,34 +1044,37 @@ class BrowseTest : Base() {
     }
 
     /**
-     * What a page found stays with its tab (layout.md [64]): page.html's videos and files in its tab, the player's
-     * stream in the other; switching back shows the first tab's list unchanged.
+     * What a page found stays with its tab (layout.md [64]): MDN's page on the video element plays its flower clip in a
+     * frame of another site (mdnplay.dev, inside the page's web components), the University of Oregon's Vimeo guide
+     * its streams in Vimeo's frames; switching back shows the first tab's list unchanged, and its video downloads whole.
      */
     @Test fun whatAPageFoundStaysWithItsTab() {
         browse()
-        open(pageUrl)
+        open("https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video")
         val first = page
-        waitUntil(60) { first.items.any { it.optString("url").endsWith("/clip.mp4") } }
+        val flower = { p: Page -> p.items.firstOrNull { it.optString("url").contains("/flower.") } }
+        runCatching { waitUntil(60) { flower(first) != null } }.onFailure { throw AssertionError("played: ${first.items.map { it.optString("url") }}", it) }
+        // (Its card's name, as the sheet labels it: the extension's name for it, else the end of its address.)
+        val label = flower(first)!!.let { it.optString("name").ifEmpty { it.optString("url").substringBefore('?').substringAfterLast('/') } }
         tile("New Tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
-        open("$L/browse/player.html")
+        open(vimeoGuide)
         val second = page
-        waitUntil(60) { second.items.any { it.optString("kind") == "stream" } }
-        assertTrue("the player's tab lists only its own", second.items.none { it.optString("url").endsWith("/clip.mp4") })
+        waitUntil(90) { second.items.any { it.optString("kind") == "stream" } }
+        assertTrue("the Vimeo guide's tab lists only its own", flower(second) == null)
         foundSheet()
-        waitFor("Embedded player")
-        assertTrue(!rule.exists("clip.mp4"))
+        waitUntil(30) { shown(hasTestTag("played:${second.title}")) }
+        assertTrue(!rule.exists(label))
         Espresso.pressBack()
         tabs()
-        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
         foundSheet()
-        waitFor("clip.mp4")
-        assertTrue(!rule.exists("Embedded player"))
-        // Its download goes with its own page (clip.mp4 answers only page.html's cookie and address).
-        inCard("clip.mp4", "Download").performScrollTo().performClick()
-        finished(1)
-        assertTrue(File(dl, "clip.mp4").length() > 100_000)
+        waitFor(label)
+        assertTrue(!shown(hasTestTag("played:${second.title}")))
+        inCard(label, "Download").performScrollTo().performClick()
+        val file = theDownload()
+        assertTrue("${file.name}: ${file.length()} bytes", file.name.startsWith("flower.") && file.length() > 100_000)
     }
 
     /**
@@ -895,26 +1083,30 @@ class BrowseTest : Base() {
      */
     @Test fun tabsComeBackAfterARelaunchButIncognitoOnesDont() {
         browse()
-        open(pageUrl)
+        open(gnuHello)
+        waitUntil(30) { page.title.isNotEmpty() }
+        val firstTitle = page.title
         tile("New Tab")
-        waitUntil { Browser.shown != null && Browser.shown?.url != pageUrl }
-        open("$L/browse/player.html")
+        waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
+        open(vimeoGuide)
+        waitUntil(30) { page.title.contains("Vimeo") }
+        val secondTitle = page.title
         tile("New Incognito Tab")
         waitUntil { Browser.shown?.incognito == true }
         tabs()
         rule.onNodeWithText("Tabs 3").performClick()
-        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
-        waitUntil { Browser.shown?.url == pageUrl }
+        rule.onNodeWithTag("tab:$firstTitle").performClick()
+        waitUntil { Browser.shown?.url == gnuHello }
         restartApp()
-        waitUntil(90) { Browser.shown != null && Browser.shown?.url == pageUrl }
+        waitUntil(90) { Browser.shown != null && Browser.shown?.url == gnuHello }
         assertEquals("Downloads and both pages, no incognito tab", 3, ui.tabs.size)
         assertTrue(ui.tabs.none { (it.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.incognito == true })
-        assertEquals("in their order", listOf(pageUrl, "$L/browse/player.html"), ui.tabs.drop(1).map { t ->
+        assertEquals("in their order", listOf(gnuHello, vimeoGuide), ui.tabs.drop(1).map { t ->
             Browser.pages[(t.root as com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web).page]?.url ?: t.savedUrl
         })
         tabs()
-        rule.onNodeWithTag("tab:Embedded player").performClick()
-        waitUntil(60) { Browser.shown?.url == "$L/browse/player.html" }
+        rule.onNodeWithTag("tab:$secondTitle").performClick()
+        waitUntil(60) { Browser.shown?.url == vimeoGuide }
     }
 
     /**
@@ -923,8 +1115,9 @@ class BrowseTest : Base() {
      */
     @Test fun tabsAndPagesSurviveTheWindowBeingMadeAnew() {
         browse()
-        open(pageUrl)
+        open(gnuHello)
         val first = page
+        waitUntil(30) { first.title.isNotEmpty() }
         tile("New Incognito Tab")
         waitUntil { Browser.shown?.incognito == true }
         val private = page
@@ -936,9 +1129,9 @@ class BrowseTest : Base() {
         assertEquals("no page lost or added", pagesBefore, Browser.pages.keys.toSet())
         tabs()
         rule.onNodeWithText("Tabs 2").performClick()
-        rule.onNodeWithTag("tab:Ubuntu 24.04.2 LTS").performClick()
+        rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
-        assertEquals("the page wasn't reloaded from scratch", pageUrl, first.url)
+        assertEquals("the page wasn't reloaded from scratch", gnuHello, first.url)
     }
 
     /**
@@ -947,15 +1140,15 @@ class BrowseTest : Base() {
      */
     @Test fun foundsRemoveAndDeleteAllWithUndo() {
         browse()
-        open(pageUrl)
-        waitUntil(60) { page.items.size >= 3 }
+        open(gnuHello)
+        val listed = { page.foundFiles.size >= 3 && page.foundFiles.any { it.name == "hello-2.10.tar.gz" } }
+        runCatching { waitUntil(150) { listed() } }.onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
         foundSheet()
-        waitFor("Played on this page")
-        rule.onNodeWithContentDescription("Remove framed.mp4 from this list").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Remove hello-2.10.tar.gz from this list").performScrollTo().performClick()
         waitFor("Removed from the list")
-        assertTrue(page.foundItems.none { it.optString("url").endsWith("/framed.mp4") })
+        assertTrue(page.foundFiles.none { it.name == "hello-2.10.tar.gz" })
         undo()
-        waitUntil { page.foundItems.any { it.optString("url").endsWith("/framed.mp4") } }
+        waitUntil { page.foundFiles.any { it.name == "hello-2.10.tar.gz" } }
         rule.onNodeWithText("Delete All").performClick()
         waitFor("Found list emptied")
         rule.onNodeWithText("Found on this page (0)").assertExists()
@@ -967,7 +1160,7 @@ class BrowseTest : Base() {
         rule.onNodeWithText("Delete All").performClick()
         waitUntil { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) == 0 }
         rule.runOnUiThread { page.reload() }
-        waitUntil(60) { page.foundItems.size >= 3 }
+        runCatching { waitUntil(150) { listed() } }.onFailure { throw AssertionError("after Reload: ${page.files.map { it.name }}", it) }
         assertEquals(0, model.rows.value.size)
     }
 
