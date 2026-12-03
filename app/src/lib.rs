@@ -1,0 +1,28 @@
+//! The window of Herb's Download Manager, the same on the Mac, Linux and Windows. `main.rs` only opens it.
+//! Its windows wait for the approved mockups in `design/desktop/`; what is here so far needs no layout.
+
+pub mod crash;
+pub mod theme;
+
+pub const APP_NAME: &str = "Herb\u{2019}s Download Manager";
+pub const APP_ID: &str = "org.herbsdownloadmanager.app";
+pub const VERSION: &str = env!("HDM_VERSION");
+pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128.png");
+
+/// Leaves OpenGL out of the graphics choices on Windows, where Direct3D 12 and Vulkan cover every PC: some OpenGL
+/// drivers put up a "LoadLibrary failed with error 126" box when merely asked whether they work (Herb's Contacts
+/// Optimizer). `WGPU_BACKEND` still overrides.
+pub fn graphics(setup: &mut eframe::egui_wgpu::WgpuSetup) {
+    use eframe::wgpu::Backends;
+    if let (true, eframe::egui_wgpu::WgpuSetup::CreateNew(new)) = (cfg!(windows) && Backends::from_env().is_none(), setup) {
+        new.instance_descriptor.backends.remove(Backends::GL);
+    }
+}
+
+/// `--self-check`: the built program starts and its engine answers, without opening a window.
+pub fn self_check() -> bool {
+    let engine = hd_core::version();
+    let ok = !engine.is_empty() && !VERSION.is_empty();
+    println!("{APP_NAME} {VERSION} self-check (engine {engine}): {}", if ok { "passed" } else { "FAILED" });
+    ok
+}
