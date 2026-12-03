@@ -1,0 +1,306 @@
+//! The main window as it is drawn and used: pictures of it in light and dark (compared on the Mac only, where they
+//! were made: fonts and the GPU differ elsewhere), and what clicks and keys do to it and to the engine.
+
+mod common;
+
+use common::{Fake, noon, sample};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers, Theme, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::{Harness, SnapshotResults};
+use hdm_app::commands::Window;
+use hdm_app::main_window::{Dialog, MainWindow};
+use hdm_app::system::System;
+use hdm_app::text::main_window as t;
+
+/// A download's row, found by its accessible name ("name, status").
+macro_rules! row_named {
+    ($h:expr, $name:expr) => {
+        $h.get_by_label_contains(&format!("{}, ", $name))
+    };
+}
+
+/// The window as eframe runs it (main.rs), so it fills the picture edge to edge.
+struct App(MainWindow);
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.0.draw(ui);
+    }
+}
+
+impl std::ops::Deref for App {
+    type Target = MainWindow;
+    fn deref(&self) -> &MainWindow {
+        &self.0
+    }
+}
+
+fn harness(fake: &Fake, theme: Theme) -> Harness<'static, App> {
+    harness_stepping(fake, theme, 0.25)
+}
+
+/// `step` seconds a frame: the harness gives each click its own frame, and a double-click needs them within 0.3 s.
+fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, App> {
+    let window = MainWindow::new(Box::new(fake.clone()), System::Mac)
+        .with_clock(noon)
+        .with_home(Some("/Users/test".into()));
+    let builder = Harness::builder()
+        .with_size(vec2(1100.0, 640.0))
+        .with_pixels_per_point(2.0)
+        .with_theme(theme)
+        .with_os(egui::os::OperatingSystem::Mac)
+        .with_step_dt(step)
+        .with_render_cursor(false)
+        .with_context_setup(hdm_app::theme::install);
+    #[cfg(target_os = "macos")]
+    let builder = builder.wgpu();
+    let mut h = builder.build_eframe(|_| App(window));
+    h.run_steps(3);
+    h
+}
+
+/// Compares the window with its picture in tests/snapshots; a test's pictures are gathered in one `SnapshotResults`,
+/// which fails the test when it is dropped with a difference in it.
+fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) {
+    #[cfg(target_os = "macos")]
+    {
+        h.snapshot(name);
+        results.extend(h.take_snapshot_results());
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (h, name, results);
+}
+
+/// The window set up by `setup`, pictured in light and dark.
+fn both(name: &str, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(sample()), theme);
+        setup(&mut h);
+        picture(&mut h, &format!("main_window/{name}_{suffix}"), &mut results);
+    }
+    results
+}
+
+/// Two clicks at one place (the harness gives each its own frame).
+fn double_click(h: &mut Harness<'_, App>, pos: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    for pressed in [true, false, true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.step();
+}
+
+
+#[test]
+fn the_filled_list_shows_every_download_with_the_footer_summing_up() {
+    let _pictures = both("list", |h| {
+        row_named!(h, "Big Buck Bunny.mp4").click();
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    for name in ["ubuntu-24.04-desktop-amd64.iso", "photos-2026.zip", "podcast-ep12.mp3", "archive-part2.rar"] {
+        row_named!(h, name);
+    }
+    assert_eq!(h.state().footer_text(), "0 selected · 2 active · 18.2 MB/s");
+    row_named!(h, "report.pdf").click();
+    h.run_steps(2);
+    row_named!(h, "README.md").click_modifiers(Modifiers::COMMAND);
+    h.run_steps(2);
+    assert!(h.state().is_selected(6) && h.state().is_selected(7), "⌘-click adds to the selection");
+    assert!(h.state().footer_text().starts_with("2 selected"));
+    // Pause is dimmed with only finished downloads selected; Resume, too.
+    assert!(h.get_by_role_and_label(Role::Button, t::PAUSE).accesskit_node().is_disabled());
+}
+
+#[test]
+fn an_empty_list_says_how_to_add_a_download() {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(Vec::new()), theme);
+        h.get_by_label(t::NO_DOWNLOADS);
+        assert!(h.get_by_role_and_label(Role::Button, t::DELETE).accesskit_node().is_disabled());
+        picture(&mut h, &format!("main_window/empty_{suffix}"), &mut results);
+    }
+}
+
+#[test]
+fn the_find_bar_narrows_the_list_as_you_type_and_esc_closes_it() {
+    let _pictures = both("find_bar", |h| {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        h.run_steps(3);
+        h.get_by_label(t::FIND_FIELD).type_text("bunny");
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    h.run_steps(3);
+    assert!(h.get_by_label(t::FIND_FIELD).is_focused(), "⌘F puts the keys in the field");
+    h.get_by_label(t::FIND_FIELD).type_text("anna");
+    h.run_steps(3);
+    h.get_by_label("1 of 8 shown");
+    assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().search_text(), None);
+    assert!(h.query_by_label(t::FIND_FIELD).is_none());
+    row_named!(h, "ubuntu-24.04-desktop-amd64.iso");
+}
+
+#[test]
+fn done_closes_the_find_bar_and_esc_in_an_open_menu_closes_only_the_menu() {
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::SEARCH).click();
+    h.run_steps(3);
+    assert_eq!(h.state().search_text(), Some(""));
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.run_steps(3);
+    h.get_by_label(t::TASKS);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label(t::TASKS).is_none(), "the menu closed");
+    assert_eq!(h.state().search_text(), Some(""), "the find bar stayed");
+    h.get_by_label(t::DONE).click();
+    h.run_steps(3);
+    assert_eq!(h.state().search_text(), None);
+}
+
+#[test]
+fn the_main_menu_opens_with_its_submenus() {
+    let _pictures = both("main_menu", |h| {
+        row_named!(h, "photos-2026.zip").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+        h.run_steps(3);
+        h.get_by_label(t::TASKS).hover();
+        h.run_steps(4);
+        h.get_all_by_label(t::DELETE).last().unwrap().hover();
+        h.run_steps(4);
+    });
+}
+
+#[test]
+fn a_right_click_selects_the_row_and_opens_its_menu() {
+    let _pictures = both("context_menu", |h| {
+        row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click_secondary();
+        h.run_steps(4);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    row_named!(h, "report.pdf").click_secondary();
+    h.run_steps(4);
+    assert!(h.state().is_selected(6));
+    // A finished download can be renamed and moved; it has no Connections submenu.
+    h.get_by_label("Rename…");
+    h.get_by_label("Open");
+    assert!(h.get_by_label("Resume ⌘R").accesskit_node().is_disabled(), "a finished download can't be resumed");
+    assert_eq!(h.get_all_by_label(t::CONNECTIONS).count(), 1, "only the column's title");
+    h.get_by_label(&format!("{} ⌘⌫", t::DELETE_ASK)).click();
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Delete { ids, .. }) if ids == &vec![6]));
+}
+
+fn ask_to_delete(h: &mut Harness<'_, App>, name: &str) {
+    row_named!(h, name).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, t::DELETE).click();
+    h.run_steps(3);
+}
+
+#[test]
+fn delete_asks_with_cancel_first_and_four_answers() {
+    let _pictures = both("delete_alert", |h| ask_to_delete(h, "report.pdf"));
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "report.pdf");
+    h.get_by_label("Delete “report.pdf”?");
+    h.get_by_label_contains("can't be undone");
+    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, "Move to Trash Too", t::DELETE_FOR_GOOD]
+        .iter()
+        .map(|label| h.get_by_role_and_label(Role::Button, label).rect().left())
+        .collect();
+    assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove from List, Move to Trash Too, Delete Files for Good: {buttons:?}");
+    h.get_by_label(t::CANCEL).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    assert!(fake.calls().is_empty(), "Cancel changes nothing");
+}
+
+#[test]
+fn remove_from_list_can_be_undone_from_the_footer() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "report.pdf");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["remove [6] files false"], "Return answers Remove from List");
+    assert!(h.query_by_label_contains("report.pdf, ").is_none());
+    assert_eq!(h.state().notice_text(), Some("1 removed from the list"));
+    h.get_by_label(t::UNDO_BUTTON).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls().last().unwrap(), "undo_remove");
+    row_named!(h, "report.pdf");
+    assert_eq!(h.state().notice_text(), Some("1 put back in the list"));
+}
+
+#[test]
+fn move_to_trash_too_moves_the_files_to_the_systems_bin() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "README.md");
+    h.get_by_label("Move to Trash Too").click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["remove [7] files true"]);
+    h.get_by_label(t::UNDO_BUTTON);
+}
+
+#[test]
+fn delete_files_for_good_leaves_nothing_to_undo() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    // An earlier removal could be undone; erasing forgets it, as the engine does.
+    ask_to_delete(&mut h, "README.md");
+    h.get_by_label(t::REMOVE_FROM_LIST).click();
+    h.run_steps(3);
+    ask_to_delete(&mut h, "report.pdf");
+    h.get_by_label(t::DELETE_FOR_GOOD).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls().last().unwrap(), "remove_for_good [6]");
+    assert_eq!(h.state().notice_text(), Some("1 deleted for good"));
+    assert!(h.query_by_label(t::UNDO_BUTTON).is_none());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    assert!(!fake.calls().contains(&"undo_remove".to_string()), "⌘Z has nothing to put back");
+}
+
+#[test]
+fn windows_not_built_yet_say_so() {
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::SETTINGS).click();
+    h.run_steps(3);
+    assert_eq!(h.state().dialog(), Some(&Dialog::NotBuilt(Window::Settings)));
+    h.get_by_label(t::NOT_BUILT);
+    h.get_by_label(t::OK).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    // A fresh window: an earlier click within 0.3 s would make these two a triple-click.
+    let mut h = harness_stepping(&Fake::with(sample()), Theme::Light, 0.05);
+    let at = row_named!(h, "photos-2026.zip").rect().center();
+    double_click(&mut h, at);
+    h.run_steps(3);
+    assert_eq!(h.state().dialog(), Some(&Dialog::NotBuilt(Window::Download)), "an unfinished download's window");
+}
+
+#[test]
+fn the_sidebar_filters_the_list_and_can_be_hidden() {
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_label("Finished, 3").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
+    row_named!(h, "report.pdf");
+    h.key_press_modifiers(Modifiers::MAC_CMD | Modifiers::COMMAND | Modifiers::CTRL, Key::S);
+    h.run_steps(3);
+    assert!(!h.state().layout.sidebar_shown);
+    assert!(h.query_by_label("Finished, 3").is_none());
+    assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
+}

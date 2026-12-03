@@ -31,3 +31,7 @@ design/android/*.png
 design/android/inspiration/
 # The desktop mockups' PNGs are rendered from their SVGs (sh design/desktop/render.sh).
 design/desktop/*.png
+# egui_kittest leaves these beside a snapshot that differs (app/tests/snapshots).
+*.new.png
+*.diff.png
+*.old.png
