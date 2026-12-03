@@ -30,6 +30,8 @@ The glyphs stand in for Material Symbols, one colour. Numbers in brackets are ro
 The main screen, Search, selection mode, the Download screen, Add Links, Settings, Trash and the browser all end
 their header row with ☰ Main Menu, framed, at the far right [1, 2]. Nothing sits to the right of ☰. A screen's own
 commands go in a row of their own under the header [36] or in ☰ ▸ Tasks, never in a ⋮ beside ☰.
+Browse is the one exception (Herbert, 2026-12-03, Edge for Android's arrangement): it has no header, and ☰ ends its
+bottom button row instead [62, 66]. The other screens are rebased on Edge in a later draft.
 
 ## Main screen (`main-light.png`, `main-dark.png`, `main-end.png`, `main-empty.png`)
 
@@ -163,6 +165,7 @@ Back returns to the list. Leaving the screen never stops the download. ☰ ▸ T
   - **Streams:** Video quality · Sound language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days
   - **Sign-ins and servers:** Sign-ins (opens the list: Add, Edit, Delete, Lock/Unlock, Administrator Password) · Server limits (Forget)
+  - **Browser** (`settings-browser.png`) [86–95]: Search engine · Text size · Save passwords · Site permissions · HTTPS-Only Mode · DNS over HTTPS · Delete Browsing Data; the third picture of `settings.png` is now "scrolled further", Browser comes after Network
 - The picture now has three phones (Settings, scrolled, scrolled to the end) so the new row fits without crowding; the groups and their order are unchanged.
 - **Network ▸ Only on Wi-Fi** (accepted by Herbert, 2026-12-02): off by default; when on, downloads wait while the phone is on mobile data and go on by themselves over Wi-Fi.
 - **Left out on Android:** Watch the clipboard (Android lets only the app in front read it), and the scheduler's "when the queue is done" (the app can't sleep or shut down the phone).
@@ -210,11 +213,15 @@ Decision 3, taken 2026-12-02: **GeckoView with the uBlock Origin add-on** (its M
 browser extension running unchanged inside it, linked to the app by `android/app/src/main/browser/android.js`.
 Words typed in the address field search with Google: Android tells apps no default search engine.
 
-- **How it's reached** [41]: the labelled **Browse** button in the main screen's header (a globe and the word, not an icon alone), and ☰ ▸ File ▸ Browse. The empty list names it too. It opens the last page, or a blank page with the address field focused.
-- **Address row** [42]: ← Back · → Forward (dimmed with nothing to go forward to) · the address, with the ad blocker's shield and its count at its right end · ⟳ Reload · ☰. The address field takes a web address or words to search with the phone's default search engine.
-- **The page** fills the screen between the address row and the bottom bar.
+- **How it's reached** [41]: the labelled **Browse** button in the main screen's header (a globe and the word, not an icon alone), and ☰ ▸ File ▸ Browse. The empty list names it too. It opens the last page (with tabs [54–61]: the tab that was in sight), or a blank page with the address field focused.
+- **The bars are at the bottom, as in Edge for Android** [62] (Herbert, 2026-12-03; `browser.png`). From the foot up:
+  - **The button row** [62]: five equal slots, icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (back to the list; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below).
+  - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
+  - **A strip** [65] over the field, only when the tab is in a mode: Incognito (with Leave), Reader View (with Aa and Close), translating or translated (with Cancel or Show Original).
+  - **Found on this page (N)** [64], a filled button floating over the page's foot at the right, just above the bars; outlined and dimmed with (0).
+- **The page** fills the screen from the status bar down to the bars; nothing sits at the top.
 - **The shield** [43] shows how many items were blocked on this page (12). Tapping it opens a panel near the top: "Ad blocker", "uBlock Origin's filter lists", "12 blocked on this page" (ads, trackers, pop-ups), and a switch **Block ads on releases.example.org**, on by default. Off loads that site's ads and is remembered for that site only (uBlock Origin's own power switch works per site).
-- **Bottom bar** [42, 44]: **Downloads** (back to the list) and **Found on this page (5)**, filled, its count growing as the page loads or plays more.
+- **Downloads and Found on this page** [42, 44, 64]: Downloads is the middle slot of the button row; Found on this page (5) floats above the bars, its count growing as the page loads or plays more. The shield's panel [43] opens above the bars, over the page's foot.
 - **Found on this page** [44] opens a bottom sheet that ends at its last line, the desktop extension's popup list:
   - **Played on this page:** a card per video or sound the page played or streams: a picture, the kind's badge (HLS, MP4, MP3), the name, then facts (quality, length, size, server), a quality picker for streams, **Add to Queue** and **Download**.
   - **Files on this page:** a row per file the page links to or loaded, with a checkbox, the name, size · server, and the **At least** size filter.
@@ -237,8 +244,8 @@ and favorites. It should act as a browser." The address row stays exactly as app
 
 - **☰ in the browser** [47, 48] starts with the browser's own items, then the app's menu exactly as on every other
   screen [2]. Text only, one left edge, like the main menu:
-  - **Add to Favorites** (or **Remove from Favorites** when the page is already one) · **Favorites** · **History** ·
-    **Incognito** — File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager — Quit Herb's DM.
+  - Now (2026-12-03) the sheet of labelled icons described under "☰ in Browse" below [66]; Add to Favorites, Favorites
+    and History are in its grid, Incognito became New Incognito Tab [59].
   - **Add to Favorites** [47] keeps the page you're on, under its title; the item then reads Remove from Favorites. Either
     way a short note shows for a few seconds above the bottom bar, with **Undo** [53].
   - **While incognito** the Incognito item is gone (Leave, on the strip, is the one way out); Add to Favorites, Favorites
@@ -266,11 +273,11 @@ and favorites. It should act as a browser." The address row stays exactly as app
   - Under the list: "While browsing, ☰ ▸ Add to Favorites keeps the page you're on here."
   - Empty: a star, "No favorites yet", "While browsing, choose ☰ ▸ Add to Favorites to keep the page here."
 - **Incognito** [52]:
-  - **Way in:** ☰ ▸ Incognito. It opens an empty incognito page with the address field focused, and a page in the
+  - **Way in:** ☰ ▸ New Incognito Tab (since tabs [59]). It opens an empty incognito tab with the address field focused, and a page in the
     middle that says what it means: not in History, not reopened by Browse; Leave deletes its cookies and site data (signed
     out of each site used); downloads still go to the list and favorites are kept.
   - **Looks:** the status bar, address row and bottom bar take a dark violet tint (a stand-in, the same in light and
-    dark), and a **strip** under the address row reads "Incognito · not kept in History" with **Leave**. Everything else
+    dark), and a **strip** just above the address field [65] reads "Incognito · not kept in History" with **Leave**. Everything else
     (Back, Forward, the shield, ⟳, ☰, Downloads, Found on this page) works as usual. On the empty incognito page
     **Found on this page (0)** is outlined and dimmed, as it is on any page with nothing found.
   - **Way out:** **Leave** on the strip, the only one. It deletes the session's cookies, site data, cache and its
@@ -287,6 +294,158 @@ browser's (Firefox, Chrome, Lightning and 1DM, ADM); grouping by day, the search
 private tint and "deleted when it ends" from Firefox, and "downloads and bookmarks stay" from Chrome; remove one page from
 1DM's long-press "Remove from history" made a visible ✕. **Ours:** Add to Favorites turning into Remove from
 Favorites in the same place, the strip with Leave, and one browser page in place of private tabs.
+
+## Tabs in the browser (`tabs.png`, `tabs-more.png`) [54–61]
+
+Asked by Herbert (2026-12-03): "the browser should support tabs". Each tab is a page of its own, with its own
+Back and Forward, its own **Found on this page** list and its own ad-blocker count. Nothing else in the browser moves.
+
+- **The tab button** [54]: a rounded square holding the number of open tabs, the fourth slot of the bottom button row,
+  just left of ☰, where Edge puts it (‹ › Downloads ▢ ☰). The address field keeps its whole width. Past 99 the square shows ∞. On an incognito tab it counts the
+  incognito tabs, in the violet tint. Tap: opens **Tabs**. No swipe or long-press action: long press shows its
+  tooltip only.
+- **Tabs** [55, 96], a full screen in the shape of Edge's tab page:
+  - **Header:** ← · **Tabs 3 | Incognito 2** as one two-part switch in the middle [59, 96] (with none open: "Incognito", no 0) · ☰. It opens on the section of the tab you were on.
+  - **At the foot** [56], where Edge keeps its +: **Close All** (outlined, at the left) and **+ New Tab** (filled, at the right); in the Incognito section **Leave** (dimmed with none open) and **+ New Incognito Tab**.
+  - **The list:** one row per tab in the order they were opened, new ones at the end: the site's small icon, the
+    page's title, then the site · "N found" when the page has found anything [58], and **✕** at the right end. The tab
+    in sight is marked: a tinted card with a bar at its left (TalkBack: "current tab"). **Tap** a row shows that tab in the browser.
+  - Under the list, one line: "Tap a tab to show it. Normal tabs come back after a restart." (Incognito: "Leave closes every incognito tab and deletes their cookies.") New-window links opening as tabs [60] is behaviour only, with no line of its own.
+  - ✕ on a row: "Tab closed" with **Undo** just above the foot's buttons (`tabs.png`, right).
+  - No thumbnails and no grid: a row reads like History and Favorites, and the title and site say which page it is.
+  - Back (← or the system's) returns to the tab in sight.
+- **New Tab** [56] (☰ ▸ New Tab, or Tabs ▸ New Tab) opens a blank tab at the end, shown at once, with the address
+  field focused and the keyboard up; Found on this page reads (0), dimmed, as on any page with nothing found.
+  **New Incognito Tab** (☰, or Tabs ▸ Incognito) does the same in the violet tint with the strip.
+- **Closing** [57]:
+  - **✕** on a row closes that tab at once, with "Tab closed" and **Undo** at the foot of Tabs; Undo puts it back
+    in its place and loads its page again (its Found list fills again as it loads).
+  - Closing the tab in sight shows the one below it in the list (or above, if it was last).
+  - Closing the **last** normal tab, or **Close All**, leaves one blank tab with the address field ready and goes
+    back to the browser, with "Tab closed" or "3 tabs closed" and **Undo** above the keyboard: the browser always has a
+    page, as Firefox opens its new-tab page when the last tab closes.
+  - **Back** on a tab a page opened [60], with nothing left to go back to, closes it and shows the tab that opened it.
+- **Found on this page and the shield follow the tab in sight** [58]: switching tabs switches the bottom bar's count,
+  the sheet's lists and the shield's count. A tab out of sight keeps finding what its page loads (a stream it
+  plays stays with that tab); closing a tab drops its list (what was added to the queue stays in the list, as now).
+- **Incognito tabs** [59] replace the one incognito page:
+  - **☰ ▸ New Incognito Tab** in place of ☰ ▸ Incognito; it stays in ☰ while incognito, as it adds another.
+  - All incognito tabs share one session (one set of cookies), kept apart from the normal tabs.
+  - Each incognito tab keeps the violet tint and the strip "Incognito · not kept in History" with **Leave** (`incognito.png`).
+  - **Leave** (on the strip, or Tabs ▸ Incognito ▸ Leave) closes every incognito tab, deletes their cookies, site
+    data and cache, and shows the normal tab that was in sight, with "Incognito ended; its cookies are deleted".
+    Closing the last incognito tab with ✕ does the same. Neither has Undo: the cookies are gone.
+  - ✕ on one incognito tab while others stay: "Tab closed" with **Undo**.
+  - Switching to a normal tab doesn't end incognito: its tabs wait in Tabs ▸ Incognito until Leave, Quit Herb's DM,
+    or Android closing the app.
+- **A page's new-window links** [60] (`target=_blank`, `window.open` after a tap) open in a new tab, shown at once,
+  in the same mode (from an incognito tab, an incognito tab); the square's count goes up. `window.close()` from a page closes its tab.
+  Pop-ups a page opens by itself stay blocked (uBlock Origin's pop-up filters).
+- **After a restart** [61], Browse reopens every normal tab, in order, with the one that was in sight in front and
+  each tab's Back and Forward list; a tab loads its page when it's first shown. Incognito tabs are never kept.
+- **☰ in the browser** holds New Tab and New Incognito Tab in its grid [66]; `browser-menu.png` and `incognito.png` are
+  redrawn with them (2026-12-03).
+
+**From** (rows 54–61 of `references.md`): the count square beside the menu from Firefox and Chrome; the switcher as a
+list with ✕ per tab, Close All, "Tab closed" with Undo and the blank tab after the last one closes from Firefox;
+normal and private tabs as two sections from Firefox's tabs screen (Chrome and Samsung Internet keep them apart too);
+new-window links as new tabs, Back closing them, and reopening normal tabs at start from Firefox's tab features.
+**Ours:** each tab's found count in its row, New Tab and Close All in a row of their own rather than a ⋮, and Leave as
+the one command that ends every incognito tab.
+
+## Firefox's browser features in Browse (`browser-menu.png`, `find-reader.png`, `translate.png`, `long-press.png`, `prompts.png`, `prompts-more.png`, `new-tab.png`, `settings-browser.png`, `settings-browser-more.png`) [62–96]
+
+Asked by Herbert (2026-12-03): "add all browser features from the source browser", the source being Firefox for
+Android (Browse runs on its engine, GeckoView); the list and what was left out are in `firefox-features.md`. Then the
+same day: "rebase HDM's for Android's UI based on Edge for Android, toolbar on the bottom, icons same size as edge
+uses": Browse takes Edge's arrangement (bars at the bottom, ☰ as a sheet) and Firefox's list of features. Edge's
+Copilot, sign-in, rewards and news feed are left out.
+
+- **☰ in Browse** [66], Edge's menu sheet (a handle, then labelled icons in a grid), ending at its last item:
+  - **Grid, four to a row, each an icon over its name:** New Tab · New Incognito Tab · Favorites · History —
+    Add to Favorites (Remove from Favorites on a saved page) · Find in Page · Share · Desktop Site (a check on its
+    tile when on, per tab) — Reader View · Translate · Save as PDF · Print.
+  - **Then the app's menu as on every screen** [2], text rows: File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About
+    Herb's Download Manager — Quit Herb's DM.
+  - The same items while incognito. Reader View, Translate, Find in Page, Desktop Site and Save as PDF are dimmed on a
+    blank tab; Reader View is dimmed on a page with no article.
+  - Drag down, Back or a tap outside closes it.
+- **Find in Page** [67]: the field ("ubuntu"), "2 of 7" inside its end, **▲** · **▼** · **✕**, riding on the keyboard in
+  place of the address field; matches are marked on the page, the current one stronger. Enter or ▼ goes to the next.
+  With none: "0 of 0". ✕ or Back closes it and drops the marks.
+- **Desktop Site** [68]: the page reloads asking for the desktop version; the check stays on that tab only, and a new tab starts without it.
+- **Share** [69]: Android's Sharesheet with the page's title and address.
+- **Reader View** [70]: the page's article alone (title, site · minutes to read, text), and the strip "Reader View"
+  with **Aa** and **Close**. **Aa** opens a sheet: Font Sans serif | Serif, Text size − 100% +, Colours Light | Sepia
+  | Dark. Kept for every reader page. Close (or Back) shows the page again. Found on this page keeps working.
+- **Translate** [71]: ☰ ▸ Translate opens "Translate this page?" with **From** (the page's language, found by the
+  engine) and **To** (the phone's language), the note that the first time that language is downloaded once from
+  Mozilla (its size, free, no account) and that pages are then translated on the phone, and **Not Now** · **Translate**.
+  While its language downloads, the strip says so with a bar and **Cancel**; then "Translated from German" with
+  **Show Original**. The languages are kept; Delete Browsing Data can remove them. No offer pops up by itself.
+- **Save as PDF** and **Print** [72]: both open **Android's own print sheet** (the system's print service) with the page;
+  Save as PDF picks its "Save as PDF" printer, so Android asks where to keep the file. Nothing of ours is drawn for it.
+- **Long press** [73, 74, 75], each a sheet ending at its last item, its head naming what was pressed:
+  - **On a link** [73]: the link's text and address, then Open in New Tab · Open in Incognito Tab · Download with
+    Herb's DM · Copy Link · Copy Link Text · Share Link. On an incognito tab, Open in New Tab isn't there (Firefox does
+    the same): Open in Incognito Tab is the way.
+  - **On a picture** [74]: its picture, name and address, then Open in New Tab · Download with Herb's DM · Copy Picture ·
+    Copy Picture Address · Share Picture. A picture that is also a link adds the link's items under these.
+  - **Selected text** [75]: Android's own text bar over the selection: Copy · Search · Share · Select all (and Android's
+    ⋮). Search opens the results in a new tab, with the search engine in Settings.
+  - Download with Herb's DM opens New Download over the page [45]. Open in New Tab opens it behind, with "New tab
+    opened" and **Show** [76]; the tab button counts it.
+- **Page prompts** [77–82], each a dialog near the top over the dimmed page, or Android's own sheet:
+  - **Drop-down list** [77]: the list's options as a choice; tap one to pick it and close; Cancel. A list that allows
+    several has checkboxes and OK. **Dates, times and colours** use Android's own pickers (Material's date and time
+    pickers), nothing of ours.
+  - **Alert and confirm boxes** [78]: "SITE asks" (or "says"), the page's text, **Don't let this page ask again** (after
+    a page's second box), and **OK** · **Cancel** (filled, the default) for a confirm; **OK** alone for an alert.
+  - **Sign-in box** (a site's HTTP sign-in) [79]: "Sign in to SITE", User name, Password (with the eye), **Remember in
+    Sign-ins** (on; off and hidden while incognito), **Cancel** · **Sign In**. Remembered, it goes into the app's own
+    Sign-ins (spec §9.1), which downloads from that site use too.
+  - **Choose file** [80]: Android's own sheet (Files, Photos, Camera, as the page asks). The page gets only the picked file.
+  - **Full screen** [81]: a page's video fills the phone, the bars and status bar hidden; it turns sideways with the
+    phone; a note "Back leaves full screen" for a moment; Back leaves.
+  - **A link to another app** [82] (mail, phone, maps, a store's `intent://`): "Open in Maps?" (the app's name),
+    "This link opens another app. You leave Herb's DM's browser.", **Open** · **Cancel** (filled, the default). No
+    "always" option. A link no app takes opens its fallback page, or says "No app on this phone opens this link".
+- **New tab page** [83]: Favorites (the first four, in their order) and Most visited (four from History, never from
+  incognito tabs) as tiles with their names, the address field ready over the keyboard. Tap a tile to open it. An
+  incognito tab shows its explanation instead.
+- **Suggestions while typing** [84]: rows just above the field, nearest first: "SEARCH TEXT · Search with Google", then
+  Favorites and History pages whose title or address holds the text, each marked by its icon (star, clock) and word.
+- **Pull to reload** [85]: pulling the page down from its top shows a round reload sign; letting go reloads.
+- **Settings ▸ Browser** [86], a group at the end of Settings (`settings-browser.png`):
+  - **Search engine** [87]: Google (as now) · DuckDuckGo · Bing · Startpage · Ecosia · Wikipedia; a choice that
+    applies at once.
+  - **Text size** [88]: as the phone's (100%) by default; a slider from 50% to 200% with a sample line.
+  - **Save passwords** [89, 90]: a switch, on. A page's sign-in form, once sent, asks **"Save password for SITE?"**
+    (User name and Password, editable) with **Never for This Site** · **Not Now** · **Save**. Saved passwords go into
+    the app's **Sign-ins** (☰ ▸ Settings ▸ Sign-ins), one store with the download sign-ins, behind the Administrator
+    Password (spec §9.1; the first save asks to create it, or Store as Plain Text, or Not Now). Browse fills them in on
+    their sites once Sign-ins are unlocked. Sign-ins lists each one (site, user name, "saved from Browse" or "for
+    downloads") with **✎**: Edit Sign-in (Site, User name, Password, **Delete** · **Cancel** · **Save**; Delete asks
+    first, Cancel the default). Its row of its own: **Add** · **Lock** · **Change Password**. Locked, it asks for the
+    Administrator Password first. Never for This Site is kept as an entry, removable with ✎ ▸ Delete.
+  - **Site permissions** [91, 92]: a site that wants the location, camera, microphone or notifications asks first:
+    a sheet "Allow SITE to use your location?", **Remember for this site** (on), **Allow** · **Don't Allow** (filled,
+    the default). Allowed, Android then asks for Herb's DM's own permission if it hasn't it yet. The Settings screen
+    lists the sites answered, each with what it was told and ✕ to forget it, with Undo.
+  - **HTTPS-Only Mode** [93]: a switch, off (as Firefox). On, an address without https is tried over https, and a site
+    that can't shows "Secure site not available" with **Go Back** (the default) and **Continue to HTTP Site**.
+  - **DNS over HTTPS** [94]: Off (the phone's own DNS and its Private DNS, the default) · Cloudflare · NextDNS ·
+    Custom… (an https:// address). For Browse's pages only: downloads use the phone's DNS.
+  - **Delete Browsing Data** [95]: a dialog: Cookies and site data (on) · Cached pictures and files (on, with the size) ·
+    Open tabs · Site permissions · Translation languages, each with what it means; "Favorites, sign-ins, History and
+    downloads stay." **Delete** · **Cancel** (filled, the default). It can't be undone, so it asks; then "Browsing data
+    deleted". History has its own Clear History [50].
+
+**From** (rows 62–96 of `references.md`): Edge for Android's arrangement (bars at the bottom, five equal slots, the menu
+as a sheet of labelled icons, Tabs as a page with a two-part switch at the top) from its own layouts and Herbert's
+picture; the features and their wording from Firefox's source (menu, find, reader, translations, long-press menus,
+prompts, permissions, app links, settings). **Ours:** Downloads in Edge's middle slot, Found on this page floating above
+the bars, the strip for a tab's mode, the app's menu under the grid, one Sign-ins store for pages and downloads.
 
 ## Share and the Sharesheet (`share.png`) [29]
 
@@ -323,11 +482,21 @@ second says what it does, from spec §3's hover texts; a hardware keyboard's sho
 | Main header | 🔍 | Search | Search: show only downloads whose name, link or note contains some text |
 | Every other full screen's header | ☰ | Main Menu | Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit |
 | Search, Add Links, Download screen, Settings, Trash | ← | Back | Back: return to the list (closes the search) |
+| Browser button row | Tab button with count | Tabs, N open (incognito: Tabs, N incognito open) | Tabs: N open; see, switch and close tabs |
+| Browser button row | Downloads (tray) | Downloads | Downloads: back to the download list; this tab stays open |
+| Browser button row | ☰ | Main Menu | Main Menu: new tabs, Favorites, History, Find in Page and this page's tools, then every command, to Quit |
+| Find in Page bar | ▲ / ▼ / ✕ | Previous result / Next result / Close Find | Previous Result / Next Result: the one before or after on the page · Close Find |
+| Reader View strip | Aa | Text settings | Reader View text: font, size and colours |
+| Address field (editing) | ✕ | Clear address | Clear: empty the field |
+| Sign-ins row | ✎ | Edit sign-in for SITE | Edit Sign-in: change or delete this sign-in |
+| Site permissions row | ✕ | Forget SITE's answers | Forget: the site asks again next time (Undo brings it back) |
+| Password fields | Eye | Show password | Show Password: show what's typed while held |
+| Tabs | ← | Back | Back: return to the page in sight |
+| Tabs row | ✕ | Close tab TITLE | Close Tab: close “TITLE” (Undo brings it back) |
 | History, Favorites | ← | Back | Back: return to the browser (in History's search: Back: close the search and show every page) |
-| Browser | ← / → | Back / Forward | Back: the page before · Forward: the page after |
-| Browser | ⟳ | Reload | Reload: load this page again and look through it again |
-| Browser | Shield with count | Ad blocker, N blocked | Ad blocker: N items blocked on this page; turn it off for this site |
-| Browser address row | ☰ | Main Menu | Main Menu: Favorites, History, Incognito and every command, to Quit |
+| Browser button row | ‹ / › | Back / Forward | Back: the page before · Forward: the page after |
+| Address field | ⟳ | Reload | Reload: load this page again and look through it again |
+| Address field | Shield with count | Ad blocker, N blocked | Ad blocker: N items blocked on this page; turn it off for this site |
 | History row | ✕ | Remove PAGE from History | Remove from History: take this page out (Undo brings it back) |
 | Favorites row | ✎ | Edit PAGE | Edit Favorite: rename this favorite or remove it |
 | History header | 🔍 | Search History | Search History: show only pages whose title or address holds some text |
@@ -345,7 +514,7 @@ second says what it does, from spec §3's hover texts; a hardware keyboard's sho
 | Mirrors row | Checkbox | Use SOURCE | Use this source: turn it off to stop downloading from it |
 
 The buttons with words under their icons (the selection row, the Download screen's row) carry the same tooltips
-from spec §3 and §4.1, and their word is their label.
+from spec §3 and §4.1, and their word is their label. Tabs' New Tab, Close All, New Incognito Tab and Leave are labelled the same way (Close All: "Close all normal tabs (Undo brings them back)"; Leave: "Close every incognito tab and delete their cookies"); the Tabs | Incognito choice reads "Tabs, 3 open" and "Incognito, 2 open".
 
 ## Ways back for actions that change data
 
@@ -358,6 +527,8 @@ from spec §3 and §4.1, and their word is their label.
 - **Unticking a source:** tick it again. **Removing a source:** add it again with Add Mirror….
 - **Removing a page from History, adding or removing a favorite:** a note with **Undo** for a few seconds. **Clear History** asks first, Cancel the default; it can't be undone.
 - **Leave Incognito:** deletes that session's cookies and site data at once, by design; there's nothing to bring back.
+- **Deleting a sign-in:** asks first, Cancel the default. **Forgetting a site's permission:** a note with **Undo**. **Delete Browsing Data:** asks first, Cancel the default; can't be undone.
+- **Closing a tab, Close All:** a note with **Undo** for a few seconds ("Tab closed", "3 tabs closed"); Undo reopens them in their places. Leave and closing the last incognito tab have no Undo (above).
 - **Settings:** each change can be changed back; nothing is erased.
 - **Quit:** asks while downloads run, Cancel the default.
 
@@ -372,8 +543,9 @@ from spec §3 and §4.1, and their word is their label.
 
 ## What is remembered
 
-The chosen filter chip, the Download screen's last tab, the browser's last page (never an incognito one), its History and
-Favorites, and each site's ad-blocker switch (not one set while incognito),
+The chosen filter chip, the Download screen's last tab, the browser's open normal tabs, their order, each one's Back and Forward list and which one was in sight (never an incognito tab), its History and
+Favorites, and each site's ad-blocker switch (not one set while incognito), each site's permission answers, the
+Reader View text settings, the downloaded translation languages, and the Browser settings,
 the last Save to folder, and every setting. Leaving the main screen (Back or Home) keeps the app running in the background with
 its notification while anything downloads or the queue waits; Quit Herb's DM stops it.
 
