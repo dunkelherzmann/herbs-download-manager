@@ -122,6 +122,27 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Herb's DM").assertIsDisplayed()
     }
 
+    /**
+     * enhancements.md 2026-12-03 (Herbert: "the downloads page should have an option to select/deselect all"): Select All
+     * in the selection header selects every download shown, then reads Deselect All, which unselects them; ☰ ▸ Tasks ▸
+     * Select All starts a selection of them all.
+     */
+    @Test fun selectAllAndDeselectAll() {
+        addDirect("$L/small.bin")
+        addDirect("$L/sum.bin")
+        waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
+        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        waitFor("1 selected")
+        rule.onNodeWithContentDescription("Select All").performClick()
+        waitFor("2 selected")
+        rule.onNodeWithContentDescription("Deselect All").performClick()
+        rule.onNodeWithText("Herb's DM").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
+        rule.onNodeWithText("Tasks").performClick()
+        rule.onNodeWithText("Select All").performClick()
+        waitFor("2 selected")
+    }
+
     /** android-bugs.md: double-clicking a finished download whose file is gone did nothing. */
     @Test fun tappingAFinishedDownloadWhoseFileIsGoneOpensItsScreen() {
         addDirect("$L/small.bin")

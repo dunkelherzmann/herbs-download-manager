@@ -370,3 +370,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Android
 - [ ] **Android: a Desktop site mode in the in-app browser.** *Requested 2026-12-03 · Android.* His words, on WhatsApp Web's "use WhatsApp Web from a browser on your computer" page in Browse: "will need desktop mode to get past this". ☰ ▸ Desktop site loads the page again as a computer's browser at a computer's width (a ✓ while on), as phone browsers offer it; again, the phone's site. `BrowseTest.desktopSiteLoadsThePageAsAComputerAndBack`.
   - [ ] Android
+- [ ] **Android: Select All and Deselect All on the downloads list.** *Requested 2026-12-03 · Android.* His words: "the downloads page should have an option to select/deselect all". The selection header has Select All beside ☰ (every download the list shows, by its chip and search), which reads Deselect All once all are selected; ☰ ▸ Tasks ▸ Select All starts a selection from the list. `MainScreenTest.selectAllAndDeselectAll`.
+  - [ ] Android

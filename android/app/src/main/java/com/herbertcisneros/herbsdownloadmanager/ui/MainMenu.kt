@@ -150,6 +150,12 @@ fun MainMenu(ui: Ui, open: Boolean, browser: com.herbertcisneros.herbsdownloadma
             }
             Page.Tasks -> {
                 backTo(Page.Root, "Tasks")
+                // On the list: every download it shows (or none again, once all are selected).
+                if (ui.screen == Screen.Main) {
+                    val all = ui.shown.isNotEmpty() && ui.selection.containsAll(ui.shown)
+                    item(if (all) "Deselect All" else "Select All", ui.shown.isNotEmpty()) { ui.selectAllShown() }
+                    HorizontalDivider()
+                }
                 // Resume with nothing selected starts the waiting downloads (spec T2).
                 item("Resume") { model.resume(targets) }
                 item("Pause", chosen.isNotEmpty()) { ui.pause(targets) }
