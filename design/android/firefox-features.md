@@ -53,7 +53,6 @@ GeckoView's documentation; the research is in the session's notes. Each feature 
   rule)
 - Site permissions: location, camera, microphone, notifications, asked per site and remembered (all refused today)
 - HTTPS-Only Mode
-- DNS over HTTPS
 - Delete Browsing Data (cookies and site data, cache, open tabs)
 
 ## Left out, and why
@@ -70,5 +69,7 @@ GeckoView's documentation; the research is in the session's notes. Each feature 
   read every page and download
 - **Tab groups, inactive tabs, closing tabs after a week, toolbar at the bottom, a tab strip for tablets, shake
   gesture:** options over simplicity (his rule); one layout
+- **DNS over HTTPS:** Android's own Private DNS (Settings ▸ Network) already covers every app, downloads included;
+  Browse's would cover web pages only
 - **Firefox Labs, remote debugging, data collection, Gecko logs, language:** developer or Mozilla-only settings; the
   app follows the phone's language
