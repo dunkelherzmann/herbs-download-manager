@@ -281,7 +281,12 @@ fn save_manifest(manager: &Manager, text: &str, base: Option<&str>) -> Result<St
         (text.to_string(), "mpd")
     } else if text.trim_start().starts_with("#EXTM3U") {
         let base = base.and_then(|b| reqwest::Url::parse(b).ok()).ok_or("A playlist needs the address it came from")?;
-        (absolute_playlist(text, &base), "m3u8")
+        let whole = absolute_playlist(text, &base);
+        // Made whole, a playlist of short lines grows (each a full address): the copy has a limit of its own.
+        if whole.len() > 16 * 1024 * 1024 {
+            return Err("That manifest is too big".into());
+        }
+        (whole, "m3u8")
     } else {
         return Err("That isn't a DASH manifest or an HLS playlist".into());
     };

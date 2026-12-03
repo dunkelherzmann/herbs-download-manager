@@ -10,6 +10,8 @@ version is live (the store's public product details) and fails unless the packag
 Prints one line per check and exits 1 on the first failure.
 """
 import json
+import posixpath
+import re
 import struct
 import sys
 import urllib.request
@@ -29,8 +31,20 @@ def png_size(data):
     return struct.unpack(">II", data[16:24])
 
 
+def packed_path(page, ref):
+    """The zip's name for what a page loads (`./x.js?v=1` beside `a/page.html` is `a/x.js`), or None for a web
+    address, a data: or javascript: link, or an anchor in the page."""
+    ref = ref.split("#")[0].split("?")[0].strip()
+    if not ref or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", ref) or ref.startswith("//"):
+        return None
+    base = "" if ref.startswith("/") else posixpath.dirname(page.lstrip("/"))
+    return posixpath.normpath(posixpath.join(base, ref.lstrip("/")))
+
+
 def version_key(v):
-    return tuple(int(p) for p in v.split("."))
+    """1.43 and 1.43.0 are the same version."""
+    parts = [int(p) for p in v.split(".")]
+    return tuple(parts + [0] * (4 - len(parts)))
 
 
 def main():
@@ -83,11 +97,11 @@ def main():
         fail(f"files the manifest names aren't in the zip: {missing}")
     print(f"edge-store-check: all {len(set(wanted))} files the manifest names are in the zip ({len(names)} files)")
     # Each page the manifest names loads its scripts and styles from the zip too.
-    import re
     for page in [p for p in set(wanted) if p.endswith(".html")]:
         text = z.read(page.lstrip("/")).decode("utf-8", "replace")
-        for ref in re.findall(r'(?:src|href)="([^":#?]+)"', text):
-            if ref.lstrip("/") not in names:
+        for ref in re.findall(r'(?:src|href)\s*=\s*["\']([^"\']+)["\']', text):
+            path = packed_path(page, ref)
+            if path is not None and path not in names:
                 fail(f"{page} loads {ref}, which isn't in the zip")
     for label, path in icons.items():
         size = png_size(z.read(path.lstrip("/")))

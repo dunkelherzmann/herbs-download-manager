@@ -274,6 +274,11 @@ fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
     let huge = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024));
     let too_big = ask(json!({"command": "add", "urls": [master], "manifest": huge, "stream": true, "name": "big.mp4"}));
     assert!(too_big.error.as_deref().is_some_and(|e| e.contains("too big")), "{too_big:?}");
+    // Short lines under the limit that would grow past 16 MB once each is a whole address aren't kept either.
+    let swelling = format!("#EXTM3U\n{}", "a\n".repeat(1_000_000));
+    assert!(swelling.len() < 4 * 1024 * 1024);
+    let swelled = ask(json!({"command": "add", "urls": [master], "manifest": swelling, "stream": true, "name": "swell.mp4"}));
+    assert!(swelled.error.as_deref().is_some_and(|e| e.contains("too big")), "{swelled:?}");
     let just = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024 - 40));
     assert!(just.len() <= 4 * 1024 * 1024);
     let fits = ask(json!({"command": "add", "urls": [master], "manifest": just, "stream": true, "name": "fits.mp4", "queue": true}));
