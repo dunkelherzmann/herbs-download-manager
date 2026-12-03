@@ -436,6 +436,26 @@ class ShotsTest : Base() {
         shot("found-files")
     }
 
+    /** ☰ ▸ Full Screen and a page in it (enhancements.md 2026-12-03), on Wikipedia. */
+    @Test fun fullScreenPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.runOnUiThread { page.go("https://en.m.wikipedia.org/wiki/Web_browser") }
+        waitUntil(60) { !page.loading && page.url.contains("Web_browser") }
+        menu()
+        rule.onNodeWithTag("tile:Full Screen").performScrollTo()
+        shot("menu-full-screen")
+        rule.onNodeWithTag("tile:Full Screen").performClick()
+        waitUntil(10) { page.immersive }
+        shot("full-screen", wait = 1500)
+    }
+
     @Test fun browsePictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")

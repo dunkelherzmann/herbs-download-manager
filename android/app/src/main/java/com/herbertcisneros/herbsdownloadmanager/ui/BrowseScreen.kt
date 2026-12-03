@@ -1,5 +1,10 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.outlined.Close
@@ -140,10 +145,11 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
         tab.savedState = null
     }
     IncognitoBars(page.incognito)
-    FullScreen(page.fullScreen)
+    FullScreen(page.fullScreen || page.immersive, turn = page.fullScreen)
     BackHandler {
         when {
             page.fullScreen -> page.session.exitFullScreen()
+            page.immersive -> page.immersive = false
             page.finding -> page.closeFind()
             page.reader != null -> page.readerView(false)
             editing -> editing = false
@@ -170,7 +176,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
             // Found on this page above the bars, and above a note while one shows [64].
             Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                if (!editing && !page.fullScreen && !blank) FoundButton(page) { found = true }
+                if (!editing && !page.fullScreen && !page.immersive && !blank) FoundButton(page) { found = true }
                 NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
             }
             // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
@@ -179,8 +185,10 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             if (editing) Box(Modifier.align(Alignment.BottomCenter)) {
                 Suggestions(ui, typed) { page.go(it); typed = "" }
             }
+            // Full Screen: one small see-through button brings the bars back; it can be dragged along the right edge.
+            if (page.immersive && !page.fullScreen) LeaveFullScreen { page.immersive = false }
         }
-        if (!page.fullScreen) 
+        if (!page.fullScreen && !page.immersive) 
         Incognito(page.incognito) {
             Surface(color = if (page.incognito) MaterialTheme.colorScheme.surface else bandColor()) {
                 Column(Modifier.navigationBarsPadding()) {
@@ -207,9 +215,12 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     PermissionSheet(page)
 }
 
-/** A page's video in full screen [81]: the status and navigation bars hidden, turning with the phone; Back leaves. */
+/**
+ * A page's video in full screen [81] or ☰ ▸ Full Screen: the status and navigation bars hidden (a swipe from the edge
+ * shows them for a moment); a video's also turns with the phone. Back leaves.
+ */
 @Composable
-private fun FullScreen(on: Boolean) {
+private fun FullScreen(on: Boolean, turn: Boolean) {
     val view = LocalView.current
     LaunchedEffect(on) {
         val activity = view.context as? android.app.Activity ?: return@LaunchedEffect
@@ -217,10 +228,27 @@ private fun FullScreen(on: Boolean) {
         if (on) {
             bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            if (turn) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         } else {
             bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+}
+
+/**
+ * Full Screen's way back (enhancements.md 2026-12-03): a 40 dp round see-through button at the right edge, a little
+ * above the middle, that a finger can drag up or down out of the page's way; a tap brings the bars back.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave: () -> Unit) {
+    var y by remember { mutableStateOf(0f) }
+    Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
+        .offset { androidx.compose.ui.unit.IntOffset(0, y.toInt()) }
+        .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); y += dy } }) {
+        androidx.compose.material3.IconButton(onClick = onLeave,
+            modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
+            Icon(Icons.Outlined.FullscreenExit, contentDescription = "Leave Full Screen", tint = androidx.compose.ui.graphics.Color.White)
         }
     }
 }

@@ -175,8 +175,8 @@ VPN settings) · **✕** at the right, on that second line.
 handle, a grid of labelled icons, then the app's menu as text rows, ending at its last item.
 
 - **The grid's first row, on every tab:** New Tab · New Incognito Tab · Favorites · History.
-- **On a web page's tab, two more rows** (`browser-menu.png`): Add to Favorites (Remove from Favorites on a saved page)
-  · Find in Page · Share · Desktop Site — Reader View · Translate · Save as PDF · Print. On a blank tab they're all
+- **On a web page's tab, three more rows** (`browser-menu.png`): Add to Favorites (Remove from Favorites on a saved page)
+  · Find in Page · Share · Desktop Site — Reader View · Translate · Save as PDF · Print — Full Screen. On a blank tab they're all
   dimmed (nothing to act on); Reader View is also dimmed on a page with no article.
 - **Then the app's menu as text:**
   - **File** ▸ New Download… · Browse · Add from Clipboard · Import Links… · Batch Download… · Export Links…
@@ -480,6 +480,12 @@ Copilot, sign-in, rewards and news feed are left out.
   place of the address field; matches are marked on the page, the current one stronger. Enter or ▼ goes to the next.
   With none: "0 of 0" in red, ▲ and ▼ dimmed (`find-reader.png`, right). ✕ or Back closes it and drops the marks.
 - **Desktop Site** [68]: the page reloads asking for the desktop version; the check stays on that tab only, and a new tab starts without it.
+- **Full Screen** (2026-12-03, Herbert: "a minimal or fullscreen mode on the browser mode to be able to access webpage
+  controls without having them obscured by HDM's own ui"; a tile on a row of its own after Print, `menu-full-screen.png`):
+  the address row, the button row, Found on this page and Android's status and navigation bars go, and the page takes
+  the whole screen (`full-screen.png`). A round see-through button (40 dp, ⤡) at the right edge, a little above the
+  middle, brings them back and can be dragged up or down out of the page's way; Back does the same without leaving the
+  page. Per tab; a page's own video full screen [81] works as before.
 - **Share** [69]: Android's Sharesheet with the page's title and address.
 - **Reader View** [70]: the page's article alone (title, site · minutes to read, text), and the strip "Reader View"
   with **Aa** and **Close**. **Aa** opens a sheet: Font Sans serif | Serif, Text size − 100% +, Colours Light | Sepia

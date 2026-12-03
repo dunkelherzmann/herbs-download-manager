@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
@@ -160,6 +161,10 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                         tile(Icons.Outlined.Translate, "Translate", web) { browser.askTranslate = true }
                         tile(Icons.Outlined.PictureAsPdf, "Save as PDF", web) { printPage(ctx, browser, pdf = true) }
                         tile(Icons.Outlined.Print, "Print", web) { printPage(ctx, browser, pdf = false) }
+                    }
+                    GridRow {
+                        tile(Icons.Outlined.Fullscreen, "Full Screen", web) { browser.immersive = true }
+                        Spacer(Modifier.weight(3f))
                     }
                 }
                 HorizontalDivider(Modifier.padding(top = 4.dp))
