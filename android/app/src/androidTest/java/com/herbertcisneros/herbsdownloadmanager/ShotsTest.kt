@@ -496,8 +496,16 @@ class ShotsTest : Base() {
         shot("long-press")
         back()
         waitUntil(15) { page.contextMenu == null }
-        device.click(x, view.top + (view.height() * 0.58f).toInt())
-        waitUntil(15) { rule.onAllNodes(hasText("Noble Numbat")).fetchSemanticsNodes().isNotEmpty() }
+        val choices = { rule.onAllNodes(hasText("Noble Numbat")).fetchSemanticsNodes().isNotEmpty() }
+        for (round in 1..3) {
+            Thread.sleep(800)
+            val v = geckoOnScreen()
+            device.click(v.centerX(), v.top + (v.height() * 0.58f).toInt())
+            if (runCatching { waitUntil(8) { choices() } }.isSuccess) break
+        }
+        runCatching { waitUntil(5) { choices() } }.onFailure {
+            throw AssertionError("no choice box: ${geckoOnScreen()}, page ${page.url} \"${page.title}\", prompt ${page.prompt?.prompt}, menu ${page.contextMenu}", it)
+        }
         shot("prompt-choice")
         rule.onNodeWithText("Noble Numbat").performClick()
         waitUntil(15) { page.title == "Picked noble" }
