@@ -35,6 +35,7 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
   anything but main shows main's number plus `+branch.N`.
   After `gh pr merge`, confirm the PR says MERGED before removing its worktree or branch: a merge refused for a
   conflict, then the branch deleted, closed #100 unmerged and the installs built main without it (2026-11-10).
+- A branch kept local (not pushed, at his request) can't go through `scripts/check.sh`, which tests what's on GitHub: `git bundle create F origin/main..BRANCH`, `mctl push` it to each worker, there `git fetch F +BRANCH:refs/local/head` (a branch checked out in a worktree refuses the fetch) into a throwaway worktree, `git reset --hard refs/local/head`, and run cargo there (2026-12-03).
 - `scripts/mutants.sh` runs mutation testing (cargo-mutants) on `hd-core`'s code that the branch changes against `origin/main` (`-f FILE` for one file, `--all` for everything, which takes hours). It reports the mutants the tests missed in `.build/mutants/`; it doesn't block a merge. Run it before merging a change to `hd-core`'s logic and add tests for the missed mutants that matter. Run it in the background: `hd-core`'s tests take about 70 s per mutant, so a changed file takes about 10 minutes.
 - Other sessions often work in this same folder: do your own work in a worktree of your own from the start (`git
   worktree add ~/Projects/wt-hdm-<topic> -b <branch> origin/main`), and run `scripts/check.sh` there. In the shared
