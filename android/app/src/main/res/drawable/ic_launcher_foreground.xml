@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The adaptive icon's foreground layer: the desktop's drive and arrow (icon/icon.svg), 52 dp tall in the middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="54" android:translateY="54">
+  <group android:scaleX="0.086667" android:scaleY="0.086667">
+  <group android:translateX="-512" android:translateY="-496">
+    <path android:pathData="M302,600 L722,600 A56,56 0 0 1 778,656 L778,740 A56,56 0 0 1 722,796 L302,796 A56,56 0 0 1 246,740 L246,656 A56,56 0 0 1 302,600 Z" android:strokeColor="#B3FFFFFF" android:strokeWidth="4">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="512" android:startY="600" android:endX="512" android:endY="796">
+                <item android:offset="0" android:color="#FFC2CFE2" />
+                <item android:offset="1" android:color="#FFA7B7CF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M680,714 A26,26 0 1 1 680,766 A26,26 0 1 1 680,714 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="512" android:startY="714" android:endX="512" android:endY="766">
+                <item android:offset="0" android:color="#FF66A6E8" />
+                <item android:offset="1" android:color="#FF2450B8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M362,318 L662,318 Q712,318 720,368 L778,640 Q786,684 740,684 L284,684 Q238,684 246,640 L304,368 Q312,318 362,318 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="4">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="512" android:startY="318" android:endX="512" android:endY="684">
+                <item android:offset="0" android:color="#F7F2F5FA" />
+                <item android:offset="1" android:color="#F0D3DDEC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M460,196 L564,196 L564,450 L660,450 L512,598 L364,450 L460,450 Z" android:strokeColor="#D9FFFFFF" android:strokeWidth="8" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="512" android:startY="196" android:endX="512" android:endY="598">
+                <item android:offset="0" android:color="#FF88919F" />
+                <item android:offset="1" android:color="#FF5D6676" />
+            </gradient>
+        </aapt:attr>
+    </path>
+  </group></group></group>
+</vector>

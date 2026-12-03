@@ -3,6 +3,14 @@
 Read `~/.agents/library/herberts-preferences/SKILL.md` first (Herbert's global CLAUDE.md says so). `SPECIFICATION.md`
 is the product, `enhancements.md` and `bugs.md` the record of requests.
 
+## Android
+
+The Android app lives in `android/` (Jetpack Compose over UniFFI, the same `core/`, `ffi/` and `extension/`; joined
+from its local fork on 2026-12-03, `docs/fork-or-merge.md`). Android work: read `docs/agents/android.md` first. Its
+tests run on the Mac's emulator (`android/scripts/test-app.sh`, `test-core.sh`), not in `scripts/check.sh` or Actions;
+run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A merge that changes only `android/`,
+`design/android/` or docs needs no new desktop install.
+
 ## Checking and merging
 
 - The repository is public (since 2026-11-10). Releases: `scripts/release.sh` builds and checks the four files from

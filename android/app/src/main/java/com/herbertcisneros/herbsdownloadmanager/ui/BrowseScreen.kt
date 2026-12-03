@@ -1,0 +1,530 @@
+package com.herbertcisneros.herbsdownloadmanager.ui
+
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Close
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.view.WindowCompat
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.herbertcisneros.herbsdownloadmanager.browser.Browser
+import com.herbertcisneros.herbsdownloadmanager.browser.Gecko
+import com.herbertcisneros.herbsdownloadmanager.browser.Page
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import org.mozilla.geckoview.GeckoView
+
+/**
+ * A web page's tab (layout.md, In-app browser [41–45, 54–65]): the page fills the screen; at the bottom, as in Edge for
+ * Android, a strip for the tab's mode (incognito), the address field (the ad blocker's shield and count, the site, ⟳)
+ * and the button row. Found on this page floats above the bars. A download the page starts opens New Download with
+ * the page's cookies, address and User-Agent; Back goes back a page, and from the first page as every tab's Back.
+ * The page is made when its tab is first shown: a tab after a restart loads its page then [61].
+ */
+@Composable
+fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
+    val ctx = LocalContext.current
+    val page = remember(web.page) { Browser.page(ctx, web.page, web.incognito) }
+    val problem by Gecko.problem.collectAsState()
+    var shield by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    var editing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    var look by remember { mutableStateOf(false) }
+
+    LaunchedEffect(page) { Browser.show(page) }
+    // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
+    // page's ads never load).
+    LaunchedEffect(page) {
+        if (page.url.isNotEmpty() || page.opened > 0) return@LaunchedEffect
+        val state = tab.savedState
+        val url = tab.savedUrl
+        if (state == null && url.isEmpty()) {
+            // After ☰'s sheet has gone (it takes the focus back as it closes).
+            androidx.compose.runtime.snapshotFlow { ui.menu }.first { !it }
+            // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.) Asked again once the
+            // page's view has attached, which can take the focus itself.
+            for (wait in listOf(350L, 600L, 1000L)) {
+                kotlinx.coroutines.delay(wait)
+                if (page.opened > 0 || editing) break
+                runCatching { focus.requestFocus() }
+            }
+            return@LaunchedEffect
+        }
+        withTimeoutOrNull(30_000) { Gecko.ubo.first { it != null } }
+        // A state Gecko can no longer read (after an update) falls back to the address.
+        if (state == null || !page.restore(state)) { if (url.isNotEmpty()) page.go(url) }
+        tab.savedState = null
+    }
+    IncognitoBars(page.incognito)
+    FullScreen(page.fullScreen || page.immersive, turn = page.fullScreen)
+    BackHandler {
+        when {
+            page.fullScreen -> page.session.exitFullScreen()
+            page.immersive -> page.immersive = false
+            page.finding -> page.closeFind()
+            page.reader != null -> page.readerView(false)
+            editing -> editing = false
+            page.canBack -> page.session.goBack()
+            else -> ui.back()
+        }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = if (page.incognito) incognitoScheme().surface else MaterialTheme.colorScheme.surface) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            AndroidView(
+                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page) } },
+                update = { view -> if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session) } },
+                onRelease = { it.releaseSession() },
+                modifier = Modifier.fillMaxSize().testTag("page"),
+            )
+            // Until an address is opened (a new session may report about:blank as its address).
+            val blank = page.opened == 0 && !page.url.startsWith("http")
+            if (page.incognito && blank) IncognitoWelcome() else if (blank) NewTabPage(ui, page)
+            ReaderView(page, look) { look = false }
+            NoSecurePage(page)
+            if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
+            // Found on this page above the bars, and above a note while one shows [64].
+            Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                if (!editing && !page.fullScreen && !page.immersive && !blank) FoundButton(page) { found = true }
+                NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
+            }
+            // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
+            AddedBubble(ui, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
+            // Suggestions while typing, just above the field [84].
+            if (editing) Box(Modifier.align(Alignment.BottomCenter)) {
+                Suggestions(ui, typed) { page.go(it); typed = "" }
+            }
+            // Full Screen: one small see-through button brings the bars back; it can be dragged along the right edge.
+            if (page.immersive && !page.fullScreen) LeaveFullScreen { page.immersive = false }
+        }
+        if (!page.fullScreen && !page.immersive) 
+        Incognito(page.incognito) {
+            Surface(color = if (page.incognito) MaterialTheme.colorScheme.surface else bandColor()) {
+                Column(Modifier.navigationBarsPadding()) {
+                    if (page.incognito) IncognitoStrip { ui.leaveIncognito() }
+                    ModeStrips(page) { look = true }
+                    if (page.finding) FindBar(page)
+                    else AddressField(page, focus, editing = { editing = it }, onType = { typed = it }, onShield = { shield = true })
+                    // While typing, the field rides on the keyboard and the row stays under it [63].
+                    if (!editing && !page.finding) ButtonRow(
+                        ui, onBack = { if (page.canBack) page.session.goBack() else ui.back() },
+                        onForward = { page.session.goForward() }, forwardEnabled = page.canForward, incognito = page.incognito,
+                    )
+                }
+            }
+        }
+    }
+    }
+    if (shield) ShieldPanel(page) { shield = false }
+    if (found) FoundSheet(ui, page) { found = false }
+    PagePrompts(ui, page)
+    TranslateDialog(page)
+    LongPressSheet(ui, page)
+    AppLinkAsk(ui, page)
+    PermissionSheet(page)
+}
+
+/**
+ * A page's video in full screen [81] or ☰ ▸ Full Screen: the status and navigation bars hidden (a swipe from the edge
+ * shows them for a moment); a video's also turns with the phone. Back leaves.
+ */
+@Composable
+private fun FullScreen(on: Boolean, turn: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(on) {
+        val activity = view.context as? android.app.Activity ?: return@LaunchedEffect
+        val bars = WindowCompat.getInsetsController(activity.window, view)
+        if (on) {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            if (turn) activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        } else {
+            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+}
+
+/**
+ * Full Screen's way back (enhancements.md 2026-12-03): a 40 dp round see-through button at the right edge, a little
+ * above the middle, that a finger can drag up or down out of the page's way; a tap brings the bars back.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave: () -> Unit) {
+    var y by remember { mutableStateOf(0f) }
+    Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
+        .offset { androidx.compose.ui.unit.IntOffset(0, y.toInt()) }
+        .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); y += dy } }) {
+        androidx.compose.material3.IconButton(onClick = onLeave,
+            modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
+            Icon(Icons.Outlined.FullscreenExit, contentDescription = "Leave Full Screen", tint = androidx.compose.ui.graphics.Color.White)
+        }
+    }
+}
+
+/**
+ * Pull to reload [85]: pulling the page down from its top (its own scroll at 0) by more than a fifth of the screen
+ * reloads it. The touches still reach the page.
+ */
+@android.annotation.SuppressLint("ClickableViewAccessibility")
+private fun pullToReload(view: GeckoView, page: Page) {
+    var top = 0f
+    var atTop = false
+    var scrollY = 0
+    page.session.scrollDelegate = object : org.mozilla.geckoview.GeckoSession.ScrollDelegate {
+        override fun onScrollChanged(session: org.mozilla.geckoview.GeckoSession, x: Int, y: Int) { scrollY = y }
+    }
+    view.setOnTouchListener { v, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { top = e.y; atTop = scrollY == 0 }
+            android.view.MotionEvent.ACTION_UP -> if (atTop && scrollY == 0 && e.y - top > v.height / 5f && e.pointerCount == 1) page.reload()
+        }
+        false
+    }
+}
+
+/**
+ * The address field [63]: a 40 dp rounded field over the button row, the ad blocker's shield and count at its start,
+ * the site (the whole address while editing), ⟳ at its end. It takes an address or words to search for.
+ */
+@Composable
+private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -> Unit, onType: (String) -> Unit, onShield: () -> Unit) {
+    val focusManager = LocalFocusManager.current
+    var field by remember { mutableStateOf(TextFieldValue("")) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(page.url, focused) { if (!focused) field = TextFieldValue(shownAddress(page.url)) }
+    // A page the app opened (an address typed, a restored page): the field shows its address, the keyboard goes. A
+    // page that changes its own address while you type leaves the field alone.
+    LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp).height(40.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            .let { if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else it }
+            .padding(start = 7.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // A blank tab has no page to block on: the search sign, as while typing.
+        if (!focused && page.url.startsWith("http")) ShieldChip(page.blocked, onShield)
+        else Icon(androidx.compose.material.icons.Icons.Outlined.Search, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        BasicTextField(
+            field, { field = it; onType(it.text) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = {
+                if (field.text.isNotBlank()) page.go(field.text)
+                focusManager.clearFocus()
+            }),
+            modifier = Modifier.weight(1f).testTag("address").focusRequester(focus).onFocusChanged {
+                focused = it.isFocused
+                editing(it.isFocused)
+                // The whole address to edit, selected, while the field has the focus; the site's address otherwise.
+                if (it.isFocused) shownAddress(page.url).let { u -> field = TextFieldValue(if (u.isEmpty()) "" else page.url, TextRange(0, if (u.isEmpty()) 0 else page.url.length)) }
+            }.semantics { contentDescription = "Address" },
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    when {
+                        field.text.isEmpty() -> Text("Search or address", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+                                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        !focused -> Text(field.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (focused || field.text.isEmpty()) inner()
+                }
+            },
+        )
+        if (focused && field.text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear address", "Clear: empty the field", modifier = Modifier.size(36.dp)) {
+            field = TextFieldValue("")
+        }
+        else if (page.url.startsWith("http")) TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again", modifier = Modifier.size(36.dp)) { page.reload() }
+    }
+}
+
+/** The address as the field shows it when not editing: its site (the host and port). */
+private fun shownAddress(url: String) =
+    if (url == "about:blank") "" else if (url.startsWith("http")) url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#') else url
+
+/** The ad blocker's shield and how many it blocked on this page [43]: 26 dp tall at the field's start. */
+@Composable
+private fun ShieldChip(count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.height(26.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick).padding(horizontal = 7.dp).testTag("shield")
+            .semantics { contentDescription = "Ad blocker, $count blocked" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        Spacer(Modifier.width(3.dp))
+        Text("$count", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+/** Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. */
+@Composable
+private fun FoundButton(page: Page, onFound: () -> Unit) {
+    val n = foundCount(page)
+    val text = "Found on this page ($n)"
+    val modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).height(36.dp)
+    if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp),
+                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
+                               border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Text(text, fontSize = 13.5.sp, maxLines = 1)
+    } else Button(onClick = onFound, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+fun foundCount(page: Page) = page.foundItems.size + page.foundFiles.size
+
+/** The ad blocker's panel near the top [43]: what it blocked here, and its switch for this site. */
+@Composable
+private fun ShieldPanel(page: Page, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val host = Uri.parse(page.url).host.orEmpty()
+    var on by remember { mutableStateOf(Browser.blocksAds(ctx, page.url, page.incognito)) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().clickable(onClick = onClose), contentAlignment = Alignment.TopCenter) {
+            Card(
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 64.dp).fillMaxWidth().clickable(enabled = false) {}.testTag("shield-panel"),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
+                        Column {
+                            Text("Ad blocker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Secondary("uBlock Origin's filter lists")
+                        }
+                    }
+                    Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${page.blocked}", fontSize = 40.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 16.dp))
+                        Column {
+                            Text("blocked on this page", style = MaterialTheme.typography.bodyLarge)
+                            Secondary("ads, trackers, pop-ups")
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (host.isEmpty()) "Block ads" else "Block ads on $host", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(on, { now ->
+                            on = now
+                            Browser.setBlocksAds(ctx, page.url, now, page.incognito)
+                            page.reload()
+                        }, modifier = Modifier.testTag("block-ads"), enabled = host.isNotEmpty())
+                    }
+                    Text(if (page.incognito) "Off: this site loads its ads while incognito; not remembered." else "Off: this site loads its ads; remembered for this site only.", Modifier.padding(top = 8.dp),
+                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** Incognito's colours (layout.md [52], `incognito.png`): a dark violet tint, light text, in light and dark alike. */
+@Composable
+fun incognitoScheme(): ColorScheme {
+    val dark = isSystemInDarkTheme()
+    val text = Color(0xFFF1EEFA)
+    val dim = if (dark) Color(0xFFB9B0D2) else Color(0xFFC4BBDC)
+    return FilesDark.copy(
+        surface = if (dark) Color(0xFF352C4F) else Color(0xFF3D3358),
+        onSurface = text,
+        surfaceVariant = if (dark) Color(0xFF211B33) else Color(0xFF2C2542), // the address field
+        onSurfaceVariant = dim,
+        secondaryContainer = if (dark) Color(0xFF4A3E6C) else Color(0xFF57497F), // the shield
+        onSecondaryContainer = text,
+        outline = dim,
+        primary = FilesLight.primary, // Found on this page, filled
+        onPrimary = Color.White,
+    )
+}
+
+/** The address row, the strip and the bottom bar in the incognito tint while it's on. */
+@Composable
+fun Incognito(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    MaterialTheme(colorScheme = incognitoScheme()) {
+        Surface(color = MaterialTheme.colorScheme.surface, content = content)
+    }
+}
+
+/** The status bar's and the navigation bar's light icons on the tint while incognito; the theme's again after. */
+@Composable
+private fun IncognitoBars(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on) {
+        val window = (view.context as? android.app.Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val status = bars?.isAppearanceLightStatusBars
+        val navigation = bars?.isAppearanceLightNavigationBars
+        if (on && bars != null) {
+            bars.isAppearanceLightStatusBars = false
+            bars.isAppearanceLightNavigationBars = false
+        }
+        onDispose {
+            if (bars != null && status != null && navigation != null) {
+                bars.isAppearanceLightStatusBars = status
+                bars.isAppearanceLightNavigationBars = navigation
+            }
+        }
+    }
+}
+
+/** Under the address row while incognito: what it means, and Leave, the one way out [52]. */
+@Composable
+private fun IncognitoStrip(onLeave: () -> Unit) {
+    ModeStrip(IncognitoIcon, "Incognito · not kept in History", Modifier.testTag("incognito-strip")) {
+        StripButton("Leave", onLeave)
+    }
+}
+
+/** The strip over the address field for a tab's mode [65]: 36 dp, its sign, its words, its buttons (26 dp, 13 sp bold). */
+@Composable
+fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, buttons: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        buttons()
+    }
+}
+
+@Composable
+fun StripButton(text: String, onClick: () -> Unit) =
+    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    }
+
+/** A new incognito page, before anything is opened: what incognito means, in plain words [52]. */
+@Composable
+private fun IncognitoWelcome() {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 32.dp).padding(top = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(80.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(12.dp))
+        for (line in listOf(
+            "Pages you open here don't go into History, and don't come back after a restart.",
+            "Leave deletes this session's cookies and site data: you're signed out of every site you used here.",
+            "Downloads still go to your list, and favorites you add are kept.",
+        )) {
+            Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Incognito's sign: a hat's brim over two round lenses (the mockups' "mask"), on Material's 24 grid. */
+val IncognitoIcon: ImageVector by lazy {
+    ImageVector.Builder("Incognito", 24.dp, 24.dp, 24f, 24f).apply {
+        // The hat.
+        path(fill = SolidColor(Color.Black)) { moveTo(6f, 9f); lineTo(8f, 3.5f); lineTo(16f, 3.5f); lineTo(18f, 9f); close() }
+        // Its brim.
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round) { moveTo(2.5f, 9.5f); lineTo(21.5f, 9.5f) }
+        // The lenses and the bridge.
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f) {
+            moveTo(10.6f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 3.4f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 10.6f, 16f); close()
+            moveTo(20.6f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 13.4f, 16f); arcTo(3.6f, 3.6f, 0f, true, true, 20.6f, 16f); close()
+        }
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f) { moveTo(10.6f, 16f); lineTo(13.4f, 16f) }
+    }.build()
+}

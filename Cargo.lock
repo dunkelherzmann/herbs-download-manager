@@ -596,6 +596,7 @@ name = "hd-ffi"
 version = "0.1.0"
 dependencies = [
  "hd-core",
+ "serde_json",
  "thiserror",
  "uniffi",
 ]

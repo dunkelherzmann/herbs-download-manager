@@ -1,0 +1,75 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.herbertcisneros.herbsdownloadmanager.core.findLinks
+import com.herbertcisneros.herbsdownloadmanager.ui.App
+import com.herbertcisneros.herbsdownloadmanager.ui.HdmTheme
+import com.herbertcisneros.herbsdownloadmanager.ui.Screen
+import com.herbertcisneros.herbsdownloadmanager.ui.Ui
+import com.herbertcisneros.herbsdownloadmanager.ui.openLinks
+import com.herbertcisneros.herbsdownloadmanager.ui.permissionAsker
+
+/** The app's one window: the list and every full screen. Several shared links open Add Links here. */
+class MainActivity : ComponentActivity() {
+    private lateinit var ui: Ui
+    private val askPermissions = permissionAsker()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // The same tabs and pages when Android makes the window anew (turning the phone, a theme change).
+        ui = Ui.forMain(AppModel.get(this)) { finish() }
+        ui.askPermissions = askPermissions
+        // Once: a window made anew (turning the phone) gets its first intent again, and the tabs are kept.
+        if (savedInstanceState == null) handle(intent)
+        setContent { HdmTheme { App(ui) } }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // The kept Ui mustn't hold this window once it's gone (the next window sets them again).
+        ui.finish = {}
+        ui.askPermissions = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_LINKS -> openLinks(ui, intent.getStringArrayListExtra(EXTRA_LINKS).orEmpty(), intent.getStringExtra(EXTRA_FROM) ?: "a shared text")
+            ACTION_DOWNLOAD, ACTION_PAUSE -> {
+                val id = intent.getLongExtra(EXTRA_ID, -1)
+                ui.home()
+                if (id >= 0) ui.go(Screen.Detail(id.toULong()))
+                if (id >= 0 && intent.action == ACTION_PAUSE) ui.pause(listOf(id.toULong()))
+            }
+            ACTION_LIST -> ui.home()
+        }
+    }
+
+    companion object {
+        const val ACTION_LINKS = "com.herbertcisneros.herbsdownloadmanager.LINKS"
+        /** The notification of one download, or a finished one: its Download screen. */
+        const val ACTION_DOWNLOAD = "com.herbertcisneros.herbsdownloadmanager.DOWNLOAD"
+        /** The notification of several folded into one: the list. */
+        const val ACTION_LIST = "com.herbertcisneros.herbsdownloadmanager.LIST"
+        /** Pause in the notification of a download that can't resume: its Download screen, asking first. */
+        const val ACTION_PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE_ASK"
+        const val EXTRA_LINKS = "links"
+        const val EXTRA_FROM = "from"
+        const val EXTRA_ID = "id"
+
+        /** The links in a shared text, in order, each once. */
+        fun sharedLinks(intent: Intent): List<String> {
+            val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.dataString).joinToString("\n")
+            return findLinks(text).distinct()
+        }
+    }
+}

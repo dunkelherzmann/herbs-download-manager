@@ -1,0 +1,146 @@
+# Android notes for agents
+
+- **Toolchain on the Mac** (installed 2026-12-02): JDK 21 (`brew install openjdk@21`), the Android SDK in
+  `~/Library/Android/sdk` (platform 36, build-tools 36, NDK 28.2.13676358, emulator, platform-tools, cmdline-tools),
+  `cargo-ndk` (`cargo install cargo-ndk`; it isn't in Homebrew) and the Rust targets `aarch64-linux-android` and
+  `x86_64-linux-android`. Source `android/scripts/env.sh` before any Android command: Homebrew's
+  `android-commandlinetools` look in an SDK folder of their own (`/opt/homebrew/share/android-commandlinetools`), so
+  only the tools inside `~/Library/Android/sdk` are used.
+- **Compile before a test run**: `android/scripts/compile.sh` builds the app and its tests and prints only the
+  Kotlin errors; run it before `test-app.sh`, whose compile error comes after the wait for the shared emulator. Thousands of "Unresolved reference" errors (`ComponentActivity`, `setContent`) mean a stale Gradle daemon,
+  not the code: `./gradlew --stop` in `android/app`, then compile again (2026-12-03, a daemon from another worktree).
+- **Emulator**: `android/scripts/emulator.sh` starts the headless arm64 emulator `hdm-test` (Android 16, Pixel 8; no
+  window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down.
+- **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
+  sample files to `/data/local/tmp/hdm`, runs every one and exits 1 if any failed. Tests find their sample files
+  through `hd_core::test_crate_dir()` (`HD_CORE_DIR` on the device): never `env!("CARGO_MANIFEST_DIR")` in a test.
+  `cargo-ndk` drops cargo's JSON output, so the script finds the test programs by name; `adb shell` inside a
+  `while read` loop needs `</dev/null` or it eats the list.
+- **What the core does differently on Android**: no system Trash (`core/src/trash.rs` answers with an error; the app
+  sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
+  through the share sheet).
+- **UI stack**: Jetpack Compose over UniFFI; the mockups are in `design/android/`.
+- **Tabs** (layout.md [97–107]): `ui/App.kt`'s `Ui` holds the tabs (`AppTab`: a stack of `Screen`s, the tab that
+  opened it, a restored web tab's saved address and Gecko state). `Screen.Web(page, incognito)` is a web tab; its
+  `Page` (`Browser.pages[page]`) is made when the tab is first shown, and `Browser.show` puts it in sight (the
+  extension's active tab). Normal tabs are saved to `<dataDir>/tabs.json` at every change and restored by the next
+  `Ui`; a blank tab (about:blank) is saved blank. Every tab's bottom bar is `ui/Bars.kt` (`TabScaffold`, `ButtonRow`);
+  the slots wrap `TooltipBox` in a weighted `Box`, since `TooltipBox` doesn't pass a `weight` on (the row drew one slot
+  across the whole width). The main window's `Ui` lives for the process (`Ui.forMain`):
+  turning the phone or a theme change makes a new activity, which takes the same tabs and live pages (a new `Ui` reloaded
+  every tab and left the old pages, incognito ones too, running with no tab; reviewer, 2026-12-03). The share window
+  makes a `Ui(main = false)`, which neither takes the browser's callbacks nor touches `tabs.json`. A test that means an
+  app restart calls `Base.restartApp()` (no pages, `Ui.forget()`, a new window); `Base.recreate()` is a new window in
+  the same process. Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
+  grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button`.
+- **Test pages for the browser's own features**: `tools/hd-mock/browse/features.html` places a link over the top 40%
+  of the view and a `<select>` over 50–70%, so BrowseTest long-presses and taps them by position (`geckoOnScreen`),
+  and holds "needle" three times for Find in Page, and a `target=_blank` link over 70–85% for the new-tab test. Tap the page
+  only after its layout has settled (a keyboard going away resizes the view) and again if a tap didn't land; Find
+  scrolls the page to its matches, so press by position before it. Gecko reads `geckoview-config.yaml` (the test sites'
+  names) once as it starts: write it in a `@BeforeClass`, never mid-class.
+- **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
+  storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
+  failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
+- **The test emulator is shared by sessions**: `test-app.sh` takes turns through a lock, but anything a run leaves on
+  the phone is shared too. Set phone-wide state (light or dark: `cmd uimode`) inside the test, once the run holds the
+  emulator, and put it back after; save pictures in a folder of the run's own (`shots.sh` passes `shotsDir`). Before
+  this, another session's picture run switched the phone to light while ours waited, and our "dark" pictures came out
+  light (2026-12-02). A run can wait 15 minutes or more for the lock: start it in the background.
+- **The in-app browser** (Browse, `browser/` and `ui/BrowseScreen.kt`, `ui/FoundSheet.kt`): GeckoView 161 with uBlock
+  Origin's signed `.xpi` (`android/scripts/fetch-ubo.sh` fetches it and checks its SHA-256; not in git) and the desktop
+  extension (`extension/`) copied unchanged into the assets by Gradle's `browserAssets`, under a manifest made for
+  GeckoView and with `src/main/browser/android.js` loaded first. android.js stands in for what GeckoView lacks (the
+  downloads API's events, the right-click menu, `action`) and links the extension to the app: its `hdm` requests reach
+  the core's `browser_message` (`control::handle_browser`: add, scan, feed, preview), and the app asks what the
+  desktop list asks over the port `hdm_ui`. So a fix to the extension's finding or naming reaches Android at the next
+  build. GeckoView's native-app names must be word characters and dots (`hdm-ui` is refused). A page's own downloads
+  come through `ContentDelegate.onExternalResponse`, not the extension. The per-site ad-blocker switch turns uBlock
+  Origin off and on around each page load (`Gecko.setAdBlocker`): an extension can't change uBlock Origin's trusted
+  sites, and one page is in sight at a time, so the page in sight decides it for all (a known compromise of tabs). YouTube links in New Download open a page out of sight
+  (`browser/YouTube.kt`, `HiddenPages`), muted, whose player youtube.js downloads from, as on the desktop.
+- **History, Favorites and Incognito** (layout.md [47–53]): `browser/Places.kt` keeps History and Favorites as JSON in
+  the list's data folder (`AppModel.places`; a test's new list starts empty). `Page` records a visit at
+  `onLocationChange` and its title at `onTitleChange`, never for `hidden` or `incognito` pages. Incognito tabs are
+  `Page(incognito = true)` (`usePrivateMode`); Leave (`Ui.leaveIncognito`, `Browser.leaveIncognito`) closes every one,
+  has android.js delete the `firefox-private` cookie store, then closes the private session (Gecko's last private one, which drops its site data and cache). GeckoView keeps an add-on out of private
+  sessions until `setAllowedInPrivateBrowsing` (Gecko.kt's `allowIncognito`, for both add-ons; it hands back a new
+  `WebExtension`, so the message delegates go on that one). background.js asks for cookies without a store, so
+  android.js answers from the private store while the page in sight is incognito. `BrowserHistoryTest` checks all of
+  it on Wikipedia and MDN (needs the internet).
+- **A tab's page can be stopped under it** (2026-12-03): Android kills the content process of a tab out of sight for
+  memory (on hdm-test, MDN's tab while the Vimeo guide played). GeckoView then closes the session itself and calls
+  `ContentDelegate.onKill` (`onCrash` for a crash); its chrome window closes, so the extension gets `tabs.onRemoved`
+  (`isWindowClosing: false`) and background.js forgets the tab's list, while the app's tab still shows the page. `Page`
+  keeps what the page found (`foundBefore`), stops asking the dead tab, and opens the session again when the tab is shown
+  (`Page.revive`, from `Browser.show`; a reopened session reports about:blank before its address, ignored meanwhile).
+  `BrowseTest.aTabWhosePageWasStoppedKeepsWhatItFound` sends the session GeckoView's `GeckoView:ContentKill` event
+  (through its package-private `getEventDispatcher`): `about:crashcontent` loaded in the tab reads as another page, and
+  in a session of its own it crashed another content process. Finding it: a probe in background.js recording `tabs.onUpdated`, `tabs.onRemoved` and
+  each `setItems`, carried in the `state` reply and printed by the failing test.
+- **Passwords on pages** (2026-12-03, Herbert's choice): no `autocompleteStorageDelegate` and no login prompts of the
+  app's; the GeckoView sets its own `Autofill.Delegate` on the session and hands sign-in fields to Android's autofill
+  service (the phone's password manager). Never set `session.autofillDelegate` ourselves: it would take them away.
+  `BrowseTest.signInFieldsGoToThePhonesPasswordManagerNotTheApps` reads the fields' hints on GitHub's sign-in page.
+- **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
+  `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
+  button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).
+- **Browser tests** (`BrowseTest`) open real sites' own pages with their real files (Herbert, 2026-12-03, "use real
+  sites and not pseudo sites you serve": a page we served around a real player passed while the real site failed),
+  so they need the emulator's internet: the University of Oregon's Vimeo and YouTube guides (players framed from
+  another site), GNU Hello's release list, MDN (a frame of mdnplay.dev inside web components), Svelte's "Media
+  elements" example (a sandboxed srcdoc frame), W3Schools' Tryit editor (a blank frame written with document.write)
+  and its ads, Reddit (a video in a shadow root), Wikipedia (Desktop Site). hd-mock's pages (`tools/hd-mock/browse/`,
+  on $L, a player on $M1) stay only where no public page shows the case signed out, each test's comment saying why: a
+  guard (the page's cookie and Referer, a player's token: they answer 401 without it), Instagram's feed and stories,
+  Facebook's stories, WhatsApp's files. A real page found later for one of those replaces it. A move to a real page
+  must still fail on the fault it guards (check with the fault put back). Real pages put their videos far down: the
+  tests scroll to them as a finger does (`bringIntoView`, slow swipes near the view's edge), and place a video in a
+  frame that can't see where it is (another site's, a sandboxed one) by its frame (`videoAt`, `hdm-player`'s
+  `iframes`). The ad blocker's test reads whether a page's ad box shows through `hdm-probe`'s `css`. **The helper's button** (content.js's icon on a video) is tested with real taps:
+  `tapTheHelper` taps the video (Gecko turns a tap into the mouse move the helper waits for), then the button where
+  content.js's `place()` puts it (`helperAt`: level with the middle of what's on screen of the video, its near edge
+  48 CSS px right of it, left when there's no room), placed through android.js's `hdm-player` (each video's `rect`, the page's
+  `view` in CSS pixels) and the GeckoView's place on screen. Tap a video off its middle when the page or YouTube has
+  a play button there. A phone's YouTube page sizes its `<video>` only once the player plays (`hdm-player` gives no
+  usable `rect` before): start it with `YouTube.startPlayer` before reading the rect or tapping it (`ShotsTest.helperPictures`).
+- **YouTube in the in-app browser** (2026-12-02): two things stood between a found video and a finished download.
+  (1) On a phone YouTube's player doesn't start by itself (nor from a tap at the page's middle), and youtube.js
+  downloads only once it has seen the player's own stream (`ready`; else "Play the video for a moment first").
+  `YouTube.startPlayer` starts it through android.js's `hdm-play` (the player's `playVideo()`; muted out of sight,
+  with its sound in sight unless Gecko refuses) and waits until `hdm-player` shows `currentTime` moving and
+  `ready`: `look()` does it before it returns a Video, the Found sheet before it adds a YouTube item.
+  (2) content.js's `base64()` failed every piece youtube.js passed over: in Gecko a content script's
+  `new Uint8Array(pageBuffer).subarray()` throws "Permission denied to access property "constructor"" (the view
+  lives in the page's compartment behind an Xray wrapper), its `catch {}` turned that into a refused ack, youtube.js
+  stopped with no error, and the row stayed at Connecting, 0 bytes. The fix copies the buffer into the script's own
+  array first; it is an `extension/` change (desktop Firefox has the same fault), so it goes to the desktop repo.
+  How it was found: android.js read youtube.js's `__herbsDmTrace` and the page's `herbsDm*` messages from the MAIN
+  world, and repeated content.js's steps in the ISOLATED world (`scripting.executeScript` without `world`), each
+  step's error recorded.
+  With that patch both YouTube tests pass (2026-12-02); without it they can't. A page `YouTube.look()` opened stays
+  out of sight while its download runs (`Hidden.keepUntilDone`, which takes the app's model anew each round: a test's
+  new list destroys the old core): BrowseTest closes such pages in `beforeLaunch`, or the next test's Browse never
+  opened.
+- **uBlock Origin keeps its filter lists current** (proved 2026-12-02 with `sh android/scripts/prove-filter-updates.sh LOG`,
+  which turns on Gecko's HTTP log through a debug config file, opens Browse and searches the log): nine seconds after
+  its install it fetched EasyList, EasyPrivacy, its own filters, unbreak, quick fixes, badware, Peter Lowe's list and the
+  public suffix list from `cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN`, `ublockorigin.github.io` and
+  `ublockorigin.pages.dev` (HTTP/2 200); later it checks again on its own schedule (`autoUpdatePeriod`, 37 s after
+  each launch). Cosmetic filtering is proved by `BrowseTest.theAdBlockerBlocksAndHidesAndItsSwitchIsPerSite`; uBlock
+  Origin applies no generic cosmetic filters to a bare IP address, so that test uses names mapped to the phone.
+- **Pictures of the notification shade** (`ShotsTest.shade`, UiAutomator): the progress notification is redrawn twice
+  a second, so a found view goes stale (`StaleObjectException`): search again in a `for` loop with `break`
+  (`return@repeat` only skips a round, and ten slow shade searches let the downloads finish before the picture). A speed
+  limit in Settings keeps them running. Check which pictures a run made before reading them.
+- **Background downloads**: `DownloadService.kt` (the specialUse foreground service, `Background` keeps its
+  notification; `AppModel.refresh()` calls `Background.update`). Its notifications have groups of their own: Android
+  bundles an app's ungrouped ones and folds the progress under Finished. Its channel is default importance without
+  sound: a low one puts it folded under "Silent".
+- **Android 16's bar of segments in a notification**: `Notification.ProgressStyle` draws at most **10** segments on
+  Android 16; with 11 or more it draws one full plain bar, as if the download were done (probed on hdm-test,
+  2026-12-02; AOSP main's `MAX_PROGRESS_SEGMENT_LIMIT` says 15, the release doesn't). So `barRuns` cuts the file in
+  tenths. A test reading the posted extras can't see this: check the shade's picture.
+- **Tapping a notification in a test**: use `Base.sendAndWaitResumed(pendingIntent)`, not `send()` then a Compose
+  query. MainActivity is singleTask, so the tap pauses and resumes it, and a query while it's paused throws "No compose
+  hierarchies found" or crashes the app in `measureAndLayout` (2026-12-02; catching the exception alone wasn't enough).

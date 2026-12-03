@@ -162,6 +162,31 @@ fn delete_removes_the_entry_and_optionally_sends_the_file_to_the_trash() {
     assert!(m.rows().is_empty());
 }
 
+// A running download deleted with its file: the download first stops writing, then its `.hdpart` goes to the Trash
+// whole (on Windows an open file can't be moved, so without the wait it stayed behind as "kept"; reviewer, #89).
+#[test]
+fn deleting_a_running_download_stops_it_before_its_file_goes_to_the_trash() {
+    let data = pattern(8 * MIB, 6);
+    let (_rt, s) = server(&data, Some(256 * 1024));
+    let dir = folder("delete-running");
+    let m = Manager::open(&dir).unwrap();
+    m.use_trash_folder(&dir.join("Trash"));
+    let id = m.add(new(s.url("/f.bin"), &dir, true));
+    wait(&m, id, |s| *s == Status::Downloading);
+    let until = Instant::now() + Duration::from_secs(30);
+    while m.rows()[0].downloaded == 0 {
+        assert!(Instant::now() < until, "no data came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(m.remove(&[id], true).is_empty(), "every file went to the Trash");
+    let trashed: Vec<_> = std::fs::read_dir(dir.join("Trash")).unwrap().flatten().map(|e| e.path()).collect();
+    let part = trashed.iter().find(|p| p.extension().is_some_and(|e| e == "hdpart")).expect("the .hdpart in the Trash");
+    let size = std::fs::metadata(part).unwrap().len();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(std::fs::metadata(part).unwrap().len(), size, "nothing writes to the file once it is in the Trash");
+    assert!(std::fs::read_dir(dir.join("files")).unwrap().flatten().all(|e| e.path().extension().is_none_or(|x| x != "hdpart")));
+}
+
 #[test]
 fn restart_discards_the_data_and_downloads_again() {
     let data = pattern(4 * MIB, 5);
@@ -688,7 +713,7 @@ fn the_feature_scenario_passes_against_the_core() {
         ("DL".into(), dir.join("files").display().to_string()),
         ("SMALL_SHA256".into(), hd_mock::feature_small_sha256()),
     ];
-    let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/features.scenario")).unwrap();
+    let script = std::fs::read_to_string(hd_core::test_crate_dir().join("../tests/features.scenario")).unwrap();
     let results = hd_core::scenario::run(&m, &hd_core::scenario::DirectHost(m.clone()), &script, &vars);
     let report = hd_core::scenario::report(&results);
     assert!(results.len() >= 11 && results.iter().all(|r| r.passed), "{report}");

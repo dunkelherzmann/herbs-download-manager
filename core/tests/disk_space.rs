@@ -54,7 +54,7 @@ fn a_download_stops_before_the_disk_is_full_and_names_are_fitted() {
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
     assert!(name.len() <= 230 && name.ends_with(".bin") && !name.contains(':') && !name.contains('?'), "{name}");
     // A stream on a nearly full disk stops before its first piece, saying why.
-    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-ts");
+    let media = hd_core::test_crate_dir().join("tests/media/h264-ts");
     for entry in std::fs::read_dir(&media).unwrap() {
         let path = entry.unwrap().path();
         s.put(&format!("/h264-ts/{}", path.file_name().unwrap().to_string_lossy()), MockFile::new(std::fs::read(&path).unwrap()));

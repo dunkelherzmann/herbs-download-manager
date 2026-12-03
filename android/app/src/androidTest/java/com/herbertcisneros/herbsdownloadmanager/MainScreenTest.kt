@@ -1,0 +1,315 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
+import com.herbertcisneros.herbsdownloadmanager.core.bytesText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.herbertcisneros.herbsdownloadmanager.core.Filter
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.assertTextEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** The main screen (design/android/layout.md): list, chips, search, selection, Delete with Undo, the footer. */
+class MainScreenTest : Base() {
+    @Test fun anEmptyListSaysHowToAddDownloads() {
+        rule.onNodeWithText("No downloads yet").assertIsDisplayed()
+        rule.onNodeWithText("Tap + to add a link, Browse to find files on a page, or share a link from another app").assertIsDisplayed()
+        rule.onNodeWithText("Browse").assertIsDisplayed()
+        rule.searchField().assertIsDisplayed()
+        rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
+        // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
+        rule.onNodeWithContentDescription("Tabs, 1 open").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").assertIsNotEnabled()
+    }
+
+    @Test fun aDownloadShowsInTheListAndFinishes() {
+        addDirect("$L/small.bin")
+        waitFor("small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        waitFor(bytesText(4uL shl 20))
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
+        assertEquals(4L shl 20, File(dl, "small.bin").length())
+    }
+
+    @Test fun chipsCountTheirDownloadsAndTheChosenOneIsRemembered() {
+        addDirect("$L/small.bin")
+        addDirect("$NR/test.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        waitFor("Finished 1")
+        rule.onNodeWithText("All 2").assertIsDisplayed()
+        rule.onNodeWithText("Finished 1").performClick()
+        rule.onNodeWithText("test.bin").assertDoesNotExist()
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
+        relaunch()
+        rule.onNodeWithText("Finished 1").assertIsSelected()
+        assertEquals(Filter.FINISHED, model.filter.value)
+        rule.onNodeWithText("Unfinished 1").performClick()
+        rule.onNodeWithText("Downloading 0").performClick()
+        rule.onNodeWithText("Nothing here").assertIsDisplayed()
+    }
+
+    @Test fun searchShowsOnlyWhatMatchesAndClearShowsAll() {
+        addDirect("$L/small.bin", start = false)
+        addDirect("$L/sum.bin", start = false)
+        waitFor("sum.bin")
+        rule.searchField().performTextInput("sum")
+        waitFor("1 of 2 downloads hold “sum”")
+        rule.onNodeWithText("small.bin").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
+    }
+
+    @Test fun deleteRemovesTheEntryAndUndoPutsItBack() {
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        selectRow("small.bin")
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        rule.onNodeWithText("Delete").performClick()
+        rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
+        rule.onNodeWithText("Delete the files for good").assertIsSelected()
+        rule.onNodeWithText("Remove only the entries").performClick()
+        rule.onNodeWithTag("confirm-delete").performClick()
+        waitFor("1 removed")
+        rule.onNodeWithText("small.bin").assertDoesNotExist()
+        assertTrue(File(dl, "small.bin").exists())
+        rule.onNodeWithText("Undo").performClick()
+        waitFor("small.bin")
+        assertEquals(1, model.rows.value.size)
+    }
+
+    @Test fun deletingTheFileMovesItToTheTrashAndRestorePutsItBack() {
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        selectRow("small.bin")
+        // Trash asks nothing: Undo and ☰ ▸ Trash bring it back.
+        rule.onNodeWithText("Trash").performClick()
+        waitFor("1 moved to the Trash")
+        assertFalse(File(dl, "small.bin").exists())
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithText("Trash").performClick()
+        waitFor("1 file · ${bytesText(4uL shl 20)}")
+        rule.onNodeWithText("small.bin").performClick()
+        rule.onNodeWithText("Restore").performClick()
+        waitFor("1 restored")
+        // A delete made meanwhile shows its Undo here too (Designer: the Trash showed "N removed" without it).
+        model.deleteNow(model.rows.value.map { it.id }, false)
+        waitFor("1 removed")
+        rule.onNodeWithText("Undo").performClick()
+        waitFor("1 put back")
+        assertTrue(File(dl, "small.bin").exists())
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
+    }
+
+    @Test fun selectionDimsWhatDoesntApply() {
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        selectRow("small.bin")
+        rule.onNode(hasText("Pause") and hasClickAction()).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Leave selection").performClick()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert: "the downloads page should have an option to select/deselect all"): Select All
+     * in the selection header selects every download shown, then reads Deselect All, which unselects them; ☰ ▸ Tasks ▸
+     * Select All starts a selection of them all.
+     */
+    @Test fun selectAllAndDeselectAll() {
+        addDirect("$L/small.bin")
+        addDirect("$L/sum.bin")
+        waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
+        selectRow("small.bin")
+        waitFor("1 selected")
+        rule.onNodeWithContentDescription("Select All").performClick()
+        waitFor("2 selected")
+        rule.onNodeWithContentDescription("Deselect All").performClick()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
+        rule.onNodeWithText("Tasks").performClick()
+        rule.onNodeWithText("Select All").performClick()
+        waitFor("2 selected")
+    }
+
+    /** android-bugs.md: double-clicking a finished download whose file is gone did nothing. */
+    @Test fun tappingAFinishedDownloadWhoseFileIsGoneOpensItsScreen() {
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        assertTrue(File(dl, "small.bin").delete())
+        rule.onNodeWithText("small.bin").performClick()
+        waitFor("The file isn't there any more")
+        rule.onNodeWithText("Info").assertIsDisplayed()
+    }
+
+    /** android-bugs.md: Pause didn't ask first for a download that can't resume (Windows). */
+    @Test fun pausingADownloadThatCantResumeAsksFirst() {
+        addDirect("$NR/test.bin")
+        waitUntil { model.rows.value.single().status.isRunning && !model.rows.value.single().resumable }
+        rule.onNodeWithContentDescription("Pause test.bin").performClick()
+        rule.onNodeWithText("will start over", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Cancel").performClick()
+        assertTrue(model.rows.value.single().status.isRunning)
+        rule.onNodeWithContentDescription("Pause test.bin").performClick()
+        rule.onNodeWithText("Pause Anyway").performClick()
+        waitUntil { model.rows.value.single().status.isPaused }
+    }
+
+    /** Designer, 2026-12-02: selection shows every row's circle, no row buttons, and "N of M selected" in the footer. */
+    @Test fun selectionShowsItsCountAndHidesTheRowsButtons() {
+        addDirect("$L/slow.bin")
+        addDirect("$L/small.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isRunning } }
+        rule.onNodeWithContentDescription("Pause slow.bin").assertIsDisplayed()
+        selectRow("small.bin")
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Pause slow.bin").assertDoesNotExist()
+        rule.onNodeWithText("More").performClick()
+        rule.onNodeWithTag("moreTitle").assertTextEquals("small.bin")
+    }
+
+    /** Designer, 2026-12-02: a running row says "N s left", never a bare figure. */
+    @Test fun aRunningRowSaysHowLongIsLeft() {
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().timeLeftText.isNotEmpty() }
+        waitFor(" left")
+    }
+
+    @Test fun theFooterStartsAndStopsTheQueue() {
+        assertFalse(model.queueRunning.value)
+        rule.onNodeWithText("Nothing downloading · Queue stopped").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Start Queue").performClick()
+        waitUntil { model.queueRunning.value }
+        waitFor("Queue running")
+        rule.onNodeWithContentDescription("Stop Queue").performClick()
+        waitUntil { !model.queueRunning.value }
+    }
+
+    @Test fun quitAsksFirstWhileDownloadsRun() {
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().status.isRunning }
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithText("Quit Herb's DM").performClick()
+        rule.onNodeWithText("Downloads are running.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Cancel").performClick()
+        assertTrue(model.rows.value.single().status.isRunning)
+    }
+
+    @Test fun theMenuHasItsSubmenus() {
+        model.startQueue()
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithText("Tasks").performClick()
+        rule.onNodeWithText("Move to Trash").performClick()
+        rule.onNodeWithText("All Finished").assertIsDisplayed()
+        // (Its title row goes back to Tasks.)
+        rule.onNodeWithText("Move to Trash").performClick()
+        rule.onNodeWithText("Delete").performClick()
+        rule.onNodeWithText("All Finished…").assertIsDisplayed()
+        // (The tab's own ‹ is dimmed: Downloads is the only tab.)
+        rule.onAllNodes(hasContentDescription("Back") and hasClickAction()).filterToOne(androidx.compose.ui.test.isEnabled()).performClick()
+        rule.onNodeWithText("Start Queue").assertIsNotEnabled()
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert): "Trash sends the file to the bin, while delete deletes it permanently".
+     * Delete, its default kept, deletes the file and its entry for good: nothing in the Trash, no Undo. From the row's
+     * long-press menu too (Delete…), where Cancel keeps it.
+     */
+    @Test fun deleteDeletesTheFileForGood() {
+        addDirect("$L/small.bin")
+        addDirect("$L/sum.bin")
+        waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
+        selectRow("small.bin")
+        rule.onNodeWithText("Delete").performClick()
+        rule.onNodeWithText("Delete the files for good").assertIsSelected()
+        rule.onNodeWithTag("confirm-delete").performClick()
+        waitFor("1 deleted")
+        assertFalse(File(dl, "small.bin").exists())
+        assertEquals(listOf("sum.bin"), model.rows.value.map { it.name })
+        waitUntil { model.trash.value.isEmpty() }
+        assertTrue(!rule.exists("Undo"))
+        rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Delete…").performClick()
+        rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        assertTrue(File(dl, "sum.bin").exists())
+        rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Move to Trash").performClick()
+        waitFor("1 moved to the Trash")
+        assertFalse(File(dl, "sum.bin").exists())
+        waitUntil { model.trash.value.size == 1 }
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert): "tap and hold until pop up menu appears offering to open file, share file,
+     * share link", and "tap-and-hold should select the file first then show the menu so that if no option from the
+     * menu is chosen the file is still selected". A finished download offers all three; Share Link opens Android's
+     * Sharesheet. One still downloading offers Share Link only (its file isn't there yet). Each long press adds its
+     * download to the selection, which stays after the menu closes, ready for Select All.
+     */
+    @Test fun aLongPressOffersOpenFileShareFileAndShareLink() {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().status.isFinished }
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning } }
+        rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        rule.onNodeWithText("Move to Trash").assertIsEnabled()
+        rule.onNodeWithText("Delete…").assertIsEnabled()
+        rule.onNodeWithText("Open File").assertIsEnabled()
+        rule.onNodeWithText("Share File").assertIsEnabled()
+        rule.onNodeWithText("Share Link").performClick()
+        val sheet = androidx.test.uiautomator.By.pkg(java.util.regex.Pattern.compile("com\\.android\\.intentresolver|android"))
+        assertTrue("the Sharesheet opens", device.wait(androidx.test.uiautomator.Until.hasObject(sheet), 10_000))
+        device.pressBack()
+        device.wait(androidx.test.uiautomator.Until.gone(sheet), 10_000)
+        rule.onNodeWithText("slow.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Open File").assertIsNotEnabled()
+        rule.onNodeWithText("Share File").assertIsNotEnabled()
+        rule.onNodeWithText("Share Link").assertIsEnabled()
+        device.pressBack()
+        rule.waitUntil(5_000) { !rule.exists("Share Link") }
+        rule.onNodeWithText("2 selected").assertIsDisplayed()
+        assertEquals(model.rows.value.map { it.id }.toSet(), com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.toSet())
+    }
+
+    /**
+     * enhancements.md 2026-12-03 (Herbert): thumbnails "of downloaded content in downloads that support it (pictures,
+     * videos, audio with pic tag)", with a switch. A picture, a video and a song with a cover get one; a song without
+     * a cover keeps its icon; Show Thumbnails off shows none.
+     */
+    @Test fun thumbnailsShowPicturesVideoFramesAndCoversAndTheSwitchHidesThem() {
+        val names = listOf("picture.png", "clip.mp4", "song.mp3", "plain.mp3")
+        for (n in names) addDirect("$L/thumbs/$n")
+        waitUntil(60) { model.rows.value.size == 4 && model.rows.value.all { it.status.isFinished } }
+        val made = model.rows.value.associate { it.name to (com.herbertcisneros.herbsdownloadmanager.ui.Thumbnails.of(it.path!!, it.kind) != null) }
+        assertEquals(mapOf("picture.png" to true, "clip.mp4" to true, "song.mp3" to true, "plain.mp3" to false), made)
+        val shown = { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size }
+        try {
+            rule.runOnIdle { model.setShowThumbnails(true) }
+            runCatching { rule.waitUntil(20_000) { shown() == 3 } }.onFailure { throw AssertionError("thumbnails shown: ${shown()}", it) }
+            rule.runOnIdle { model.setShowThumbnails(false) }
+            rule.waitUntil(10_000) { shown() == 0 }
+        } finally {
+            rule.runOnIdle { model.setShowThumbnails(true) }
+        }
+    }
+}
+
+fun hasClickAction() = androidx.compose.ui.test.hasClickAction()

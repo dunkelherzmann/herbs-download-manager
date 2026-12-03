@@ -13,3 +13,19 @@ windows/target/
 /version.txt
 # The Master Control names of the Linux and Windows machines (scripts/hosts.env.example).
 /scripts/hosts.env
+# Gradle and the Rust core built for Android (android/scripts/build-core.sh)
+android/*/build/
+android/*/.gradle/
+android/*/.kotlin/
+android/*/local.properties
+# The Android mockups' PNGs are rendered from their SVGs (sh design/android/render.sh): only the SVGs are kept.
+# The pictures without an SVG are screenshots of the built app and stay.
+design/android/*.png
+!design/android/delete-for-good.png
+!design/android/found-files.png
+!design/android/full-screen.png
+!design/android/list-thumbnails.png
+!design/android/menu-full-screen.png
+!design/android/row-menu.png
+# Pictures Herbert sends as inspiration hold other people's pages: never in git.
+design/android/inspiration/

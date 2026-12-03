@@ -19,6 +19,7 @@ pub mod schedule;
 pub mod segments;
 pub mod settings;
 pub mod transfer;
+pub mod trash;
 pub mod vault;
 
 const VERSION_MARK: &str = "app-version:";
@@ -31,4 +32,11 @@ static MARKED_VERSION: &str = concat!("app-version:", env!("HDM_APP_VERSION"), "
 /// The core's version, shown in the app's About window and given to servers.
 pub fn version() -> &'static str {
     &MARKED_VERSION[VERSION_MARK.len()..MARKED_VERSION.len() - 1]
+}
+
+/// The `core/` folder the tests read their sample files from: `HD_CORE_DIR` when set (the tests run on an Android
+/// device or emulator, where the build's folder doesn't exist, with the files copied there), else the build's own.
+#[doc(hidden)]
+pub fn test_crate_dir() -> std::path::PathBuf {
+    std::env::var_os("HD_CORE_DIR").map_or_else(|| env!("CARGO_MANIFEST_DIR").into(), Into::into)
 }

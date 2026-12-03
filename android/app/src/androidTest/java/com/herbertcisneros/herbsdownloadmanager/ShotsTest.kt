@@ -1,0 +1,899 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.graphics.Bitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Pictures of the real screens for the design check, run only by android/scripts/shots.sh (argument shots=light or
+ * dark): each is saved in Download/hdm-shots as NAME-light.png or NAME-dark.png.
+ */
+class ShotsTest : Base() {
+    companion object {
+        /** Gecko reads its test preferences (the test sites' names) once, as it starts: before any test of the class. */
+        @org.junit.BeforeClass @JvmStatic fun geckoPrefs() = BrowseTest.geckoPrefs()
+    }
+
+    private val mode = InstrumentationRegistry.getArguments().getString("shots")
+
+    /** The rows read "Download" as on a phone (Designer round 4), from a private folder of that name: the shared one
+     * holds other sessions' files. */
+    override val downloadsName = "Download"
+
+    // In Download: the test run uninstalls the app, and its own files with it.
+    private val dir get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), folder).apply { mkdirs() }
+
+    /** Each run's own folder (shots.sh names it): other sessions' picture runs use the same emulator. */
+    private val folder = InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots"
+
+    /** The name of the one download this run saves into the shared Download folder ("test.bin"). */
+    private var inDownload: String? = null
+
+    /**
+     * The phone goes back to light, as other sessions' runs expect it, and the download saved into Download goes: its
+     * file under its own name (the core writes it there as it goes) and a copy's ".partial", nothing else: other
+     * sessions' files are there too.
+     */
+    @org.junit.After fun lightAgain() {
+        if (mode != null) shell("cmd uimode night no")
+        val name = inDownload ?: return
+        val download = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
+        for (n in listOf(name, "$name.partial")) File(download, n).delete()
+    }
+
+    private fun save(name: String, bitmap: Bitmap) =
+        File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    /** The screen as a picture, and beside it NAME-MODE.controls.json: each control's role, label, place and size. */
+    private fun shot(name: String, wait: Long = 700) {
+        rule.waitForIdle()
+        Thread.sleep(wait)
+        save(name, InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        // A sheet or dialog's window can still be appearing: a few tries.
+        val list = (1..10).firstNotNullOfOrNull { runCatching { controls() }.getOrElse { Thread.sleep(300); null } } ?: controls()
+        File(dir, "$name-$mode.controls.json").writeText(list)
+    }
+
+    /** Back, as the gesture sends it (Espresso's waits for a window focus a sheet's window may hold). */
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        rule.waitForIdle()
+        Thread.sleep(500)
+    }
+
+    /**
+     * Every node of every window (screen, menus, dialogs, sheets) that shows text, has a label or acts: role, label,
+     * text, whether it's enabled, and its place and size on the screen in dp (the design check judges spacing from it).
+     */
+    private fun controls(): String {
+        val density = ctx.resources.displayMetrics.density
+        val out = org.json.JSONArray()
+        fun walk(n: SemanticsNode) {
+            val c = n.config
+            val label = c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
+            val text = (c.getOrNull(SemanticsProperties.Text).orEmpty() + listOfNotNull(c.getOrNull(SemanticsProperties.EditableText)))
+                .joinToString(" ") { it.text }.ifEmpty { null }
+            val role = c.getOrNull(SemanticsProperties.Role)?.toString()
+            val acts = c.contains(SemanticsActions.OnClick)
+            if (label != null || text != null || role != null || acts) {
+                val p = n.positionOnScreen
+                out.put(org.json.JSONObject().apply {
+                    put("role", role ?: if (acts) "Clickable" else "Text")
+                    label?.let { put("label", it) }
+                    text?.let { put("text", it) }
+                    put("enabled", !c.contains(SemanticsProperties.Disabled))
+                    c.getOrNull(SemanticsProperties.TestTag)?.let { put("tag", it) }
+                    put("x", Math.round(p.x / density)); put("y", Math.round(p.y / density))
+                    put("width", Math.round(n.size.width / density)); put("height", Math.round(n.size.height / density))
+                })
+            }
+            n.children.forEach { walk(it) }
+        }
+        rule.onAllNodes(isRoot()).fetchSemanticsNodes().forEach { walk(it) }
+        return out.toString(1)
+    }
+
+    /** A long press's tooltip on an icon-only button, pictured, then let fade. */
+    private fun tip(name: String, label: String) {
+        rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
+        shot("tip-$name", wait = 300)
+        // A tap on the title lets the tooltip go (it stays while the screen is untouched).
+        rule.onAllNodesWithText("Downloads").onFirst().performClick()
+        waitUntil { !rule.exists(":") }
+    }
+
+    private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
+
+    @Test fun pictures() {
+        assumeTrue(mode != null)
+        // Light or dark set here, while this run has the emulator: other sessions' runs share its setting.
+        uiMode(mode == "dark")
+        waitFor("No downloads yet")
+        shot("main-empty")
+        model.startQueue()
+        model.setSettings(model.settings.value.copy(speedLimit = 3_000_000uL))
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        addDirect("$L/sum.bin")
+        addDirect("$L/slow.bin")
+        addDirect("$M1/slow.bin".replace("slow", "small"), start = false)
+        addDirect("$NR/test.bin")
+        waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
+        Thread.sleep(2500)
+        shot("main")
+        tip("new", "New Download")
+        tip("tabs", "Tabs, ")
+        tip("menu", "Main Menu")
+        tip("row", "Pause ")
+        tip("queue", "Stop Queue")
+        statusBar()
+        // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
+        model.stopQueue()
+        val paused = model.rows.value.first { it.status.isRunning }.id
+        model.pause(listOf(paused))
+        addDirect("$L/no-such-file.bin")
+        addDirect("$L/slow.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isFailed } && model.rows.value.first { it.id == paused }.status.isPaused }
+        shot("main-states")
+        // The end of a list longer than the screen (Designer round 5): room under the last row, clear of +. The
+        // extra rows never start, and go without a note once pictured.
+        val extra = listOf("sum.bin", "small.bin", "sum.bin", "small.bin").map { addDirect("$L/$it", start = false) }
+        repeat(3) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        Thread.sleep(1000)
+        shot("main-end")
+        model.core.remove(extra, false)
+        model.refresh()
+        model.resume(listOf(paused))
+        model.startQueue()
+        model.vpnChanged(false)
+        waitFor("No VPN is on")
+        shot("vpn")
+        model.dismissVpnNote()
+        rule.searchField().performTextInput("slow")
+        shot("search")
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
+        selectRow("test.bin")
+        rule.onNodeWithText("More").performClick()
+        shot("more-unfinished")
+        back()
+        rule.onNodeWithContentDescription("Leave selection").performClick()
+        selectRow("small.bin")
+        shot("selection")
+        rule.onNodeWithText("More").performClick()
+        shot("selection-more")
+        back()
+        rule.onNode(hasText("Delete") and hasClickAction()).performClick()
+        shot("delete")
+        rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        rule.onNodeWithContentDescription("Leave selection").performClick()
+        menu()
+        shot("main-menu")
+        rule.onNodeWithText("Tasks").performClick()
+        shot("main-menu-tasks")
+        rule.onNodeWithText("Delete").performClick()
+        shot("main-menu-tasks-delete")
+        back()
+        menu()
+        rule.onNodeWithText("File").performClick()
+        shot("main-menu-file")
+        back()
+        menu()
+        rule.onNodeWithText("Help").performClick()
+        shot("main-menu-help")
+        back()
+        // Quit asks only while something downloads.
+        if (model.rows.value.none { it.status.isRunning }) addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning } }
+        menu()
+        rule.onNodeWithText("Quit Herb's DM").performClick()
+        shot("quit")
+        rule.onNodeWithText("Cancel").performClick()
+        // As on a phone: Save to is Download (the tests' own folder has a long private path).
+        val download = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path
+        model.rememberFolder(download)
+        rule.onNodeWithContentDescription("New Download").performClick()
+        rule.onNodeWithTag("link").performTextInput("$L/small.bin")
+        waitFor("resumable")
+        back() // the keyboard
+        shot("add-sheet")
+        // The folder button's and the stepper's tooltips (a tap on the sheet's title lets each go), then mirrors added
+        // (Designer round 7).
+        for ((name, label) in listOf("folder" to "Choose folder", "stepper" to "Fewer connections")) {
+            rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+            shot("tip-$name", wait = 300)
+            rule.onAllNodesWithText("New Download").onFirst().performClick()
+            waitUntil { !rule.exists("$label: ") }
+        }
+        rule.onNodeWithText("+ Add").performClick()
+        rule.onNode(hasText("Mirror") and hasSetTextAction()).performTextInput("$M1/small.bin")
+        back() // the keyboard
+        shot("add-sheet-mirror")
+        rule.onNodeWithText("+ Add").performClick()
+        // A second link typed: Back then only puts the keyboard away (with no keyboard it closes the sheet).
+        rule.onAllNodes(hasText("Mirror") and hasSetTextAction()).onLast().performTextInput("$NR/small.bin")
+        back()
+        shot("add-sheet-mirrors")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        waitGone("New Download")
+        File(download, "small.bin").delete()
+        // A running download without ranges (one connection, the whole file): a finished one would open its file.
+        // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
+        // there goes at the end.
+        // A link and a name of its own: the same link would join an unfinished test.bin as its mirror.
+        val id = model.core.add("$NR/test.bin?for=pictures", emptyList(), download, "ubuntu-test.bin", null, 4u, true, null, false, false).id
+        model.refresh()
+        inDownload = model.rows.value.first { it.id == id }.name
+        waitUntil { model.rows.value.first { it.id == id }.status.isRunning }
+        // Newest first: the list's first row of that name is this one.
+        rule.onAllNodesWithText(model.rows.value.first { it.id == id }.name).onFirst().performClick()
+        Thread.sleep(1500)
+        shot("detail")
+        rule.onNodeWithText("Connections").performClick()
+        shot("detail-connections")
+        rule.onNodeWithText("Mirrors").performClick()
+        shot("detail-mirrors")
+        rule.onNode(hasText("Options") and hasClickAction()).performClick()
+        shot("detail-options")
+        rule.onNodeWithText("Info").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        menu()
+        // Save to is Download, as on a phone, for these pictures only.
+        val settingsBefore = model.settings.value
+        model.setSettings(settingsBefore.copy(saveTo = download))
+        rule.onNodeWithText("Settings").performClick()
+        shot("settings")
+        // Tabs: Downloads, the download's tab and Settings (tabs.png, second).
+        rule.onNodeWithTag("tabs-button").performClick()
+        shot("tabs-app")
+        back()
+        // Notifications and Streams, between the first picture and the last.
+        rule.onNodeWithText("Subtitles").performScrollTo()
+        shot("settings-2")
+        rule.onNodeWithText("Server limits").performScrollTo()
+        shot("settings-3")
+        // The very end: Network ▸ Only on Wi-Fi.
+        rule.onNodeWithContentDescription("Only on Wi-Fi").performScrollTo()
+        repeat(2) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        Thread.sleep(800)
+        shot("settings-4")
+        rule.onNodeWithContentDescription("Back").performClick()
+        model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))
+        model.pause(listOf(id))
+        model.rememberFolder(dl.path)
+        waitUntil { !model.rows.value.first { it.id == id }.status.isRunning }
+        model.deleteNow(model.rows.value.filter { it.status.isFinished }.map { it.id }, true)
+        menu()
+        rule.onNodeWithText("Trash").performClick()
+        waitFor("small.bin")
+        rule.onNodeWithText("small.bin").performClick()
+        shot("trash")
+        rule.onNodeWithText("Empty Trash").performClick()
+        shot("trash-empty")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        menu()
+        rule.onNodeWithText("About Herb's Download Manager").performClick()
+        shot("about")
+        rule.onNodeWithText("OK").performClick()
+        icons()
+        filesApp()
+        ui()
+    }
+
+    private fun shell(command: String) =
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+
+    /** Sets the phone's light or dark mode and waits until the app's screen follows it. */
+    private fun uiMode(dark: Boolean) {
+        shell("cmd uimode night ${if (dark) "yes" else "no"}")
+        val night = android.content.res.Configuration.UI_MODE_NIGHT_YES
+        waitUntil { (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == night) == dark }
+        Thread.sleep(1500)
+    }
+
+    /** Android's own Files app in the same mode: the colours the app's light and dark follow (design.md 4). */
+    private fun filesApp() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.google.android.documentsui/com.android.documentsui.files.FilesActivity")
+        Thread.sleep(3000)
+        save("files-app", InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        shell("am force-stop com.google.android.documentsui")
+    }
+
+    /**
+     * The status bar while downloading: a notification posted with the app's small icon (by the test: the background
+     * service that posts it isn't built yet), pictured as Android draws it, the top of the screen only.
+     */
+    private fun statusBar() {
+        val test = ctx
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(test.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val nm = test.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("shots", "Pictures", android.app.NotificationManager.IMPORTANCE_LOW))
+        val n = android.app.Notification.Builder(test, "shots")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Herb's DM · 1.4 MB/s").setContentText("slow.bin").setOngoing(true).build()
+        nm.notify(1, n)
+        Thread.sleep(1500)
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        save("statusbar", Bitmap.createBitmap(screen, 0, 0, screen.width, (120 * ctx.resources.displayMetrics.density).toInt()))
+        nm.cancel(1)
+    }
+
+    /**
+     * The app's icons as the phone draws them: the adaptive icon in the phone's mask (48 and 96 dp), the themed icon
+     * (Android 13 and later, its one-colour layer in the wallpaper's colours) and the notification's small icon (24 and
+     * 48 dp, white on a dark bar and dark on a light one, as Android tints it).
+     */
+    private fun icons() {
+        val d = ctx.resources.displayMetrics.density
+        val dark = mode == "dark"
+        val bmp = Bitmap.createBitmap((400 * d).toInt(), (330 * d).toInt(), Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(if (dark) 0xFF1C1B1F.toInt() else 0xFFFFFFFF.toInt())
+        val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 14 * d; color = if (dark) 0xFFE6E1E5.toInt() else 0xFF1C1B1F.toInt()
+        }
+        fun draw(dr: android.graphics.drawable.Drawable, x: Float, y: Float, size: Float) {
+            dr.setBounds((x * d).toInt(), (y * d).toInt(), ((x + size) * d).toInt(), ((y + size) * d).toInt()); dr.draw(c)
+        }
+        val launcher = ctx.packageManager.getApplicationIcon(ctx.packageName)
+        c.drawText("Launcher icon", 16 * d, 24 * d, label)
+        draw(launcher.constantState!!.newDrawable().mutate(), 16f, 36f, 48f)
+        draw(launcher.constantState!!.newDrawable().mutate(), 80f, 36f, 96f)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && launcher is android.graphics.drawable.AdaptiveIconDrawable && launcher.monochrome != null) {
+            c.drawText("Themed icon", 200 * d, 24 * d, label)
+            val bg = ctx.getColor(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_accent1_100)
+            val fg = ctx.getColor(if (dark) android.R.color.system_accent1_100 else android.R.color.system_accent1_700)
+            for ((x, size) in listOf(200f to 48f, 264f to 96f)) {
+                val mask = android.graphics.Path(launcher.iconMask)
+                val m = android.graphics.Matrix().apply { setScale(size * d / 100f, size * d / 100f); postTranslate(x * d, 36 * d) }
+                // The mask comes in a 100-unit box; drawn at the icon's size and place.
+                mask.transform(m)
+                c.save(); c.clipPath(mask); c.drawColor(bg)
+                val mono = launcher.monochrome!!.constantState!!.newDrawable().mutate()
+                mono.setTint(fg)
+                // Its layer is 108 dp of which the mask shows the inner 72 (layout.md): drawn 1.5 times the icon's size.
+                draw(mono, x - size / 4, 36f - size / 4, size * 1.5f)
+                c.restore()
+            }
+        }
+        c.drawText("Notification small icon, 24 and 48 dp", 16 * d, 172 * d, label)
+        for ((i, bar) in listOf(0xFF1C1B1F.toInt(), 0xFFF3EDF7.toInt()).withIndex()) {
+            val y = 184f + i * 70f
+            val p = android.graphics.Paint().apply { color = bar }
+            c.drawRect(16 * d, y * d, 380 * d, (y + 60) * d, p)
+            for ((x, size) in listOf(32f to 24f, 72f to 48f)) {
+                val small = ctx.getDrawable(R.drawable.ic_notification)!!.mutate()
+                small.setTint(if (i == 0) 0xFFFFFFFF.toInt() else 0xFF1C1B1F.toInt())
+                draw(small, x, y + (60 - size) / 2, size)
+            }
+        }
+        save("icons", bmp)
+    }
+
+    /** Browse (layout.md [41–45]): the page, the ad blocker's panel, Found on this page, and a page's download. */
+    /** Thumbnails in the list and a download's long-press menu (enhancements.md 2026-12-03). */
+    @Test fun thumbnailsAndRowMenuPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        for (n in listOf("picture.png", "clip.mp4", "song.mp3", "plain.mp3", "small.bin")) {
+            addDirect(if (n == "small.bin") "$L/small.bin" else "$L/thumbs/$n")
+        }
+        waitUntil(60) { model.rows.value.size == 5 && model.rows.value.all { it.status.isFinished } }
+        rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size == 3 }
+        shot("list-thumbnails")
+        rule.onNodeWithText("picture.png").performTouchInput { longClick() }
+        shot("row-menu", wait = 400)
+    }
+
+    /** Found on this page's files with their thumbnail and type (enhancements.md 2026-12-03), on Wikimedia Commons. */
+    @Test fun foundFilesPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.runOnUiThread { page.go("https://commons.wikimedia.org/wiki/File:Example.jpg") }
+        waitUntil(120) { page.files.size >= 2 && !page.scanning }
+        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        waitFor("Files on this page")
+        rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("file-picture"), useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
+        shot("found-files")
+    }
+
+    /** ☰ ▸ Full Screen and a page in it (enhancements.md 2026-12-03), on Wikipedia. */
+    @Test fun fullScreenPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.runOnUiThread { page.go("https://en.m.wikipedia.org/wiki/Web_browser") }
+        waitUntil(60) { !page.loading && page.url.contains("Web_browser") }
+        menu()
+        rule.onNodeWithTag("tile:Full Screen").performScrollTo()
+        shot("menu-full-screen")
+        rule.onNodeWithTag("tile:Full Screen").performClick()
+        waitUntil(10) { page.immersive }
+        shot("full-screen", wait = 1500)
+    }
+
+    @Test fun browsePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        // (www.example.net answers on the phone: geckoPrefs.)
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        // A few pages in History, for the new tab's Most visited and the suggestions.
+        for ((url, title) in listOf("https://ubuntu.com/download/desktop" to "Download Ubuntu Desktop", "https://www.debian.org/" to "Debian",
+                                    "https://archive.org/" to "Internet Archive")) model.places.visit(url, title)
+        model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
+        waitFor("Most visited")
+        shot("new-tab")
+        rule.onNodeWithTag("address").performTextInput("ubu")
+        waitFor("Search with")
+        shot("new-tab-typing")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.runOnUiThread { page.go("$L/browse/page.html") }
+        waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } && page.items.size >= 3 && page.files.isNotEmpty() }
+        Thread.sleep(1500)
+        rule.onNodeWithTag("shield").performClick()
+        waitFor("blocked on this page")
+        shot("browser-shield")
+        androidx.test.espresso.Espresso.pressBack()
+        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        waitFor("Played on this page")
+        Thread.sleep(3000)
+        shot("browser-found")
+        rule.onNodeWithTag("file:guarded.bin").performScrollTo().performClick()
+        rule.onNodeWithTag("file:hello-2.10.tar.gz").performScrollTo().performClick()
+        shot("browser-found-selected")
+        // ✕ on one item, then Delete All (browser.png, fourth and fifth).
+        rule.onAllNodesWithContentDescription("Remove framed.mp4 from this list").onFirst().performScrollTo().performClick()
+        waitFor("Removed from the list")
+        shot("browser-found-removed", wait = 300)
+        rule.onNodeWithText("Delete All").performClick()
+        waitFor("Found list emptied")
+        shot("browser-found-emptied", wait = 300)
+        rule.onNode(hasText("Undo") and hasClickAction()).performClick()
+        waitGone("Found list emptied", 15)
+        rule.runOnUiThread { page.session.loadUri("$L/browse/page.html#download") }
+        waitFor("resumable", 60)
+        shot("browser-download")
+        androidx.test.espresso.Espresso.pressBack()
+        // The page on a named site (the phone itself, as BrowseTest maps it): uBlock Origin hides its ADVERT box there,
+        // as it doesn't on a bare address.
+        rule.runOnUiThread { page.go("http://www.example.net:8480/browse/page.html") }
+        waitUntil(60) { page.url.contains("example.net") && page.blocked > 0 }
+        Thread.sleep(3000)
+        // (The page's guarded clip answers this site name with a sign-in request: not this picture's subject.)
+        rule.runOnUiThread { page.prompt?.dismiss() }
+        // The page finishes loading once it's answered; then it's looked through.
+        runCatching { waitUntil(60) { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) > 0 } }
+        Thread.sleep(500)
+        shot("browser")
+        rule.onNodeWithContentDescription("Reload").performTouchInput { longClick() }
+        waitFor("load this page again")
+        shot("browser-tooltip")
+        // (A long press's tooltip goes by itself; Back would leave Browse.)
+        waitGone("load this page again", 10)
+        // The row's tooltips (bar-tooltips.png), each let go before the next.
+        for ((name, label, tip) in listOf(Triple("back", "Back", "Back: "), Triple("downloads", "Downloads", "Downloads: "),
+                                         Triple("tabs", "Tabs, ", "Tabs: "), Triple("menu", "Main Menu", "Main Menu: "))) {
+            rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
+            shot("tip-bar-$name", wait = 300)
+            waitGone(tip, 15)
+        }
+    }
+
+    /**
+     * The helper's button on a wide player and a tall one, real YouTube pages (helper-wide.png, helper-tall.png): a tap
+     * in the video's middle brings YouTube's play button there and the helper's button right of it (enhancements.md,
+     * 2026-12-03). Needs the internet.
+     */
+    @Test fun helperPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val players = {
+            kotlinx.coroutines.runBlocking {
+                com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ask(org.json.JSONObject().put("type", "hdm-player").put("tabId", page.tabId), 10)
+            } as? org.json.JSONObject ?: org.json.JSONObject()
+        }
+        for ((name, url) in listOf("helper-wide" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+                                   "helper-tall" to "https://m.youtube.com/shorts/urnPpXD8el0")) {
+            rule.runOnUiThread { page.go(url) }
+            val rect = { players().optJSONArray("videos")?.optJSONObject(0)?.optJSONObject("rect") }
+            waitUntil(90) { page.url.contains(url.substringAfter("youtube.com")) && !page.loading }
+            // A phone's YouTube sizes its video once the player plays: started as the app starts it, muted.
+            kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.startPlayer(page.tabId!!, mute = true, seconds = 60) }
+            waitUntil(30) { (rect()?.optDouble("bottom") ?: 0.0) > 100 }
+            Thread.sleep(4000) // its player settled
+            val r = rect()!!
+            val v = geckoOnScreen()
+            val scale = v.width() / players().getJSONObject("view").getDouble("width")
+            val top = maxOf(r.getDouble("top"), 0.0)
+            val bottom = minOf(r.getDouble("bottom"), players().getJSONObject("view").getDouble("height"))
+            device.click((v.left + (r.getDouble("left") + r.getDouble("right")) / 2 * scale).toInt(), (v.top + (top + bottom) / 2 * scale).toInt())
+            shot(name, wait = 250)
+        }
+    }
+
+    /** Firefox's features (find-reader.png, long-press.png, prompts.png, settings-browser.png), from a fresh start. */
+    @Test fun featurePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        rule.runOnUiThread { page.go("$L/browse/features.html") }
+        waitUntil(60) { page.title == "Browser features" && !page.loading }
+        Thread.sleep(1500) // its layout settled
+        // Pressed again if a press didn't land. (Before Find, which scrolls the page to its matches.)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        for (round in 1..3) {
+            val v = geckoOnScreen()
+            device.swipe(v.centerX(), v.top + v.height() / 5, v.centerX(), v.top + v.height() / 5, 200)
+            if (runCatching { waitUntil(8) { rule.onAllNodes(hasTestTag("long-press")).fetchSemanticsNodes().isNotEmpty() } }.isSuccess) break
+        }
+        waitUntil(8) { rule.onAllNodes(hasTestTag("long-press")).fetchSemanticsNodes().isNotEmpty() }
+        val view = geckoOnScreen()
+        val x = view.centerX()
+        shot("long-press")
+        back()
+        waitUntil(15) { page.contextMenu == null }
+        val choices = { rule.onAllNodes(hasText("Noble Numbat")).fetchSemanticsNodes().isNotEmpty() }
+        for (round in 1..3) {
+            Thread.sleep(800)
+            val v = geckoOnScreen()
+            device.click(v.centerX(), v.top + (v.height() * 0.58f).toInt())
+            if (runCatching { waitUntil(8) { choices() } }.isSuccess) break
+        }
+        runCatching { waitUntil(5) { choices() } }.onFailure {
+            throw AssertionError("no choice box: ${geckoOnScreen()}, page ${page.url} \"${page.title}\", prompt ${page.prompt?.prompt}, menu ${page.contextMenu}", it)
+        }
+        shot("prompt-choice")
+        rule.onNodeWithText("Noble Numbat").performClick()
+        waitUntil(15) { page.title == "Picked noble" }
+        menu()
+        rule.onNodeWithTag("tile:Find in Page").performClick()
+        rule.onNodeWithTag("find").performTextInput("needle")
+        waitFor("1 of 3")
+        shot("find")
+        // Nothing matches: "0 of 0" in the error colour, ▲ ▼ dimmed.
+        rule.onNodeWithTag("find").performTextInput("zzz")
+        waitFor("0 of 0")
+        shot("find-none")
+        rule.onNodeWithContentDescription("Close Find").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+
+        // Settings ▸ Browser (settings-browser.png).
+        menu()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Search engine").performScrollTo()
+        Thread.sleep(800)
+        shot("settings-browser")
+        rule.onNodeWithText("Search engine").performClick()
+        shot("settings-browser-engine")
+        back()
+        // Its pages and question: Site permissions, Delete Browsing Data…, Sign-ins.
+        rule.onNodeWithText("Site permissions").performScrollTo().performClick()
+        waitFor("none yet")
+        shot("site-permissions")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Delete Browsing Data…").performScrollTo().performClick()
+        waitFor("Delete browsing data?")
+        shot("delete-browsing-data")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        rule.onNodeWithText("Sign-ins").performScrollTo().performClick()
+        Thread.sleep(800)
+        shot("sign-ins")
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Reader View and its text settings, Translate's question, on a real article (needs the internet).
+        val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        rule.runOnUiThread { ui.openPage("https://en.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
+        waitUntil(90) { B.shown?.url?.contains("Big_Buck_Bunny") == true && B.shown?.readable == true }
+        menu()
+        rule.onNodeWithTag("tile:Reader View").performClick()
+        waitUntil(30) { B.shown?.reader != null }
+        Thread.sleep(1000)
+        shot("reader")
+        rule.onNodeWithContentDescription("Text settings").performClick()
+        waitFor("Reader View text")
+        shot("reader-text")
+        back()
+        rule.runOnUiThread { B.shown?.readerView(false) }
+        // Translate's question on a page in another language (translate.png): German into the phone's English.
+        rule.runOnUiThread { ui.openPage("https://de.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
+        waitUntil(90) { B.shown?.url?.contains("de.wikipedia") == true && B.shown?.loading == false }
+        runCatching { waitUntil(20) { B.shown?.pageLanguage?.startsWith("de") == true } }
+        menu()
+        rule.onNodeWithTag("tile:Translate").performClick()
+        waitFor("Translate this page?")
+        runCatching { waitFor("about", 20) } // the download's size
+        shot("translate")
+        rule.onNode(hasText("Not Now") and hasClickAction()).performClick()
+    }
+
+    /** Where the page's view is on the screen, in pixels. */
+    private fun geckoOnScreen(): android.graphics.Rect {
+        var bounds: android.graphics.Rect? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).first()
+            fun find(v: android.view.View): org.mozilla.geckoview.GeckoView? = v as? org.mozilla.geckoview.GeckoView
+                ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+            val gecko = find(activity.window.decorView) ?: error("no GeckoView on screen")
+            val at = IntArray(2).also(gecko::getLocationOnScreen)
+            bounds = android.graphics.Rect(at[0], at[1], at[0] + gecko.width, at[1] + gecko.height)
+        }
+        return bounds!!
+    }
+
+    /**
+     * The browser's ☰, History, Favorites and Incognito (layout.md [47–53]), as `browser-menu.png`, `history.png`,
+     * `favorites.png`, `incognito.png` and `browser-tooltips.png` draw them. History and Favorites are filled through
+     * the app's own store (with yesterday's and earlier visits, which a run can't make).
+     */
+    @Test fun browserPlacesPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        val places = model.places
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        rule.runOnUiThread { page.go("$L/browse/page.html") }
+        waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" && page.items.size >= 3 }
+        Thread.sleep(1500)
+        menu()
+        waitFor("Add to Favorites")
+        shot("browser-menu")
+        rule.onNodeWithText("Add to Favorites").performClick()
+        waitFor("Added to Favorites")
+        shot("browser-favorite-added")
+        waitGone("Added to Favorites", 15)
+        menu()
+        waitFor("Remove from Favorites")
+        shot("browser-menu-saved")
+        back()
+        rule.onNodeWithContentDescription("Main Menu").performTouchInput { longClick() }
+        shot("tip-browser-menu", wait = 300)
+        waitGone("Main Menu:", 15)
+
+        // History: today's, yesterday's and earlier pages.
+        places.clearSince(0)
+        for ((i, v) in listOf(
+            Triple("https://www.debian.org/CD/http-ftp/", "Debian 13 installer images", now - 2 * day - 3_600_000L),
+            Triple("https://en.wikipedia.org/wiki/Big_Buck_Bunny", "Big Buck Bunny - Wikipedia", now - day),
+            Triple("https://www.blender.org/download/", "Blender 4.3", now - day - 600_000L),
+            Triple("https://www.google.com/search?q=ubuntu+24.04+iso", "ubuntu 24.04 iso - Google Search", now - 3_000_000L),
+            Triple("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop", now - 1_200_000L),
+            Triple("$L/browse/page.html", "Ubuntu 24.04.2 LTS", now - 60_000L),
+        ).withIndex()) places.visit(v.first, v.second, v.third + i)
+        menu()
+        rule.onNodeWithText("History").performClick()
+        waitFor("Clear History…")
+        shot("history")
+        rule.onNodeWithContentDescription("Remove Blender 4.3 from History").performScrollTo().performClick()
+        waitFor("“Blender 4.3” removed")
+        shot("history-removed")
+        rule.onNode(hasText("Undo") and hasClickAction()).performClick()
+        waitGone("removed", 15)
+        rule.onAllNodesWithContentDescription("from History", substring = true).onFirst().performTouchInput { longClick() }
+        shot("tip-history-remove", wait = 300)
+        waitGone("Remove from History:", 15)
+        rule.searchField().performTextInput("ubuntu")
+        waitFor("hold “ubuntu”")
+        shot("history-search")
+        rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
+        shot("tip-history-search-clear", wait = 300)
+        waitGone("Clear search:", 15)
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        shot("tip-history-back", wait = 300)
+        waitGone("Back:", 15)
+        rule.onNodeWithText("Clear History…").performClick()
+        waitFor("Takes visited pages out")
+        shot("history-clear")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        val kept = places.history.value
+        places.clearSince(0)
+        waitFor("No pages yet")
+        shot("history-empty")
+        kept.forEach { places.visit(it.url, it.title, it.at) }
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Favorites.
+        places.removeFavorite("$L/browse/page.html")
+        for ((url, name) in listOf(
+            "https://releases.ubuntu.com/" to "Ubuntu releases", "https://www.debian.org/distrib/" to "Debian downloads",
+            "https://archive.org/" to "Internet Archive", "https://www.blender.org/download/" to "Blender downloads",
+            "https://en.wikipedia.org/" to "Wikipedia",
+        )) places.addFavorite(url, name)
+        menu()
+        rule.onNodeWithText("Favorites").performClick()
+        waitFor("Wikipedia")
+        shot("favorites")
+        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        shot("tip-favorites-back", wait = 300)
+        waitGone("Back:", 15)
+        rule.onNodeWithContentDescription("Edit Ubuntu releases").performTouchInput { longClick() }
+        shot("tip-favorite-edit", wait = 300)
+        waitGone("Edit Favorite:", 15)
+        rule.onNodeWithContentDescription("Edit Ubuntu releases").performClick()
+        waitFor("Edit Favorite")
+        shot("favorite-edit")
+        rule.onNode(hasText("Remove") and hasClickAction()).performClick()
+        waitFor("“Ubuntu releases” removed")
+        shot("favorites-removed")
+        val favs = places.favorites.value
+        favs.forEach { places.removeFavorite(it.url) }
+        waitFor("No favorites yet")
+        waitGone("removed", 15)
+        shot("favorites-empty")
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Incognito.
+        menu()
+        rule.onNodeWithText("New Incognito Tab").performClick()
+        waitFor("You're browsing incognito")
+        shot("incognito-new")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        shot("incognito-new-nokeyboard")
+        val private = B.shown!!
+        rule.runOnUiThread { private.go("$L/browse/page.html") }
+        waitUntil(60) { private.title == "Ubuntu 24.04.2 LTS" && private.items.size >= 3 }
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        Thread.sleep(1500)
+        shot("incognito")
+        menu()
+        waitFor("History")
+        shot("incognito-menu")
+        back()
+        // Tabs ▸ Incognito, in the tint (tabs.png, third).
+        rule.onNodeWithTag("tabs-button").performClick()
+        waitFor("Leave closes every incognito tab")
+        shot("tabs-incognito")
+        back()
+        rule.onNode(hasText("Leave") and hasClickAction()).performClick()
+        waitFor("Incognito ended")
+        shot("incognito-left", wait = 300)
+        // Tabs: Downloads and the pages (tabs.png, second), then ✕ on one with Undo (fifth) and Close All (fourth).
+        val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
+        waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
+        rule.onNodeWithTag("tabs-button").performClick()
+        waitFor("Tabs 3")
+        shot("tabs")
+        rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
+        waitFor("Tab closed")
+        shot("tabs-closed", wait = 300)
+        rule.onNodeWithText("Close All").performClick()
+        waitFor("tab closed")
+        shot("tabs-closed-all", wait = 300)
+    }
+
+    /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */
+    @Test fun shade() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun open(text: String) {
+            device.openNotification()
+            device.wait(Until.hasObject(By.textContains(text)), 10_000)
+            // Expanded, as the mockup draws it: its own expand button, when the shade shows it folded.
+            // The notification is redrawn twice a second, which makes a found view stale: tried again.
+            for (attempt in 1..10) {
+                try {
+                    device.findObjects(By.hasDescendant(By.textContains(text)).hasDescendant(By.res("android", "expand_button")))
+                        .minByOrNull { it.visibleBounds.height() }?.findObject(By.res("android", "expand_button"))
+                        ?.takeIf { it.contentDescription == "Expand" }?.click()
+                    break
+                } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                    Thread.sleep(200)
+                }
+            }
+            Thread.sleep(1500)
+        }
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        // Slow enough to still run while the pictures are taken.
+        model.setSettings(model.settings.value.copy(speedLimit = 40_000uL))
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.any { it.status.isRunning && it.size != null && it.downloaded > 0u } }
+        Thread.sleep(2500)
+        open("slow.bin")
+        open("Finished: small.bin")
+        shot("shade-one")
+        device.pressBack()
+        addDirect("$NR/test.bin")
+        // The queue running with one waiting, as in the mockup's header.
+        model.core.setDownloadsAtOnce(2u)
+        addDirect("$L/sum.bin", start = false)
+        model.startQueue()
+        waitUntil(90) { model.rows.value.count { it.status.isRunning && it.size != null } >= 2 }
+        // As the mockup's right side: the folded notification alone.
+        nm.activeNotifications.filter { it.notification.channelId == Background.FINISHED_CHANNEL }.forEach { nm.cancel(it.tag, it.id) }
+        Thread.sleep(2500)
+        open(" downloading · ")
+        shot("shade-two")
+        device.pressBack()
+        // The bar of segments with fetched parts in green: slow.bin alone, past 60%.
+        model.pause(model.rows.value.filter { it.name != "slow.bin" && !it.status.isFinished }.map { it.id })
+        model.setSettings(model.settings.value.copy(speedLimit = 400_000uL))
+        waitUntil(180) { model.rows.value.single { it.name == "slow.bin" }.let { it.downloaded.toDouble() > 0.6 * it.size!!.toDouble() } }
+        model.setSettings(model.settings.value.copy(speedLimit = 20_000uL))
+        Thread.sleep(2000)
+        open("slow.bin")
+        shot("shade-segments")
+        device.pressBack()
+    }
+
+    /** Add Links from several shared links. */
+    private fun ui() {
+        val intent = android.content.Intent(ctx, ShareActivity::class.java).setAction(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT, "$L/My%20Movie.mkv\n$L/small.bin\n$L/sum.bin\n$M1/slow.bin")
+        androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
+        waitFor("Add Links")
+        Thread.sleep(2500)
+        shot("add-links")
+    }
+}

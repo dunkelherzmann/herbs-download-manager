@@ -1,14 +1,15 @@
 [package]
 name = "hd-ffi"
-description = "Swift bindings (UniFFI) over hd-core for the macOS host."
+description = "Bindings (UniFFI) over hd-core: Swift for the macOS host, Kotlin for Android."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-crate-type = ["staticlib", "lib"]
+crate-type = ["staticlib", "cdylib", "lib"]
 
 [dependencies]
 hd-core = { version = "0.1.0", path = "../core" }
 uniffi = "0.32.2"
 thiserror = "2"
+serde_json = "1.0.154"

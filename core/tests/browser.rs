@@ -5,8 +5,24 @@
 
 mod common;
 
+#[cfg(not(target_os = "android"))]
 use hd_core::browser::{self, CHROME_ID, EDGE_STORE_ID, EDGE_UPDATE_URL, FIREFOX_ID, HOST};
 
+/// Android has no desktop browsers: registering writes nothing and reports no problem (links come through the
+/// share sheet instead).
+#[cfg(target_os = "android")]
+#[test]
+fn nothing_is_registered_on_android() {
+    let home = common::Scratch::new("browser-home");
+    std::fs::create_dir_all(home.join(".mozilla")).unwrap();
+    // SAFETY: this test binary has only this test, so nothing else reads the environment meanwhile.
+    unsafe { std::env::set_var("HOME", home.as_path()) };
+    assert!(hd_core::browser::register(&home.join("app/hdm"), &home.join("data")).is_empty());
+    assert!(!home.join(".mozilla/native-messaging-hosts").exists());
+    assert!(!home.join("data").exists());
+}
+
+#[cfg(not(target_os = "android"))]
 #[test]
 fn hdm_is_registered_with_the_browsers_found_and_only_those() {
     let home = common::Scratch::new("browser-home");

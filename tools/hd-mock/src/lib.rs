@@ -453,6 +453,16 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         ] {
             server.put(&format!("/reel/{name}"), MockFile::new(bytes.to_vec()));
         }
+        // Thumbnails in the list (Android, enhancements.md 2026-12-03): a picture, a video, a song with its cover and one
+        // without (tools/hd-mock/thumbs, made with ffmpeg).
+        for (name, bytes) in [
+            ("picture.png", &include_bytes!("../thumbs/picture.png")[..]),
+            ("clip.mp4", &include_bytes!("../browse/clip.mp4")[..]),
+            ("song.mp3", &include_bytes!("../thumbs/song.mp3")[..]),
+            ("plain.mp3", &include_bytes!("../thumbs/plain.mp3")[..]),
+        ] {
+            server.put(&format!("/thumbs/{name}"), MockFile::new(bytes.to_vec()));
+        }
         // A stream in two qualities (S13): 1080p is core/tests/media/hevc-ts at /hevc/, 360p the clip above.
         for (name, bytes) in [
             ("index.m3u8", &include_bytes!("../../../core/tests/media/hevc-ts/index.m3u8")[..]),
@@ -492,7 +502,107 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         server.put("/bad.bin.sha256", MockFile::new(format!("{}  bad.bin\n", "0".repeat(64)).into_bytes()));
         servers.push(server);
     }
+    browse_pages(&servers[0], &servers[1]);
     Ok(servers)
+}
+
+/// The in-app browser's test pages (Android's BrowseTest, `browse/`) on `first`, and the player they embed from
+/// `other` (another site: another port). What the pages guard answers 401 to a request without the page's cookie and
+/// address (or the player's token), so a download or preview that works was asked for as the page asked.
+fn browse_pages(first: &MockServer, other: &MockServer) {
+    let page = |text: &str| {
+        let mut f = MockFile::new(text.replace("{{OTHER}}", other.url("").trim_end_matches('/')).into_bytes());
+        f.headers = vec!["Content-Type: text/html; charset=utf-8".into()];
+        f
+    };
+    for (name, text) in [
+        ("page.html", include_str!("../browse/page.html")),
+        ("player.html", include_str!("../browse/player.html")),
+        ("feed.html", include_str!("../browse/feed.html")),
+        ("story.html", include_str!("../browse/story.html")),
+        ("helper.html", include_str!("../browse/helper.html")),
+        ("reels.html", include_str!("../browse/reels.html")),
+        ("features.html", include_str!("../browse/features.html")),
+        ("stories/herb/31415926/", include_str!("../browse/stories.html")),
+    ] {
+        first.put(&format!("/browse/{name}"), page(text));
+    }
+    other.put("/browse/frame.html", page(include_str!("../browse/frame.html")));
+    let clip = include_bytes!("../browse/clip.mp4").to_vec();
+    let mut sw = MockFile::new(include_bytes!("../browse/sw.js").to_vec());
+    sw.headers = vec!["Content-Type: text/javascript".into()];
+    first.put("/browse/sw.js", sw);
+    // helper.html?blob's encrypted copy of the clip (as WhatsApp Web fetches its videos): each byte XORed with 0x5a.
+    let mut enc = MockFile::new(clip.iter().map(|b| b ^ 0x5a).collect());
+    enc.headers = vec!["Content-Type: application/octet-stream".into()];
+    first.put("/browse/clip.enc", enc);
+    let guard = |data: Vec<u8>, page: &str, cookie: bool| {
+        let mut f = MockFile::new(data);
+        f.requires = vec![("referer".into(), page.to_string())];
+        if cookie {
+            f.requires.push(("cookie".into(), "hdm=page".into()));
+        }
+        f
+    };
+    let page_url = first.url("/browse/page.html");
+    let mut download = guard(pattern(2 << 20, 4), &page_url, true);
+    download.headers = vec!["Content-Disposition: attachment; filename=\"guarded.bin\"".into()];
+    first.put("/browse/guarded.bin", download);
+    first.put("/browse/clip.mp4", guard(clip.clone(), &page_url, true));
+    other.put("/browse/framed.mp4", guard(clip, &other.url("/browse/frame.html"), false));
+    // The player's stream: its playlist at /m3u8/abc (no .m3u8 file in the address) and its pieces, each wanting the
+    // player's token.
+    let token = |data: &[u8]| {
+        let mut f = MockFile::new(data.to_vec());
+        f.requires = vec![("x-token".into(), "t1".into())];
+        f
+    };
+    first.put("/m3u8/abc", token(include_bytes!("../../../core/tests/media/h264-ts/index.m3u8")));
+    for (name, bytes) in [
+        ("s0.ts", &include_bytes!("../../../core/tests/media/h264-ts/s0.ts")[..]),
+        ("s1.ts", &include_bytes!("../../../core/tests/media/h264-ts/s1.ts")[..]),
+        ("s2.ts", &include_bytes!("../../../core/tests/media/h264-ts/s2.ts")[..]),
+    ] {
+        first.put(&format!("/m3u8/{name}"), token(bytes));
+    }
+    // The feed's data reply: a post holding its reel's DASH manifest (the reel at /reel/), its < written as \u003C.
+    let manifest = |base: &str| {
+        let text = include_str!("../../../core/tests/media/dash-ondemand/manifest.mpd")
+            .lines()
+            .filter(|l| !l.contains("missing-low"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("<BaseURL>", &format!("<BaseURL>{}", first.url(base)));
+        text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('<', "\\u003C")
+    };
+    let post = |pk: &str, code: &str, base: &str| {
+        format!("{{\"pk\":\"{pk}\",\"code\":\"{code}\",\"video_dash_manifest\":\"{}\"}}", manifest(base))
+    };
+    let reply = |posts: &[String]| {
+        let mut f = MockFile::new(format!("for (;;);{{\"data\":{{\"items\":[{}]}}}}", posts.join(",")).into_bytes());
+        f.headers = vec!["Content-Type: application/json".into()];
+        f
+    };
+    first.put("/browse/feed.json", reply(&[post("3141", "Cfeed", "/reel/")]));
+    // reels.html's and the story's data reply: four posts of the same length; only the reel the feed's link names
+    // (Cfeed001, at /reel/) and the story its address names (31415926, at /story/) lead to a file, the first and the
+    // last to nothing, so a pick that ignores the ids (the first or the newest listed) fails.
+    first.put(
+        "/browse/posts.json",
+        reply(&[
+            post("27182818", "Cdecoy01", "/reel-gone/"),
+            post("16180339", "Cfeed001", "/reel/"),
+            post("31415926", "Cstory01", "/story/"),
+            post("14142135", "Cdecoy02", "/story-gone/"),
+        ]),
+    );
+    // The story's own copy of the reel's files (the extension keeps one of identical manifests: each post's differs).
+    for (name, bytes) in [
+        ("video.mp4", &include_bytes!("../../../core/tests/media/dash-ondemand/video.mp4")[..]),
+        ("audio.mp4", &include_bytes!("../../../core/tests/media/dash-ondemand/audio.mp4")[..]),
+    ] {
+        first.put(&format!("/story/{name}"), MockFile::new(bytes.to_vec()));
+    }
 }
 
 /// small.bin's SHA-256, for the scenario's checksum set by hand.

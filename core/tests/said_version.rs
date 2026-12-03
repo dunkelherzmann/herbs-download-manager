@@ -4,7 +4,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// The version this build was given, read here again from where each platform's build script puts it.
 fn built_version() -> String {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let root = hd_core::test_crate_dir().join("..");
     let given = std::env::var("HDM_VERSION").ok().or_else(|| std::fs::read_to_string(root.join("version.txt")).ok());
     given.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| {
         format!("{}.0+dev", std::fs::read_to_string(root.join("VERSION")).unwrap().trim())

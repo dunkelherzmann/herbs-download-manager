@@ -371,11 +371,12 @@ impl From<manager::Row> for DownloadRow {
 
 #[derive(Debug, uniffi::Error, thiserror::Error)]
 pub enum CoreError {
-    #[error("{message}")]
-    Io { message: String },
+    // The field isn't called `message`: Kotlin's exceptions have a `message` of their own (the Android bindings).
+    #[error("{text}")]
+    Io { text: String },
     /// A message to show as it is ("404 Not Found", "That isn't a web link").
-    #[error("{message}")]
-    Message { message: String },
+    #[error("{text}")]
+    Message { text: String },
 }
 
 /// What the server says about a link (New Download's Name and Size, A3 and A6).
@@ -406,6 +407,15 @@ pub struct PageScan {
     pub found: Vec<FoundLink>,
 }
 
+/// What the in-app browser knows of a download a page started: the page (its Referer), its cookies for the link (a
+/// Cookie header) and the browser's User-Agent.
+#[derive(uniffi::Record)]
+pub struct PageRequest {
+    pub referer: Option<String>,
+    pub cookies: Option<String>,
+    pub user_agent: Option<String>,
+}
+
 /// The download list, kept in a folder (the app's data folder).
 #[derive(uniffi::Object)]
 pub struct DownloadManager {
@@ -418,7 +428,7 @@ impl DownloadManager {
     pub fn open(data_dir: String) -> Result<std::sync::Arc<Self>, CoreError> {
         Manager::open(std::path::Path::new(&data_dir))
             .map(|inner| std::sync::Arc::new(DownloadManager { inner }))
-            .map_err(|e| CoreError::Io { message: e.to_string() })
+            .map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
     /// Adds a link; `start` runs it at once, otherwise it waits in the queue. A link to the same file as an
@@ -437,6 +447,68 @@ impl DownloadManager {
         stream: bool,
         sound_only: bool,
     ) -> AddResult {
+        self.add_dressed(url, mirrors, folder, name, size, connections, start, early, stream, sound_only, None)
+    }
+
+    /// `add` for a download a page started in the in-app browser: asked for as the browser asked (its User-Agent, the
+    /// page as Referer) and with the page's cookies, kept for this session as a sign-in for the link's site, as the
+    /// desktop browser extension's downloads are (§13).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_from_page(
+        &self,
+        url: String,
+        mirrors: Vec<String>,
+        folder: String,
+        name: Option<String>,
+        size: Option<u64>,
+        connections: u32,
+        start: bool,
+        early: Option<u64>,
+        stream: bool,
+        sound_only: bool,
+        page: PageRequest,
+    ) -> AddResult {
+        self.remember_page(url.clone(), page.cookies.clone().unwrap_or_default(), page.referer.clone().unwrap_or_default());
+        let dress = hd_core::transfer::Dress { user_agent: page.user_agent, referer: page.referer, origin: None, headers: Vec::new() };
+        self.add_dressed(url, mirrors, folder, name, size, connections, start, early, stream, sound_only, Some(dress))
+    }
+
+    /// A page's cookies and address for a link's site, for this session only (New Download checks a link a page
+    /// started with them, so a guarded link answers).
+    pub fn remember_page(&self, url: String, cookies: String, referer: String) {
+        if !cookies.is_empty() || !referer.is_empty() {
+            hd_core::control::remember_page_sign_in(&self.inner, &url, &cookies, &referer);
+        }
+    }
+
+    /// A message of the in-app browser's extension (the desktop extension's `hdm` requests: add, scan, feed,
+    /// preview), as JSON, answered as JSON. `downloads`: where an add saves when Settings ▸ Save to is unset. Blocks.
+    pub fn browser_message(&self, json: String, downloads: String) -> String {
+        let answer = match serde_json::from_str::<hd_core::control::Request>(&json) {
+            Ok(r) => hd_core::control::handle_browser(&self.inner, std::path::Path::new(&downloads), &r),
+            Err(e) => hd_core::control::Answer { error: Some(format!("Not a request: {e}")), ..Default::default() },
+        };
+        serde_json::to_string(&answer).unwrap_or_else(|_| r#"{"ok":false}"#.into())
+    }
+}
+
+// Not exported: the private helper both adds share.
+impl DownloadManager {
+    #[allow(clippy::too_many_arguments)]
+    fn add_dressed(
+        &self,
+        url: String,
+        mirrors: Vec<String>,
+        folder: String,
+        name: Option<String>,
+        size: Option<u64>,
+        connections: u32,
+        start: bool,
+        early: Option<u64>,
+        stream: bool,
+        sound_only: bool,
+        dress: Option<hd_core::transfer::Dress>,
+    ) -> AddResult {
         let s = self.inner.settings();
         // Sound only: Settings' quality and sound language, the picture left out.
         let choice = sound_only.then(|| hd_core::media::StreamChoice { sound_only: true, ..s.stream_choice() });
@@ -453,10 +525,14 @@ impl DownloadManager {
             early,
             stream,
             choice,
-            dress: None,
+            dress,
         });
         AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
     }
+}
+
+#[uniffi::export]
+impl DownloadManager {
 
     /// What adding a link would do: become a mirror of an unfinished download of the same file, clash with a
     /// different file of that name in the list or the folder, or be a new download.
@@ -519,7 +595,7 @@ impl DownloadManager {
 
     /// The browser extension, unpacked in the data folder, for Load Unpacked.
     pub fn extension_folder(&self) -> Result<String, CoreError> {
-        hd_core::browser::extension_folder(self.inner.data_dir()).map(|p| p.display().to_string()).map_err(|e| CoreError::Io { message: e.to_string() })
+        hd_core::browser::extension_folder(self.inner.data_dir()).map(|p| p.display().to_string()).map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
     /// The footer's words for the queue: "Queue running, 2 waiting, stops at 07:00, then sleeps".
@@ -574,7 +650,7 @@ impl DownloadManager {
     /// Lets `hdm` (the command line and MCP server) control this list while the app runs (§12). `downloads` is the
     /// Downloads folder, used when Settings ▸ Save to is unset.
     pub fn start_control_server(&self, downloads: String) -> Result<(), CoreError> {
-        hd_core::control::serve(&self.inner, downloads.into()).map_err(|e| CoreError::Io { message: e.to_string() })
+        hd_core::control::serve(&self.inner, downloads.into()).map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
     pub fn quit(&self, seconds: f64) -> bool {
@@ -591,7 +667,7 @@ impl DownloadManager {
         self.inner
             .probe(&url)
             .map(|p| LinkInfo { name: p.name, size: p.size, resumable: p.resumable, page: p.page })
-            .map_err(|message| CoreError::Message { message })
+            .map_err(|text| CoreError::Message { text })
     }
 
     /// Reads a web page and lists its files and media, each checked. Blocks: call it off the main thread.
@@ -603,7 +679,7 @@ impl DownloadManager {
     pub fn scan_page_played(&self, url: String, played_seen: Vec<String>) -> Result<PageScan, CoreError> {
         let seen: Vec<_> = played_seen.iter().filter_map(|j| hd_core::media::played::parse(j)).collect();
         let given = hd_core::media::scan::Given { played: hd_core::media::played::picked(&seen), ..Default::default() };
-        let scan = self.inner.scan_page_given(&url, given).map_err(|message| CoreError::Message { message })?;
+        let scan = self.inner.scan_page_given(&url, given).map_err(|text| CoreError::Message { text })?;
         Ok(PageScan {
             title: scan.title,
             found: scan
@@ -639,7 +715,10 @@ impl DownloadManager {
                 .map(|c| ConnectionRow {
                     id: c.id as u32,
                     host: reqwest_host(&c.source),
+                    // An open-ended stream (one connection, no Range) has no end: it fetches the rest of the file.
                     range_text: match (c.start, c.end) {
+                        (0, 0) if c.bytes > 0 || c.speed > 0 => "whole file".into(),
+                        (start, 0) if start > 0 => format!("from {}", format::bytes(start)),
                         (_, 0) => String::new(),
                         (0, end) => format!("0–{}", format::bytes(end)),
                         (start, end) => format!("{}–{}", format::bytes(start), format::bytes(end)),
@@ -867,7 +946,7 @@ pub fn absolute_html(html: String, base: String) -> String {
 /// The links a batch pattern like `https://e.com/img^(###1-100).jpg` makes (§5.5).
 #[uniffi::export]
 pub fn expand_batch(pattern: String) -> Result<Vec<String>, CoreError> {
-    hd_core::links::expand_batch(&pattern).map_err(|message| CoreError::Message { message })
+    hd_core::links::expand_batch(&pattern).map_err(|text| CoreError::Message { text })
 }
 
 /// The name a new file gets in a folder: the name itself, or "name (2).ext"… when taken.
@@ -1132,7 +1211,7 @@ impl From<NewSignIn> for hd_core::vault::SignIn {
 }
 
 fn message(r: Result<(), String>) -> Result<(), CoreError> {
-    r.map_err(|message| CoreError::Message { message })
+    r.map_err(|text| CoreError::Message { text })
 }
 
 #[uniffi::export]
@@ -1212,7 +1291,7 @@ pub fn site_of(text: String) -> String {
 impl DownloadManager {
     /// Rename…: a finished download's file gets a new name in its folder; returns the new path.
     pub fn rename_file(&self, id: u64, name: String) -> Result<String, CoreError> {
-        self.inner.rename_file(id, &name).map(|p| p.display().to_string()).map_err(|message| CoreError::Message { message })
+        self.inner.rename_file(id, &name).map(|p| p.display().to_string()).map_err(|text| CoreError::Message { text })
     }
 
     /// Note…: the download's own note; blank removes it.
@@ -1225,7 +1304,7 @@ impl DownloadManager {
         self.inner
             .move_file(id, std::path::Path::new(&target))
             .map(|p| p.display().to_string())
-            .map_err(|message| CoreError::Message { message })
+            .map_err(|text| CoreError::Message { text })
     }
 }
 
@@ -1252,4 +1331,70 @@ impl DownloadManager {
     pub fn cancel_early(&self, token: u64) {
         self.inner.cancel_early(token);
     }
+}
+
+// --- The app's own Trash (Android) and Undo after Delete ------------------------------------------------------------
+
+/// One deleted download in the app's own Trash.
+#[derive(uniffi::Record)]
+pub struct TrashItem {
+    pub id: u64,
+    pub name: String,
+    /// Bytes its files take.
+    pub size: u64,
+    /// The folder its files came from.
+    pub folder: String,
+    /// Seconds since 1970.
+    pub deleted: u64,
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Deleted files go to the app's own Trash in this folder, with their downloads, instead of the system's.
+    pub fn use_app_trash(&self, dir: String) {
+        self.inner.use_app_trash(std::path::Path::new(&dir));
+    }
+
+    /// The Trash's items, most recently deleted first.
+    pub fn trash_items(&self) -> Vec<TrashItem> {
+        self.inner
+            .trash_items()
+            .into_iter()
+            .map(|i| TrashItem { id: i.id, name: i.name, size: i.size, folder: i.folder.to_string_lossy().into_owned(), deleted: i.deleted })
+            .collect()
+    }
+
+    /// Puts these items' files back in their folders and their downloads back in the list; returns what couldn't be.
+    pub fn restore_from_trash(&self, ids: Vec<u64>) -> Vec<String> {
+        self.inner.restore_from_trash(&ids)
+    }
+
+    /// Erases these items' files for good.
+    pub fn delete_forever(&self, ids: Vec<u64>) {
+        self.inner.delete_forever(&ids);
+    }
+
+    /// Erases every item's files for good.
+    pub fn empty_trash(&self) {
+        self.inner.empty_trash();
+    }
+
+    /// Undo after Delete: the last Delete's downloads back in the list, with their files; returns how many.
+    pub fn undo_remove(&self) -> u32 {
+        self.inner.undo_remove() as u32
+    }
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Replace in New Download, for a file that isn't in the list: it goes to the app's own Trash.
+    pub fn trash_file(&self, path: String) -> Result<(), CoreError> {
+        self.inner.trash_file(std::path::Path::new(&path)).map_err(|e| CoreError::Io { text: e.to_string() })
+    }
+}
+
+/// A link's file name before the server answers (Add Links' rows): the last path part, decoded, without the query.
+#[uniffi::export]
+pub fn link_name(url: String) -> String {
+    hd_core::manager::name_from_url(&url)
 }

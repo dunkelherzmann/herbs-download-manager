@@ -1114,3 +1114,48 @@ Only** (under ▾, streams) adds just its sound (see Sound only above). A stream
   (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
   kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
 
+
+## 16. Android version (this fork, local only)
+
+The Android version's screens, words and behaviour are specified in `design/android/layout.md` (with its mockups in
+`design/android/`); its notes for agents are in `docs/agents/android.md`. What it adds to the desktop app:
+
+- **The in-app browser** (Browse, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
+  unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
+- **Every full screen is a tab, in Edge for Android's look** (layout.md [97–107]): Downloads (always first, never
+  closed), each web page, Settings, Trash, History, Favorites, each download's own screen and Add Links. Every tab has
+  the same button row at the bottom (‹ Back · › Forward · the middle slot · the tab button with its count · ☰), 48 dp
+  tall with 24 dp icons (Facebook's top bar's proportions); the middle slot is + New Download on Downloads and
+  Downloads elsewhere. Tabs that aren't web pages have a 52 dp title row at the top; each tab's own things (the
+  address field, Search downloads and Browse, …) sit just over the row. The tab button opens Tabs (Tabs | Incognito,
+  ✕ on each with Undo, Close All with Undo, New Tab). Back goes back inside a tab, then closes it and shows the tab
+  that opened it; Settings, Trash, History and Favorites are one tab each. Every normal tab comes back after a
+  restart (`tabs.json` in the data folder), the one in sight in front; incognito tabs never do. ☰ is a sheet: a grid
+  of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,
+  Desktop Site, Reader View, Translate, Save as PDF, Print), then File, Tasks, Help, Trash, Settings, About and Quit.
+- **Firefox for Android's browser features** (layout.md [62–96], `firefox-features.md`): several pages at once, each
+  with its own Found on this page; Find in Page; Desktop Site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader View (Mozilla's Readability);
+  Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
+  the page's own questions (drop-down lists, alerts, dates, colours, files, sign-ins) as the app's dialogs; full
+  screen video; links to other apps asked first; site permissions; HTTPS-Only Mode; a new-tab page with Favorites
+  and Most visited; suggestions while typing; pull to reload; Settings ▸ Browser (search engine, text size, save
+  passwords, site permissions, HTTPS-Only Mode, delete browsing data). uBlock Origin is one switch for all pages:
+  the site in sight decides it.
+- **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete All take items off this tab's
+  list, with Undo, until Reload or another page.
+- **It acts as a browser** (layout.md [47–53]): the browser's ☰ has New Tab, New Incognito Tab, Favorites, History
+  and Add to Favorites (Remove from Favorites on a saved page).
+  - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
+    address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); Search shows the pages
+    whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,
+    the default · Today · Everything, each with its count; Cancel the default) and can't be undone. A tap opens the
+    page in the browser.
+  - **Favorites** keep the page you're on under its title, in the order added; ✎ Edit Favorite renames one or
+    removes it (with Undo); a tap opens it. Adding and removing from ☰ show a note with Undo.
+  - Both are kept in the app's data folder (`browser-history.json`, `browser-favorites.json`), so they survive
+    restarts; History keeps the last 5,000 pages.
+  - **Incognito** tabs show pages in Gecko's private browsing, in a violet tint with the strip "Incognito · not kept
+    in History" and **Leave**, which closes every incognito tab. Nothing of it is remembered: no History, not the last page, not the ad blocker's
+    per-site switch. uBlock Origin and the extension run in it (allowed in private browsing), and a download from it
+    goes with its own cookies, never the normal ones. Leave, Quit or Android closing the app deletes its cookies,
+    site data and cache and returns to the normal page last in sight; downloads and favorites stay.

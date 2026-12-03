@@ -14,6 +14,9 @@ use crate::schedule::{Event, WhenDone};
 use crate::settings::Settings;
 use crate::transfer::{self, Control, Outcome, Progress, Request, ResumeState, Tuning};
 
+mod app_trash;
+pub use app_trash::TrashItem;
+
 /// Where a download stands. Only Waiting, Paused, Finished and Failed are saved; a download that was running when
 /// the app quit or crashed comes back Paused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +270,10 @@ struct Inner {
     settings: Mutex<Settings>,
     /// Where Delete puts files in tests; `None` is the system's Trash.
     trash_dir: Mutex<Option<PathBuf>>,
+    /// The app's own Trash (Android), with Restore: `use_app_trash`.
+    app_trash: Mutex<Option<PathBuf>>,
+    /// What the last Delete removed, for Undo.
+    last_removed: Mutex<Vec<app_trash::Removed>>,
     /// Connection limits learned from servers (host-limits.json).
     learned: Arc<crate::hosts::Learned>,
     vault: Arc<crate::vault::Vault>,
@@ -376,6 +383,8 @@ impl Manager {
                 limiter: Arc::new(Limiter::new(settings.speed_limit)),
                 settings: Mutex::new(settings),
                 trash_dir: Mutex::new(None),
+                app_trash: Mutex::new(None),
+                last_removed: Mutex::new(Vec::new()),
                 learned: Arc::new(crate::hosts::Learned::open(Some(dir))),
                 vault: Arc::new(crate::vault::Vault::open(Some(dir))),
                 early: Mutex::new(Vec::new()),
@@ -851,21 +860,49 @@ impl Manager {
             gone
         };
         let mut kept = Vec::new();
-        for slot in &removed {
-            if let Some(r) = &slot.running {
-                r.control.pause();
+        let mut undo = Vec::new();
+        let app_trash = self.app_trash();
+        for r in removed.iter().filter_map(|s| s.running.as_ref()) {
+            r.control.pause();
+        }
+        // Kept for Undo and Restore, or sent to the Trash with its file, a running download is first let stop and save
+        // where it got to: its task holds the other reference to `Running` until it has (on Windows an open file
+        // can't be moved, so it stayed behind; reviewer, #89).
+        if app_trash.is_some() || delete_files {
+            let until = Instant::now() + std::time::Duration::from_secs(5);
+            while Instant::now() < until && removed.iter().filter_map(|s| s.running.as_ref()).any(|r| Arc::strong_count(r) > 1) {
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            let _ = std::fs::remove_file(self.state_file(slot.entry.id));
-            if delete_files && let Some(dest) = &slot.entry.dest {
-                let part = transfer::part_path(dest);
-                let pieces = slot.entry.stream.then(|| crate::media::download::parts_folder(dest));
-                for file in [Some(part), pieces, (slot.entry.status == Status::Finished).then(|| dest.clone())].into_iter().flatten() {
-                    if file.exists() && self.trash(&file).is_err() {
-                        kept.push(file);
-                    }
+        }
+        for slot in &removed {
+            // A running download's file is named in its resume state until it ends.
+            let mut entry = slot.entry.clone();
+            if entry.dest.is_none() {
+                entry.dest = ResumeState::load(&self.state_file(entry.id)).ok().map(|s| s.dest);
+            }
+            let files: Vec<PathBuf> = match (&entry.dest, delete_files) {
+                (Some(dest), true) => {
+                    let part = transfer::part_path(dest);
+                    let pieces = entry.stream.then(|| crate::media::download::parts_folder(dest));
+                    let done = (entry.status == Status::Finished).then(|| dest.clone());
+                    [Some(part), pieces, done].into_iter().flatten().filter(|f| f.exists()).collect()
+                }
+                _ => Vec::new(),
+            };
+            match &app_trash {
+                // The app's own Trash keeps each download with its files, so Restore and Undo can put both back.
+                Some(trash) => {
+                    let (removed, not_moved) = self.put_away(&entry, &files, trash);
+                    undo.push(removed);
+                    kept.extend(not_moved);
+                }
+                None => {
+                    let _ = std::fs::remove_file(self.state_file(entry.id));
+                    kept.extend(files.into_iter().filter(|f| self.trash(f).is_err()));
                 }
             }
         }
+        self.remember_removed(undo);
         self.save();
         self.pump();
         kept
@@ -1129,7 +1166,7 @@ impl Manager {
                 let name = file.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
                 std::fs::rename(file, dir.join(name))
             }
-            None => trash::delete(file).map_err(std::io::Error::other),
+            None => crate::trash::to_system_trash(file),
         };
         let mut result = attempt();
         for _ in 0..20 {
@@ -1493,7 +1530,7 @@ fn row(slot: &Slot) -> Row {
     }
     let fraction = size.filter(|&s| s > 0).map(|s| (downloaded as f64 / s as f64).min(1.0));
     let time_left = match (size, speed) {
-        (Some(s), v) if v > 0 && slot.running.is_some() => Some(s.saturating_sub(downloaded) / v),
+        (Some(s), v) if v > 0 && slot.running.is_some() => Some(seconds_left(s, downloaded, v)),
         _ => None,
     };
     let name = name.unwrap_or_else(|| name_from_url(&e.url));
@@ -1537,7 +1574,9 @@ fn row(slot: &Slot) -> Row {
     }
 }
 
-pub(crate) fn name_from_url(url: &str) -> String {
+/// A link's file name before the server answers: the last part of its path, percent-decoded, without the query
+/// ("My Movie.mkv"), or a stream's own name.
+pub fn name_from_url(url: &str) -> String {
     if crate::media::download::is_stream_link(url) {
         return crate::media::download::stream_name(url);
     }
@@ -1820,5 +1859,22 @@ fn saved_sources(e: &Entry, state: Option<&ResumeState>) -> Vec<transfer::Source
             .chain(e.mirrors.iter())
             .map(|u| info(u, transfer::SourceStatus::Idle, true))
             .collect(),
+    }
+}
+
+/// Seconds until the rest is in at this speed, rounded up: it says 0 only when nothing is left (a row read "0 s"
+/// with 1.3 MB to go at 1.4 MB/s).
+fn seconds_left(size: u64, downloaded: u64, speed: u64) -> u64 {
+    size.saturating_sub(downloaded).div_ceil(speed)
+}
+
+#[cfg(test)]
+mod time_left_tests {
+    #[test]
+    fn time_left_rounds_up_and_is_zero_only_when_nothing_is_left() {
+        assert_eq!(super::seconds_left(2_000_000, 700_000, 1_400_000), 1);
+        assert_eq!(super::seconds_left(8_400_000, 7_900_000, 615_000), 1);
+        assert_eq!(super::seconds_left(9_000_000, 900_000, 350_000), 24);
+        assert_eq!(super::seconds_left(4_000_000, 4_000_000, 1_000), 0);
     }
 }
