@@ -213,3 +213,11 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [x] **A Dailymotion video download failed** (Herbert, 2026-12-03: "it also failed on the desktop version"; found on Android first). Dailymotion's master playlist answers no one but its own player (403), while its quality and sound playlists and their pieces answer anyone. The extension now reads the master itself when the app is refused (or uses the copy kept when it was listed, as its token runs out), and hands its text over; the app keeps it as `manifests/<sha256>.m3u8` with every address made whole and downloads from it, and checks a link with the player's headers. Extension 1.41, synced as 1.44 with the core's part from the fork; `core/tests/control.rs` `a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text`, `the_check_before_adding_asks_with_the_players_headers`. Done in #88.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Extension fixes found on Android that the desktop shares** (2026-12-02 and 2026-12-03, Android fork's bugs.md). In desktop Firefox, YouTube downloads stayed at 0 bytes (content.js cut a view of the page's buffer, 1.39) and the helper found nothing in a closed shadow root (1.40); in every browser, no helper on Facebook stories' pictures and videos (they ignore the pointer, 1.41), WhatsApp Web statuses' pictures and service-worker videos now come from the page's copy (1.41), the button is 44 px on a touch screen (1.41), and a Vimeo video framed by another site is listed (its player's HLS master, 1.42); on Reddit the button was invisible and let taps through (Reddit hides undefined custom elements; its host now carries `all: initial !important`, 1.44), and a touch screen is also told by `(hover: none)` with touch points (1.44). Synced as extension 1.44; the Node tests cover the background script's part. Done in #88.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

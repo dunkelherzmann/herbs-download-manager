@@ -3,9 +3,21 @@
 # logo from icon/icon.svg. Needs a Mac (AppKit draws the SVG). Writes to dist/edge-store/ (OUT to change it).
 # --zip-only: only the zip (no logo, so no Swift needed); PACKAGE=PATH writes it there instead
 # (not ZIP: zip reads that variable as its own options); SOURCE=DIR packages that copy of the extension folder.
+# --against-store: also asks Edge Add-ons which version is live and fails unless the package's is higher.
+# Every zip is checked before its path is printed (scripts/edge-store-check.py): the manifest parses and sits at the
+# zip's root, none of the fields the store refused is left, every file it names is in the zip, its icons are PNGs of
+# the sizes it says, and nothing hidden is packed.
 set -eu
 ZIP_ONLY=0
-[ "${1:-}" = "--zip-only" ] && ZIP_ONLY=1
+AGAINST_STORE=0
+for arg in "$@"; do
+    case "$arg" in
+        --zip-only) ZIP_ONLY=1 ;;
+        --against-store) AGAINST_STORE=1 ;;
+        *) echo "usage: edge-store-package.sh [--zip-only] [--against-store]" >&2; exit 1 ;;
+    esac
+done
+CHECK="$(cd "$(dirname "$0")" && pwd)/edge-store-check.py"
 cd "$(dirname "$0")/.."
 OUT=${OUT:-dist/edge-store}
 SOURCE=${SOURCE:-extension}
@@ -26,7 +38,12 @@ manifest.pop("key", None)
 manifest["background"].pop("scripts", None)
 json.dump(manifest, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PY
-(cd "$TMP/extension" && zip -q -r -X "$PACKAGE" . -x '.*')
+(cd "$TMP/extension" && zip -q -r -X "$PACKAGE" . -x '.*' -x '*/.*')
+if [ "$AGAINST_STORE" = 1 ]; then
+    python3 -I "$CHECK" "$PACKAGE" --against-store >&2 || { rm -f "$PACKAGE"; exit 1; }
+else
+    python3 -I "$CHECK" "$PACKAGE" >&2 || { rm -f "$PACKAGE"; exit 1; }
+fi
 echo "$PACKAGE"
 [ "$ZIP_ONLY" = 1 ] && exit 0
 mkdir -p "$OUT"

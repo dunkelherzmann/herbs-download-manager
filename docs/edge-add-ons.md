@@ -2,7 +2,11 @@
 
 What the extension's listing on Microsoft Edge Add-ons says, so each update is submitted with the same text.
 `scripts/edge-store-package.sh` builds the package and the logo; the screenshots are the extension's list
-(`tests/extension/popup-preview`) beside a short description, light and dark, at 1280 × 800.
+(`tests/extension/popup-preview`) beside a short description, light and dark, at 1280 × 800. Every package it makes is
+checked by `scripts/edge-store-check.py` (manifest at the root, no `key` or `background.scripts`, every file it names
+packed, icons the sizes they say); for an update, run it with `--zip-only --against-store`, which also fails unless
+the version is higher than the one live on Edge Add-ons. Microsoft documents only that rule and the update form's
+fields (Notes for certification, privacy answers, listing), not the zip's layout or icon sizes (2026-12-03).
 
 - **Name and short description:** from `extension/manifest.json`.
 - **Category:** Productivity. **Mature content:** no. **Visibility:** Public. **Markets:** all.

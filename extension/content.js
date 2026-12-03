@@ -1,6 +1,6 @@
 // The Herb's DM button on the files a page shows (SPECIFICATION.md §13, §15): while the pointer is over a sound, a
 // picture (a background picture too), a video, an embedded document or a link to a file, a small button with the
-// app's icon shows in its top right corner (beside a link too small to hold it); a click downloads that file with
+// app's icon shows right of its middle (beside a link too small to hold it); a click downloads that file with
 // Herb's Download Manager (background.js finds it and hands it over). Runs in every page and frame.
 
 (() => {
@@ -34,28 +34,52 @@
     return true;
   }
   api.runtime.sendMessage({ type: "hello" }).then((a) => { if (a && a.aside) { aside = true; orphaned(); } }).catch(() => {});
-  const SIZE = 22;
+  // A finger needs more than a pointer: on a touch screen the button is as big as a phone app's toolbar buttons
+  // (Herbert, Android, 2026-12-03: "way too small to tap on it with a finger").
+  // Asked when the button is placed. Firefox's engine on a phone can answer "(pointer: coarse)" false (W3Schools' pages
+  // on Android, top page and frame alike, got the desktop's 22 px button, 2026-12-03), while "(hover: none)" and the
+  // touch points still say a finger: either is a touch screen. A laptop's touch screen has a mouse's hover, and keeps
+  // the small button.
+  const touch = () =>
+    typeof matchMedia === "function" && (matchMedia("(pointer: coarse)").matches || (matchMedia("(hover: none)").matches && navigator.maxTouchPoints > 0));
+  let SIZE = touch() ? 44 : 22;
+  // How far right of the middle of a picture or video the button's near edge sits: players centre a play button of
+  // up to about 68 px there (YouTube's, on a phone and a computer alike), so this leaves a gap of 14 px or more.
+  const BESIDE = 48;
   // Pictures smaller than this (icons, avatars, spacers) get no button.
   const PICTURE_MIN = 48;
 
-  // The button lives in its own shadow root, so the page's styles can't reach it.
+  // The button lives in its own shadow root, so the page's styles can't reach it. The host itself is a custom element
+  // the page never defines, and a page may hide those until they're defined (Reddit's `:not(:defined)` rule made the
+  // button invisible and untappable, 2026-12-03): its own style, marked important, outranks every rule of the page.
   const host = document.createElement("herbs-dm-button");
+  host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
     :host { all: initial; }
-    button { position: fixed; z-index: 2147483647; width: ${SIZE}px; height: ${SIZE}px; padding: 0; margin: 0;
+    #dm { position: fixed; z-index: 2147483647; width: 22px; height: 22px; padding: 0; margin: 0;
       border: 1px solid rgba(255,255,255,0.7); border-radius: 6px; background: rgba(28,28,30,0.78);
       box-shadow: 0 1px 4px rgba(0,0,0,0.4); cursor: pointer; display: none; place-items: center; }
-    button.shown { display: grid; }
-    button:hover { background: rgba(0,122,255,0.95); }
-    button:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
+    #dm.shown { display: grid; }
+    #dm:hover { background: rgba(0,122,255,0.95); }
+    #dm:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
     img { width: 16px; height: 16px; display: block; pointer-events: none; }
     span { display: none; color: #fff; font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    button.ok { background: #248a3d; } button.bad { background: #d70015; }
-    button.ok img, button.bad img { display: none; } button.ok .ok, button.bad .bad { display: block; }
-    button.busy img { opacity: 0.5; }
-  </style><button type="button"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>`;
-  const button = root.querySelector("button");
+    #dm[data-touch] { width: 44px; height: 44px; } #dm[data-touch] img { width: 30px; height: 30px; }
+    #dm[data-touch] span { font-size: 24px; }
+    #dm.ok { background: #248a3d; } #dm.bad { background: #d70015; }
+    #dm.ok img, #dm.bad img { display: none; } #dm.ok .ok, #dm.bad .bad { display: block; }
+    #dm.busy img { opacity: 0.5; }
+    #ask { position: fixed; z-index: 2147483647; display: none; gap: 6px; padding: 6px; border-radius: 8px;
+      background: rgba(28,28,30,0.92); box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
+    #ask.open { display: flex; }
+    #ask button { box-sizing: border-box; width: 72px; height: 36px; padding: 0; border: 1px solid rgba(255,255,255,0.55); border-radius: 6px;
+      background: transparent; color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+  </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
+  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div>`;
+  const button = root.querySelector("#dm");
+  button.toggleAttribute("data-touch", SIZE === 44);
+  const ask = root.querySelector("#ask");
   root.querySelector("img").src = api.runtime.getURL("icons/icon-32.png");
 
   // Manifests the page received in its data replies (content-main.js), handed to background.js.
@@ -67,7 +91,11 @@
   });
 
   const base64 = (buffer) => {
-    const bytes = new Uint8Array(buffer);
+    // A buffer from the page's world (youtube.js's pieces) is copied into this world first: in Firefox a view of the
+    // page's buffer can't be cut (subarray reads its constructor through the page's wrapper: "Permission denied").
+    const view = new Uint8Array(buffer);
+    const bytes = new Uint8Array(view.length);
+    try { bytes.set(view); } catch { for (let i = 0; i < view.length; i++) bytes[i] = view[i]; }
     let s = "";
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
     return btoa(s);
@@ -85,6 +113,17 @@
       return null;
     } finally {
       stop.abort();
+    }
+  }
+
+  // An address only the page can read: its own blob:, or one of its own site's that its service worker answers
+  // (WhatsApp Web plays a status from web.whatsapp.com/stream/video?key=…, which the network answers 404).
+  function pageOnly(src) {
+    if (/^blob:/.test(src)) return true;
+    try {
+      return new URL(src).origin === location.origin && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    } catch {
+      return false;
     }
   }
 
@@ -232,9 +271,15 @@
   }
 
   // Everything under the point, a web component's own elements included (its shadow root, open or closed): what's
-  // under the point inside a shadow root comes before its host. Each shadow root is looked into once.
-  const shadowOf = (el) => el.shadowRoot || (api.dom && api.dom.openOrClosedShadowRoot ? api.dom.openOrClosedShadowRoot(el)
-    : typeof el.openOrClosedShadowRoot === "function" ? el.openOrClosedShadowRoot() : null);
+  // under the point inside a shadow root comes before its host. Each shadow root is looked into once. A closed one is
+  // reached through chrome.dom in Chromium, and in Firefox through the element's own openOrClosedShadowRoot, which
+  // there is a property, not a method (Android's helper found nothing in a closed shadow root, 2026-12-02).
+  const shadowOf = (el) => {
+    if (el.shadowRoot) return el.shadowRoot;
+    if (api.dom && api.dom.openOrClosedShadowRoot) return api.dom.openOrClosedShadowRoot(el);
+    const own = el.openOrClosedShadowRoot;
+    return typeof own === "function" ? own.call(el) : own || null;
+  };
   function elementsAt(scope, x, y, out = [], seen = new Set([root])) {
     seen.add(scope);
     for (const el of scope.elementsFromPoint(x, y)) {
@@ -248,8 +293,27 @@
 
   // The file under the point: a link to a file first (a thumbnail that opens its full picture gives that picture),
   // then a sound, picture or video, an embedded document, then a background picture.
+  // Pictures and videos whose box holds the point although the point finds them not: a page may make them ignore the
+  // pointer (`pointer-events: none`, as Facebook's stories do), and then elementsFromPoint leaves them out. Shown ones
+  // only, the last in the page's order first (drawn on top, as a rule).
+  function coveredAt(x, y) {
+    const out = [];
+    for (const el of document.querySelectorAll("video, img")) {
+      const r = el.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom || r.width < SIZE + 8 || r.height < SIZE + 8) continue;
+      const style = getComputedStyle(el);
+      // Only what the point can't find because it ignores the pointer: a hidden slide or a picture under a dialog
+      // doesn't (the point finds what's over it).
+      if (style.pointerEvents !== "none" || style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) continue;
+      out.unshift(el);
+    }
+    return out;
+  }
+
   function fileAt(x, y) {
-    const els = elementsAt(document, x, y);
+    const hit = elementsAt(document, x, y);
+    // What the point finds comes first; what it can't find (see coveredAt) after it.
+    const els = [...hit, ...coveredAt(x, y).filter((el) => !hit.includes(el))];
     // Whether a picture covers most of a video (at least 80% of it).
     const covers = (pic, video) => {
       const a = pic.getBoundingClientRect();
@@ -271,7 +335,9 @@
         // A picture laid over a video (its cover before it plays, as Instagram's feed does) stands for the video.
         const video = els.find((v) => v instanceof HTMLVideoElement && covers(el, v));
         if (video && big(video, SIZE + 8)) return { el: video, src: sourceOf(video), kind: "video" };
-        if (big(el, PICTURE_MIN) && web(el.currentSrc || el.src)) return { el, src: el.currentSrc || el.src, kind: "image" };
+        // A picture the page holds itself (a blob: address, as WhatsApp's statuses) too: the page sends its copy.
+        const pic = el.currentSrc || el.src;
+        if (big(el, PICTURE_MIN) && (web(pic) || /^blob:/.test(pic))) return { el, src: pic, kind: "image" };
       } else if (el instanceof HTMLEmbedElement || el instanceof HTMLObjectElement) {
         const src = el.src || el.data || "";
         if (big(el, PICTURE_MIN) && web(src)) return { el, src, kind: kindOfUrl(src) || "file" };
@@ -285,9 +351,11 @@
     return null;
   }
 
-  // In the element's top right corner (inside what's on screen of it); beside a link too small to hold it.
+  // Right of the middle of what's on screen of the element; beside a link too small to hold it.
   function place() {
     if (!target || !target.el.isConnected) return hide(true);
+    SIZE = touch() ? 44 : 22;
+    button.toggleAttribute("data-touch", SIZE === 44);
     const r = target.el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return hide(true);
     let left;
@@ -296,8 +364,16 @@
       left = r.right + 4;
       top = r.top + (r.height - SIZE) / 2;
     } else {
-      left = Math.min(r.right, innerWidth) - 6 - SIZE;
-      top = Math.max(r.top, 0) + 6;
+      // Level with the middle of what's on screen of it, where a finger or the pointer is (a corner held players'
+      // own ✕), and a fixed distance right of it, clear of the play button players centre there, wide or tall
+      // (Herbert, 2026-12-03). Left of the middle when the right has no room, in the middle when neither has.
+      const l = Math.max(r.left, 0);
+      const rr = Math.min(r.right, innerWidth);
+      const middle = (l + rr) / 2;
+      if (middle + BESIDE + SIZE <= rr - 4) left = middle + BESIDE;
+      else if (middle - BESIDE - SIZE >= l + 4) left = middle - BESIDE - SIZE;
+      else left = middle - SIZE / 2;
+      top = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 - SIZE / 2;
     }
     button.style.left = `${Math.max(0, Math.min(left, innerWidth - SIZE))}px`;
     button.style.top = `${Math.max(0, Math.min(top, innerHeight - SIZE))}px`;
@@ -322,7 +398,7 @@
   function hide(now) {
     clearTimeout(hideTimer);
     const go = () => {
-      if (button.matches(":hover") || button.classList.contains("busy")) return;
+      if (button.matches(":hover") || button.classList.contains("busy") || ask.classList.contains("open")) return;
       button.classList.remove("shown");
       target = null;
     };
@@ -340,7 +416,7 @@
       pending = false;
       if (e.composedPath().includes(host)) return;
       const found = fileAt(e.clientX, e.clientY);
-      if (found) show(found);
+      if (found && !dismissed.has(found.el)) show(found);
       else if (target) hide(false);
     });
   }, { passive: true, capture: true });
@@ -384,6 +460,52 @@
     return false;
   }
 
+  // Hiding the button on one picture or video, until the page loads again: a right-click on it hides it at once; a
+  // long press opens a small pop-up that asks (Cancel first), as a finger has no right button (Herbert, 2026-12-03).
+  const dismissed = new WeakSet();
+  let pointer = "mouse";
+  let held = 0;
+  let pressedLong = false;
+  function closeAsk() {
+    ask.classList.remove("open");
+  }
+  function dismiss() {
+    if (target) dismissed.add(target.el);
+    closeAsk();
+    button.classList.remove("shown");
+    target = null;
+  }
+  function openAsk() {
+    clearTimeout(hideTimer);
+    ask.classList.add("open");
+    const b = button.getBoundingClientRect();
+    const a = ask.getBoundingClientRect();
+    const below = b.bottom + 6 + a.height <= innerHeight;
+    ask.style.left = `${Math.max(0, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - a.width))}px`;
+    ask.style.top = `${below ? b.bottom + 6 : Math.max(0, b.top - 6 - a.height)}px`;
+  }
+  button.addEventListener("pointerdown", (e) => {
+    pointer = e.pointerType || "mouse";
+    pressedLong = false;
+    clearTimeout(held);
+    if (pointer === "touch") held = setTimeout(() => { pressedLong = true; openAsk(); }, 500);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(type, () => clearTimeout(held));
+  button.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // (A long press on a touch screen is a contextmenu too.)
+    if (pointer === "touch") {
+      pressedLong = true;
+      openAsk();
+    } else {
+      dismiss();
+    }
+  }, true);
+  for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "click", "contextmenu"]) ask.addEventListener(type, (e) => e.stopPropagation());
+  root.querySelector("#keep").addEventListener("click", (e) => { e.preventDefault(); closeAsk(); });
+  root.querySelector("#drop").addEventListener("click", (e) => { e.preventDefault(); dismiss(); });
+
   // Swallowed before the page sees it, so a click doesn't also play, pause or open what's under it.
   for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) {
     button.addEventListener(type, (e) => e.stopPropagation());
@@ -391,6 +513,11 @@
   button.addEventListener("click", async (e) => {
     e.preventDefault();
     e.stopPropagation();
+    // The end of a long press (its pop-up is open) downloads nothing.
+    if (pressedLong) {
+      pressedLong = false;
+      return;
+    }
     if (!target || button.classList.contains("busy")) return;
     const { el, src, kind } = target;
     const player = {
@@ -405,7 +532,7 @@
       page: web(location.href) ? location.href : document.baseURI,
     };
     // A file the page holds itself: background.js takes the page's copy when it finds no file of its own for it.
-    if (/^blob:/.test(player.src) && (kind === "video" || kind === "audio")) player.blob = await blobFacts(player.src);
+    if (pageOnly(player.src)) player.blob = await blobFacts(player.src);
     clearTimeout(resetTimer);
     button.className = "shown busy";
     let answer;

@@ -1588,11 +1588,18 @@ impl Manager {
 
     /// Blocks the calling thread (never the app's main thread) for up to 20 seconds.
     pub fn probe(&self, url: &str) -> Result<Probe, String> {
+        self.probe_dressed(url, None)
+    }
+
+    /// `probe` asked for as the browser asked (`Dress`): a player's own headers, its token among them, which a guarded
+    /// playlist wants for its first answer too.
+    pub fn probe_dressed(&self, url: &str, dress: Option<&transfer::Dress>) -> Result<Probe, String> {
         let parsed = reqwest::Url::parse(url.trim()).map_err(|_| "That isn't a web link".to_string())?;
         let client = self.client.clone();
         let vault = self.inner.vault.clone();
+        let dress = dress.cloned();
         self.handle.block_on(async move {
-            let sent = transfer::signed(client.get(parsed.clone()), &parsed, &vault)
+            let sent = transfer::signed_as(client.get(parsed.clone()), &parsed, &vault, dress.as_ref())
                 .header(reqwest::header::RANGE, "bytes=0-0")
                 .header(reqwest::header::ACCEPT_ENCODING, "identity")
                 .send();

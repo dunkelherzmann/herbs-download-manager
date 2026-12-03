@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.38";
+const SCRIPT_VERSION = "1.44";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -400,7 +400,9 @@ async function variantsOf(url) {
         live = false;
       }
     }
-    return { urls, qualities, sounds, live };
+    // A master's own text, kept with the item: Dailymotion's answers no one but its player, and only for a while
+    // (bugs.md 2026-12-03), so the app may need this copy when it's added later.
+    return { urls, qualities, sounds, live, master: variants.length && text.length <= 16 * 1024 ? text : undefined };
   } catch {
     return { urls: [], qualities: [], sounds: [], live: false };
   }
@@ -593,6 +595,8 @@ const STREAMED = ["stream", "dash", "page-dash", "youtube"];
 // The listed item an element of the page plays (`player`: {src, kind, seconds, width, height}), or null.
 async function itemForPlayer(tab, player, frame = null) {
   const src = player.src || "";
+  // A picture the page holds at its own blob: address (WhatsApp's status pictures): the page's copy.
+  if (/^blob:/.test(src) && player.kind === "image") return player.blob && player.blob.size > 0 ? pageCopyOf(tab, player, frame) : null;
   if (web(src)) {
     // Its own address: a file as it is (a picture, a sound, a video), named by its link.
     const known = (await itemsOf(tab.id)).find((i) => i.url === src);
@@ -637,6 +641,19 @@ async function itemForPlayer(tab, player, frame = null) {
   return dashed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
 }
 
+// The page's own copy of what plays at `player.src` (content.js read its size: `player.blob`), sent by the page.
+function pageCopyOf(tab, player, frame) {
+  return { kind: player.kind, pageFile: true, src: player.src, url: "", size: player.blob.size, mime: player.blob.type || "",
+           seconds: player.seconds || 0, frameId: frame && frame.id ? frame.id : 0, seen: Date.now(), hidden: false,
+           name: player.kind === "image" ? pictureName(tab, player.blob.type) : undefined };
+}
+
+// A picture the page holds itself, named after its page and its type ("Status.jpg").
+function pictureName(tab, type) {
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" }[type] || "jpg";
+  return `${cleanName((tab && tab.title) || "Picture")}.${ext}`;
+}
+
 // How many addresses each tab had read to see whether they're streams (MAYBE_STREAM), at most 20.
 const probes = new Map();
 
@@ -660,6 +677,7 @@ function note(d, found) {
     const asked = pageHeaders.get(d.url);
     if (asked) item.asked = { headers: asked.all || asked.headers, all: asked.all || [] };
     if (found.name) item.name = found.name;
+    if (found.seconds) item.seconds = found.seconds;
     const dashPage = found.kind === "dash" || items.some((i) => i.kind === "dash");
     if (dashPage && pieceOfDash(item)) item.hidden = true;
     if (found.kind === "dash") for (const i of items) if (pieceOfDash(i)) i.hidden = true;
@@ -673,11 +691,58 @@ function note(d, found) {
       item.qualities = found.qualities;
       item.sounds = found.sounds;
       item.live = found.live;
+      if (found.master) item.master = found.master;
       for (const i of items) if (variants.includes(i.url)) i.hidden = true;
     }
     items.push(item);
+    // The masters' texts on the newest 5 only: session storage is small, and a tab may list many.
+    let kept = 0;
+    for (const i of [...items].reverse()) if (i.master && ++kept > 5) delete i.master;
     await setItems(d.tabId, items.slice(-MAX_ITEMS));
   }).catch(() => {});
+}
+
+// Vimeo's player (player.vimeo.com, mostly framed by another site's page) plays from a playlist of its own
+// (`…/playlist.json`, DASH written as JSON), which neither the app nor a browser reads. The same player's settings
+// (`playerConfig` in its frame) name the video's HLS playlist too, picture and sound in one master, and its length:
+// that is listed, once the player's frame has loaded (before it plays) and when it reads its playlist.
+const VIMEO_PLAYLIST = /^https:\/\/[^/?#]+\.vimeocdn\.com\/[^?#]*\/playlist\.json([?#]|$)/i;
+const VIMEO_PLAYER = /^https:\/\/player\.vimeo\.com\/video\/\d+/i;
+const vimeoAsked = new Set();
+function vimeoHls() {
+  try {
+    const config = globalThis.playerConfig;
+    const files = config.request.files.hls;
+    const cdns = files.cdns || {};
+    const cdn = cdns[files.default_cdn] || Object.values(cdns)[0];
+    return { url: (cdn && cdn.url) || "", seconds: Number(config.video && config.video.duration) || 0 };
+  } catch {
+    return null;
+  }
+}
+async function vimeoStream(tabId, frameId, key, tries = 1) {
+  key = `${tabId} ${frameId} ${key}`;
+  if (vimeoAsked.has(key)) return;
+  vimeoAsked.add(key);
+  if (vimeoAsked.size > 200) vimeoAsked.delete(vimeoAsked.values().next().value);
+  for (let i = 0; i < tries; i++) {
+    // (Its settings come with its page's text: a frame still loading has none yet.)
+    if (i) await new Promise((r) => setTimeout(r, 1000));
+    const [result] = await api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, world: "MAIN", func: vimeoHls }).catch(() => []);
+    const found = result && result.result;
+    if (found && typeof found.url === "string" && /^https:\/\/[^/?#]+\.vimeocdn\.com\//i.test(found.url)) {
+      note({ tabId, frameId, url: found.url }, { kind: "stream", size: 0, seconds: found.seconds > 0 ? found.seconds : undefined });
+      return;
+    }
+  }
+}
+if (api.webRequest && api.webRequest.onCompleted) {
+  api.webRequest.onCompleted.addListener(
+    (d) => {
+      if (d.tabId >= 0 && d.frameId > 0 && VIMEO_PLAYER.test(d.url)) vimeoStream(d.tabId, d.frameId, pathOf(d.url), 5).catch(() => {});
+    },
+    { urls: ["https://player.vimeo.com/video/*"], types: ["sub_frame"] },
+  );
 }
 
 if (api.webRequest && api.webRequest.onResponseStarted) {
@@ -685,6 +750,7 @@ if (api.webRequest && api.webRequest.onResponseStarted) {
     (d) => {
       const found = kindOf(d);
       if (found) note(d, found);
+      else if (d.tabId >= 0 && VIMEO_PLAYLIST.test(d.url)) vimeoStream(d.tabId, d.frameId || 0, "playlist").catch(() => {});
     },
     { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] },
     ["responseHeaders"],
@@ -880,6 +946,10 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         return;
       }
       const item = await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
+      // What the tap found, in the browser's console (Android's log): why a button turned red is otherwise unseen.
+      const p = message.player || {};
+      console.info(`page-button: ${p.kind} ${String(p.src || "").slice(0, 80)} ${Math.round(p.seconds || 0)} s ${p.width || 0}x${p.height || 0}`
+        + ` blob ${p.blob ? `${p.blob.size} ${p.blob.type}` : "none"} -> ${item ? item.kind + (item.pageFile ? " (page's copy)" : "") : "nothing"}`);
       if (!item) {
         reply({ ok: false, error: "Nothing to download yet: play it first." });
         return;
@@ -888,7 +958,16 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       // address as its Referer when the browser didn't see the request itself.
       const page = message.player && message.player.page;
       const frame = !sender.frameId ? "" : web(page) ? page : web(sender.url) ? sender.url : "";
-      reply(await addItem(tab, item, { start: true, open: true, frame }));
+      let answer = await addItem(tab, item, { start: true, open: true, frame });
+      // Its own site's address the app is refused, which the page reads (WhatsApp's statuses play from
+      // web.whatsapp.com/stream/video?key=…, which its service worker answers and the network answers 404): the page's
+      // copy. Only then: a same-site file that downloads keeps its address and its own name.
+      if (!(answer && answer.ok) && web(p.src || "") && p.blob && p.blob.size > 0) {
+        const copy = pageCopyOf(tab, p, { id: sender.frameId || 0 });
+        console.info(`page-button: refused (${(answer && answer.error) || "no answer"}), the page's copy instead`);
+        answer = await addItem(tab, copy, { start: true, open: true, frame });
+      }
+      reply(answer);
     } else if (message.type === "media-access") {
       // A file's own preview in the list: the browser asks for it as the page would (§15).
       await mediaAccess(message.url, message.page);
@@ -998,8 +1077,30 @@ async function addItem(tab, item, message) {
     }
   } else {
     answer = await send(item.url, tab && tab.url, options, tab ? tab.id : -1, message.frame);
+    // A master playlist that refuses anyone but its player (Dailymotion's, bugs.md 2026-12-03), whose quality and
+    // sound playlists don't: read here as the player read it, and handed over as text the app downloads from.
+    if (answer && answer.ok === false && options.stream && item.kind === "stream" && REFUSED.test(answer.error || "")) {
+      // Read again for fresh tokens, else the copy kept when it was listed (its own token may have run out).
+      const kept = tab ? (await itemsOf(tab.id)).find((i) => i.url === item.url) : null;
+      const text = (await masterText(item.url)) || item.master || (kept && kept.master);
+      if (text) answer = await send(item.url, tab && tab.url, { ...options, manifest: text }, tab ? tab.id : -1, message.frame);
+    }
   }
   return answer || { ok: false, error: `${NAME} didn't answer.` };
+}
+
+// The app's words for a server that refused it (403, or a sign-in it asked for).
+const REFUSED = /\b40[13]\b|user name and password/;
+
+// A master playlist's text as the page's player gets it (its cookies and headers), or null when it isn't one.
+async function masterText(url) {
+  try {
+    const r = await fetchAsPage(url);
+    const text = r.ok ? await r.text() : "";
+    return text.trimStart().startsWith("#EXTM3U") && text.includes("#EXT-X-STREAM-INF") && text.length <= 4 * 1024 * 1024 ? text : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- YouTube (§15) -----------------------------------------------------------------------------------------------

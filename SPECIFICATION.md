@@ -633,17 +633,24 @@ downloads to the app. The browser keeps a download the app doesn't take.
     another page.
   - **Reload** (⌘R, Ctrl+R in the list) loads the tab again, starting the list afresh (deleted items come back), and
     once the page has loaded, looks through it again (Find Files on This Page).
-- **The page's own download button.** On every page and frame, a small button with the app's icon shows in the top
-  right corner of the file under the pointer, and goes 0.8 s after the pointer leaves. Files are: a link to a file
+- **The page's own download button.** On every page and frame, a small button with the app's icon shows just right
+  of the middle of what's on screen of the file under the pointer or finger (a corner held players' own ✕), 22 px with a
+  mouse and 44 px on a touch screen, and goes 0.8 s after the pointer leaves. Files are: a link to a file
   (its address ends in a file type the page scan knows, §15, such as `.zip`, `.pdf`, `.dmg`, `.mp4` or `.m3u8`, or
   the link has `download`), a picture (from 48 × 48 pixels), a picture drawn as an element's background (not the
   page's own), a video or sound (players' layers over a video don't hide it, nor a picture covering most of it, such as
   the cover Instagram's feed shows before a video plays), and an embedded document (`<embed>`,
   `<object>`). A link to a file wins over what it holds, so a thumbnail that links to its full picture gives that
-  picture; the button sits in the corner of the bigger of the two, and beside a link too small to hold it. Its hover
+  picture; the button sits level with the middle of what's on screen of the bigger of the two, its near edge 48 px
+  right of it, clear of the play button players centre there (left of the middle when the right has no room), and
+  beside a link too small to hold it. A
+  picture, video or sound only the page can read (its own `blob:`, or its own site's address that its service worker
+  answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
+  (Facebook's stories) is found all the same. Its hover
   text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
   once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
-  the click. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
+  the click. Right-clicking the button hides it at once (the browser's menu doesn't open); a long press opens a small
+  pop-up under it, Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
   through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
   with nothing to match the button
@@ -679,6 +686,10 @@ downloads to the app. The browser keeps a download the app doesn't take.
   introduces itself otherwise (403). When a stream is still refused, its failure says why if its links tell: a
   token that expired ("The stream's link expired at 15:26: open its page again and add it anew") or one tied to the
   browser's network address.
+  A master playlist that answers no one but its player (Dailymotion's, while its quality playlists and pieces answer
+  anyone) is read by the extension as the player read it, or taken from the copy kept when it was listed, and handed
+  over as text: the app keeps it as `manifests/<sha256>.m3u8` in the data folder, each address in it made whole
+  against the master's own, and downloads from it. The check before adding asks with the player's headers too.
 - **Links tied to an address family.** Sites tie a stream's links to the address of the browser that asked for them,
   sometimes its IPv6 network for one link and its IPv4 address for the next. A link that names the viewer's address
   (a token's `ip` or `ip_cidr`, or a public address written in its path or query) is fetched over that family. A
@@ -935,7 +946,10 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   in its query) is read once to see whether it is one, at most 20 a page. A playlist is read again as its page asked
   for it: with the headers the page sent (kept 10 minutes), Referer, Origin and User-Agent set by a browser rule for
   that one address and removed after. A master
-  playlist is read once and its quality and sound playlists are left out of the list. The button shows how many
+  playlist is read once and its quality and sound playlists are left out of the list. Vimeo's player
+  (`player.vimeo.com`, usually framed by another site's page) plays from a JSON playlist of its own (`playlist.json`),
+  which isn't listed; its HLS master, which its settings in its frame name with the video's length, is, once the
+  player's frame has loaded (before it plays) and when it reads its playlist. The button shows how many
   items the tab has; the list is forgotten when the tab goes to another page. Each item is a card: its preview on
   the left, then a badge for its kind (HLS, DASH, MP4, MP3, PDF…) before its name (a stream: the page's title; two
   lines at most), a line with what it is ("Video stream", "Video", "Sound"), its size and site, or how adding it
