@@ -97,6 +97,11 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     var contextMenu by mutableStateOf<GeckoSession.ContentDelegate.ContextElement?>(null)
     /** A page's video in full screen [81]. */
     var fullScreen by mutableStateOf(false)
+    /**
+     * ☰ ▸ Full Screen (enhancements.md 2026-12-03): the app's bars, Found on this page and Android's bars hidden, so the
+     * page's own controls are never under them; a small button at the edge, or Back, brings them back.
+     */
+    var immersive by mutableStateOf(false)
     /** A link for another app, asking first [82]. */
     var appLink by mutableStateOf<AppLink?>(null)
     /** A site asking for a permission [91]. */

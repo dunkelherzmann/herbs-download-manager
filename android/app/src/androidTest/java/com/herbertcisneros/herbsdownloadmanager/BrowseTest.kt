@@ -952,6 +952,51 @@ class BrowseTest : Base() {
             .onFailure { throw AssertionError("no picture for $name: ${page.files.firstOrNull { it.name == name }}", it) }
     }
 
+    /**
+     * enhancements.md 2026-12-03 (Herbert): "a minimal or fullscreen mode on the browser mode to be able to access
+     * webpage controls without having them obscured by HDM's own ui". ☰ ▸ Full Screen hides the address row, the button
+     * row, Found on this page and Android's bars, and the page grows into their room; the small button brings them back,
+     * and so does Back (without leaving the page).
+     */
+    @Test fun fullScreenGivesThePageTheWholeScreen() {
+        browse()
+        val url = "https://en.m.wikipedia.org/wiki/Web_browser"
+        open(url) { it.contains("wikipedia.org/wiki/Web_browser") }
+        val pageHeight = { rule.onNodeWithTag("page").fetchSemanticsNode().size.height }
+        val before = pageHeight()
+        val barsShown = {
+            var shown = true
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).first()
+                shown = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars()) ?: true
+            }
+            shown
+        }
+        fun hidden() {
+            rule.onNodeWithTag("address").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Main Menu", substring = true).assertDoesNotExist()
+            assertTrue(!rule.exists("Found on this page"))
+            rule.onNodeWithTag("leave-full-screen").assertExists()
+            waitUntil(10) { !barsShown() && pageHeight() > before }
+        }
+        fun shown() {
+            rule.onNodeWithTag("address").assertExists()
+            rule.onNodeWithTag("leave-full-screen").assertDoesNotExist()
+            waitUntil(10) { barsShown() && pageHeight() == before }
+        }
+        tile("Full Screen")
+        hidden()
+        rule.onNodeWithTag("leave-full-screen").performClick()
+        shown()
+        tile("Full Screen")
+        hidden()
+        Espresso.pressBack()
+        shown()
+        assertTrue("Back left full screen, not the page: ${page.url}", page.url.contains("wikipedia.org/wiki/Web_browser"))
+    }
+
     @Test fun desktopSiteLoadsThePageAsAComputerAndBack() {
         browse()
         // Wikipedia's mobile page, laid out at the phone's width.
