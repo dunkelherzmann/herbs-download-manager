@@ -398,3 +398,9 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Android: thumbnails in the downloads list, with a switch to turn them on or off.** *Requested 2026-12-03 · Android.* His words: "enable/disable toggle to view thumbnails of downloaded content in downloads that support it (pictures, videos, audio with pic tag, etc)". A row whose file has a picture shows it in place of its file-type icon: a picture itself, a frame of a video, an audio file's embedded cover art. A Settings switch, Show Thumbnails, turns them on or off.
+  - [ ] Android
+- [ ] **Android: share a download's file or link by tapping it, before, during or after it downloads.** *Requested 2026-12-03 · Android.* His words: "Allow sharing a downloaded file or link from a file before, during, or after downloading by tapping on a downloaded file". Today Share sends only a finished file (the selection's Share, the details' Share, greyed until it's done). Tapping a download offers Share Link (its address, at any time) and Share File (once the file is complete).
+  - [ ] Android
+- [ ] **Android: no password saving in the app; external password managers fill passwords in Browse.** *Requested 2026-12-03 · Android.* His words: "Disable password vault and password saving, offering to save passwords within H'sDM, but enable the use of external password managers such as google's, Edge's, but especially Bitwarden, whatever the user's phone is using". Browse no longer asks to save a password nor fills from the app's Sign-ins (today `Logins` and `SavePasswordAsk`); sign-in fields on pages work with the phone's autofill service (Google, Edge, Bitwarden, whichever is chosen in Android's settings). The Sign-ins a download needs for a site (user and password for a server that asks, as on the desktop) are a separate question to settle before building.
+  - [ ] Android
