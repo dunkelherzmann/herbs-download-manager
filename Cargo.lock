@@ -1948,11 +1948,14 @@ dependencies = [
 name = "hdm-app"
 version = "0.1.0"
 dependencies = [
+ "arboard",
+ "chrono",
  "eframe",
  "egui",
  "egui_extras",
  "egui_kittest",
  "hd-core",
+ "open",
  "winresource",
 ]
 

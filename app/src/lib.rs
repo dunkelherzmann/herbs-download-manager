@@ -1,7 +1,14 @@
 //! The window of Herb's Download Manager, the same on the Mac, Linux and Windows. `main.rs` only opens it.
-//! Its windows wait for the approved mockups in `design/desktop/`; what is here so far needs no layout.
+//! It follows the approved mockups in `design/desktop/`; so far the main window (`main_window`).
 
+pub mod commands;
 pub mod crash;
+pub mod engine;
+pub mod icons;
+pub mod list;
+pub mod main_window;
+pub mod system;
+pub mod text;
 pub mod theme;
 
 pub const APP_NAME: &str = "Herb\u{2019}s Download Manager";

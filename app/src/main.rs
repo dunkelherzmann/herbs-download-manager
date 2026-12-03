@@ -1,18 +1,41 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+use std::path::PathBuf;
+
+use hd_core::manager::{Manager, NewDownload};
+use hdm_app::main_window::MainWindow;
+use hdm_app::system::System;
+use hdm_app::text::{fill, main_window as t};
 use hdm_app::{APP_ID, APP_NAME, ICON_PNG};
 
-/// Until the mockups are approved the window is an empty frame: it proves the build, the icon, the theme and the
-/// crash reports on each system, and nothing else.
-struct Window {
-    report: Option<std::path::PathBuf>,
+/// Where the window keeps its layout in eframe's storage (`window.ron` in the data folder).
+const LAYOUT_KEY: &str = "main-window";
+
+struct App {
+    window: MainWindow,
+    manager: Manager,
 }
 
-impl eframe::App for Window {
+impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if let Some(report) = &self.report {
-            ui.label(format!("The app closed by mistake last time. What happened is in {}. It stays on this computer and is sent nowhere.", report.display()));
-        }
+        self.window.draw(ui);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string(LAYOUT_KEY, self.window.layout_text());
+    }
+
+    /// Quitting (§10): running downloads pause and start again at the next launch.
+    fn on_exit(&mut self) {
+        self.manager.quit(std::time::Duration::from_secs(5));
+    }
+}
+
+/// S1 when unset: the Downloads folder ($HD_DOWNLOADS_DIR for a test copy).
+fn downloads_folder() -> PathBuf {
+    match std::env::var_os("HD_DOWNLOADS_DIR").filter(|d| !d.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => hdm_app::list::home().unwrap_or_default().join("Downloads"),
     }
 }
 
@@ -20,13 +43,68 @@ fn main() -> eframe::Result {
     if std::env::args().any(|arg| arg == "--self-check") {
         std::process::exit(if hdm_app::self_check() { 0 } else { 1 });
     }
+    // The same data folder as today's three apps, so the list carries over; a test copy's is $HD_DATA_DIR.
     let data_dir = hd_core::control::default_data_dir();
+    let test_copy = std::env::var_os("HD_DATA_DIR").is_some_and(|d| !d.is_empty());
+    // One copy per list: another one already serving this data folder keeps it.
+    let ping = hd_core::control::Request { command: "list".into(), filter: Some("downloading".into()), ..Default::default() };
+    if hd_core::control::send(&data_dir, &ping).is_ok() {
+        eprintln!("{}", fill(t::ANOTHER_COPY, &[("folder", &data_dir.display().to_string())]));
+        return Ok(());
+    }
     hdm_app::crash::install(data_dir.join("crashes"));
-    let mut viewport = egui::ViewportBuilder::default().with_title(APP_NAME).with_app_id(APP_ID).with_inner_size([1000.0, 640.0]).with_min_inner_size([720.0, 400.0]);
+    let manager = match Manager::open(&data_dir) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("Herb's Download Manager can't open its download list in {}: {e}", data_dir.display());
+            std::process::exit(1);
+        }
+    };
+    // A test copy never fills the system's Trash (the Mac app does the same, AppModel.swift).
+    if test_copy {
+        manager.use_trash_folder(&data_dir.join("Trash"));
+    }
+    // hdm, the command line and MCP server, reaches the app through it (§12).
+    if let Err(e) = hd_core::control::serve(&manager, downloads_folder()) {
+        eprintln!("hdm can't reach the app: {e}");
+    }
+    // Test hook, as the Mac and Linux apps have: `--add URL` (repeatable) adds and starts a download.
+    let args: Vec<String> = std::env::args().collect();
+    for pair in args.windows(2).filter(|p| p[0] == "--add") {
+        let s = manager.settings();
+        let folder = s.save_to.clone().map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(downloads_folder);
+        manager.add(NewDownload {
+            url: pair[1].clone(),
+            folder,
+            connections: s.connections,
+            connections_per_server: s.connections_per_server,
+            retries: s.retries,
+            start: true,
+            ..Default::default()
+        });
+    }
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(APP_NAME)
+        .with_app_id(APP_ID)
+        .with_inner_size([1100.0, 640.0])
+        .with_min_inner_size([760.0, 420.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
         viewport = viewport.with_icon(icon);
     }
     let mut options = eframe::NativeOptions { viewport, persistence_path: Some(data_dir.join("window.ron")), ..Default::default() };
     hdm_app::graphics(&mut options.wgpu_options.wgpu_setup);
-    eframe::run_native(APP_NAME, options, Box::new(move |_cc| Ok(Box::new(Window { report: hdm_app::crash::last(&data_dir.join("crashes")) }))))
+    eframe::run_native(
+        APP_NAME,
+        options,
+        Box::new(move |cc| {
+            hdm_app::theme::install(&cc.egui_ctx);
+            let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
+            let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT).with_layout(&layout);
+            if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
+                window.tell(t::CRASHED.into(), fill(t::CRASHED_BODY, &[("path", &report.display().to_string())]));
+            }
+            Ok(Box::new(App { window, manager }))
+        }),
+    )
 }

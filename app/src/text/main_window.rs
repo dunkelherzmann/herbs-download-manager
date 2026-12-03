@@ -1,0 +1,276 @@
+//! The main window's words (design/desktop/layout.md: hover texts, the ☰ menu, the context menu, words per system).
+
+// A hover text and its key: "Pause: stop the selected downloads, keeping what's downloaded (⌘.)".
+pub const WITH_KEY: &str = "{hover} ({key})";
+// A disabled control's hover text, then why it can't act.
+pub const WITH_WHY: &str = "{hover}\n{why}";
+
+// ── The header row and the commands behind it ───────────────────────────────────────────────────────────────
+pub const NEW_DOWNLOAD: &str = "New Download";
+pub const NEW_DOWNLOAD_MENU: &str = "New Download…";
+pub const NEW_DOWNLOAD_HOVER: &str = "New Download: add a link to download";
+pub const RESUME: &str = "Resume";
+pub const RESUME_HOVER: &str = "Resume: continue the selected downloads, or with none selected start the waiting ones";
+pub const PAUSE: &str = "Pause";
+pub const PAUSE_HOVER: &str = "Pause: stop the selected downloads, keeping what's downloaded";
+pub const START_QUEUE: &str = "Start Queue";
+pub const START_QUEUE_HOVER: &str = "Start Queue: download waiting items one after another";
+pub const STOP_QUEUE: &str = "Stop Queue";
+pub const STOP_QUEUE_HOVER: &str = "Stop Queue: stop starting new items from the queue";
+pub const STOP_ALL: &str = "Stop All";
+pub const STOP_ALL_HOVER: &str = "Stop All: stop the queue and pause every running download";
+pub const DELETE: &str = "Delete";
+pub const DELETE_HOVER: &str = "Delete: remove the selected downloads from the list";
+pub const SETTINGS: &str = "Settings";
+pub const SETTINGS_MENU: &str = "Settings…";
+pub const SETTINGS_HOVER: &str = "Settings: the folder, connections, queue, scheduler and the rest";
+pub const SEARCH: &str = "Search";
+pub const SEARCH_HOVER: &str = "Search: show only downloads whose name, link or note contains some text";
+pub const KEEP_ON_TOP: &str = "Keep on Top";
+pub const KEEP_ON_TOP_HOVER: &str = "Keep on Top: keep Herb's DM above every other app's windows";
+pub const KEEP_ON_TOP_ON_HOVER: &str = "Keep on Top is on: Herb's DM stays above other apps' windows. Click to turn it off";
+pub const MAIN_MENU: &str = "Main Menu";
+pub const MAIN_MENU_HOVER: &str = "Main Menu: every command, from File, Edit, Tasks, View, Window and Help to Settings and Quit";
+
+// Why a button can't act now.
+pub const WHY_SELECT_FIRST: &str = "Select a download first";
+pub const WHY_QUEUE_RUNNING: &str = "The queue is already running";
+pub const WHY_QUEUE_STOPPED: &str = "The queue isn't running";
+pub const WHY_NOTHING_WAITING: &str = "Nothing is waiting in the queue";
+pub const WHY_NONE_RESUMABLE: &str = "None of the selected downloads is waiting, paused or failed";
+pub const WHY_NONE_RUNNING_SELECTED: &str = "None of the selected downloads is running";
+pub const WHY_NOTHING_RUNNING: &str = "Nothing is running and the queue is stopped";
+pub const WHY_TYPING: &str = "The search field has the keys";
+pub const WHY_ONE: &str = "Select one download";
+pub const WHY_ONE_FILE: &str = "Select one download whose file is on disk";
+pub const WHY_ONE_FINISHED_FILE: &str = "Select one finished download whose file is on disk";
+pub const WHY_ONE_UNFINISHED: &str = "Select one unfinished download";
+pub const WHY_MOST_CONNECTIONS: &str = "It already has 32 connections, the most there can be";
+pub const WHY_ONE_CONNECTION: &str = "It has one connection, the fewest there can be";
+pub const WHY_LIST_EMPTY: &str = "The list is empty";
+pub const WHY_NONE_FINISHED: &str = "No download is finished";
+pub const WHY_ALL_FINISHED: &str = "Every download is finished";
+pub const WHY_NONE_MISSING: &str = "Every finished download's file is still there";
+pub const WHY_NOT_TYPING: &str = "Only for text in the search field";
+
+// ── The ☰ Main Menu ──────────────────────────────────────────────────────────────────────────────────────────
+pub const FILE: &str = "File";
+pub const EDIT: &str = "Edit";
+pub const TASKS: &str = "Tasks";
+pub const VIEW: &str = "View";
+pub const WINDOW: &str = "Window";
+pub const HELP: &str = "Help";
+
+pub const IMPORT_LINKS: &str = "Import Links…";
+pub const IMPORT_LINKS_HOVER: &str = "Import Links: add the links in a text, web page or document file";
+pub const ADD_FROM_CLIPBOARD: &str = "Add from Clipboard";
+pub const ADD_FROM_CLIPBOARD_HOVER: &str = "Add the links on the clipboard";
+pub const BATCH: &str = "Batch Download…";
+pub const BATCH_HOVER: &str = "Batch Download: add a numbered series of links from one pattern";
+pub const EXPORT_LINKS: &str = "Export Links…";
+pub const EXPORT_LINKS_HOVER: &str = "Export Links: save the links of the selected downloads, or of all, to a text file";
+pub const CLOSE_WINDOW: &str = "Close Window";
+pub const CLOSE_WINDOW_HOVER: &str = "Close the window";
+
+pub const UNDO: &str = "Undo";
+pub const UNDO_HOVER: &str = "Undo: take back what was last typed in the search field";
+pub const UNDO_REMOVED_ONE: &str = "Undo: put the download back in the list";
+pub const UNDO_REMOVED_MANY: &str = "Undo: put the {n} downloads back in the list";
+pub const NOTHING_TO_UNDO: &str = "Nothing to take back";
+pub const REDO: &str = "Redo";
+pub const REDO_HOVER: &str = "Redo: type again what Undo took back in the search field";
+pub const CUT: &str = "Cut";
+pub const CUT_HOVER: &str = "Cut the selected text in the search field";
+pub const COPY: &str = "Copy";
+pub const COPY_HOVER: &str = "Copy the selected text in the search field";
+pub const PASTE: &str = "Paste";
+pub const PASTE_HOVER: &str = "Paste: into the search field, or add the links on the clipboard";
+pub const SELECT_ALL: &str = "Select All";
+pub const SELECT_ALL_HOVER: &str = "Select every download shown, or all the text in the search field";
+pub const FIND: &str = "Find";
+
+pub const ADD_MIRROR: &str = "Add Mirror…";
+pub const ADD_MIRROR_HOVER: &str = "Add Mirror: another server with the same file";
+pub const PROPERTIES: &str = "Properties";
+pub const PROPERTIES_HOVER: &str = "Properties: the selected download's link, folder, size and dates";
+pub const RENAME: &str = "Rename…";
+pub const RENAME_HOVER: &str = "Rename the finished file";
+pub const MOVE_TO: &str = "Move To…";
+pub const MOVE_TO_HOVER: &str = "Move the finished file to another folder";
+pub const NOTE: &str = "Note…";
+pub const NOTE_HOVER: &str = "Note: your own words on this download, shown in the Note column and found by the search";
+pub const DELETE_SELECTED: &str = "Selected";
+pub const DELETE_FINISHED: &str = "All Finished";
+pub const DELETE_FINISHED_HOVER: &str = "Remove every finished download from the list, after asking";
+pub const DELETE_UNFINISHED: &str = "All Unfinished";
+pub const DELETE_UNFINISHED_HOVER: &str = "Remove every unfinished download from the list, after asking";
+pub const DELETE_MISSING: &str = "All Missing Files";
+pub const DELETE_MISSING_HOVER: &str = "Remove the finished downloads whose files are gone, after asking";
+pub const DELETE_ALL: &str = "Entire List";
+pub const DELETE_ALL_HOVER: &str = "Remove every download from the list, after asking";
+pub const DELETE_MENU_HOVER: &str = "Remove downloads from the list: the selected ones, or a whole group";
+
+pub const HIDE_SIDEBAR: &str = "Hide Sidebar";
+pub const SHOW_SIDEBAR: &str = "Show Sidebar";
+pub const SIDEBAR_HOVER: &str = "Show or hide the filters at the left";
+pub const COLUMNS: &str = "Columns";
+pub const COLUMNS_HOVER: &str = "Show or hide columns of the list";
+pub const COLUMN_HOVER: &str = "Show or hide the {column} column";
+pub const DOWNLOAD_WINDOW: &str = "Show Download Window";
+pub const DOWNLOAD_WINDOW_HOVER: &str = "Open the selected downloads' own windows: progress, connections, mirrors and options";
+
+pub const MINIMIZE: &str = "Minimize";
+pub const MINIMIZE_HOVER: &str = "Minimize the window";
+pub const ZOOM: &str = "Zoom";
+pub const ZOOM_HOVER: &str = "Zoom: make the window fill the screen, or put it back";
+pub const BRING_ALL_TO_FRONT: &str = "Bring All to Front";
+pub const BRING_ALL_TO_FRONT_HOVER: &str = "Bring every window of Herb's DM to the front";
+
+pub const HELP_ITEM: &str = "Herb's Download Manager Help";
+pub const HELP_HOVER: &str = "Open the guide on the project's page";
+pub const HELP_URL: &str = "https://github.com/dunkelherzmann/herbs-download-manager/blob/main/HELP.md";
+pub const ABOUT: &str = "About Herb's Download Manager";
+pub const ABOUT_HOVER: &str = "The version and the project's page";
+pub const HIDE: &str = "Hide Herb's DM";
+pub const HIDE_HOVER: &str = "Hide the window; downloads carry on";
+pub const QUIT_MAC: &str = "Quit Herb's DM";
+pub const QUIT_LINUX: &str = "Quit";
+pub const QUIT_WINDOWS: &str = "Exit";
+pub const QUIT_HOVER: &str = "Quit Herb's DM: running downloads pause and go on at the next start";
+
+// ── The context menu of a download ───────────────────────────────────────────────────────────────────────────
+pub const OPEN: &str = "Open";
+pub const OPEN_HOVER: &str = "Open the file with its app";
+pub const OPEN_WITH: &str = "Open With";
+pub const OPEN_WITH_HOVER: &str = "Open the file with another app";
+pub const NO_FILE_YET: &str = "No File Yet";
+pub const CHOOSE_APP: &str = "Choose an App…";
+pub const CHOOSE_APP_HOVER: &str = "Pick the app that opens the file";
+pub const SHOW_IN_FINDER: &str = "Show in Finder";
+pub const SHOW_IN_FOLDER: &str = "Show in Folder";
+pub const SHOW_IN_FINDER_HOVER: &str = "Show the file in Finder";
+pub const SHOW_IN_FOLDER_HOVER: &str = "Show the file in its folder";
+pub const RESTART: &str = "Restart…";
+pub const RESTART_HOVER: &str = "Restart: download it again from the beginning, after asking";
+pub const CONNECTIONS: &str = "Connections";
+pub const CONNECTIONS_HOVER: &str = "Add or remove this download's connections now";
+pub const ADD_CONNECTION: &str = "Add Connection";
+pub const ADD_CONNECTION_HOVER: &str = "Add a connection now";
+pub const REMOVE_CONNECTION: &str = "Remove Connection";
+pub const REMOVE_CONNECTION_HOVER: &str = "Remove a connection now";
+pub const CONNECTIONS_IN_USE: &str = "{active} of {allowed} connections in use";
+pub const COPY_LINK: &str = "Copy Link";
+pub const COPY_LINK_HOVER: &str = "Copy the selected downloads' links";
+pub const DELETE_ASK: &str = "Delete…";
+pub const DELETE_ASK_HOVER: &str = "Delete: remove the selected downloads from the list, after asking";
+
+// ── The sidebar ──────────────────────────────────────────────────────────────────────────────────────────────
+pub const FILTER_ALL_HOVER: &str = "Show every download";
+pub const FILTER_DOWNLOADING_HOVER: &str = "Show only the downloads that are downloading now";
+pub const FILTER_PAUSED_HOVER: &str = "Show only paused and waiting downloads";
+pub const FILTER_FINISHED_HOVER: &str = "Show only finished downloads";
+pub const FILTER_UNFINISHED_HOVER: &str = "Show only downloads that aren't finished";
+pub const KIND_HOVER: &str = "Show only {kind} in {filter}";
+pub const KIND_COMPRESSED: &str = "compressed files";
+pub const KIND_DOCUMENTS: &str = "documents";
+pub const KIND_MUSIC: &str = "music";
+pub const KIND_PICTURES: &str = "pictures";
+pub const KIND_VIDEO: &str = "video files";
+pub const KIND_PROGRAMS: &str = "programs";
+pub const KIND_OTHER: &str = "other files";
+pub const GROUPS_HOVER: &str = "Show or hide the file types under {filter}";
+pub const COUNT_LABEL: &str = "{title}, {count}";
+
+// ── The list ─────────────────────────────────────────────────────────────────────────────────────────────────
+pub const COLUMN_NAME: &str = "Name";
+pub const COLUMN_NOTE: &str = "Note";
+pub const COLUMN_STATUS: &str = "Status";
+pub const COLUMN_SIZE: &str = "Size";
+pub const COLUMN_SPEED: &str = "Speed";
+pub const COLUMN_TIME_LEFT: &str = "Time Left";
+pub const COLUMN_CONNECTIONS: &str = "Connections";
+pub const COLUMN_MIRRORS: &str = "Mirrors";
+pub const COLUMN_ADDED: &str = "Date Added";
+pub const COLUMN_FINISHED: &str = "Date Finished";
+pub const COLUMN_LOCATION: &str = "Location";
+pub const SORT_HOVER: &str = "Sort by {column}; click again for the reverse order. Right-click to show or hide columns";
+pub const BAR_HOVER: &str = "{percent}: {done} of {size}";
+pub const BAR_UNKNOWN_HOVER: &str = "{done} so far; the size isn't known yet";
+pub const PERCENT: &str = "{n}%";
+pub const ROW_LABEL: &str = "{name}, {status}";
+pub const TODAY_AT: &str = "Today at {time}";
+pub const YESTERDAY_AT: &str = "Yesterday at {time}";
+pub const DATE_AT: &str = "{date} at {time}";
+pub const NO_DOWNLOADS: &str = "No downloads yet";
+pub const NO_DOWNLOADS_HINT: &str = "Click New Download, paste a link ({key}) or drop links here; the browser extension hands over the browser's downloads";
+pub const NO_MATCH: &str = "No downloads match";
+pub const NO_MATCH_HINT: &str = "Nothing here matches the filter or the search";
+
+// ── The find bar ─────────────────────────────────────────────────────────────────────────────────────────────
+pub const FIND_FIELD: &str = "Search downloads";
+pub const FIND_FIELD_HOVER: &str = "Show only downloads whose name, link or note contains this text";
+pub const SHOWN: &str = "{shown} of {total} shown";
+pub const DONE: &str = "Done";
+pub const DONE_HOVER: &str = "Done: hide the search and show every download (Esc)";
+
+// ── The footer ───────────────────────────────────────────────────────────────────────────────────────────────
+pub const SEPARATOR: &str = " · ";
+pub const SELECTED: &str = "{n} selected";
+pub const ACTIVE: &str = "{n} active";
+pub const REMOVED: &str = "{n} removed from the list";
+pub const PUT_BACK: &str = "{n} put back in the list";
+pub const UNDO_BUTTON: &str = "Undo";
+pub const TRASH_KEPT_ONE: &str = "“{name}” couldn't go to the {trash}, so it was left where it is";
+pub const TRASH_KEPT_MANY: &str = "{n} files couldn't go to the {trash}, so they were left where they are";
+
+// ── Questions over the window ────────────────────────────────────────────────────────────────────────────────
+pub const CANCEL: &str = "Cancel";
+pub const OK: &str = "OK";
+pub const TRASH: &str = "Trash";
+pub const RECYCLE_BIN: &str = "Recycle Bin";
+pub const DELETE_ONE: &str = "Delete “{name}”?";
+pub const DELETE_MANY: &str = "Delete {n} downloads?";
+pub const DELETE_BODY_ONE: &str = "Remove it from the list only, or also move its file to the {trash}, where it can be put back until the {trash} is emptied? Delete Files for Good erases the file at once: that can't be undone.";
+pub const DELETE_BODY_MANY: &str = "Remove them from the list only, or also move their files to the {trash}, where they can be put back until the {trash} is emptied? Delete Files for Good erases the files at once: that can't be undone.";
+pub const DELETE_GONE_BODY: &str = "Their files are no longer on disk; only the list entries are removed.";
+pub const REMOVE_FROM_LIST: &str = "Remove from List";
+pub const REMOVE_FROM_LIST_HOVER: &str = "Take them off the list; the files stay where they are (Return)";
+pub const MOVE_TO_TRASH_TOO: &str = "Move to {trash} Too";
+pub const MOVE_TO_TRASH_TOO_HOVER: &str = "Take them off the list and move their files to the {trash}";
+pub const DELETE_FOR_GOOD: &str = "Delete Files for Good";
+pub const DELETE_FOR_GOOD_HOVER: &str = "Take them off the list and erase their files now, without the {trash}; this can't be undone";
+pub const ERASED: &str = "{n} deleted for good";
+pub const ERASE_KEPT_ONE: &str = "“{name}” couldn't be erased, so it was left where it is";
+pub const ERASE_KEPT_MANY: &str = "{n} files couldn't be erased, so they were left where they are";
+pub const CANCEL_HOVER: &str = "Close without changing anything (Esc)";
+pub const RESTART_ONE: &str = "Restart “{name}”?";
+pub const RESTART_MANY: &str = "Restart {n} downloads?";
+pub const RESTART_BODY: &str = "What was downloaded is discarded and the download starts again from the beginning.";
+pub const RESTART_BUTTON: &str = "Restart";
+pub const PAUSE_LOST_ONE: &str = "This download can't be resumed and will start over. Pause anyway?";
+pub const PAUSE_LOST_NAMED: &str = "“{name}” can't be resumed and will start over. Pause anyway?";
+pub const PAUSE_LOST_MANY: &str = "{n} of these downloads can't be resumed and will start over. Pause anyway?";
+pub const PAUSE_BUTTON: &str = "Pause";
+pub const QUIT_ASK: &str = "Downloads are running. Pause them and quit?";
+pub const QUIT_BODY: &str = "They go on the next time you open Herb's Download Manager.";
+pub const PAUSE_AND_QUIT: &str = "Pause and Quit";
+pub const NOT_BUILT: &str = "Not built yet in the egui version.";
+pub const CRASHED: &str = "Herb's DM closed by mistake last time";
+pub const CRASHED_BODY: &str = "What happened is saved in {path}. It stays on this computer and is sent nowhere. Your downloads were kept.";
+pub const ANOTHER_COPY: &str = "Herb's Download Manager is already open with this list ({folder}).";
+
+// The windows of later stages, named in their placeholder.
+pub const WINDOW_ADD_LINKS: &str = "Add Links";
+pub const WINDOW_BATCH: &str = "Batch Download";
+pub const WINDOW_IMPORT: &str = "Import Links";
+pub const WINDOW_EXPORT: &str = "Export Links";
+pub const WINDOW_ADD_MIRROR: &str = "Add Mirror";
+pub const WINDOW_PROPERTIES: &str = "Properties";
+pub const WINDOW_DOWNLOAD: &str = "Download window";
+pub const WINDOW_RENAME: &str = "Rename";
+pub const WINDOW_MOVE_TO: &str = "Move To";
+pub const WINDOW_NOTE: &str = "Note";
+pub const WINDOW_SETTINGS: &str = "Settings";
+pub const WINDOW_ABOUT: &str = "About Herb's Download Manager";
+pub const WINDOW_OPEN_WITH: &str = "Open With";
+pub const WINDOW_HIDE: &str = "Hide Herb's DM";

@@ -15,9 +15,14 @@ eframe = { version = "0.37.0", features = ["persistence"] }
 egui = "0.37.0"
 egui_extras = "0.37.0"
 hd-core = { path = "../core" }
+# Edit ▸ Paste into the search field from the menu (keys reach egui through eframe's own clipboard).
+arboard = { version = "3.7", default-features = false }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+# Opens a finished file with its app.
+open = "5.4"
 
 [dev-dependencies]
-egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot"] }
+egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot", "eframe"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

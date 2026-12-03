@@ -1,0 +1,1180 @@
+//! The main window (SPECIFICATION.md §2–§4, design/desktop/layout.md): the header row, the sidebar, the download
+//! list with its find bar, the footer, the ☰ Main Menu and a download's context menu, and the questions they ask.
+//! It draws what the engine's rows say, read a few times a second, and does each command on the engine.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{Align, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
+use egui_extras::{Column as TableColumn, TableBuilder};
+use hd_core::format::{FileKind, Filter};
+use hd_core::manager::{Row, Status};
+
+use crate::commands::{Command, Facts, Window, can_resume, on_disk};
+use crate::engine::Engine;
+use crate::icons::{self, Icon};
+use crate::list::{self, Column, Layout, Selection};
+use crate::system::System;
+use crate::text::{fill, main_window as t};
+use crate::theme;
+
+/// How often the list is read from the engine (about four times a second).
+const REFRESH: Duration = Duration::from_millis(250);
+/// How long a note stays in the footer.
+const NOTICE_FOR: Duration = Duration::from_secs(8);
+const ROW_HEIGHT: f32 = 34.0;
+
+/// The search field's id, so the window knows when it has the keys.
+pub fn search_id() -> Id {
+    Id::unique("hdm-search-field")
+}
+
+struct Notice {
+    text: String,
+    at: Instant,
+    /// Removed from the list: the footer offers Undo.
+    undo: bool,
+}
+
+/// What Delete does with the files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Removal {
+    ListOnly,
+    Trash,
+    Erase,
+}
+
+/// A question or message over the window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    Delete { ids: Vec<u64>, heading: String, files_gone: bool },
+    Restart { ids: Vec<u64>, heading: String },
+    /// Pausing loses what some downloads have (no source can resume them); `all` is Stop All.
+    PauseLost { ids: Vec<u64>, heading: String, all: bool },
+    Quit,
+    NotBuilt(Window),
+    Tell { heading: String, body: String },
+}
+
+pub struct MainWindow {
+    engine: Box<dyn Engine>,
+    pub system: System,
+    clock: Box<dyn Fn() -> i64>,
+    rows: Vec<Row>,
+    refreshed: Option<Instant>,
+    pub layout: Layout,
+    selection: Selection,
+    /// The find bar's text, while it is open.
+    search: Option<String>,
+    focus_search: bool,
+    /// Whether the search field had the keys before a menu opened (a menu takes them while it's open).
+    typing: bool,
+    notice: Option<Notice>,
+    dialog: Option<Dialog>,
+    /// How many downloads Undo would put back.
+    undo_count: usize,
+    /// Quit was asked and answered: the window closes without asking again.
+    quitting: bool,
+    applied_on_top: Option<bool>,
+    /// An Edit command for the search field, handed to it in the next frame, once it has the keys again.
+    edit: Vec<egui::Event>,
+    home: Option<PathBuf>,
+}
+
+impl MainWindow {
+    pub fn new(engine: Box<dyn Engine>, system: System) -> MainWindow {
+        MainWindow {
+            engine,
+            system,
+            clock: Box::new(|| chrono::Utc::now().timestamp()),
+            rows: Vec::new(),
+            refreshed: None,
+            layout: Layout::default(),
+            selection: Selection::default(),
+            search: None,
+            focus_search: false,
+            typing: false,
+            notice: None,
+            dialog: None,
+            undo_count: 0,
+            quitting: false,
+            applied_on_top: None,
+            edit: Vec::new(),
+            home: list::home(),
+        }
+    }
+
+    /// The time the list's dates are written against (the tests fix it).
+    pub fn with_clock(mut self, now: impl Fn() -> i64 + 'static) -> MainWindow {
+        self.clock = Box::new(now);
+        self
+    }
+
+    /// The home folder Location shows as ~ (the tests fix it).
+    pub fn with_home(mut self, home: Option<PathBuf>) -> MainWindow {
+        self.home = home;
+        self
+    }
+
+    /// The remembered layout (`layout_text`), as the last start left it.
+    pub fn with_layout(mut self, text: &str) -> MainWindow {
+        self.layout = Layout::from_text(text);
+        self
+    }
+
+    pub fn layout_text(&self) -> String {
+        self.layout.to_text()
+    }
+
+    /// A message over the window (the crash report at the next start).
+    pub fn tell(&mut self, heading: String, body: String) {
+        self.dialog = Some(Dialog::Tell { heading, body });
+    }
+
+    pub fn dialog(&self) -> Option<&Dialog> {
+        self.dialog.as_ref()
+    }
+
+    pub fn search_text(&self) -> Option<&str> {
+        self.search.as_deref()
+    }
+
+    pub fn notice_text(&self) -> Option<&str> {
+        self.notice.as_ref().map(|n| n.text.as_str())
+    }
+
+    pub fn is_selected(&self, id: u64) -> bool {
+        self.selection.contains(id)
+    }
+
+    /// Quitting was asked for and answered (or nothing was running): the host may close.
+    pub fn quitting(&self) -> bool {
+        self.quitting
+    }
+
+    fn refresh(&mut self, ctx: &egui::Context) {
+        if self.refreshed.is_none_or(|at| at.elapsed() >= REFRESH) {
+            self.rows = self.engine.rows();
+            self.refreshed = Some(Instant::now());
+        }
+        ctx.request_repaint_after(REFRESH);
+    }
+
+    /// The footer's line: "1 selected · 2 active · 10.7 MB/s · Queue running, 1 waiting".
+    pub fn footer_text(&self) -> String {
+        let active: Vec<&Row> = self.rows.iter().filter(|r| r.status.is_running()).collect();
+        let mut parts = vec![
+            fill(t::SELECTED, &[("n", &self.selection.len().to_string())]),
+            fill(t::ACTIVE, &[("n", &active.len().to_string())]),
+        ];
+        let speed: u64 = active.iter().map(|r| r.speed).sum();
+        if speed > 0 {
+            parts.push(hd_core::format::speed_text(speed));
+        }
+        parts.extend(self.engine.queue_text());
+        parts.join(t::SEPARATOR)
+    }
+
+    pub fn draw(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        self.refresh(&ctx);
+        if self.notice.as_ref().is_some_and(|n| n.at.elapsed() >= NOTICE_FOR) {
+            self.notice = None;
+        }
+        let search = self.search.clone().unwrap_or_default();
+        let shown = list::shown(&self.rows, self.layout.filter, self.layout.kind, &search, self.layout.sort);
+        let ids: Vec<u64> = shown.iter().map(|r| r.id).collect();
+        self.selection.keep(&ids);
+        let popup_before = egui::Popup::is_any_open(&ctx);
+        if !popup_before {
+            self.typing = self.search.is_some() && ctx.memory(|m| m.has_focus(search_id()));
+        }
+        if !self.edit.is_empty() && ctx.memory(|m| m.has_focus(search_id())) {
+            let events = std::mem::take(&mut self.edit);
+            ctx.input_mut(|i| i.events.extend(events));
+        }
+        let mut command: Option<Command> = None;
+
+        // Closing the window asks first while downloads run, as Quit does (§10).
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            if self.engine.any_running() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.dialog = Some(Dialog::Quit);
+            } else {
+                self.quitting = true;
+            }
+        }
+
+        let rows = self.rows.clone();
+        let selected = self.selection.rows(&shown);
+        let facts = Facts {
+            selected: &selected,
+            rows: &rows,
+            queue_running: self.engine.queue_running(),
+            typing: self.typing,
+            can_undo: self.undo_count > 0,
+        };
+        if self.dialog.is_none() {
+            self.keys(ui, &ids, popup_before, &mut command);
+        }
+
+        let palette = theme::of(ui);
+        let frame = |fill: Color32| egui::Frame::new().fill(fill);
+        egui::Panel::top("header").frame(frame(palette.bar).inner_margin(egui::Margin::symmetric(10, 7))).show(ui, |ui| {
+            self.header(ui, &facts, &mut command);
+        });
+        egui::Panel::bottom("footer").frame(frame(palette.bar).inner_margin(egui::Margin::symmetric(12, 5))).show(ui, |ui| {
+            self.footer(ui, &mut command);
+        });
+        if self.layout.sidebar_shown {
+            let side = egui::Panel::left("sidebar")
+                .resizable(true)
+                .default_size(self.layout.sidebar_width)
+                .size_range(list::SIDEBAR_WIDTHS)
+                .frame(frame(palette.sidebar).inner_margin(egui::Margin::symmetric(8, 10)))
+                .show(ui, |ui| self.sidebar(ui));
+            self.layout.sidebar_width = side.response.rect.width().round();
+        }
+        egui::CentralPanel::default().frame(frame(palette.content)).show(ui, |ui| {
+            if self.search.is_some() {
+                self.find_bar(ui, shown.len());
+            }
+            if shown.is_empty() {
+                self.empty(ui);
+            } else {
+                self.table(ui, &shown, &ids, &facts, &mut command);
+            }
+        });
+        self.dialogs(ui);
+
+        if let Some(c) = command
+            && c.enabled(&facts)
+        {
+            let selected: Vec<Row> = selected.into_iter().cloned().collect();
+            self.run(c, &ctx, &selected, &ids);
+        }
+        if self.applied_on_top != Some(self.layout.keep_on_top) {
+            self.applied_on_top = Some(self.layout.keep_on_top);
+            let level = if self.layout.keep_on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+        }
+    }
+
+    /// The window's keys (layout.md's menu table). The search field keeps its own: Delete, F2, ⌘A, ⌘Z, ⌘X, ⌘C, ⌘V.
+    fn keys(&mut self, ui: &mut Ui, ids: &[u64], popup_open: bool, command: &mut Option<Command>) {
+        let system = self.system;
+        let typing = self.typing;
+        let search_open = self.search.is_some();
+        let mut step: Option<(bool, bool)> = None;
+        let mut close_search = false;
+        ui.input_mut(|i| {
+            for c in Command::with_keys(system) {
+                if typing && matches!(c, Command::DeleteSelected | Command::Rename | Command::Redo) {
+                    continue;
+                }
+                if let Some(key) = c.key(system)
+                    && i.consume_shortcut(&key)
+                {
+                    *command = Some(c);
+                }
+            }
+            if typing {
+                return;
+            }
+            for c in [Command::Undo, Command::SelectAll] {
+                if let Some(key) = c.key(system)
+                    && i.consume_shortcut(&key)
+                {
+                    *command = Some(c);
+                }
+            }
+            // ⌘V arrives as the clipboard's text: with no field to take it, its links are added (§5.2).
+            let pasted = i.events.iter().position(|e| matches!(e, egui::Event::Paste(_)));
+            if let Some(at) = pasted {
+                i.events.remove(at);
+                *command = Some(Command::Paste);
+            }
+            if popup_open {
+                return;
+            }
+            for (key, down) in [(Key::ArrowDown, true), (Key::ArrowUp, false)] {
+                if i.consume_key(Modifiers::SHIFT, key) {
+                    step = Some((down, true));
+                } else if i.consume_key(Modifiers::NONE, key) {
+                    step = Some((down, false));
+                }
+            }
+        });
+        // Esc in an open menu is the menu's: it only closes that.
+        if search_open && !popup_open && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            close_search = true;
+        }
+        if let Some((down, shift)) = step {
+            self.selection.step(ids, down, shift);
+        }
+        if close_search {
+            self.search = None;
+        }
+    }
+
+    fn header(&self, ui: &mut Ui, f: &Facts, command: &mut Option<Command>) {
+        let s = self.system;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            tool(ui, Icon::NewDownload, t::NEW_DOWNLOAD, Command::NewDownload, f, s, false, command);
+            divider(ui);
+            tool(ui, Icon::Resume, t::RESUME, Command::Resume, f, s, false, command);
+            tool(ui, Icon::Pause, t::PAUSE, Command::Pause, f, s, false, command);
+            divider(ui);
+            tool(ui, Icon::StartQueue, t::START_QUEUE, Command::StartQueue, f, s, false, command);
+            tool(ui, Icon::StopQueue, t::STOP_QUEUE, Command::StopQueue, f, s, false, command);
+            divider(ui);
+            tool(ui, Icon::StopAll, t::STOP_ALL, Command::StopAll, f, s, false, command);
+            divider(ui);
+            tool(ui, Icon::Delete, t::DELETE, Command::DeleteSelected, f, s, false, command);
+            divider(ui);
+            tool(ui, Icon::Settings, t::SETTINGS, Command::Settings, f, s, false, command);
+            ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
+                self.main_menu(ui, f, command);
+                let on = self.layout.keep_on_top;
+                let pin = icon_button(ui, Icon::Pin, true, on);
+                pin.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t::KEEP_ON_TOP));
+                let hover = if on { t::KEEP_ON_TOP_ON_HOVER } else { t::KEEP_ON_TOP_HOVER };
+                let key = Command::KeepOnTop.key_text(s);
+                if pin.on_hover_text(fill(t::WITH_KEY, &[("hover", hover), ("key", &key)])).clicked() {
+                    *command = Some(Command::KeepOnTop);
+                }
+                tool(ui, Icon::Search, t::SEARCH, Command::ToggleSearch, f, s, self.search.is_some(), command);
+            });
+        });
+    }
+
+    fn main_menu(&self, ui: &mut Ui, f: &Facts, command: &mut Option<Command>) {
+        let s = self.system;
+        let atom = Atom::paint(vec2(18.0, 18.0), |ui, a| icons::paint(ui.painter(), a.rect, 17.0, Icon::Menu, a.fallback_text_color));
+        let button = Button::new(atom).min_size(vec2(34.0, 28.0));
+        let (menu, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+            ui.set_min_width(240.0);
+            let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
+            submenu(ui, t::FILE, |ui| {
+                for c in [Command::NewDownload, Command::ImportLinks, Command::AddFromClipboard, Command::Batch, Command::ExportLinks] {
+                    item(ui, c, command);
+                }
+                ui.separator();
+                item(ui, Command::CloseWindow, command);
+            });
+            submenu(ui, t::EDIT, |ui| {
+                let undo = if self.typing { None } else { self.undo_hover() };
+                menu_item_hover(ui, Command::Undo, f, s, None, undo, command);
+                item(ui, Command::Redo, command);
+                ui.separator();
+                for c in [Command::Cut, Command::Copy, Command::Paste, Command::SelectAll] {
+                    item(ui, c, command);
+                }
+                ui.separator();
+                item(ui, Command::Find, command);
+            });
+            submenu(ui, t::TASKS, |ui| {
+                item(ui, Command::Resume, command);
+                item(ui, Command::Pause, command);
+                ui.separator();
+                item(ui, Command::StartQueue, command);
+                item(ui, Command::StopQueue, command);
+                ui.separator();
+                item(ui, Command::StopAll, command);
+                ui.separator();
+                item(ui, Command::AddMirror, command);
+                item(ui, Command::Properties, command);
+                ui.separator();
+                item(ui, Command::Rename, command);
+                item(ui, Command::MoveTo, command);
+                item(ui, Command::Note, command);
+                ui.separator();
+                submenu(ui, t::DELETE, |ui| {
+                    for c in [Command::DeleteSelected, Command::DeleteFinished, Command::DeleteUnfinished, Command::DeleteMissing, Command::DeleteAll] {
+                        item(ui, c, command);
+                    }
+                })
+                .on_hover_text(t::DELETE_MENU_HOVER);
+            });
+            submenu(ui, t::VIEW, |ui| {
+                let sidebar = if self.layout.sidebar_shown { t::HIDE_SIDEBAR } else { t::SHOW_SIDEBAR };
+                menu_item(ui, Command::ToggleSidebar, f, s, Some((sidebar, None)), command);
+                menu_item(ui, Command::KeepOnTop, f, s, Some((t::KEEP_ON_TOP, Some(self.layout.keep_on_top))), command);
+                submenu(ui, t::COLUMNS, |ui| self.column_items(ui, f, command)).on_hover_text(t::COLUMNS_HOVER);
+                item(ui, Command::DownloadWindow, command);
+            });
+            submenu(ui, t::WINDOW, |ui| {
+                item(ui, Command::Minimize, command);
+                item(ui, Command::Zoom, command);
+                ui.separator();
+                item(ui, Command::BringAllToFront, command);
+            });
+            submenu(ui, t::HELP, |ui| item(ui, Command::Help, command));
+            ui.separator();
+            item(ui, Command::Settings, command);
+            item(ui, Command::About, command);
+            ui.separator();
+            if s.hide().is_some() {
+                item(ui, Command::Hide, command);
+            }
+            item(ui, Command::Quit, command);
+        });
+        menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t::MAIN_MENU));
+        menu.on_hover_text(t::MAIN_MENU_HOVER);
+    }
+
+    /// View ▸ Columns and the column titles' right-click: every column but Name, ticked when shown.
+    fn column_items(&self, ui: &mut Ui, f: &Facts, command: &mut Option<Command>) {
+        for c in Column::ALL.into_iter().skip(1) {
+            menu_item(ui, Command::ToggleColumn(c), f, self.system, Some((c.title(), Some(self.layout.is_shown(c)))), command);
+        }
+    }
+
+    fn undo_hover(&self) -> Option<String> {
+        match self.undo_count {
+            0 => None,
+            1 => Some(t::UNDO_REMOVED_ONE.to_string()),
+            n => Some(fill(t::UNDO_REMOVED_MANY, &[("n", &n.to_string())])),
+        }
+    }
+
+    fn sidebar(&mut self, ui: &mut Ui) {
+        let counts = list::counts(&self.rows);
+        let palette = theme::of(ui);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            for (i, filter) in Filter::ALL.into_iter().enumerate() {
+                let open = self.layout.open_groups[i];
+                let on = self.layout.filter == filter && self.layout.kind.is_none();
+                let (row, chevron) = sidebar_row(ui, Icon::of_filter(filter), filter.title(), counts[i].0, on, 0.0, Some(open), palette);
+                let label = fill(t::COUNT_LABEL, &[("title", filter.title()), ("count", &counts[i].0.to_string())]);
+                row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
+                if row.on_hover_text(filter_hover(filter)).clicked() {
+                    self.layout.filter = filter;
+                    self.layout.kind = None;
+                }
+                if let Some(chevron) = chevron {
+                    let groups = fill(t::GROUPS_HOVER, &[("filter", filter.title())]);
+                    chevron.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &groups));
+                    if chevron.on_hover_text(&groups).clicked() {
+                        self.layout.open_groups[i] = !open;
+                    }
+                }
+                if !open {
+                    continue;
+                }
+                for (k, kind) in FileKind::ALL.into_iter().enumerate() {
+                    let on = self.layout.filter == filter && self.layout.kind == Some(kind);
+                    let n = counts[i].1[k];
+                    let (row, _) = sidebar_row(ui, Icon::of_kind(kind), kind.title(), n, on, 22.0, None, palette);
+                    let label = fill(t::COUNT_LABEL, &[("title", &format!("{} {}", filter.title(), kind.title())), ("count", &n.to_string())]);
+                    row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
+                    let hover = fill(t::KIND_HOVER, &[("kind", kind_words(kind)), ("filter", filter.title())]);
+                    if row.on_hover_text(hover).clicked() {
+                        self.layout.filter = filter;
+                        self.layout.kind = Some(kind);
+                    }
+                }
+            }
+        });
+    }
+
+    fn find_bar(&mut self, ui: &mut Ui, shown: usize) {
+        let palette = theme::of(ui);
+        let total = self.rows.len();
+        let mut done = false;
+        egui::Frame::new().fill(palette.bar).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (glyph, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                icons::paint(ui.painter(), glyph, 15.0, Icon::Search, palette.secondary);
+                let text = self.search.get_or_insert_with(String::new);
+                let field = egui::TextEdit::singleline(text).id(search_id()).hint_text(t::FIND_FIELD).desired_width(320.0);
+                let field = ui.add(field);
+                field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t::FIND_FIELD));
+                let field = field.on_hover_text(t::FIND_FIELD_HOVER);
+                if std::mem::take(&mut self.focus_search) {
+                    field.request_focus();
+                }
+                ui.label(RichText::new(fill(t::SHOWN, &[("shown", &shown.to_string()), ("total", &total.to_string())])).color(palette.secondary));
+                ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
+                    if ui.button(t::DONE).on_hover_text(t::DONE_HOVER).clicked() {
+                        done = true;
+                    }
+                });
+            });
+        });
+        if done {
+            self.search = None;
+        }
+    }
+
+    fn empty(&self, ui: &mut Ui) {
+        let palette = theme::of(ui);
+        let (title, hint) = if self.rows.is_empty() {
+            let key = Command::Paste.key_text(self.system);
+            (t::NO_DOWNLOADS, fill(t::NO_DOWNLOADS_HINT, &[("key", &key)]))
+        } else {
+            (t::NO_MATCH, t::NO_MATCH_HINT.to_string())
+        };
+        ui.vertical_centered(|ui| {
+            ui.add_space((ui.available_height() / 2.0 - 60.0).max(20.0));
+            let (glyph, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+            icons::paint(ui.painter(), glyph, 36.0, Icon::Down, palette.secondary);
+            ui.add_space(6.0);
+            ui.label(RichText::new(title).size(19.0).strong().color(palette.secondary));
+            ui.add_space(4.0);
+            ui.set_max_width(560.0);
+            ui.label(RichText::new(hint).color(palette.secondary));
+        });
+    }
+
+    fn table(&mut self, ui: &mut Ui, shown: &[Row], ids: &[u64], f: &Facts, command: &mut Option<Command>) {
+        let palette = theme::of(ui);
+        let columns = self.layout.columns();
+        let (now, home, system) = ((self.clock)(), self.home.clone(), self.system);
+        let label_color = ui.visuals().text_color();
+        let modifiers = ui.input(|i| i.modifiers);
+        let mut clicked: Option<(u64, bool)> = None;
+        let mut right_clicked: Option<u64> = None;
+        let mut sort = self.layout.sort;
+        let mut widths: Vec<f32> = Vec::new();
+        let selection = &self.selection;
+        let layout = &self.layout;
+        let window = &*self;
+        ui.scope(|ui| {
+            // The selection is a tint under the row's own words, as in Finder; a hovered row, a lighter one.
+            let v = ui.visuals_mut();
+            v.selection.bg_fill = v.selection.bg_fill.gamma_multiply(if v.dark_mode { 0.45 } else { 0.22 });
+            v.selection.stroke = Stroke::new(1.0, label_color);
+            v.widgets.hovered.bg_fill = v.faint_bg_color;
+            ui.style_mut().interaction.selectable_labels = false;
+            let shown_key: String = columns.iter().map(|c| c.key()).collect::<Vec<_>>().join(",");
+            let mut table = TableBuilder::new(ui)
+                .id_salt(("download list", shown_key))
+                .striped(true)
+                .resizable(true)
+                .sense(Sense::click())
+                .cell_layout(EguiLayout::left_to_right(Align::Center))
+                .auto_shrink(false);
+            for (i, c) in columns.iter().enumerate() {
+                table = table.column(if i + 1 == columns.len() {
+                    TableColumn::remainder().at_least(60.0).clip(true)
+                } else {
+                    TableColumn::initial(layout.width(*c)).at_least(40.0).clip(true)
+                });
+            }
+            table
+                .header(26.0, |mut header| {
+                    for c in &columns {
+                        let (_, cell) = header.col(|ui| {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(c.title()).color(palette.secondary));
+                            if sort.column == *c {
+                                let (mark, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                                // A to Z points up, Z to A down, as Finder's does.
+                                if sort.ascending {
+                                    let p = mark.center();
+                                    ui.painter().line(vec![p + vec2(-3.5, 2.0), p + vec2(0.0, -1.5), p + vec2(3.5, 2.0)], Stroke::new(1.3, palette.secondary));
+                                } else {
+                                    icons::paint(ui.painter(), mark, 10.0, Icon::ChevronDown, palette.secondary);
+                                }
+                            }
+                        });
+                        let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", c.title())]));
+                        cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, c.title()));
+                        if cell.clicked() {
+                            sort = sort.clicked(*c);
+                        }
+                        cell.context_menu(|ui| window.column_items(ui, f, command));
+                    }
+                })
+                .body(|body| {
+                    widths = body.widths().to_vec();
+                    body.rows(ROW_HEIGHT, shown.len(), |mut row| {
+                        let r = &shown[row.index()];
+                        row.set_selected(selection.contains(r.id));
+                        for c in &columns {
+                            row.col(|ui| {
+                                if *c == Column::Name {
+                                    name_cell(ui, r, palette);
+                                    return;
+                                }
+                                let text = list::cell_text(*c, r, now, home.as_deref());
+                                let mut rich = RichText::new(&text);
+                                if *c == Column::Status && matches!(r.status, Status::Failed(_)) {
+                                    rich = rich.color(palette.danger);
+                                }
+                                if matches!(c, Column::Note | Column::Added | Column::Finished | Column::Location) && !selection.contains(r.id) {
+                                    rich = rich.color(palette.secondary);
+                                }
+                                let label = ui.add(egui::Label::new(rich).truncate());
+                                if matches!(c, Column::Status | Column::Location | Column::Note) && !text.is_empty() {
+                                    label.on_hover_text(&text);
+                                }
+                            });
+                        }
+                        let response = row.response();
+                        if response.clicked() {
+                            clicked = Some((r.id, false));
+                        }
+                        if response.double_clicked() {
+                            clicked = Some((r.id, true));
+                        }
+                        if response.secondary_clicked() {
+                            right_clicked = Some(r.id);
+                        }
+                        response.context_menu(|ui| context_menu(ui, f, system, command));
+                    });
+                });
+        });
+        // Each column keeps the width it was given; the last one fills what's left and keeps its own.
+        for (c, w) in columns.iter().zip(&widths).take(columns.len().saturating_sub(1)) {
+            self.layout.set_width(*c, w.round());
+        }
+        self.layout.sort = sort;
+        if let Some(id) = right_clicked
+            && !self.selection.contains(id)
+        {
+            self.selection.only(id);
+        }
+        if let Some((id, double)) = clicked {
+            if double {
+                self.selection.only(id);
+                match shown.iter().find(|r| r.id == id) {
+                    // Double-click opens a finished file; anything else gets its Download window (§2.2).
+                    Some(r) if r.status == Status::Finished && on_disk(r) => open_path(r.path.as_ref().unwrap()),
+                    _ => self.dialog = Some(Dialog::NotBuilt(Window::Download)),
+                }
+            } else {
+                self.selection.click(id, ids, modifiers.shift, modifiers.command);
+            }
+        }
+    }
+
+    fn footer(&mut self, ui: &mut Ui, command: &mut Option<Command>) {
+        let text = self.footer_text();
+        let palette = theme::of(ui);
+        ui.horizontal(|ui| {
+            let line = ui.add(egui::Label::new(RichText::new(&text).color(palette.secondary)).truncate());
+            line.on_hover_text(&text);
+            if let Some(notice) = &self.notice {
+                ui.label(RichText::new(format!("{}{}", t::SEPARATOR.trim_start(), notice.text)).color(palette.secondary));
+                if notice.undo
+                    && self.undo_count > 0
+                    && ui.add(Button::new(RichText::new(t::UNDO_BUTTON).color(ui.visuals().hyperlink_color)).frame(false))
+                        .on_hover_text(fill(t::WITH_KEY, &[("hover", &self.undo_hover().unwrap_or_default()), ("key", &Command::Undo.key_text(self.system))]))
+                        .clicked()
+                {
+                    *command = Some(Command::Undo);
+                }
+            }
+        });
+    }
+
+    fn dialogs(&mut self, ui: &mut Ui) {
+        let Some(dialog) = self.dialog.clone() else { return };
+        let system = self.system;
+        let trash = system.trash();
+        // The answer: None while open, Some(None) cancelled, Some(Some(i)) the button i (0 is Cancel).
+        let mut answer: Option<Option<usize>> = None;
+        let (heading, body, buttons, default, danger): (String, String, Vec<(String, String)>, usize, Option<usize>) = match &dialog {
+            Dialog::Delete { ids, heading, files_gone } => {
+                let body = if *files_gone {
+                    t::DELETE_GONE_BODY.to_string()
+                } else if ids.len() == 1 {
+                    fill(t::DELETE_BODY_ONE, &[("trash", trash)])
+                } else {
+                    fill(t::DELETE_BODY_MANY, &[("trash", trash)])
+                };
+                let mut buttons = vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::REMOVE_FROM_LIST.into(), t::REMOVE_FROM_LIST_HOVER.into())];
+                if !files_gone {
+                    buttons.push((fill(t::MOVE_TO_TRASH_TOO, &[("trash", trash)]), fill(t::MOVE_TO_TRASH_TOO_HOVER, &[("trash", trash)])));
+                    buttons.push((t::DELETE_FOR_GOOD.into(), fill(t::DELETE_FOR_GOOD_HOVER, &[("trash", trash)])));
+                }
+                (heading.clone(), body, buttons, 1, (!files_gone).then_some(3))
+            }
+            Dialog::Restart { heading, .. } => {
+                (heading.clone(), t::RESTART_BODY.into(), vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::RESTART_BUTTON.into(), t::RESTART_HOVER.into())], 0, Some(1))
+            }
+            Dialog::PauseLost { heading, .. } => {
+                (heading.clone(), String::new(), vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::PAUSE_BUTTON.into(), t::PAUSE_HOVER.into())], 0, None)
+            }
+            Dialog::Quit => (t::QUIT_ASK.into(), t::QUIT_BODY.into(), vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::PAUSE_AND_QUIT.into(), t::QUIT_HOVER.into())], 0, None),
+            Dialog::NotBuilt(w) => (w.title().into(), t::NOT_BUILT.into(), vec![(t::OK.into(), String::new())], 0, None),
+            Dialog::Tell { heading, body } => (heading.clone(), body.clone(), vec![(t::OK.into(), String::new())], 0, None),
+        };
+        let id = Id::unique("hdm-dialog");
+        let modal = egui::Modal::new(id)
+            .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 60.0)))
+            .frame(egui::Frame::popup(ui.style()).inner_margin(20))
+            .show(ui.ctx(), |ui| {
+                ui.set_width(540.0);
+                ui.label(RichText::new(&heading).strong().size(15.0));
+                if !body.is_empty() {
+                    ui.add_space(4.0);
+                    ui.label(&body);
+                }
+                ui.add_space(14.0);
+                ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
+                    // Laid out from the right: the last button first, so Cancel ends up at the left.
+                    for (i, (label, hover)) in buttons.iter().enumerate().rev() {
+                        let mut button = Button::new(label.as_str()).min_size(vec2(84.0, 28.0));
+                        if i == default {
+                            button = Button::new(RichText::new(label).color(Color32::WHITE)).fill(ui.visuals().selection.bg_fill).min_size(vec2(84.0, 28.0));
+                        } else if Some(i) == danger {
+                            let p = theme::of(ui);
+                            button = Button::new(RichText::new(label).color(Color32::WHITE)).fill(p.danger_fill).min_size(vec2(84.0, 28.0));
+                        }
+                        let r = ui.add(button);
+                        let r = if hover.is_empty() { r } else { r.on_hover_text(hover) };
+                        if r.clicked() {
+                            answer = Some(Some(i));
+                        }
+                    }
+                });
+                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                    answer = Some(Some(default));
+                }
+            });
+        if answer.is_none() && modal.should_close() {
+            answer = Some(None);
+        }
+        let Some(answer) = answer else { return };
+        self.dialog = None;
+        let ok = matches!(dialog, Dialog::NotBuilt(_) | Dialog::Tell { .. });
+        match (dialog, answer) {
+            (_, None) | (_, Some(0)) if !ok => {}
+            (Dialog::Delete { ids, .. }, Some(i)) => self.delete(&ids, match i {
+                2 => Removal::Trash,
+                3 => Removal::Erase,
+                _ => Removal::ListOnly,
+            }),
+            (Dialog::Restart { ids, .. }, Some(_)) => self.engine.restart(&ids),
+            (Dialog::PauseLost { all: true, .. }, Some(_)) => self.engine.pause_all(),
+            (Dialog::PauseLost { ids, .. }, Some(_)) => self.engine.pause(&ids),
+            (Dialog::Quit, Some(_)) => {
+                self.quitting = true;
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            _ => {}
+        }
+        self.refreshed = None;
+    }
+
+    fn delete(&mut self, ids: &[u64], how: Removal) {
+        let trash = self.system.trash();
+        let n = ids.len().to_string();
+        let name_of = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (text, undo) = match how {
+            // Erased files leave nothing to undo, and the engine forgets the last removal too.
+            Removal::Erase => {
+                let kept = self.engine.remove_for_good(ids);
+                self.undo_count = 0;
+                let text = match kept.as_slice() {
+                    [] => fill(t::ERASED, &[("n", &n)]),
+                    [one] => fill(t::ERASE_KEPT_ONE, &[("name", &name_of(one))]),
+                    many => fill(t::ERASE_KEPT_MANY, &[("n", &many.len().to_string())]),
+                };
+                (text, false)
+            }
+            _ => {
+                let kept = self.engine.remove(ids, how == Removal::Trash);
+                self.undo_count = ids.len();
+                let text = match kept.as_slice() {
+                    [] => fill(t::REMOVED, &[("n", &n)]),
+                    [one] => fill(t::TRASH_KEPT_ONE, &[("name", &name_of(one)), ("trash", trash)]),
+                    many => fill(t::TRASH_KEPT_MANY, &[("n", &many.len().to_string()), ("trash", trash)]),
+                };
+                (text, true)
+            }
+        };
+        self.notice = Some(Notice { text, at: Instant::now(), undo });
+    }
+
+    fn ask_delete(&mut self, rows: Vec<Row>, files_gone: bool) {
+        if rows.is_empty() {
+            return;
+        }
+        let heading = match rows.as_slice() {
+            [one] => fill(t::DELETE_ONE, &[("name", &one.name)]),
+            many => fill(t::DELETE_MANY, &[("n", &many.len().to_string())]),
+        };
+        self.dialog = Some(Dialog::Delete { ids: rows.iter().map(|r| r.id).collect(), heading, files_gone });
+    }
+
+    /// Pause, asking first when a download would have to start over (§10).
+    fn pause(&mut self, rows: Vec<Row>, all: bool) {
+        let lost: Vec<&Row> = rows.iter().filter(|r| !r.resumable).collect();
+        let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
+        if lost.is_empty() {
+            if all { self.engine.pause_all() } else { self.engine.pause(&ids) }
+            return;
+        }
+        let heading = match (lost.as_slice(), rows.len()) {
+            ([_], 1) => t::PAUSE_LOST_ONE.to_string(),
+            ([one], _) => fill(t::PAUSE_LOST_NAMED, &[("name", &one.name)]),
+            (many, _) => fill(t::PAUSE_LOST_MANY, &[("n", &many.len().to_string())]),
+        };
+        self.dialog = Some(Dialog::PauseLost { ids, heading, all });
+    }
+
+    fn open_window(&mut self, w: Window) {
+        self.dialog = Some(Dialog::NotBuilt(w));
+    }
+
+    fn run(&mut self, c: Command, ctx: &egui::Context, selected: &[Row], ids: &[u64]) {
+        use Command::*;
+        let ids_of = |rows: &[Row]| rows.iter().map(|r| r.id).collect::<Vec<u64>>();
+        match c {
+            NewDownload => self.open_window(Window::NewDownload),
+            ImportLinks => self.open_window(Window::Import),
+            AddFromClipboard => self.open_window(Window::AddLinks),
+            Batch => self.open_window(Window::Batch),
+            ExportLinks => self.open_window(Window::Export),
+            CloseWindow => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Undo if self.typing => self.edit_field(ctx, key_event(Key::Z, Modifiers::COMMAND)),
+            Undo => {
+                let back = self.engine.undo_remove();
+                self.undo_count = 0;
+                self.notice = Some(Notice { text: fill(t::PUT_BACK, &[("n", &back.to_string())]), at: Instant::now(), undo: false });
+            }
+            Redo => self.edit_field(ctx, key_event(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT)),
+            Cut => self.edit_field(ctx, egui::Event::Cut),
+            Copy => self.edit_field(ctx, egui::Event::Copy),
+            Paste if self.typing => {
+                if let Some(text) = clipboard_text() {
+                    self.edit_field(ctx, egui::Event::Paste(text));
+                }
+            }
+            Paste => self.open_window(Window::AddLinks),
+            SelectAll if self.typing => {
+                if let Some(mut state) = egui::TextEdit::load_state(ctx, search_id()) {
+                    let len = self.search.as_deref().map(|s| s.chars().count()).unwrap_or(0);
+                    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(len))));
+                    state.store(ctx, search_id());
+                }
+                ctx.memory_mut(|m| m.request_focus(search_id()));
+            }
+            SelectAll => self.selection.all(ids),
+            Find => {
+                self.search.get_or_insert_with(String::new);
+                self.focus_search = true;
+            }
+            ToggleSearch => {
+                if self.search.is_some() {
+                    self.search = None;
+                } else {
+                    self.search = Some(String::new());
+                    self.focus_search = true;
+                }
+            }
+            // With nothing selected, Resume starts what waits in the queue (oldest first).
+            Resume if selected.is_empty() => self.engine.start_queue(),
+            Resume => self.engine.resume(&ids_of(&selected.iter().filter(|r| can_resume(r)).cloned().collect::<Vec<_>>())),
+            Pause => self.pause(selected.iter().filter(|r| r.status.is_running()).cloned().collect(), false),
+            StopAll => self.pause(self.rows.iter().filter(|r| r.status.is_running()).cloned().collect(), true),
+            StartQueue => self.engine.start_queue(),
+            StopQueue => self.engine.stop_queue(),
+            AddMirror => self.open_window(Window::AddMirror),
+            Properties => self.open_window(Window::Properties),
+            DownloadWindow => self.open_window(Window::Download),
+            Rename => self.open_window(Window::Rename),
+            MoveTo => self.open_window(Window::MoveTo),
+            Note => self.open_window(Window::Note),
+            DeleteSelected => self.ask_delete(selected.to_vec(), false),
+            DeleteFinished => self.ask_delete(self.rows.iter().filter(|r| r.status == Status::Finished).cloned().collect(), false),
+            DeleteUnfinished => self.ask_delete(self.rows.iter().filter(|r| r.status != Status::Finished).cloned().collect(), false),
+            DeleteMissing => self.ask_delete(self.rows.iter().filter(|r| r.status == Status::Finished && !on_disk(r)).cloned().collect(), true),
+            DeleteAll => self.ask_delete(self.rows.clone(), false),
+            ToggleSidebar => self.layout.sidebar_shown = !self.layout.sidebar_shown,
+            KeepOnTop => self.layout.keep_on_top = !self.layout.keep_on_top,
+            ToggleColumn(column) => {
+                let on = self.layout.is_shown(column);
+                self.layout.set_shown(column, !on);
+            }
+            Minimize => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+            Zoom => {
+                let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+            }
+            BringAllToFront => ctx.send_viewport_cmd(egui::ViewportCommand::Focus),
+            Help => ctx.open_url(egui::OpenUrl::new_tab(t::HELP_URL)),
+            Settings => self.open_window(Window::Settings),
+            About => self.open_window(Window::About),
+            Hide => self.open_window(Window::Hide),
+            Quit if self.engine.any_running() => self.dialog = Some(Dialog::Quit),
+            Quit => {
+                self.quitting = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Open => {
+                if let Some(path) = selected.first().and_then(|r| r.path.as_ref()) {
+                    open_path(path);
+                }
+            }
+            OpenWith => self.open_window(Window::OpenWith),
+            ShowInFolder => {
+                if let Some(path) = selected.first().and_then(|r| r.path.as_ref()) {
+                    reveal(path);
+                }
+            }
+            Restart => {
+                let heading = match selected {
+                    [one] => fill(t::RESTART_ONE, &[("name", &one.name)]),
+                    many => fill(t::RESTART_MANY, &[("n", &many.len().to_string())]),
+                };
+                self.dialog = Some(Dialog::Restart { ids: ids_of(selected), heading });
+            }
+            AddConnection => {
+                for r in selected {
+                    self.engine.set_connections(r.id, (r.allowed_connections + 1).min(32));
+                }
+            }
+            RemoveConnection => {
+                for r in selected {
+                    self.engine.set_connections(r.id, r.allowed_connections.saturating_sub(1).max(1));
+                }
+            }
+            CopyLink => ctx.copy_text(selected.iter().map(|r| r.url.as_str()).collect::<Vec<_>>().join("\n")),
+        }
+        self.refreshed = None;
+    }
+
+    /// An Edit command for the search field: it gets the keys back, then the event in the next frame.
+    fn edit_field(&mut self, ctx: &egui::Context, event: egui::Event) {
+        ctx.memory_mut(|m| m.request_focus(search_id()));
+        self.edit.push(event);
+        ctx.request_repaint();
+    }
+}
+
+fn key_event(key: Key, modifiers: Modifiers) -> egui::Event {
+    egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+fn clipboard_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+/// Opens a file with its app.
+fn open_path(path: &std::path::Path) {
+    let _ = open::that_detached(path);
+}
+
+/// Shows a file in Finder, File Explorer or the desktop's file manager.
+fn reveal(path: &std::path::Path) {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    if let Some(folder) = path.parent() {
+        let _ = open::that_detached(folder);
+    }
+}
+
+fn filter_hover(f: Filter) -> &'static str {
+    match f {
+        Filter::All => t::FILTER_ALL_HOVER,
+        Filter::Downloading => t::FILTER_DOWNLOADING_HOVER,
+        Filter::Paused => t::FILTER_PAUSED_HOVER,
+        Filter::Finished => t::FILTER_FINISHED_HOVER,
+        Filter::Unfinished => t::FILTER_UNFINISHED_HOVER,
+    }
+}
+
+fn kind_words(k: FileKind) -> &'static str {
+    match k {
+        FileKind::Compressed => t::KIND_COMPRESSED,
+        FileKind::Documents => t::KIND_DOCUMENTS,
+        FileKind::Music => t::KIND_MUSIC,
+        FileKind::Pictures => t::KIND_PICTURES,
+        FileKind::Video => t::KIND_VIDEO,
+        FileKind::Programs => t::KIND_PROGRAMS,
+        FileKind::Other => t::KIND_OTHER,
+    }
+}
+
+/// A framed icon button of the header row.
+fn icon_button(ui: &mut Ui, icon: Icon, enabled: bool, on: bool) -> egui::Response {
+    let atom = Atom::paint(vec2(18.0, 18.0), move |ui, a| icons::paint(ui.painter(), a.rect, 17.0, icon, a.fallback_text_color));
+    ui.add_enabled(enabled, Button::new(atom).min_size(vec2(34.0, 28.0)).selected(on))
+}
+
+/// A header row button for a command, dimmed when it can't act, its hover text then saying why.
+#[allow(clippy::too_many_arguments)]
+fn tool(ui: &mut Ui, icon: Icon, name: &str, c: Command, f: &Facts, s: System, on: bool, command: &mut Option<Command>) {
+    let why = c.why_not(f);
+    let response = icon_button(ui, icon, why.is_none(), on);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, why.is_none(), on, name));
+    let hover = c.hover_with_key(s);
+    let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
+    if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
+        *command = Some(c);
+    }
+}
+
+fn divider(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(5.0, 20.0), Sense::hover());
+    ui.painter().vline(rect.center().x, rect.y_range(), Stroke::new(1.0, theme::of(ui).separator));
+}
+
+fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::Response {
+    ui.menu_button(title, add).response
+}
+
+/// A menu item: its name and key; dimmed when it can't act, its hover text then saying why. `custom` gives
+/// another name, and a tick (shown or not) for items that are on or off.
+fn menu_item(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option<(&str, Option<bool>)>, command: &mut Option<Command>) {
+    menu_item_hover(ui, c, f, s, custom, None, command);
+}
+
+fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option<(&str, Option<bool>)>, hover: Option<String>, command: &mut Option<Command>) {
+    let (label, tick) = custom.unwrap_or((c.label(s), None));
+    let button = match tick {
+        Some(on) => {
+            let mark = Atom::paint(vec2(12.0, 12.0), move |ui, a| {
+                if on {
+                    let p = a.rect.center();
+                    ui.painter().line(vec![p + vec2(-4.5, 0.0), p + vec2(-1.5, 3.5), p + vec2(4.5, -4.0)], Stroke::new(1.6, a.fallback_text_color));
+                }
+            });
+            Button::new((mark, label))
+        }
+        None => Button::new(label),
+    };
+    let why = c.why_not(f);
+    // An item without a key gets no shortcut text, or its accessible name would end in a space.
+    let key = c.key_text(s);
+    let button = if key.is_empty() { button } else { button.shortcut_text(key) };
+    let response = ui.add_enabled(why.is_none(), button);
+    if let Some(on) = tick {
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, why.is_none(), on, label));
+    }
+    let hover = hover.unwrap_or_else(|| c.hover(s));
+    let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
+    if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
+        *command = Some(c);
+    }
+}
+
+/// The context menu of the selected downloads (§4.1, as the Mac builds it): Rename and Move To only for one finished
+/// download, Note for one, Connections only while none is finished; the rest dimmed when they don't apply.
+fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>) {
+    ui.set_min_width(220.0);
+    let rows = f.selected;
+    let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
+    item(ui, Command::Open, command);
+    submenu(ui, t::OPEN_WITH, |ui| {
+        if Command::OpenWith.enabled(f) {
+            item(ui, Command::OpenWith, command);
+        } else {
+            ui.add_enabled(false, Button::new(t::NO_FILE_YET));
+        }
+    })
+    .on_hover_text(t::OPEN_WITH_HOVER);
+    item(ui, Command::ShowInFolder, command);
+    if let [r] = rows
+        && r.status == Status::Finished
+    {
+        item(ui, Command::Rename, command);
+        item(ui, Command::MoveTo, command);
+    }
+    if rows.len() == 1 {
+        item(ui, Command::Note, command);
+    }
+    ui.separator();
+    item(ui, Command::Resume, command);
+    item(ui, Command::Pause, command);
+    item(ui, Command::Restart, command);
+    ui.separator();
+    item(ui, Command::AddMirror, command);
+    if !rows.iter().any(|r| r.status == Status::Finished) {
+        submenu(ui, t::CONNECTIONS, |ui| {
+            item(ui, Command::AddConnection, command);
+            item(ui, Command::RemoveConnection, command);
+            if let [r] = rows {
+                ui.separator();
+                let in_use = fill(t::CONNECTIONS_IN_USE, &[("active", &r.active_connections.to_string()), ("allowed", &r.allowed_connections.to_string())]);
+                ui.add_enabled(false, Button::new(in_use));
+                for line in &r.live {
+                    ui.add_enabled(false, Button::new(line.as_str()));
+                }
+            }
+        })
+        .on_hover_text(t::CONNECTIONS_HOVER);
+    }
+    ui.separator();
+    item(ui, Command::CopyLink, command);
+    item(ui, Command::Properties, command);
+    ui.separator();
+    menu_item(ui, Command::DeleteSelected, f, s, Some((t::DELETE_ASK, None)), command);
+}
+
+/// One line of the sidebar: a filter (with its disclosure triangle) or a file type under it. Returns the line's
+/// response and the triangle's.
+#[allow(clippy::too_many_arguments)]
+fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, indent: f32, open: Option<bool>, palette: theme::Palette) -> (egui::Response, Option<egui::Response>) {
+    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let painter = ui.painter();
+    if on {
+        painter.rect_filled(rect, 6.0, ui.visuals().selection.bg_fill.gamma_multiply(if ui.visuals().dark_mode { 0.45 } else { 0.22 }));
+    } else if row.hovered() {
+        painter.rect_filled(rect, 6.0, palette.capsule);
+    }
+    let text = ui.visuals().text_color();
+    let quiet = if count == 0 { palette.secondary } else { text };
+    let mut x = rect.left() + 4.0 + indent;
+    let mut chevron = None;
+    if let Some(open) = open {
+        let area = egui::Rect::from_center_size(egui::pos2(x + 8.0, rect.center().y), vec2(18.0, 22.0));
+        let response = ui.interact(area, row.id.with("groups"), Sense::click());
+        icons::paint(ui.painter(), area, 11.0, if open { Icon::ChevronDown } else { Icon::ChevronRight }, palette.secondary);
+        chevron = Some(response);
+        x += 20.0;
+    } else {
+        x += 20.0;
+    }
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(x + 9.0, rect.center().y), vec2(18.0, 18.0));
+    icons::paint(ui.painter(), icon_rect, 15.0, icon, quiet);
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.painter().text(egui::pos2(x + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font.clone(), quiet);
+    ui.painter().text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, count.to_string(), font, palette.secondary);
+    (row, chevron)
+}
+
+/// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in.
+fn name_cell(ui: &mut Ui, r: &Row, palette: theme::Palette) {
+    let rect = ui.available_rect_before_wrap();
+    let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
+    icons::paint(ui.painter(), icon_rect, 15.0, Icon::of_kind(r.kind), palette.secondary);
+    let name = |ui: &mut Ui| {
+        let label = ui.add(egui::Label::new(&r.name).truncate());
+        label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL, &[("name", &r.name), ("status", &r.status_text)])));
+        label.on_hover_text(&r.url);
+    };
+    if !list::shows_bar(r) {
+        // Centred in the row, as the other columns' words are.
+        name(ui);
+        return;
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 3.0;
+        ui.add_space(4.0);
+        name(ui);
+        let width = (rect.right() - ui.cursor().left() - 8.0).max(20.0);
+        let (track, response) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
+        ui.painter().rect_filled(track, 2.0, palette.capsule_on);
+        let color = match r.status {
+            Status::Failed(_) => palette.danger,
+            Status::Paused | Status::Waiting => palette.secondary,
+            _ => ui.visuals().selection.bg_fill,
+        };
+        let done = r.fraction.unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+        let mut filled = track;
+        filled.set_width((track.width() * done).max(if matches!(r.status, Status::Failed(_)) { 2.0 } else { 0.0 }));
+        ui.painter().rect_filled(filled, 2.0, color);
+        response.on_hover_text(list::bar_hover(r));
+    });
+}
