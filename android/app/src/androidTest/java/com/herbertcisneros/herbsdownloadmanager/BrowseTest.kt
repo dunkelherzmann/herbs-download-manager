@@ -1129,7 +1129,13 @@ class BrowseTest : Base() {
         foundSheet()
         var label = ""
         runCatching { waitUntil(30) { labels().firstOrNull { shown(hasTestTag("played:$it")) }?.also { label = it } != null } }
-            .onFailure { throw AssertionError("no card for ${labels()}", it) }
+            .onFailure {
+                val state = kotlinx.coroutines.runBlocking {
+                    Gecko.ask(org.json.JSONObject().put("type", "state").put("tabId", first.tabId ?: -1), 10)
+                } as? org.json.JSONObject
+                throw AssertionError("no card for ${labels()}: the first tab ${first.tabId} at ${first.url} (loading ${first.loading}, " +
+                    "shown ${Browser.shown === first}); its list ${state?.optJSONArray("items")?.length()} items, gone ${state?.optJSONArray("gone")}", it)
+            }
         assertTrue(!shown(hasTestTag("played:${second.title}")))
         inCard(label, "Download").performScrollTo().performClick()
         val file = theDownload()
