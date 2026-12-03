@@ -178,7 +178,7 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
                         }
                     }
                     if (shown.isEmpty()) Secondary("No files of ${AT_LEAST.first { it.first == page.minSize }.second} or more on this page.")
-                    shown.forEach { f -> FileRow(f, f.url in picked, onRemove = { remove(f.url) }) { on -> if (on) picked.add(f.url) else picked.remove(f.url) } }
+                    shown.forEach { f -> FileRow(page, f, f.url in picked, onRemove = { remove(f.url) }) { on -> if (on) picked.add(f.url) else picked.remove(f.url) } }
                 }
                 when {
                     items.isNotEmpty() || files.isNotEmpty() -> {}
@@ -222,6 +222,10 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
 private fun Heading(text: String) =
     Text(text, Modifier.padding(top = 16.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary,
          style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+
+/** A found file's type badge: its extension (JPG, ZIP…), HLS for a stream, FILE when its name has none. */
+internal fun typeBadge(f: PageFile): String = if (f.stream) "HLS"
+    else Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(f.name)?.groupValues?.get(1)?.uppercase() ?: "FILE"
 
 /** A file a scan found, as the desktop list adds it (popup.js showFound). */
 private fun fileItem(f: PageFile) = JSONObject().put("url", f.url).put("name", f.name).put("size", f.size?.toLong() ?: 0)
@@ -344,12 +348,37 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
     }
 }
 
+/**
+ * A file the scan found: its box, its thumbnail (a picture, a video's frame, a song's cover, fetched as the page would)
+ * or its type's icon, its type's badge (JPG, ZIP, PDF…) and name, size and server (enhancements.md 2026-12-03).
+ */
 @Composable
-private fun FileRow(f: PageFile, checked: Boolean, onRemove: () -> Unit, onCheck: (Boolean) -> Unit) {
+private fun FileRow(page: Page, f: PageFile, checked: Boolean, onRemove: () -> Unit, onCheck: (Boolean) -> Unit) {
+    val kind = remember(f.name) { Thumbnails.kindOfName(f.name) }
+    val picture by androidx.compose.runtime.produceState<Bitmap?>(null, f.url) {
+        if (Thumbnails.has(kind) && !f.stream) value = Thumbnails.ofUrl(f.url, kind, f.size?.toLong(), buildMap {
+            Gecko.cookiesFor(f.url).takeIf { it.isNotEmpty() }?.let { put("Cookie", it) }
+            if (page.url.startsWith("http")) put("Referer", page.url)
+            put("User-Agent", page.userAgent)
+        })
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onCheck(!checked) }.testTag("file:${f.name}"), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheck)
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text(f.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            val now = picture
+            if (now != null) Image(now.asImageBitmap(), contentDescription = "Picture of ${f.name}", contentScale = ContentScale.Crop,
+                                   modifier = Modifier.matchParentSize().testTag("file-picture"))
+            else Icon(kindIcon(kind), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(4.dp)) {
+                    Text(typeBadge(f), Modifier.padding(horizontal = 5.dp, vertical = 1.dp).testTag("file-type"), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                         color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(f.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Secondary(listOf(f.size?.let { sizeText(it.toLong()) }.orEmpty(), hostOf(f.url)).filter { it.isNotEmpty() }.joinToString(" · "))
         }
         TipButton(Icons.Outlined.Close, "Remove ${f.name} from this list", "Remove from this list", modifier = Modifier.size(36.dp), onClick = onRemove)

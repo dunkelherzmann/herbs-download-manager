@@ -315,7 +315,7 @@ Words typed in the address field search with Google: Android tells apps no defau
 - **Downloads and Found on this page** [42, 44, 64]: Downloads is the middle slot of the button row (it shows the Downloads tab; this tab stays open); Found on this page (5) floats above the bars, its count growing as the page loads or plays more. The shield's panel [43] opens above the bars, over the page's foot.
 - **Found on this page** [44] opens a bottom sheet that ends at its last line, the desktop extension's popup list:
   - **Played on this page:** a card per video or sound the page played or streams: a picture, the kind's badge (HLS, MP4, MP3), the name, then facts (quality, length, size, server), a quality picker for streams, **Add to Queue** and **Download**.
-  - **Files on this page:** a row per file the page links to or loaded, with a checkbox, the name, size · server, and the **At least** size filter.
+  - **Files on this page:** a row per file the page links to or loaded, with a checkbox, a 40 dp thumbnail (a picture, a video's frame or a song's cover, fetched with the page's cookies; else the type's icon), the type's badge (PNG, ZIP, PDF…) before the name, size · server, and the **At least** size filter (2026-12-03, `found-files.png`).
   - With files ticked: "2 selected" · **Add to Queue** · **Download**.
   - **Clearing the list** [106] (Herbert, 2026-12-03: "No option to clear found on this page results like in the
     extension"), as the extension does: **✕** at the top right of each card and at the end of each file's row
