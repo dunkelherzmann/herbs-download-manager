@@ -1109,8 +1109,10 @@ class BrowseTest : Base() {
         val first = page
         val flower = { p: Page -> p.items.firstOrNull { it.optString("url").contains("/flower.") } }
         runCatching { waitUntil(60) { flower(first) != null } }.onFailure { throw AssertionError("played: ${first.items.map { it.optString("url") }}", it) }
-        // (Its card's name, as the sheet labels it: the extension's name for it, else the end of its address.)
-        val label = flower(first)!!.let { it.optString("name").ifEmpty { it.optString("url").substringBefore('?').substringAfterLast('/') } }
+        // (Its card's name, as the sheet labels it: the extension's name for it, else the end of its address. The page
+        // lists flower.webm and flower.mp4, in either order: the one played is the one with a card.)
+        val labels = { first.items.filter { it.optString("url").contains("/flower.") }
+            .map { it.optString("name").ifEmpty { it.optString("url").substringBefore('?').substringAfterLast('/') } } }
         tile("New Tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
         open(vimeoGuide)
@@ -1119,13 +1121,15 @@ class BrowseTest : Base() {
         assertTrue("the Vimeo guide's tab lists only its own", flower(second) == null)
         foundSheet()
         waitUntil(30) { shown(hasTestTag("played:${second.title}")) }
-        assertTrue(!rule.exists(label))
+        assertTrue(labels().none { rule.exists(it) })
         Espresso.pressBack()
         tabs()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
         foundSheet()
-        waitFor(label)
+        var label = ""
+        runCatching { waitUntil(30) { labels().firstOrNull { shown(hasTestTag("played:$it")) }?.also { label = it } != null } }
+            .onFailure { throw AssertionError("no card for ${labels()}", it) }
         assertTrue(!shown(hasTestTag("played:${second.title}")))
         inCard(label, "Download").performScrollTo().performClick()
         val file = theDownload()
