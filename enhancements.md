@@ -437,3 +437,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Linux
   - [ ] Windows
 - [x] **No backup and restore of the app's data in Herb's DM.** *Decided 2026-12-04 · Mac, Linux, Windows.* His words: "download managers dont need to backup restore their data, skip this bit and note the reason why in trackers". Why: a download manager keeps nothing that is hard to make again (the downloads are ordinary files, and the list is only links and progress), so the general rule that every app backs up and restores its data doesn't apply here. The egui mockups' Back Up / Restore proposal was removed (`design/desktop/layout.md` [30]). Nothing to build.
+- [ ] **Desktop: Trash means the system's own bin, Delete means gone for good; the app's own Trash is for Android only.** *Requested 2026-12-04 · Mac, Linux, Windows.* His words: "note that in the desktop version of the app Trash = moves files to the OS's bin where delete deletes them definitely. The app only needs its own trash for android not for desktop OSs". On the Mac, Linux and Windows, Move to Trash sends a download's files to the Trash or Recycle Bin, where they can be put back from there; a Delete of files removes them permanently; the engine's own Trash folder with Restore (`core/src/manager/app_trash.rs`) is used only by the Android app (and by desktop test copies, so tests never fill his real Trash). The egui rewrite follows this.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
