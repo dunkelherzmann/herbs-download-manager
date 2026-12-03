@@ -359,14 +359,28 @@ test("a status's picture at a blob: address, and a video its service worker serv
   // A picture the page holds whose size can't be read isn't offered.
   const none = await b.ask({ type: "page-button", player: { ...picture, blob: null } }, { tab: WHATSAPP, frameId: 0 });
   assert.equal(none.ok, false);
-  // Its own site's address the network answers 404 (its service worker plays it): the page's copy, never the address.
+  // Its own site's address the network answers 404 (its service worker plays it): asked for first, then, refused, the
+  // page's copy.
   const video = { src: "https://web.whatsapp.com/stream/video?key=false_status@broadcast_3AB7", kind: "video", seconds: 30,
                   blob: { size: 2000000, type: "video/mp4" } };
-  await b.ask({ type: "page-button", player: video }, { tab: WHATSAPP, frameId: 0 });
-  const last = b.sent.filter((m) => m.command === "add").at(-1);
-  assert.equal(last.urls, undefined, "not the address");
-  assert.equal(last.size, 2000000);
-  assert.equal(b.toTabs.at(-1).src, video.src);
+  const w = load({ tabs: [WHATSAPP], tabMessage: () => ({ ok: true }),
+                   native: (m) => (m.urls ? { ok: false, error: `can't download “${m.urls[0]}”: 404 Not Found` } : { ok: true }) });
+  assert.equal((await w.ask({ type: "page-button", player: video }, { tab: WHATSAPP, frameId: 0 })).ok, true);
+  const adds = w.sent.filter((m) => m.command === "add").map(plain);
+  assert.deepEqual(adds[0].urls, [video.src], "its address first");
+  assert.deepEqual([adds[1].urls, adds[1].size], [undefined, 2000000], "then the page's copy");
+  assert.equal(w.toTabs.at(-1).src, video.src);
+});
+
+test("a same-site file on a page with a service worker keeps its address and its own name (reviewer)", async () => {
+  const SITE = { id: 1, url: "https://pwa.example.com/gallery", title: "Gallery" };
+  const b = load({ tabs: [SITE], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
+  const photo = { src: "https://pwa.example.com/uploads/IMG_1234.jpg", kind: "image", seconds: 0, blob: { size: 90000, type: "image/jpeg" } };
+  assert.equal((await b.ask({ type: "page-button", player: photo }, { tab: SITE, frameId: 0 })).ok, true);
+  const adds = b.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(adds.length, 1, "downloaded as itself, no page's copy");
+  assert.deepEqual(adds[0].urls, [photo.src]);
+  assert.equal(b.toTabs.filter((m) => m.type === "blob-download").length, 0);
 });
 
 test("Take downloads is set to the switch's state, never flipped", async () => {

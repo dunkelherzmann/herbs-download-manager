@@ -402,7 +402,7 @@ async function variantsOf(url) {
     }
     // A master's own text, kept with the item: Dailymotion's answers no one but its player, and only for a while
     // (bugs.md 2026-12-03), so the app may need this copy when it's added later.
-    return { urls, qualities, sounds, live, master: variants.length && text.length <= 64 * 1024 ? text : undefined };
+    return { urls, qualities, sounds, live, master: variants.length && text.length <= 16 * 1024 ? text : undefined };
   } catch {
     return { urls: [], qualities: [], sounds: [], live: false };
   }
@@ -595,12 +595,8 @@ const STREAMED = ["stream", "dash", "page-dash", "youtube"];
 // The listed item an element of the page plays (`player`: {src, kind, seconds, width, height}), or null.
 async function itemForPlayer(tab, player, frame = null) {
   const src = player.src || "";
-  // A file only the page can read (its own blob:, or an address its service worker answers): the page's copy.
-  const pageCopy = () => ({ kind: player.kind, pageFile: true, src, url: "", size: player.blob.size, mime: player.blob.type || "",
-                            seconds: player.seconds || 0, frameId: frame && frame.id ? frame.id : 0, seen: Date.now(), hidden: false,
-                            name: player.kind === "image" ? pictureName(tab, player.blob.type) : undefined });
-  if (web(src) && player.blob && player.blob.size > 0) return pageCopy();
-  if (/^blob:/.test(src) && player.kind === "image") return player.blob && player.blob.size > 0 ? pageCopy() : null;
+  // A picture the page holds at its own blob: address (WhatsApp's status pictures): the page's copy.
+  if (/^blob:/.test(src) && player.kind === "image") return player.blob && player.blob.size > 0 ? pageCopyOf(tab, player, frame) : null;
   if (web(src)) {
     // Its own address: a file as it is (a picture, a sound, a video), named by its link.
     const known = (await itemsOf(tab.id)).find((i) => i.url === src);
@@ -643,6 +639,13 @@ async function itemForPlayer(tab, player, frame = null) {
   // Else one with this length (within 1.5 s), else the stream the list shows first.
   const dashed = player.seconds ? streams.filter((i) => i.kind === "page-dash" && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
   return dashed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
+}
+
+// The page's own copy of what plays at `player.src` (content.js read its size: `player.blob`), sent by the page.
+function pageCopyOf(tab, player, frame) {
+  return { kind: player.kind, pageFile: true, src: player.src, url: "", size: player.blob.size, mime: player.blob.type || "",
+           seconds: player.seconds || 0, frameId: frame && frame.id ? frame.id : 0, seen: Date.now(), hidden: false,
+           name: player.kind === "image" ? pictureName(tab, player.blob.type) : undefined };
 }
 
 // A picture the page holds itself, named after its page and its type ("Status.jpg").
@@ -691,6 +694,9 @@ function note(d, found) {
       for (const i of items) if (variants.includes(i.url)) i.hidden = true;
     }
     items.push(item);
+    // The masters' texts on the newest 5 only: session storage is small, and a tab may list many.
+    let kept = 0;
+    for (const i of [...items].reverse()) if (i.master && ++kept > 5) delete i.master;
     await setItems(d.tabId, items.slice(-MAX_ITEMS));
   }).catch(() => {});
 }
@@ -907,7 +913,16 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       // address as its Referer when the browser didn't see the request itself.
       const page = message.player && message.player.page;
       const frame = !sender.frameId ? "" : web(page) ? page : web(sender.url) ? sender.url : "";
-      reply(await addItem(tab, item, { start: true, open: true, frame }));
+      let answer = await addItem(tab, item, { start: true, open: true, frame });
+      // Its own site's address the app is refused, which the page reads (WhatsApp's statuses play from
+      // web.whatsapp.com/stream/video?key=…, which its service worker answers and the network answers 404): the page's
+      // copy. Only then: a same-site file that downloads keeps its address and its own name.
+      if (!(answer && answer.ok) && web(p.src || "") && p.blob && p.blob.size > 0) {
+        const copy = pageCopyOf(tab, p, { id: sender.frameId || 0 });
+        console.info(`page-button: refused (${(answer && answer.error) || "no answer"}), the page's copy instead`);
+        answer = await addItem(tab, copy, { start: true, open: true, frame });
+      }
+      reply(answer);
     } else if (message.type === "media-access") {
       // A file's own preview in the list: the browser asks for it as the page would (§15).
       await mediaAccess(message.url, message.page);
