@@ -479,15 +479,22 @@ class ShotsTest : Base() {
         shot("find")
         rule.onNodeWithContentDescription("Close Find").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
+        // The page's view grows back as the keyboard goes: measured once it has settled, pressed again if a press
+        // didn't land.
+        Thread.sleep(1000)
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        for (round in 1..3) {
+            val v = geckoOnScreen()
+            device.swipe(v.centerX(), v.top + v.height() / 5, v.centerX(), v.top + v.height() / 5, 200)
+            if (runCatching { waitUntil(8) { rule.onAllNodes(hasTestTag("long-press")).fetchSemanticsNodes().isNotEmpty() } }.isSuccess) break
+        }
+        waitUntil(8) { rule.onAllNodes(hasTestTag("long-press")).fetchSemanticsNodes().isNotEmpty() }
         val view = geckoOnScreen()
         val x = view.centerX()
-        device.swipe(x, view.top + view.height() / 5, x, view.top + view.height() / 5, 200)
-        waitUntil(15) { rule.onAllNodes(hasTestTag("long-press")).fetchSemanticsNodes().isNotEmpty() }
         shot("long-press")
         back()
         waitUntil(15) { page.contextMenu == null }
-        device.click(x, view.top + (view.height() * 0.55f).toInt())
+        device.click(x, view.top + (view.height() * 0.58f).toInt())
         waitUntil(15) { rule.onAllNodes(hasText("Noble Numbat")).fetchSemanticsNodes().isNotEmpty() }
         shot("prompt-choice")
         rule.onNodeWithText("Noble Numbat").performClick()

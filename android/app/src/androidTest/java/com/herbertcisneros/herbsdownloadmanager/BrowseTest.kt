@@ -632,9 +632,15 @@ class BrowseTest : Base() {
         browse()
         open(featuresUrl)
         val opener = page
-        val (x, y) = at(0.5f, 0.77f)
-        androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(x, y)
-        waitUntil(30) { Browser.shown != null && Browser.shown !== opener }
+        // A tap as a person makes it (a page may open a window only from one); again if the first didn't land (the
+        // page still settling its layout).
+        val opened = { Browser.shown != null && Browser.shown !== opener }
+        for (round in 1..3) {
+            val (x, y) = at(0.5f, 0.77f)
+            androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(x, y)
+            if (runCatching { waitUntil(10) { opened() } }.isSuccess) break
+        }
+        waitUntil(10) { opened() }
         waitUntil(60) { Browser.shown?.url == "$L/browse/player.html" }
         assertEquals(3, ui.tabs.size)
         Espresso.pressBack()
