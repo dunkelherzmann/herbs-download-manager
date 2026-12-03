@@ -97,7 +97,7 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
       onRemoved: event(),
       onUpdated: event(),
     },
-    webRequest: { onResponseStarted: event(), onSendHeaders: event(), OnSendHeadersOptions: { EXTRA_HEADERS: "extraHeaders" } },
+    webRequest: { onResponseStarted: event(), onSendHeaders: event(), onCompleted: event(), OnSendHeadersOptions: { EXTRA_HEADERS: "extraHeaders" } },
     declarativeNetRequest: {
       updateSessionRules: async ({ addRules = [], removeRuleIds = [] }) => {
         rules.added.push(...addRules);

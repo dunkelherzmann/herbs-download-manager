@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.41";
+const SCRIPT_VERSION = "1.42";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -677,6 +677,7 @@ function note(d, found) {
     const asked = pageHeaders.get(d.url);
     if (asked) item.asked = { headers: asked.all || asked.headers, all: asked.all || [] };
     if (found.name) item.name = found.name;
+    if (found.seconds) item.seconds = found.seconds;
     const dashPage = found.kind === "dash" || items.some((i) => i.kind === "dash");
     if (dashPage && pieceOfDash(item)) item.hidden = true;
     if (found.kind === "dash") for (const i of items) if (pieceOfDash(i)) i.hidden = true;
@@ -701,11 +702,55 @@ function note(d, found) {
   }).catch(() => {});
 }
 
+// Vimeo's player (player.vimeo.com, mostly framed by another site's page) plays from a playlist of its own
+// (`…/playlist.json`, DASH written as JSON), which neither the app nor a browser reads. The same player's settings
+// (`playerConfig` in its frame) name the video's HLS playlist too, picture and sound in one master, and its length:
+// that is listed, once the player's frame has loaded (before it plays) and when it reads its playlist.
+const VIMEO_PLAYLIST = /^https:\/\/[^/?#]+\.vimeocdn\.com\/[^?#]*\/playlist\.json([?#]|$)/i;
+const VIMEO_PLAYER = /^https:\/\/player\.vimeo\.com\/video\/\d+/i;
+const vimeoAsked = new Set();
+function vimeoHls() {
+  try {
+    const config = globalThis.playerConfig;
+    const files = config.request.files.hls;
+    const cdns = files.cdns || {};
+    const cdn = cdns[files.default_cdn] || Object.values(cdns)[0];
+    return { url: (cdn && cdn.url) || "", seconds: Number(config.video && config.video.duration) || 0 };
+  } catch {
+    return null;
+  }
+}
+async function vimeoStream(tabId, frameId, key, tries = 1) {
+  key = `${tabId} ${frameId} ${key}`;
+  if (vimeoAsked.has(key)) return;
+  vimeoAsked.add(key);
+  if (vimeoAsked.size > 200) vimeoAsked.delete(vimeoAsked.values().next().value);
+  for (let i = 0; i < tries; i++) {
+    // (Its settings come with its page's text: a frame still loading has none yet.)
+    if (i) await new Promise((r) => setTimeout(r, 1000));
+    const [result] = await api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, world: "MAIN", func: vimeoHls }).catch(() => []);
+    const found = result && result.result;
+    if (found && typeof found.url === "string" && /^https:\/\/[^/?#]+\.vimeocdn\.com\//i.test(found.url)) {
+      note({ tabId, frameId, url: found.url }, { kind: "stream", size: 0, seconds: found.seconds > 0 ? found.seconds : undefined });
+      return;
+    }
+  }
+}
+if (api.webRequest && api.webRequest.onCompleted) {
+  api.webRequest.onCompleted.addListener(
+    (d) => {
+      if (d.tabId >= 0 && d.frameId > 0 && VIMEO_PLAYER.test(d.url)) vimeoStream(d.tabId, d.frameId, pathOf(d.url), 5).catch(() => {});
+    },
+    { urls: ["https://player.vimeo.com/video/*"], types: ["sub_frame"] },
+  );
+}
+
 if (api.webRequest && api.webRequest.onResponseStarted) {
   api.webRequest.onResponseStarted.addListener(
     (d) => {
       const found = kindOf(d);
       if (found) note(d, found);
+      else if (d.tabId >= 0 && VIMEO_PLAYLIST.test(d.url)) vimeoStream(d.tabId, d.frameId || 0, "playlist").catch(() => {});
     },
     { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] },
     ["responseHeaders"],
