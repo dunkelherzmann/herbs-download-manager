@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Pause
@@ -318,7 +319,8 @@ private fun Empty() {
 
 /**
  * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,
- * ⏸ ▶ ↻. A long press opens its menu (enhancements.md 2026-12-03): Open File, Share File, Share Link, Select.
+ * ⏸ ▶ ↻. A long press selects it, then opens its menu (enhancements.md 2026-12-03): Open File, Share File, Share Link,
+ * Move to Trash, Delete….
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -343,8 +345,10 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                         else -> ui.go(Screen.Detail(row.id))
                     }
                 },
+                // Selected first, then its menu (enhancements.md 2026-12-03): with nothing chosen, it stays selected.
                 onLongClick = {
-                    if (selecting) { if (selected) ui.selection.remove(row.id) else ui.selection.add(row.id) } else menu = true
+                    if (!selected) ui.selection.add(row.id)
+                    menu = true
                 },
             )
             .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
@@ -397,8 +401,11 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             onClick = { menu = false; shareFiles(ctx, listOf(row.path!!)) })
         DropdownMenuItem(text = { Text("Share Link") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
             onClick = { menu = false; shareLink(ctx, row.url, row.name) })
-        DropdownMenuItem(text = { Text("Select") }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
-            onClick = { menu = false; ui.selection.add(row.id) })
+        androidx.compose.material3.HorizontalDivider()
+        DropdownMenuItem(text = { Text("Move to Trash") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+            onClick = { menu = false; ui.selection.remove(row.id); ui.model.trash(listOf(row.id)) })
+        DropdownMenuItem(text = { Text("Delete…") }, leadingIcon = { Icon(Icons.Outlined.DeleteForever, null) },
+            onClick = { menu = false; ui.ask = Ask.Delete(listOf(row.id)) })
     }
     }
 }
@@ -419,7 +426,7 @@ fun rowLine(row: DownloadRow): String {
 /** "6 min left", or nothing when it isn't known. */
 fun timeLeft(row: DownloadRow): String? = row.timeLeftText.ifEmpty { null }?.let { "$it left" }
 
-/** Selection mode's own row: Resume · Pause · Delete · Share · More, dimmed where they don't apply. */
+/** Selection mode's own row: Resume · Pause · Trash · Delete · Share · More, dimmed where they don't apply. */
 @Composable
 private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
     val ctx = LocalContext.current
@@ -428,7 +435,8 @@ private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
     CommandRow {
         Command(Icons.Outlined.PlayArrow, "Resume", rows.any { it.status.isPaused || it.status.isFailed || it.status.isWaiting }) { ui.model.resume(ids) }
         Command(Icons.Outlined.Pause, "Pause", rows.any { it.status.isRunning || it.status.isWaiting }) { ui.pause(ids) }
-        Command(Icons.Outlined.Delete, "Delete") { ui.ask = Ask.Delete(ids) }
+        Command(Icons.Outlined.Delete, "Trash") { ui.selection.removeAll(ids); ui.model.trash(ids) }
+        Command(Icons.Outlined.DeleteForever, "Delete") { ui.ask = Ask.Delete(ids) }
         Command(Icons.Outlined.Share, "Share", rows.isNotEmpty() && rows.all { it.status.isFinished && it.path != null }) {
             shareFiles(ctx, rows.mapNotNull { it.path })
         }

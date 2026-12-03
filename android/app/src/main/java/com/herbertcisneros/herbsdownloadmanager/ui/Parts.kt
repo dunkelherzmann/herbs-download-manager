@@ -281,10 +281,12 @@ fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, o
     TextButton(
         onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 8.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(word, fontSize = 11.5.sp, maxLines = 1, textAlign = TextAlign.Center)
+            Text(word, fontSize = 11.5.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
     }
 }

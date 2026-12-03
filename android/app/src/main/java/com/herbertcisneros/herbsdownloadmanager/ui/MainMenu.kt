@@ -82,7 +82,7 @@ import kotlinx.coroutines.withContext
 /** Where HELP.md is read: the desktop app's page (the Android version has no page of its own). */
 const val HELP_PAGE = "https://github.com/dunkelherzmann/herbs-download-manager/blob/main/HELP.md"
 
-private enum class Page { Root, File, Tasks, Delete, Help }
+private enum class Page { Root, File, Tasks, Trash, Delete, Help }
 
 /**
  * ☰ Main Menu (layout.md [66, 105]), one sheet on every tab: a grid of labelled icons (New Tab, New Incognito Tab,
@@ -211,19 +211,25 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                 item("Move To…", chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Move(targets[0]) }
                 item("Note…", chosen.size == 1) { ui.ask = Ask.Note(targets[0]) }
                 HorizontalDivider()
+                sub("Move to Trash", Page.Trash)
                 sub("Delete", Page.Delete)
             }
-            Page.Delete -> {
-                backTo(Page.Tasks, "Delete")
-                item("Selected…", chosen.isNotEmpty()) { ui.ask = Ask.Delete(targets) }
+            // Move to Trash keeps the files in ☰ ▸ Trash, with Undo; Delete deletes them for good, asking first
+            // (enhancements.md 2026-12-03).
+            Page.Trash, Page.Delete -> {
+                val trash = page == Page.Trash
+                backTo(Page.Tasks, if (trash) "Move to Trash" else "Delete")
+                val act: (List<ULong>) -> Unit = { ids -> if (trash) { ui.selection.removeAll(ids); model.trash(ids) } else ui.ask = Ask.Delete(ids) }
+                val dots = if (trash) "" else "…"
+                item("Selected$dots", chosen.isNotEmpty()) { act(targets) }
                 HorizontalDivider()
                 val finished = rows.filter { it.status.isFinished }.map { it.id }
                 val unfinished = rows.filter { !it.status.isFinished }.map { it.id }
                 val missing = rows.filter { it.status.isFinished && it.path?.let { p -> !java.io.File(p).exists() } != false }.map { it.id }
-                item("All Finished…", finished.isNotEmpty()) { ui.ask = Ask.Delete(finished) }
-                item("All Unfinished…", unfinished.isNotEmpty()) { ui.ask = Ask.Delete(unfinished) }
-                item("All Missing Files…", missing.isNotEmpty()) { ui.ask = Ask.Delete(missing) }
-                item("Entire List…", rows.isNotEmpty()) { ui.ask = Ask.Delete(rows.map { it.id }) }
+                item("All Finished$dots", finished.isNotEmpty()) { act(finished) }
+                item("All Unfinished$dots", unfinished.isNotEmpty()) { act(unfinished) }
+                item("All Missing Files$dots", missing.isNotEmpty()) { act(missing) }
+                item("Entire List$dots", rows.isNotEmpty()) { act(rows.map { it.id }) }
             }
             Page.Help -> {
                 backTo(Page.Root, "Help")

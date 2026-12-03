@@ -111,10 +111,12 @@ open class Base {
 
     fun waitUntil(seconds: Long = 30, what: () -> Boolean) = rule.waitUntil(seconds * 1000) { what() }
 
-    /** Starts a selection with this download: a long press opens the row's menu, whose Select selects it. */
+    /** Starts a selection with this download: a long press selects it and opens its menu, which Back closes. */
     fun selectRow(name: String) {
         rule.onNodeWithText(name).performTouchInput { longClick() }
-        rule.onNode(androidx.compose.ui.test.hasText("Select") and androidx.compose.ui.test.hasClickAction()).performClick()
+        rule.onNodeWithText("Share Link").assertExists()
+        androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()).pressBack()
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Share Link")).fetchSemanticsNodes().isEmpty() }
     }
 
     /** Adds a download straight through the model (tests of other screens). */

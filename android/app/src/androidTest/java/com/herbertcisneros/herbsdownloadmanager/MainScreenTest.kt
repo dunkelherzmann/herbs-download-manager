@@ -83,8 +83,9 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("1 selected").assertIsDisplayed()
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
-        rule.onNodeWithText("Remove only the entries").assertIsSelected()
-        rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        rule.onNodeWithText("Delete the files for good").assertIsSelected()
+        rule.onNodeWithText("Remove only the entries").performClick()
+        rule.onNodeWithTag("confirm-delete").performClick()
         waitFor("1 removed")
         rule.onNodeWithText("small.bin").assertDoesNotExist()
         assertTrue(File(dl, "small.bin").exists())
@@ -97,10 +98,9 @@ class MainScreenTest : Base() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
         selectRow("small.bin")
-        rule.onNodeWithText("Delete").performClick()
-        rule.onNodeWithText("Also move the files to the Trash").performClick()
-        rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-        waitFor("1 removed")
+        // Trash asks nothing: Undo and ☰ ▸ Trash bring it back.
+        rule.onNodeWithText("Trash").performClick()
+        waitFor("1 moved to the Trash")
         assertFalse(File(dl, "small.bin").exists())
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Trash").performClick()
@@ -215,6 +215,10 @@ class MainScreenTest : Base() {
         model.startQueue()
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Tasks").performClick()
+        rule.onNodeWithText("Move to Trash").performClick()
+        rule.onNodeWithText("All Finished").assertIsDisplayed()
+        // (Its title row goes back to Tasks.)
+        rule.onNodeWithText("Move to Trash").performClick()
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("All Finished…").assertIsDisplayed()
         // (The tab's own ‹ is dimmed: Downloads is the only tab.)
@@ -223,9 +227,40 @@ class MainScreenTest : Base() {
     }
 
     /**
+     * enhancements.md 2026-12-03 (Herbert): "Trash sends the file to the bin, while delete deletes it permanently".
+     * Delete, its default kept, deletes the file and its entry for good: nothing in the Trash, no Undo. From the row's
+     * long-press menu too (Delete…), where Cancel keeps it.
+     */
+    @Test fun deleteDeletesTheFileForGood() {
+        addDirect("$L/small.bin")
+        addDirect("$L/sum.bin")
+        waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
+        selectRow("small.bin")
+        rule.onNodeWithText("Delete").performClick()
+        rule.onNodeWithText("Delete the files for good").assertIsSelected()
+        rule.onNodeWithTag("confirm-delete").performClick()
+        waitFor("1 deleted")
+        assertFalse(File(dl, "small.bin").exists())
+        assertEquals(listOf("sum.bin"), model.rows.value.map { it.name })
+        waitUntil { model.trash.value.isEmpty() }
+        assertTrue(!rule.exists("Undo"))
+        rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Delete…").performClick()
+        rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        assertTrue(File(dl, "sum.bin").exists())
+        rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("Move to Trash").performClick()
+        waitFor("1 moved to the Trash")
+        assertFalse(File(dl, "sum.bin").exists())
+        waitUntil { model.trash.value.size == 1 }
+    }
+
+    /**
      * enhancements.md 2026-12-03 (Herbert): "tap and hold until pop up menu appears offering to open file, share file,
-     * share link". A finished download offers all three; Share Link opens Android's Sharesheet. One still downloading
-     * offers Share Link only (its file isn't there yet); Select starts a selection.
+     * share link", and "tap-and-hold should select the file first then show the menu so that if no option from the
+     * menu is chosen the file is still selected". A finished download offers all three; Share Link opens Android's
+     * Sharesheet. One still downloading offers Share Link only (its file isn't there yet). Each long press adds its
+     * download to the selection, which stays after the menu closes, ready for Select All.
      */
     @Test fun aLongPressOffersOpenFileShareFileAndShareLink() {
         val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
@@ -234,6 +269,9 @@ class MainScreenTest : Base() {
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        rule.onNodeWithText("Move to Trash").assertIsEnabled()
+        rule.onNodeWithText("Delete…").assertIsEnabled()
         rule.onNodeWithText("Open File").assertIsEnabled()
         rule.onNodeWithText("Share File").assertIsEnabled()
         rule.onNodeWithText("Share Link").performClick()
@@ -245,8 +283,10 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Open File").assertIsNotEnabled()
         rule.onNodeWithText("Share File").assertIsNotEnabled()
         rule.onNodeWithText("Share Link").assertIsEnabled()
-        rule.onNode(hasText("Select") and androidx.compose.ui.test.hasClickAction()).performClick()
-        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        device.pressBack()
+        rule.waitUntil(5_000) { !rule.exists("Share Link") }
+        rule.onNodeWithText("2 selected").assertIsDisplayed()
+        assertEquals(model.rows.value.map { it.id }.toSet(), com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.toSet())
     }
 
     /**
