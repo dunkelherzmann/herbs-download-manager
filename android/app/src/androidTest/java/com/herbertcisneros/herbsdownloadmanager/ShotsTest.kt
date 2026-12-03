@@ -511,7 +511,7 @@ class ShotsTest : Base() {
             val top = maxOf(r.getDouble("top"), 0.0)
             val bottom = minOf(r.getDouble("bottom"), players().getJSONObject("view").getDouble("height"))
             device.click((v.left + (r.getDouble("left") + r.getDouble("right")) / 2 * scale).toInt(), (v.top + (top + bottom) / 2 * scale).toInt())
-            shot(name, wait = 900)
+            shot(name, wait = 250)
         }
     }
 
