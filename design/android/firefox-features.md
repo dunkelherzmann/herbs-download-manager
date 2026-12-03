@@ -67,7 +67,7 @@ GeckoView's documentation; the research is in the session's notes. Each feature 
 - **Saved credit cards and addresses:** payment details in a download manager are a risk with no gain for downloads
 - **Installing other add-ons:** Browse runs uBlock Origin and Herb's DM's own extension only; other add-ons could
   read every page and download
-- **Tab groups, inactive tabs, closing tabs after a week, toolbar at the bottom, a tab strip for tablets, shake
+- **Tab groups, inactive tabs, closing tabs after a week, a choice of toolbar top or bottom (Edge's bottom one is the layout), a tab strip for tablets, shake
   gesture:** options over simplicity (his rule); one layout
 - **DNS over HTTPS:** Android's own Private DNS (Settings ▸ Network) already covers every app, downloads included;
   Browse's would cover web pages only
