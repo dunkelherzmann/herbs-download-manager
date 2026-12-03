@@ -172,6 +172,37 @@ keep their ideas; where they say where a control sits, rows 62–66 and 96 now d
 | 91 | A site asks for a permission: Remember for this site, Allow / Don't Allow | Firefox's site permission prompt (F7) | **Take**; **Don't Allow** is the default (filled), his safe default |
 | 92 | Site permissions: the sites answered, ✕ to forget, Undo | Firefox's per-site exceptions (F7) | **Change:** one list of sites, no per-feature defaults (a site always asks first) |
 | 93 | HTTPS-Only Mode, a switch, off | Firefox: Off / all tabs / private tabs, off by default, "Secure site not available" (F9) | **Change** to one switch (simplicity); off, as Firefox, since many download mirrors are plain http |
-| 94 | DNS over HTTPS: Off (default) / Cloudflare / NextDNS / Custom | Firefox's four protection levels and providers (F9) | **Change** to a plain choice; see "Weigh" in the hand-off: Android's own Private DNS already does this for every app |
+| 94 | DNS over HTTPS | Firefox's four protection levels and providers (F9) | **Leave** (decided 2026-12-03): Android's own Private DNS covers every app, Browse and the downloads alike |
 | 95 | Delete Browsing Data: cookies, cache, open tabs, site permissions, translation languages; Cancel the default | Firefox's Delete browsing data with its choices and question (F9) | **Take**; History stays out (Clear History [50]), downloads stay out (the list is the app's own) |
 | 96 | Tabs as Edge's tab page: ← · Tabs \| Incognito as one switch · ☰ at the top; Close All and + New Tab at the foot | Edge's tab page (Hub): a top bar with Back (48 dp), a tab strip of sets and Search (44 dp); its + at the foot (E6) | **Take** the top switch and the foot. **Keep** our list rows (55) instead of Edge's grid of pictures, and leave out its search |
+
+Rows added when every screen became a tab in Edge for Android's look (2026-12-03). Herbert: "rebase HDM's for
+Android's UI based on Edge for Android, toolbar on the bottom, icons same size as edge uses" (the whole app), "the
+download manager side of the app and the browser side of the app, and any other full screen section of the app should
+be treated like tabs are treated in Edge for android", and the sizes from his picture of Facebook's top bar
+(`inspiration/facebook-top-bar-size.png`: "use facebooks top bar as reference … they're too big", "☰ from the app is
+huge compared to facebook's top buttons"). Evidence: Edge 158's layouts (E1–E6 in
+`.investigation/rea/browser-features-refs-notes.md`), the measurements of his picture (E7 there), Firefox's tab rules
+(rows 57, 60), the desktop extension's popup (X1).
+
+| # | Element | From, and why it is proven | Take / change / leave |
+|---|---|---|---|
+| 97 | Every full screen is a tab; Tabs lists them all, each with its kind's icon; the tab button on every tab counts them | **Asked by Herbert** (2026-12-03). Edge, Firefox and Chrome list tabs with each site's icon and ✕ (rows 54–55) | **Ours** for the app's own screens: a browser has only pages. Sheets and questions stay over the tab in sight; About stays a dialog (one OK, not a screen) |
+| 98 | Downloads is the first tab, always open, no ✕ | Herbert's ask leaves it open; Edge keeps one tab open at all times (a new tab page after the last closes, row 57) | **Ours:** Downloads plays that part, so no blank tab is made after Close All; it is the app's home while downloads run in the background |
+| 99 | One tab per kind for Settings, Trash, History, Favorites; ☰ switches to an open one | Edge and Chrome open Settings, History and Downloads as single pages, never twice | **Take** for the app's screens; pages, downloads' own tabs and Add Links can be several |
+| 100 | Back: inside the tab, then to the tab that opened it (closing it); a tab nothing opened shows Downloads | Firefox's LastTabFeature and Chrome close a page-opened tab on Back and return to its opener (fnd_34, row 60) | **Take**, extended to every tab a command opened, so tools opened for a moment don't pile up |
+| 101 | The same button row on every tab: ‹ › [middle] [tabs] ☰, five slots across the width; sizes in layout.md's Sizes | Edge 158's bottom bar (E1); Herbert's Facebook picture (E7): ~19–20 dp glyphs, ~48 dp row, no frames | **Take** Edge's row at Facebook's size: 48 dp (not Edge's 52), 24 dp icons, ☰ with no frame. **Change:** design.md convention 2's "☰ at the right end of the header row" becomes "☰ ends the bottom button row" on the phone |
+| 102 | A title row at the top of every tab that isn't a page: its name (and a line), no buttons | Edge's own non-page screens (Hub: Downloads, History, Favorites; Settings) keep a top bar with their name (E6) | **Change:** its Back and buttons move to the bottom (thumb reach, one ☰); the title stays so each tab says what it is |
+| 103 | Downloads tab's foot: status line with Stop / Start Queue, Search downloads beside the labelled Browse, + New Download in the middle slot | Edge's search field over its row and + in its middle slot (his picture, E1); the desktop footer (row 9); his "labelled Browse" (row 41) | **Ours:** the floating + (row 8) moves into Edge's middle slot, so nothing floats over the list (row 35 goes) |
+| 104 | Each tab's own commands at the bottom over the button row (selection, a download's tab, Trash, Sign-ins, Add Links, Tabs) | Edge keeps its tab page's commands at the foot (HubBottomToolbarView, E6); AB DM's selection bar (row 36) | **Change** row 36: the row of labelled commands moves from under the header to over the button row |
+| 105 | ☰ is one sheet on every tab: the tab row of the grid always, a page's tiles on web tabs (dimmed on a blank tab), then the app's menu | Edge's menu sheet (E3, row 66) | **Take**; the page tiles are left off tabs that aren't pages (eight dimmed tiles would clutter them) |
+| 106 | Found on this page: ✕ on each item and Delete All, with a note and Undo | **Asked by Herbert** ("No option to clear found on this page results like in the extension"); the extension's popup: Delete All "take every item off this list (they stay off until Reload or another page)", ✕ "Remove from this list" (`extension/popup.html`, `popup.js`) | **Take** the extension's two controls and words; **ours:** the Undo note (his ways back) |
+| 107 | After a restart every normal tab reopens, Downloads first; incognito never | Firefox restores tabs and never private ones (row 61) | **Take** for every tab |
+
+Rows these change: 1 (the header is gone: a title row [102] and the bottom row [101]); 2 (☰ is the button row's
+last slot and a sheet [105]); 8 (+ is the middle slot [103]); 9 (the status line sits over Search at the foot);
+10 and 36 (selection's commands at the bottom [104]); 20 (a download's screen is a tab [97]); 32 (Search is a field at
+the foot, riding on the keyboard while typing); 35 (left: nothing floats over the list now); 41 (Browse sits beside
+Search downloads); 42 (Downloads is the middle slot on every tab); 55–57 (Tabs lists every tab; Close All leaves
+Downloads instead of a blank tab); 61 (every tab reopens [107]); 62 (the row is 48 dp, on every tab [101]); 96 (Tabs'
+switch fills its title row, ← and ☰ are in the row).

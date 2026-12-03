@@ -6,6 +6,7 @@ accent working, grey waiting), red for failures and the app icon's own blue. Ora
 references.md. Every screen is drawn light and dark (NAME.svg and NAME-dark.svg).
 Usage: python3 mockups.py OUTDIR
 """
+import math
 import os
 import subprocess
 import sys
@@ -16,6 +17,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PW, PH = 360, 780          # phone screen in dp
 SB, HDR, NAV = 28, 56, 20  # status bar, header row, gesture bar
 INSET = 24                 # what a bottom sheet keeps free for the gesture bar
+# Sizes (layout.md, Sizes): Edge's arrangement at Facebook's proportions (Herbert, 2026-12-03, "they're too big").
+TITLE = 52                 # a tab's title row (tabs that aren't web pages)
+EROW, EPILL = 48, 40       # the bottom button row; the address and search fields
+STRIP, FOUND_H = 36, 36    # a tab's mode strip; Found on this page and other labelled buttons over the bars
+TABS_N = 5                 # the pictures' open tabs: Downloads, three pages, Settings
 FONT = "Roboto, 'Helvetica Neue', Arial, sans-serif"
 
 
@@ -32,13 +38,13 @@ LIGHT = dict(name="light", bg="#ffffff", hdr="#ececec", surf="#f4f4f4", sheet="#
              btn="#e2e2e2", acc="#3a6fc4", ok="#3c9a4c", wait="#c9c9c9", red="#c0392b", scrim="#00000066",
              field="#ffffff", frame="#bdbdbd", badge="#e07b00", page="#f0f0f0", tip="#2f2f2f", tiptext="#f2f2f2",
              kbd="#dcdcdc", key="#ffffff", themebg="#dbe3f3", themefg="#22385f",
-             inc="#3d3358", incfield="#2c2542", incpill="#57497f", inctext="#f1eefa", incdim="#c4bbdc")
+             inc="#3d3358", incfield="#2c2542", incpill="#57497f", inctext="#f1eefa", incdim="#c4bbdc", incoff="#7a7096")
 DARK = dict(name="dark", bg="#1b1b1b", hdr="#2b2b2b", surf="#242424", sheet="#2a2a2a", text="#ececec",
             dim="#a6a6a6", faint="#7a7a7a", off="#5c5c5c", line="#3b3b3b", chip="#1b1b1b", chipsel="#3a4658",
             btn="#3a3a3a", acc="#6d9be3", ok="#57b366", wait="#555555", red="#e0705f", scrim="#00000099",
             field="#151515", frame="#555555", badge="#ff9a1f", page="#2f2f2f", tip="#e4e4e4", tiptext="#1f1f1f",
             kbd="#262626", key="#3a3a3a", themebg="#2c3446", themefg="#c3d2f1",
-            inc="#352c4f", incfield="#211b33", incpill="#4a3e6c", inctext="#f1eefa", incdim="#b9b0d2")
+            inc="#352c4f", incfield="#211b33", incpill="#4a3e6c", inctext="#f1eefa", incdim="#b9b0d2", incoff="#6c628a")
 
 NARROW = set("iljtfr.,()'|1I:! ")
 WIDE = set("mwMW")
@@ -202,7 +208,6 @@ class Pic:
             self.path(f"M{cx-7*k},{cy+7*k} L{cx-6*k},{cy+2*k} L{cx+4*k},{cy-8*k} L{cx+8*k},{cy-4*k} "
                       f"L{cx-2*k},{cy+6*k} Z", stroke=col, sw=1.7)
         elif kind in ("star", "staron"):  # Favorites: outline, filled once the page is a favorite
-            import math
             pts = []
             for i in range(10):
                 rr = (9 if i % 2 == 0 else 4) * k
@@ -232,7 +237,6 @@ class Pic:
             self.path(f"M{cx-5*k},{cy-2*k} L{cx},{cy+3*k} L{cx+5*k},{cy-2*k}", stroke=col, sw=2)
             self.path(f"M{cx-9*k},{cy+3*k} L{cx-9*k},{cy+8*k} L{cx+9*k},{cy+8*k} L{cx+9*k},{cy+3*k}", stroke=col, sw=2)
         elif kind == "favs":  # Favorites (the list): a star over lines
-            import math
             pts = []
             for i in range(10):
                 rr = (6 if i % 2 == 0 else 2.6) * k
@@ -297,6 +301,13 @@ class Pic:
             self.l(cx - 8 * k, cy - 4 * k, cx + 8 * k, cy - 4 * k, col, 1.8, "round")
             self.l(cx - 8 * k, cy + 2 * k, cx + 4 * k, cy + 2 * k, col, 1.8, "round")
             self.l(cx - 8 * k, cy + 7 * k, cx + 8 * k, cy + 7 * k, col, 1.2)
+        elif kind == "gear":     # Settings: a wheel with eight teeth
+            self.circ(cx, cy, 3 * k, stroke=col, sw=1.8)
+            self.circ(cx, cy, 6.5 * k, stroke=col, sw=1.8)
+            for i in range(8):
+                a = i * math.pi / 4
+                self.l(cx + 6.5 * k * math.cos(a), cy + 6.5 * k * math.sin(a), cx + 9.5 * k * math.cos(a),
+                       cy + 9.5 * k * math.sin(a), col, 2.6, "round")
         elif kind == "maskplus":   # New Incognito Tab: the mask with a small +
             self.g("mask", cx - 2 * k, cy + 1 * k, col, 0.85 * k)
             self.l(cx + 6 * k, cy - 9 * k, cx + 12 * k, cy - 9 * k, col, 1.8, "round")
@@ -422,42 +433,11 @@ def gesture_bar(p, X, Y):
     p.r(X + PW / 2 - 54, Y + PH - 12, 108, 4, p.c["dim"], rx=2)
 
 
-def header(p, X, Y, title, icons=("menu",), lead=None, sub=None, selected=False):
-    """The header row: back or close, title, then icon buttons; a framed ☰ always ends it (no Keep on Top on a phone)."""
-    c = p.c
-    y0 = Y + SB
-    p.r(X, y0, PW, HDR, c["chipsel"] if selected else c["hdr"])
-    tx = X + 16
-    if lead:
-        p.g(lead, X + 28, y0 + HDR / 2)
-        tx = X + 56
-    right = X + PW - 4
-    xs = {}
-    for ic in reversed(icons):
-        if ic == "browse":   # a labelled button: the way into the in-app browser
-            w = 94
-            x0 = right - w - 2
-            p.r(x0, y0 + HDR / 2 - 18, w, 36, stroke=c["frame"], rx=18, sw=1.2)
-            p.g("globe", x0 + 20, y0 + HDR / 2, c["text"], 0.9)
-            p.t(x0 + 35, y0 + HDR / 2 + 5, "Browse", 14, bold=True)
-            xs[ic] = x0 + w / 2
-            right = x0 - 2
-            continue
-        cx = right - 24
-        if ic == "menu":   # framed like the other buttons
-            p.r(cx - 18, y0 + HDR / 2 - 18, 36, 36, stroke=c["frame"], rx=10, sw=1.2)
-        p.g(ic, cx, y0 + HDR / 2)
-        xs[ic] = cx
-        right -= 44
-    maxw = right - tx - 14
-    if title is not None:
-        if sub:
-            p.t(tx, y0 + 25, title, 17, bold=True, maxw=maxw)
-            p.t(tx, y0 + 43, sub, 12, c["dim"], maxw=maxw)
-        else:
-            p.t(tx, y0 + 35, title, 20 if not lead else 19, bold=True, maxw=maxw)
-    xs["right"] = right
-    return xs
+def header(p, X, Y, title, icons=(), lead=None, sub=None, selected=False):
+    """Kept for the few callers that only need a tab's title row; ☰ and the commands are in the bottom bar now."""
+    title_row(p, X, Y, title, sub=sub, lead=lead if lead == "close" else None,
+              fill=p.c["chipsel"] if selected else None)
+    return {"right": X + PW - 8}
 
 
 def chips(p, X, y, items, sel=0):
@@ -601,9 +581,10 @@ def vpn_banner(p, X, y):
     return y + h
 
 
-def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False):
+def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, checked=None, above=96):
+    """The Downloads tab's middle: the filter chips under its title, then the list down to the bottom block."""
     c = p.c
-    y = Y + SB + HDR
+    y = Y + SB + TITLE
     p.r(X, y, PW, 48, c["bg"])
     chips(p, X, y + 8, counts(chip_rows or rows), 0)
     if badges:
@@ -612,34 +593,7 @@ def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False):
     p.l(X, y, X + PW, y, c["line"], 0.8)
     if banner:
         y = vpn_banner(p, X, y)
-    return list_rows(p, X, y, rows, bottom=Y + PH - NAV - 52)
-
-
-def footer(p, X, Y, text=FOOTER, badge=True, queue="qstop", note=None):
-    """The footer: the status line (or a short note with Undo), and the Start / Stop Queue button."""
-    c = p.c
-    y = Y + PH - NAV - 52
-    p.r(X, y, PW, 52 + NAV, c["hdr"])
-    p.r(X, Y + PH - 24, PW, 24, c["hdr"], rx=24)
-    if note:
-        p.t(X + 16, y + 31, note[0], 14, c["text"], bold=True)
-        p.t(X + PW - 76, y + 31, note[1], 14, c["acc"], "end", bold=True)
-    else:
-        p.t(X + 16, y + 31, text, 12.5, c["dim"], maxw=PW - 80)
-    p.r(X + PW - 58, y + 8, 42, 36, stroke=c["frame"], rx=10, sw=1.2)
-    p.g(queue, X + PW - 37, y + 26, c["text"], 0.85)
-    if badge:
-        p.badge(X + PW - 12, y + 6, 9)
-    return y
-
-
-def fab(p, X, y_footer, badge=True):
-    c = p.c
-    x, y = X + PW - 76, y_footer - 72
-    p.r(x, y, 56, 56, c["btn"], c["line"], rx=16)
-    p.g("plus", x + 28, y + 28, c["text"], 1.0)
-    if badge:
-        p.badge(x + 4, y + 4, 8)
+    return list_rows(p, X, y, rows, checked=checked, bottom=Y + PH - NAV - EROW - above)
 
 
 def tooltip(p, x_right, y_bottom, lines):
@@ -762,77 +716,70 @@ def cap(c, s):
 def main_screen(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
-    phone(p, X, Y, f"Main screen, {c['name']}")
-    status_bar(p, X, Y, notif=True)
-    xs = header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-    main_list(p, X, Y)
-    yf = footer(p, X, Y)
-    fab(p, X, yf)
+    phone(p, X, Y, f"Downloads tab, {c['name']}")
+    o = downloads_tab(p, X, Y)
     gesture_bar(p, X, Y)
-    p.badge(X + 128, Y + SB + 16, 1)
+    cx, cy = o["cx"], o["cy"]
+    p.badge(X + 140, Y + SB + 18, 102)
     if c["name"] == "dark":
         p.badge(X + 100, Y + 12, 26)
-    p.badge(xs["search"], Y + SB + 8, 32)
-    p.badge(xs["browse"] - 40, Y + SB + 8, 41)
-    p.badge(xs["menu"] + 14, Y + SB + 8, 2)
-    yr = Y + SB + HDR + 50
+    yr = Y + SB + TITLE + 50
     p.badge(X + 12, yr + 14, 5)
     p.badge(X + PW - 14, yr + 20, 6)
     p.badge(X + 12, yr + 76 * 4 + 38, 7)
+    p.badge(X + PW - 14, o["top"] + 4, 9)
+    p.badge(X + 14, o["top"] + 4, 103)
+    p.badge(X + 14, o["fy"] + 4, 32)
+    p.badge(o["browse"] + 40, o["fy"] + 4, 41)
+    p.badge(X + 14, o["row"] + 6, 101)
+    p.badge(cx[2] + 20, cy - 16, 8)
+    p.badge(cx[3] + 16, cy - 16, 97)
+    p.badge(cx[4] + 16, cy - 16, 105)
     save(p, f"main-{c['name']}")
 
 
 def vpn(c):
-    """The main screen with the VPN note under the chips."""
+    """The Downloads tab with the VPN note under the chips."""
     p = new_pic(c, 1)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "No VPN is on: the note under the chips"))
-    status_bar(p, X, Y, notif=True)
-    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-    main_list(p, X, Y, badges=False, banner=True)
-    yf = footer(p, X, Y, badge=False)
-    fab(p, X, yf, badge=False)
+    downloads_tab(p, X, Y, badges=False, banner=True)
     gesture_bar(p, X, Y)
-    yb = Y + SB + HDR + 50
+    yb = Y + SB + TITLE + 50
     p.badge(X + 10, yb + 6, 46)
     save(p, "vpn")
 
 
 def main_end(c):
-    """The same list scrolled to its end: room under the last row so its Resume clears the + button."""
-    p = new_pic(c, 2)
+    """The list scrolled to its end; the queue stopped with Start Queue's tooltip; + New Download's tooltip."""
+    p = new_pic(c, 3)
     Y = PY
-    for i in range(2):
+    for i in range(3):
         X = px(i)
-        running = i == 0
-        phone(p, X, Y, cap(c, "The list scrolled to its end" if running else
-                           "Queue stopped; long press shows the tooltip"))
-        top = Y + SB + HDR + 50
-        yf = Y + PH - NAV - 52
-        pad = 88                                    # the + button (56) and 16 dp above and below it
-        scroll = top + 76 * len(ROWS) + pad - yf
+        phone(p, X, Y, cap(c, ("The list scrolled to its end", "Queue stopped; long press on Start Queue",
+                               "Long press on + New Download")[i]))
+        top = Y + SB + TITLE + 50
+        yf = Y + PH - NAV - EROW - 96
+        scroll = top + 76 * len(ROWS) + 8 - yf
         first = int(scroll // 76)
         list_rows(p, X, top - scroll + 76 * first, ROWS[first:], bottom=yf)
-        # what sits above the list stays put
         p.r(X, Y + SB, PW, top - Y - SB, c["bg"])
         status_bar(p, X, Y, notif=True)
-        header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-        chips(p, X, Y + SB + HDR + 8, counts(ROWS), 0)
+        title_row(p, X, Y, "Downloads")
+        chips(p, X, Y + SB + TITLE + 8, counts(ROWS), 0)
         p.l(X, top, X + PW, top, c["line"], 0.8)
         p.r(X + PW - 5, yf - 96, 3, 80, c["faint"], rx=1.5)     # scroll indicator, at its end
-        if running:
-            p.t(X + 26, yf - 40, "end of the list: room for +", 12, c["faint"], italic=True)
-            p.l(X + 16, yf - pad + 4, X + 16, yf - 4, c["badge"], 1.2)
-            p.badge(X + 26, yf - pad + 14, 35)
-            footer(p, X, Y, badge=False)
+        if i == 1:
+            o = downloads_tab_bottom(p, X, Y, f"2 active · {SPEED:.1f} MB/s · Queue stopped, 2 waiting", "qstart")
+            qx, qy = o["q"]
+            tooltip(p, X + PW - 8, qy - 20, ["Start Queue", "Download waiting items one after another"])
+            p.badge(qx + 20, qy - 12, 38)
         else:
-            footer(p, X, Y, f"2 active · {SPEED:.1f} MB/s · Queue stopped, 2 waiting", badge=False, queue="qstart")
-            fab(p, X, yf, badge=False)
-            tooltip(p, X + PW - 8, yf - 4, ["Start Queue", "Download waiting items one after another"])
-            p.badge(X + PW - 20, yf - 48, 38)
-        if running:
-            fab(p, X, yf, badge=False)
-        p.badge(X + PW - 12, yf + 6, 9)
+            o = downloads_tab_bottom(p, X, Y)
+            if i:
+                cx, cy = o["cx"], o["cy"]
+                tip_at(p, X, cx[2], cy - 24, ["New Download", "add a link to download"])
+                p.badge(cx[2] + 20, cy - 16, 8)
         gesture_bar(p, X, Y)
     save(p, "main-end")
 
@@ -840,12 +787,13 @@ def main_end(c):
 def main_empty(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
-    phone(p, X, Y, cap(c, "Main screen, empty list; queue stopped"))
+    phone(p, X, Y, cap(c, "Downloads, empty; the only tab"))
     status_bar(p, X, Y)
-    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-    y = Y + SB + HDR
+    title_row(p, X, Y, "Downloads")
+    y = Y + SB + TITLE
     chips(p, X, y + 8, [(l, 0) for l, _ in counts(ROWS)], 0)
-    cy = Y + 330
+    p.l(X, y + 50, X + PW, y + 50, c["line"], 0.8)
+    cy = Y + 300
     p.r(X + PW / 2 - 28, cy - 40, 56, 56, stroke=c["faint"], rx=14, sw=1.6)
     p.g("plus", X + PW / 2, cy - 12, c["faint"], 1.1)
     p.t(X + PW / 2, cy + 46, "No downloads yet", 17, c["text"], "middle", bold=True)
@@ -853,32 +801,44 @@ def main_empty(c):
     p.t(X + PW / 2, cy + 94, "files on a page, or share a link", 14, c["dim"], "middle")
     p.t(X + PW / 2, cy + 114, "from another app.", 14, c["dim"], "middle")
     p.badge(X + PW / 2 + 92, cy + 40, 12)
-    yf = footer(p, X, Y, "Nothing downloading · Queue stopped", badge=False, queue="qstart")
-    p.badge(X + PW - 12, yf + 6, 9)
-    fab(p, X, yf, badge=False)
+    o = downloads_tab_bottom(p, X, Y, "Nothing downloading · Queue stopped", "qstart", tabs=1, back=False)
+    p.badge(o["cx"][3] + 16, o["cy"] - 16, 98)
     gesture_bar(p, X, Y)
     save(p, "main-empty")
+
+
+def search_field_on_keyboard(p, X, Y, text, hint="Search downloads"):
+    """Typing in a tab's search field: it rides on the keyboard, the button row goes under it (as Edge's field)."""
+    c = p.c
+    ky = keyboard(p, X, Y)
+    fy = ky - 8 - EPILL
+    p.r(X, fy - 8, PW, EPILL + 16, c["hdr"])
+    p.l(X, fy - 8, X + PW, fy - 8, c["line"], 0.8)
+    p.r(X + 8, fy, PW - 16, EPILL, c["field"], c["acc"], rx=24, sw=1.6)
+    p.g("search", X + 32, fy + 24, c["dim"], 0.8)
+    if text:
+        p.t(X + 52, fy + 29, text, 14)
+        cx = X + 52 + tw(text, 14) + 1
+        p.g("close", X + PW - 36, fy + 24, c["dim"], 0.7)
+    else:
+        p.t(X + 52, fy + 29, hint, 14, c["faint"])
+        cx = X + 51
+    p.l(cx, fy + 14, cx, fy + 34, c["text"], 1.6)
+    return fy - 8
 
 
 def search(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
-    phone(p, X, Y, cap(c, "Search open in the header"))
+    phone(p, X, Y, cap(c, "Search downloads: the field on the keyboard"))
     status_bar(p, X, Y, notif=True)
-    xs = header(p, X, Y, None, lead="back")
-    y0 = Y + SB
-    fx, fw = X + 52, xs["right"] - X - 52 - 4
-    p.r(fx, y0 + 8, fw, 40, c["field"], c["line"], rx=20)
-    p.t(fx + 16, y0 + 33, "ubuntu", 15)
-    p.l(fx + 16 + tw("ubuntu", 15) + 2, y0 + 17, fx + 16 + tw("ubuntu", 15) + 2, y0 + 39, c["acc"], 1.6)
-    p.g("close", fx + fw - 20, y0 + 28, c["dim"], 0.7)
+    title_row(p, X, Y, "Downloads")
     found = [r for r in ROWS if "ubuntu" in r[1]]
     main_list(p, X, Y, rows=found, badges=False)
-    p.t(X + PW / 2, Y + SB + HDR + 50 + 76 * len(found) + 32, "2 of 12 downloads hold “ubuntu”", 12.5,
+    p.t(X + PW / 2, Y + SB + TITLE + 50 + 76 * len(found) + 32, "2 of 12 downloads hold “ubuntu”", 12.5,
         c["faint"], "middle", italic=True)
-    # the keyboard, open while typing
-    keyboard(p, X, Y)
-    p.badge(fx + 4, y0 + 8, 32)
+    fy = search_field_on_keyboard(p, X, Y, "ubuntu")
+    p.badge(X + 14, fy + 8, 32)
     gesture_bar(p, X, Y)
     save(p, "search")
 
@@ -915,11 +875,9 @@ SEL_ITEMS_1 = [("play", "Resume", False), ("pause", "Pause", True), ("trash", "D
 def selection_screen(p, X, Y, checked, items, title):
     c = p.c
     status_bar(p, X, Y, c["chipsel"], notif=True)
-    header(p, X, Y, title, lead="close", selected=True)
-    y = action_row(p, X, Y + SB + HDR, items, fill=c["chipsel"])
-    list_rows(p, X, y, ROWS, checked=checked, bottom=Y + PH - NAV - 52)
-    footer(p, X, Y, f"{len(checked)} of {len(ROWS)} selected", badge=False)
-    return y
+    title_row(p, X, Y, title, lead="close", fill=c["chipsel"])
+    main_list(p, X, Y, badges=False, checked=checked, above=58)
+    return action_bottom(p, X, Y, items, fill=c["chipsel"])
 
 
 def menu_rows(p, X, y, items, x0=None, x1=None):
@@ -947,11 +905,11 @@ def selection(c):
     p = new_pic(c, 2)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "Long press: selection mode"))
-    selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
-    p.badge(X + 14, Y + SB + 10, 10)
-    p.badge(X + PW * 0.6, Y + SB + HDR + 12, 36)
-    p.badge(X + PW - 30, Y + SB + HDR + 10, 11)
-    # right: More opens the rest of the context menu as a sheet that ends at its last item
+    o = selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
+    p.badge(X + PW - 24, Y + SB + 26, 10)
+    p.badge(X + PW * 0.6, o["top"] + 6, 104)
+    p.badge(X + PW - 30, o["top"] + 6, 11)
+    gesture_bar(p, X, Y)
     X = px(1)
     phone(p, X, Y, cap(c, "More: the rest of the context menu"))
     selection_screen(p, X, Y, {3}, SEL_ITEMS_1, "1 selected")
@@ -967,47 +925,28 @@ def selection(c):
     save(p, "selection")
 
 
+TASKS_MENU = [("Resume",), ("Pause", None, True), None, ("Start Queue", None, True), ("Stop Queue",), None,
+              ("Stop All",), None, ("Add Mirror…", None, True), ("Properties", None, True), None,
+              ("Rename…", None, True), ("Move To…", None, True), ("Note…", None, True), None, ("Delete", "chev")]
+
+
+DELETE_MENU = [("Selected…", None, True), None, ("All Finished…",), ("All Unfinished…",), ("All Missing Files…",),
+               ("Entire List…",)]
+
+
 def main_menu(c):
     p = new_pic(c, 3)
     Y = PY
-    menus = [
-        (None, [("File", "chev"), ("Tasks", "chev"), ("Help", "chev"), None, ("Trash",),
-                ("Settings",), ("About Herb's Download Manager",), None, ("Quit Herb's DM",)],
-         "☰ Main Menu"),
-        ("Tasks", [("Resume",), ("Pause", None, True), None, ("Start Queue", None, True), ("Stop Queue",), None,
-                   ("Stop All",), None, ("Add Mirror…", None, True), ("Properties", None, True), None,
-                   ("Rename…", None, True), ("Move To…", None, True), ("Note…", None, True), None,
-                   ("Delete", "chev")],
-         "☰ ▸ Tasks (nothing selected)"),
-        ("Delete", [("Selected…", None, True), None, ("All Finished…",), ("All Unfinished…",),
-                    ("All Missing Files…",), ("Entire List…",)],
-         "☰ ▸ Tasks ▸ Delete"),
-    ]
-    for i, (title, items, capt) in enumerate(menus):
+    for i, (sub, capt) in enumerate(((None, "☰ on the Downloads tab: the same sheet"),
+                                     (("Tasks", TASKS_MENU), "☰ ▸ Tasks (nothing selected)"),
+                                     (("Delete", DELETE_MENU), "☰ ▸ Tasks ▸ Delete"))):
         X = px(i)
         phone(p, X, Y, cap(c, capt))
-        status_bar(p, X, Y, notif=True)
-        xs = header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-        main_list(p, X, Y, badges=False)
-        yf = footer(p, X, Y, badge=False)
-        fab(p, X, yf, badge=False)
+        downloads_tab(p, X, Y, badges=False)
         scrim(p, X, Y)
-        mx0 = xs["menu"]
-        p.r(mx0 - 18, Y + SB + HDR / 2 - 18, 36, 36, c["hdr"], c["frame"], rx=10, sw=1.2)
-        p.g("menu", mx0, Y + SB + HDR / 2)
-        mw, mx, my = 270, X + PW - 278, Y + SB + HDR - 4
-        n = menu_height(items) + (44 if title else 0) + 12
-        p.r(mx, my, mw, n, c["sheet"], c["line"], rx=12)
-        y = my + 6
-        if title:
-            p.g("back", mx + 22, y + 21, c["text"], 0.8)
-            p.t(mx + 42, y + 27, title, 15, bold=True)
-            y += 44
-            p.l(mx, y - 2, mx + mw, y - 2, c["line"])
-        menu_rows(p, X, y, items, x0=mx + 18, x1=mx + mw - 22)
-        p.badge(mx - 4, my + 8, 2)
-        if i == 0:
-            p.badge(mx + mw - 30, my + 6 + 3 * 40 + 12 + 6, 40)
+        top = menu_sheet(p, X, Y, kind="app", sub=sub, badges=(i == 0))
+        if i:
+            p.badge(X + PW - 26, top + 30, 2)
         gesture_bar(p, X, Y)
     save(p, "main-menu")
 
@@ -1064,11 +1003,7 @@ def add_sheet(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "+ New Download: a bottom sheet over the list"))
-    status_bar(p, X, Y, notif=True)
-    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-    main_list(p, X, Y, badges=False)
-    yf = footer(p, X, Y, badge=False)
-    fab(p, X, yf, badge=False)
+    downloads_tab(p, X, Y, badges=False)
     scrim(p, X, Y)
     ys = sheet_top(p, X, Y + ADD_TOP, "New Download")
     p.badge(X + 180, Y + ADD_TOP + 34, 13)
@@ -1080,32 +1015,23 @@ def add_sheet(c):
 def add_links(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
-    phone(p, X, Y, cap(c, "Add Links: a shared or pasted page's files"))
-    status_bar(p, X, Y)
-    header(p, X, Y, "Add Links", lead="back", sub="from releases.example.org/24.04/")
-    p.badge(X + 150, Y + SB + 8, 19)
-    y = Y + SB + HDR + 10
+    phone(p, X, Y, cap(c, "Add Links: a tab of a shared page's files"))
+    y = Y + SB + TITLE + 10
     field(p, X + 16, y + 6, PW - 32, "Filter", "", h=44, trailing="search", bg=c["bg"])
     y += 62
-    p.t(X + 20, y + 18, "6 found · 4 checked", 13, c["dim"])
+    p.t(X + 20, y + 18, "5 found · 3 checked", 13, c["dim"])
     p.t(X + PW - 20, y + 18, "Check All", 13.5, c["acc"], "end", bold=True)
     y += 30
     p.l(X, y, X + PW, y)
     items = [
         (True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · Download", None),
         (True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · mirror of the one above", None),
-        (True, "SHA256SUMS", "1 KB · Download", None),
         (True, "ubuntu-24.04.2-live-server-amd64.iso", "2.6 GB · Download", None),
         (False, "ubuntu-24.04.2-netboot.tar.gz", "Offline (404 Not Found)", "red"),
         (False, "release-video.m3u8", "Stream · 1080p · 12 min", None),
     ]
     for ok, name, sub, col in items:
-        bx = X + 30
-        if ok:
-            p.r(bx - 10, y + 18, 20, 20, c["acc"], rx=4)
-            p.g("check", bx, y + 28, "#ffffff", 0.75)
-        else:
-            p.r(bx - 10, y + 18, 20, 20, stroke=c["dim"], rx=4, sw=1.6)
+        checkbox(p, X + 20, y + 18, ok, "")
         p.t(X + 56, y + 26, name, 14.5, maxw=PW - 72)
         p.t(X + 56, y + 46, sub, 12.5, c["red"] if col else c["dim"], maxw=PW - 72)
         y += 60
@@ -1116,13 +1042,16 @@ def add_links(c):
         p.circ(X + PW - 32 if on else X + PW - 52, y + 18, 9, "#ffffff")
         p.t(X + 20, y + 23, lab, 14)
         y += 38
-    yb = Y + PH - NAV - 92
-    p.r(X, yb, PW, 92 + NAV, c["hdr"])
-    p.r(X, Y + PH - 24, PW, 24, c["hdr"], rx=24)
-    p.t(X + 16, yb + 24, "4 links checked: 3 downloads, 1 with a mirror", 12.5, c["dim"])
-    button(p, X + 12, yb + 40, "Cancel", "text", w=80)
-    button(p, X + PW - 16 - 110 - 8 - 124, yb + 40, "Add to Queue", "outlined", w=124)
-    button(p, X + PW - 16 - 110, yb + 40, "Download", "filled", w=110)
+    status_bar(p, X, Y)
+    title_row(p, X, Y, "Add Links", sub="from releases.example.org/24.04/")
+    p.badge(X + 150, Y + SB + 8, 19)
+    top = bottom(p, X, Y, 92)
+    p.t(X + 16, top + 24, "3 links checked: 2 downloads, 1 with a mirror", 12.5, c["dim"])
+    button(p, X + 12, top + 40, "Cancel", "text", w=80)
+    button(p, X + PW - 16 - 110 - 8 - 124, top + 40, "Add to Queue", "outlined", w=124)
+    button(p, X + PW - 16 - 110, top + 40, "Download", "filled", w=110)
+    o = button_row(p, X, Y, tabs=TABS_N + 1)
+    p.badge(X + PW - 14, top + 6, 104)
     gesture_bar(p, X, Y)
     save(p, "add-links")
 
@@ -1132,11 +1061,12 @@ DETAIL_ACTIONS = [("pause", "Pause", False), ("retry", "Restart", False), ("copy
 
 
 def detail_top(p, X, Y):
+    """A download's own tab: its title row, the bar of segments and the figures; its commands go at the bottom."""
     c = p.c
     status_bar(p, X, Y, notif=True)
-    header(p, X, Y, "ubuntu-24.04.2-desktop-amd64.iso", lead="back", sub="Downloading")
-    p.badge(X + 14, Y + SB + 12, 20)
-    y = Y + SB + HDR + 16
+    title_row(p, X, Y, "ubuntu-24.04.2-desktop-amd64.iso", sub="Downloading")
+    p.badge(X + PW - 24, Y + SB + 26, 20)
+    y = Y + SB + TITLE + 16
     segbar(p, X + 16, y, PW - 32, 16, UBU, rx=4)
     y += 52
     p.t(X + 16, y, "47%", 26, bold=True)
@@ -1144,8 +1074,6 @@ def detail_top(p, X, Y):
     p.t(X + 84, y + 15, "6.2 MB/s · 6 min left", 13.5, c["dim"])
     y += 30
     p.l(X, y, X + PW, y, c["line"], 0.8)
-    y = action_row(p, X, y, DETAIL_ACTIONS)
-    p.badge(X + PW - 12, y - 50, 36)
     return y
 
 
@@ -1165,11 +1093,17 @@ def tabs(p, X, y, names, sel):
 TABS = ["Info", "Connections", "Mirrors", "Options"]
 
 
+def detail_bottom(p, X, Y):
+    o = action_bottom(p, X, Y, DETAIL_ACTIONS, tabs=TABS_N + 1)
+    p.badge(X + PW - 12, o["top"] + 6, 104)
+    return o
+
+
 def detail(c):
     p = new_pic(c, 2)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "Download screen ▸ Connections"))
+    phone(p, X, Y, cap(c, "A download's tab ▸ Connections"))
     y = detail_top(p, X, Y)
     y = tabs(p, X, y, TABS, 1)
     p.t(X + 16, y + 30, "14 of 32 connections working", 14)
@@ -1183,20 +1117,20 @@ def detail(c):
              ("mirror.example.net", "Downloading · 480 KB/s", "1.40–1.62 GB", "acc"),
              ("mirror.example.net", "Connecting", "2.11–2.30 GB", "wait"),
              ("releases.example.org", "Retrying in 5 s", "3.02–3.21 GB", "wait"),
-             ("ftp.example.edu", "Downloading · 455 KB/s", "3.55–3.80 GB", "acc")]
+             ("ftp.example.edu", "Downloading · 455 KB/s", "3.55–3.80 GB", "acc"),
+             ("mirror.example.net", "Downloading · 430 KB/s", "3.80–3.95 GB", "acc"),
+             ("ftp.example.edu", "Connecting", "3.95–4.00 GB", "wait")]
     for host, st, rng, col in conns:
-        if y + 58 > Y + PH - 20:
-            break
         p.circ(X + 24, y + 26, 5, c[col])
         p.t(X + 40, y + 24, host, 14.5, maxw=180)
         p.t(X + PW - 16, y + 24, rng, 12.5, c["dim"], "end")
         p.t(X + 40, y + 44, st, 12.5, c["dim"])
         y += 58
         p.l(X + 40, y, X + PW, y, c["line"], 0.8)
+    detail_bottom(p, X, Y)
     gesture_bar(p, X, Y)
-    # Mirrors: tap a source to pick it, then act on it with the buttons under the list
     X = px(1)
-    phone(p, X, Y, cap(c, "Download screen ▸ Mirrors"))
+    phone(p, X, Y, cap(c, "A download's tab ▸ Mirrors"))
     y = detail_top(p, X, Y)
     y = tabs(p, X, y, TABS, 2)
     srcs = [(True, "releases.example.org/…/ubuntu-24.04.2-desktop-amd64.iso", "Link · Working · 6 conn. · 2.8 MB/s",
@@ -1209,12 +1143,7 @@ def detail(c):
     for on, url, st, col, picked in srcs:
         if picked:
             p.r(X, y, PW, 62, c["chipsel"])
-        bx = X + 30
-        if on:
-            p.r(bx - 10, y + 18, 20, 20, c["acc"], rx=4)
-            p.g("check", bx, y + 28, "#ffffff", 0.75)
-        else:
-            p.r(bx - 10, y + 18, 20, 20, stroke=c["dim"], rx=4, sw=1.6)
+        checkbox(p, X + 20, y + 18, on, "")
         p.t(X + 56, y + 26, url, 14, maxw=PW - 72)
         p.t(X + 56, y + 46, st, 12.5, c["red"] if col else c["dim"], maxw=PW - 72)
         y += 62
@@ -1227,6 +1156,7 @@ def detail(c):
     button(p, X + 16, y + 46, "Add Mirror…", "outlined", h=36)
     y += 46
     p.t(X + 16, y + 60, "Tap a source to pick it; its box turns it on or off.", 12, c["dim"])
+    detail_bottom(p, X, Y)
     gesture_bar(p, X, Y)
     save(p, "detail")
 
@@ -1235,7 +1165,7 @@ def detail_info(c):
     p = new_pic(c, 2)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "Download screen ▸ Info"))
+    phone(p, X, Y, cap(c, "A download's tab ▸ Info"))
     y = detail_top(p, X, Y)
     y = tabs(p, X, y, TABS, 0)
     rows = [("Link", "https://releases.example.org/24.04/ubuntu-…"), ("Folder", "Download"),
@@ -1250,9 +1180,10 @@ def detail_info(c):
     p.t(X + 16, y + 26, "Note", 12.5, c["dim"])
     p.t(X + 16, y + 46, "For the lab laptops", 14.5)
     p.g("edit", X + PW - 32, y + 36, c["text"], 0.9)
+    detail_bottom(p, X, Y)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "Download screen ▸ Options"))
+    phone(p, X, Y, cap(c, "A download's tab ▸ Options"))
     y = detail_top(p, X, Y)
     y = tabs(p, X, y, TABS, 3)
     p.t(X + 16, y + 34, "Connections", 15)
@@ -1274,8 +1205,17 @@ def detail_info(c):
     field(p, X + 16, y, PW - 32, "Algorithm", "SHA-256 (picked from the length)", trailing="down", bg=c["bg"])
     y += 66
     field(p, X + 16, y, PW - 32, "Expected value", "9f2c…41ab", trailing="paste", bg=c["bg"])
+    detail_bottom(p, X, Y)
     gesture_bar(p, X, Y)
     save(p, "detail-info")
+
+
+def plain_tab(p, X, Y, title, sub=None, tabs=TABS_N, fwd=False):
+    """A tab with nothing of its own at the bottom: status bar, title row, and the button row alone."""
+    status_bar(p, X, Y)
+    title_row(p, X, Y, title, sub=sub)
+    bottom(p, X, Y, 0)
+    return button_row(p, X, Y, tabs=tabs, fwd=fwd)
 
 
 def settings(c):
@@ -1296,21 +1236,12 @@ def settings(c):
     ]
     for i, g in enumerate(groups):
         X = px(i)
-        phone(p, X, Y, cap(c, ("Settings", "Settings, scrolled", "Settings, scrolled further")[i]))
-        y = Y + SB + HDR + 4
+        phone(p, X, Y, cap(c, ("Settings: a tab of its own", "Settings, scrolled", "Settings, scrolled further")[i]))
+        y = Y + SB + TITLE + 4
         for lab, val in g:
             if val is None:
-                p.t(X + 16, y + 26, lab, 13, c["acc"] if "Suggested" not in lab else c["badge"], bold=True)
+                p.t(X + 16, y + 26, lab, 13, c["acc"], bold=True)
                 y += 36
-                continue
-            if val == "sugg":
-                p.r(X + 8, y + 2, PW - 16, 58, stroke=c["badge"], rx=10, dash=True, sw=1.4)
-                p.t(X + 16, y + 26, lab, 15)
-                p.t(X + 16, y + 46, "downloads wait while on mobile data", 12.5, c["dim"])
-                p.r(X + PW - 64, y + 18, 44, 24, c["btn"], rx=12)
-                p.circ(X + PW - 52, y + 30, 9, "#ffffff")
-                p.badge(X + PW - 14, y + 4, 25)
-                y += 62
                 continue
             if val in ("swd1", "wifi0"):  # a switch with a line under its label
                 on = val == "swd1"
@@ -1318,7 +1249,7 @@ def settings(c):
                         else "Downloads wait while on mobile data")
                 p.t(X + 16, y + 28, lab, 15)
                 p.t(X + 16, y + 47, desc, 12, c["dim"], maxw=PW - 96)
-                p.r(X + PW - 64, y + 20, 44, 24, c["acc"] if on else c["btn"], rx=12)  # centred on the two-line row
+                p.r(X + PW - 64, y + 20, 44, 24, c["acc"] if on else c["btn"], rx=12)
                 p.circ(X + PW - 32 if on else X + PW - 52, y + 32, 9, "#ffffff")
                 p.badge(X + PW - 74, y + 4, 46 if on else 25)
                 y += 62
@@ -1333,10 +1264,12 @@ def settings(c):
             p.t(X + 16, y + 24, lab, 15)
             p.t(X + 16, y + 43, val, 12.5, c["dim"])
             y += 53
-        status_bar(p, X, Y)
-        header(p, X, Y, "Settings", lead="back")
+        if i == 2:
+            p.t(X + 16, y + 30, "Browser follows (settings-browser.png)", 12.5, c["faint"], italic=True)
+        plain_tab(p, X, Y, "Settings")
         if i == 0:
-            p.badge(X + PW - 14, Y + SB + HDR + 18, 24)
+            p.badge(X + PW - 14, Y + SB + TITLE + 18, 24)
+            p.badge(X + 110, Y + SB + 14, 99)
         gesture_bar(p, X, Y)
     save(p, "settings")
 
@@ -1484,10 +1417,7 @@ TRASHED = [("ZIP", "photos-backup-october.zip", "2.1 GB · from Download · dele
 
 def trash_screen(p, X, Y, picked):
     c = p.c
-    status_bar(p, X, Y)
-    header(p, X, Y, "Trash", lead="back", sub="3 files · 4.1 GB")
-    y = action_row(p, X, Y + SB + HDR, [("retry", "Restore", not picked), ("trash", "Delete Forever", not picked),
-                                        ("emptytrash", "Empty Trash", False)])
+    y = Y + SB + TITLE
     for i, (ft, name, sub) in enumerate(TRASHED):
         on = i in picked
         if on:
@@ -1503,7 +1433,12 @@ def trash_screen(p, X, Y, picked):
     p.t(X + 16, y + 34, "Files stay here until you delete them forever", 12.5, c["faint"], italic=True)
     p.t(X + 16, y + 52, "or empty the Trash. Restore puts a file back", 12.5, c["faint"], italic=True)
     p.t(X + 16, y + 70, "in its folder and its download back in the list.", 12.5, c["faint"], italic=True)
+    status_bar(p, X, Y)
+    title_row(p, X, Y, "Trash", sub="3 files · 4.1 GB")
+    o = action_bottom(p, X, Y, [("retry", "Restore", not picked), ("trash", "Delete Forever", not picked),
+                                ("emptytrash", "Empty Trash", False)], tabs=TABS_N + 1)
     gesture_bar(p, X, Y)
+    return o
 
 
 def trash(c):
@@ -1511,10 +1446,10 @@ def trash(c):
     p = new_pic(c, 2)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "☰ ▸ Trash; tap a file to pick it"))
-    trash_screen(p, X, Y, {0})
-    p.badge(X + 14, Y + SB + 10, 40)
-    p.badge(X + PW - 14, Y + SB + HDR + 10, 40)
+    phone(p, X, Y, cap(c, "☰ ▸ Trash: a tab; tap a file to pick it"))
+    o = trash_screen(p, X, Y, {0})
+    p.badge(X + PW - 24, Y + SB + 26, 40)
+    p.badge(X + PW - 14, o["top"] + 6, 104)
     X = px(1)
     phone(p, X, Y, cap(c, "Empty Trash asks first"))
     trash_screen(p, X, Y, set())
@@ -1529,11 +1464,7 @@ def about(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "☰ ▸ About Herb's Download Manager"))
-    status_bar(p, X, Y, notif=True)
-    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-    main_list(p, X, Y, badges=False)
-    yf = footer(p, X, Y, badge=False)
-    fab(p, X, yf, badge=False)
+    downloads_tab(p, X, Y, badges=False)
     scrim(p, X, Y)
     dx, dy, dw = X + 24, Y + SB + HDR + 20, PW - 48
     lines = [("Herb's Download Manager", 18, "text", True), (f"Version {VERSION}", 13, "dim", False),
@@ -1577,13 +1508,9 @@ def delete(c):
     gesture_bar(p, X, Y)
     X = px(1)
     phone(p, X, Y, cap(c, "…then “2 removed” with Undo"))
-    status_bar(p, X, Y, notif=True)
-    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
     left = [r for i, r in enumerate(ROWS) if i not in (0, 3)]
-    main_list(p, X, Y, rows=left, badges=False)
-    yf = footer(p, X, Y, badge=False, note=("2 removed", "Undo"))
-    fab(p, X, yf, badge=False)
-    p.badge(X + PW - 100, yf + 6, 33)
+    o = downloads_tab(p, X, Y, rows=left, badges=False, note=("2 removed", "Undo"))
+    p.badge(X + 120, o["top"] + 8, 33)
     gesture_bar(p, X, Y)
     save(p, "delete")
 
@@ -1592,11 +1519,7 @@ def quit_question(c):
     p = new_pic(c, 1)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "☰ ▸ Quit Herb's DM while downloads run"))
-    status_bar(p, X, Y, notif=True)
-    header(p, X, Y, "Herb's DM", icons=("browse", "search", "menu"))
-    main_list(p, X, Y, badges=False)
-    yf = footer(p, X, Y, badge=False)
-    fab(p, X, yf, badge=False)
+    downloads_tab(p, X, Y, badges=False)
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Downloads are running.",
                    ["Pause them and quit? They go on", "the next time you open Herb's DM."], [],
@@ -1744,49 +1667,170 @@ def history_list(p, X, y, groups, trail="close"):
     return y
 
 
-def history_screen(p, X, Y, n=7):
+def title_row(p, X, Y, title, sub=None, lead=None, fill=None, fg=None):
+    c = p.c
+    y0 = Y + SB
+    p.r(X, y0, PW, TITLE, fill or c["hdr"])
+    tx = X + 20
+    if lead:   # only selection mode's ✕ (leave selection); Back is ‹ in the bottom row
+        p.g(lead, X + 28, y0 + TITLE / 2, fg or c["text"])
+        tx = X + 56
+    maxw = X + PW - 16 - tx
+    if sub:
+        p.t(tx, y0 + 22, title, 17, fg, bold=True, maxw=maxw)
+        p.t(tx, y0 + 41, sub, 12.5, c["dim"], maxw=maxw)
+    else:
+        p.t(tx, y0 + 34, title, 20, fg, bold=True, maxw=maxw)
+    return y0 + TITLE
+
+
+def bottom(p, X, Y, above, inc=False, fill=None):
+    """The bottom block's ground: `above` dp of the tab's own things over the button row; returns its top."""
+    c = p.c
+    bar = c["inc"] if inc else c["hdr"]
+    row_y = Y + PH - NAV - EROW
+    top = row_y - above
+    p.r(X, top, PW, Y + PH - top - 24, fill or bar)
+    p.r(X, row_y, PW, Y + PH - row_y - 24, bar)
+    p.r(X, Y + PH - 40, PW, 40, bar, rx=24)
+    p.l(X, top, X + PW, top, c["line"], 0.8)
+    return top
+
+
+def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, tabs_on=False):
+    """Edge's button row: five slots sharing the width (72 dp each on a 360 dp phone, Edge's 64 x 52 dp button centred
+    in each), 24 dp icons, no labels. ‹ Back · › Forward · the middle (Downloads, or + New Download on the Downloads
+    tab) · the tab button with the count · ☰ [101]."""
+    c = p.c
+    fg = c["inctext"] if inc else c["text"]
+    off = c["incoff"] if inc else c["off"]
+    row_y = Y + PH - NAV - EROW
+    slot = PW / 5
+    cx = [X + slot * i + slot / 2 for i in range(5)]
+    cy = row_y + EROW / 2
+    p.g("back", cx[0], cy, fg if back else off, 0.9)
+    p.g("fwd", cx[1], cy, fg if fwd else off, 0.9)
+    if mid == "new":   # Edge's + in its middle slot: here it adds a download
+        p.r(cx[2] - 22, cy - 15, 44, 30, c["acc"], rx=15)
+        p.g("plus", cx[2], cy, "#ffffff", 0.9)
+    else:
+        p.g("dl", cx[2], cy, fg, 0.95)
+    if tabs_on:        # on the Tabs page the tab button is shown pressed
+        p.r(cx[3] - 26, cy - 18, 52, 36, c["incpill"] if inc else c["chipsel"], rx=18)
+    p.r(cx[3] - 11, cy - 11, 22, 22, stroke=fg, rx=5, sw=1.9)
+    n = str(tabs) if tabs <= 99 else "∞"
+    p.t(cx[3], cy + 4.5, n, 12 if len(n) < 2 else 10.5, fg, "middle", bold=True)
+    p.g("menu", cx[4], cy, fg)
+    return dict(row=row_y, cx=cx, cy=cy)
+
+
+def downloads_tab_bottom(p, X, Y, status=FOOTER, queue="qstop", note=None, tabs=TABS_N, back=True):
+    """The Downloads tab's bottom: the status line with Stop / Start Queue [9], then Search where Edge keeps its search
+    field [32] beside the labelled Browse [41], then the button row with + New Download in Edge's middle slot [8, 103]."""
+    c = p.c
+    top = bottom(p, X, Y, 96)
+    if note:
+        p.t(X + 16, top + 26, note[0], 14, c["text"], bold=True)
+        p.t(X + PW - 76, top + 26, note[1], 14, c["acc"], "end", bold=True)
+    else:
+        p.t(X + 16, top + 25, status, 12.5, c["dim"], maxw=PW - 84)
+    qx = X + PW - 60
+    p.r(qx, top + 4, 48, 32, stroke=c["frame"], rx=16, sw=1.2)
+    p.g(queue, qx + 24, top + 20, c["text"], 0.8)
+    fy = top + 40
+    bw = 108
+    p.r(X + 8, fy, PW - 24 - bw, EPILL, c["field"], c["line"], rx=24)
+    p.g("search", X + 30, fy + 24, c["dim"], 0.8)
+    p.t(X + 48, fy + 29, "Search downloads", 14, c["faint"])
+    bx = X + PW - 8 - bw
+    p.r(bx, fy, bw, EPILL, c["btn"], rx=24)
+    p.g("globe", bx + 26, fy + 24, c["text"], 0.9)
+    p.t(bx + 44, fy + 29, "Browse", 14, bold=True)
+    o = button_row(p, X, Y, mid="new", tabs=tabs, back=back)
+    o.update(top=top, q=(qx + 24, top + 20), fy=fy, browse=bx + bw / 2)
+    return o
+
+
+def downloads_tab(p, X, Y, rows=ROWS, badges=True, banner=False, note=None, tabs=TABS_N, back=True,
+                  status=FOOTER, queue="qstop"):
+    status_bar(p, X, Y, notif=True)
+    title_row(p, X, Y, "Downloads")
+    main_list(p, X, Y, rows=rows, badges=badges, banner=banner)
+    return downloads_tab_bottom(p, X, Y, status, queue, note, tabs, back)
+
+
+def action_bottom(p, X, Y, items, fill=None, tabs=TABS_N, back=True):
+    """A tab's own commands as icons over words, at the bottom over the button row, in thumb reach [104]."""
+    c = p.c
+    top = bottom(p, X, Y, 58, fill=fill)
+    action_row(p, X, top, items, fill=fill or c["hdr"])
+    o = button_row(p, X, Y, tabs=tabs, back=back)
+    o["top"] = top
+    return o
+
+
+def field_bottom(p, X, Y, hint, btn=None, dim=False, tabs=TABS_N + 1):
+    """A search field where Edge keeps its own, with the tab's one command beside it, over the button row."""
+    c = p.c
+    top = bottom(p, X, Y, 64)
+    fy = top + 8
+    bw = tw(btn[1], 14) + 58 if btn else 0
+    p.r(X + 8, fy, PW - 16 - (bw + 8 if btn else 0), EPILL, c["field"], c["line"], rx=24)
+    p.g("search", X + 30, fy + 24, c["off"] if dim else c["dim"], 0.8)
+    p.t(X + 48, fy + 29, hint, 14, c["off"] if dim else c["faint"])
+    if btn:
+        bx = X + PW - 8 - bw
+        p.r(bx, fy, bw, EPILL, c["btn"], rx=24)
+        p.g(btn[0], bx + 26, fy + 24, c["off"] if dim else c["text"], 0.85)
+        p.t(bx + 44, fy + 29, btn[1], 14, c["off"] if dim else c["text"], bold=True)
+    o = button_row(p, X, Y, tabs=tabs)
+    o.update(top=top, fy=fy)
+    return o
+
+
+def tip_at(p, X, cx, y_bottom, lines):
+    """A tooltip centred over a button at cx, kept inside the screen."""
+    w = max(tw(s, 12.5) for s in lines) + 24
+    right = min(X + PW - 8, max(X + 8 + w, cx + w / 2))
+    tooltip(p, right, y_bottom, lines)
+
+
+def history_tab(p, X, Y, groups=HISTORY, sub="7 pages", dim=False):
+    y = history_list(p, X, Y + SB + TITLE + 4, groups) if groups else None
     status_bar(p, X, Y)
-    xs = header(p, X, Y, "History", icons=("search", "menu"), lead="back", sub=f"{n} pages")
-    y = action_row(p, X, Y + SB + HDR, [("sweep", "Clear History…", False)])
-    return xs, y
+    title_row(p, X, Y, "History", sub=sub)
+    o = field_bottom(p, X, Y, "Search History", ("sweep", "Clear History…"), dim=dim)
+    o["end"] = y
+    return o
 
 
 def history(c):
     p = new_pic(c, 4)
     Y = PY
-    # 1: the list, by day, newest first; ✕ removes one page, with Undo
     X = px(0)
-    phone(p, X, Y, cap(c, "☰ ▸ History: by day, newest first"))
-    xs, y = history_screen(p, X, Y, 6)
+    phone(p, X, Y, cap(c, "☰ ▸ History: a tab, by day"))
     groups = [(d, [r for r in rows if r[1] != "Blender 4.3"]) for d, rows in HISTORY]
-    history_list(p, X, y, groups)
-    note_bar(p, X, Y + PH - NAV - 8, "“Blender 4.3” removed", "Undo")
-    p.badge(X + 14, Y + SB + 10, 49)
-    p.badge(X + PW - 30, y + 36 + 10, 49)
-    p.badge(X + PW - 14, Y + PH - NAV - 56, 53)
+    o = history_tab(p, X, Y, groups, "6 pages")
+    note_bar(p, X, o["top"] - 8, "“Blender 4.3” removed", "Undo")
+    p.badge(X + PW - 24, Y + SB + 26, 49)
+    p.badge(X + PW - 30, Y + SB + TITLE + 4 + 36 + 10, 49)
+    p.badge(X + PW - 14, o["top"] - 56, 53)
+    p.badge(X + 14, o["fy"] + 4, 49)
+    p.badge(X + PW - 14, o["fy"] + 4, 50)
     gesture_bar(p, X, Y)
-    # 2: Search, as in the main screen
     X = px(1)
-    phone(p, X, Y, cap(c, "Search in History"))
-    status_bar(p, X, Y)
-    xs = header(p, X, Y, None, lead="back")
-    y0 = Y + SB
-    fx, fw = X + 52, xs["right"] - X - 52 - 4
-    p.r(fx, y0 + 8, fw, 40, c["field"], c["line"], rx=20)
-    p.t(fx + 16, y0 + 33, "ubuntu", 15)
-    p.l(fx + 16 + tw("ubuntu", 15) + 2, y0 + 17, fx + 16 + tw("ubuntu", 15) + 2, y0 + 39, c["acc"], 1.6)
-    p.g("close", fx + fw - 20, y0 + 28, c["dim"], 0.7)
-    y = Y + SB + HDR + 4
+    phone(p, X, Y, cap(c, "Search History: the field on the keyboard"))
     found = [(d, [r for r in rows if "buntu" in r[1] or "buntu" in r[2]]) for d, rows in HISTORY]
-    y = history_list(p, X, y, [g for g in found if g[1]])
+    y = history_list(p, X, Y + SB + TITLE + 4, [g for g in found if g[1]])
     p.t(X + PW / 2, y + 30, "3 of 7 pages hold “ubuntu”", 12.5, c["faint"], "middle", italic=True)
-    p.badge(fx + 4, y0 + 8, 49)
+    status_bar(p, X, Y)
+    title_row(p, X, Y, "History", sub="7 pages")
+    fy = search_field_on_keyboard(p, X, Y, "ubuntu")
+    p.badge(X + 14, fy + 8, 49)
     gesture_bar(p, X, Y)
-    # 3: Clear History… asks for the time range
     X = px(2)
     phone(p, X, Y, cap(c, "Clear History… asks how far back"))
-    xs, y = history_screen(p, X, Y)
-    history_list(p, X, y, HISTORY)
+    history_tab(p, X, Y)
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Clear History?", ["Takes visited pages out of History.",
                                                "Favorites, downloads and sign-ins stay."],
@@ -1794,47 +1838,42 @@ def history(c):
                    [("Clear", "text"), ("Cancel", "filled")])
     p.badge(X + PW - 30, dy + 6, 50)
     gesture_bar(p, X, Y)
-    # 4: nothing in History (after Everything, or before any browsing)
     X = px(3)
     phone(p, X, Y, cap(c, "History with nothing in it"))
-    status_bar(p, X, Y)
-    xs = header(p, X, Y, "History", icons=("search", "menu"), lead="back", sub="none yet")
-    p.r(xs["search"] - 18, Y + SB + 10, 36, 36, c["hdr"])   # nothing to search: dimmed
-    p.g("search", xs["search"], Y + SB + HDR / 2, c["off"])
-    action_row(p, X, Y + SB + HDR, [("sweep", "Clear History…", True)])
-    cy = Y + 330
+    cy = Y + 300
     p.r(X + PW / 2 - 28, cy - 40, 56, 56, stroke=c["faint"], rx=14, sw=1.6)
     p.g("history", X + PW / 2, cy - 12, c["faint"], 1.2)
     p.t(X + PW / 2, cy + 46, "No pages yet", 17, c["text"], "middle", bold=True)
     p.t(X + PW / 2, cy + 74, "Pages you visit show here,", 14, c["dim"], "middle")
     p.t(X + PW / 2, cy + 94, "newest first. Incognito pages don't.", 14, c["dim"], "middle")
     p.badge(X + PW / 2 + 74, cy + 40, 49)
+    history_tab(p, X, Y, [], "none yet", dim=True)
     gesture_bar(p, X, Y)
     save(p, "history")
 
 
 def favorites_screen(p, X, Y, rows):
-    c = p.c
-    status_bar(p, X, Y)
-    header(p, X, Y, "Favorites", lead="back", sub=f"{len(rows)} pages" if rows else "none yet")
-    y = Y + SB + HDR + 4
+    y = Y + SB + TITLE + 4
     for letter, title, sub in rows:
         y = page_row(p, X, y, letter, title, sub, "edit")
-    return y
+    o = plain_tab(p, X, Y, "Favorites", sub=f"{len(rows)} pages" if rows else "none yet", tabs=TABS_N + 1)
+    o["end"] = y
+    o["top"] = Y + PH - NAV - EROW
+    return o
 
 
 def favorites(c):
     p = new_pic(c, 4)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "☰ ▸ Favorites: tap to open, ✎ to edit"))
-    y = favorites_screen(p, X, Y, FAVORITES)
+    phone(p, X, Y, cap(c, "☰ ▸ Favorites: a tab; tap to open, ✎ to edit"))
+    o = favorites_screen(p, X, Y, FAVORITES)
+    y = o["end"]
     p.t(X + 16, y + 34, "While browsing, ☰ ▸ Add to Favorites keeps", 12.5, c["faint"], italic=True)
     p.t(X + 16, y + 52, "the page you're on here.", 12.5, c["faint"], italic=True)
-    p.badge(X + 14, Y + SB + 10, 51)
-    p.badge(X + PW - 14, Y + SB + HDR + 14, 51)
+    p.badge(X + PW - 24, Y + SB + 26, 51)
+    p.badge(X + PW - 14, Y + SB + TITLE + 14, 51)
     gesture_bar(p, X, Y)
-    # 2: ✎ opens Edit Favorite: rename, or remove
     X = px(1)
     phone(p, X, Y, cap(c, "✎ Edit Favorite: rename or remove"))
     favorites_screen(p, X, Y, FAVORITES)
@@ -1855,11 +1894,10 @@ def favorites(c):
     button(p, dx + dw - 20 - 80 - 8 - 84, by, "Cancel", "text", w=84)
     p.badge(dx + dw - 6, dy + 6, 51)
     gesture_bar(p, X, Y)
-    # 3: nothing yet
     X = px(2)
     phone(p, X, Y, cap(c, "Favorites with nothing in it"))
     favorites_screen(p, X, Y, [])
-    cy = Y + 330
+    cy = Y + 300
     p.r(X + PW / 2 - 28, cy - 40, 56, 56, stroke=c["faint"], rx=14, sw=1.6)
     p.g("star", X + PW / 2, cy - 12, c["faint"], 1.2)
     p.t(X + PW / 2, cy + 46, "No favorites yet", 17, c["text"], "middle", bold=True)
@@ -1867,39 +1905,40 @@ def favorites(c):
     p.t(X + PW / 2, cy + 94, "☰ ▸ Add to Favorites to keep the page here.", 14, c["dim"], "middle")
     p.badge(X + PW / 2 + 90, cy + 40, 51)
     gesture_bar(p, X, Y)
-    # 4: after Remove: the list without it, and the note with Undo
     X = px(3)
     phone(p, X, Y, cap(c, "Remove: a note with Undo"))
-    favorites_screen(p, X, Y, FAVORITES[1:])
-    note_bar(p, X, Y + PH - NAV - 8, "“Ubuntu releases” removed", "Undo")
-    p.badge(X + PW - 14, Y + PH - NAV - 56, 53)
+    o = favorites_screen(p, X, Y, FAVORITES[1:])
+    note_bar(p, X, o["top"] - 8, "“Ubuntu releases” removed", "Undo")
+    p.badge(X + PW - 14, o["top"] - 56, 53)
     gesture_bar(p, X, Y)
     save(p, "favorites")
 
 
 def browser_tooltips(c):
-    """Long press on the icon-only buttons of History and Favorites [38]."""
+    """Long press on the icon-only buttons of History, Found on this page and Favorites [38]."""
     p = new_pic(c, 3)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "History: long press on ✕"))
-    xs, y = history_screen(p, X, Y)
-    history_list(p, X, y, HISTORY)
-    tooltip(p, X + PW - 50, y + 36 + 32 + 25, ["Remove from History", "take this page out (Undo brings it back)"])  # beside the first ✕
-    p.badge(X + 14, Y + SB + 10, 49)
+    history_tab(p, X, Y)
+    tooltip(p, X + PW - 50, Y + SB + TITLE + 4 + 36 + 32 + 25, ["Remove from History",
+                                                                "take this page out (Undo brings it back)"])
+    p.badge(X + PW - 24, Y + SB + 26, 49)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "History: long press on 🔍"))
-    xs, y = history_screen(p, X, Y)
-    history_list(p, X, y, HISTORY)
-    tooltip(p, X + PW - 8, Y + SB + HDR + 54, ["Search History", "show only pages whose title or address", "holds some text"])
-    p.badge(X + 14, Y + SB + 10, 49)
+    phone(p, X, Y, cap(c, "Found on this page: long press on ✕"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    f = found_sheet(p, X, Y, badges=False)
+    xx, xy = f["x"][0]
+    tooltip(p, X + PW - 8, xy - 16, ["Remove from this list", "take “Ubuntu 24.04 release video” off this list"])
+    p.badge(xx - 16, xy + 14, 106)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "Favorites: long press on ✎"))
     favorites_screen(p, X, Y, FAVORITES)
-    tooltip(p, X + PW - 50, Y + SB + HDR + 4 + 32 + 25, ["Edit Favorite", "rename this favorite or remove it"])  # beside the first row's ✎
-    p.badge(X + 14, Y + SB + 10, 51)
+    tooltip(p, X + PW - 50, Y + SB + TITLE + 4 + 32 + 25, ["Edit Favorite", "rename this favorite or remove it"])
+    p.badge(X + PW - 24, Y + SB + 26, 51)
     gesture_bar(p, X, Y)
     save(p, "browser-tooltips")
 
@@ -1907,11 +1946,15 @@ def browser_tooltips(c):
 # --------------------------------------------------------------------------------------------------------
 # tabs in the browser (tabs.png, tabs-more.png) [54–61]
 
-OPEN_TABS = [("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 5 found"),
-             ("A", "Big Buck Bunny", "archive.org · 2 found"),
-             ("G", "ubuntu 24.04 iso", "Google search")]
-INC_TABS = [("V", "Video page", "videos.example.net · 1 found"),
-            ("F", "Forum thread", "forum.example.com")]
+ALL_TABS = [(("g", "dl"), "Downloads", "12 downloads · 2 running", False),
+            ("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 5 found", True),
+            ("A", "Big Buck Bunny", "archive.org · 2 found", True),
+            ("G", "ubuntu 24.04 iso", "Google search", True),
+            (("g", "gear"), "Settings", "Browser", True)]
+
+
+INC_TABS = [("V", "Video page", "videos.example.net · 1 found", True),
+            ("F", "Forum thread", "forum.example.com", True)]
 
 
 def tint(c):
@@ -1920,18 +1963,32 @@ def tint(c):
                 chipsel=c["incpill"])
 
 
-def tab_row(p, X, y, letter, title, sub, current=False, incognito=False, h=64):
-    """One open tab: the site's icon, the title, site · found count, ✕ to close it [55, 57, 58]."""
+def tab_icon(p, cx, cy, icon, col=None):
     c = p.c
-    if current:   # the tab shown in the browser: a tinted card and a bar at its left
+    if isinstance(icon, tuple):
+        kind, v = icon
+        if kind == "g":
+            p.r(cx - 14, cy - 14, 28, 28, c["btn"], rx=8)
+            p.g(v, cx, cy, col or c["text"], 0.72)
+        else:
+            p.ftile(cx, cy, v)
+    else:
+        site_tile(p, cx, cy, icon)
+
+
+def tab_row(p, X, y, icon, title, sub, current=False, incognito=False, closable=True, h=64):
+    """One open tab: its kind's icon (a site's, Downloads', Settings'…), the title, a line, ✕ to close it [55, 57, 97]."""
+    c = p.c
+    if current:   # the tab in sight: a tinted card and a bar at its left
         p.r(X + 8, y + 3, PW - 16, h - 6, c["incpill"] if incognito else c["chipsel"], rx=12)
         p.r(X + 8, y + 14, 4, h - 28, c["inc"] if incognito else c["acc"], rx=2)
     col_t = c["inctext"] if current and incognito else c["text"]
     col_s = c["incdim"] if current and incognito else c["dim"]
-    site_tile(p, X + 36, y + h / 2, letter)
+    tab_icon(p, X + 36, y + h / 2, icon)
     p.t(X + 62, y + 27, title, 15, col_t, bold=current, maxw=PW - 124)
     p.t(X + 62, y + 47, sub, 12.5, col_s, maxw=PW - 124)
-    p.g("close", X + PW - 34, y + h / 2, col_t if current else c["dim"], 0.75)
+    if closable:
+        p.g("close", X + PW - 34, y + h / 2, col_t if current else c["dim"], 0.75)
     return y + h
 
 
@@ -1941,7 +1998,6 @@ def tab_row(p, X, y, letter, title, sub, current=False, incognito=False, h=64):
 # each button 64 x 52 dp holding a 24 dp icon; the address field is 48 dp tall, fully rounded, 8 dp from the edges;
 # its text is 14 sp; sheets have a 32 x 4 dp handle 12 dp from their top.
 
-EROW, EPILL = 52, 48
 HOST = "releases.example.org"
 PAGE = -HDR          # web_page's offset: with no bar at the top, the page starts under the status bar
 
@@ -1962,28 +2018,27 @@ def strip_row(p, X, y, glyph, text, actions, inc=False):
     """A strip just above the address field saying which mode the tab is in, with its way out [65]."""
     c = p.c
     fg = c["inctext"] if inc else c["text"]
-    p.r(X, y, PW, 40, c["inc"] if inc else c["chipsel"])
-    p.g(glyph, X + 24, y + 20, fg, 0.85)
+    p.r(X, y, PW, STRIP, c["inc"] if inc else c["chipsel"])
+    p.g(glyph, X + 24, y + STRIP / 2, fg, 0.8)
     right = X + PW - 10
     xs = []
     for a in reversed(actions):
-        w = tw(a, 13.5) + 26
+        w = tw(a, 13) + 24
         right -= w
-        p.r(right, y + 5, w, 30, stroke=c["incdim"] if inc else c["frame"], rx=15, sw=1.2)
-        p.t(right + w / 2, y + 25, a, 13.5, fg, "middle", bold=True)
+        p.r(right, y + 5, w, STRIP - 10, stroke=c["incdim"] if inc else c["frame"], rx=(STRIP - 10) / 2, sw=1.2)
+        p.t(right + w / 2, y + STRIP / 2 + 4.5, a, 13, fg, "middle", bold=True)
         xs.append(right + w / 2)
         right -= 6
-    p.t(X + 44, y + 25, text, 13.5, fg, bold=True, maxw=right - X - 50)
+    p.t(X + 44, y + STRIP / 2 + 4.5, text, 13, fg, bold=True, maxw=right - X - 50)
     return xs
 
 
-def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=3, inc=False, found=5, strip=None, fwd=False, note=None):
-    """Browse's bottom: [Found on this page] over [strip] over the address field over ‹ › Downloads [tabs] ☰ [62–65].
-    Returns the places of its parts, for badges and tooltips."""
+def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=TABS_N, inc=False, found=5, strip=None, fwd=False, note=None):
+    """A web tab's bottom: [Found on this page] over [note] over [strip] over the address field over the button row
+    ‹ › Downloads [tabs] ☰ [62–65, 101]. Sizes as in layout.md's Sizes. Returns the places of its parts."""
     c = p.c
     bar = c["inc"] if inc else c["hdr"]
     fg = c["inctext"] if inc else c["text"]
-    off = c["incdim"] if inc else c["off"]
     status_bar(p, X, Y, fill=bar if inc else c["bg"], notif=True)
     if inc:
         p.r(X, Y + 4, 80, 22, bar)
@@ -1991,49 +2046,40 @@ def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=3, inc=False, found=5, strip=No
         small_icon(p, X + 58, Y + 6, 16, fg)
     row_y = Y + PH - NAV - EROW
     pill_y = row_y - 4 - EPILL
-    top = pill_y - 8
+    top = pill_y - 6
     if strip:
-        top -= 40
+        top -= STRIP
     p.r(X, top, PW, Y + PH - top - 24, bar)
     p.r(X, Y + PH - 40, PW, 40, bar, rx=24)
     p.l(X, top, X + PW, top, c["line"], 0.8)
     if strip:
         strip_row(p, X, top, *strip, inc=inc)
-    # the address field: the ad blocker's shield and count where Edge keeps the page's info, the host, ⟳
-    p.r(X + 8, pill_y, PW - 16, EPILL, c["incfield"] if inc else c["field"], None if inc else c["line"], rx=24)
+    pm = pill_y + EPILL / 2
+    p.r(X + 8, pill_y, PW - 16, EPILL, c["incfield"] if inc else c["field"], None if inc else c["line"], rx=EPILL / 2)
     if url is None:   # a blank tab: the field waits for an address
-        p.g("search", X + 32, pill_y + 24, c["incdim"] if inc else c["dim"], 0.8)
-        p.t(X + 52, pill_y + 29, "Search or URL", 14, c["incdim"] if inc else c["faint"])
+        p.g("search", X + 30, pm, c["incdim"] if inc else c["dim"], 0.75)
+        p.t(X + 48, pm + 5, "Search or URL", 14, c["incdim"] if inc else c["faint"])
     else:
-        p.r(X + 14, pill_y + 8, 46, 32, c["incpill"] if inc else c["chipsel"], rx=16)
-        p.g("shield", X + 29, pill_y + 24, fg, 0.75)
-        p.t(X + 39, pill_y + 29, str(blocked), 12, fg, bold=True)
-        p.t(X + 70, pill_y + 29, url, 14, fg, maxw=PW - 70 - 56)
-        p.g("retry", X + PW - 36, pill_y + 24, fg, 0.85)
-    # the button row: five equal slots, 24 dp icons (Edge's ‹ › + [n] ☰, with Downloads in Edge's middle slot)
-    slot = PW / 5
-    cx = [X + slot * i + slot / 2 for i in range(5)]
-    cy = row_y + EROW / 2
-    p.g("back", cx[0], cy, fg, 0.9)
-    p.g("fwd", cx[1], cy, fg if fwd else off, 0.9)
-    p.g("dl", cx[2], cy, fg, 0.95)
-    p.r(cx[3] - 11, cy - 11, 22, 22, stroke=fg, rx=5, sw=1.9)
-    n = str(tabs) if tabs <= 99 else "∞"
-    p.t(cx[3], cy + 4.5, n, 12 if len(n) < 2 else 10.5, fg, "middle", bold=True)
-    p.g("menu", cx[4], cy, fg)
-    out = dict(top=top, pill=pill_y, row=row_y, cx=cx, cy=cy)
-    if note:
-        note_bar(p, X, top - 8, *note)
-    elif found is not None:   # the app's own find, floating over the page's foot, right above the bar
+        p.r(X + 12, pm - 13, 44, 26, c["incpill"] if inc else c["chipsel"], rx=13)
+        p.g("shield", X + 26, pm, fg, 0.68)
+        p.t(X + 36, pm + 4, str(blocked), 11.5, fg, bold=True)
+        p.t(X + 66, pm + 5, url, 14, fg, maxw=PW - 66 - 50)
+        p.g("retry", X + PW - 32, pm, fg, 0.8)
+    o = button_row(p, X, Y, mid="dl", tabs=tabs, fwd=fwd, inc=inc)
+    out = dict(top=top, pill=pill_y, row=row_y, cx=o["cx"], cy=o["cy"])
+    above = top
+    if note:   # the note never hides Found on this page: that goes up above it
+        above = note_bar(p, X, top - 8, *note)
+    if found is not None:   # the app's own find, floating over the page's foot
         lab = f"Found on this page ({found})"
-        w = tw(lab, 14) + 34
-        x, y = X + PW - 12 - w, top - 10 - 40
+        w = tw(lab, 13.5) + 30
+        x, y = X + PW - 12 - w, above - 10 - FOUND_H
         if found:
-            p.r(x, y, w, 40, c["acc"], rx=20)
-            p.t(x + w / 2, y + 25, lab, 14, "#ffffff", "middle", bold=True)
+            p.r(x, y, w, FOUND_H, c["acc"], rx=FOUND_H / 2)
+            p.t(x + w / 2, y + FOUND_H / 2 + 5, lab, 13.5, "#ffffff", "middle", bold=True)
         else:
-            p.r(x, y, w, 40, c["bg"], c["incdim"] if inc else c["line"], rx=20, sw=1.2)
-            p.t(x + w / 2, y + 25, lab, 14, c["off"], "middle", bold=True)
+            p.r(x, y, w, FOUND_H, c["bg"], c["incdim"] if inc else c["line"], rx=FOUND_H / 2, sw=1.2)
+            p.t(x + w / 2, y + FOUND_H / 2 + 5, lab, 13.5, c["off"], "middle", bold=True)
         out["found"] = (x, y, w)
     return out
 
@@ -2042,55 +2088,89 @@ def page(p, X, Y, dy=0, pressed=False):
     web_page(p, X, Y, pressed=pressed, dy=PAGE + dy)
 
 
-def menu_sheet(p, X, Y, saved=False, desktop=False, badges=True):
-    """☰ in Browse: Edge's menu sheet, a grid of labelled icons for the browser, then the app's menu as everywhere [66]."""
-    c = p.c
-    grid = [[("plus", "New Tab", 56), ("maskplus", "New Incognito Tab", 59), ("favs", "Favorites", 48), ("history", "History", 49)],
-            [("staron" if saved else "star", "Remove from Favorites" if saved else "Add to Favorites", 47),
-             ("search", "Find in Page", 67), ("share", "Share", 69), ("desktop", "Desktop Site", 68)],
-            [("reader", "Reader View", 70), ("translate", "Translate", 71), ("pdf", "Save as PDF", 72), ("print", "Print", 72)]]
-    rows = [("File", "chev"), ("Tasks", "chev"), ("Help", "chev"), None, ("Trash",), ("Settings",),
+TAB_TILES = [("plus", "New Tab", 56), ("maskplus", "New Incognito Tab", 59), ("favs", "Favorites", 48),
+             ("history", "History", 49)]
+
+
+PAGE_TILES = [[("star", "Add to Favorites", 47), ("search", "Find in Page", 67), ("share", "Share", 69),
+               ("desktop", "Desktop Site", 68)],
+              [("reader", "Reader View", 70), ("translate", "Translate", 71), ("pdf", "Save as PDF", 72),
+               ("print", "Print", 72)]]
+
+
+APP_ROWS = [("File", "chev"), ("Tasks", "chev"), ("Help", "chev"), None, ("Trash",), ("Settings",),
             ("About Herb's Download Manager",), None, ("Quit Herb's DM",)]
-    gh = 80
-    h = 28 + gh * len(grid) + 12 + sum(12 if r is None else 42 for r in rows) + 12
+
+
+MENU_GH = 72
+
+
+def menu_sheet(p, X, Y, kind="web", saved=False, desktop=False, badges=True, sub=None):
+    """☰ on every tab: Edge's menu sheet [66, 105]. The tab row of the grid (New Tab, New Incognito Tab, Favorites,
+    History) on every tab; a web tab adds its page's tiles (dimmed on a blank tab); then the app's menu as text.
+    A submenu (Tasks, Delete) takes the sheet's place, with ← to go back."""
+    c = p.c
+    if sub:
+        title, items = sub
+        h = 24 + 44 + menu_height(items) + 12
+        top = Y + PH - INSET - h
+        p.r(X, top, PW, Y + PH - top, c["sheet"], rx=24)
+        p.r(X + PW / 2 - 16, top + 12, 32, 4, c["faint"], rx=2)
+        y = top + 24
+        p.g("back", X + 28, y + 20, c["text"], 0.8)
+        p.t(X + 50, y + 26, title, 16, bold=True)
+        y += 44
+        p.l(X + 16, y - 2, X + PW - 16, y - 2, c["line"])
+        menu_rows(p, X, y, items)
+        return top
+    grid = [TAB_TILES]
+    if kind in ("web", "blank"):
+        grid += [[(("staron", "Remove from Favorites", 47) if saved and t[1] == "Add to Favorites" else t) for t in r]
+                 for r in PAGE_TILES]
+    dims = {t[1] for r in PAGE_TILES for t in r} if kind == "blank" else set()
+    h = 28 + MENU_GH * len(grid) + 12 + sum(12 if r is None else 40 for r in APP_ROWS) + 12
     top = Y + PH - INSET - h
     p.r(X, top, PW, Y + PH - top, c["sheet"], rx=24)
     p.r(X + PW / 2 - 16, top + 12, 32, 4, c["faint"], rx=2)
-    y = top + 28
+    y = top + 26
     cw = (PW - 16) / 4
     for r in grid:
         for i, (ic, lab, ref) in enumerate(r):
             cx = X + 8 + cw * i + cw / 2
             on = ic == "desktop" and desktop
-            p.r(cx - 24, y + 2, 48, 40, c["chipsel"] if on else c["btn"], rx=14)
-            p.g(ic, cx, y + 22, c["text"], 0.95)
+            col = c["off"] if lab in dims else c["text"]
+            p.r(cx - 22, y + 2, 44, 36, c["chipsel"] if on else c["btn"], rx=12)
+            p.g(ic, cx, y + 20, col, 0.85)
             if on:
-                p.circ(cx + 20, y + 6, 8, c["acc"])
-                p.g("check", cx + 20, y + 6, "#ffffff", 0.6)
-            for j, ln in enumerate(wrap(lab, 11.5, cw - 6)):
-                p.t(cx, y + 57 + 14 * j, ln, 11.5, c["text"], "middle")
-            if badges and ref:
-                p.badge(cx - 26, y + 2, ref)
-        y += gh
+                p.circ(cx + 19, y + 5, 7, c["acc"])
+                p.g("check", cx + 19, y + 5, "#ffffff", 0.55)
+            for j, ln in enumerate(wrap(lab, 11, cw - 6)):
+                p.t(cx, y + 53 + 13 * j, ln, 11, col, "middle")
+            if badges and ref and kind == "web":
+                p.badge(cx - 24, y + 2, ref)
+        y += MENU_GH
     p.l(X + 16, y + 4, X + PW - 16, y + 4, c["line"])
     y += 12
-    for it in rows:
+    for it in APP_ROWS:
         if it is None:
             p.l(X + 16, y + 6, X + PW - 16, y + 6, c["line"])
             y += 12
             continue
-        p.t(X + 24, y + 27, it[0], 15)
+        p.t(X + 24, y + 26, it[0], 15)
         if len(it) > 1:
-            p.g(it[1], X + PW - 30, y + 21, c["dim"], 0.8)
-        y += 42
+            p.g(it[1], X + PW - 30, y + 20, c["dim"], 0.8)
+        if badges and it[0] == "Trash" and kind == "app":
+            p.badge(X + 24 + tw("Trash", 15) + 18, y + 14, 40)
+        if badges and it[0] == "File":
+            p.badge(X + 14, y + 6, 2)
+        y += 40
     if badges:
-        p.badge(X + PW / 2 + 30, top + 14, 66)
-        p.badge(X + 14, top + 28 + gh * 3 + 20, 2)
+        p.badge(X + PW / 2 + 30, top + 14, 105)
     return top
 
 
-def tabs_header(p, X, Y, sel, n_tabs, n_inc):
-    """Tabs, as Edge's tab page: ← · [Tabs | Incognito] · ☰ along the top [96]."""
+def tabs_title(p, X, Y, sel, n_tabs, n_inc):
+    """Tabs' title row: Tabs | Incognito as one switch across it, as Edge's tab page [96]; nothing else at the top."""
     c = p.c
     inc = sel == 1
     bar = c["inc"] if inc else c["hdr"]
@@ -2102,13 +2182,9 @@ def tabs_header(p, X, Y, sel, n_tabs, n_inc):
         p.t(X + 22, Y + 19, "9:41", 12, fg, bold=True)
         small_icon(p, X + 58, Y + 6, 16, fg)
     y0 = Y + SB
-    p.r(X, y0, PW, HDR, bar)
-    p.g("back", X + 28, y0 + HDR / 2, fg)
-    p.r(X + PW - 46, y0 + HDR / 2 - 18, 36, 36, stroke=c["incdim"] if inc else c["frame"], rx=10, sw=1.2)
-    p.g("menu", X + PW - 28, y0 + HDR / 2, fg)
-    # the two sets as one segmented control in the middle
+    p.r(X, y0, PW, TITLE, bar)
     labs = [(None, f"Tabs  {n_tabs}"), ("mask", f"Incognito  {n_inc}" if n_inc else "Incognito")]
-    sx, sw_, sy = X + 64, PW - 64 - 58, y0 + 10
+    sx, sw_, sy = X + 16, PW - 32, y0 + 8
     p.r(sx, sy, sw_, 36, stroke=c["incdim"] if inc else c["frame"], rx=18, sw=1.2)
     half = sw_ / 2
     for i, (ic, lab) in enumerate(labs):
@@ -2122,42 +2198,39 @@ def tabs_header(p, X, Y, sel, n_tabs, n_inc):
             p.g(ic, tx + 7, sy + 18, fg if on else dim, 0.65)
             tx += 20
         p.t(tx, sy + 23, lab, 13.5, fg if on else dim, bold=on)
-    return y0 + HDR
+    return y0 + TITLE
 
 
-def tabs_bottom(p, X, Y, inc, dim_left=False):
-    """Tabs' own commands at the foot, where Edge's tab page keeps its +: Close All (or Leave) and New Tab [56]."""
-    c = p.c
-    yb = Y + PH - NAV - 60
-    p.r(X, yb, PW, 60 + NAV - 24, c["hdr"])
-    p.r(X, Y + PH - 40, PW, 40, c["hdr"], rx=24)
-    p.l(X, yb, X + PW, yb, c["line"], 0.8)
-    left = "Leave" if inc else "Close All"
-    w = tw(left, 14) + 56
-    p.r(X + 12, yb + 10, w, 40, stroke=c["frame"], rx=20, sw=1.2)
-    p.g("mask" if inc else "close", X + 34, yb + 30, c["off"] if dim_left else c["text"], 0.7)
-    p.t(X + 50, yb + 35, left, 14, c["off"] if dim_left else c["text"], bold=True)
-    right = "New Incognito Tab" if inc else "New Tab"
-    w2 = tw(right, 14) + 56
-    p.r(X + PW - 12 - w2, yb + 10, w2, 40, c["inc"] if inc else c["acc"], rx=20)
-    p.g("plus", X + PW - 12 - w2 + 22, yb + 30, "#ffffff", 0.7)
-    p.t(X + PW - 12 - w2 + 38, yb + 35, right, 14, "#ffffff", bold=True)
-    return yb
-
-
-def switcher(p, X, Y, sel=0, rows=OPEN_TABS, current=0, n_tabs=3, n_inc=2, hint=True):
+def switcher(p, X, Y, sel=0, rows=ALL_TABS, current=1, n_tabs=TABS_N, n_inc=2, hint=True, note=None):
+    """The Tabs page: every tab, then Close All (Leave) and New Tab over the button row, the tab button pressed."""
     c = p.c
     inc = sel == 1
-    y = tabs_header(p, X, Y, sel, n_tabs, n_inc) + 6
-    for i, (letter, title, sub) in enumerate(rows):
-        y = tab_row(p, X, y, letter, title, sub, current=(i == current), incognito=inc)
+    y = tabs_title(p, X, Y, sel, n_tabs, n_inc) + 6
+    for i, (icon, title, sub, closable) in enumerate(rows):
+        y = tab_row(p, X, y, icon, title, sub, current=(i == current), incognito=inc, closable=closable)
     if hint and rows:
         txt = ("Leave closes every incognito tab and deletes their cookies." if inc
-               else "Tap a tab to show it. Normal tabs come back after a restart.")
-        for j, ln in enumerate(wrap(txt, 12, PW - 24)):
+               else "Tap a tab to show it. Downloads always stays; the others come back after a restart.")
+        for j, ln in enumerate(wrap(txt, 12, PW - 32)):
             p.t(X + PW / 2, y + 28 + 18 * j, ln, 12, c["faint"], "middle", italic=True)
-    tabs_bottom(p, X, Y, inc, dim_left=inc and not rows)
-    return y
+    top = bottom(p, X, Y, 60, inc=inc)
+    left = "Leave" if inc else "Close All"
+    dim_left = inc and not rows
+    fg = c["inctext"] if inc else c["text"]
+    w = tw(left, 14) + 56
+    p.r(X + 12, top + 10, w, 40, stroke=c["incdim"] if inc else c["frame"], rx=20, sw=1.2)
+    p.g("mask" if inc else "close", X + 34, top + 30, c["incoff"] if dim_left else fg, 0.7)
+    p.t(X + 50, top + 35, left, 14, c["incoff"] if dim_left else fg, bold=True)
+    right = "New Incognito Tab" if inc else "New Tab"
+    w2 = tw(right, 14) + 56
+    p.r(X + PW - 12 - w2, top + 10, w2, 40, c["incpill"] if inc else c["acc"], rx=20)
+    p.g("plus", X + PW - 12 - w2 + 22, top + 30, "#ffffff", 0.7)
+    p.t(X + PW - 12 - w2 + 38, top + 35, right, 14, "#ffffff", bold=True)
+    o = button_row(p, X, Y, tabs=n_inc if inc else n_tabs, inc=inc, tabs_on=True)
+    o.update(top=top, end=y)
+    if note:
+        note_bar(p, X, top - 8, *note)
+    return o
 
 
 def shortcuts(p, X, y, inc=False):
@@ -2182,17 +2255,18 @@ def edit_bar(p, X, Y, text=None, inc=False):
     c = p.c
     ky = keyboard(p, X, Y)
     py = ky - 8 - EPILL
+    pm = py + EPILL / 2
     p.r(X, py - 8, PW, EPILL + 16, c["inc"] if inc else c["hdr"])
-    p.r(X + 8, py, PW - 16, EPILL, c["incfield"] if inc else c["field"], c["acc"], rx=24, sw=1.6)
-    p.g("search", X + 32, py + 24, c["incdim"] if inc else c["dim"], 0.8)
+    p.r(X + 8, py, PW - 16, EPILL, c["incfield"] if inc else c["field"], c["acc"], rx=EPILL / 2, sw=1.6)
+    p.g("search", X + 30, pm, c["incdim"] if inc else c["dim"], 0.75)
     if text:
-        p.t(X + 52, py + 29, text, 14, c["inctext"] if inc else c["text"])
-        cx = X + 52 + tw(text, 14) + 1
-        p.g("close", X + PW - 36, py + 24, c["dim"], 0.7)
+        p.t(X + 48, pm + 5, text, 14, c["inctext"] if inc else c["text"])
+        cx = X + 48 + tw(text, 14) + 1
+        p.g("close", X + PW - 32, pm, c["dim"], 0.65)
     else:
-        p.t(X + 52, py + 29, "Search or URL", 14, c["incdim"] if inc else c["faint"])
-        cx = X + 51
-    p.l(cx, py + 14, cx, py + 34, c["inctext"] if inc else c["text"], 1.6)
+        p.t(X + 48, pm + 5, "Search or URL", 14, c["incdim"] if inc else c["faint"])
+        cx = X + 47
+    p.l(cx, pm - 9, cx, pm + 9, c["inctext"] if inc else c["text"], 1.6)
     return py - 8
 
 
@@ -2266,12 +2340,66 @@ def page_with_bar(p, X, Y, dy=0, pressed=False, **kw):
     return edge_bar(p, X, Y, **kw)
 
 
+def found_sheet(p, X, Y, badges=True):
+    """Found on this page: the desktop extension's list [44], with Delete All and ✕ on each item, as there [106]."""
+    c = p.c
+    cards = [("HLS", "Ubuntu 24.04 release video", "1080p · 12 min · cdn.example.org", "1080p"),
+             ("MP3", "Release notes podcast", "48 min · 44 MB · media.example.org", None)]
+    files = [(True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · releases.example.org"),
+             (True, "SHA256SUMS", "1 KB · releases.example.org"),
+             (False, "ubuntu-24.04.2-live-server-amd64.iso", "2.6 GB · releases.example.org")]
+    sh = 64 + 30 + 100 * len(cards) + 34 + 54 * len(files) + 60
+    top = Y + PH - INSET - sh
+    ys = sheet_top(p, X, top, "Found on this page (5)")
+    p.t(X + PW - 20, ys - 18, "Delete All", 14, c["acc"], "end", bold=True)
+    xs = []
+    y = ys
+    p.t(X + 20, y + 16, "Played on this page", 13, c["acc"], bold=True)
+    y += 30
+    for badge_, name, facts, q in cards:
+        p.r(X + 16, y, 64, 44, c["btn"], rx=6)
+        p.g("play" if badge_ != "MP3" else "list", X + 48, y + 22, c["dim"], 0.8)
+        p.r(X + 90, y + 2, tw(badge_, 10) + 10, 16, c["chipsel"], rx=4)
+        p.t(X + 95, y + 14, badge_, 10, c["text"], bold=True)
+        p.t(X + 90 + tw(badge_, 10) + 16, y + 15, name, 14, maxw=PW - 160 - tw(badge_, 10))
+        p.t(X + 90, y + 36, facts, 12, c["dim"], maxw=PW - 136)
+        p.g("close", X + PW - 26, y + 10, c["dim"], 0.6)
+        xs.append((X + PW - 26, y + 10))
+        if q:
+            p.r(X + 16, y + 52, 70, 32, stroke=c["line"], rx=8, sw=1.2)
+            p.t(X + 25, y + 73, q, 13)
+            p.g("down", X + 73, y + 68, c["text"], 0.7)
+        button(p, X + PW - 16 - 96 - 6 - 110, y + 52, "Add to Queue", "outlined", w=110, h=32)
+        button(p, X + PW - 16 - 96, y + 52, "Download", "filled", w=96, h=32)
+        y += 100
+    p.t(X + 20, y + 16, "Files on this page", 13, c["acc"], bold=True)
+    p.r(X + PW - 128, y, 112, 26, stroke=c["line"], rx=8, sw=1.2)
+    p.t(X + PW - 118, y + 18, "At least: any", 12)
+    p.g("down", X + PW - 28, y + 13, c["text"], 0.6)
+    y += 34
+    for on, name, sub in files:
+        checkbox(p, X + 20, y + 10, on, "")
+        p.t(X + 56, y + 20, name, 14, maxw=PW - 100)
+        p.t(X + 56, y + 40, sub, 12, c["dim"], maxw=PW - 100)
+        p.g("close", X + PW - 26, y + 26, c["dim"], 0.6)
+        xs.append((X + PW - 26, y + 26))
+        y += 54
+    p.l(X, y + 2, X + PW, y + 2, c["line"])
+    p.t(X + 20, y + 34, "2 selected", 14, bold=True)
+    button(p, X + PW - 16 - 96 - 6 - 110, y + 12, "Add to Queue", "outlined", w=110, h=36)
+    button(p, X + PW - 16 - 96, y + 12, "Download", "filled", w=96, h=36)
+    if badges:
+        p.badge(X + PW - 14, ys - 52, 44)
+        p.badge(X + PW - 104, ys - 40, 106)
+        p.badge(xs[0][0] - 18, xs[0][1] - 4, 106)
+    return dict(top=top, ys=ys, x=xs)
+
+
 def browser(c):
-    p = new_pic(c, 3)
+    p = new_pic(c, 4)
     Y = PY
-    # 1: the page, with every bar at the bottom
     X = px(0)
-    phone(p, X, Y, cap(c, "Browse: the bars at the bottom, as Edge"))
+    phone(p, X, Y, cap(c, "A page's tab: the bars at the bottom, as Edge"))
     o = page_with_bar(p, X, Y)
     cx, cy = o["cx"], o["cy"]
     p.badge(X + 14, o["row"] + 4, 62)
@@ -2283,11 +2411,10 @@ def browser(c):
     p.badge(cx[3] + 16, cy - 16, 54)
     p.badge(cx[4] + 16, cy - 16, 66)
     gesture_bar(p, X, Y)
-    # 2: the shield's panel, opening over the page's foot
     X = px(1)
     phone(p, X, Y, cap(c, "The shield: ads blocked on this page"))
     page(p, X, Y)
-    o = edge_bar(p, X, Y, found=None)
+    edge_bar(p, X, Y, found=None)
     scrim(p, X, Y)
     o = edge_bar(p, X, Y, found=None)
     dx, dw, dh = X + 16, PW - 32, 232
@@ -2307,50 +2434,18 @@ def browser(c):
     p.t(dx + 20, dy + 210, "for this site only.", 12, c["dim"])
     p.badge(dx + dw - 6, dy + 6, 43)
     gesture_bar(p, X, Y)
-    # 3: Found on this page
     X = px(2)
-    phone(p, X, Y, cap(c, "Found on this page: what the page loads or plays"))
+    phone(p, X, Y, cap(c, "Found on this page: ✕ on each, Delete All"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
-    cards = [("HLS", "Ubuntu 24.04 release video", "1080p · 12 min · cdn.example.org", "1080p"),
-             ("MP3", "Release notes podcast", "48 min · 44 MB · media.example.org", None)]
-    files = [(True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · releases.example.org"),
-             (True, "SHA256SUMS", "1 KB · releases.example.org"),
-             (False, "ubuntu-24.04.2-live-server-amd64.iso", "2.6 GB · releases.example.org")]
-    sh = 64 + 30 + 100 * len(cards) + 34 + 54 * len(files) + 60
-    ys = sheet_top(p, X, Y + PH - INSET - sh, "Found on this page (5)")
-    p.badge(X + PW - 14, ys - 52, 44)
-    y = ys
-    p.t(X + 20, y + 16, "Played on this page", 13, c["acc"], bold=True)
-    y += 30
-    for badge_, name, facts, q in cards:
-        p.r(X + 16, y, 64, 44, c["btn"], rx=6)
-        p.g("play" if badge_ != "MP3" else "list", X + 48, y + 22, c["dim"], 0.8)
-        p.r(X + 90, y + 2, tw(badge_, 10) + 10, 16, c["chipsel"], rx=4)
-        p.t(X + 95, y + 14, badge_, 10, c["text"], bold=True)
-        p.t(X + 90 + tw(badge_, 10) + 16, y + 15, name, 14, maxw=PW - 130 - tw(badge_, 10))
-        p.t(X + 90, y + 36, facts, 12, c["dim"], maxw=PW - 106)
-        if q:
-            p.r(X + 16, y + 52, 70, 32, stroke=c["line"], rx=8, sw=1.2)
-            p.t(X + 25, y + 73, q, 13)
-            p.g("down", X + 73, y + 68, c["text"], 0.7)
-        button(p, X + PW - 16 - 96 - 6 - 110, y + 52, "Add to Queue", "outlined", w=110, h=32)
-        button(p, X + PW - 16 - 96, y + 52, "Download", "filled", w=96, h=32)
-        y += 100
-    p.t(X + 20, y + 16, "Files on this page", 13, c["acc"], bold=True)
-    p.r(X + PW - 128, y, 112, 26, stroke=c["line"], rx=8, sw=1.2)
-    p.t(X + PW - 118, y + 18, "At least: any", 12)
-    p.g("down", X + PW - 28, y + 13, c["text"], 0.6)
-    y += 34
-    for on, name, sub in files:
-        checkbox(p, X + 20, y + 10, on, "")
-        p.t(X + 56, y + 20, name, 14, maxw=PW - 72)
-        p.t(X + 56, y + 40, sub, 12, c["dim"], maxw=PW - 72)
-        y += 54
-    p.l(X, y + 2, X + PW, y + 2, c["line"])
-    p.t(X + 20, y + 34, "2 selected", 14, bold=True)
-    button(p, X + PW - 16 - 96 - 6 - 110, y + 12, "Add to Queue", "outlined", w=110, h=36)
-    button(p, X + PW - 16 - 96, y + 12, "Download", "filled", w=96, h=36)
+    found_sheet(p, X, Y)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "Delete All: the list empties, with Undo"))
+    o = page_with_bar(p, X, Y, found=0, note=("Found list emptied", "Undo"))
+    fx, fy, fw = o["found"]
+    p.badge(X + PW - 14, o["top"] - 56, 106)
+    p.badge(fx + fw - 2, fy + 2, 64)
     gesture_bar(p, X, Y)
     save(p, "browser")
 
@@ -2371,10 +2466,10 @@ def browser_download(c):
 
 
 def browser_menu(c):
-    p = new_pic(c, 3)
+    p = new_pic(c, 4)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "☰: Edge's sheet, the browser's items first"))
+    phone(p, X, Y, cap(c, "☰ on a page's tab: the page's tiles too"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
     menu_sheet(p, X, Y)
@@ -2382,15 +2477,22 @@ def browser_menu(c):
     X = px(1)
     phone(p, X, Y, cap(c, "☰ ▸ Add to Favorites: added"))
     o = page_with_bar(p, X, Y, note=("Added to Favorites", "Undo"))
-    p.badge(X + PW - 14, o["top"] - 58, 53)
+    p.badge(X + PW - 14, o["top"] - 56, 53)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "A saved page, with Desktop Site on"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
     top = menu_sheet(p, X, Y, saved=True, desktop=True, badges=False)
-    p.badge(X + 8 + (PW - 16) / 8 - 26, top + 28 + 80 + 2, 47)
-    p.badge(X + 8 + (PW - 16) * 7 / 8 - 26, top + 28 + 80 + 2, 68)
+    p.badge(X + 8 + (PW - 16) / 8 - 24, top + 26 + MENU_GH + 2, 47)
+    p.badge(X + 8 + (PW - 16) * 7 / 8 - 24, top + 26 + MENU_GH + 2, 68)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "☰ on a blank tab: the page's tiles dimmed"))
+    edge_bar(p, X, Y, url=None, blocked=0, found=0)
+    scrim(p, X, Y)
+    top = menu_sheet(p, X, Y, kind="blank", badges=False)
+    p.badge(X + PW - 14, top + 26 + MENU_GH + 10, 66)
     gesture_bar(p, X, Y)
     save(p, "browser-menu")
 
@@ -2442,41 +2544,43 @@ def tabs_pic(c):
     p = new_pic(c, 5)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "Browse: the tab button, 3 open"))
+    phone(p, X, Y, cap(c, "A page's tab: the tab button counts 5"))
     o = page_with_bar(p, X, Y)
     p.badge(o["cx"][3] + 16, o["cy"] - 16, 54)
     fx, fy, fw = o["found"]
     p.badge(fx + fw - 2, fy + 2, 58)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "The tab button opens Tabs"))
-    y = switcher(p, X, Y)
-    y0 = Y + SB + HDR + 6
-    p.badge(X + 14, Y + SB + 10, 55)
-    p.badge(X + PW / 2, Y + SB + 8, 96)
-    p.badge(X + PW - 18, y0 + 6, 57)
-    p.badge(X + PW - 62, y0 + 46, 58)
-    p.badge(X + 14, y + 22, 61)
-    p.badge(X + PW - 14, Y + PH - NAV - 58, 56)
+    phone(p, X, Y, cap(c, "Tabs: every tab of the app"))
+    o = switcher(p, X, Y)
+    y0 = Y + SB + TITLE + 6
+    p.badge(X + PW / 2, Y + SB + 6, 96)
+    p.badge(X + 14, y0 + 10, 98)
+    p.badge(X + 14, y0 + 64 * 4 + 10, 97)
+    p.badge(X + PW - 18, y0 + 64 + 6, 57)
+    p.badge(X + PW - 62, y0 + 64 + 46, 58)
+    p.badge(X + PW - 18, y0 + 64 * 4 + 6, 99)
+    p.badge(X + 14, o["end"] + 22, 107)
+    p.badge(X + PW - 14, o["top"] + 6, 56)
+    p.badge(o["cx"][3] + 20, o["cy"] - 16, 55)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "Tabs ▸ Incognito: its own tabs"))
-    switcher(p, X, Y, sel=1, rows=INC_TABS, current=None)
-    p.badge(X + PW / 2 + 60, Y + SB + 8, 59)
-    p.badge(X + 14, Y + PH - NAV - 58, 59)
+    o = switcher(p, X, Y, sel=1, rows=INC_TABS, current=None)
+    p.badge(X + PW / 2 + 60, Y + SB + 6, 59)
+    p.badge(X + 14, o["top"] + 6, 59)
     gesture_bar(p, X, Y)
     X = px(3)
-    phone(p, X, Y, cap(c, "Close All: a new tab, with Undo"))
-    o = edge_bar(p, X, Y, url=None, blocked=0, tabs=1, found=None, note=("3 tabs closed", "Undo"))
-    shortcuts(p, X, Y + SB + 16)
-    p.badge(X + PW - 14, o["top"] - 58, 57)
-    p.badge(X + PW - 14, Y + SB + 26, 83)
+    phone(p, X, Y, cap(c, "Close All: Downloads stays, with Undo"))
+    o = downloads_tab(p, X, Y, badges=False, tabs=1, back=False, note=("4 tabs closed", "Undo"))
+    p.badge(X + 140, o["top"] + 8, 57)
+    p.badge(o["cx"][3] + 16, o["cy"] - 16, 98)
     gesture_bar(p, X, Y)
     X = px(4)
     phone(p, X, Y, cap(c, "✕ on a tab: closed, with Undo"))
-    switcher(p, X, Y, rows=OPEN_TABS[1:], current=0, n_tabs=2)
-    note_bar(p, X, Y + PH - NAV - 60 - 8, "Tab closed", "Undo")
-    p.badge(X + PW - 14, Y + PH - NAV - 60 - 58, 57)
+    o = switcher(p, X, Y, rows=[r for r in ALL_TABS if r[1] != "Big Buck Bunny"], n_tabs=4,
+                 note=("Tab closed", "Undo"))
+    p.badge(X + PW - 14, o["top"] - 56, 57)
     gesture_bar(p, X, Y)
     save(p, "tabs")
 
@@ -2488,26 +2592,27 @@ def tabs_more(c):
     phone(p, X, Y, cap(c, "Incognito tab: long press on the tab button"))
     o = page_with_bar(p, X, Y, inc=True, tabs=2, strip=INC_STRIP)
     cx, cy = o["cx"][3], o["cy"]
-    tooltip(p, min(cx + 40, X + PW - 8), cy - 18, ["Tabs: 2 incognito open", "see, switch and close tabs"])
+    tip_at(p, X, cx, cy - 22, ["Tabs: 2 incognito open", "see, switch and close tabs"])
     p.badge(cx + 16, cy - 16, 54)
     gesture_bar(p, X, Y)
     X = px(1)
     phone(p, X, Y, cap(c, "Tabs: long press on a tab's ✕"))
     switcher(p, X, Y)
-    xy = Y + SB + HDR + 6 + 64 + 32        # the second row's ✕
+    xy = Y + SB + TITLE + 6 + 64 * 2 + 32        # Big Buck Bunny's ✕
     tooltip(p, X + PW - 20, xy - 16, ["Close Tab", "close “Big Buck Bunny” (Undo brings it back)"])
     p.badge(X + PW - 34, xy + 18, 57)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "Tabs ▸ Incognito, none open"))
-    y = switcher(p, X, Y, sel=1, rows=[], current=None, n_inc=0)
-    cy = y + 110
+    o = switcher(p, X, Y, sel=1, rows=[], current=None, n_inc=0)
+    cy = Y + SB + TITLE + 150
     p.circ(X + PW / 2, cy, 34, c["surf"])
     p.g("mask", X + PW / 2, cy + 2, c["dim"], 2.0)
     p.t(X + PW / 2, cy + 66, "No incognito tabs", 17, c["text"], "middle", bold=True)
-    for i, ln in enumerate(["New Incognito Tab opens one. Its pages", "aren't kept in History, and Leave", "deletes their cookies."]):
+    for i, ln in enumerate(["New Incognito Tab opens one. Its pages", "aren't kept in History, and Leave",
+                            "deletes their cookies."]):
         p.t(X + PW / 2, cy + 96 + 20 * i, ln, 14, c["dim"], "middle")
-    p.badge(X + PW / 2 + 60, Y + SB + 8, 59)
+    p.badge(X + PW / 2 + 60, Y + SB + 6, 59)
     gesture_bar(p, X, Y)
     save(p, "tabs-more")
 
@@ -2515,21 +2620,23 @@ def tabs_more(c):
 # --------------------------------------------------------------------------------------------------------
 # Firefox's browser features in Browse (rows 66–95)
 
-def find_bar(p, X, Y, text="ubuntu", n="2 of 7"):
+def find_bar(p, X, Y, text="ubuntu", n="2 of 7", none=False):
     """Find in Page: the field, n of m, ▲ ▼ and ✕, riding on the keyboard in place of the address field [67]."""
     c = p.c
     ky = keyboard(p, X, Y)
-    y = ky - 64
-    p.r(X, y, PW, 64, c["hdr"])
+    h = EPILL + 16
+    y = ky - h
+    pm = y + h / 2
+    p.r(X, y, PW, h, c["hdr"])
     p.l(X, y, X + PW, y, c["line"], 0.8)
-    p.r(X + 8, y + 8, PW - 16 - 132, 48, c["field"], c["acc"], rx=24, sw=1.6)
-    p.g("search", X + 30, y + 32, c["dim"], 0.75)
-    p.t(X + 48, y + 37, text, 14)
-    p.l(X + 48 + tw(text, 14) + 1, y + 22, X + 48 + tw(text, 14) + 1, y + 42, c["text"], 1.6)
-    p.t(X + PW - 140 - 14, y + 37, n, 13, c["dim"], "end")
-    bx = X + PW - 132
+    p.r(X + 8, y + 8, PW - 16 - 124, EPILL, c["field"], c["acc"], rx=EPILL / 2, sw=1.6)
+    p.g("search", X + 28, pm, c["dim"], 0.7)
+    p.t(X + 46, pm + 5, text, 14)
+    p.l(X + 46 + tw(text, 14) + 1, pm - 9, X + 46 + tw(text, 14) + 1, pm + 9, c["text"], 1.6)
+    p.t(X + PW - 132 - 14, pm + 4.5, n, 13, c["red"] if none else c["dim"], "end")
+    bx = X + PW - 124
     for i, g in enumerate(("up", "dn", "close")):
-        p.g(g, bx + 22 + 44 * i, y + 32, c["text"], 0.85 if g != "close" else 0.7)
+        p.g(g, bx + 20 + 40 * i, pm, c["off"] if none and g != "close" else c["text"], 0.8 if g != "close" else 0.65)
     return y
 
 
@@ -2547,7 +2654,7 @@ def reader_page(p, X, Y, dark=False):
 
 
 def find_reader(c):
-    p = new_pic(c, 3)
+    p = new_pic(c, 4)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "☰ ▸ Find in Page"))
@@ -2589,6 +2696,12 @@ def find_reader(c):
         p.t(x0 + 51, ys + 205, lab, 14, ink, "middle", bold=i == 0)
     p.badge(X + PW - 14, ys - 52, 70)
     gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "Find in Page: nothing matches"))
+    page(p, X, Y)
+    status_bar(p, X, Y, fill=c["bg"], notif=True)
+    y = find_bar(p, X, Y, text="sha512", n="0 of 0", none=True)
+    p.badge(X + 14, y + 6, 67)
     save(p, "find-reader")
 
 
@@ -2606,8 +2719,8 @@ def translate(c):
     ys = sheet_top(p, X, Y + PH - INSET - 330 - 26, "Translate this page?")
     field(p, X + 20, ys + 10, PW - 40, "From", "German (the page's language)", trailing="down", bg=c["sheet"])
     field(p, X + 20, ys + 80, PW - 40, "To", "English (the phone's language)", trailing="down", bg=c["sheet"])
-    for i, ln in enumerate(["The first time, German is downloaded once", "from Mozilla (about 20 MB, free, no account).",
-                            "Pages are then translated on the phone;", "nothing on them is sent anywhere."]):
+    for i, ln in enumerate(["German needs a one-time download of about", "32 MB from Mozilla (free, no account); after",
+                            "that it translates on the phone, and nothing", "on the page is sent anywhere."]):
         p.t(X + 20, ys + 160 + 20 * i, ln, 13, c["dim"])
     button(p, X + PW - 20 - 110 - 8 - 92, ys + 248, "Not Now", "text", w=92)
     button(p, X + PW - 20 - 110, ys + 248, "Translate", "filled", w=110)
@@ -2616,7 +2729,7 @@ def translate(c):
     X = px(1)
     phone(p, X, Y, cap(c, "The first time: German downloads"))
     web_page(p, X, Y, dy=PAGE, **DE)
-    o = edge_bar(p, X, Y, url="releases.example.de", strip=("translate", "Downloading German · 8 of 20 MB", ["Cancel"]))
+    o = edge_bar(p, X, Y, url="releases.example.de", strip=("translate", "Downloading German · 12 of 32 MB", ["Cancel"]))
     p.r(X, o["top"] + 37, PW * 0.4, 3, c["acc"])
     p.badge(X + 14, o["top"] + 6, 71)
     gesture_bar(p, X, Y)
@@ -2676,7 +2789,7 @@ def long_press(c):
     gesture_bar(p, X, Y)
     X = px(3)
     phone(p, X, Y, cap(c, "Open in New Tab: opened behind"))
-    o = page_with_bar(p, X, Y, tabs=4, note=("New tab opened", "Show"))
+    o = page_with_bar(p, X, Y, tabs=TABS_N + 1, note=("New tab opened", "Show"))
     p.badge(X + PW - 14, o["top"] - 58, 76)
     p.badge(o["cx"][3] + 16, o["cy"] - 16, 54)
     gesture_bar(p, X, Y)
@@ -2759,7 +2872,7 @@ def prompts_more(c):
     p.badge(X + PW - 30, Y + SB + 70, 82)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "After signing in on a page"))
+    phone(p, X, Y, cap(c, "After signing in: Not Now is the default"))
     web_page(p, X, Y, dy=PAGE, title="Forum: welcome back", sub="forum.example.com", button_text="New topic")
     edge_bar(p, X, Y, url="forum.example.com", blocked=4, found=0)
     scrim(p, X, Y)
@@ -2771,9 +2884,9 @@ def prompts_more(c):
     field(p, X + 20, ys + 80, PW - 40, "Password", "••••••••", trailing="eye", bg=c["sheet"])
     for i, ln in enumerate(["Kept in Herb's DM's Sign-ins, encrypted with", "the Administrator Password; Browse fills it in."]):
         p.t(X + 20, ys + 160 + 20 * i, ln, 13, c["dim"])
-    button(p, X + 12, ys + 212, "Never for This Site", "text")
-    button(p, X + PW - 20 - 76 - 8 - 96, ys + 212, "Not Now", "text", w=96)
-    button(p, X + PW - 20 - 76, ys + 212, "Save", "filled", w=76)
+    button(p, X + 4, ys + 212, "Never for This Site", "text", w=150)
+    button(p, X + PW - 20 - 96 - 8 - 72, ys + 212, "Save", "text", w=72)
+    button(p, X + PW - 20 - 96, ys + 212, "Not Now", "filled", w=96)
     p.badge(X + PW - 14, ys - 52, 90)
     gesture_bar(p, X, Y)
     X = px(3)
@@ -2829,14 +2942,88 @@ def new_tab(c):
     save(p, "new-tab")
 
 
+def bar_tooltips(c):
+    """Long press on the bottom row's ‹ › Downloads ☰, and on ⟳ and the shield in the address field [38]."""
+    p = new_pic(c, 6)
+    Y = PY
+    tips = [(0, "‹", ["Back", "the page before; from the first,", "the tab that opened this one"]),
+            (1, "›", ["Forward", "the page after"]),
+            (2, "Downloads", ["Downloads", "the Downloads tab; this tab stays open"]),
+            (4, "☰", ["Main Menu", "new tabs, Favorites, History, this page's", "tools, then every command, to Quit"]),
+            ("reload", "⟳", ["Reload", "load this page again and look", "through it again"]),
+            ("shield", "the shield", ["Ad blocker, 12 blocked", "on this page; tap to turn it off", "for this site"])]
+    for i, (k, name, lines) in enumerate(tips):
+        X = px(i)
+        phone(p, X, Y, cap(c, f"Long press on {name}"))
+        o = page_with_bar(p, X, Y, fwd=(k == 1), found=None)
+        if isinstance(k, int):
+            tip_at(p, X, o["cx"][k], o["cy"] - 22, lines)
+            p.badge(o["cx"][k] + 16, o["cy"] - 16, 38)
+        else:
+            bx = X + PW - 32 if k == "reload" else X + 34
+            tip_at(p, X, bx, o["pill"] - 6, lines)
+            p.badge(bx + 14, o["pill"] + 4, 38)
+        gesture_bar(p, X, Y)
+    save(p, "bar-tooltips")
+
+
+def browse_more(c):
+    """HTTPS-Only Mode's page, creating the Administrator Password on the first save, a link no app opens."""
+    p = new_pic(c, 3)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "HTTPS-Only Mode: no secure version"))
+    o = edge_bar(p, X, Y, url="mirror.example.net", blocked=0, found=0)
+    cy = Y + 170
+    p.circ(X + PW / 2, cy, 34, c["surf"])
+    p.g("lock", X + PW / 2, cy, c["dim"], 1.8)
+    p.t(X + PW / 2, cy + 70, "Secure site not available", 19, c["text"], "middle", bold=True)
+    for i, ln in enumerate(["mirror.example.net has no secure (https)", "version. HTTPS-Only Mode is on in Settings.",
+                            "", "Others on this network could see or change", "what you send to it."]):
+        if ln:
+            p.t(X + PW / 2, cy + 102 + 20 * i, ln, 13.5, c["dim"], "middle")
+    by = cy + 220
+    button(p, X + PW / 2 - 60, by, "Go Back", "filled", w=120)
+    button(p, X + PW / 2 - 100, by + 52, "Continue to HTTP Site", "text", w=200)
+    p.badge(X + PW / 2 + 70, by + 4, 93)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "The first Save: create the password"))
+    web_page(p, X, Y, dy=PAGE, title="Forum: welcome back", sub="forum.example.com", button_text="New topic")
+    edge_bar(p, X, Y, url="forum.example.com", blocked=4, found=0)
+    scrim(p, X, Y)
+    dx, ey, dw, _ = box(p, X, Y, "Protect saved passwords", ["Sign-ins are kept encrypted with the",
+                                                              "Administrator Password. Create it once;",
+                                                              "it's asked for once a session."],
+                        extra=176, buttons=[("Create", "text"), ("Cancel", "filled")])
+    field(p, dx + 20, ey + 18, dw - 40, "Administrator Password", "••••••••••", trailing="eye")
+    field(p, dx + 20, ey + 86, dw - 40, "Repeat it", "••••••••••")
+    p.t(dx + 24, ey + 166, "Store as Plain Text instead", 14, c["acc"], bold=True)
+    p.badge(X + PW - 30, Y + SB + 70, 89)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "A link no app on the phone opens"))
+    web_page(p, X, Y, dy=PAGE, title="Join the chat", sub="chat.example.com", button_text="Open in the chat app",
+             pressed=True)
+    o = edge_bar(p, X, Y, url="chat.example.com", blocked=2, found=0,
+                 note=("No app on this phone opens this link", None))
+    p.badge(X + PW - 14, o["top"] - 56, 82)
+    gesture_bar(p, X, Y)
+    save(p, "browse-more")
+
+
 def set_rows(p, X, y, rows):
     c = p.c
     for r in rows:
         lab, val = r[0], r[1]
+        ref = r[2] if len(r) > 2 else None
         if val is None:
             p.t(X + 16, y + 26, lab, 13, c["acc"], bold=True)
+            if ref:   # on the group's heading
+                p.badge(X + 16 + tw(lab, 13) + 18, y + 21, ref)
             y += 36
-        elif isinstance(val, tuple):   # a switch with a line under it
+            continue
+        if isinstance(val, tuple):   # a switch with a line under it
             on, desc = val
             p.t(X + 16, y + 28, lab, 15)
             p.t(X + 16, y + 47, desc, 12, c["dim"], maxw=PW - 96)
@@ -2847,8 +3034,8 @@ def set_rows(p, X, y, rows):
             p.t(X + 16, y + 24, lab, 15)
             p.t(X + 16, y + 43, val, 12.5, c["dim"], maxw=PW - 40)
             y += 53
-        if len(r) > 2:
-            p.badge(X + PW - 14, y - 40, r[2])
+        if ref:
+            p.badge(X + PW - 14, y - 40, ref)
     return y
 
 
@@ -2858,13 +3045,14 @@ SIGNINS = [("F", "forum.example.com", "herbert · saved from Browse"), ("F", "fi
 
 def signins_screen(p, X, Y):
     c = p.c
-    status_bar(p, X, Y)
-    header(p, X, Y, "Sign-ins", lead="back", sub="4 saved, encrypted")
-    y = action_row(p, X, Y + SB + HDR, [("plus", "Add", False), ("lock", "Lock", False), ("edit", "Change Password", False)])
+    y = Y + SB + TITLE
     for letter, t1, t2 in SIGNINS:
         y = page_row(p, X, y, letter, t1, t2, "edit")
     for i, ln in enumerate(["Browse fills these in on their sites, and", "downloads from those sites use them too."]):
         p.t(X + PW / 2, y + 28 + 18 * i, ln, 12.5, c["faint"], "middle", italic=True)
+    status_bar(p, X, Y)
+    title_row(p, X, Y, "Sign-ins", sub="4 saved, encrypted · in Settings")
+    return action_bottom(p, X, Y, [("plus", "Add", False), ("lock", "Lock", False), ("edit", "Change Password", False)])
 
 
 def settings_browser(c):
@@ -2872,47 +3060,45 @@ def settings_browser(c):
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "Settings, scrolled to Browser"))
-    set_rows(p, X, Y + SB + HDR + 4, [
+    set_rows(p, X, Y + SB + TITLE + 4, [
         ("Network", None), ("Only on Wi-Fi", (False, "Downloads wait while on mobile data")),
         ("Browser", None, 86), ("Search engine", "Google", 87), ("Text size", "100%, as the phone's", 88),
         ("Save passwords", (True, "Asks before keeping one in Sign-ins"), 89),
         ("Site permissions", "Answers for 2 sites", 92),
         ("HTTPS-Only Mode", (False, "Loads sites only over a secure connection"), 93),
-        ("DNS over HTTPS", "Off: the phone's own DNS", 94), ("Delete Browsing Data", "Cookies, cache, open tabs…", 95)])
-    status_bar(p, X, Y)
-    header(p, X, Y, "Settings", lead="back")
+        ("Delete Browsing Data", "Cookies, cache, open tabs…", 95)])
+    plain_tab(p, X, Y, "Settings")
     gesture_bar(p, X, Y)
     X = px(1)
     phone(p, X, Y, cap(c, "Sign-ins: passwords, unlocked"))
     signins_screen(p, X, Y)
-    p.badge(X + 14, Y + SB + 10, 89)
+    p.badge(X + PW - 24, Y + SB + 26, 89)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "Settings ▸ Site permissions"))
-    status_bar(p, X, Y)
-    header(p, X, Y, "Site permissions", lead="back", sub="2 sites")
-    y = Y + SB + HDR + 4
+    y = Y + SB + TITLE + 4
     for i, ln in enumerate(["A site asks before it uses your location,", "camera, microphone or notifications."]):
         p.t(X + 16, y + 22 + 18 * i, ln, 13, c["dim"])
     y += 58
-    for letter, t1, t2 in (("M", "maps.example.com", "Location: allowed"), ("V", "meet.example.com", "Camera, microphone: not allowed")):
+    for letter, t1, t2 in (("M", "maps.example.com", "Location: allowed"),
+                           ("V", "meet.example.com", "Camera, microphone: not allowed")):
         y = page_row(p, X, y, letter, t1, t2, "close")
     for i, ln in enumerate(["✕ forgets the answer (Undo brings it back);", "the site asks again next time."]):
         p.t(X + PW / 2, y + 28 + 18 * i, ln, 12.5, c["faint"], "middle", italic=True)
-    p.badge(X + 14, Y + SB + 10, 92)
+    plain_tab(p, X, Y, "Site permissions", sub="2 sites · in Settings")
+    p.badge(X + PW - 24, Y + SB + 26, 92)
     gesture_bar(p, X, Y)
     X = px(3)
     phone(p, X, Y, cap(c, "Delete Browsing Data: what goes"))
-    status_bar(p, X, Y)
-    header(p, X, Y, "Settings", lead="back")
+    plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
     dx, ey, dw, _ = box(p, X, Y, "Delete browsing data?", ["Favorites, sign-ins, History and", "downloads stay."],
                         extra=5 * 50, buttons=[("Delete", "text"), ("Cancel", "filled")])
     for i, (on, lab, sub) in enumerate(((True, "Cookies and site data", "Signs you out of most sites"),
                                         (True, "Cached pictures and files", "Frees 120 MB"),
-                                        (False, "Open tabs", "3 tabs (incognito tabs end with Leave)"),
+                                        (False, "Open tabs", "3 page tabs (incognito tabs end with Leave)"),
                                         (False, "Site permissions", "Answers for 2 sites"),
-                                        (False, "Translation languages", "German, 20 MB"))):
+                                        (False, "Translation languages", "German, 32 MB"))):
         checkbox(p, dx + 22, ey + 10 + 50 * i, on, lab, sub, maxw=dw - 80)
     p.badge(X + PW - 30, Y + SB + 70, 95)
     gesture_bar(p, X, Y)
@@ -2924,8 +3110,7 @@ def settings_browser_more(c):
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "Search engine"))
-    status_bar(p, X, Y)
-    header(p, X, Y, "Settings", lead="back")
+    plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Search engine", ["For words typed in the address field"],
                    [("Google", "As now", True), ("DuckDuckGo", "", False), ("Bing", "", False),
@@ -2936,7 +3121,8 @@ def settings_browser_more(c):
     phone(p, X, Y, cap(c, "Sign-ins while locked: unlock"))
     signins_screen(p, X, Y)
     scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Unlock Sign-ins", ["Enter the Administrator Password to see,", "edit and fill saved passwords."],
+    dx, ey, dw, _ = box(p, X, Y, "Unlock Sign-ins", ["Enter the Administrator Password to see,",
+                                                      "edit and fill saved passwords."],
                         extra=64, buttons=[("Cancel", "text"), ("Unlock", "filled")])
     field(p, dx + 20, ey + 18, dw - 40, "Administrator Password", "••••••••••", trailing="eye")
     p.badge(X + PW - 30, Y + SB + 70, 89)
@@ -2953,15 +3139,22 @@ def settings_browser_more(c):
     p.badge(X + PW - 30, Y + SB + 70, 89)
     gesture_bar(p, X, Y)
     X = px(3)
-    phone(p, X, Y, cap(c, "DNS over HTTPS"))
-    status_bar(p, X, Y)
-    header(p, X, Y, "Settings", lead="back")
+    phone(p, X, Y, cap(c, "Settings ▸ Browser ▸ Text size"))
+    plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
-    dy, _ = dialog(p, X, Y, "DNS over HTTPS", ["Browse's own pages only."],
-                   [("Off", "The phone's own DNS (and its Private DNS)", True),
-                    ("Cloudflare", "cloudflare-dns.com", False), ("NextDNS", "dns.nextdns.io", False),
-                    ("Custom…", "Your provider's https:// address", False)], [("Cancel", "text")])
-    p.badge(X + PW - 30, dy + 6, 94)
+    dx, ey, dw, _ = box(p, X, Y, "Text size", ["Browse's pages; 100% is the phone's own."],
+                        extra=132, buttons=[("As the Phone's", "text"), ("Done", "filled")])
+    p.t(dx + 24, ey + 34, "A sample line at 120%", 16.8)
+    sx0, sx1 = dx + 30, dx + dw - 30
+    frac = (120 - 50) / 150
+    p.r(sx0, ey + 70, sx1 - sx0, 4, c["line"], rx=2)
+    p.r(sx0, ey + 70, (sx1 - sx0) * frac, 4, c["acc"], rx=2)
+    p.circ(sx0 + (sx1 - sx0) * frac, ey + 72, 10, c["acc"])
+    p.t(sx0 + (sx1 - sx0) * frac, ey + 54, "120%", 12, c["acc"], "middle", bold=True)
+    p.t(sx0, ey + 102, "50%", 12, c["dim"], "middle")
+    p.t(sx1, ey + 102, "200%", 12, c["dim"], "middle")
+    p.t(dx + 24, ey + 126, "Pages change as you drag; Done keeps it.", 12, c["faint"], italic=True)
+    p.badge(X + PW - 30, Y + SB + 70, 88)
     gesture_bar(p, X, Y)
     save(p, "settings-browser-more")
 
@@ -3001,6 +3194,8 @@ if __name__ == "__main__":
         new_tab(c)
         settings_browser(c)
         settings_browser_more(c)
+        bar_tooltips(c)
+        browse_more(c)
         about(c)
         delete(c)
         quit_question(c)
