@@ -22,12 +22,12 @@ LIGHT = dict(name="light", bg="#ffffff", title="#e3e3e3", bar="#f2f2f2", side="#
              btn="#e4e4e4", frame="#c4c4c4", text="#1f1f1f", dim="#6e6e6e", faint="#a0a0a0", stripe="#f6f6f6",
              sel="#c9d6ea", seltext="#1f1f1f", field="#ffffff", acc="#3a73d0", ok="#3c9a4c", wait="#cdcdcd",
              red="#c0392b", badge="#e07b00", menu="#fafafa", menuhl="#3a73d0", scrim="#00000059",
-             tip="#fbfbfb", tiptext="#1f1f1f", tipline="#bdbdbd", sheet="#f7f7f7", mono="#f4f4f4")
+             tip="#fbfbfb", tiptext="#1f1f1f", tipline="#bdbdbd", tile="#cbcbcb", sheet="#f7f7f7", mono="#f4f4f4")
 DARK = dict(name="dark", bg="#1e1e1e", title="#353535", bar="#2a2a2a", side="#252525", line="#454545",
             btn="#3b3b3b", frame="#555555", text="#e8e8e8", dim="#a2a2a2", faint="#707070", stripe="#232323",
             sel="#34496b", seltext="#ffffff", field="#151515", acc="#5b92e5", ok="#57b366", wait="#4f4f4f",
             red="#e0705f", badge="#ff9a1f", menu="#2d2d2d", menuhl="#3f6fc0", scrim="#00000088",
-            tip="#383838", tiptext="#ececec", tipline="#5c5c5c", sheet="#2b2b2b", mono="#1a1a1a")
+            tip="#383838", tiptext="#ececec", tipline="#5c5c5c", tile="#4d4d4d", sheet="#2b2b2b", mono="#1a1a1a")
 
 NARROW = set("iljtfr.,()'|1I:! ·")
 WIDE = set("mwMW")
@@ -279,7 +279,7 @@ def win_buttons(p, x, y, w, h, system):
     elif system == "linux":
         for i in range(3):
             cx = x + w - 18 - 30 * (2 - i) - 6
-            p.ci(cx, y + h / 2, 12, c["btn"])
+            p.ci(cx, y + h / 2, 12, c["tile"])
             if i == 0:
                 p.l(cx - 4, y + h / 2 + 3.5, cx + 4, y + h / 2 + 3.5, c["text"], 1.4)
             elif i == 1:
@@ -1114,7 +1114,7 @@ def titlebar_compare(c):
     s = 0.46
     ww, wh = (W + 40) * s, (H + 40) * s
     pad, lab = 24, 120
-    p = Pic(int(lab + 2 * ww + 3 * pad), int(70 + 3 * (wh + 16) + 110), c)
+    p = Pic(int(lab + 2 * ww + 3 * pad), int(70 + 3 * (wh + 16) + 130), c)
     cols = {"A": lab + pad, "B": lab + 2 * pad + ww}
     p.t(cols["A"] + ww / 2, 34, "A: the system's title bar, the toolbar in a row under it", 16, anchor="middle",
         bold=True)
@@ -1130,12 +1130,14 @@ def titlebar_compare(c):
     costs = {"A": ["One extra row (about 40 points) above the list on every system.",
                    "Looks different from today's Mac, where the toolbar is in the title bar."],
              "B": ["Linux and Windows: the app draws the frame's top, the window buttons and moving the window",
-                   "itself; Windows' snap menu over maximize is built by hand. The app's name is drawn by us."]}
+                   "itself; Windows' snap menu over maximize is built by hand. The app's name is drawn by us.",
+                   "Linux and Windows: ☰ ends beside the window buttons, which his ☰ rule forbids (rejected in PTZ",
+                   "Control), and the toolbar sits in a different place on each system."]}
     for opt in ("A", "B"):
         for i, ln in enumerate(costs[opt]):
             p.t(cols[opt], y + 18 + 18 * i, ln, 12.5, c["text"] if i == 0 else c["text"])
-    p.t(cols["A"], y + 70, "As in Herb's Contacts Optimizer (his choice, 2026-11-30).", 12, c["dim"])
-    p.t(cols["B"], y + 70, "As in Herb's Terminal (egui, shipped: titlebar.rs).", 12, c["dim"])
+    p.t(cols["A"], y + 106, "As in Herb's Contacts Optimizer (his choice, 2026-11-30).", 12, c["dim"])
+    p.t(cols["B"], y + 106, "As in Herb's Terminal (egui, shipped: titlebar.rs).", 12, c["dim"])
     return p
 
 
