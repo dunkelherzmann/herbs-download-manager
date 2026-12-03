@@ -219,6 +219,9 @@ fn deleting_for_good_erases_the_files_and_leaves_nothing_to_undo() {
     let left: Vec<_> = std::fs::read_dir(dir.join("files")).unwrap().flatten().map(|e| e.path()).collect();
     assert_eq!(left, vec![listed_file], "only the file removed from the list (not deleted) is left");
     assert!(!dir.join("Trash").exists() || std::fs::read_dir(dir.join("Trash")).unwrap().next().is_none(), "nothing in the Trash");
+    for id in [done, running] {
+        assert!(!dir.join("state").join(format!("{id}.json")).exists(), "no progress file left for {id}");
+    }
     assert_eq!(m.undo_remove(), 0, "nothing to bring back");
     assert!(m.rows().is_empty());
 }

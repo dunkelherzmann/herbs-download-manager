@@ -910,6 +910,7 @@ impl Manager {
                 _ => Vec::new(),
             };
             if what == Files::Erase {
+                let _ = std::fs::remove_file(self.state_file(entry.id));
                 kept.extend(files.into_iter().filter(|f| if f.is_dir() { std::fs::remove_dir_all(f).is_err() } else { std::fs::remove_file(f).is_err() }));
                 continue;
             }
