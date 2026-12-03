@@ -474,10 +474,10 @@ Copilot, sign-in, rewards and news feed are left out.
   with **Aa** and **Close**. **Aa** opens a sheet: Font Sans serif | Serif, Text size − 100% +, Colours Light | Sepia
   | Dark. Kept for every reader page. Close (or Back) shows the page again. Found on this page keeps working.
 - **Translate** [71]: ☰ ▸ Translate opens "Translate this page?" with **From** (the page's language, found by the
-  engine) and **To** (the phone's language), the note "German needs a one-time download of about 32 MB from Mozilla
-  (free, no account); after that it translates on the phone", and **Not Now** · **Translate**. One language pair is
-  about 32 MB from Mozilla's free download server (German → English 32 MB); a pair without English goes through
-  English and takes two, about 65 MB (German → French), and the note says so with that size.
+  engine) and **To** (the phone's language), the note "German needs a one-time download of about 22 MB from Mozilla
+  (free, no account); after that it translates on the phone", and **Not Now** · **Translate**. The size is the one
+  Gecko reports for the pair (`checkPairDownloadSize`; German → English 22 MB on 2026-12-03, where earlier sources
+  said about 32 MB); a pair without English goes through English and takes two, and the note gives their size.
   While its language downloads, the strip says so with a bar and **Cancel**; then "Translated from German" with
   **Show Original**. The languages are kept; Delete Browsing Data can remove them. No offer pops up by itself.
 - **Save as PDF** and **Print** [72]: both open **Android's own print sheet** (the system's print service) with the page;
