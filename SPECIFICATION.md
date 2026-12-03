@@ -641,7 +641,9 @@ downloads to the app. The browser keeps a download the app doesn't take.
   page's own), a video or sound (players' layers over a video don't hide it, nor a picture covering most of it, such as
   the cover Instagram's feed shows before a video plays), and an embedded document (`<embed>`,
   `<object>`). A link to a file wins over what it holds, so a thumbnail that links to its full picture gives that
-  picture; the button sits in the middle of the bigger of the two, and beside a link too small to hold it. A
+  picture; the button sits level with the middle of what's on screen of the bigger of the two, its near edge 48 px
+  right of it, clear of the play button players centre there (left of the middle when the right has no room), and
+  beside a link too small to hold it. A
   picture, video or sound only the page can read (its own `blob:`, or its own site's address that its service worker
   answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
   (Facebook's stories) is found all the same. Its hover

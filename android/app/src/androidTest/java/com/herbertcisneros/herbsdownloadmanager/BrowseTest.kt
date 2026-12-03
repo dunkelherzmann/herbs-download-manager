@@ -563,16 +563,29 @@ class BrowseTest : Base() {
         throw AssertionError("not brought into view: ${css()} in ${players().optJSONObject("view")}")
     }
 
-    /** The top part of the page a test page's video fills (helper.html, reels.html, stories.html: 100% × 60vh). */
-    private fun topOfPage(): android.graphics.RectF {
-        val view = players().getJSONObject("view")
-        return android.graphics.RectF(0f, 0f, view.getDouble("width").toFloat(), 0.6f * view.getDouble("height").toFloat())
+    /**
+     * The middle of the helper's button over `r` (CSS pixels) in a page `w` × `h` wide, where content.js's `place()`
+     * puts it on a touch screen: level with the middle of what's on screen of the element, its near edge 48 px right of
+     * that middle (left when the right has no room, in the middle when neither has); the button is 44 px.
+     */
+    private fun helperAt(r: android.graphics.RectF, w: Float, h: Float): android.graphics.PointF {
+        val size = 44f
+        val beside = 48f
+        val l = maxOf(r.left, 0f)
+        val rr = minOf(r.right, w)
+        val middle = (l + rr) / 2
+        val left = when {
+            middle + beside + size <= rr - 4 -> middle + beside
+            middle - beside - size >= l + 4 -> middle - beside - size
+            else -> middle - size / 2
+        }
+        return android.graphics.PointF(left + size / 2, (maxOf(r.top, 0f) + minOf(r.bottom, h)) / 2)
     }
 
     /**
      * Taps `css` (a video's place in the page, CSS pixels) halfway down and `across` its width with a real tap, which Gecko turns into the
      * mouse move content.js shows its helper button at, then taps that button where content.js puts it on a touch
-     * screen (the middle of what's on screen of the video), until the app has the download (a tap made before the page's video was
+     * screen (right of the middle of what's on screen of the video, [helperAt]), until the app has the download (a tap made before the page's video was
      * ready gets a red "!" and is tried again).
      */
     private fun tapTheHelper(across: Float = 0.5f, css: () -> android.graphics.RectF) {
@@ -587,10 +600,8 @@ class BrowseTest : Base() {
             fun y(c: Float) = (gecko.top + c * scale).toInt()
             device.click(x(r.left + across * r.width()), y(r.centerY()))
             Thread.sleep(700)
-            // On a touch screen the button sits in the middle of what's on screen of the element.
-            val w = view.getDouble("width").toFloat()
-            val h = view.getDouble("height").toFloat()
-            device.click(x((maxOf(r.left, 0f) + minOf(r.right, w)) / 2), y((maxOf(r.top, 0f) + minOf(r.bottom, h)) / 2))
+            val button = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
+            device.click(x(button.x), y(button.y))
             if (runCatching { waitUntil(15) { model.rows.value.isNotEmpty() } }.isSuccess) return
             tries += "try $attempt: $r at ×$scale in $gecko"
             // A download that came late is the one asked for: no second tap, which would add another.
@@ -800,24 +811,23 @@ class BrowseTest : Base() {
         val view = players().getJSONObject("view")
         val scale = gecko.width() / view.getDouble("width")
         val r = video()!!
-        val cx = r.centerX()
-        val cy = r.centerY()
         fun at(x: Float, y: Float) = intArrayOf((gecko.left + x * scale).toInt(), (gecko.top + y * scale).toInt())
-        // A tap off the middle (the page's own play button is there) shows the button in the middle.
-        val side = at(r.left + 0.2f * r.width(), cy)
+        val b = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
+        val button = at(b.x, b.y)
+        // A tap off the middle (the page's own play button is there) shows the button.
+        val side = at(r.left + 0.2f * r.width(), r.centerY())
         device.click(side[0], side[1])
         Thread.sleep(700)
         // Held a second: the pop-up opens under the button (44 px), its Hide 72 px wide right of Cancel.
-        val middle = at(cx, cy)
-        device.swipe(middle[0], middle[1], middle[0], middle[1], 200)
+        device.swipe(button[0], button[1], button[0], button[1], 200)
         Thread.sleep(700)
-        val hide = at(cx + 39, cy + 52)
+        val hide = at(b.x + 39, b.y + 52)
         device.click(hide[0], hide[1])
         Thread.sleep(700)
         // The button is gone from this video: a tap that would show it, then one where it was, add nothing.
         device.click(side[0], side[1])
         Thread.sleep(700)
-        device.click(middle[0], middle[1])
+        device.click(button[0], button[1])
         Thread.sleep(8000)
         assertEquals("nothing downloaded", 0, model.rows.value.size)
     }

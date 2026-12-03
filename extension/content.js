@@ -1,6 +1,6 @@
 // The Herb's DM button on the files a page shows (SPECIFICATION.md §13, §15): while the pointer is over a sound, a
 // picture (a background picture too), a video, an embedded document or a link to a file, a small button with the
-// app's icon shows in the middle of it (beside a link too small to hold it); a click downloads that file with
+// app's icon shows right of its middle (beside a link too small to hold it); a click downloads that file with
 // Herb's Download Manager (background.js finds it and hands it over). Runs in every page and frame.
 
 (() => {
@@ -38,6 +38,9 @@
   // (Herbert, Android, 2026-12-03: "way too small to tap on it with a finger").
   const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const SIZE = TOUCH ? 44 : 22;
+  // How far right of the middle of a picture or video the button's near edge sits: players centre a play button of
+  // up to about 68 px there (YouTube's, on a phone and a computer alike), so this leaves a gap of 14 px or more.
+  const BESIDE = 48;
   // Pictures smaller than this (icons, avatars, spacers) get no button.
   const PICTURE_MIN = 48;
 
@@ -337,7 +340,7 @@
     return null;
   }
 
-  // In the middle of what's on screen of the element; beside a link too small to hold it.
+  // Right of the middle of what's on screen of the element; beside a link too small to hold it.
   function place() {
     if (!target || !target.el.isConnected) return hide(true);
     const r = target.el.getBoundingClientRect();
@@ -348,9 +351,15 @@
       left = r.right + 4;
       top = r.top + (r.height - SIZE) / 2;
     } else {
-      // In the middle of what's on screen of it, where a finger or the pointer is; a corner held players' own ✕
-      // (Herbert, 2026-12-03).
-      left = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2 - SIZE / 2;
+      // Level with the middle of what's on screen of it, where a finger or the pointer is (a corner held players'
+      // own ✕), and a fixed distance right of it, clear of the play button players centre there, wide or tall
+      // (Herbert, 2026-12-03). Left of the middle when the right has no room, in the middle when neither has.
+      const l = Math.max(r.left, 0);
+      const rr = Math.min(r.right, innerWidth);
+      const middle = (l + rr) / 2;
+      if (middle + BESIDE + SIZE <= rr - 4) left = middle + BESIDE;
+      else if (middle - BESIDE - SIZE >= l + 4) left = middle - BESIDE - SIZE;
+      else left = middle - SIZE / 2;
       top = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 - SIZE / 2;
     }
     button.style.left = `${Math.max(0, Math.min(left, innerWidth - SIZE))}px`;

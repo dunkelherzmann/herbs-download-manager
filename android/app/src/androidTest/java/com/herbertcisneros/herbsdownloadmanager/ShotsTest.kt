@@ -476,6 +476,45 @@ class ShotsTest : Base() {
         }
     }
 
+    /**
+     * The helper's button on a wide player and a tall one, real YouTube pages (helper-wide.png, helper-tall.png): a tap
+     * in the video's middle brings YouTube's play button there and the helper's button right of it (enhancements.md,
+     * 2026-12-03). Needs the internet.
+     */
+    @Test fun helperPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
+        val page = B.shown!!
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val players = {
+            kotlinx.coroutines.runBlocking {
+                com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ask(org.json.JSONObject().put("type", "hdm-player").put("tabId", page.tabId), 10)
+            } as? org.json.JSONObject ?: org.json.JSONObject()
+        }
+        for ((name, url) in listOf("helper-wide" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+                                   "helper-tall" to "https://m.youtube.com/shorts/urnPpXD8el0")) {
+            rule.runOnUiThread { page.go(url) }
+            val rect = { players().optJSONArray("videos")?.optJSONObject(0)?.optJSONObject("rect") }
+            waitUntil(90) { page.url.contains(url.substringAfter("youtube.com")) && !page.loading }
+            // A phone's YouTube sizes its video once the player plays: started as the app starts it, muted.
+            kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.startPlayer(page.tabId!!, mute = true, seconds = 60) }
+            waitUntil(30) { (rect()?.optDouble("bottom") ?: 0.0) > 100 }
+            Thread.sleep(4000) // its player settled
+            val r = rect()!!
+            val v = geckoOnScreen()
+            val scale = v.width() / players().getJSONObject("view").getDouble("width")
+            val top = maxOf(r.getDouble("top"), 0.0)
+            val bottom = minOf(r.getDouble("bottom"), players().getJSONObject("view").getDouble("height"))
+            device.click((v.left + (r.getDouble("left") + r.getDouble("right")) / 2 * scale).toInt(), (v.top + (top + bottom) / 2 * scale).toInt())
+            shot(name, wait = 250)
+        }
+    }
+
     /** Firefox's features (find-reader.png, long-press.png, prompts.png, settings-browser.png), from a fresh start. */
     @Test fun featurePictures() {
         assumeTrue(mode != null)
