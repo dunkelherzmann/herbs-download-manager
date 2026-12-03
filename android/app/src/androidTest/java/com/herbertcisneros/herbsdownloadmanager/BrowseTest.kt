@@ -520,6 +520,8 @@ class BrowseTest : Base() {
         openHelper("cover")
         tapTheHelper(css = ::topOfPage)
         // The helper's add says so too (the bubble over the page).
+        // (Set just after the list is refreshed with the new row: waited for, not read at once.)
+        runCatching { waitUntil(10) { model.addedBubble.value?.first?.startsWith("Downloading") == true } }
         assertTrue("${model.addedBubble.value}", model.addedBubble.value?.first?.startsWith("Downloading") == true)
         val file = theDownload()
         assertEquals("flower.mp4", file.name)
@@ -718,7 +720,14 @@ class BrowseTest : Base() {
         var asked = 0L
         runCatching {
             waitUntil(180) {
-                device.findObject(androidx.test.uiautomator.By.text("Continue without accepting"))?.click()
+                // Gecko reports the page's accessibility bounds as if its view began at the screen's top; it begins
+                // under the status bar (bugs.md 2026-12-03), so the tap goes that much lower than reported.
+                device.findObject(androidx.test.uiautomator.By.text("Continue without accepting"))?.let { button ->
+                    val reported = device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds?.top ?: 0
+                    val shift = geckoOnScreen().top - reported
+                    val b = button.visibleBounds
+                    device.click(b.centerX(), b.centerY() + shift)
+                }
                 val tab = page.tabId
                 if (tab != null && System.currentTimeMillis() - asked > 5000) {
                     asked = System.currentTimeMillis()
