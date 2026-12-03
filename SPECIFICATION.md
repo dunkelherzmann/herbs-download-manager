@@ -939,7 +939,10 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   in its query) is read once to see whether it is one, at most 20 a page. A playlist is read again as its page asked
   for it: with the headers the page sent (kept 10 minutes), Referer, Origin and User-Agent set by a browser rule for
   that one address and removed after. A master
-  playlist is read once and its quality and sound playlists are left out of the list. The button shows how many
+  playlist is read once and its quality and sound playlists are left out of the list. Vimeo's player
+  (`player.vimeo.com`, usually framed by another site's page) plays from a JSON playlist of its own (`playlist.json`),
+  which isn't listed; its HLS master, which its settings in its frame name with the video's length, is, once the
+  player's frame has loaded (before it plays) and when it reads its playlist. The button shows how many
   items the tab has; the list is forgotten when the tab goes to another page. Each item is a card: its preview on
   the left, then a badge for its kind (HLS, DASH, MP4, MP3, PDF…) before its name (a stream: the page's title; two
   lines at most), a line with what it is ("Video stream", "Video", "Sound"), its size and site, or how adding it

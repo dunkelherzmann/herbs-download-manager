@@ -172,6 +172,58 @@ test("a stream a player in an embedded frame fetched is handed over with the pla
   assert.equal(plain(b.sent.find((m) => m.urls && m.urls[0] === other)).referer, PAGE.url);
 });
 
+test("Vimeo's framed player: its own JSON playlist leads to the video's HLS master, listed with the player's Referer", async () => {
+  const hls = "https://vod-adaptive-ak.vimeocdn.com/exp=1~acl=%2Fe3%2F%2A~hmac=9/e3/v2/playlist/av/primary/prot/cXNyPTE/playlist.m3u8?omit=opus&pathsig=8c";
+  const json = "https://vod-adaptive-ak.vimeocdn.com/exp=1~acl=%2Fe3%2F%2A~hmac=9/e3/v2/playlist/av/primary/prot/cXNyPTE/playlist.json?omit=av1-hevc&pathsig=7d";
+  const frames = [];
+  const b = load({ tabs: [PAGE], fetch: (url) => ({ body: url === hls ? MASTER : VOD }), script: () => hls });
+  b.chrome.scripting.executeScript = async (o) => {
+    frames.push(o);
+    return [{ result: o.func.name === "vimeoHls" ? { url: hls, seconds: 204 } : "" }];
+  };
+  b.chrome.webRequest.onSendHeaders.fire({ tabId: 1, frameId: 7, url: json, type: "xmlhttprequest", requestHeaders: headers({
+    Referer: "https://player.vimeo.com/", Origin: "https://player.vimeo.com" }) });
+  await b.respond({ url: json, frameId: 7, responseHeaders: headers({ "content-type": "application/json" }) });
+  await new Promise((r) => setTimeout(r, 0));
+  await b.get("noting");
+  assert.deepEqual(plain(frames.map((f) => [f.target, f.world])), [[{ tabId: 1, frameIds: [7] }, "MAIN"]], "asked in the player's own frame");
+  const items = await b.items();
+  assert.deepEqual(items.map((i) => [i.url, i.kind, i.hidden]), [[hls, "stream", false]]);
+  assert.deepEqual(plain(items[0].qualities), [{ lines: 1080, bandwidth: 5000000 }, { lines: 360, bandwidth: 900000 }]);
+  assert.equal(items[0].seconds, 204, "its length, from the player's settings");
+  // Asked once: the player reading its playlist again doesn't ask again.
+  await b.respond({ url: json, frameId: 7 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(frames.length, 1);
+  await b.ask({ type: "add", tabId: 1, item: items[0] });
+  const sent = plain(b.sent.find((m) => m.command === "add" && m.urls[0] === hls));
+  assert.equal(sent.referer, "https://player.vimeo.com/", "the player's Referer, not the framing page");
+  // Another site's playlist.json is no Vimeo player's.
+  await b.respond({ url: "https://www.example.com/api/playlist.json", frameId: 0 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(frames.length, 1);
+});
+
+test("a framed Vimeo player's video is listed once its frame has loaded, before it plays", async () => {
+  const hls = "https://vod-adaptive-ak.vimeocdn.com/exp=1~hmac=9/e3/v2/playlist/av/primary/prot/cXNyPTE/playlist.m3u8?pathsig=8c";
+  let asked = 0;
+  const b = load({ tabs: [PAGE], fetch: (url) => ({ body: url === hls ? MASTER : VOD }) });
+  b.chrome.scripting.executeScript = async (o) => {
+    asked++;
+    // Its settings aren't there on the first look (the frame's text still coming).
+    return [{ result: asked < 2 ? null : { url: hls, seconds: 204 } }];
+  };
+  b.chrome.webRequest.onCompleted.fire({ tabId: 1, frameId: 4, type: "sub_frame", url: "https://player.vimeo.com/video/1008872622?h=3dec58a0f7" });
+  for (let i = 0; i < 40 && !(await b.items()).length; i++) await new Promise((r) => setTimeout(r, 100));
+  await b.get("noting");
+  assert.deepEqual((await b.items()).map((i) => [i.url, i.kind, i.seconds]), [[hls, "stream", 204]]);
+  // The tab's own page, or another site's frame, isn't asked.
+  b.chrome.webRequest.onCompleted.fire({ tabId: 1, frameId: 0, type: "sub_frame", url: "https://player.vimeo.com/video/1" });
+  b.chrome.webRequest.onCompleted.fire({ tabId: 1, frameId: 5, type: "sub_frame", url: "https://player.example.com/video/1" });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(asked, 2);
+});
+
 test("a master playlist the app is refused is read here and handed over as text (Dailymotion)", async () => {
   const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nhttps://vod.example.net/sec(x)/360/manifest.m3u8\n";
   const url = "https://cdndirector.example.com/manifest/video/x1.m3u8?sec=abc";

@@ -3,6 +3,7 @@ package com.herbertcisneros.herbsdownloadmanager
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -710,6 +711,36 @@ class BrowseTest : Base() {
         assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
         // An MP4 the picture and sound were joined into.
         assertTrue(file.inputStream().use { String(it.readNBytes(12), Charsets.ISO_8859_1) }.contains("ftyp"))
+    }
+
+    /**
+     * A streaming site whose player is embedded from another domain (Herbert's example: animeav1.com's episodes play in
+     * player.zilla-networks.com's frame). On a real site's own page: the University of Oregon's Vimeo guide, whose
+     * videos play in Vimeo's player (player.vimeo.com) framed by the page. Vimeo's player plays from a JSON playlist of
+     * its own, so nothing was listed; its settings name the video's HLS playlist, which is. Found on this page lists the
+     * 3:24 video before it plays, and it downloads whole and plays: a picture and a sound track that both run 3:24.
+     */
+    @Test fun aStreamFromAPlayerEmbeddedFromAnotherDomainDownloadsWholeAndPlays() {
+        browse()
+        open("https://digital.uoregon.edu/drupal/videos/vimeo")
+        // "Building an earthquake-resilient society in Cascadia and beyond", 204 s.
+        runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
+            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
+        foundSheet()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))))
+            .performScrollTo().performClick()
+        runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
+        val row = model.rows.value.singleOrNull()
+        assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}", row != null && row.status.isFinished)
+        val file = File(row!!.path!!)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
+        // Plays: the phone's own media reader finds a picture and a sound, each the video's length.
+        val reader = android.media.MediaExtractor().apply { setDataSource(file.path) }
+        val tracks = (0 until reader.trackCount).map { reader.getTrackFormat(it) }
+        reader.release()
+        val seconds = { mime: String -> tracks.firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)!!.startsWith(mime) }?.getLong(android.media.MediaFormat.KEY_DURATION)?.div(1_000_000.0) }
+        android.util.Log.i("HDMTEST", "embedded file ${file.path} ${file.length()} bytes: picture ${seconds("video/")} s, sound ${seconds("audio/")} s")
+        assertTrue("tracks: $tracks", (seconds("video/") ?: 0.0) in 200.0..208.0 && (seconds("audio/") ?: 0.0) in 200.0..208.0)
     }
 
     @Test fun browseOpensTheLastPageAfterARestart() {
