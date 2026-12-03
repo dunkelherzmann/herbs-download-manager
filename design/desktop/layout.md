@@ -1,4 +1,4 @@
-# Desktop layout in egui (Mac, Linux, Windows): rough draft, 2026-12-03
+# Desktop layout in egui (Mac, Linux, Windows): rough draft, 2026-12-03, revised 2026-12-04
 
 A rough mockup: arrangement and proportions only. Greys stand in for each system's own light and dark colours
 (taken from Finder, File Explorer and the desktop's file manager on each machine when it's built), the glyphs for the
@@ -22,14 +22,22 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 | `settings`, `sign-ins` | Settings and its Sign-ins window |
 | `dialogs` | The alerts and sheets, each as it sits near the top of its window |
 | `about`, `crash-report` | About; the crash report at the next start |
-| `title-bars` | The title bar on macOS, Linux (GNOME) and Windows 11 over the same header row |
+| `titlebar-compare` | **Choose A or B**: the whole main window with each option on macOS, Linux and Windows, the costs under each |
+| `title-bars` | Option A's title bar on macOS, Linux (GNOME's round tiles) and Windows 11 (maximize a square) over the same header row |
+| `system-words` | The words and keys that differ per system: the ☰ menu's end, the context menu, the Delete alert |
+| `backup` | Proposal: Back Up and Restore in ☰ File, with their dialogs |
 | `system-menus` | What stays the system's own: the Mac menu bar's app menu, Linux's and Windows' icon menus, the notification |
 
 ## What egui changes, and its limits that shape the layout
 
-- **No widgets in the native title bar** [1]: the toolbar becomes a header row under the smallest native title bar
-  (Herbert's title bar A, as in Herb's Contacts Optimizer). Today's Mac has it inside a unified title bar; that row
-  would need a hand-drawn frame on Linux and Windows.
+- **The title bar: A or B** [1] (`titlebar-compare.png`), both possible in egui. **A**: the system's own title bar,
+  the toolbar in a row under it (Herb's Contacts Optimizer). **B**: the toolbar inside the title bar, as today's Mac;
+  Herb's Terminal ships it in egui: on the Mac a full-size content view with the title bar hidden (macOS keeps its
+  three lights), on Linux its own top of the frame with GNOME's round buttons where GNOME's layout puts them and
+  moving and resizing by hand, on Windows its own caption row with Windows' 46-wide buttons over Windows' frame.
+  A costs one row (about 40 points) and looks different from today; B costs that hand-drawn frame top and buttons on
+  Linux and Windows, Windows' snap menu over maximize built by hand, and the app's name drawn by us. Every other
+  picture shows A until Herbert chooses; with B only the top row changes.
 - **No native menus** [4, 12]: ☰ and the context menus are egui popups. They can't leave the window: a submenu that
   would cross the right edge opens to the left, and a long menu in a small window scrolls. The smallest window
   (760 × 420 today) still fits ☰ with Tasks ▸ Delete ▸ open. Shortcuts are read by the app itself
@@ -54,17 +62,24 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 
 Top to bottom:
 
-1. **Title bar** [1]: the system's own, smallest, "Herb's Download Manager" only.
+1. **Title bar** [1]: the system's own, smallest, "Herb's Download Manager" only (option A; with B, items 1 and 2 are
+   one row: the window buttons, the name, then the toolbar ending in Search, 📌, ☰, and on Linux and Windows the
+   window buttons at the right end).
 2. **Header row** [2]: New Download │ Resume, Pause │ Start Queue, Stop Queue │ Stop All │ Delete │ Settings; at the
    right end **Search** [9], **Keep on Top** [3], **☰** [4]. Framed icon buttons, dimmed when they don't apply.
 3. **Sidebar** [5] at the left, from under the header row to the footer, resizable by its edge (190–360 wide):
    All, Downloading, Paused, Finished, Unfinished, each with its count and a disclosure triangle that opens its seven
    file-type groups (Compressed, Documents, Music, Pictures, Video, Programs, Other) with their counts.
-4. **Download list** [6, 7] to its right: column titles, then one row per download, newest first. The find bar [9]
-   floats at its top right while open. Empty: [11].
+4. **Download list** [6, 7] to its right: column titles, then one row per download, newest first. While searching,
+   the find bar [9] is a strip over the column titles (the search glyph, the field, "2 of 8 shown", Done at its right
+   end) and the list moves down under it. Empty: [11].
 5. **Footer** [8], full width: "1 selected · 2 active · 10.7 MB/s · Queue running, 1 waiting, stops at 07:00, then
    sleeps", then for a few seconds a notice ("Added as a mirror of “file.zip”", "2 removed from the list" with
    **Undo** [13], "The file couldn't go to the Trash and stays where it is").
+
+Buttons that don't apply are dimmed: with the queue running, Start Queue; with nothing selected, Pause and Delete;
+with an empty list and the queue stopped (`main-empty`), Resume, Pause, Stop Queue, Stop All and Delete, so only
+New Download, Start Queue, Settings, Search, 📌 and ☰ are live.
 
 Over everything while links are dragged in: the dimmed window and "Drop links here" [10]; over a row, only that row
 is highlighted ("Drop to add as mirrors").
@@ -103,7 +118,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 
 | Menu | Items (as today, `MainMenu.swift`) |
 |---|---|
-| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W |
+| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · (proposal [30]: Back Up Herb's DM… · Restore from Backup… · —) · Close Window ⌘W |
 | Edit | Undo ⌘Z · Redo ⇧⌘Z · — · Cut ⌘X · Copy ⌘C · Paste ⌘V · Select All ⌘A · — · Find ⌘F. Undo also takes back Remove from List [13]; Paste with no text field active opens Add Links (§5.2) |
 | Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Note… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) |
 | View | Show Sidebar / Hide Sidebar ⌃⌘S · Keep on Top ⌃⌘T (ticked while on) · Columns ▸ (every column but Name, ticked when shown) · Show Download Window ⌘O |
@@ -169,11 +184,12 @@ Title: the file's name. One window per download (opening it again brings it forw
 it the percent (large), "2.8 GB / 5.9 GB · 9.1 MB/s · 5 min left", **Pause** (or Resume) and **Close**. Then the
 tabs **Info · Connections · Mirrors · Options**, and the chosen tab's page:
 
-- **Info**: Link, Folder, Size, Resumable, Date Added, Date Finished, Checksum (each value selectable, long ones cut in
+- **Info**: Link, Folder, Size, Resumable, Date Added, Date Finished ("Not yet", dimmed, while unfinished), Checksum (each value selectable, long ones cut in
   the middle with the whole in the hover text).
 - **Connections**: Source, Range, Downloaded, Speed, State; under it **+** and **−** and "14 of 32 connections in use".
 - **Mirrors**: on/off tick, Address, State (red for Failed, Different file, File changed), Connections, Speed, Served;
-  under it **Add Mirror… · Copy Link · Make Main Link · Remove**; right-clicking a source offers Copy Link, Make Main
+  under it **Add Mirror… · Copy Link · Make Main Link · Remove** (Make Main Link and Remove dimmed while the main
+  link is selected, their hover text saying why); right-clicking a source offers Copy Link, Make Main
   Link, Remove; ⌘C copies the selected source.
 - **Options**: Connections (1–32), Speed limit (Limit to [ ] KB/s or MB/s), Checksum (MD5, SHA-1, SHA-256, SHA-512 and
   the value; a pasted value picks its kind) with the line under it.
@@ -260,13 +276,28 @@ for an agent · OK: close; the report stays in the folder. ☰ Help could later 
 - Windows notification area: Show Herb's Download Manager · Exit (a click shows the window).
 - **Download finished**: the file's name, **Open** and **Show in Finder** (Show in Folder); a click shows the file.
 
-## Title bars per system (`title-bars`) [1]
+## Title bars per system (`title-bars`, `titlebar-compare`) [1]
 
-| System | Title bar | Header row |
+| System | Option A | Option B |
 |---|---|---|
-| macOS | Close, minimize, zoom at the left; the name centred; 28 pt | the same everywhere |
-| Linux (GNOME) | The desktop's own frame through winit (Adwaita style on Wayland, the window manager's on X11): the name centred, its buttons at the right as the desktop sets them | the same; ☰ stays at the right end (the spec's left corner on Linux is replaced, references.md 4) |
-| Windows 11 | The app's small icon and name at the left, minimize, maximize, close at the right | the same |
+| macOS | The system's title bar: three lights at the left, the name centred, 28 pt; the header row under it | One row about 52 pt: the lights, the name, the toolbar ending in ☰ (today's Mac) |
+| Linux (GNOME) | The desktop's frame through winit: the name centred, round tiles (minimize, maximize, close) at the right as GNOME's layout sets | The app draws the row: the name at the left, the toolbar, then GNOME's round tiles where its layout puts them; moving and resizing from the edges by hand |
+| Windows 11 | The app's small icon and name at the left; minimize, maximize (a square), close at the right | The app's icon and name, the toolbar, then Windows' 46-wide minimize, maximize, close over Windows' own frame (shadow, corners, snapping kept); the snap menu over maximize built by hand |
+
+☰ stays at the right end of the toolbar on every system in both (the spec's left corner on Linux is replaced,
+references.md 4).
+
+## Back up and restore (`backup`) [30]: a proposal
+
+Not a current feature: drawn because his rules ask it of every app that keeps data; build only if he says yes.
+☰ File ▸ **Back Up Herb's DM…**: what goes in (ticks: the download list with notes and mirrors; settings and the
+scheduler; sign-ins, kept encrypted as they are), "Downloaded files aren't in it", Cancel · *Back Up…* (then the
+system's save panel, "Herb's DM backup 2026-12-03.hdmbackup"). ☰ File ▸ **Restore from Backup…** (the system's
+open panel), then "Restore from “…”?": the list, settings and sign-ins are replaced; what's there now is backed up
+first beside it, so Restore can be taken back; running downloads are paused first. *Cancel* · Restore. Hover texts:
+Back Up: save the download list, settings and sign-ins to one file you can restore on this or another computer ·
+Restore: put back the list, settings and sign-ins from a backup file. Way back: the automatic backup made before a
+restore.
 
 ## Words per system
 
@@ -293,6 +324,7 @@ for an agent · OK: close; the report stays in the folder. ☰ Help could later 
 | Move to Trash Too | the files are in the Trash / Recycle Bin, put back from there; Undo brings the entries back (new) |
 | Replace (name in use) | the old file is in the Trash |
 | Rename…, Move To… | Rename or Move To again; Edit ▸ Undo (new) |
+| Restore from Backup (proposal) | the automatic backup made just before it |
 | Note… | Note… again, or Edit ▸ Undo (new) |
 | Restart… | none: asked first, Cancel the default (the data is gone, as today) |
 | Pause, Resume, queue, Stop All | the opposite button |
@@ -324,14 +356,14 @@ for an agent · OK: close; the report stays in the folder. ☰ Help could later 
 | Window title "Herb's Download Manager" | title bar [1] |
 | Toolbar T1 New Download … T8 Settings, separators | header row [2], same order |
 | T10 Search, T11 Keep on Top, T9 ☰ | header row's right end: Search, 📌, ☰ (📌 and Search swap) |
-| Toolbar in the title bar (unified) | header row under the title bar (changed [1]) |
+| Toolbar in the title bar (unified) | option B keeps it; option A puts it in a row under the title bar: Herbert chooses [1] |
 | Sidebar: 5 filters, 7 groups each, counts, resize 190–360, collapse | sidebar [5], same |
 | List: 11 columns, sort, hide/show (header menu, View ▸ Columns), widths remembered | list [6], same |
 | List: drag a column to another place (AppKit) | **gap**: TableBuilder can't; see open questions |
 | Double-click: open a finished file, else its Download window | same |
 | Name cell bar; hover texts on Name (link), Status, Location, Note | same [7] |
 | Empty "No downloads yet" / "No downloads match" | same, with a hint line [11] |
-| Find bar: field, Done, Esc; ⌘F focuses | same [9] |
+| Find bar: field, Done, Esc; ⌘F focuses | [9]: a strip over the column titles instead of floating over the rows |
 | Footer: selected, active, speed, queue text, notice | same [8], plus Undo [13] |
 | Drop on window / on a row (mirrors) / overlay | same [10] (system code) |
 | ⌘V in the main window → Add Links | same |
@@ -371,4 +403,4 @@ for an agent · OK: close; the report stays in the folder. ☰ Help could later 
 - **Stream options per link** (`hdm add --quality --sound --subtitles --from --to`): no place in the window today
   either, only Settings' defaults and the extension. Not dropped by this move; a gap `design.md` asks to name.
 - **Type-to-select** in the list (AppKit selects the row whose name you start typing): egui has none; to build.
-- **Backup and restore** of the app's data (his rule for every app): nothing today, nothing drawn.
+- **Backup and restore** of the app's data (his rule for every app): nothing today; drawn as a proposal [30].

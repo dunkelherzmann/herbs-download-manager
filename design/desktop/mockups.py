@@ -22,12 +22,12 @@ LIGHT = dict(name="light", bg="#ffffff", title="#e3e3e3", bar="#f2f2f2", side="#
              btn="#e4e4e4", frame="#c4c4c4", text="#1f1f1f", dim="#6e6e6e", faint="#a0a0a0", stripe="#f6f6f6",
              sel="#c9d6ea", seltext="#1f1f1f", field="#ffffff", acc="#3a73d0", ok="#3c9a4c", wait="#cdcdcd",
              red="#c0392b", badge="#e07b00", menu="#fafafa", menuhl="#3a73d0", scrim="#00000059",
-             tip="#2f2f2f", tiptext="#f2f2f2", sheet="#f7f7f7", mono="#f4f4f4")
+             tip="#fbfbfb", tiptext="#1f1f1f", tipline="#bdbdbd", sheet="#f7f7f7", mono="#f4f4f4")
 DARK = dict(name="dark", bg="#1e1e1e", title="#353535", bar="#2a2a2a", side="#252525", line="#454545",
             btn="#3b3b3b", frame="#555555", text="#e8e8e8", dim="#a2a2a2", faint="#707070", stripe="#232323",
             sel="#34496b", seltext="#ffffff", field="#151515", acc="#5b92e5", ok="#57b366", wait="#4f4f4f",
             red="#e0705f", badge="#ff9a1f", menu="#2d2d2d", menuhl="#3f6fc0", scrim="#00000088",
-            tip="#e6e6e6", tiptext="#1f1f1f", sheet="#2b2b2b", mono="#1a1a1a")
+            tip="#383838", tiptext="#ececec", tipline="#5c5c5c", sheet="#2b2b2b", mono="#1a1a1a")
 
 NARROW = set("iljtfr.,()'|1I:! ·")
 WIDE = set("mwMW")
@@ -43,6 +43,7 @@ def tw(s, size=13):
 class Pic:
     def __init__(self, w, h, c):
         self.w, self.h, self.c, self.o, self.late = w, h, c, [], []
+        self.nobadge = False
 
     # primitives
     def r(self, x, y, w, h, fill=None, stroke=None, rx=0, sw=1, dash=False, op=None):
@@ -77,11 +78,16 @@ class Pic:
 
     def badge(self, n, x, y):
         """An orange number: the row of references.md this part comes from. Drawn last, over everything."""
+        if self.nobadge:
+            return
         n = str(n)
         w = max(16, 7 * len(n) + 8)
         self.late.append(f'<rect x="{x - w / 2:.1f}" y="{y - 8:.1f}" width="{w}" height="16" rx="8" '
                          f'fill="{self.c["badge"]}"/><text x="{x:.1f}" y="{y + 4:.1f}" font-size="10.5" '
                          f'font-weight="700" fill="#ffffff" text-anchor="middle">{n}</text>')
+
+    def inner(self):
+        return f'<rect width="{self.w}" height="{self.h}" fill="{self.c["bg"]}"/>' + "".join(self.o + self.late)
 
     def svg(self):
         return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
@@ -160,19 +166,6 @@ def glyph(p, name, x, y, col, s=1.0, on=False):
 
 
 KIND_GLYPH = dict(iso="app", mp4="film", pdf="doc", zip="zip", dmg="app", mp3="music", md="doc", rar="zip", jpg="photo")
-
-
-def window(p, x, y, w, h, title, active=True):
-    """A Mac window: the smallest native title bar with the app's (or file's) name only."""
-    c = p.c
-    p.r(x, y, w, h, c["bg"], c["frame"], rx=10)
-    p.raw(f'<path d="M{x} {y + TB} v{-TB + 10} a10 10 0 0 1 10 -10 h{w - 20} a10 10 0 0 1 10 10 v{TB - 10} Z" '
-          f'fill="{c["title"]}"/>')
-    p.l(x, y + TB, x + w, y + TB, c["line"])
-    for i, col in enumerate(["#ec6a5e", "#f4bf4f", "#61c554"] if active else [c["faint"]] * 3):
-        p.ci(x + 18 + 20 * i, y + TB / 2, 6, col)
-    p.t(x + w / 2, y + 18.5, title, 13, bold=True, anchor="middle")
-    return y + TB
 
 
 def tbutton(p, x, y, g, on=False, disabled=False, w=32, h=28, framed=True):
@@ -272,22 +265,93 @@ def menu(p, x, y, items, w=None, hl=None):
     return hgt, ys, w
 
 
-def tip(p, x, y, s, anchor="start"):
+TBH = dict(mac=28, linux=36, windows=30)   # each system's native title bar (A); B's one row is BROW tall
+BROW = 52
+
+
+def win_buttons(p, x, y, w, h, system):
+    """The window buttons as each system draws them: the Mac's three lights at the left; GNOME's round tiles
+    (minimize, maximize, close) at the right; Windows 11's 46-wide minimize, maximize (a square) and close."""
     c = p.c
-    w = tw(s, 12) * 1.08 + 18
+    if system == "mac":
+        for i, col in enumerate(["#ec6a5e", "#f4bf4f", "#61c554"]):
+            p.ci(x + 18 + 20 * i, y + h / 2, 6, col)
+    elif system == "linux":
+        for i in range(3):
+            cx = x + w - 18 - 30 * (2 - i) - 6
+            p.ci(cx, y + h / 2, 12, c["btn"])
+            if i == 0:
+                p.l(cx - 4, y + h / 2 + 3.5, cx + 4, y + h / 2 + 3.5, c["text"], 1.4)
+            elif i == 1:
+                p.r(cx - 4, y + h / 2 - 4, 8, 8, None, c["text"], sw=1.3)
+            else:
+                glyph(p, "x", cx, y + h / 2, c["text"], 0.8)
+    else:
+        for i in range(3):
+            cx = x + w - 46 * (3 - i) + 23
+            if i == 0:
+                p.l(cx - 5, y + h / 2, cx + 5, y + h / 2, c["text"], 1)
+            elif i == 1:
+                p.r(cx - 5, y + h / 2 - 5, 10, 10, None, c["text"], sw=1)
+            else:
+                glyph(p, "x", cx, y + h / 2, c["text"], 0.9)
+
+
+def window(p, x, y, w, h, title, active=True, system="mac"):
+    """A window with the smallest native title bar showing only its name (option A); returns the content's top."""
+    c = p.c
+    tb = TBH[system]
+    rx = 10 if system == "mac" else 8
+    p.r(x, y, w, h, c["bg"], c["frame"], rx=rx)
+    p.raw(f'<path d="M{x} {y + tb} v{-tb + rx} a{rx} {rx} 0 0 1 {rx} -{rx} h{w - 2 * rx} a{rx} {rx} 0 0 1 {rx} {rx} '
+          f'v{tb - rx} Z" fill="{c["title"]}"/>')
+    p.l(x, y + tb, x + w, y + tb, c["line"])
+    if system == "windows":
+        p.raw(f'<image href="../../icon/icon.svg" x="{x + 9}" y="{y + 7}" width="16" height="16"/>')
+        p.t(x + 32, y + 19.5, title, 12)
+    else:
+        p.t(x + w / 2, y + tb / 2 + 4.5, title, 13, bold=True, anchor="middle")
+    if active:
+        win_buttons(p, x, y, w, tb, system)
+    else:
+        for i in range(3):
+            p.ci(x + 18 + 20 * i, y + tb / 2, 6, c["faint"])
+    return y + tb
+
+
+def tip(p, x, y, s, anchor="start", width=300):
+    """A hover text, wrapped to a fixed width, never cut short."""
+    c = p.c
+    words, lines, cur = s.split(" "), [], ""
+    for wd in words:
+        trial = (cur + " " + wd).strip()
+        if tw(trial, 12) * 1.08 > width - 18 and cur:
+            lines.append(cur)
+            cur = wd
+        else:
+            cur = trial
+    lines.append(cur)
+    w = min(width, max(tw(ln, 12) * 1.08 for ln in lines) + 18)
     if anchor == "end":
         x -= w
     elif anchor == "middle":
         x -= w / 2
-    p.late.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="22" rx="5" fill="{c["tip"]}"/>'
-                  f'<text x="{x + 8:.1f}" y="{y + 15:.1f}" font-size="12" fill="{c["tiptext"]}">{escape(s)}</text>')
+    h = 8 + 16 * len(lines)
+    out = (f'<rect x="{x + 1:.1f}" y="{y + 2:.1f}" width="{w:.1f}" height="{h}" rx="5" fill="#00000026"/>'
+           f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h}" rx="5" fill="{c["tip"]}" '
+           f'stroke="{c["tipline"]}" stroke-width="0.8"/>')
+    for i, ln in enumerate(lines):
+        out += (f'<text x="{x + 9:.1f}" y="{y + 16 + 16 * i:.1f}" font-size="12" '
+                f'fill="{c["tiptext"]}">{escape(ln)}</text>')
+    p.late.append(out)
+    return h
 
 
 # ---------------------------------------------------------------- main window
 
 ROWS = [
     # name, note, status, size, speed, left, conns, mirrors, added, state, fraction, segments
-    ("ubuntu-24.04-desktop-amd64.iso", "", "Downloading 47%", "2.8 GB / 5.9 GB", "9.1 MB/s", "5 min", "14 / 32",
+    ("ubuntu-24.04-desktop-amd64.iso", "", "Downloading 47%", "2.8 GB / 5.9 GB", "9.1 MB/s", "6 min", "4 / 32",
      "2 / 3", "Today 09:12", "run", .47, [(0, .2, "done"), (.25, .38), (.5, .62), (.75, .84)]),
     ("Big Buck Bunny.mp4", "for the demo", "Downloading 12%", "120 MB / 1.0 GB", "1.6 MB/s", "9 min", "6 / 6",
      "1 / 1", "Today 09:05", "run", .12, None),
@@ -303,42 +367,200 @@ ROWS = [
 COLS = [("Name", 236), ("Note", 104), ("Status", 132), ("Size", 120), ("Speed", 70), ("Time Left", 70),
         ("Connections", 84), ("Mirrors", 62), ("Date Added", 122)]
 W, H = 1200, 700
+TOOLBAR = [[("newdl", "new")], [("play", "resume"), ("pause", "pause")], [("startq", "startq"), ("stopq", "stopq")],
+           [("stopall", "stopall")], [("trash", "delete")], [("gear", "settings")]]
 
 
-def header_row(p, x, y, w, keep_on=False, menu_open=False, search_open=False, sel=True, queue_running=True,
-               badges=True):
-    """The header row under the title bar: the toolbar's buttons, then Search, Keep on Top and ☰ at the right end."""
+def toolbar_buttons(p, bx, by, dis, badges, y_badge):
     c = p.c
-    p.r(x, y, w, HDR, c["bar"])
-    p.l(x, y + HDR, x + w, y + HDR, c["line"])
-    bx, by = x + 12, y + 8
-    groups = [[("newdl", False)], [("play", False), ("pause", not sel)], [("startq", queue_running),
-              ("stopq", not queue_running)], [("stopall", False)], [("trash", not sel)], [("gear", False)]]
     xs = {}
-    for gi, g in enumerate(groups):
-        for name, dis in g:
-            tbutton(p, bx, by, name, disabled=dis)
+    for gi, g in enumerate(TOOLBAR):
+        for name, key in g:
+            tbutton(p, bx, by, name, disabled=key in dis)
             xs[name] = bx
             bx += 38
-        if gi < len(groups) - 1:
+        if gi < len(TOOLBAR) - 1:
             p.l(bx + 2, by + 5, bx + 2, by + 23, c["line"])
             bx += 12
-    rx = x + w - 12 - 32
-    tbutton(p, rx, by, "menu", on=menu_open)
-    xs["menu"] = rx
-    rx -= 38
-    tbutton(p, rx, by, "pin", on=keep_on)
-    xs["pin"] = rx
-    rx -= 38
-    tbutton(p, rx, by, "search", on=search_open)
-    xs["search"] = rx
     if badges:
-        p.badge(2, xs["newdl"] + 16, y + 4)
-        p.badge(2, xs["gear"] + 16, y + 4)
-        p.badge(9, xs["search"] + 16, y + 4)
-        p.badge(3, xs["pin"] + 16, y + 4)
-        p.badge(4, xs["menu"] + 16, y + 4)
+        p.badge(2, xs["newdl"] + 16, y_badge)
+        p.badge(2, xs["gear"] + 16, y_badge)
+    return bx, xs
+
+
+def right_group(p, rx, by, xs, keep_on, menu_open, search_open, badges, y_badge):
+    """Search, Keep on Top and ☰, ending at rx."""
+    for name, on in (("menu", menu_open), ("pin", keep_on), ("search", search_open)):
+        rx -= 32
+        tbutton(p, rx, by, name, on=on)
+        xs[name] = rx
+        rx -= 6
+    if badges:
+        p.badge(9, xs["search"] + 16, y_badge)
+        p.badge(3, xs["pin"] + 16, y_badge)
+        p.badge(4, xs["menu"] + 16, y_badge)
     return xs
+
+
+def disabled_for(variant):
+    if variant == "empty":     # nothing in the list, the queue stopped: only New Download, Start Queue, Settings
+        return {"resume", "pause", "stopq", "stopall", "delete"}
+    return {"startq"}          # the queue runs: Start Queue is dimmed
+
+
+def main_frame(p, x0, y0, system, option, variant, badges=True):
+    """Draws the window's frame and its top: option A, the native title bar and the header row under it; option B,
+    one row that is the title bar and the toolbar together. Returns the body's top and the buttons' places."""
+    c = p.c
+    dis = disabled_for(variant)
+    keep_on, menu_open, search_open = variant == "menu", variant == "menu", variant == "search"
+    if option == "A":
+        top = window(p, x0, y0, W, H, "Herb's Download Manager", system=system)
+        if badges:
+            p.badge(1, x0 + W / 2 + 108 if system != "windows" else x0 + 200, y0 + 14)
+        p.r(x0, top, W, HDR, c["bar"])
+        p.l(x0, top + HDR, x0 + W, top + HDR, c["line"])
+        _, xs = toolbar_buttons(p, x0 + 12, top + 8, dis, badges, top + 4)
+        right_group(p, x0 + W - 12, top + 8, xs, keep_on, menu_open, search_open, badges, top + 4)
+        return top + HDR + 1, xs
+    # option B: the title bar is the toolbar, as today's Mac
+    rx = 10 if system == "mac" else 8
+    p.r(x0, y0, W, H, c["bg"], c["frame"], rx=rx)
+    p.raw(f'<path d="M{x0} {y0 + BROW} v{-BROW + rx} a{rx} {rx} 0 0 1 {rx} -{rx} h{W - 2 * rx} a{rx} {rx} 0 0 1 '
+          f'{rx} {rx} v{BROW - rx} Z" fill="{c["title"]}"/>')
+    p.l(x0, y0 + BROW, x0 + W, y0 + BROW, c["line"])
+    win_buttons(p, x0, y0, W, BROW, system)
+    if system == "mac":
+        name_x = x0 + 82
+    elif system == "windows":
+        p.raw(f'<image href="../../icon/icon.svg" x="{x0 + 12}" y="{y0 + 18}" width="16" height="16"/>')
+        name_x = x0 + 36
+    else:
+        name_x = x0 + 14
+    p.t(name_x, y0 + BROW / 2 + 5, "Herb's Download Manager", 14 if system != "windows" else 12.5,
+        bold=system != "windows")
+    if badges:
+        p.badge(1, name_x + 200, y0 + 12)
+    reserve = {"mac": 0, "linux": 3 * 30 + 10, "windows": 3 * 46}[system]
+    right = x0 + W - 12 - reserve
+    width = 9 * 38 + 5 * 12 + 3 * 38 + 14
+    bx = right - width
+    _, xs = toolbar_buttons(p, bx, y0 + 12, dis, badges, y0 + 8)
+    right_group(p, right, y0 + 12, xs, keep_on, menu_open, search_open, badges, y0 + 8)
+    return y0 + BROW + 1, xs
+
+
+def main_window(c, variant="normal", system="mac", option="A", badges=True, tips=True):
+    p = Pic(W + 40, H + 40, c)
+    if not badges:
+        p.nobadge = True
+    x0, y0 = 20, 20
+    empty = variant == "empty"
+    body, xs = main_frame(p, x0, y0, system, option, variant, badges)
+    foot_y = y0 + H - FOOT
+    sidebar(p, x0, body, foot_y - body, empty=empty)
+    p.badge(5, x0 + SIDE - 20, body + 10)
+    lx, lw = x0 + SIDE + 1, W - SIDE - 1
+    lt = body
+    if variant == "search":
+        # the find bar: a strip over the column titles that pushes the list down
+        p.r(lx, lt, lw, 40, c["bar"])
+        p.l(lx, lt + 40, lx + lw, lt + 40, c["line"])
+        glyph(p, "search", lx + 20, lt + 20, c["dim"], 0.8)
+        field(p, lx + 34, lt + 8, 320, "ubuntu", focus=True)
+        p.t(lx + 368, lt + 24.5, "2 of 8 shown", 12, c["dim"])
+        button(p, lx + lw - 12 - 64, lt + 7, "Done", w=64)
+        p.badge(9, lx + 14, lt + 4)
+        if tips:
+            tip(p, lx + lw - 12, lt + 38, "Done: hide the search and show every download (Esc)", "end")
+        lt += 41
+    table_header(p, lx, lt, lw, COLS)
+    p.badge(6, lx + 300, lt + 13)
+    rows = [] if empty else ROWS
+    if variant == "search":
+        rows = [ROWS[0], ROWS[6]]
+    sel = () if empty else ((0, 2) if variant == "context" else (0,))
+    list_rows(p, lx, lt + 27, lw, rows, sel=sel)
+    if rows:
+        p.badge(7, lx + 220, lt + 27 + 26)
+    text = "1 selected  ·  2 active  ·  10.7 MB/s  ·  Queue running, 1 waiting"
+    note = None
+    if empty:
+        text = "0 selected  ·  0 active  ·  Queue stopped"
+    if variant == "context":
+        text = "2 selected  ·  2 active  ·  10.7 MB/s  ·  Queue running, 1 waiting"
+    if variant == "search":
+        note = "2 removed from the list"
+    ux = footer(p, x0, foot_y, W, text, note)
+    p.badge(8, x0 + 30, foot_y + 1)
+    if note:
+        p.badge(13, ux + 60, foot_y + 1)
+        if tips:
+            tip(p, ux - 40, foot_y - 30, "Undo: put the 2 downloads back in the list (⌘Z)")
+    p.r(x0, y0, W, H, None, c["frame"], rx=10 if system == "mac" else 8)
+    hdr_bottom = body
+
+    if empty:
+        cx, cy = lx + lw / 2, body + 200
+        glyph(p, "down", cx, cy - 30, c["faint"], 2.2)
+        p.t(cx, cy + 10, "No downloads yet", 17, c["dim"], "middle", bold=True)
+        p.t(cx, cy + 34, "Click New Download, paste a link (⌘V) or drop links here; the browser extension", 12.5,
+            c["dim"], "middle")
+        p.t(cx, cy + 52, "hands over the browser's downloads", 12.5, c["dim"], "middle")
+        p.badge(11, cx + 90, cy + 4)
+        if tips:
+            tip(p, xs["startq"], hdr_bottom - 2, "Start Queue: download waiting items one after another (⇧⌘R)")
+    if variant == "normal" and tips:
+        tip(p, xs["pin"] + 32, hdr_bottom - 2, "Keep on Top: keep Herb's DM above every other app's windows (⌃⌘T)",
+            "end")
+    if variant == "drop":
+        p.r(x0 + 1, y0 + TB, W - 2, H - TB - 1, c["scrim"])
+        p.r(x0 + W / 2 - 170, y0 + H / 2 - 46, 340, 92, c["menu"], c["acc"], rx=14, sw=2, dash=True)
+        glyph(p, "down", x0 + W / 2, y0 + H / 2 - 18, c["acc"], 1.4)
+        p.t(x0 + W / 2, y0 + H / 2 + 22, "Drop links here", 22, c["text"], "middle", bold=True)
+        p.badge(10, x0 + W / 2 + 160, y0 + H / 2 - 46)
+    if variant == "menu":
+        quit_ = {"mac": [("Hide Herb's DM", "⌘H"), ("Quit Herb's DM", "⌘Q")],
+                 "linux": [("Quit", "Ctrl+Q")],
+                 "windows": [("Hide Herb's DM", "Ctrl+H"), ("Exit", "")]}[system]
+        k = "⌘" if system == "mac" else "Ctrl+"
+        items = [("File", "", ">"), ("Edit", "", ">"), ("Tasks", "", ">"), ("View", "", ">"), ("Window", "", ">"),
+                 ("Help", "", ">"), "-", ("Settings…", k + ","), ("About Herb's Download Manager", ""), "-"] + quit_
+        mx = xs["menu"] + 32 - 260
+        hgt, ys, mw = menu(p, mx, hdr_bottom - 4, items, w=260, hl="Tasks")
+        if system == "mac":
+            tasks = [("Resume", "⌘R"), ("Pause", "⌘."), "-", ("Start Queue", "⇧⌘R", "d"), ("Stop Queue", ""), "-",
+                     ("Stop All", "⌥⌘."), "-", ("Add Mirror…", "⌥⌘M"), ("Properties", "⌘I"), "-", ("Rename…", ""),
+                     ("Move To…", ""), ("Note…", ""), "-", ("Delete", "", ">")]
+            dele = [("Selected", "⌘⌫"), ("All Finished", ""), ("All Unfinished", ""), ("All Missing Files", "", "d"),
+                    ("Entire List", "")]
+        else:
+            tasks = [("Resume", "Ctrl+R"), ("Pause", "Ctrl+."), "-", ("Start Queue", "Ctrl+Shift+R", "d"),
+                     ("Stop Queue", ""), "-", ("Stop All", "Ctrl+Alt+."), "-", ("Add Mirror…", "Ctrl+Alt+M"),
+                     ("Properties", "Ctrl+I"), "-", ("Rename…", "F2"), ("Move To…", ""), ("Note…", ""), "-",
+                     ("Delete", "", ">")]
+            dele = [("Selected", "Delete"), ("All Finished", ""), ("All Unfinished", ""),
+                    ("All Missing Files", "", "d"), ("Entire List", "")]
+        sx = mx - 256
+        h2, ys2, _ = menu(p, sx, ys["Tasks"] - 5, tasks, w=260, hl="Delete")
+        menu(p, sx - 196, ys2["Delete"] - 5, dele, w=200)
+        p.badge(4, mx + 250, hdr_bottom)
+    if variant == "context":
+        folder = "Show in Finder" if system == "mac" else "Show in Folder"
+        items = [("Open", ""), ("Open With", "", ">"), (folder, ""), ("Rename…", ""), ("Move To…", ""),
+                 ("Note…", ""), "-", ("Resume", ""), ("Pause", ""), ("Restart…", ""), "-", ("Add Mirror…", ""),
+                 ("Connections", "", ">"), "-", ("Copy Link", ""), ("Properties", ""), "-", ("Delete…", "")]
+        # right-clicked with two downloads selected: what works on one download only is dimmed
+        items = [(i[0], "", ("d" if i[0] in ("Open", "Open With", folder, "Rename…", "Move To…", "Note…",
+                                             "Add Mirror…", "Connections") else "") + (">" if len(i) > 2 else ""))
+                 if i != "-" else "-" for i in items]
+        mx, my = lx + 140, lt + 27 + 20
+        hgt, ys, mw = menu(p, mx, my, items, w=210, hl="Pause")
+        p.badge(12, mx + 200, my)
+        if tips:
+            tip(p, mx + 214, ys["Pause"], "Pause: stop the selected downloads, keeping what's downloaded (⌘.)")
+    return p
+
 
 
 SIDE_ITEMS = [("All", "folder", 8, True), ("Compressed", "zip", 2, False), ("Documents", "doc", 2, False),
@@ -426,102 +648,6 @@ def footer(p, x, y, w, text, note=None):
         return ux
 
 
-def main_window(c, variant="normal"):
-    p = Pic(W + 40, H + 40, c)
-    x0, y0 = 20, 20
-    top = window(p, x0, y0, W, H, "Herb's Download Manager")
-    p.badge(1, x0 + W / 2 + 108, y0 + 14)
-    empty = variant == "empty"
-    xs = header_row(p, x0, top, W, menu_open=variant == "menu", search_open=variant == "search",
-                    sel=not empty, keep_on=variant == "menu")
-    body = top + HDR + 1
-    foot_y = y0 + H - FOOT
-    sidebar(p, x0, body, foot_y - body, empty=empty)
-    p.badge(5, x0 + SIDE - 20, body + 10)
-    lx, lw = x0 + SIDE + 1, W - SIDE - 1
-    table_header(p, lx, body, lw, COLS)
-    p.badge(6, lx + 300, body + 13)
-    rows = [] if empty else ROWS
-    if variant == "search":
-        rows = [ROWS[0], ROWS[6]]
-    sel = () if empty else ((0, 2) if variant == "context" else (0,))
-    end = list_rows(p, lx, body + 27, lw, rows, sel=sel)
-    if rows:
-        p.badge(7, lx + 220, body + 27 + 26)
-    text = "1 selected  ·  2 active  ·  10.7 MB/s  ·  Queue running, 1 waiting"
-    note = None
-    if empty:
-        text = "0 selected  ·  0 active  ·  Queue stopped"
-    if variant == "context":
-        text = "2 selected  ·  2 active  ·  10.7 MB/s  ·  Queue running, 1 waiting"
-    if variant == "search":
-        text = "1 selected  ·  2 active  ·  10.7 MB/s  ·  Queue running, 1 waiting"
-        note = "2 removed from the list"
-    ux = footer(p, x0, foot_y, W, text, note)
-    p.badge(8, x0 + 30, foot_y + 1)
-    if note:
-        p.badge(13, ux + 60, foot_y + 1)
-        tip(p, ux - 40, foot_y - 28, "Undo: put the 2 downloads back in the list (⌘Z)")
-    p.r(x0, y0, W, H, None, c["frame"], rx=10)
-
-    if empty:
-        cx, cy = lx + lw / 2, body + 200
-        glyph(p, "down", cx, cy - 30, c["faint"], 2.2)
-        p.t(cx, cy + 10, "No downloads yet", 17, c["dim"], "middle", bold=True)
-        p.t(cx, cy + 34, "Click New Download, paste a link (⌘V) or drop links here; the browser extension", 12.5,
-            c["dim"], "middle")
-        p.t(cx, cy + 52, "hands over the browser's downloads", 12.5, c["dim"], "middle")
-        p.badge(11, cx + 90, cy + 4)
-    if variant == "normal":
-        tip(p, xs["pin"] + 32, top + HDR - 2, "Keep on Top: keep Herb's DM above every other app's windows (⌃⌘T)",
-            "end")
-    if variant == "search":
-        # the find bar, at the top right of the list, under the column titles
-        fx, fy = x0 + W - 12 - 330, body + 30
-        p.r(fx + 2, fy + 3, 330, 38, "#00000022", rx=8)
-        p.r(fx, fy, 330, 38, c["menu"], c["frame"], rx=8)
-        glyph(p, "search", fx + 20, fy + 19, c["dim"], 0.8)
-        field(p, fx + 32, fy + 7, 220, "ubuntu", focus=True)
-        button(p, fx + 262, fy + 6, "Done", w=58)
-        p.badge(9, fx + 8, fy + 2)
-        tip(p, fx + 320, fy + 44, "Done: hide the search and show every download (Esc)", "end")
-    if variant == "drop":
-        p.r(x0 + 1, top, W - 2, H - TB - 1, c["scrim"])
-        p.r(x0 + W / 2 - 170, y0 + H / 2 - 46, 340, 92, c["menu"], c["acc"], rx=14, sw=2, dash=True)
-        glyph(p, "down", x0 + W / 2, y0 + H / 2 - 18, c["acc"], 1.4)
-        p.t(x0 + W / 2, y0 + H / 2 + 22, "Drop links here", 22, c["text"], "middle", bold=True)
-        p.badge(10, x0 + W / 2 + 160, y0 + H / 2 - 46)
-    if variant == "menu":
-        # ☰ opened: every menu, then Settings, About, Hide and Quit
-        items = [("File", "", ">"), ("Edit", "", ">"), ("Tasks", "", ">"), ("View", "", ">"), ("Window", "", ">"),
-                 ("Help", "", ">"), "-", ("Settings…", "⌘,"), ("About Herb's Download Manager", ""), "-",
-                 ("Hide Herb's DM", "⌘H"), ("Quit Herb's DM", "⌘Q")]
-        mx = xs["menu"] + 32 - 260
-        hgt, ys, mw = menu(p, mx, top + HDR - 4, items, w=260, hl="Tasks")
-        tasks = [("Resume", "⌘R"), ("Pause", "⌘."), "-", ("Start Queue", "⇧⌘R"), ("Stop Queue", "", "d"), "-",
-                 ("Stop All", "⌥⌘."), "-", ("Add Mirror…", "⌥⌘M"), ("Properties", "⌘I"), "-", ("Rename…", ""),
-                 ("Move To…", ""), ("Note…", ""), "-", ("Delete", "", ">")]
-        sx = mx - 236
-        h2, ys2, _ = menu(p, sx, ys["Tasks"] - 5, tasks, w=240, hl="Delete")
-        dele = [("Selected", "⌘⌫"), ("All Finished", ""), ("All Unfinished", ""), ("All Missing Files", "", "d"),
-                ("Entire List", "")]
-        menu(p, sx - 196, ys2["Delete"] - 5, dele, w=200)
-        p.badge(4, mx + 250, top + HDR)
-    if variant == "context":
-        items = [("Open", ""), ("Open With", "", ">"), ("Show in Finder", ""), ("Rename…", ""), ("Move To…", ""),
-                 ("Note…", ""), "-", ("Resume", ""), ("Pause", ""), ("Restart…", ""), "-", ("Add Mirror…", ""),
-                 ("Connections", "", ">"), "-", ("Copy Link", ""), ("Properties", ""), "-", ("Delete…", "")]
-        # right-clicked on the first row: items that don't apply to two downloads are dimmed
-        items = [(i[0], "", ("d" if i[0] in ("Open", "Open With", "Show in Finder", "Rename…", "Move To…", "Note…",
-                                             "Add Mirror…", "Connections") else "") + (">" if len(i) > 2 else ""))
-                 if i != "-" else "-" for i in items]
-        mx, my = lx + 140, body + 27 + 20
-        hgt, ys, mw = menu(p, mx, my, items, w=210, hl="Pause")
-        p.badge(12, mx + 200, my)
-        tip(p, mx + 214, ys["Pause"], "Pause: stop the selected downloads, keeping what's downloaded (⌘.)")
-    return p
-
-
 # ---------------------------------------------------------------- other windows
 
 def dialog_window(c, w, h, title):
@@ -565,7 +691,7 @@ def new_download(c):
 
 
 def add_links(c):
-    w, h = 880, 520
+    w, h = 880, 387
     p, x, top = dialog_window(c, w, h, "Add 6 Links")
     y = top + 14
     field(p, x + 16, y, 240, placeholder="Filter")
@@ -575,7 +701,7 @@ def add_links(c):
     y += 36
     cols = [("", 30), ("Name", 230), ("Size", 170), ("Folder", 130), ("Link", w - 32 - 560)]
     tx, tw_ = x + 16, w - 32
-    p.r(tx, y, tw_, 270, c["bg"], c["frame"], rx=4)
+    p.r(tx, y, tw_, 187, c["bg"], c["frame"], rx=4)
     table_header(p, tx, y, tw_, cols, sort="Name")
     links = [(True, "part 1.rar", "1.9 GB", "~/Downloads", "https://a.example/part%201.rar", ""),
              (True, "part 2.rar", "1.9 GB", "~/Downloads", "https://a.example/part%202.rar", ""),
@@ -594,15 +720,15 @@ def add_links(c):
         p.t(tx + 440, yy + 17.5, folder, 12.5, c["dim"])
         p.t(tx + 570, yy + 17.5, link, 12, c["dim"])
         yy += 26
-    y += 284
+    y += 201
     checkbox(p, x + 16, y, False, "Treat as mirrors of one file")
     checkbox(p, x + 260, y, False, "Only the sound of streamed videos")
     y += 28
     p.t(x + 16, y + 16, "Save to:", 13)
     p.t(x + 80, y + 16, "~/Downloads", 13)
     button(p, x + 180, y - 1, "Choose…", w=84)
-    by = top + h - TB - 46
-    p.t(x + 16, by + 17, "6 links checked: 4 downloads, 1 with a mirror", 12.5, c["dim"])
+    by = y + 38
+    p.t(x + 16, by + 17, "5 of 6 links checked: 3 downloads, 1 with a mirror; 1 offline", 12.5, c["dim"])
     bx = x + w - 20
     bx -= button(p, bx - 100, by, "Download", w=100, default=True) + 8
     bx -= button(p, bx - 70, by, "Add", w=70) + 8
@@ -613,7 +739,7 @@ def add_links(c):
 
 
 def batch(c):
-    w, h = 600, 260
+    w, h = 600, 226
     p, x, top = dialog_window(c, w, h, "Batch Download")
     y = top + 18
     p.t(x + 20, y + 4, "Put a range where the number or letters change: ^(###1-100) pads to 3 digits,", 12, c["dim"])
@@ -626,7 +752,7 @@ def batch(c):
     p.t(x + 20, y + 20, "…", 12, c["dim"], mono=True)
     p.t(x + 20, y + 36, "https://example.com/img100.jpg", 12, c["dim"], mono=True)
     p.t(x + 20, y + 56, "100 links", 12.5, c["text"])
-    by = top + h - TB - 46
+    by = y + 66
     bx = x + w - 20
     bx -= button(p, bx - 104, by, "Continue…", w=104, default=True) + 8
     button(p, bx - 80, by, "Cancel", w=80)
@@ -645,7 +771,7 @@ def download_window(c, tab):
     p.badge(17, x + 16, y)
     y += 30
     p.t(x + 16, y + 20, "47%", 22, bold=True)
-    p.t(x + 76, y + 19, "2.8 GB / 5.9 GB  ·  9.1 MB/s  ·  5 min left", 13, c["dim"])
+    p.t(x + 76, y + 19, "2.8 GB / 5.9 GB  ·  9.1 MB/s  ·  6 min left", 13, c["dim"])
     bx = x + w - 16
     bx -= button(p, bx - 70, y, "Close", w=70) + 8
     button(p, bx - 80, y, "Pause", w=80)
@@ -665,21 +791,21 @@ def download_window(c, tab):
     if tab == "Info":
         for k, v in [("Link", "https://releases.example.com/ubuntu-24.04-desktop-amd64.iso"), ("Folder", "~/Downloads"),
                      ("Size", "5.9 GB (6,114,656,256 bytes)"), ("Resumable", "Yes"), ("Date Added", "Today 09:12"),
-                     ("Date Finished", ""), ("Checksum", "SHA-256 set: checked once every byte is in")]:
+                     ("Date Finished", "Not yet"), ("Checksum", "SHA-256 set: checked once every byte is in")]:
             p.t(ix + 110, iy + 16, k + ":", 13, c["dim"], "end")
-            p.t(ix + 120, iy + 16, v, 13)
+            p.t(ix + 120, iy + 16, v, 13, c["faint"] if v == "Not yet" else None)
             iy += 26
     elif tab in ("Connections", "Mirrors"):
         if tab == "Connections":
             cols = [("Source", 150), ("Range", 170), ("Downloaded", 100), ("Speed", 90), ("State", iw - 510)]
-            data = [("a.example", "2.1 GB – 2.6 GB", "120 MB", "820 KB/s", "Downloading"),
-                    ("mirror.example.net", "3.0 GB – 3.5 GB", "88 MB", "760 KB/s", "Downloading"),
-                    ("a.example", "4.4 GB – 4.9 GB", "0 B", "", "Connecting"),
-                    ("b.example", "5.1 GB – 5.5 GB", "12 MB", "", "Retrying in 5 s")]
+            data = [("releases.example.com", "1.2 GB – 1.5 GB", "310 MB", "2.6 MB/s", "Downloading"),
+                    ("releases.example.com", "2.2 GB – 2.9 GB", "520 MB", "2.4 MB/s", "Downloading"),
+                    ("mirror.example.net", "3.6 GB – 3.7 GB", "460 MB", "2.2 MB/s", "Downloading"),
+                    ("releases.example.com", "4.9 GB – 5.0 GB", "350 MB", "1.9 MB/s", "Downloading")]
         else:
             cols = [("", 28), ("Address", 250), ("State", 110), ("Connections", 86), ("Speed", 80), ("Served", iw - 554)]
-            data = [("☑", "https://releases.example.com/ubuntu…", "Working", "8", "5.2 MB/s", "1.9 GB"),
-                    ("☑", "https://mirror.example.net/ubuntu/…", "Working", "6", "3.9 MB/s", "0.9 GB"),
+            data = [("☑", "https://releases.example.com/ubuntu…", "Working", "3", "6.9 MB/s", "1.9 GB"),
+                    ("☑", "https://mirror.example.net/ubuntu/…", "Working", "1", "2.2 MB/s", "0.9 GB"),
                     ("☐", "https://old.example.org/iso/ubuntu…", "Different file", "0", "", "0 B")]
         p.r(ix, iy, iw, bh - 60, c["bg"], c["frame"], rx=4)
         table_header(p, ix, iy, iw, cols, sort=None)
@@ -701,21 +827,26 @@ def download_window(c, tab):
             glyph(p, "plus", ix + 15, by + 12, c["text"], 0.9)
             p.r(ix + 34, by, 30, 24, c["btn"], rx=5)
             glyph(p, "minus", ix + 49, by + 12, c["text"], 0.9)
-            p.t(ix + 76, by + 16, "14 of 32 connections in use", 12.5, c["dim"])
+            p.t(ix + 76, by + 16, "4 of 32 connections in use", 12.5, c["dim"])
             tip(p, ix, by - 26, "Add a connection now")
         else:
             bx = ix
+            mx_ = 0
             for lab in ("Add Mirror…", "Copy Link", "Make Main Link", "Remove"):
-                bx += button(p, bx, by - 1, lab) + 8
-            p.badge(18, ix + 300, by - 2)
-            tip(p, ix + 180, by - 26, "Make Main Link: the selected mirror becomes the download's link…")
+                if lab == "Make Main Link":
+                    mx_ = bx
+                bx += button(p, bx, by - 1, lab, disabled=lab in ("Make Main Link", "Remove")) + 8
+            p.badge(18, ix + 6, by - 2)
+            tip(p, mx_, by - 74, "Make Main Link: the selected mirror becomes the download's link, and the link "
+                "becomes a mirror. What was downloaded is kept. Dimmed: the selected source is already the main link",
+                width=340)
     elif tab == "Options":
         p.t(ix + 110, iy + 16, "Connections:", 13, anchor="end")
         popup(p, ix + 120, iy, 70, "32")
         iy += 36
         p.t(ix + 110, iy + 16, "Speed limit:", 13, anchor="end")
         checkbox(p, ix + 120, iy + 5, True, "Limit to")
-        field(p, ix + 200, iy, 70, "1.5")
+        field(p, ix + 200, iy, 70, "10")
         popup(p, ix + 276, iy, 80, "MB/s")
         iy += 36
         p.t(ix + 110, iy + 16, "Checksum:", 13, anchor="end")
@@ -785,7 +916,7 @@ def settings(c):
     p.t(fx, y + 2, "Chrome, Edge, Brave and Vivaldi load it unpacked;", 11.5, c["dim"])
     p.t(fx, y + 18, "Firefox as a temporary add-on.", 11.5, c["dim"])
     p.badge(19, x + 90, top - 14)
-    tip(p, x + w - 12, top + 16 + 22 + 34 + 34 + 28 + 28 + 28 + 26, "Watch the clipboard: links copied in other apps open Add Links…", "end")
+    tip(p, x + w - 12, top + 16 + 22 + 34 + 34 + 28 + 28 + 28 + 26, "Watch the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)", "end")
     return p
 
 
@@ -822,7 +953,7 @@ def sign_ins(c):
 
 
 def about(c):
-    w, h = 340, 300
+    w, h = 440, 300
     p, x, top = dialog_window(c, w, h, "About Herb's Download Manager")
     cx = x + w / 2
     p.raw(f'<image href="../../icon/icon.svg" x="{cx - 40}" y="{top + 16}" width="80" height="80"/>')
@@ -958,40 +1089,150 @@ def dialogs(c):
 
 
 def title_bars(c):
-    """The only part that differs per system: the title bar and its window buttons. The header row under it is
-    the same everywhere, ending in Search, Keep on Top and ☰."""
+    """Option A on each system: the system's own title bar (its real window buttons) over the same header row."""
     w = 900
-    p = Pic(w + 40, 3 * 120 + 60, c)
+    p = Pic(w + 40, 3 * 120 + 40, c)
     y = 20
-    for sysname in ("macOS", "Linux (GNOME, Adwaita frame)", "Windows 11"):
-        p.t(20, y + 12, sysname, 12.5, c["dim"], bold=True)
+    for system, label in (("mac", "macOS"), ("linux", "Linux (GNOME): round tiles at the right, as GNOME's layout sets"),
+                          ("windows", "Windows 11: minimize, maximize (a square), close")):
+        p.t(20, y + 12, label, 12.5, c["dim"], bold=True)
         y += 20
-        x = 20
-        p.r(x, y, w, TB + HDR, c["bg"], c["frame"], rx=8)
-        tb = 28 if sysname == "macOS" else (34 if sysname.startswith("Linux") else 32)
-        p.r(x, y, w, tb, c["title"], rx=8)
-        p.r(x, y + tb - 8, w, 8, c["title"])
-        p.l(x, y + tb, x + w, y + tb)
-        if sysname == "macOS":
-            for i, col in enumerate(["#ec6a5e", "#f4bf4f", "#61c554"]):
-                p.ci(x + 18 + 20 * i, y + 14, 6, col)
-            p.t(x + w / 2, y + 18.5, "Herb's Download Manager", 13, anchor="middle", bold=True)
-        elif sysname.startswith("Linux"):
-            p.t(x + w / 2, y + 21.5, "Herb's Download Manager", 13, anchor="middle", bold=True)
-            for i, g in enumerate(("minus", "plus", "x")):
-                p.ci(x + w - 76 + 26 * i, y + 17, 11, c["btn"])
-                glyph(p, "minus" if g == "minus" else ("x" if g == "x" else "stopq"), x + w - 76 + 26 * i, y + 17,
-                      c["text"], 0.6)
-        else:
-            p.raw(f'<image href="../../icon/icon.svg" x="{x + 10}" y="{y + 8}" width="16" height="16"/>')
-            p.t(x + 34, y + 20.5, "Herb's Download Manager", 12)
-            for i, g in enumerate(("minus", "stopall", "x")):
-                gx = x + w - 138 + 46 * i + 23
-                glyph(p, g if g != "stopall" else "stopq", gx, y + 16, c["text"], 0.6)
-        header_row(p, x, y + tb, w, badges=False)
-        p.badge(1, x + w / 2 + 110, y + 10)
-        y += tb + HDR + 30
+        tb = TBH[system]
+        p.r(20, y, w, tb + HDR, c["bg"], c["frame"], rx=8)
+        window(p, 20, y, w, tb + HDR, "Herb's Download Manager", system=system)
+        p.r(20, y + tb, w, HDR, c["bar"])
+        _, xs = toolbar_buttons(p, 32, y + tb + 8, {"startq"}, False, 0)
+        right_group(p, 20 + w - 12, y + tb + 8, xs, False, False, False, False, 0)
+        p.badge(1, 20 + w / 2 + 110 if system != "windows" else 220, y + 10)
+        y += tb + HDR + 26
     return p
+
+
+def titlebar_compare(c):
+    """Option A (the native title bar, the toolbar in a row under it) beside option B (the toolbar inside the title
+    bar, as today's Mac), each on macOS, Linux and Windows."""
+    s = 0.46
+    ww, wh = (W + 40) * s, (H + 40) * s
+    pad, lab = 24, 120
+    p = Pic(int(lab + 2 * ww + 3 * pad), int(70 + 3 * (wh + 16) + 110), c)
+    cols = {"A": lab + pad, "B": lab + 2 * pad + ww}
+    p.t(cols["A"] + ww / 2, 34, "A: the system's title bar, the toolbar in a row under it", 16, anchor="middle",
+        bold=True)
+    p.t(cols["B"] + ww / 2, 34, "B: the toolbar inside the title bar, as today's Mac", 16, anchor="middle", bold=True)
+    y = 56
+    for system, name in (("mac", "macOS"), ("linux", "Linux"), ("windows", "Windows")):
+        p.t(lab - 6, y + wh / 2, name, 15, c["dim"], "end", bold=True)
+        for opt in ("A", "B"):
+            inner = main_window(c, "normal", system, opt, badges=False, tips=False)
+            p.raw(f'<svg x="{cols[opt]:.1f}" y="{y:.1f}" width="{ww:.1f}" height="{wh:.1f}" '
+                  f'viewBox="0 0 {W + 40} {H + 40}">{inner.inner()}</svg>')
+        y += wh + 16
+    costs = {"A": ["One extra row (about 40 points) above the list on every system.",
+                   "Looks different from today's Mac, where the toolbar is in the title bar."],
+             "B": ["Linux and Windows: the app draws the frame's top, the window buttons and moving the window",
+                   "itself; Windows' snap menu over maximize is built by hand. The app's name is drawn by us."]}
+    for opt in ("A", "B"):
+        for i, ln in enumerate(costs[opt]):
+            p.t(cols[opt], y + 18 + 18 * i, ln, 12.5, c["text"] if i == 0 else c["text"])
+    p.t(cols["A"], y + 70, "As in Herb's Contacts Optimizer (his choice, 2026-11-30).", 12, c["dim"])
+    p.t(cols["B"], y + 70, "As in Herb's Terminal (egui, shipped: titlebar.rs).", 12, c["dim"])
+    return p
+
+
+def system_words(c):
+    """What differs per system in words and keys: the ☰ menu's end, the Tasks keys, the context menu, the Delete
+    alert."""
+    p = Pic(1290, 700, c)
+    xs = {"mac": 20, "linux": 440, "windows": 860}
+    names = {"mac": "macOS", "linux": "Linux", "windows": "Windows"}
+    for system, x in xs.items():
+        p.t(x, 30, names[system], 15, bold=True)
+        k = "⌘" if system == "mac" else "Ctrl+"
+        end = {"mac": [("Hide Herb's DM", "⌘H"), ("Quit Herb's DM", "⌘Q")], "linux": [("Quit", "Ctrl+Q")],
+               "windows": [("Hide Herb's DM", "Ctrl+H"), ("Exit", "")]}[system]
+        menu(p, x, 44, [("File", "", ">"), ("…", "", ""), "-", ("Settings…", k + ","),
+                        ("About Herb's Download Manager", ""), "-"] + end, w=250)
+        folder = "Show in Finder" if system == "mac" else "Show in Folder"
+        ow = {"mac": [("Preview (default)", ""), ("Safari", "")], "linux": [("Choose an App…", "")], "windows": [("Photos (default)", ""), ("Paint", ""), "-",
+                                                                          ("Choose Another App…", "")]}[system]
+        hgt, ys, _ = menu(p, x, 230, [("Open", ""), ("Open With", "", ">"), (folder, ""),
+                                      ("Rename…", "" if system == "mac" else "F2"), ("Move To…", ""), ("…", "")],
+                          w=200, hl="Open With")
+        if ow:
+            menu(p, x + 196, ys["Open With"] - 5, ow, w=200)
+        trash = "Trash" if system != "windows" else "Recycle Bin"
+        yy = 420
+        cw = 400
+        p.r(x, yy, cw, 150, c["sheet"], c["frame"], rx=12)
+        p.raw(f'<image href="../../icon/icon.svg" x="{x + cw / 2 - 18}" y="{yy + 10}" width="36" height="36"/>')
+        p.t(x + cw / 2, yy + 66, "Delete 2 downloads?", 13.5, anchor="middle", bold=True)
+        p.t(x + cw / 2, yy + 86, "Remove them from the list only, or also move their", 12, c["dim"], "middle")
+        p.t(x + cw / 2, yy + 102, f"files to the {trash}? They can be put back from there.", 12, c["dim"], "middle")
+        bx = x + 14
+        bx += button(p, bx, yy + 114, "Cancel", w=66) + 8
+        bx += button(p, bx, yy + 114, "Remove from List", w=124, default=True) + 8
+        button(p, bx, yy + 114, f"Move to {trash} Too", w=cw - 28 - 66 - 124 - 16, danger=True)
+        keys = {"mac": ["Delete ⌘⌫ · Help ⌘?", "Keep on Top ⌃⌘T · Redo ⇧⌘Z"],
+                "linux": ["Delete · Help F1", "Keep on Top Ctrl+Super+T · Redo Ctrl+Shift+Z"],
+                "windows": ["Delete · Help F1", "Keep on Top Ctrl+Alt+T · Redo Ctrl+Y"]}[system]
+        for i, ln in enumerate(keys):
+            p.t(x, 600 + 20 * i, ln, 12.5, c["dim"])
+        p.t(x, 660, {"mac": "The queue is done: Your Mac will shut down in 60 seconds.",
+                     "linux": "The queue is done: The computer will shut down in 60 seconds.",
+                     "windows": "The queue is done: The PC will shut down in 60 seconds."}[system], 12, c["dim"])
+    p.badge(4, 270, 44)
+    p.badge(12, 220, 230)
+    p.badge(21, 410, 420)
+    return p
+
+
+def backup(c):
+    """A proposal (his rule: every app backs up and restores its data): ☰ File ▸ Back Up… and Restore…, and their
+    dialogs."""
+    p = Pic(1560, 420, c)
+    p.t(20, 30, "Proposal: Back up and restore the app's data (☰ ▸ File)", 15, bold=True)
+    hgt, ys, _ = menu(p, 20, 46, [("New Download…", "⌘N"), ("Import Links…", "⇧⌘O"), ("Add from Clipboard", "⇧⌘V"),
+                                  ("Batch Download…", "⇧⌘N"), ("Export Links…", "⇧⌘E"), "-",
+                                  ("Back Up Herb's DM…", ""), ("Restore from Backup…", ""), "-",
+                                  ("Close Window", "⌘W")], w=270, hl="Back Up Herb's DM…")
+    p.badge(30, 280, 46)
+    tip(p, 290, ys["Back Up Herb's DM…"] + 2, "Back Up: save the download list, settings and sign-ins to one file you "
+        "can restore on this or another computer")
+
+    def card(x, y, w, title, lines, buttons, extra=None):
+        h = 132 + 18 * len(lines) + (extra[1] if extra else 0)
+        p.r(x + 2, y + 4, w, h, "#00000022", rx=12)
+        p.r(x, y, w, h, c["sheet"], c["frame"], rx=12)
+        p.raw(f'<image href="../../icon/icon.svg" x="{x + w / 2 - 22}" y="{y + 12}" width="44" height="44"/>')
+        p.t(x + w / 2, y + 76, title, 13.5, anchor="middle", bold=True)
+        yy = y + 96
+        for ln in lines:
+            p.t(x + w / 2, yy, ln, 12, c["dim"], "middle")
+            yy += 18
+        if extra:
+            extra[0](x, yy - 6)
+            yy += extra[1]
+        total = sum(b[1] for b in buttons) + 8 * (len(buttons) - 1)
+        bx = x + (w - total) / 2
+        for lab, bw, kind in buttons:
+            button(p, bx, yy + 2, lab, w=bw, default=kind == "default", danger=kind == "danger")
+            bx += bw + 8
+        p.badge(30, x + w - 10, y + 6)
+
+    def what(x, yy):
+        for i, (on, lab) in enumerate([(True, "The download list, with notes and mirrors"),
+                                        (True, "Settings and the scheduler"),
+                                        (True, "Sign-ins (kept encrypted as they are)")]):
+            checkbox(p, x + 60, yy + 22 * i, on, lab, size=12.5)
+    card(640, 70, 420, "Back Up Herb's DM", ["The backup is one file, “Herb's DM backup 2026-12-03.hdmbackup”.",
+         "Downloaded files aren't in it: they stay where they are."],
+         [("Cancel", 76, ""), ("Back Up…", 96, "default")], extra=(what, 70))
+    card(1080, 70, 460, "Restore from “Herb's DM backup 2026-12-01.hdmbackup”?",
+         ["The list, settings and sign-ins are replaced by the backup's.", "What's here now is backed up first, beside it,",
+          "so Restore can be taken back by restoring that one.", "Running downloads are paused first."],
+         [("Cancel", 76, "default"), ("Restore", 84, "")])
+    return p
+
 
 
 def system_menus(c):
@@ -1042,6 +1283,9 @@ def main():
         "about": about,
         "crash-report": crash_report,
         "title-bars": title_bars,
+        "titlebar-compare": titlebar_compare,
+        "system-words": system_words,
+        "backup": backup,
         "system-menus": system_menus,
     }
     for name, f in pics.items():
