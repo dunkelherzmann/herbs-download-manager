@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,33 +85,28 @@ private const val BACK_TO_BROWSER = "Back: return to the browser"
 fun HistoryScreen(ui: Ui) {
     val places = ui.model.places
     val visits by places.history.collectAsState()
-    var menu by remember { mutableStateOf(false) }
-    var searching by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var clearing by remember { mutableStateOf(false) }
-    BackHandler(enabled = searching) { searching = false; search = "" }
-    val shown = if (searching && search.isNotEmpty()) visits.filter { it.title.contains(search, true) || it.url.contains(search, true) } else visits
+    BackHandler(enabled = search.isNotEmpty()) { search = "" }
+    val searching = search.isNotEmpty()
+    val shown = if (searching) visits.filter { it.title.contains(search, true) || it.url.contains(search, true) } else visits
 
-    Scaffold(
-        topBar = {
-            if (searching) SearchHeader(
-                search, { search = it }, onClose = { searching = false; search = "" }, onMenu = { menu = true },
-                placeholder = "Search History", backTip = "Back: close the search and show every page",
-                clearTip = "Clear search: empty the field and show every page",
-            ) { MainMenu(ui, menu) { menu = false } }
-            else Header("History", pagesText(visits.size), onBack = { ui.back() }, onMenu = { menu = true }, backTip = BACK_TO_BROWSER) {
-                TipButton(Icons.Outlined.Search, "Search History", "Search History: show only pages whose title or address holds some text",
-                          enabled = visits.isNotEmpty()) { searching = true }
-                MainMenu(ui, menu) { menu = false }
+    var typing by remember { mutableStateOf(false) }
+    TabScaffold(ui, "History", pagesText(visits.size), typing = typing, foot = {
+        // Search History beside Clear History… over the button row [49, 50].
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            FieldPill(search, { search = it }, "Search History", Icons.Outlined.Search, clearLabel = "Clear search",
+                      clearTip = "Clear search: empty the field and show every page", modifier = Modifier.weight(1f).testTag("search")
+                          .onFocusChanged { typing = it.isFocused },
+                      enabled = visits.isNotEmpty())
+            OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(40.dp),
+                           contentPadding = PaddingValues(horizontal = 14.dp)) {
+                Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Clear History…", fontWeight = FontWeight.Bold)
             }
-        },
-        snackbarHost = { NoteSnack(ui) },
-    ) { pad ->
+        }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (!searching) {
-                CommandRow { Command(Icons.Outlined.CleaningServices, "Clear History…", visits.isNotEmpty()) { clearing = true } }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
             if (visits.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.History, "No pages yet", "Pages you visit show here, newest first. Incognito pages don't.")
                 return@Column
@@ -133,7 +130,7 @@ fun HistoryScreen(ui: Ui) {
                         }
                     }
                 }
-                if (searching && search.isNotEmpty()) item(key = "count") {
+                if (searching) item(key = "count") {
                     Text("${shown.size} of ${pagesText(visits.size, "none")} hold “$search”", Modifier.fillMaxWidth().padding(16.dp),
                          style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic,
                          color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -183,16 +180,8 @@ private fun ClearHistoryQuestion(places: Places, onDismiss: () -> Unit) {
 fun FavoritesScreen(ui: Ui) {
     val places = ui.model.places
     val favorites by places.favorites.collectAsState()
-    var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Favorite?>(null) }
-    Scaffold(
-        topBar = {
-            Header("Favorites", pagesText(favorites.size), onBack = { ui.back() }, onMenu = { menu = true }, backTip = BACK_TO_BROWSER) {
-                MainMenu(ui, menu) { menu = false }
-            }
-        },
-        snackbarHost = { NoteSnack(ui) },
-    ) { pad ->
+    TabScaffold(ui, "Favorites", pagesText(favorites.size)) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (favorites.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.StarOutline, "No favorites yet", "While browsing, choose ☰ ▸ Add to Favorites to keep the page here.")
@@ -281,7 +270,7 @@ private fun SiteLetter(url: String) {
 
 /** An empty History or Favorites: a sign, what it is, and how it fills. */
 @Composable
-private fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
+fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
     Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(0.6f))
         Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
@@ -315,11 +304,10 @@ fun NoteSnack(ui: Ui, modifier: Modifier = Modifier) {
     SnackbarHost(snack, modifier)
 }
 
-/** A tap in History or Favorites: the page opens in the browser (the incognito page while Incognito is on). */
+/** A tap in History or Favorites: the page opens in the web tab that opened this one, or in a new tab. */
 private fun openInBrowser(ui: Ui, url: String) {
-    Browser.shown(ui.model.ctx).go(url)
     ui.back()
-    if (ui.screen != Screen.Browse) ui.go(Screen.Browse)
+    ui.openPage(url, newTab = ui.screen !is Screen.Web)
 }
 
 /** "7 pages", "1 page", or `none` for none ("none yet" in a header). */

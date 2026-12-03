@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.herbertcisneros.herbsdownloadmanager.AppModel
@@ -25,6 +27,12 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebResponse
 
+/** Reader View's article: its title, site, HTML and length in characters (Readability's parse). */
+data class Article(val title: String, val site: String, val html: String, val length: Int) {
+    /** Minutes to read, at about 1,000 characters a minute. */
+    val minutes get() = (length / 1000).coerceAtLeast(1)
+}
+
 /** One file a scan of the page found (the desktop list's "Files on this page"). */
 data class PageFile(val url: String, val name: String, val size: ULong?, val kind: String, val stream: Boolean)
 
@@ -33,7 +41,7 @@ data class PageFile(val url: String, val name: String, val size: ULong?, val kin
  * Origin blocked on it, and what the extension found on it: the videos and sounds it played (`items`, as the desktop
  * list gets them) and the files a scan of it found (`files`).
  */
-class Page(val context: Context, val hidden: Boolean = false, val incognito: Boolean = false) {
+class Page(val context: Context, val hidden: Boolean = false, val incognito: Boolean = false, val id: Long = 0, open: Boolean = true) {
     private val ctx get() = context
     // A page out of sight asks as a desktop browser: YouTube's desktop page starts its player by itself (its mobile
     // page waits for a tap), and youtube.js was made with it.
@@ -61,6 +69,44 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     var items by mutableStateOf<List<JSONObject>>(emptyList())
     var files by mutableStateOf<List<PageFile>>(emptyList())
     var scanning by mutableStateOf(false)
+    /**
+     * What ✕ and Delete All took off Found on this page (layout.md [106]), by each item's key: they stay off until
+     * Reload or another page; Undo puts them back.
+     */
+    val removed = mutableStateListOf<String>()
+    /** Find in Page is open [67]. */
+    var finding by mutableStateOf(false)
+    /** Desktop Site is on for this tab [68]. */
+    var desktop by mutableStateOf(false)
+        private set
+    /** Whether the page has an article Reader View can show [70] (asked after each load). */
+    var readable by mutableStateOf(false)
+    /** Reader View's article while it's shown [70]. */
+    var reader by mutableStateOf<Article?>(null)
+    /** ☰ ▸ Translate asked: its question is open [71]. */
+    var askTranslate by mutableStateOf(false)
+    /** The page's language, as the translation engine found it [71]. */
+    var pageLanguage by mutableStateOf<String?>(null)
+    /** Translating, or translated: its strip [71]. */
+    var translation by mutableStateOf<Translation?>(null)
+    /** Find in Page's result: "2 of 7" [67]. */
+    var findResult by mutableStateOf<GeckoSession.FinderResult?>(null)
+    /** A question the page asks (a drop-down list, an alert, a sign-in…) [77–80, 89]. */
+    var prompt by mutableStateOf<PagePrompt?>(null)
+    /** What a long press was on (a link, a picture) [73, 74]. */
+    var contextMenu by mutableStateOf<GeckoSession.ContentDelegate.ContextElement?>(null)
+    /** A page's video in full screen [81]. */
+    var fullScreen by mutableStateOf(false)
+    /** A link for another app, asking first [82]. */
+    var appLink by mutableStateOf<AppLink?>(null)
+    /** A site asking for a permission [91]. */
+    var permission by mutableStateOf<PermissionAsk?>(null)
+    /** Boxes (alert, confirm) this page asked since it loaded; after the second, "Don't let this page ask again". */
+    var dialogs = 0
+    var quiet = false
+    /** Gecko's state of this page (its address, Back and Forward list), kept for the tab after a restart [61]. */
+    var state: String? = null
+        private set
     /** Counts the loads the app starts (an address typed, the last page): the address field shows the new one. */
     var opened by mutableIntStateOf(0)
     /** The smallest file "Files on this page" shows (the desktop list's At least, kept by the extension). */
@@ -69,26 +115,6 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     var minSizeKnown = false
     var userAgent: String = GeckoSession.getDefaultUserAgent()
         private set
-    /**
-     * Desktop site (☰ ▸ Desktop site, Herbert 2026-12-03): the page asks as a computer's browser, at a computer's page
-     * width, until it's turned off, as phone browsers offer it (WhatsApp Web turns phones away). A page out of sight
-     * always asks so.
-     */
-    var desktop by mutableStateOf(hidden)
-        private set
-
-    /** Turns Desktop site on or off and loads the page again as the new kind of browser. */
-    fun showDesktopSite(on: Boolean) {
-        if (on == desktop) return
-        desktop = on
-        session.settings.userAgentMode = if (on) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
-        session.settings.viewportMode = if (on) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
-        // Downloads go with the browser's own User-Agent (a server may tie a link to it).
-        session.userAgent.accept { ua -> if (ua != null) userAgent = ua }
-        if (url.startsWith("http")) session.reload()
-    }
-    /** A download the page started: New Download opens with it. */
-    var onDownload: ((NewRequest) -> Unit)? = null
     private var scan: Job? = null
     /** The address the last page load asked for (or was redirected to). */
     private var started = ""
@@ -101,6 +127,13 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                 if (kept && url.startsWith("http")) Browser.places(ctx)?.retitle(url, title.orEmpty())
             }
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) = pageDownload(response)
+            // window.close() from the page: its tab closes.
+            override fun onCloseRequest(session: GeckoSession) { Browser.onCloseRequest?.invoke(this@Page) }
+            // A long press on a link or a picture: its sheet [73, 74] (selected text has Android's own bar [75]).
+            override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
+                if (!hidden && (element.linkUri != null || element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE)) contextMenu = element
+            }
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { this@Page.fullScreen = fullScreen }
         }
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(session: GeckoSession, url: String?, perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, gesture: Boolean) {
@@ -114,6 +147,12 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                 if (another) {
                     items = emptyList()
                     files = emptyList()
+                    removed.clear()
+                    reader = null
+                    readable = false
+                    translation = null
+                    dialogs = 0
+                    quiet = false
                     // (The blocked count is uBlock Origin's own badge, which it sets for each page: GeckoView only
                     // tells a changed badge, so a reset here would leave 0 on a page with the last page's count.)
                 }
@@ -125,9 +164,34 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                     Browser.places(ctx)?.visit(now, if (another) "" else title)
                 }
             }
+            override fun onLoadError(session: GeckoSession, uri: String?, error: org.mozilla.geckoview.WebRequestError): GeckoResult<String>? {
+                // HTTPS-Only Mode [93]: the site has no secure version: the tab says so, with Go Back and Continue.
+                val tried = insecure
+                if (tried != null && uri?.removePrefix("https://") == tried.removePrefix("http://")) {
+                    insecure = null
+                    noSecure = tried
+                }
+                return null
+            }
             override fun onCanGoBack(session: GeckoSession, can: Boolean) { canBack = can }
             override fun onCanGoForward(session: GeckoSession, can: Boolean) { canForward = can }
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+                // A link for another app (mail, phone, maps, a store's intent://): asked first [82].
+                if (!hidden && AppLink.isForAnApp(request.uri)) {
+                    val link = AppLink.of(ctx, request.uri)
+                    when {
+                        link != null -> appLink = link
+                        else -> AppLink.fallback(request.uri)?.let { session.loadUri(it) } ?: Browser.onNote?.invoke("No app on this phone opens this link")
+                    }
+                    return GeckoResult.deny()
+                }
+                // HTTPS-Only Mode [93]: a plain http address is tried over https first.
+                if (!hidden && request.uri.startsWith("http://") && BrowserSettings.httpsOnly(ctx) && Uri.parse(request.uri).host !in httpAllowed &&
+                    request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT) {
+                    insecure = request.uri
+                    session.loadUri("https://" + request.uri.removePrefix("http://"))
+                    return GeckoResult.deny()
+                }
                 // The ad blocker as the site's switch says, before the page loads.
                 if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT || !request.uri.startsWith("http")) return GeckoResult.allow()
                 // The page's own address from here on (a redirect too).
@@ -135,21 +199,20 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                 return Gecko.setAdBlocker(Browser.blocksAds(ctx, request.uri, incognito)).map { AllowOrDeny.ALLOW }
             }
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-                // One page at a time: a link for a new window opens here.
-                session.loadUri(uri)
-                return null
+                // A link for a new window opens in a new tab, in the same mode (layout.md [60]); a page out of sight
+                // has no tabs, so it opens there.
+                val open = Browser.onNewWindow
+                if (hidden || open == null) {
+                    session.loadUri(uri)
+                    return null
+                }
+                val page = Browser.page(ctx, Browser.newId(), incognito, open = false)
+                open(this@Page, page)
+                return GeckoResult.fromValue(page.session)
             }
         }
-        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
-            // Players may start by themselves: muted anywhere, with sound only on the page in sight. Nothing else
-            // (location, notifications, camera) is granted.
-            override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int> {
-                val allowed = perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE ||
-                    (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE && !hidden)
-                return GeckoResult.fromValue(if (allowed) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
-                                             else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
-            }
-        }
+        session.permissionDelegate = SitePermissions.delegate(this)
+        installFeatures()
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 loading = true
@@ -157,13 +220,23 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 loading = false
-                if (success) scanSoon()
+                if (success) {
+                    scanSoon()
+                    checkReadable()
+                    insecure = null
+                }
+            }
+            override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
+                if (!kept) return
+                state = sessionState.toString()
+                Browser.onStateChange?.invoke(this@Page)
             }
         }
-        session.open(Gecko.runtime)
+        // A new window's page is opened by Gecko itself (onNewSession).
+        if (open) session.open(Gecko.runtime)
         session.userAgent.accept { ua -> if (ua != null) userAgent = ua }
-        // The visible page is the extension's active tab; one out of sight still runs as if shown.
-        if (hidden) session.setActive(true) else Gecko.runtime.webExtensionController.setTabActive(session, true)
+        // One out of sight still runs as if shown; a tab's page is put in sight by Browser.show.
+        if (hidden) session.setActive(true)
         // The add-ons' word about this session: its tab, and the counts on their buttons.
         scope.launch { Gecko.hdm.collect { ext -> ext?.let { listenTo(it) } } }
         scope.launch { Gecko.ubo.collect { ext -> ext?.let { countBlocked(it) } } }
@@ -209,16 +282,86 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
         })
     }
 
+    /** HTTPS-Only Mode [93]: the http address tried over https, and the one that had no secure version. */
+    private var insecure: String? = null
+    var noSecure by mutableStateOf<String?>(null)
+    /** Sites this tab may load over plain http (Continue to HTTP Site). */
+    private val httpAllowed = mutableSetOf<String>()
+
+    /** Continue to HTTP Site: this tab loads the site over plain http from now on. */
+    fun continueInsecure() {
+        val url = noSecure ?: return
+        noSecure = null
+        Uri.parse(url).host?.let { httpAllowed.add(it) }
+        session.loadUri(url)
+    }
+
+    /** Whether the page has an article for Reader View (Readability's own check, through android.js). */
+    private fun checkReadable() {
+        if (hidden || !url.startsWith("http")) return
+        scope.launch {
+            withTimeoutOrNull(10_000) { while (tabId == null) delay(100) } ?: return@launch
+            val answer = Gecko.ask(JSONObject().put("type", "hdm-reader").put("tabId", tabId).put("check", true), 15) as? JSONObject
+            readable = answer?.optBoolean("readable") == true
+        }
+    }
+
+    /** Find in Page [67]: the next match (or the one before), "n of m". Empty text clears the marks. */
+    fun find(text: String, backwards: Boolean = false) {
+        if (text.isEmpty()) { session.finder.clear(); findResult = null; return }
+        val flags = if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0
+        session.finder.find(text, flags).accept { findResult = it }
+    }
+
+    fun closeFind() {
+        session.finder.clear()
+        findResult = null
+        finding = false
+    }
+
+    /** Desktop Site [68]: the page reloads asking for its desktop version; this tab only. */
+    fun useDesktopSite(on: Boolean) {
+        desktop = on
+        session.settings.userAgentMode = if (on) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        session.settings.viewportMode = if (on) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        session.userAgent.accept { ua -> if (ua != null) userAgent = ua }
+        reload()
+    }
+
+    /** Reader View [70]: the page's article alone (Close shows the page again). */
+    fun readerView(on: Boolean) {
+        if (!on) { reader = null; return }
+        val tab = tabId ?: return
+        scope.launch {
+            val a = Gecko.ask(JSONObject().put("type", "hdm-reader").put("tabId", tab), 20) as? JSONObject ?: return@launch
+            if (a.optString("content").isNotEmpty()) reader = Article(a.optString("title"), a.optString("siteName").ifEmpty { Uri.parse(url).host.orEmpty() },
+                                                                     a.optString("content"), a.optInt("length"))
+        }
+    }
+
+    /** Puts back a saved state (a tab after a restart): its address, Back and Forward list. False if it can't be read. */
+    fun restore(saved: String): Boolean {
+        val restored = runCatching { GeckoSession.SessionState.fromString(saved) }.getOrNull() ?: return false
+        opened++
+        session.restoreState(restored)
+        return true
+    }
+
+    /** What Found on this page shows: the items and files not taken off its list. */
+    val foundItems get() = items.filter { foundKey(it) !in removed }
+    val foundFiles get() = files.filter { it.url !in removed && (it.size == null || it.size >= minSize.toULong()) }
+
     /** Opens an address, or searches for words (layout.md: the address field takes either). */
     fun go(text: String) {
         opened++
-        val target = addressOf(text)
+        val target = addressOf(text, BrowserSettings.searchUrl(ctx))
         Gecko.setAdBlocker(Browser.blocksAds(ctx, target, incognito)).accept { session.loadUri(target) }
     }
 
     /** Reload: the page loads again and is looked through again (layout.md's tooltip). */
     fun reload() = Gecko.setAdBlocker(Browser.blocksAds(ctx, url, incognito)).accept {
         scannedUrl = ""
+        removed.clear()
         session.reload()
     }
 
@@ -276,7 +419,7 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
         val page = url.substringBefore('#')
         scope.launch {
             val cookies = Gecko.cookiesFor(link, incognito)
-            onDownload?.invoke(
+            Browser.onDownload?.invoke(
                 NewRequest(link, name, size, referer = page.ifEmpty { null }, cookies = cookies, userAgent = userAgent,
                            from = Uri.parse(page).host ?: Uri.parse(link).host)
             )
@@ -290,17 +433,20 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     }
 
     companion object {
+        /** An item's key in Found on this page: its address, or its manifest's start for a page's own stream. */
+        fun foundKey(item: JSONObject): String = item.optString("url").ifEmpty { item.optString("manifest").take(200) }
+
         /** scheme://host:port of an address ("" for none). */
         fun origin(url: String): String = Uri.parse(url).let { if (it.host == null) "" else "${it.scheme}://${it.host}:${it.port}" }
 
         /** An address as typed, or a search for words with Google (Android names no default search engine to apps). */
-        fun addressOf(text: String): String {
+        fun addressOf(text: String, search: String = BrowserSettings.engines[0].second): String {
             val t = text.trim()
             if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(t) || t.startsWith("about:")) return t
             if (!t.contains(' ') && Regex("^[^/]+\\.[a-zA-Z]{2,}(:\\d+)?(/.*)?$|^localhost(:\\d+)?(/.*)?$|^\\d+\\.\\d+\\.\\d+\\.\\d+(:\\d+)?(/.*)?$").matches(t)) {
                 return "https://$t"
             }
-            return "https://www.google.com/search?q=" + Uri.encode(t)
+            return search + Uri.encode(t)
         }
 
         /** A file's name from a Content-Disposition (`filename*=UTF-8''…` before `filename="…"`), as background.js reads it. */
@@ -316,58 +462,91 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
 }
 
 /**
- * The browser's one visible page (kept while the app runs, so Browse opens where it was), the incognito page while
- * Incognito is on (layout.md [52]: shown instead, the normal page kept behind it for Leave), and what's remembered.
+ * The browser's pages, one per web tab (layout.md [54–61]), kept while the app runs; the tabs themselves are the Ui's.
+ * The page in sight is the extension's active tab; incognito pages share Gecko's one private session.
  */
 object Browser {
-    var page: Page? = null
+    /** Every web tab's page, made when its tab is first shown. */
+    val pages = mutableStateMapOf<Long, Page>()
+    /** The page in sight (null on a tab that isn't a web page). */
+    var shown by mutableStateOf<Page?>(null)
         private set
-    /** The incognito page while Incognito is on. */
-    var incognito by mutableStateOf<Page?>(null)
-        private set
+    private var nextId = 1L
+    /** A page asked for a new window (a `target=_blank` link): the Ui opens a tab for the new page. */
+    var onNewWindow: ((opener: Page, page: Page) -> Unit)? = null
+    /** A page's state changed (another address, Back or Forward): the Ui keeps its tabs for a restart. */
+    var onStateChange: ((Page) -> Unit)? = null
+    /** A short note above the bars ("No app on this phone opens this link"). */
+    var onNote: ((String) -> Unit)? = null
+    /** A page closed itself (`window.close()`): the Ui closes its tab. */
+    var onCloseRequest: ((Page) -> Unit)? = null
+    /** A download a page started, wherever it is: New Download opens with it. */
+    var onDownload: ((NewRequest) -> Unit)? = null
     /** Each site's ad-blocker switch set while incognito: for that session only, never remembered. */
     private val incognitoAds = mutableMapOf<String, Boolean>()
 
-    fun page(ctx: Context): Page {
+    /** A number for a new web tab (its page is made when it's first shown). */
+    fun newId(): Long = nextId++
+
+    /** The page of web tab `id`, made now if it isn't yet; `open` false for a page Gecko opens itself (a new window). */
+    fun page(ctx: Context, id: Long, incognito: Boolean = false, open: Boolean = true): Page {
         Gecko.start(ctx)
-        return page ?: Page(ctx.applicationContext).also { page = it }
+        if (id >= nextId) nextId = id + 1
+        return pages[id] ?: Page(ctx.applicationContext, incognito = incognito, id = id, open = open).also { pages[id] = it }
     }
 
-    /** The page Browse shows: the incognito one while Incognito is on. */
-    fun shown(ctx: Context): Page = incognito ?: page(ctx)
-
-    /** ☰ ▸ Incognito: an empty page in Gecko's private mode, shown in place of the normal page (kept for Leave). */
-    fun startIncognito(ctx: Context): Page {
-        incognito?.let { return it }
-        val normal = page(ctx)
-        Gecko.runtime.webExtensionController.setTabActive(normal.session, false)
-        normal.session.setActive(false)
-        return Page(ctx.applicationContext, incognito = true).also { incognito = it }
+    /** Puts a page in sight (the extension's active tab), the last one out of it; null for a tab that isn't a page. */
+    fun show(page: Page?) {
+        if (shown === page) return
+        shown?.let { if (pages.containsValue(it)) hide(it) }
+        shown = page
+        page ?: return
+        page.session.setActive(true)
+        Gecko.runtime.webExtensionController.setTabActive(page.session, true)
+        // uBlock Origin is one switch for every page: the site in sight decides it.
+        if (page.url.startsWith("http")) Gecko.setAdBlocker(blocksAds(page.context, page.url, page.incognito))
     }
+
+    private fun hide(page: Page) {
+        Gecko.runtime.webExtensionController.setTabActive(page.session, false)
+        page.session.setActive(false)
+    }
+
+    /** Closes a web tab's page. */
+    fun close(id: Long) {
+        val page = pages.remove(id) ?: return
+        if (shown === page) shown = null
+        page.close()
+        if (page.incognito && pages.values.none { it.incognito }) forgetIncognito()
+    }
+
+    /** The incognito pages open. */
+    val incognitoPages: List<Page> get() = pages.values.filter { it.incognito }
 
     /**
-     * Leave (or Quit): back to the page that was open before. Its page closes at once (Gecko's last private one, which
-     * drops its site data, cache and back/forward list, so a new incognito page right after starts empty), then every
-     * cookie left in the private store is deleted. False when Incognito wasn't on.
+     * Leave (or Quit, or closing the last incognito tab): every incognito page closes (Gecko's private session goes
+     * with its last page: its site data, cache and back/forward lists), then every cookie left in the private store is
+     * deleted. False when none was open.
      */
     fun leaveIncognito(): Boolean {
-        val gone = incognito ?: return false
-        incognito = null
-        incognitoAds.clear()
-        page?.let {
-            it.session.setActive(true)
-            Gecko.runtime.webExtensionController.setTabActive(it.session, true)
-        }
-        gone.close()
-        Gecko.forgetIncognito()
+        val gone = pages.filterValues { it.incognito }
+        if (gone.isEmpty()) return false
+        gone.keys.forEach { id -> pages.remove(id)?.let { if (shown === it) shown = null; it.close() } }
+        forgetIncognito()
         return true
     }
 
-    /** Tests: the next Browse starts with a page of its own. */
+    private fun forgetIncognito() {
+        incognitoAds.clear()
+        Gecko.forgetIncognito()
+    }
+
+    /** Tests: the next Browse starts with no pages. */
     fun reset() {
         leaveIncognito()
-        page?.close()
-        page = null
+        pages.values.toList().forEach { it.close() }
+        pages.clear()
+        shown = null
     }
 
     /** History and Favorites of the app's list (null while the list is let go, as in a test's new list). */
@@ -375,12 +554,11 @@ object Browser {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE)
 
-    /** The last page shown, opened by the next Browse after a restart (never an incognito one). */
+    /** The last normal page shown (Clear History takes it out when it clears that visit). */
     fun lastPage(ctx: Context): String? = prefs(ctx).getString("browserLastPage", null)
 
     fun remember(ctx: Context, url: String) = prefs(ctx).edit().putString("browserLastPage", url).apply()
 
-    /** Clear History took the last page out: the next Browse after a restart opens a blank page. */
     fun forgetLastPage(ctx: Context) = prefs(ctx).edit().remove("browserLastPage").apply()
 
     /**

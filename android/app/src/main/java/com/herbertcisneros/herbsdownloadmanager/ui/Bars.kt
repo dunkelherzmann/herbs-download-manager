@@ -1,0 +1,243 @@
+package com.herbertcisneros.herbsdownloadmanager.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.MoveToInbox
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.herbertcisneros.herbsdownloadmanager.browser.Browser
+
+/**
+ * A tab that isn't a web page (layout.md [101–104]): the title row at the top, the content, the tab's own things over
+ * the bars (`foot`), and the button row every tab has. Notes float just above the bars.
+ */
+@Composable
+fun TabScaffold(
+    ui: Ui,
+    title: String,
+    subtitle: String? = null,
+    titleColor: Color = bandColor(),
+    titleStart: (@Composable () -> Unit)? = null,
+    titleEnd: @Composable RowScope.() -> Unit = {},
+    foot: @Composable ColumnScope.() -> Unit = {},
+    /** A field over the row has the keyboard: the field rides on it and the row goes under it [32, 63]. */
+    typing: Boolean = false,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        topBar = { TitleRow(title, subtitle, titleColor, titleStart, titleEnd) },
+        bottomBar = {
+            Surface(color = bandColor()) {
+                Column(Modifier.navigationBarsPadding().imePadding()) {
+                    foot()
+                    // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.)
+                    val keyboard = keyboardUp()
+                    if (!(typing && keyboard)) ButtonRow(ui)
+                }
+            }
+        },
+        snackbarHost = { NoteSnack(ui, Modifier.padding(horizontal = 4.dp)) },
+        content = content,
+    )
+}
+
+/** The title row [102]: 52 dp in the bar's colour, the tab's name (20 sp bold) or its name over one line (17 over 12.5 sp). */
+@Composable
+fun TitleRow(
+    title: String,
+    subtitle: String? = null,
+    color: Color = bandColor(),
+    start: (@Composable () -> Unit)? = null,
+    end: @Composable RowScope.() -> Unit = {},
+) {
+    Surface(color = color) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(start = if (start == null) 16.dp else 4.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            start?.invoke()
+            Column(Modifier.weight(1f)) {
+                if (subtitle == null) Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else {
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                    Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                         lineHeight = 15.sp, modifier = Modifier.testTag("subtitle"))
+                }
+            }
+            end()
+        }
+    }
+}
+
+/**
+ * The button row on every tab [101]: ‹ · › · the middle slot (Downloads, or + New Download on the Downloads tab) · the
+ * tab button with its count · ☰. Five slots sharing the width, 48 dp tall, icons only, each with its tooltip.
+ */
+@Composable
+fun ButtonRow(
+    ui: Ui,
+    onBack: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
+    onForward: (() -> Unit)? = null,
+    forwardEnabled: Boolean = false,
+    incognito: Boolean = false,
+) {
+    val downloads = ui.current.id == 0L && !ui.showTabs
+    Row(Modifier.fillMaxWidth().height(48.dp).testTag("button-row"), verticalAlignment = Alignment.CenterVertically) {
+        val back = onBack ?: if (downloads) ui::backFromDownloads else ui::back
+        val canBack = if (onBack != null) backEnabled else !downloads || ui.cameFrom?.let { c -> ui.tabs.any { it.id == c } } == true
+        Slot(Icons.AutoMirrored.Outlined.ArrowBack, "Back", "Back: the page before; from the first, the tab that opened this one", canBack, onClick = back)
+        Slot(Icons.AutoMirrored.Outlined.ArrowForward, "Forward", "Forward: the page after", forwardEnabled && onForward != null) { onForward?.invoke() }
+        if (downloads) Slot(Icons.Outlined.Add, "New Download", "New Download: add a link to download", filled = true) { ui.newDownload = NewRequest() }
+        else Slot(Icons.Outlined.MoveToInbox, "Downloads", "Downloads: the Downloads tab; this tab stays open") { ui.home() }
+        val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito != true }
+        val label = if (incognito) "Tabs, $count incognito open" else "Tabs, $count open"
+        Slot(null, label, "Tabs: $count open; see, switch and close tabs", pressed = ui.showTabs, tag = "tabs-button",
+             content = { TabCount(count) }) { ui.showTabs = !ui.showTabs }
+        Slot(Icons.Outlined.Menu, "Main Menu", "Main Menu: new tabs, Favorites, History, this page's tools, then every command, to Quit") { ui.menu = true }
+    }
+}
+
+/** One slot of the button row: the whole slot is its touch target, the icon centred; long press shows its tooltip. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RowScope.Slot(
+    icon: ImageVector?,
+    label: String,
+    tip: String,
+    enabled: Boolean = true,
+    filled: Boolean = false,
+    pressed: Boolean = false,
+    tag: String? = null,
+    content: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    // (TooltipBox doesn't pass a weight on to the row: the slot's Box holds it.)
+    Box(Modifier.weight(1f)) { TooltipBox(
+        positionProvider = AboveInside,
+        tooltip = { PlainTooltip { Text(tip) } },
+        state = rememberTooltipState(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(48.dp)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label }
+                .let { if (tag != null) it.testTag(tag) else it },
+            contentAlignment = Alignment.Center,
+        ) {
+            val tint = when {
+                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+                filled -> MaterialTheme.colorScheme.onPrimary
+                else -> LocalContentColor.current
+            }
+            Box(
+                Modifier.let { m ->
+                    when {
+                        filled -> m.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)).padding(horizontal = 18.dp, vertical = 6.dp)
+                        pressed -> m.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 6.dp)
+                        else -> m
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides tint) {
+                    if (content != null) content() else if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+    }}
+}
+
+/** The tab button's square [54]: a 22 dp rounded square with the count (∞ past 99). */
+@Composable
+fun TabCount(count: Int) {
+    val text = if (count > 99) "∞" else "$count"
+    Box(
+        Modifier.size(22.dp).border(1.9.dp, LocalContentColor.current, RoundedCornerShape(5.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = if (text.length > 1) 10.5.sp else 12.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
+    }
+}
+
+/** Where the row's tooltips go: above the slot, inside the screen with a 16 px margin. */
+private object AboveInside : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: androidx.compose.ui.unit.IntRect,
+        windowSize: androidx.compose.ui.unit.IntSize,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        popupContentSize: androidx.compose.ui.unit.IntSize,
+    ): androidx.compose.ui.unit.IntOffset {
+        val margin = 16
+        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
+            .coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+        return androidx.compose.ui.unit.IntOffset(x, (anchorBounds.top - popupContentSize.height - 8).coerceAtLeast(0))
+    }
+}
+
+/** The ✕ that leaves selection mode and similar, at the title row's start. */
+@Composable
+fun TitleClose(label: String, tip: String, onClick: () -> Unit) =
+    TipButton(Icons.Outlined.Close, label, tip, onClick = onClick)
+
+/** Keeps the shown web page in step with the tab in sight (none on a tab that isn't a web page). */
+@Composable
+fun FollowShownPage(ui: Ui) {
+    val web = ui.screen as? Screen.Web
+    androidx.compose.runtime.LaunchedEffect(web, ui.showTabs) {
+        if (web == null || ui.showTabs) Browser.show(null)
+    }
+}
+
+/** Whether the keyboard is up. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun keyboardUp(): Boolean = androidx.compose.foundation.layout.WindowInsets.isImeVisible

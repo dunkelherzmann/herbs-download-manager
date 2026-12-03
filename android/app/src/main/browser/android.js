@@ -101,6 +101,27 @@
         answer({ count: Array.isArray(all) ? all.length : -1, error: Array.isArray(all) ? null : all });
         return;
       }
+      if (message.type === "hdm-reader") {
+        // Reader View (layout.md [70]): Mozilla's Readability, as Firefox's own Reader View uses it, run on the tab's
+        // page. `check` asks only whether the page has an article; otherwise the article itself.
+        try {
+          await real.scripting.executeScript({ target: { tabId: message.tabId },
+                                               files: ["readability/Readability-readerable.js", "readability/Readability.js"] });
+          const [r] = await real.scripting.executeScript({
+            target: { tabId: message.tabId },
+            args: [!!message.check],
+            func: (check) => {
+              if (check) return { readable: isProbablyReaderable(document) };
+              const a = new Readability(document.cloneNode(true)).parse();
+              return a ? { title: a.title, siteName: a.siteName, content: a.content, length: a.length } : null;
+            },
+          });
+          answer(r ? r.result : null);
+        } catch (e) {
+          answer({ error: String(e) });
+        }
+        return;
+      }
       if (message.type === "hdm-youtube") {
         // What YouTube's player in a tab says about its video (youtube.js), live or not: a pasted YouTube link.
         answer(await real.tabs.sendMessage(message.tabId, { type: "yt-describe" }, { frameId: 0 }).catch(() => null));

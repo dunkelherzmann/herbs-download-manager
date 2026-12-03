@@ -58,6 +58,18 @@ open class Base {
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
+    /** As after the app's process ended: no pages, no tabs in memory (they come back from tabs.json), a new window. */
+    fun restartApp() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            com.herbertcisneros.herbsdownloadmanager.browser.Browser.reset()
+            com.herbertcisneros.herbsdownloadmanager.ui.Ui.forget()
+        }
+        relaunch()
+    }
+
+    /** Android makes the window anew (turning the phone, a theme change). */
+    fun recreate() { scenario!!.recreate() }
+
     fun waitFor(text: String, seconds: Long = 30, substring: Boolean = true) =
         rule.waitUntil(seconds * 1000) { shown(hasText(text, substring = substring)) }
 
@@ -102,6 +114,11 @@ open class Base {
         return r.id
     }
 }
+
+/** The text field of a 40 dp field over the bars (Search downloads, Search History: `FieldPill`, tagged "search"). */
+fun SemanticsNodeInteractionsProvider.searchField() = onNode(
+    androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search"))
+)
 
 fun SemanticsNodeInteractionsProvider.exists(text: String) =
     onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()

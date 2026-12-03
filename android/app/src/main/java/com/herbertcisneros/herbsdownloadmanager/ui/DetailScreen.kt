@@ -87,7 +87,6 @@ fun DetailScreen(ui: Ui, id: ULong) {
     val model = ui.model
     val ctx = LocalContext.current
     var detail by remember { mutableStateOf(model.core.detail(id)) }
-    var menu by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(model.detailTab) }
     LaunchedEffect(id) {
         while (true) {
@@ -101,8 +100,20 @@ fun DetailScreen(ui: Ui, id: ULong) {
         return
     }
     val row = d.row
-    Scaffold(topBar = {
-        Header(row.name, stateText(row), onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
+    TabScaffold(ui, row.name, stateText(row), foot = {
+        CommandRow {
+            when {
+                row.status.isRunning || row.status.isWaiting -> Command(Icons.Outlined.Pause, "Pause") { ui.pause(listOf(id)) }
+                else -> Command(Icons.Outlined.PlayArrow, "Resume", row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
+            }
+            Command(Icons.Outlined.RestartAlt, "Restart") { ui.ask = Ask.Restart(listOf(id)) }
+            Command(Icons.Outlined.ContentCopy, "Copy Link") {
+                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
+                model.showNote("Link copied")
+            }
+            Command(Icons.Outlined.Share, "Share", row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
+            Command(Icons.Outlined.Delete, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
+        }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -119,19 +130,6 @@ fun DetailScreen(ui: Ui, id: ULong) {
                     }
                 }
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
-            }
-            CommandRow {
-                when {
-                    row.status.isRunning || row.status.isWaiting -> Command(Icons.Outlined.Pause, "Pause") { ui.pause(listOf(id)) }
-                    else -> Command(Icons.Outlined.PlayArrow, "Resume", row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
-                }
-                Command(Icons.Outlined.RestartAlt, "Restart") { ui.ask = Ask.Restart(listOf(id)) }
-                Command(Icons.Outlined.ContentCopy, "Copy Link") {
-                    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
-                    model.showNote("Link copied")
-                }
-                Command(Icons.Outlined.Share, "Share", row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
-                Command(Icons.Outlined.Delete, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
             }
             PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, minTabWidth = 72.dp) {
                 TABS.forEachIndexed { i, t ->

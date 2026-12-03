@@ -1,5 +1,33 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -56,13 +84,14 @@ const val HELP_PAGE = "https://github.com/dunkelherzmann/herbs-download-manager/
 private enum class Page { Root, File, Tasks, Delete, Help }
 
 /**
- * ☰ Main Menu (layout.md): File, Tasks (with Delete), Help, then Trash, Settings, About and Quit. A submenu replaces
- * the menu, with ← to go back. Tasks acts on the selection, or on the open Download screen's download. In the browser
- * (`browser`, its page) the browser's own items come first [47, 48]: Add to (or Remove from) Favorites, Favorites,
- * History, and Incognito unless it's on.
+ * ☰ Main Menu (layout.md [66, 105]), one sheet on every tab: a grid of labelled icons (New Tab, New Incognito Tab,
+ * Favorites, History; on a web page's tab its tools too), then the app's menu as text: File, Tasks (with Delete), Help,
+ * Trash, Settings, About and Quit. A submenu takes the sheet's place, with ← to go back. Tasks acts on the selection,
+ * or on the download whose tab is in sight.
  */
 @Composable
-fun MainMenu(ui: Ui, open: Boolean, browser: com.herbertcisneros.herbsdownloadmanager.browser.Page? = null, onClose: () -> Unit) {
+fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
+    val browser = if (ui.screen is Screen.Web && !ui.showTabs) com.herbertcisneros.herbsdownloadmanager.browser.Browser.shown else null
     var page by remember { mutableStateOf(Page.Root) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -102,33 +131,38 @@ fun MainMenu(ui: Ui, open: Boolean, browser: com.herbertcisneros.herbsdownloadma
         val queue = model.queueRunning.value
         when (page) {
             Page.Root -> {
+                @Composable fun RowScope.tile(icon: ImageVector, name: String, enabled: Boolean = true, checked: Boolean = false, action: () -> Unit) =
+                    Tile(icon, name, enabled, checked) { close(); action() }
+                GridRow {
+                    tile(Icons.Outlined.Add, "New Tab") { ui.newTab() }
+                    tile(IncognitoIcon, "New Incognito Tab") { ui.newTab(incognito = true) }
+                    tile(Icons.Outlined.StarOutline, "Favorites") { ui.go(Screen.Favorites) }
+                    tile(Icons.Outlined.History, "History") { ui.go(Screen.History) }
+                }
                 if (browser != null) {
                     val places = model.places
                     val url = browser.url
                     val web = url.startsWith("http")
-                    if (web && places.isFavorite(url)) item("Remove from Favorites") {
-                        val (at, gone) = places.removeFavorite(url) ?: return@item
-                        model.showNote("Removed from Favorites", "Undo") { places.restoreFavorite(at, gone) }
-                    } else item("Add to Favorites", web) {
-                        places.addFavorite(url, browser.title)
-                        model.showNote("Added to Favorites", "Undo") { places.removeFavorite(url) }
+                    GridRow {
+                        if (web && places.isFavorite(url)) tile(Icons.Outlined.Star, "Remove from Favorites") {
+                            val (at, gone) = places.removeFavorite(url) ?: return@tile
+                            model.showNote("Removed from Favorites", "Undo") { places.restoreFavorite(at, gone) }
+                        } else tile(Icons.Outlined.StarOutline, "Add to Favorites", web) {
+                            places.addFavorite(url, browser.title)
+                            model.showNote("Added to Favorites", "Undo") { places.removeFavorite(url) }
+                        }
+                        tile(Icons.Outlined.Search, "Find in Page", web) { browser.finding = true }
+                        tile(Icons.Outlined.Share, "Share", web) { sharePage(ctx, browser) }
+                        tile(Icons.Outlined.DesktopWindows, "Desktop Site", web, checked = browser.desktop) { browser.useDesktopSite(!browser.desktop) }
                     }
-                    item("Favorites") { ui.go(Screen.Favorites) }
-                    item("History") { ui.go(Screen.History) }
-                    if (!browser.incognito) item("Incognito") { com.herbertcisneros.herbsdownloadmanager.browser.Browser.startIncognito(ctx) }
-                    // Desktop site: a switch, its check showing while it's on (as phone browsers show it).
-                    DropdownMenuItem(
-                        text = { Text("Desktop site") }, enabled = web,
-                        trailingIcon = { if (browser.desktop) Icon(Icons.Outlined.Check, "On") },
-                        modifier = Modifier.semantics { stateDescription = if (browser.desktop) "On" else "Off" },
-                        onClick = {
-                            close()
-                            browser.showDesktopSite(!browser.desktop)
-                            model.showNote(if (browser.desktop) "Desktop site: the page loads as on a computer" else "Mobile site: the page loads as on a phone")
-                        },
-                    )
-                    HorizontalDivider()
+                    GridRow {
+                        tile(Icons.AutoMirrored.Outlined.Article, "Reader View", web && browser.readable) { browser.readerView(true) }
+                        tile(Icons.Outlined.Translate, "Translate", web) { browser.askTranslate = true }
+                        tile(Icons.Outlined.PictureAsPdf, "Save as PDF", web) { printPage(ctx, browser, pdf = true) }
+                        tile(Icons.Outlined.Print, "Print", web) { printPage(ctx, browser, pdf = false) }
+                    }
                 }
+                HorizontalDivider(Modifier.padding(top = 4.dp))
                 sub("File", Page.File)
                 sub("Tasks", Page.Tasks)
                 sub("Help", Page.Help)
@@ -194,29 +228,42 @@ fun MainMenu(ui: Ui, open: Boolean, browser: com.herbertcisneros.herbsdownloadma
     }
 }
 
-/**
- * The menu's window: a dialog over the dimmed screen (the status bar too, as behind any dialog) holding the menu under
- * ☰ at the right. A tap beside the menu or Back closes it. One width for the menu and its submenus, so a submenu
- * takes the menu's place exactly. (A DropdownMenu can't dim: a dim window of its own came out over the menu.)
- */
+/** The menu's sheet [66]: rises from the bottom over the tab, its handle on top, ending at its last item. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MenuWindow(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     if (!open) return
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(
-            Modifier.fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 60.dp, end = 16.dp, bottom = 16.dp),
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            Surface(
-                Modifier.width(280.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-                shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 3.dp,
-            ) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
-            }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                     modifier = Modifier.testTag("menu")) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), content = content)
+    }
+}
+
+/** A row of the menu's grid: four tiles. */
+@Composable
+private fun GridRow(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+
+/** A tile of the grid: a 20 dp icon in a 44 × 36 dp rounded box over its 11 sp name (a tick when it's on). */
+@Composable
+private fun RowScope.Tile(icon: ImageVector, name: String, enabled: Boolean, checked: Boolean, onClick: () -> Unit) {
+    val alpha = if (enabled) 1f else 0.38f
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("tile:$name")
+            // A switch's tile (Desktop Site) says it's on, as its tint shows.
+            .semantics { if (checked) stateDescription = "On" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top,
+    ) {
+        // Every icon on one line, a two-line name wrapping downward.
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.size(44.dp, 36.dp).background(
+            if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
         }
+        Text(name, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, textAlign = TextAlign.Center,
+             color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
+        if (checked) Text("On", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -237,7 +284,14 @@ fun openLinks(ui: Ui, links: List<String>, from: String) {
 /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10), stops the service and closes the app. */
 fun quit(ui: Ui) {
     // Incognito ends with the app (layout.md [52]).
-    com.herbertcisneros.herbsdownloadmanager.browser.Browser.leaveIncognito()
+    if (com.herbertcisneros.herbsdownloadmanager.browser.Browser.incognitoPages.isNotEmpty()) ui.leaveIncognito()
+    // Every page closes with it (a cached process mustn't keep a page playing), after the tabs are saved as they are
+    // and with nothing left to save them again from pages that are gone.
+    val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+    ui.saveTabs()
+    browser.onStateChange = null
+    browser.reset()
+    Ui.forget()
     ui.model.quit()
     ui.finish()
 }

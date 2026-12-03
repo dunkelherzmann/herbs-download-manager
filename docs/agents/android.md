@@ -6,6 +6,8 @@
   `x86_64-linux-android`. Source `android/scripts/env.sh` before any Android command: Homebrew's
   `android-commandlinetools` look in an SDK folder of their own (`/opt/homebrew/share/android-commandlinetools`), so
   only the tools inside `~/Library/Android/sdk` are used.
+- **Compile before a test run**: `android/scripts/compile.sh` builds the app and its tests and prints only the
+  Kotlin errors; run it before `test-app.sh`, whose compile error comes after the wait for the shared emulator.
 - **Emulator**: `android/scripts/emulator.sh` starts the headless arm64 emulator `hdm-test` (Android 16, Pixel 8; no
   window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down.
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
@@ -16,7 +18,26 @@
 - **What the core does differently on Android**: no system Trash (`core/src/trash.rs` answers with an error; the app
   sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
   through the share sheet).
-- **UI stack**: not decided yet (egui or Jetpack Compose over UniFFI); the mockups are in `design/android/`.
+- **UI stack**: Jetpack Compose over UniFFI; the mockups are in `design/android/`.
+- **Tabs** (layout.md [97–107]): `ui/App.kt`'s `Ui` holds the tabs (`AppTab`: a stack of `Screen`s, the tab that
+  opened it, a restored web tab's saved address and Gecko state). `Screen.Web(page, incognito)` is a web tab; its
+  `Page` (`Browser.pages[page]`) is made when the tab is first shown, and `Browser.show` puts it in sight (the
+  extension's active tab). Normal tabs are saved to `<dataDir>/tabs.json` at every change and restored by the next
+  `Ui`; a blank tab (about:blank) is saved blank. Every tab's bottom bar is `ui/Bars.kt` (`TabScaffold`, `ButtonRow`);
+  the slots wrap `TooltipBox` in a weighted `Box`, since `TooltipBox` doesn't pass a `weight` on (the row drew one slot
+  across the whole width). The main window's `Ui` lives for the process (`Ui.forMain`):
+  turning the phone or a theme change makes a new activity, which takes the same tabs and live pages (a new `Ui` reloaded
+  every tab and left the old pages, incognito ones too, running with no tab; reviewer, 2026-12-03). The share window
+  makes a `Ui(main = false)`, which neither takes the browser's callbacks nor touches `tabs.json`. A test that means an
+  app restart calls `Base.restartApp()` (no pages, `Ui.forget()`, a new window); `Base.recreate()` is a new window in
+  the same process. Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
+  grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button`.
+- **Test pages for the browser's own features**: `tools/hd-mock/browse/features.html` places a link over the top 40%
+  of the view and a `<select>` over 50–70%, so BrowseTest long-presses and taps them by position (`geckoOnScreen`),
+  and holds "needle" three times for Find in Page, and a `target=_blank` link over 70–85% for the new-tab test. Tap the page
+  only after its layout has settled (a keyboard going away resizes the view) and again if a tap didn't land; Find
+  scrolls the page to its matches, so press by position before it. Gecko reads `geckoview-config.yaml` (the test sites'
+  names) once as it starts: write it in a `@BeforeClass`, never mid-class.
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
@@ -35,14 +56,13 @@
   build. GeckoView's native-app names must be word characters and dots (`hdm-ui` is refused). A page's own downloads
   come through `ContentDelegate.onExternalResponse`, not the extension. The per-site ad-blocker switch turns uBlock
   Origin off and on around each page load (`Gecko.setAdBlocker`): an extension can't change uBlock Origin's trusted
-  sites, and the app shows one page at a time. YouTube links in New Download open a page out of sight
+  sites, and one page is in sight at a time, so the page in sight decides it for all (a known compromise of tabs). YouTube links in New Download open a page out of sight
   (`browser/YouTube.kt`, `HiddenPages`), muted, whose player youtube.js downloads from, as on the desktop.
 - **History, Favorites and Incognito** (layout.md [47–53]): `browser/Places.kt` keeps History and Favorites as JSON in
   the list's data folder (`AppModel.places`; a test's new list starts empty). `Page` records a visit at
-  `onLocationChange` and its title at `onTitleChange`, never for `hidden` or `incognito` pages. Incognito is a second
-  `Page(incognito = true)` (`usePrivateMode`) that `Browser.incognito` shows in place of the normal page; Leave
-  (`Browser.leaveIncognito`) has android.js delete the `firefox-private` cookie store, then closes the private
-  session (Gecko's last private one, which drops its site data and cache). GeckoView keeps an add-on out of private
+  `onLocationChange` and its title at `onTitleChange`, never for `hidden` or `incognito` pages. Incognito tabs are
+  `Page(incognito = true)` (`usePrivateMode`); Leave (`Ui.leaveIncognito`, `Browser.leaveIncognito`) closes every one,
+  has android.js delete the `firefox-private` cookie store, then closes the private session (Gecko's last private one, which drops its site data and cache). GeckoView keeps an add-on out of private
   sessions until `setAllowedInPrivateBrowsing` (Gecko.kt's `allowIncognito`, for both add-ons; it hands back a new
   `WebExtension`, so the message delegates go on that one). background.js asks for cookies without a store, so
   android.js answers from the private store while the page in sight is incognito. `BrowserHistoryTest` checks all of

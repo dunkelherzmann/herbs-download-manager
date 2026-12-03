@@ -1,5 +1,16 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
@@ -9,6 +20,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -93,74 +107,70 @@ import com.herbertcisneros.herbsdownloadmanager.isWaiting
 import kotlinx.coroutines.delay
 import java.io.File
 
-/** The main screen (layout.md): header, chips, VPN note, the list with room at its end, +, the footer. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The Downloads tab (layout.md): the title row with the status line and the queue button, the chips, the VPN note,
+ * the list, then Search downloads and Browse over the button row (+ New Download in its middle slot).
+ */
 @Composable
 fun MainScreen(ui: Ui) {
     val model = ui.model
     val rows by model.rows.collectAsState()
     val filter by model.filter.collectAsState()
-    var searching by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
-    var menu by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     val selecting = ui.selection.isNotEmpty()
+    val searching = search.isNotEmpty() || searchFocused
     // Downloads removed meanwhile drop out of the selection.
     LaunchedEffect(rows) { ui.selection.retainAll(rows.map { it.id }.toSet()) }
     BackHandler(enabled = selecting) { ui.selection.clear() }
-    BackHandler(enabled = searching && !selecting) { searching = false; search = "" }
+    BackHandler(enabled = searching && !selecting) { search = ""; focusManager.clearFocus() }
 
-    val matching = if (searching && search.isNotEmpty()) rows.filter { com.herbertcisneros.herbsdownloadmanager.core.searchMatches(it, search) } else rows
+    val matching = if (search.isNotEmpty()) rows.filter { com.herbertcisneros.herbsdownloadmanager.core.searchMatches(it, search) } else rows
     val shown = matching.filter { filterMatches(filter, it.status) }
+    val running by model.queueRunning.collectAsState()
+    val queueText by model.queueText.collectAsState()
+    val active = rows.filter { it.status.isRunning }
+    val status = footerText(active.size, speedText(active.sumOf { it.speed }), rows.count { it.status.isWaiting }, running, queueText)
+
     LaunchedEffect(shown) { ui.shown = shown.map { it.id } }
     val allShown = shown.isNotEmpty() && ui.selection.containsAll(shown.map { it.id })
 
-    Scaffold(
-        topBar = {
-            when {
-                // Selection mode: the header and its row of commands in the selection's tint.
-                selecting -> Band(
-                    title = { Text("${ui.selection.size} selected", fontWeight = FontWeight.Bold) },
-                    navigationIcon = { TipButton(Icons.Outlined.Close, "Leave selection", "Leave selection: unselect every download") { ui.selection.clear() } },
-                    color = selectionColor(),
-                    actions = {
-                        // Select All, or Deselect All once every download shown is selected.
-                        if (allShown) TipButton(Icons.Outlined.Deselect, "Deselect All", "Deselect All: unselect every download shown") { ui.selectAllShown() }
-                        else TipButton(Icons.Outlined.SelectAll, "Select All", "Select All: select every download shown") { ui.selectAllShown() }
-                        MenuButton { menu = true }; MainMenu(ui, menu) { menu = false }
-                    },
-                    below = { SelectionCommands(ui, rows.filter { it.id in ui.selection }) },
-                )
-                searching -> SearchHeader(search, { search = it }, onClose = { searching = false; search = "" }, onMenu = { menu = true }) {
-                    MainMenu(ui, menu) { menu = false }
-                }
-                else -> Band(
-                    title = { Text("Herb's DM", fontWeight = FontWeight.Bold) },
-                    actions = {
-                        // Browse, framed as a pill: the way into the in-app browser [41].
-                        OutlinedButton(onClick = { ui.go(Screen.Browse) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                            Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Browse")
-                        }
-                        TipButton(Icons.Outlined.Search, "Search", "Search: show only downloads whose name, link or note contains some text") { searching = true }
-                        MenuButton { menu = true }
-                        MainMenu(ui, menu) { menu = false }
-                    },
-                )
-            }
+    TabScaffold(
+        ui,
+        title = if (selecting) "${ui.selection.size} selected" else "Downloads",
+        subtitle = if (selecting) null else status,
+        titleColor = if (selecting) selectionColor() else bandColor(),
+        titleStart = if (selecting) { { TitleClose("Leave selection", "Leave selection: unselect every download") { ui.selection.clear() } } } else null,
+        titleEnd = {
+            if (!selecting) QueueButton(running, model::startQueue, model::stopQueue)
+            // Select All, or Deselect All once every download shown is selected.
+            else if (allShown) TipButton(Icons.Outlined.Deselect, "Deselect All", "Deselect All: unselect every download shown") { ui.selectAllShown() }
+            else TipButton(Icons.Outlined.SelectAll, "Select All", "Select All: select every download shown") { ui.selectAllShown() }
         },
-        bottomBar = { Footer(ui) },
-        floatingActionButton = {
-            if (!selecting) {
-                FloatingActionButton(onClick = { ui.newDownload = NewRequest() }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "New Download")
+        typing = searchFocused,
+        foot = {
+            if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }
+            else Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                     verticalAlignment = Alignment.CenterVertically) {
+                FieldPill(
+                    search, { search = it }, "Search downloads", Icons.Outlined.Search,
+                    clearLabel = "Clear search", clearTip = "Clear search: empty the field and show every download",
+                    modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
+                )
+                // Browse, a globe and its word: the labelled way into the browser [41, 103].
+                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(40.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Browse", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (!selecting) Chips(matching, filter) { model.setFilter(it) }
-            if (searching && search.isNotEmpty()) {
+            // The chips stay in selection mode (selection.png).
+            Chips(matching, filter) { model.setFilter(it) }
+            if (search.isNotEmpty()) {
                 Secondary("${matching.size} of ${rows.size} downloads hold “$search”", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             VpnNote(ui)
@@ -170,9 +180,8 @@ fun MainScreen(ui: Ui) {
                     Text("Nothing here", style = MaterialTheme.typography.titleMedium)
                     Secondary(filterTitle(filter), Modifier.padding(top = 48.dp))
                 }
-                // The list ends with room as tall as + and 16 dp above and below it, so the last row's
-                // button scrolls clear of +.
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                // Nothing floats over the list any more: it ends just above the bars.
+                else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(shown, key = { it.id.toLong() }) { row ->
                         DownloadListRow(ui, row, selected = row.id in ui.selection)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -183,32 +192,58 @@ fun MainScreen(ui: Ui) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Stop Queue (Start Queue while it's stopped) at the title row's right end: a 46 × 32 dp outlined pill. */
 @Composable
-fun SearchHeader(
-    text: String, onText: (String) -> Unit, onClose: () -> Unit, onMenu: () -> Unit,
-    placeholder: String = "Search downloads",
-    backTip: String = "Back: return to the list (closes the search)",
-    clearTip: String = "Clear search: empty the field and show every download",
-    menu: @Composable () -> Unit,
+private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
+    val (icon, label, tip) = if (running) Triple(Icons.Outlined.StopCircle, "Stop Queue", "Stop Queue: stop starting new items from the queue")
+    else Triple(StartQueueIcon, "Start Queue", "Start Queue: download waiting items one after another")
+    // Drawn as the pill itself: an IconButton keeps a 48 dp box around anything smaller and frames that instead.
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    androidx.compose.material3.TooltipBox(
+        positionProvider = androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(tip) } },
+        state = androidx.compose.material3.rememberTooltipState(),
+    ) {
+        Box(
+            Modifier.size(46.dp, 32.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = if (running) stop else start)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+/**
+ * A 40 dp rounded field over the bars (Search downloads, Search History) [32]: its leading icon, the hint as its label,
+ * ✕ to empty it. It rides on the keyboard while typing.
+ */
+@Composable
+fun FieldPill(
+    text: String, onText: (String) -> Unit, hint: String, icon: ImageVector,
+    clearLabel: String, clearTip: String, modifier: Modifier = Modifier, enabled: Boolean = true,
 ) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Band(
-        navigationIcon = { BackButton(backTip, onClose) },
-        title = {
-            TextField(
-                text, onText, singleLine = true, placeholder = { Text(placeholder) },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("search"),
-                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                trailingIcon = {
-                    if (text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear search", clearTip) { onText("") }
-                },
-                keyboardOptions = KeyboardOptions.Default,
-            )
-        },
-        actions = { MenuButton(onClick = onMenu); menu() },
-    )
+    Row(
+        modifier.height(40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        BasicTextField(
+            text, onText, singleLine = true, enabled = enabled,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.weight(1f).semantics { contentDescription = hint },
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, maxLines = 1)
+                    inner()
+                }
+            },
+        )
+        if (text.isNotEmpty()) TipButton(Icons.Outlined.Close, clearLabel, clearTip, modifier = Modifier.size(36.dp)) { onText("") }
+    }
 }
 
 /** All · Downloading · Paused · Finished · Unfinished, each with its count; the row scrolls sideways. */
@@ -369,41 +404,6 @@ private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
         Command(Icons.Outlined.MoreHoriz, "More") { more = true }
     }
     if (more) MoreSheet(ui, rows) { more = false }
-}
-
-/** The footer: what runs and the queue, or for a few seconds the note an action left ("2 removed" with Undo). */
-@Composable
-private fun Footer(ui: Ui) {
-    val model = ui.model
-    val rows by model.rows.collectAsState()
-    val running by model.queueRunning.collectAsState()
-    val queueText by model.queueText.collectAsState()
-    val note by model.note.collectAsState()
-    LaunchedEffect(note) {
-        val n = note ?: return@LaunchedEffect
-        delay(if (n.action != null) 8000 else 4000)
-        model.clearNote(n)
-    }
-    // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
-        Surface(color = bandColor()) {
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            val n = note
-            if (n != null) {
-                NoteText(n) { model.clearNote(n); n.run?.invoke() }
-            } else if (ui.selection.isNotEmpty()) {
-                Text("${ui.selection.size} of ${rows.size} selected", Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-            } else {
-                val active = rows.filter { it.status.isRunning }
-                val text = footerText(active.size, speedText(active.sumOf { it.speed }), rows.count { it.status.isWaiting }, running, queueText)
-                Text(text, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (running) {
-                TipButton(Icons.Outlined.StopCircle, "Stop Queue", "Stop Queue: stop starting new items from the queue", look = Look.Framed) { model.stopQueue() }
-            } else {
-                TipButton(StartQueueIcon, "Start Queue", "Start Queue: download waiting items one after another", look = Look.Framed) { model.startQueue() }
-            }
-        }
-    }
 }
 
 /**

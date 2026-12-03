@@ -65,7 +65,6 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
     var mirrors by remember { mutableStateOf(false) }
     var soundOnly by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(if (s.page != null) "Looking through the page…" else null) }
-    var menu by remember { mutableStateOf(false) }
     val folder = remember { model.saveFolder() }
 
     LaunchedEffect(s) {
@@ -95,12 +94,11 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
 
     val shown = found.filter { filter.isEmpty() || it.name.contains(filter, true) || it.url.contains(filter, true) }
     val checked = found.filter { it.checked }
-    Scaffold(
-        topBar = { Header("Add Links", s.from, onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } } },
-        bottomBar = {
-            // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
-        Surface(color = bandColor()) {
-                Column(Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) {
+    TabScaffold(
+        ui, "Add Links", s.from,
+        foot = {
+            run {
+                Column(Modifier.padding(16.dp, 8.dp)) {
                     val downloads = if (mirrors && checked.isNotEmpty()) 1 else checked.size
                     val withMirror = if (mirrors && checked.size > 1) ", 1 with a mirror" else ""
                     Text("${checked.size} link${if (checked.size == 1) "" else "s"} checked: $downloads download${if (downloads == 1) "" else "s"}$withMirror", style = MaterialTheme.typography.bodyMedium)

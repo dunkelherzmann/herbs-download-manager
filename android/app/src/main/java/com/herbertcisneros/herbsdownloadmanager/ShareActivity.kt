@@ -36,7 +36,7 @@ class ShareActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
-        val ui = Ui(AppModel.get(this)) { finish() }
+        val ui = Ui(AppModel.get(this), { finish() }, main = false)
         ui.askPermissions = askPermissions
         ui.newDownload = NewRequest(links[0])
         ui.onAdded = { name, started ->

@@ -19,7 +19,7 @@ import org.json.JSONObject
  */
 class ProbeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val tab = Browser.page?.tabId
+        val tab = Browser.shown?.tabId
         if (tab == null) {
             Log.w(TAG, "no page open")
             return
