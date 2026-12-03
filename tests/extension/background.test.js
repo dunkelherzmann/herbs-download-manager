@@ -183,6 +183,16 @@ test("a master playlist the app is refused is read here and handed over as text 
   assert.equal(adds.length, 2, "asked once with the address, then with the playlist's text");
   assert.equal(adds[1].manifest, master);
   assert.deepEqual(adds[1].urls, [url], "its address goes too, for the addresses in it");
+  // Its token run out (the playlist answers the browser too with 403 now): the copy kept when it was listed goes.
+  let reads = 0;
+  const d = load({ tabs: [PAGE], fetch: () => (++reads === 1 ? { body: master, headers: { "content-type": "application/vnd.apple.mpegurl" } } : { status: 403, body: "" }),
+                   native: (m) => (m.manifest ? { ok: true } : { ok: false, error: `can't download “${url}”: 403 Forbidden` }) });
+  await d.respond({ url, responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }] });
+  const late = await d.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true, quality: "360" });
+  assert.equal(late.ok, true, "added from the kept copy");
+  const lateAdds = d.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(lateAdds.at(-1).manifest, master);
+  assert.equal(lateAdds.at(-1).quality, "360", "with the quality chosen");
   // Any other failure isn't asked again.
   const c = load({ tabs: [PAGE], fetch: () => ({ body: master }), native: () => ({ ok: false, error: "404 Not Found" }) });
   await c.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });

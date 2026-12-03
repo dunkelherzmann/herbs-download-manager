@@ -400,7 +400,9 @@ async function variantsOf(url) {
         live = false;
       }
     }
-    return { urls, qualities, sounds, live };
+    // A master's own text, kept with the item: Dailymotion's answers no one but its player, and only for a while
+    // (bugs.md 2026-12-03), so the app may need this copy when it's added later.
+    return { urls, qualities, sounds, live, master: variants.length && text.length <= 64 * 1024 ? text : undefined };
   } catch {
     return { urls: [], qualities: [], sounds: [], live: false };
   }
@@ -673,6 +675,7 @@ function note(d, found) {
       item.qualities = found.qualities;
       item.sounds = found.sounds;
       item.live = found.live;
+      if (found.master) item.master = found.master;
       for (const i of items) if (variants.includes(i.url)) i.hidden = true;
     }
     items.push(item);
@@ -1005,7 +1008,9 @@ async function addItem(tab, item, message) {
     // A master playlist that refuses anyone but its player (Dailymotion's, bugs.md 2026-12-03), whose quality and
     // sound playlists don't: read here as the player read it, and handed over as text the app downloads from.
     if (answer && answer.ok === false && options.stream && item.kind === "stream" && REFUSED.test(answer.error || "")) {
-      const text = await masterText(item.url);
+      // Read again for fresh tokens, else the copy kept when it was listed (its own token may have run out).
+      const kept = tab ? (await itemsOf(tab.id)).find((i) => i.url === item.url) : null;
+      const text = (await masterText(item.url)) || item.master || (kept && kept.master);
       if (text) answer = await send(item.url, tab && tab.url, { ...options, manifest: text }, tab ? tab.id : -1, message.frame);
     }
   }

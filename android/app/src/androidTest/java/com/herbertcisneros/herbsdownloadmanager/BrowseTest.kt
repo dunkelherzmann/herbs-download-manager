@@ -634,7 +634,13 @@ class BrowseTest : Base() {
         }.onFailure { throw AssertionError("no stream listed: ${page.items}", it) }
         val item = page.items.first { it.optString("kind") in streamed }
         android.util.Log.i("HDMTEST", "dailymotion item: $item")
+        // bugs.md 2026-12-03 (Herbert): with a quality chosen, a while after the page loaded, Download was refused. The
+        // master's token runs out: the copy the extension kept when it listed the video goes then. Two minutes, a
+        // lower quality, as he did.
+        Thread.sleep(120_000)
         foundSheet()
+        rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:${page.title}"))).performScrollTo().performClick()
+        rule.onNode(hasText("480p", substring = true) and hasClickAction()).performClick()
         inCard(page.title, "Download").performScrollTo().performClick()
         runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
         val row = model.rows.value.singleOrNull()
