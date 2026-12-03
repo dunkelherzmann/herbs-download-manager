@@ -111,16 +111,10 @@ object BrowserSettings {
         Gecko.applyTextSize(percent)
     }
 
-    fun savePasswords(ctx: Context): Boolean = prefs(ctx).getBoolean("savePasswords", true)
-    fun setSavePasswords(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("savePasswords", on).apply()
-
     fun httpsOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("httpsOnly", false)
     fun setHttpsOnly(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("httpsOnly", on).apply()
 
-    /** Sites whose passwords are never saved (Never for This Site), and those saved from Browse. */
-    fun neverSave(ctx: Context): Set<String> = prefs(ctx).getStringSet("neverSavePasswords", emptySet()) ?: emptySet()
-    fun addNeverSave(ctx: Context, site: String) = prefs(ctx).edit().putStringSet("neverSavePasswords", neverSave(ctx) + site).apply()
-    fun removeNeverSave(ctx: Context, site: String) = prefs(ctx).edit().putStringSet("neverSavePasswords", neverSave(ctx) - site).apply()
+    /** Sign-ins saved from Browse before passwords went to the phone's own password manager: Sign-ins still marks them. */
     fun fromBrowse(ctx: Context): Set<String> = prefs(ctx).getStringSet("signInsFromBrowse", emptySet()) ?: emptySet()
     fun markFromBrowse(ctx: Context, site: String) = prefs(ctx).edit().putStringSet("signInsFromBrowse", fromBrowse(ctx) + site).apply()
 
@@ -243,27 +237,6 @@ object SitePermissions {
     }
 }
 
-/** The app's Sign-ins as Gecko's login store: Browse fills saved passwords on their sites once Sign-ins are unlocked [89]. */
-object Logins : Autocomplete.StorageDelegate {
-    lateinit var context: Context
-
-    private fun model() = runCatching { AppModel.get(context) }.getOrNull()
-
-    override fun onLoginFetch(domain: String): GeckoResult<Array<Autocomplete.LoginEntry>> {
-        val rows = runCatching { model()?.core?.signIns() }.getOrNull().orEmpty()
-        val host = domain.removePrefix("www.")
-        val logins = rows.filter { r -> r.password != null && r.user.isNotEmpty() && siteHost(r.site).removePrefix("www.") == host }.map { r ->
-            Autocomplete.LoginEntry.Builder().guid(r.site).origin(origin(r.site)).formActionOrigin(origin(r.site))
-                .username(r.user).password(r.password!!).build()
-        }
-        return GeckoResult.fromValue(logins.toTypedArray())
-    }
-
-    /** A sign-in's site as an origin ("https://example.org"). */
-    fun origin(site: String) = if (site.contains("://")) site.substringBefore('/', site).let { Uri.parse(site).let { u -> "${u.scheme}://${u.host}" } } else "https://$site"
-    fun siteHost(site: String) = (if (site.contains("://")) Uri.parse(site).host else site.substringBefore('/')).orEmpty()
-}
-
 /** The page's own questions, translation and sharing (layout.md [71, 77–80, 89]). */
 internal fun Page.installFeatures() {
     val page = this
@@ -299,14 +272,6 @@ internal fun Page.installFeatures() {
             context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return GeckoResult.fromValue(prompt.confirm(PromptDelegate.SharePrompt.Result.SUCCESS))
         }
-        // A page's sign-in form, once sent: "Save password for SITE?" [89], unless saving is off, incognito, or never.
-        override fun onLoginSave(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>): GeckoResult<PromptResponse> {
-            val host = Uri.parse(url).host.orEmpty()
-            if (incognito || !BrowserSettings.savePasswords(context) || host in BrowserSettings.neverSave(context)) return GeckoResult.fromValue(request.dismiss())
-            return ask(request)
-        }
-        override fun onLoginSelect(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>): GeckoResult<PromptResponse> =
-            if (request.options.size == 1) GeckoResult.fromValue(request.confirm(request.options[0])) else ask(request)
     }
     session.translationsSessionDelegate = object : TranslationsController.SessionTranslation.Delegate {
         override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {

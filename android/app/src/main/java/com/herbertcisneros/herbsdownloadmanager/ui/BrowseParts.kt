@@ -316,14 +316,6 @@ fun PagePrompts(ui: Ui, page: Page) {
         is PromptDelegate.FilePrompt -> FileAsk(p, q)
         is PromptDelegate.DateTimePrompt -> DateAsk(p, q)
         is PromptDelegate.ColorPrompt -> ColorAsk(p, q)
-        is PromptDelegate.AutocompleteRequest<*> -> {
-            val first = q.options.firstOrNull()
-            when (first) {
-                is Autocomplete.LoginSaveOption -> SavePasswordAsk(ui, p, host, first)
-                is Autocomplete.LoginSelectOption -> LoginPick(p, q)
-                else -> LaunchedEffect(p) { p.dismiss() }
-            }
-        }
         else -> LaunchedEffect(p) { p.dismiss() }
     }
 }
@@ -449,91 +441,6 @@ private fun saveSignIn(ui: Ui, host: String, user: String, pass: String) {
     val core = ui.model.core
     runCatching { core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(host, user, pass, "", "")) }
         .onSuccess { BrowserSettings.markFromBrowse(ui.model.ctx, host) }
-}
-
-/**
- * Save password for SITE? [89]: User name and Password (editable), Never for This Site · Save · Not Now (the default).
- * The first Save, with no protection chosen yet, asks to create the Administrator Password [90].
- */
-@Composable
-private fun SavePasswordAsk(ui: Ui, p: PagePrompt, host: String, option: Autocomplete.LoginSaveOption) {
-    val ctx = LocalContext.current
-    var user by remember { mutableStateOf(option.value.username.orEmpty()) }
-    var pass by remember { mutableStateOf(option.value.password.orEmpty()) }
-    var protect by remember { mutableStateOf(false) }
-    val q = p.prompt as PromptDelegate.AutocompleteRequest<*>
-    fun save() {
-        saveSignIn(ui, host, user, pass)
-        p.answer(q.confirm(option))
-        ui.model.showNote("Password saved in Sign-ins")
-    }
-    if (protect) {
-        ProtectAsk(ui, onCancel = { protect = false; p.dismiss() }) { save() }
-        return
-    }
-    TopAlertDialog(
-        onDismissRequest = { p.dismiss() },
-        title = { Text("Save password for $host?") },
-        text = {
-            Column {
-                OutlinedTextField(user, { user = it }, label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                PasswordField(pass, { pass = it }, "Password", Modifier.padding(top = 8.dp))
-            }
-        },
-        startButton = { TextButton(onClick = { BrowserSettings.addNeverSave(ctx, host); p.dismiss() }) { Text("Never for This Site") } },
-        dismissButton = { TextButton(onClick = {
-            if (ui.model.core.signInStore() == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.NOT_CHOSEN) protect = true
-            else if (ui.model.core.signInStore() == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.LOCKED) { p.dismiss(); ui.model.showNote("Sign-ins are locked: unlock them in Settings to save passwords") }
-            else save()
-        }, modifier = Modifier.testTag("save-password")) { Text("Save") } },
-        confirmButton = { Button(onClick = { p.dismiss() }) { Text("Not Now") } },
-    )
-}
-
-/** Protect saved passwords [90]: create the Administrator Password, or store as plain text; Cancel keeps nothing. */
-@Composable
-private fun ProtectAsk(ui: Ui, onCancel: () -> Unit, onDone: () -> Unit) {
-    var first by remember { mutableStateOf("") }
-    var second by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
-    TopAlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("Protect saved passwords") },
-        text = {
-            Column {
-                Text("Saved passwords and sign-ins are encrypted with an Administrator Password. It can't be recovered if you forget it.")
-                PasswordField(first, { first = it }, "Administrator Password", Modifier.padding(top = 8.dp))
-                PasswordField(second, { second = it }, "Repeat it", Modifier.padding(top = 8.dp))
-                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
-                TextButton(onClick = { runCatching { ui.model.core.storeSignInsAsPlainText() }; onDone() }) { Text("Store as Plain Text instead") }
-            }
-        },
-        dismissButton = { TextButton(onClick = {
-            problem = when {
-                first != second -> "The passwords don't match."
-                else -> try { ui.model.core.createAdminPassword(first); null } catch (e: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { e.text() }
-            }
-            if (problem == null) onDone()
-        }) { Text("Create") } },
-        confirmButton = { Button(onClick = onCancel) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun LoginPick(p: PagePrompt, q: PromptDelegate.AutocompleteRequest<*>) {
-    TopAlertDialog(
-        onDismissRequest = { p.dismiss() },
-        title = { Text("Sign in as") },
-        text = {
-            Column {
-                for (o in q.options) {
-                    val login = (o as? Autocomplete.LoginSelectOption)?.value ?: continue
-                    Text(login.username, Modifier.fillMaxWidth().clickable { p.answer(q.confirm(o)) }.padding(vertical = 10.dp))
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { p.dismiss() }) { Text("Cancel") } },
-    )
 }
 
 /** Choose file [80]: Android's own picker; the page gets only the picked files. */

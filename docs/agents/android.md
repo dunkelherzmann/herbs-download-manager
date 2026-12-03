@@ -77,6 +77,10 @@
   (through its package-private `getEventDispatcher`): `about:crashcontent` loaded in the tab reads as another page, and
   in a session of its own it crashed another content process. Finding it: a probe in background.js recording `tabs.onUpdated`, `tabs.onRemoved` and
   each `setItems`, carried in the `state` reply and printed by the failing test.
+- **Passwords on pages** (2026-12-03, Herbert's choice): no `autocompleteStorageDelegate` and no login prompts of the
+  app's; the GeckoView sets its own `Autofill.Delegate` on the session and hands sign-in fields to Android's autofill
+  service (the phone's password manager). Never set `session.autofillDelegate` ourselves: it would take them away.
+  `BrowseTest.signInFieldsGoToThePhonesPasswordManagerNotTheApps` reads the fields' hints on GitHub's sign-in page.
 - **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
   `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
   button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).

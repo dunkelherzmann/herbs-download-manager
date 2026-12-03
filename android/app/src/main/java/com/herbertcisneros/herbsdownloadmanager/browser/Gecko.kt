@@ -67,8 +67,8 @@ object Gecko {
         // Text size (Settings ▸ Browser [88]): the app's own, not the phone's font scale on top of it.
         settings.automaticFontSizeAdjustment(false).fontSizeFactor(BrowserSettings.textSize(appContext) / 100f)
         runtime = GeckoRuntime.create(appContext, settings.build())
-        Logins.context = appContext
-        runtime.autocompleteStorageDelegate = Logins
+        // Passwords on pages: no store of the app's own (no autocompleteStorageDelegate). GeckoView hands sign-in fields to
+        // Android's autofill service, so the phone's password manager (Google, Bitwarden, Edge…) fills and saves them.
         val controller = runtime.webExtensionController
         controller.promptDelegate = object : WebExtensionController.PromptDelegate {
             override fun onInstallPromptRequest(ext: WebExtension, permissions: Array<String>, origins: Array<String>, data: Array<String>) =
