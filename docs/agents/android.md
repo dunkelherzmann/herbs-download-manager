@@ -25,11 +25,19 @@
   extension's active tab). Normal tabs are saved to `<dataDir>/tabs.json` at every change and restored by the next
   `Ui`; a blank tab (about:blank) is saved blank. Every tab's bottom bar is `ui/Bars.kt` (`TabScaffold`, `ButtonRow`);
   the slots wrap `TooltipBox` in a weighted `Box`, since `TooltipBox` doesn't pass a `weight` on (the row drew one slot
-  across the whole width). Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
+  across the whole width). The main window's `Ui` lives for the process (`Ui.forMain`):
+  turning the phone or a theme change makes a new activity, which takes the same tabs and live pages (a new `Ui` reloaded
+  every tab and left the old pages, incognito ones too, running with no tab; reviewer, 2026-12-03). The share window
+  makes a `Ui(main = false)`, which neither takes the browser's callbacks nor touches `tabs.json`. A test that means an
+  app restart calls `Base.restartApp()` (no pages, `Ui.forget()`, a new window); `Base.recreate()` is a new window in
+  the same process. Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
   grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button`.
 - **Test pages for the browser's own features**: `tools/hd-mock/browse/features.html` places a link over the top 40%
   of the view and a `<select>` over 50–70%, so BrowseTest long-presses and taps them by position (`geckoOnScreen`),
-  and holds "needle" three times for Find in Page.
+  and holds "needle" three times for Find in Page, and a `target=_blank` link over 70–85% for the new-tab test. Tap the page
+  only after its layout has settled (a keyboard going away resizes the view) and again if a tap didn't land; Find
+  scrolls the page to its matches, so press by position before it. Gecko reads `geckoview-config.yaml` (the test sites'
+  names) once as it starts: write it in a `@BeforeClass`, never mid-class.
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
