@@ -12,8 +12,9 @@ import com.herbertcisneros.herbsdownloadmanager.AppModel
 import com.herbertcisneros.herbsdownloadmanager.browser.HiddenPages
 import com.herbertcisneros.herbsdownloadmanager.Background
 
-/** The app's screens; the list is always at the bottom of the stack. */
+/** The app's screens; each tab holds one or more (layout.md [97]: Settings ▸ Sign-ins is a page of the Settings tab). */
 sealed interface Screen {
+    /** The Downloads tab's list. */
     data object Main : Screen
     data class Detail(val id: ULong) : Screen
     data object Settings : Screen
@@ -21,6 +22,9 @@ sealed interface Screen {
     data object Trash : Screen
     /** Add Links: several links from a share, the clipboard, a page, Import Links or Batch Download. */
     data class AddLinks(val links: List<String>, val from: String, val page: String? = null) : Screen
+    /** A web page's tab: its page is `Browser.pages[page]`, made when the tab is first shown. */
+    data class Web(val page: Long, val incognito: Boolean = false) : Screen
+    /** Browse (☰ ▸ File ▸ Browse, the Downloads tab's Browse): the web tab last in sight, or a new one. */
     data object Browse : Screen
     /** The browser's History and Favorites (layout.md [49–51]), reached from its ☰. */
     data object History : Screen
@@ -57,17 +61,54 @@ data class NewRequest(
             com.herbertcisneros.herbsdownloadmanager.core.PageRequest(referer, cookies, userAgent) else null
 }
 
-/** The state every screen shares: where we are, the question open, the selection, New Download. */
+/**
+ * A tab (layout.md [97]): its screens, newest last, and the tab that opened it (Back at its first screen shows that
+ * one [100]). A web tab after a restart keeps its page's saved state until it is first shown.
+ */
+class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
+    val stack = mutableStateListOf(first)
+    val root: Screen get() = stack.first()
+    /** A restored web tab's page, before it's made: its title, address and Gecko's saved state. */
+    var savedTitle: String = ""
+    var savedUrl: String = ""
+    var savedState: String? = null
+}
+
+/** The state every screen shares: the tabs, the one in sight, the question open, the selection, New Download. */
 class Ui(val model: AppModel, val finish: () -> Unit) {
-    val stack = mutableStateListOf<Screen>(Screen.Main)
+    /** Every tab, Downloads first (it can't be closed [98]). */
+    val tabs = mutableStateListOf(AppTab(0, Screen.Main, null))
+    var currentId by mutableStateOf(0L)
+        private set
+    /** The tab shown before this one (the Downloads tab's ‹ goes back to it [100]). */
+    var cameFrom by mutableStateOf<Long?>(null)
+        private set
+    /** Tabs, the page of every tab (the tab button), and ☰'s sheet. */
+    var showTabs by mutableStateOf(false)
+    var menu by mutableStateOf(false)
+    private var nextTab = 1L
     var ask by mutableStateOf<Ask?>(null)
     var newDownload by mutableStateOf<NewRequest?>(null)
     val selection = mutableStateListOf<ULong>()
     /** Called once New Download added its link (the share entry says so in a short message, then closes). */
     var onAdded: ((name: String, started: Boolean) -> Unit)? = null
-    val screen get() = stack.last()
+    val current: AppTab get() = tabs.firstOrNull { it.id == currentId } ?: tabs.first()
+    val screen: Screen get() = current.stack.last()
     /** Set by the activity: asks Android for these permissions, then runs the step whatever the answer. */
     var askPermissions: ((List<String>, () -> Unit) -> Unit)? = null
+    private val tabsFile = java.io.File(model.dataDir, "tabs.json")
+
+    init {
+        restoreTabs()
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        browser.onNewWindow = { opener, page ->
+            val tab = openTab(Screen.Web(page.id, page.incognito), openedBy = tabOf(opener.id)?.id)
+            switchTo(tab.id)
+        }
+        browser.onCloseRequest = { page -> tabOf(page.id)?.let { close(it.id) } }
+        browser.onDownload = { newDownload = it }
+        browser.onStateChange = { saveTabs() }
+    }
 
     /**
      * Adds: the first add asks for what downloads need (notifications from Android 13, saving into Download up to
@@ -81,17 +122,225 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
         ask(wanted) { Background.askedPermissions(model.ctx); add() }
     }
 
+    /** The web tab showing page `id`. */
+    fun tabOf(page: Long): AppTab? = tabs.firstOrNull { (it.root as? Screen.Web)?.page == page }
+
+    /**
+     * Goes to a screen: Downloads is its tab; Settings, Trash, History, Favorites and a download's own screen switch to
+     * their tab if it's open, or open it just after the tab in sight [99]; Sign-ins is a page of the Settings tab; Add
+     * Links and a new web page open a tab of their own; Browse shows the web tab last in sight, or opens one.
+     */
     fun go(s: Screen) {
-        stack.add(s)
+        showTabs = false
+        when (s) {
+            Screen.Main -> home()
+            Screen.SignIns -> {
+                if (current.root != Screen.Settings) go(Screen.Settings)
+                current.stack.add(s)
+            }
+            Screen.Browse -> browse()
+            is Screen.AddLinks -> switchTo(openTab(s).id)
+            else -> switchTo((tabs.firstOrNull { it.root == s } ?: openTab(s)).id)
+        }
     }
 
+    /** Browse: the web tab last in sight (a normal one), or a new tab. */
+    fun browse() {
+        val web = lastWeb?.let { id -> tabs.firstOrNull { it.id == id } } ?: tabs.lastOrNull { (it.root as? Screen.Web)?.incognito == false }
+        if (web != null) switchTo(web.id) else newTab()
+    }
+    private var lastWeb: Long? = null
+
+    /** ☰ ▸ New Tab, Tabs ▸ New Tab: a blank web tab just after the one in sight [56]. */
+    fun newTab(incognito: Boolean = false, openedBy: Long? = null): AppTab {
+        showTabs = false
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        return openTab(Screen.Web(browser.newId(), incognito), openedBy).also { switchTo(it.id) }
+    }
+
+    /**
+     * Opens an address: in the web tab in sight, or in a new tab, shown at once or left behind with "New tab opened"
+     * and Show [76].
+     */
+    fun openPage(url: String, newTab: Boolean = false, incognito: Boolean = false, behind: Boolean = false) {
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        val tab = if (!newTab && current.root is Screen.Web) current else openTab(Screen.Web(browser.newId(), incognito))
+        val web = tab.root as Screen.Web
+        browser.pages[web.page]?.go(url) ?: run { tab.savedUrl = url; tab.savedState = null; tab.savedTitle = "" }
+        if (behind) model.showNote("New tab opened", "Show") { if (tabs.any { it.id == tab.id }) switchTo(tab.id) } else switchTo(tab.id)
+    }
+
+    /** Opens a tab just after the one in sight (not shown yet). */
+    fun openTab(s: Screen, openedBy: Long? = currentId): AppTab {
+        val tab = AppTab(nextTab++, s, openedBy)
+        val at = tabs.indexOfFirst { it.id == currentId }.let { if (it < 0) tabs.size else it + 1 }
+        tabs.add(at, tab)
+        saveTabs()
+        return tab
+    }
+
+    /** Shows a tab. */
+    fun switchTo(id: Long) {
+        showTabs = false
+        if (id == currentId) return
+        cameFrom = currentId
+        currentId = id
+        if (current.root is Screen.Web) lastWeb = id
+        saveTabs()
+    }
+
+    /**
+     * Back [100]: inside the tab first; at a tab's first screen it closes the tab and shows the one that opened it (if
+     * still open); a tab nothing opened shows Downloads and stays; on Downloads, Android's Back leaves the app.
+     */
     fun back() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else finish()
+        val tab = current
+        when {
+            showTabs -> showTabs = false
+            tab.stack.size > 1 -> tab.stack.removeAt(tab.stack.lastIndex)
+            tab.id == 0L -> finish()
+            tab.openedBy == null -> switchTo(0)
+            else -> {
+                val opener = tab.openedBy.takeIf { o -> tabs.any { it.id == o } } ?: 0
+                close(tab.id, note = false)
+                switchTo(opener)
+            }
+        }
     }
 
-    /** Back to the list from anywhere (Downloads in the browser). */
+    /** The Downloads tab's ‹: the tab you came from. */
+    fun backFromDownloads() { cameFrom?.takeIf { c -> tabs.any { it.id == c } }?.let { switchTo(it) } }
+
+    /** Downloads (the middle slot, the notification): the Downloads tab. */
     fun home() {
-        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        showTabs = false
+        tabs.first().stack.let { while (it.size > 1) it.removeAt(it.lastIndex) }
+        switchTo(0)
+    }
+
+    /**
+     * Closes a tab [57]: the one below shows (or above, if it was last; Downloads when none is left); "Tab closed" with
+     * Undo. The last incognito tab ends Incognito (no Undo: its cookies are gone).
+     */
+    fun close(id: Long, note: Boolean = true) {
+        val at = tabs.indexOfFirst { it.id == id }
+        if (at <= 0) return
+        val tab = tabs[at]
+        val web = tab.root as? Screen.Web
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        val page = web?.let { browser.pages[it.page] }
+        val url = page?.url ?: tab.savedUrl
+        val title = page?.title ?: tab.savedTitle
+        val state = page?.state ?: tab.savedState
+        if (web?.incognito == true && tabs.count { (it.root as? Screen.Web)?.incognito == true } == 1) return leaveIncognito()
+        tabs.removeAt(at)
+        web?.let { browser.close(it.page) }
+        if (id == currentId) {
+            val next = tabs.getOrNull(at) ?: tabs[at - 1]
+            currentId = next.id
+        }
+        saveTabs()
+        if (!note) return
+        model.showNote("Tab closed", "Undo") {
+            val back = AppTab(tab.id, tab.root, tab.openedBy).apply { savedUrl = url; savedTitle = title; savedState = state }
+            if (web != null) back.stack[0] = Screen.Web(browser.newId(), web.incognito)
+            tabs.add(at.coerceAtMost(tabs.size), back)
+            saveTabs()
+        }
+    }
+
+    /** Tabs ▸ Close All: every normal tab but Downloads closes, with Undo [57]. */
+    fun closeAll() {
+        val gone = tabs.drop(1).filter { (it.root as? Screen.Web)?.incognito != true }
+        if (gone.isEmpty()) return
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        val saved = gone.map { tab ->
+            val web = tab.root as? Screen.Web
+            val page = web?.let { browser.pages[it.page] }
+            Triple(tab, page?.url ?: tab.savedUrl, page?.state ?: tab.savedState) to (page?.title ?: tab.savedTitle)
+        }
+        gone.forEach { tab -> tabs.remove(tab); (tab.root as? Screen.Web)?.let { browser.close(it.page) } }
+        if (tabs.none { it.id == currentId }) currentId = 0
+        showTabs = false
+        saveTabs()
+        model.showNote("${gone.size} ${if (gone.size == 1) "tab" else "tabs"} closed", "Undo") {
+            for ((t, title) in saved) {
+                val (tab, url, state) = t
+                val back = AppTab(tab.id, tab.root, tab.openedBy).apply { savedUrl = url; savedTitle = title; savedState = state }
+                (tab.root as? Screen.Web)?.let { back.stack[0] = Screen.Web(browser.newId(), it.incognito) }
+                tabs.add(back)
+            }
+            saveTabs()
+        }
+    }
+
+    /** Leave (the strip, Tabs ▸ Incognito, the last incognito tab's ✕): every incognito tab closes [59]. */
+    fun leaveIncognito() {
+        val gone = tabs.filter { (it.root as? Screen.Web)?.incognito == true }
+        val wasShown = gone.any { it.id == currentId }
+        tabs.removeAll(gone)
+        com.herbertcisneros.herbsdownloadmanager.browser.Browser.leaveIncognito()
+        if (wasShown || tabs.none { it.id == currentId }) {
+            currentId = cameFrom?.takeIf { c -> tabs.any { it.id == c } } ?: lastWeb?.takeIf { w -> tabs.any { it.id == w } } ?: 0
+        }
+        model.showNote("Incognito ended; its cookies are deleted")
+    }
+
+    /** Every normal tab, in order, with the one in sight, for after a restart [61, 107]. */
+    fun saveTabs() {
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        val list = org.json.JSONArray()
+        var shown = 0
+        for (tab in tabs) {
+            val o = org.json.JSONObject()
+            when (val r = tab.root) {
+                Screen.Main -> o.put("kind", "downloads")
+                Screen.Settings -> o.put("kind", "settings")
+                Screen.Trash -> o.put("kind", "trash")
+                Screen.History -> o.put("kind", "history")
+                Screen.Favorites -> o.put("kind", "favorites")
+                is Screen.Detail -> o.put("kind", "download").put("id", r.id.toLong())
+                is Screen.Web -> {
+                    if (r.incognito) continue
+                    val page = browser.pages[r.page]
+                    o.put("kind", "web").put("url", page?.url ?: tab.savedUrl).put("title", page?.title ?: tab.savedTitle)
+                    (page?.state ?: tab.savedState)?.let { o.put("state", it) }
+                }
+                else -> continue
+            }
+            if (tab.id == currentId) shown = list.length()
+            list.put(o)
+        }
+        runCatching { tabsFile.writeText(org.json.JSONObject().put("tabs", list).put("shown", shown).toString()) }
+    }
+
+    private fun restoreTabs() {
+        val saved = runCatching { org.json.JSONObject(tabsFile.readText()) }.getOrNull() ?: return
+        val list = saved.optJSONArray("tabs") ?: return
+        val ids = model.rows.value.map { it.id }.toSet()
+        val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        var shownId = 0L
+        for (i in 0 until list.length()) {
+            val o = list.getJSONObject(i)
+            val screen = when (o.optString("kind")) {
+                "settings" -> Screen.Settings
+                "trash" -> Screen.Trash
+                "history" -> Screen.History
+                "favorites" -> Screen.Favorites
+                "download" -> Screen.Detail(o.optLong("id").toULong()).takeIf { it.id in ids }
+                "web" -> Screen.Web(browser.newId())
+                else -> null
+            }
+            val tab = if (screen == null) tabs.first().takeIf { o.optString("kind") == "downloads" } else AppTab(nextTab++, screen, null).also { t ->
+                t.savedUrl = o.optString("url")
+                t.savedTitle = o.optString("title")
+                t.savedState = if (o.has("state")) o.optString("state") else null
+                tabs.add(t)
+            }
+            if (i == saved.optInt("shown") && tab != null) shownId = tab.id
+        }
+        currentId = shownId
+        if (current.root is Screen.Web) lastWeb = currentId
     }
 
     /** The downloads ☰ ▸ Tasks acts on: the open Download screen's, or the selection. */
@@ -109,19 +358,24 @@ class Ui(val model: AppModel, val finish: () -> Unit) {
 
 @Composable
 fun App(ui: Ui) {
-    BackHandler(enabled = ui.stack.size > 1) { ui.back() }
-    when (val s = ui.screen) {
+    // Back inside a tab, then to the tab that opened it [100]; on Downloads' list Android's Back leaves the app.
+    BackHandler(enabled = ui.showTabs || ui.current.id != 0L || ui.current.stack.size > 1) { ui.back() }
+    FollowShownPage(ui)
+    if (ui.showTabs) TabsScreen(ui)
+    else when (val s = ui.screen) {
         Screen.Main -> MainScreen(ui)
         is Screen.Detail -> DetailScreen(ui, s.id)
         Screen.Settings -> SettingsScreen(ui)
         Screen.SignIns -> SignInsScreen(ui)
         Screen.Trash -> TrashScreen(ui)
         is Screen.AddLinks -> AddLinksScreen(ui, s)
-        Screen.Browse -> BrowseScreen(ui)
+        is Screen.Web -> androidx.compose.runtime.key(s.page) { BrowseScreen(ui, ui.current, s) }
+        Screen.Browse -> {}
         Screen.History -> HistoryScreen(ui)
         Screen.Favorites -> FavoritesScreen(ui)
     }
     HiddenPages()
+    MainMenu(ui, ui.menu) { ui.menu = false }
     ui.newDownload?.let { NewDownloadSheet(ui, it) }
     ui.ask?.let { Questions(ui, it) }
 }

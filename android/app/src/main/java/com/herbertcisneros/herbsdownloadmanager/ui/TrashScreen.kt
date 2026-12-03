@@ -47,21 +47,19 @@ fun TrashScreen(ui: Ui) {
     val model = ui.model
     val items by model.trash.collectAsState()
     val picked = remember { mutableStateListOf<ULong>() }
-    var menu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<List<ULong>?>(null) }
     LaunchedEffect(Unit) { model.refreshTrash() }
     LaunchedEffect(items) { picked.retainAll(items.map { it.id }.toSet()) }
     val total = items.sumOf { it.size }
     val count = "${items.size} file${if (items.size == 1) "" else "s"}"
-    Scaffold(topBar = {
-        Header("Trash", "$count · ${bytesText(total)}", onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } }
-    }, bottomBar = { NoteBar(ui) }) { pad ->
+    TabScaffold(ui, "Trash", "$count · ${bytesText(total)}", foot = {
+        CommandRow {
+            Command(Icons.Outlined.RestoreFromTrash, "Restore", picked.isNotEmpty()) { model.restoreFromTrash(picked.toList()); picked.clear() }
+            Command(Icons.Outlined.DeleteForever, "Delete Forever", picked.isNotEmpty()) { ask = picked.toList() }
+            Command(Icons.Outlined.DeleteSweep, "Empty Trash", items.isNotEmpty()) { ask = items.map { it.id } }
+        }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            CommandRow {
-                Command(Icons.Outlined.RestoreFromTrash, "Restore", picked.isNotEmpty()) { model.restoreFromTrash(picked.toList()); picked.clear() }
-                Command(Icons.Outlined.DeleteForever, "Delete Forever", picked.isNotEmpty()) { ask = picked.toList() }
-                Command(Icons.Outlined.DeleteSweep, "Empty Trash", items.isNotEmpty()) { ask = items.map { it.id } }
-            }
             LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(items, key = { it.id.toLong() }) { item ->
                     val on = item.id in picked

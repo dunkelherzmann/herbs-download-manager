@@ -1,0 +1,198 @@
+package com.herbertcisneros.herbsdownloadmanager.ui
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.herbertcisneros.herbsdownloadmanager.browser.Browser
+import com.herbertcisneros.herbsdownloadmanager.isRunning
+
+/**
+ * Tabs (layout.md [55, 96]): every tab in order, Downloads first, with a Tabs | Incognito switch at the top, Close All
+ * and New Tab (Leave and New Incognito Tab in the Incognito section) over the button row. A tap shows a tab; ✕ closes
+ * it with Undo. The page takes the violet tint while the Incognito section has tabs.
+ */
+@Composable
+fun TabsScreen(ui: Ui) {
+    val shownIncognito = (ui.screen as? Screen.Web)?.incognito == true
+    var incognito by remember { mutableStateOf(shownIncognito) }
+    val normal = ui.tabs.filter { (it.root as? Screen.Web)?.incognito != true }
+    val private = ui.tabs.filter { (it.root as? Screen.Web)?.incognito == true }
+    val tinted = incognito && private.isNotEmpty()
+    Incognito(tinted) {
+        TabScaffoldTabs(ui, incognito, normal.size, private.size, tinted, onSection = { incognito = it }) { pad ->
+            val list = if (incognito) private else normal
+            LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("tabs")) {
+                items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
+                item {
+                    Text(
+                        if (incognito) "Leave closes every incognito tab and deletes their cookies."
+                        else "Tap a tab to show it. Downloads always stays; the others come back after a restart.",
+                        Modifier.fillMaxWidth().padding(24.dp), fontSize = 13.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabScaffoldTabs(
+    ui: Ui, incognito: Boolean, normal: Int, private: Int, tinted: Boolean, onSection: (Boolean) -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    androidx.compose.material3.Scaffold(
+        topBar = {
+            Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
+                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    // Tabs | Incognito as one two-part switch across the title row [96].
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        SegmentedButton(!incognito, { onSection(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {},
+                                        modifier = Modifier.semantics { contentDescription = "Tabs, $normal open" }) { Text("Tabs $normal") }
+                        SegmentedButton(incognito, { onSection(true) }, SegmentedButtonDefaults.itemShape(1, 2), icon = {},
+                                        modifier = Modifier.semantics { contentDescription = "Incognito, $private open" }.testTag("incognito-section")) {
+                            Text(if (private == 0) "Incognito" else "Incognito $private")
+                        }
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
+                Column(Modifier.navigationBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (incognito) {
+                            OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp)) { Text("Leave", fontWeight = FontWeight.Bold) }
+                            Spacer(Modifier.weight(1f))
+                            Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp)) {
+                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Incognito Tab", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp)) { Text("Close All", fontWeight = FontWeight.Bold) }
+                            Spacer(Modifier.weight(1f))
+                            Button(onClick = { ui.newTab() }, modifier = Modifier.height(40.dp)) {
+                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Tab", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    ButtonRow(ui, incognito = tinted)
+                }
+            }
+        },
+        snackbarHost = { NoteSnack(ui, Modifier.padding(horizontal = 4.dp)) },
+        content = content,
+    )
+}
+
+/** A tab's row: its kind's icon, its title, a line, ✕ (none on Downloads); the tab in sight tinted, with a bar. */
+@Composable
+private fun TabRow(ui: Ui, tab: AppTab) {
+    val (icon, title, line) = describe(ui, tab)
+    val current = tab.id == ui.currentId
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 2.dp)
+            .background(if (current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(12.dp))
+            .clickable { ui.switchTo(tab.id) }
+            .semantics { if (current) stateDescription = "current tab" }
+            .testTag("tab:$title"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(10.dp))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (tab.id != 0L) TipButton(Icons.Outlined.Close, "Close tab $title", "Close Tab: close “$title” (Undo brings it back)") { ui.close(tab.id) }
+        else Spacer(Modifier.width(48.dp))
+    }
+}
+
+/** A tab's icon, title and line in Tabs [97]. */
+@Composable
+private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
+    val rows by ui.model.rows.collectAsState()
+    return when (val r = tab.root) {
+        Screen.Main -> Triple(Icons.Outlined.Inbox, "Downloads",
+            "${rows.size} download${if (rows.size == 1) "" else "s"}" + rows.count { it.status.isRunning }.let { if (it > 0) " · $it running" else "" })
+        Screen.Settings -> Triple(Icons.Outlined.Settings, "Settings", if (tab.stack.last() == Screen.SignIns) "Sign-ins" else "")
+        Screen.Trash -> Triple(Icons.Outlined.Delete, "Trash", "")
+        Screen.History -> Triple(Icons.Outlined.History, "History", "")
+        Screen.Favorites -> Triple(Icons.Outlined.StarOutline, "Favorites", "")
+        is Screen.AddLinks -> Triple(Icons.AutoMirrored.Outlined.List, "Add Links", r.from)
+        is Screen.Detail -> {
+            val row = rows.firstOrNull { it.id == r.id }
+            Triple(row?.let { kindIcon(it.kind) } ?: Icons.Outlined.Inbox, row?.name ?: "Download",
+                   "Download" + (row?.fraction?.let { " · ${(it * 100).toInt()}%" } ?: ""))
+        }
+        is Screen.Web -> {
+            val page = Browser.pages[r.page]
+            val url = page?.url ?: tab.savedUrl
+            val host = Uri.parse(url).host.orEmpty()
+            val title = (page?.title ?: tab.savedTitle).ifEmpty { host.ifEmpty { "New tab" } }
+            val found = page?.let { foundCount(it) } ?: 0
+            Triple(if (r.incognito) IncognitoIcon else Icons.Outlined.Public, title,
+                   listOf(host, if (found > 0) "$found found" else "").filter { it.isNotEmpty() }.joinToString(" · "))
+        }
+        Screen.SignIns, Screen.Browse -> Triple(Icons.Outlined.Settings, "Settings", "")
+    }
+}

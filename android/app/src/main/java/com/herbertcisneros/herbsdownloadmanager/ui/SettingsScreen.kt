@@ -60,7 +60,6 @@ fun SettingsScreen(ui: Ui) {
     val s by model.settings.collectAsState()
     val checkVpn by model.checkVpn.collectAsState()
     val onlyWifi by model.onlyWifi.collectAsState()
-    var menu by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<Pick?>(null) }
     var limit by remember { mutableStateOf(false) }
     var time by remember { mutableStateOf<Pair<String, (UInt?) -> Unit>?>(null) }
@@ -77,7 +76,7 @@ fun SettingsScreen(ui: Ui) {
     val qualities = streamQualityChoices()
     val languages = soundLanguageChoices()
 
-    Scaffold(topBar = { Header("Settings", onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } } }) { pad ->
+    TabScaffold(ui, "Settings") { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             Group("Downloads")
             Item("Save to", folderName(s.saveTo ?: model.downloadsDir.path)) { folder.launch(null) }
@@ -225,21 +224,21 @@ fun SignInsScreen(ui: Ui) {
     var version by remember { mutableStateOf(0) }
     val store = remember(version) { core.signInStore() }
     val rows = remember(version) { core.signIns() }
-    var menu by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<com.herbertcisneros.herbsdownloadmanager.core.NewSignIn?>(null) }
     var password by remember { mutableStateOf(false) }
     var unlock by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<String?>(null) }
     val locked = store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.LOCKED
     val hasPassword = locked || store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.UNLOCKED
-    Scaffold(topBar = { Header("Sign-ins", onBack = { ui.back() }, onMenu = { menu = true }) { MainMenu(ui, menu) { menu = false } } }) { pad ->
+    TabScaffold(ui, "Sign-ins", foot = {
+        CommandRow {
+            Command(Icons.Outlined.PersonAdd, "Add", !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
+            if (locked) Command(Icons.Outlined.LockOpen, "Unlock") { unlock = true }
+            else Command(Icons.Outlined.Lock, "Lock", hasPassword) { core.lockSignIns(); version++ }
+            Command(Icons.Outlined.Key, "Administrator Password") { password = true }
+        }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            CommandRow {
-                Command(Icons.Outlined.PersonAdd, "Add", !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
-                if (locked) Command(Icons.Outlined.LockOpen, "Unlock") { unlock = true }
-                else Command(Icons.Outlined.Lock, "Lock", hasPassword) { core.lockSignIns(); version++ }
-                Command(Icons.Outlined.Key, "Administrator Password") { password = true }
-            }
             if (locked) Secondary("Saved sign-ins are locked: Unlock with the Administrator Password to see or change them.", Modifier.padding(16.dp))
             LazyColumn {
                 items(rows, key = { it.site }) { r ->

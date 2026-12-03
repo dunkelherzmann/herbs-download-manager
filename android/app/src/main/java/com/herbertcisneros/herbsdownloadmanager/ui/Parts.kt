@@ -267,7 +267,7 @@ val StartQueueIcon: ImageVector by lazy {
     }.build()
 }
 
-/** A command in a screen's own row: an icon over its word, which is its label (selection mode, the Download screen). */
+/** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. */
 @Composable
 fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(
@@ -275,15 +275,16 @@ fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, o
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null)
-            Text(word, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(word, fontSize = 11.5.sp, maxLines = 1, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
 fun CommandRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, content = content)
+    Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically, content = content)
 
 fun kindIcon(kind: FileKind): ImageVector = when (kind) {
     FileKind.COMPRESSED -> Icons.Outlined.FolderZip
