@@ -115,10 +115,16 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
     val starting = remember { mutableStateListOf<String>() }
 
     fun add(item: JSONObject, start: Boolean, quality: String? = null) = scope.launch {
-        val tab = page.tabId ?: return@launch
+        // A tab whose page came back (Page.revive) has its tab id again a moment later; the extension names the file
+        // by its tab, and adds an item it is handed without one.
+        val tab = page.tabId ?: kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            while (page.tabId == null) kotlinx.coroutines.delay(200)
+            page.tabId
+        } ?: -1
         // A YouTube video downloads from its player's own stream: the player must play first (it doesn't by itself on
         // a phone). Starting it takes up to 30 s: a second tap meanwhile adds nothing.
         if (item.optString("kind") == "youtube") {
+            if (tab < 0) return@launch
             val key = item.optString("url")
             if (key in starting) return@launch
             starting.add(key)
