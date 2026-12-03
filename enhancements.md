@@ -432,3 +432,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **Start the move from the current windows to egui, through the Prime Directive, with every feature kept; kept local (no push, no PR) until working prototypes for the Mac, Linux and Windows are built and fully tested, then ask him before pushing to GitHub.** *Requested 2026-12-03 · Mac, Linux, Windows.* His words: "Start drafting the transition of Herb's DM from current gui to egui following our prime directive while also preserving functionality … Keep it local until working prototypes for macos, linux and windows are built and fully tested and then ask me if I want to push them to github." Carries out the egui item of 2026-11-27 above (its plan), on the local branch `egui-rewrite` in `~/Projects/wt-hdm-egui`. Window texts kept one place per window, ready for the planned language files.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
