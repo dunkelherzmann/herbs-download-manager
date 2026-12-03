@@ -105,7 +105,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
-    // The in-app browser's engine (approved 2026-12-02, the spike in android/spike-gecko).
+    // The in-app browser's engine (approved 2026-12-02 after a spike, removed once the app had the browser).
     implementation("org.mozilla.geckoview:geckoview:161.0.20261118180411")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(bom)

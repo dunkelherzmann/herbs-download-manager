@@ -5,9 +5,12 @@ pushed/merged with the main app or if it should be kept separte while only shari
 
 **Recommendation: one repository.** Android becomes the fourth host folder (`android/`, beside `macos/`, `linux/`,
 `windows/`) of `dunkelherzmann/herbs-download-manager`, with one `core/`, one `extension/` and one set of trackers.
-**Not yet pushed:** the fork's history holds two pictures that must never be public (below), and putting the Android
-app on GitHub is his call ("keep it local for now", 2026-12-02). Until he says yes, the fork stays local and takes
-desktop work in with `git merge upstream/main`, as today.
+**Carried out (2026-12-03):** Herbert's yes ("sanitize the local repo, get rid of anything unnecessary or private and
+then push/merge/commit to the main apps repo as you said"). The desktop's main was merged into the fork (6 conflicts
+resolved, the desktop's duplicate tracker entries folded into the fork's ones with their Mac, Linux and Windows boxes),
+the finished GeckoView spike (`android/spike-gecko`) removed, and the history rewritten without
+`design/android/inspiration/` and the mockup PNGs rendered from SVGs (`.gitignore`), then joined to the desktop
+repository through a pull request.
 
 ## Criteria (written before the work)
 

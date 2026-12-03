@@ -4,7 +4,9 @@ These are rough mockups of Herb's Download Manager on an Android phone, held upr
 screens are arranged and in what proportions: the greys stand in for the final colours and the glyphs for the
 final icons. The orange numbers point to the rows of `references.md`, which says where each idea comes from.
 `layout.md` lists each screen's parts, the ☰ menu, the ways back and the words that differ from the desktop.
-`sh render.sh` draws the SVGs from `mockups.py` and renders the PNGs (headless Edge, twice the size).
+`sh render.sh` draws the SVGs from `mockups.py` and renders the PNGs (headless Edge, twice the size). The rendered PNGs
+aren't in git (only the SVGs are): run `render.sh` before looking at them. Inspiration pictures stay in
+`inspiration/`, which git ignores.
 
 Since 2026-12-03 every full screen is a tab, as Edge's tabs: each ends in the same bottom bar (‹ › Downloads or +, the
 tab button, ☰), sized to Facebook's top bar as Herbert asked; `layout.md` has the decisions and a Sizes section.

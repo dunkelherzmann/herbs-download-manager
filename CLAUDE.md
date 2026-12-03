@@ -3,14 +3,13 @@
 Read `~/.agents/library/herberts-preferences/SKILL.md` first (Herbert's global CLAUDE.md says so). `SPECIFICATION.md`
 is the product, `enhancements.md` and `bugs.md` the record of requests.
 
-## This folder is the Android fork (local only)
+## Android
 
-This is a local clone of the desktop repository for the Android version (requested 2026-12-02, "keep it local for
-now"). Pushing is turned off on both remotes: `local-desktop` (`~/Projects/herbs-download-manager`) and `upstream`
-(GitHub) are fetch-only, so desktop work comes in with `git fetch upstream && git merge upstream/main` on a branch.
-Never push, open a PR or create a GitHub repo for it without Herbert's yes. Work on a branch and merge it into local
-`main` once checked (as in Herb's Cash Flow); the GitHub rules below apply to the desktop repository, not here.
-Android work: read `docs/agents/android.md` first.
+The Android app lives in `android/` (Jetpack Compose over UniFFI, the same `core/`, `ffi/` and `extension/`; joined
+from its local fork on 2026-12-03, `docs/fork-or-merge.md`). Android work: read `docs/agents/android.md` first. Its
+tests run on the Mac's emulator (`android/scripts/test-app.sh`, `test-core.sh`), not in `scripts/check.sh` or Actions;
+run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A merge that changes only `android/`,
+`design/android/` or docs needs no new desktop install.
 
 ## Checking and merging
 
