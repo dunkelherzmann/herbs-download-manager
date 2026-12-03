@@ -720,15 +720,14 @@ def main_screen(c):
     o = downloads_tab(p, X, Y)
     gesture_bar(p, X, Y)
     cx, cy = o["cx"], o["cy"]
-    p.badge(X + 120, Y + SB + 12, 102)
-    if c["name"] == "dark":
-        p.badge(X + 100, Y + 12, 26)
+    p.badge(X + 146, Y + SB + 15, 102)
+    p.badge(X + 100, Y + 14, 26)
     yr = Y + SB + TITLE + 50
     p.badge(X + 12, yr + 14, 5)
     p.badge(X + PW - 14, yr + 20, 6)
     p.badge(X + 12, yr + 76 * 4 + 38, 7)
     p.badge(o["q"][0] + 18, o["q"][1] - 14, 9)
-    p.badge(X + 14, o["top"] + 4, 103)
+    p.badge(X + 172, Y + SB + 15, 103)
     p.badge(X + 14, o["fy"] + 4, 32)
     p.badge(o["browse"] + 40, o["fy"] + 4, 41)
     p.badge(X + 14, o["row"] + 6, 101)
@@ -1230,10 +1229,13 @@ def settings(c):
          ("Check for a VPN", "swd1"), ("Streams", None), ("Video quality", "Highest"), ("Sound language", "The stream's own"),
          ("Subtitles", "None"), ("Scheduler", None), ("Start the queue at", "Off"), ("Stop the queue at", "Off"),
          ("Days", "Every day")],
-        [("Sign-ins and servers", None), ("Sign-ins", "2 saved, encrypted"),
+        [("Sign-ins and servers", None), ("Sign-ins", "4 saved, encrypted"),
          ("Server limits", "1 server limits connections"), ("Network", None),
          ("Only on Wi-Fi", "wifi0"), ("Browser", None), ("Search engine", "Google"),
-         ("Text size", "100%, as the phone's"), ("Save passwords", "sw1")],
+         ("Text size", "100%, as the phone's"), ("Save passwords", (True, "Asks before keeping one in Sign-ins")),
+         ("Site permissions", "Answers for 2 sites"),
+         ("HTTPS-Only Mode", (False, "Loads sites only over a secure connection")),
+         ("Delete Browsing Data", "Cookies, cache, open tabs…")],
     ]
     for i, g in enumerate(groups):
         X = px(i)
@@ -1244,15 +1246,15 @@ def settings(c):
                 p.t(X + 16, y + 26, lab, 13, c["acc"], bold=True)
                 y += 36
                 continue
-            if val in ("swd1", "wifi0"):  # a switch with a line under its label
-                on = val == "swd1"
-                desc = ("Shows a note when no VPN is on" if on
-                        else "Downloads wait while on mobile data")
+            if isinstance(val, tuple) or val in ("swd1", "wifi0"):  # a switch with a line under its label
+                on, desc = val if isinstance(val, tuple) else (val == "swd1", "Shows a note when no VPN is on"
+                                                                if val == "swd1" else "Downloads wait while on mobile data")
                 p.t(X + 16, y + 28, lab, 15)
                 p.t(X + 16, y + 47, desc, 12, c["dim"], maxw=PW - 96)
                 p.r(X + PW - 64, y + 20, 44, 24, c["acc"] if on else c["btn"], rx=12)
                 p.circ(X + PW - 32 if on else X + PW - 52, y + 32, 9, "#ffffff")
-                p.badge(X + PW - 74, y + 4, 46 if on else 25)
+                if not isinstance(val, tuple):
+                    p.badge(X + PW - 74, y + 4, 46 if on else 25)
                 y += 62
                 continue
             if val.startswith("sw"):
@@ -1508,7 +1510,8 @@ def delete(c):
     X = px(1)
     phone(p, X, Y, cap(c, "…then “2 removed” with Undo"))
     left = [r for i, r in enumerate(ROWS) if i not in (0, 3)]
-    o = downloads_tab(p, X, Y, rows=left, badges=False, note=("2 removed", "Undo"))
+    o = downloads_tab(p, X, Y, rows=left, badges=False, note=("2 removed", "Undo"),
+                      status="1 active · 3.1 MB/s · Queue running, 2 waiting")
     p.badge(X + PW - 14, o["note"] - 4, 33)
     gesture_bar(p, X, Y)
     save(p, "delete")
@@ -1937,7 +1940,7 @@ def browser_tooltips(c):
     f = found_sheet(p, X, Y, badges=False)
     xx, xy = f["x"][0]
     tooltip(p, X + PW - 8, xy - 16, ["Remove from this list", "take “Ubuntu 24.04 release video” off this list"])
-    p.badge(xx - 16, xy + 14, 106)
+    p.badge(X + PW - 12, xy + 26, 106)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "Favorites: long press on ✎"))
@@ -2174,10 +2177,10 @@ def menu_sheet(p, X, Y, kind="web", saved=False, desktop=False, badges=True, sub
     return top
 
 
-def tabs_title(p, X, Y, sel, n_tabs, n_inc):
+def tabs_title(p, X, Y, sel, n_tabs, n_inc, tint=True):
     """Tabs' title row: Tabs | Incognito as one switch across it, as Edge's tab page [96]; nothing else at the top."""
     c = p.c
-    inc = sel == 1
+    inc = sel == 1 and tint
     bar = c["inc"] if inc else c["hdr"]
     fg = c["inctext"] if inc else c["text"]
     dim = c["incdim"] if inc else c["dim"]
@@ -2210,7 +2213,7 @@ def switcher(p, X, Y, sel=0, rows=ALL_TABS, current=1, n_tabs=TABS_N, n_inc=2, h
     """The Tabs page: every tab, then Close All (Leave) and New Tab over the button row, the tab button pressed."""
     c = p.c
     inc = sel == 1
-    y = tabs_title(p, X, Y, sel, n_tabs, n_inc) + 6
+    y = tabs_title(p, X, Y, sel, n_tabs, n_inc, tint=bool(rows)) + 6
     for i, (icon, title, sub, closable) in enumerate(rows):
         y = tab_row(p, X, y, icon, title, sub, current=(i == current), incognito=inc, closable=closable)
     if hint and rows:
@@ -2346,7 +2349,7 @@ def page_with_bar(p, X, Y, dy=0, pressed=False, **kw):
     return edge_bar(p, X, Y, **kw)
 
 
-def found_sheet(p, X, Y, badges=True, removed=False):
+def found_sheet(p, X, Y, badges=True, removed=False, room=0):
     """Found on this page: the desktop extension's list [44], with Delete All and ✕ on each item, as there [106]."""
     c = p.c
     cards = [("HLS", "Ubuntu 24.04 release video", "1080p · 12 min · cdn.example.org", "1080p"),
@@ -2356,7 +2359,7 @@ def found_sheet(p, X, Y, badges=True, removed=False):
              (False, "ubuntu-24.04.2-live-server-amd64.iso", "2.6 GB · releases.example.org")]
     if removed:   # after ✕ on the first card
         cards = cards[1:]
-    sh = 64 + 30 + 100 * len(cards) + 34 + 54 * len(files) + 60
+    sh = 64 + 30 + 100 * len(cards) + 34 + 54 * len(files) + 60 + room
     top = Y + PH - INSET - sh
     ys = sheet_top(p, X, top, f"Found on this page ({len(cards) + len(files)})")
     p.t(X + PW - 20, ys - 18, "Delete All", 14, c["acc"], "end", bold=True)
@@ -2392,6 +2395,8 @@ def found_sheet(p, X, Y, badges=True, removed=False):
         p.g("close", X + PW - 26, y + 26, c["dim"], 0.6)
         xs.append((X + PW - 26, y + 26))
         y += 54
+    foot = y + 2 + room
+    y += room
     p.l(X, y + 2, X + PW, y + 2, c["line"])
     p.t(X + 20, y + 34, "2 selected", 14, bold=True)
     button(p, X + PW - 16 - 96 - 6 - 110, y + 12, "Add to Queue", "outlined", w=110, h=36)
@@ -2399,8 +2404,8 @@ def found_sheet(p, X, Y, badges=True, removed=False):
     if badges:
         p.badge(X + PW - 14, ys - 52, 44)
         p.badge(X + PW - 104, ys - 40, 106)
-        p.badge(xs[0][0] - 18, xs[0][1] - 4, 106)
-    return dict(top=top, ys=ys, x=xs, foot=y + 2)
+        p.badge(X + PW - 12, xs[0][1] + 26, 106)
+    return dict(top=top, ys=ys, x=xs, foot=foot)
 
 
 def browser(c):
@@ -2459,7 +2464,7 @@ def browser(c):
     phone(p, X, Y, cap(c, "✕ on one item: removed, with Undo"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
-    f = found_sheet(p, X, Y, badges=False, removed=True)
+    f = found_sheet(p, X, Y, badges=False, removed=True, room=56)
     note_bar(p, X, f["foot"] - 6, "Removed from the list", "Undo")
     p.badge(X + PW - 14, f["foot"] - 54, 106)
     gesture_bar(p, X, Y)

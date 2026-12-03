@@ -398,8 +398,9 @@ list and its own ad-blocker count.
   counts the incognito tabs, in the violet tint. Tap: opens **Tabs**. Long press shows its tooltip only.
 - **Tabs** [55, 96], Edge's tab page with the app's bar:
   - **At the top:** **Tabs 5 | Incognito 2** as one two-part switch across the title row [96] (with none open:
-    "Incognito", no 0). The bottom bar takes the violet tint and counts incognito tabs only while the Incognito
-    section has some; with none open it stays in the normal tint with the normal count (5), the tab you came from
+    "Incognito", no 0). The page (its top and its bottom bar) takes the violet tint, and the tab button counts
+    incognito tabs, only while the Incognito section has some; with none open the whole page stays in the normal tint
+    with the normal count (5), the tab you came from
     (`tabs-more.png`, right). It opens on the section of the tab you were on. No ← and no ☰ up there: both are in the row.
   - **The list:** every tab in order, **Downloads first** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
     the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
