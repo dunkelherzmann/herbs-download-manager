@@ -30,12 +30,12 @@ copies of the fork's extension). What the fork changed (`git diff --numstat 66f1
 | Folder | Files | Lines +/- | Whose |
 |---|---|---|---|
 | `android/` | 90 | +17,374 | Android only (Kotlin, Gradle, scripts; 2.5 GB on disk is the untracked Gradle build) |
-| `design/` | 167 | +4,430 (84 binary) | Android mockups: 22 MB of PNGs, 2 MB of SVGs |
+| `design/` | 167 | +4,430 (84 binary) | Android mockups: 20 MB of PNGs, 2 MB of SVGs |
 | `core/` | 24 | +1,322 −62 | shared: app Trash (`manager/app_trash.rs`, 510 lines + 383 of tests), `trash.rs`, Android certificates in `http.rs`, `test_crate_dir()`, Dailymotion master playlist, time-left rounding, preview temp files |
 | `ffi/` | 3 | +166 −16 | shared: Kotlin bindings (`uniffi.toml`), `cdylib` added |
 | `extension/` | 3 | +256 −28 | shared: 1.41–1.44 (helper placement, hiding, Reddit) |
 | `tools/hd-mock`, `tests/` | 18 | +402 | test pages for the in-app browser |
-| `enhancements.md`, `bugs.md`, `SPECIFICATION.md`, `docs/`, `CLAUDE.md` | 7 | +506 −4 | trackers already use Android boxes beside Mac/Linux/Windows ones |
+| `enhancements.md`, `bugs.md`, `SPECIFICATION.md`, `docs/`, `CLAUDE.md` | 6 | +506 −4 | trackers already use Android boxes beside Mac/Linux/Windows ones |
 
 **Android needs the core, not only the extension.** `android/scripts/build-core.sh` builds `hd-ffi` for Android and
 the app calls the engine through UniFFI; Gradle's `browserAssets` copies `../../extension` straight into the APK
@@ -51,10 +51,12 @@ two implementations of the same feature already exist, and desktop fixes are stu
 `core/tests/control.rs`, `enhancements.md`, `bugs.md`, `SPECIFICATION.md`, `design/reviews.md`. Small today; it grows
 with every sync by copy.
 
-**The desktop's builds are not hurt.** The fork's core changes are behind `cfg(target_os = "android")` (`trash`
-crate, `http.rs`'s certificates, `trash.rs`) or plain additions; the workspace's members are unchanged
+**The desktop's builds are not hurt.** The fork's core changes are mostly behind `cfg(target_os = "android")`
+(`trash` crate, `http.rs`'s certificates, `trash.rs`) or plain additions; two reach the desktop on purpose, each with
+tests: time left rounds up (`manager.rs`, `div_ceil`) and the delete path goes through `Manager::trash` (the app's own
+Trash when set, the system's otherwise). `Cargo.lock` and `.gitignore` changed by a line or two; the workspace's members are unchanged
 (`Cargo.toml`: core, ffi, hd-mock, uniffi-bindgen; `android/` is Gradle, outside cargo). `cargo test --workspace
---no-run` on the fork's main (`47f85aa`) builds on the Mac (exit 0). `build.yml`, `check.sh` and `release.sh` need no
+--no-run` on the fork's main (`47f85aa`) compiles on the Mac (exit 0; compile only, the tests weren't run). `build.yml`, `check.sh` and `release.sh` need no
 change: they never look in `android/`; release files are the Mac zip, the Linux Flatpak, the two Windows files and the
 extension zip (`release.sh:110`), so no APK is published until he asks. `check.sh`'s extension rule (a change raises
 the manifest version, and only a real change) is the same rule in both copies today. Not checked: `scripts/check.sh`
@@ -69,14 +71,15 @@ notifications with other people's names and faces; `design/android/inspiration/e
 store artwork. Both are in the fork's history (`git log --all -- design/android/inspiration`), so a push of the
 history publishes them even if a later commit deletes them. Nothing else personal found
 (`git grep` for his address, phone numbers, `password =` in `android/`, `tools/`, `docs/`: none; the other screenshots
-are emulator shots of test pages and Wikipedia).
+are emulator shots of test pages and Wikipedia). His name is in the app's id (`com.herbertcisneros.herbsdownloadmanager`)
+and in the commits' author line, as in the desktop repository already.
 
 **Side effects of one repository.**
 - Version: `version.sh` counts commits on main since `VERSION` changed, so taking the fork in raises the desktop's
   number by about 250 at once, and every Android-only merge raises it again. Harmless (one number for the product,
   as Linux-only and docs-only merges already do), but rule 4 would then call for new desktop installs that differ
   only in their number.
-- Size: the repository is 3 MB on GitHub; the Android mockups' PNGs add 22 MB. The desktop keeps no mockups in git
+- Size: the repository is 3 MB on GitHub; the Android mockups add 22 MB (20 MB of it PNGs). The desktop keeps no mockups in git
   (`design/` on `upstream/main` is one 590-byte file).
 
 ## The options
@@ -103,7 +106,9 @@ C is the right state until he wants the Android app public, not a lasting one.
    desktop moves, so the gap never grows.
 2. **Before any push:** move `design/android/inspiration/` out of git (to `.investigation/`, already untracked) and
    rewrite the fork's history without it: `git filter-repo --path design/android/inspiration --invert-paths` on a
-   fresh clone, checked with `git log --all -- design/android/inspiration` (empty). Decide the mockups' PNGs: keep the
+   fresh clone, checked with `git log --all -- design/android/inspiration` (empty). The rewrite gives all 250 fork commits new
+hashes: tracker lines and notes that cite a fork commit by hash (in this fork's trackers, and any desktop note naming
+one) are updated in the same step. Decide the mockups' PNGs: keep the
    SVGs and `render.sh` in git and render PNGs locally (22 MB less), or keep both.
 3. **Rule changes to make with the merge:** Android-only merges skip the desktop installs of rule 4 (install only when
    `core/`, `ffi/`, `extension/`, `macos/`, `linux/` or `windows/` changed); `check.sh` unchanged; `CLAUDE.md` loses its
