@@ -67,6 +67,11 @@ class BrowseTest : Base() {
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
         }
+        // A new tab's field takes the keyboard: let it come and go before a page opens, as a person's typing does (a
+        // page opened while it was still coming was laid out for the smaller view, and a test's taps missed).
+        Thread.sleep(1200)
+        Espresso.closeSoftKeyboard()
+        Thread.sleep(500)
     }
 
     /** Opens an address and waits until it has loaded. */
