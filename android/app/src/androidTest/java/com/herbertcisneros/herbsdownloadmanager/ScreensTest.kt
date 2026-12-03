@@ -102,6 +102,21 @@ class ScreensTest : Base() {
         waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
     }
 
+    /** Reviewer, 2026-12-03: a window made anew (turning the phone) didn't open its shared links a second time. */
+    @Test fun aWindowMadeAnewDoesntOpenItsLinksAgain() {
+        close()
+        val intent = Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_LINKS)
+            .putStringArrayListExtra(MainActivity.EXTRA_LINKS, arrayListOf("$L/small.bin", "$L/sum.bin")).putExtra(MainActivity.EXTRA_FROM, "a test")
+        val links = { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.tabs.count { it.root is com.herbertcisneros.herbsdownloadmanager.ui.Screen.AddLinks } }
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            waitUntil { links() == 1 }
+            scenario.recreate()
+            rule.waitForIdle()
+            Thread.sleep(1000)
+            assertEquals(1, links())
+        }
+    }
+
     @Test fun theDownloadScreenShowsItsTabs() {
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.single().status.isRunning }
