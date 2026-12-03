@@ -537,6 +537,24 @@ class BrowseTest : Base() {
         assertTrue("${file.name}: ${file.length()} bytes", file.name.endsWith(".mp4") && file.length() > 100_000)
     }
 
+    /**
+     * bugs.md 2026-12-03 (Herbert, Facebook's stories): no helper on a story's picture or video. Facebook makes them
+     * ignore the pointer under a layer that takes the taps, so the point found neither; a picture or video whose box
+     * holds the point is taken all the same.
+     */
+    @Test fun theHelperFindsAPictureThatIgnoresThePointer() {
+        openHelper("inert-picture")
+        tapTheHelper(css = ::topOfPage)
+        val file = theDownload()
+        assertEquals("grapefruit-slice-332-332.jpg", file.name)
+    }
+
+    @Test fun theHelperFindsAPlayingVideoThatIgnoresThePointer() {
+        openHelper("inert-video")
+        tapTheHelper(css = ::topOfPage)
+        assertEquals(flowerSize, theDownload().length())
+    }
+
     /** android-bugs.md: embedded content — a video inside a web component's closed shadow root. */
     @Test fun theHelperFindsAVideoInAShadowRoot() {
         openHelper("shadow")

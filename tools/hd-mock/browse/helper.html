@@ -6,7 +6,8 @@
      Instagram's feed does), ?blob plays the page's own decrypted copy of clip.mp4 from a blob: address (as WhatsApp
      Web does: no real site shows that without signing in), ?srcdoc puts it in a frame written by the page (srcdoc),
      ?written in an about:blank frame the page writes into, ?shadow in a closed shadow root, ?youtube is YouTube's
-     embed. -->
+     embed, ?inert-picture and ?inert-video lay a picture or video that ignores the pointer under a layer that takes the
+     taps (Facebook's stories). -->
 <style>body { margin: 0; font-family: sans-serif; } .box { position: relative; width: 100%; height: 60vh; }
 video, img.cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 iframe { border: 0; width: 100%; height: 60vh; }</style></head><body>
@@ -46,6 +47,15 @@ if (q.includes("cover")) {
   d.open();
   d.write('<body style="margin:0"><video src="' + src + '" muted loop autoplay playsinline style="width:100%;height:100vh;object-fit:cover"></video></body>');
   d.close();
+} else if (q.includes("inert")) {
+  // As Facebook's stories: the picture or video ignores the pointer (pointer-events: none) under a layer that takes
+  // the taps (its next and previous zones), so the point finds neither.
+  const shown = q.includes("picture") ? Object.assign(document.createElement("img"), { className: "cover",
+    src: "https://interactive-examples.mdn.mozilla.net/media/cc0-images/grapefruit-slice-332-332.jpg" }) : video(src);
+  shown.style.pointerEvents = "none";
+  const taps = document.createElement("div");
+  taps.style.cssText = "position:absolute;inset:0;z-index:2";
+  box.append(shown, taps);
 } else if (q.includes("youtube")) {
   // YouTube's own embed on another site (Me at the zoo, without cookies).
   const f = document.createElement("iframe");

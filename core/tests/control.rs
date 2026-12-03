@@ -324,8 +324,16 @@ fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
         assert!(Instant::now() < until, "never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }
+    // A playlist of 4 MB or more isn't kept (a page's text can't make the app write without end).
+    let huge = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024));
+    let too_big = ask(json!({"command": "add", "urls": [master], "manifest": huge, "stream": true, "name": "big.mp4"}));
+    assert!(too_big.error.as_deref().is_some_and(|e| e.contains("too big")), "{too_big:?}");
+    let just = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024 - 40));
+    assert!(just.len() <= 4 * 1024 * 1024);
+    let fits = ask(json!({"command": "add", "urls": [master], "manifest": just, "stream": true, "name": "fits.mp4", "queue": true}));
+    assert!(fits.ok, "one just under the limit is kept: {fits:?}");
     let kept = std::fs::read_dir(dir.join("manifests")).unwrap().map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap()).collect::<Vec<_>>();
-    let copy = kept.iter().find(|k| k.starts_with("#EXTM3U")).expect("the master's copy is kept");
+    let copy = kept.iter().find(|k| k.starts_with("#EXTM3U") && k.contains("GROUP-ID")).expect("the master's copy is kept");
     assert!(copy.contains(&format!("URI=\"{}\"", s.url("/dm/manifest/1.m3u8"))) && copy.contains(&s.url("/dm/manifest/0.m3u8")), "{copy}");
     let file = std::fs::read(dir.join("files/dm.mp4")).unwrap();
     assert!(file.len() > 10_000, "{} bytes", file.len());

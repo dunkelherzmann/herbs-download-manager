@@ -258,8 +258,25 @@
 
   // The file under the point: a link to a file first (a thumbnail that opens its full picture gives that picture),
   // then a sound, picture or video, an embedded document, then a background picture.
+  // Pictures and videos whose box holds the point although the point finds them not: a page may make them ignore the
+  // pointer (`pointer-events: none`, as Facebook's stories do), and then elementsFromPoint leaves them out. Shown ones
+  // only, the last in the page's order first (drawn on top, as a rule).
+  function coveredAt(x, y) {
+    const out = [];
+    for (const el of document.querySelectorAll("video, img")) {
+      const r = el.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom || r.width < SIZE + 8 || r.height < SIZE + 8) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) continue;
+      out.unshift(el);
+    }
+    return out;
+  }
+
   function fileAt(x, y) {
-    const els = elementsAt(document, x, y);
+    const hit = elementsAt(document, x, y);
+    // What the point finds comes first; what it can't find (see coveredAt) after it.
+    const els = [...hit, ...coveredAt(x, y).filter((el) => !hit.includes(el))];
     // Whether a picture covers most of a video (at least 80% of it).
     const covers = (pic, video) => {
       const a = pic.getBoundingClientRect();

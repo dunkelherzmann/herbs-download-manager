@@ -880,6 +880,10 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         return;
       }
       const item = await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
+      // What the tap found, in the browser's console (Android's log): why a button turned red is otherwise unseen.
+      const p = message.player || {};
+      console.info(`page-button: ${p.kind} ${String(p.src || "").slice(0, 80)} ${Math.round(p.seconds || 0)} s ${p.width || 0}x${p.height || 0}`
+        + ` blob ${p.blob ? `${p.blob.size} ${p.blob.type}` : "none"} -> ${item ? item.kind + (item.pageFile ? " (page's copy)" : "") : "nothing"}`);
       if (!item) {
         reply({ ok: false, error: "Nothing to download yet: play it first." });
         return;
