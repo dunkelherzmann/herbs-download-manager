@@ -413,5 +413,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - Built 2026-12-03: Files on this page's rows. `BrowseTest.foundFilesShowTheirPictureAndType` (Wikimedia Commons), the GZ badge in `foundOnThisPageListsARealPagesFilesAndDownloadsTheSelected`.
   - [x] Android
 - [x] **Android: a full-screen mode in Browse, so a page's own controls aren't covered by the app's.** *Requested 2026-12-03 · Android.* His words: "add a minimal or fullscreen mode on the browser mode to be able to access webpage controls without having them obscured by HDM's own ui", with a picture of an Instagram story in Browse whose "Enviar mensaje" field and buttons sit under Found on this page and the bars. ☰ ▸ Full Screen hides the address row, the bottom row, Found on this page and Android's own bars, so the page has the whole screen; a small see-through button at the screen's edge (which can be moved) brings them back, as Back does.
-  - Built 2026-12-03: ☰ ▸ Full Screen; the ⤡ button and Back leave it. `BrowseTest.fullScreenGivesThePageTheWholeScreen`.
+  - Built 2026-12-03: ☰ ▸ Full Screen; the ⤡ button and Back leave it. `BrowseTest.fullScreenGivesThePageTheWholeScreen`. Herbert confirmed it on his phone with 0.1.514 ("Full screen works on Instagram ✅", 2026-12-03).
   - [x] Android
