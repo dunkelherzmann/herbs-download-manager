@@ -55,10 +55,11 @@ to facebook's top buttons".
   **‹ Back · › Forward · the middle slot · the tab button with the count · ☰**. ☰ ends the row on every tab, with no
   frame, the same size as the other icons. › is dimmed with nothing to go forward to (always, on tabs that aren't web
   pages, unless ‹ was just used). The middle slot is **Downloads** on every tab but Downloads itself, where it is
-  **+ New Download** (Edge keeps + in that slot), drawn on a filled accent pill as the tab's main action. On the Tabs
+  **+ New Download** (Edge keeps + in that slot), drawn on a filled accent pill as the tab's main action; it stays
+  + New Download in selection mode, which is still the Downloads tab. On the Tabs
   page the tab button shows pressed.
 - **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads' status
-  line with Stop / Start Queue, and Search downloads beside the labelled **Browse** [103]; History's Search History
+  Search downloads beside the labelled **Browse** [103]; History's Search History
   beside **Clear History…**; a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
   and Sign-ins; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
   Favorites and Site permissions have nothing there, only the row.
@@ -87,7 +88,7 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Address field, Search fields | 40 dp tall, fully rounded (20 dp), 8 dp from the screen's sides, 4 dp over the row; text 14 sp; leading icon 20 dp |
 | Shield chip in the address field | 26 dp tall, 44 dp wide, its count 11.5 sp bold |
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
-| Downloads' status line | 36 dp; Stop / Start Queue a 48 × 32 dp outlined pill with a 20 dp glyph |
+| Downloads' status line | the title row's second line (12.5 sp); Stop / Start Queue at the title row's right end, 14 dp from the edge, a 46 × 32 dp outlined pill with a 20 dp glyph |
 | Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…); Found on this page 36 dp floating; text 13.5–14 sp bold |
 | Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp: a 20 dp icon over an 11.5 sp word |
 | Title row | 52 dp; 20 sp bold, or 17 sp bold over 12.5 sp |
@@ -103,17 +104,20 @@ keeps its dp size.
 Top to bottom:
 
 1. Android's status bar, in the bar's colour, with the app's small icon while anything downloads [39].
-2. **Title row** [102]: "Downloads". (The desktop's "Herb's DM" header is gone: Browse, Search and ☰ moved down.)
+2. **Title row** [102, 9]: "Downloads" over the status line "2 active · 9.3 MB/s · Queue running, 2 waiting", as
+   Trash's "3 files · 4.1 GB", with the queue button at the row's right end. (The desktop's "Herb's DM" header is gone:
+   Browse, Search and ☰ moved down.) The status line went up here to give the list the room it took at the foot
+   (Herbert: the controls are too big for the screen).
+   - While the queue runs, the button is **Stop Queue** (a circle with a small square, spec §3 `stop.circle`).
+   - While it's stopped, it's **Start Queue** (three lines with a small play before the first, spec §3) (`main-end.png` middle, `main-empty.png`).
 3. **Filter chips** [4]: All · Downloading · Paused · Finished · Unfinished, each with its count. The row scrolls sideways and remembers the chosen chip.
 4. **Download list** [5]: one row per download, newest first, as on the desktop.
    - Each row holds the file-type icon, the name, a slim bar of segments while unfinished, and one line of secondary text.
    - Pause / Resume / Retry sits at the right end [6].
    - Tap a finished download to open it, or an unfinished one for its own tab. Long press selects [7].
    - The list ends just above the bars (`main-end.png`, left): nothing floats over it any more, so the extra room of [35] is gone.
-5. **Status line** [9]: "2 active · 9.3 MB/s · Queue running, 2 waiting" and the queue button.
-   - While the queue runs, the button is **Stop Queue** (a circle with a small square, spec §3 `stop.circle`).
-   - While it's stopped, it's **Start Queue** (three lines with a small play before the first, spec §3) (`main-end.png` middle, `main-empty.png`).
-   - A short note replaces the status line for a few seconds after an action ("Added as a mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
+5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every tab ("Added as a
+   mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
 6. **Search downloads** [32] (a 40 dp field where Edge keeps its search field) and **Browse** [41] (a globe and its word, the labelled way to the browser: it shows the last page's tab, or opens a new tab).
 7. **The button row** [101]: ‹ · › · **+ New Download** [8] (the middle slot, filled) · the tab button · ☰.
 8. Android's gesture bar.
@@ -140,15 +144,15 @@ VPN settings) · **✕** at the right, on that second line.
 
 ### Search (`search.png`) [32]
 
-- Tapping **Search downloads** focuses it: the field rides on the keyboard (the status line and the button row go
-  under the keyboard, as Edge's field does), with ✕ to clear it.
+- Tapping **Search downloads** focuses it: the field rides on the keyboard (the button row goes under the keyboard,
+  as Edge's field does), with ✕ to clear it. The status line stays in the title row.
 - The chips count only what matches, and the list shows only the downloads whose name, link or note holds the text, with "2 of 12 downloads hold “ubuntu”" under them.
 - Back closes the search and shows every download again.
 
 ### Selection mode (`selection.png`) [10, 11, 104]
 
 - **Title row:** ✕, "N selected", tinted. Back or ✕ leaves selection mode. The chips stay.
-- **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file). The status line and Search give way to it while selecting.
+- **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file). Search gives way to it while selecting; the middle slot stays + New Download.
 - **Rows:** a tick in place of the file icon.
 - **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Rename… · Move To… · Note… — Add Mirror… · Connections ▸ (Add Connection, Remove Connection) · Restart — Copy Link · Properties.
   - Items that don't apply are hidden (Connections on a finished download) or dimmed (Open, Rename and Move To on an unfinished one).
@@ -307,11 +311,12 @@ Words typed in the address field search with Google: Android tells apps no defau
   - **Clearing the list** [106] (Herbert, 2026-12-03: "No option to clear found on this page results like in the
     extension"), as the extension does: **✕** at the top right of each card and at the end of each file's row
     (label "Remove NAME from this list", tooltip "Remove from this list") takes that item off this tab's list; **Delete
-    All** at the sheet's top right (its word is its label; tooltip "Delete All: take every item off this list (they stay
-    off until Reload or another page)") takes every item off. Either way the items stay off until the page is
+    All** at the sheet's top right (its word is its label; tooltip "Delete All" over "take every item off this list
+    (they stay off until Reload or another page)", `browser.png`, right) takes every item off. Either way the items stay off until the page is
     reloaded or another page opens; what the page plays or loads afterwards comes in again. Delete All closes the sheet
-    and leaves the note "Found list emptied" with **Undo** above the bars (`browser.png`, right), Found on this page
-    reading (0) above the note; ✕ on one item leaves "Removed from the list" with **Undo** at the sheet's foot. Nothing
+    and leaves the note "Found list emptied" with **Undo** above the bars (`browser.png`, fourth), Found on this page
+    reading (0) above the note; ✕ on one item leaves the sheet open, its count one less, with "Removed from the list" and **Undo**
+    just above its selection bar (`browser.png`, fifth). Nothing
     already in the download list is touched.
 - **A page starts a download** [45] (a tapped download link or a file the page sends): instead of saving it, the browser opens the **New Download sheet** over the page with the link, the name and the size filled in, and the line "From releases.example.org, with its cookies": the page's cookies, its address (the referrer) and the browser's User-Agent go with the download, as the extension sends them (background.js), so guarded links work.
 - **Back** goes back a page; from a tab's first page, as every tab's Back [100]. Going to another tab keeps this one as it was.
@@ -393,7 +398,9 @@ list and its own ad-blocker count.
   counts the incognito tabs, in the violet tint. Tap: opens **Tabs**. Long press shows its tooltip only.
 - **Tabs** [55, 96], Edge's tab page with the app's bar:
   - **At the top:** **Tabs 5 | Incognito 2** as one two-part switch across the title row [96] (with none open:
-    "Incognito", no 0). It opens on the section of the tab you were on. No ← and no ☰ up there: both are in the row.
+    "Incognito", no 0). The bottom bar takes the violet tint and counts incognito tabs only while the Incognito
+    section has some; with none open it stays in the normal tint with the normal count (5), the tab you came from
+    (`tabs-more.png`, right). It opens on the section of the tab you were on. No ← and no ☰ up there: both are in the row.
   - **The list:** every tab in order, **Downloads first** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
     the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
     History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
@@ -413,8 +420,8 @@ list and its own ad-blocker count.
   - **✕** on a row closes that tab at once, with "Tab closed" and **Undo**; Undo puts it back in its place (a page
     loads again and its Found list fills again).
   - Closing the tab in sight shows the one below it in the list (or above, if it was last).
-  - **Close All** closes every tab but Downloads and shows Downloads, with "4 tabs closed" and **Undo** in its status
-    line (`tabs.png`, fourth); closing the last other tab with ✕ shows Downloads too. Downloads is always there, so no
+  - **Close All** closes every tab but Downloads and shows Downloads, with "4 tabs closed" and **Undo** over its bottom
+    bar (`tabs.png`, fourth); closing the last other tab with ✕ shows Downloads too. Downloads is always there, so no
     blank tab is made for it (as the earlier draft did).
   - **Back** at a tab's first screen closes a tab another tab opened and shows that one [60, 100].
 - **Found on this page and the shield follow the tab in sight** [58]: a tab out of sight keeps finding what its page
@@ -572,7 +579,8 @@ A dialog near the top, over the list, ending at its OK button:
 
 Every button that shows only an icon has an accessible label (Android's content description, read by TalkBack) and
 a plain tooltip shown on long press (and on hover with a mouse) [38]. The tooltip's first line is the label, the
-second says what it does, from spec §3's hover texts; a hardware keyboard's shortcut is added when one is attached.
+second says what it does in lower case (one style in every tooltip: "Start Queue" over "download waiting items one
+after another"), from spec §3's hover texts; a hardware keyboard's shortcut is added when one is attached.
 
 | Where | Button | Accessible label | Long-press tooltip |
 |---|---|---|---|
@@ -615,7 +623,7 @@ from spec §3 and §4.1, and their word is their label. Tabs' New Tab, Close All
 ## Ways back for actions that change data
 
 - **Delete:** asks whether to remove only the entry (the default) or also move the file to Herb's DM's own Trash, where ☰ ▸ Trash ▸ Restore puts it back. Delete Forever and Empty Trash ask first, Cancel the default; they're the only steps that erase a file.
-  - Removing entries shows "N removed" with **Undo** in the Downloads tab's status line for a few seconds.
+  - Removing entries shows "N removed" with **Undo** just above the Downloads tab's bottom bar for a few seconds.
 - **Restart:** asks first, Cancel the default.
 - **Pause on a download that can't resume:** asks first, Cancel the default.
 - **Rename, Move To:** do it again with the old name or folder.

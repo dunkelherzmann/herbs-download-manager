@@ -13,7 +13,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 
 | Picture | What it shows |
 |---|---|
-| `main-light.png`, `main-dark.png` | The Downloads tab: its title, the filter chips, the list, and at the foot the status line with Stop Queue, Search downloads and Browse, and the button row with + New Download |
+| `main-light.png`, `main-dark.png` | The Downloads tab: its title over the status line with Stop Queue, the filter chips, the list, and at the foot Search downloads and Browse over the button row with + New Download |
 | `main-end.png` | The list scrolled to its end; the queue stopped, with Start Queue's tooltip; + New Download's tooltip |
 | `vpn.png` | The Downloads tab with the VPN note under the chips: "No VPN is on", VPN Settings and ✕ |
 | `main-empty.png` | The list with nothing in it, Downloads the only tab |
@@ -28,7 +28,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `settings.png` | Settings as a tab, one list in groups, three phones; Notifications holds the Check for a VPN switch |
 | `notification.png` | The shade with one download running, and with two folded into one notification |
 | `trash.png` | Herb's DM's own Trash as a tab, and Empty Trash's question |
-| `browser.png` | Browse in Edge's arrangement: the page, the address field over ‹ › Downloads [tabs] ☰ at the bottom, Found on this page floating above; the ad blocker's panel; Found on this page's sheet with ✕ on each item and Delete All; the list emptied, with Undo |
+| `browser.png` | Browse in Edge's arrangement: the page, the address field over ‹ › Downloads [tabs] ☰ at the bottom, Found on this page floating above; the ad blocker's panel; Found on this page's sheet with ✕ on each item and Delete All; the list emptied, with Undo; the sheet after one ✕, with Undo; Delete All's tooltip |
 | `browser-download.png` | A page starts a download: New Download over the page |
 | `browser-menu.png` | Browse's ☰ as a sheet: a grid of labelled icons (New Tab … Print), then the app's menu; the note after Add to Favorites; a saved page with Desktop Site on; ☰ on a blank tab |
 | `history.png` | History as a tab by day, Search in it, Clear History's question, and History with nothing in it |
