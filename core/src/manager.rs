@@ -896,8 +896,10 @@ impl Manager {
                     undo.push(removed);
                     kept.extend(not_moved);
                 }
+                // The system's Trash (the desktop apps): Undo brings the entry back; its files, if they went, are put
+                // back from the Trash itself.
                 None => {
-                    let _ = std::fs::remove_file(self.state_file(entry.id));
+                    undo.push(self.keep_for_undo(&entry));
                     kept.extend(files.into_iter().filter(|f| self.trash(f).is_err()));
                 }
             }

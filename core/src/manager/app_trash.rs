@@ -57,10 +57,7 @@ impl Manager {
     /// Takes a removed download's resume state and, when its files are to go, moves them into a new Trash item.
     /// Returns what Undo needs, and the files that couldn't be moved.
     pub(super) fn put_away(&self, entry: &Entry, files: &[PathBuf], trash: &Path) -> (Removed, Vec<PathBuf>) {
-        let state_file = self.state_file(entry.id);
-        let state = std::fs::read_to_string(&state_file).ok();
-        let _ = std::fs::remove_file(&state_file);
-        let mut removed = Removed { entry: entry.clone(), state, item: None };
+        let mut removed = self.keep_for_undo(entry);
         if files.is_empty() {
             return (removed, Vec::new());
         }
@@ -77,6 +74,14 @@ impl Manager {
             (Some(_), _) => Ok(()),
             _ => Err(std::io::Error::other(format!("{} couldn't go to the Trash", file.display()))),
         }
+    }
+
+    /// Takes a removed download's resume state, with its entry, for Undo (its files are dealt with apart).
+    pub(super) fn keep_for_undo(&self, entry: &Entry) -> Removed {
+        let state_file = self.state_file(entry.id);
+        let state = std::fs::read_to_string(&state_file).ok();
+        let _ = std::fs::remove_file(&state_file);
+        Removed { entry: entry.clone(), state, item: None }
     }
 
     /// Remembers what the last Delete removed, for `undo_remove`.
