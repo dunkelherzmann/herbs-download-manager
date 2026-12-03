@@ -129,7 +129,10 @@ private fun TabScaffoldTabs(
                                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Leave", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
                             Spacer(Modifier.weight(1f))
-                            Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp)) {
+                            // In the violet of the strip (tabs.png, third).
+                            Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp),
+                                   colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                                                                   contentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Incognito Tab", fontWeight = FontWeight.Bold)
                             }
                         } else {

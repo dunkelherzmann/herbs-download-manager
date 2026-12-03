@@ -101,7 +101,9 @@ fun HistoryScreen(ui: Ui) {
                           .onFocusChanged { typing = it.isFocused },
                       enabled = visits.isNotEmpty())
             OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(40.dp),
-                           contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Clear History…", fontWeight = FontWeight.Bold) }
+                           contentPadding = PaddingValues(horizontal = 14.dp)) {
+                Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Clear History…", fontWeight = FontWeight.Bold)
+            }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

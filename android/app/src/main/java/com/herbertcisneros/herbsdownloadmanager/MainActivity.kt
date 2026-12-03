@@ -24,8 +24,16 @@ class MainActivity : ComponentActivity() {
         // The same tabs and pages when Android makes the window anew (turning the phone, a theme change).
         ui = Ui.forMain(AppModel.get(this)) { finish() }
         ui.askPermissions = askPermissions
-        handle(intent)
+        // Once: a window made anew (turning the phone) gets its first intent again, and the tabs are kept.
+        if (savedInstanceState == null) handle(intent)
         setContent { HdmTheme { App(ui) } }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // The kept Ui mustn't hold this window once it's gone (the next window sets them again).
+        ui.finish = {}
+        ui.askPermissions = null
     }
 
     override fun onNewIntent(intent: Intent) {

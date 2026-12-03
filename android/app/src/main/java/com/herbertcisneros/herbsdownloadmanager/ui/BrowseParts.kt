@@ -362,7 +362,8 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
     val picked = remember(q) { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(flat.filter { it.selected }.map { it.id }) } }
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
-        title = q.title?.takeIf { it.isNotEmpty() }?.let { t -> { Text(t) } },
+        // A <select> comes with no label from Gecko: a plain "Choose" then (prompts.png titles it).
+        title = { Text(q.title?.takeIf { it.isNotEmpty() } ?: "Choose") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("choices")) {
                 for (c in flat) {

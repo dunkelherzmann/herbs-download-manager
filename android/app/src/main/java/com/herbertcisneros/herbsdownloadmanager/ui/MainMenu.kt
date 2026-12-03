@@ -274,6 +274,13 @@ fun openLinks(ui: Ui, links: List<String>, from: String) {
 fun quit(ui: Ui) {
     // Incognito ends with the app (layout.md [52]).
     if (com.herbertcisneros.herbsdownloadmanager.browser.Browser.incognitoPages.isNotEmpty()) ui.leaveIncognito()
+    // Every page closes with it (a cached process mustn't keep a page playing), after the tabs are saved as they are
+    // and with nothing left to save them again from pages that are gone.
+    val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+    ui.saveTabs()
+    browser.onStateChange = null
+    browser.reset()
+    Ui.forget()
     ui.model.quit()
     ui.finish()
 }

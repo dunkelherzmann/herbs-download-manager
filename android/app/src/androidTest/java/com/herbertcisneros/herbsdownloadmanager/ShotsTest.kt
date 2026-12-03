@@ -458,6 +458,8 @@ class ShotsTest : Base() {
         Thread.sleep(3000)
         // (The page's guarded clip answers this site name with a sign-in request: not this picture's subject.)
         rule.runOnUiThread { page.prompt?.dismiss() }
+        // The page finishes loading once it's answered; then it's looked through.
+        runCatching { waitUntil(60) { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) > 0 } }
         Thread.sleep(500)
         shot("browser")
         rule.onNodeWithContentDescription("Reload").performTouchInput { longClick() }
@@ -517,6 +519,10 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("find").performTextInput("needle")
         waitFor("1 of 3")
         shot("find")
+        // Nothing matches: "0 of 0" in the error colour, ▲ ▼ dimmed.
+        rule.onNodeWithTag("find").performTextInput("zzz")
+        waitFor("0 of 0")
+        shot("find-none")
         rule.onNodeWithContentDescription("Close Find").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
 
@@ -529,6 +535,39 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Search engine").performClick()
         shot("settings-browser-engine")
         back()
+        // Its pages and question: Site permissions, Delete Browsing Data…, Sign-ins.
+        rule.onNodeWithText("Site permissions").performScrollTo().performClick()
+        waitFor("none yet")
+        shot("site-permissions")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Delete Browsing Data…").performScrollTo().performClick()
+        waitFor("Delete browsing data?")
+        shot("delete-browsing-data")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        rule.onNodeWithText("Sign-ins").performScrollTo().performClick()
+        Thread.sleep(800)
+        shot("sign-ins")
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Reader View and its text settings, Translate's question, on a real article (needs the internet).
+        val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        rule.runOnUiThread { ui.openPage("https://en.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
+        waitUntil(90) { B.shown?.url?.contains("Big_Buck_Bunny") == true && B.shown?.readable == true }
+        menu()
+        rule.onNodeWithTag("tile:Reader View").performClick()
+        waitUntil(30) { B.shown?.reader != null }
+        Thread.sleep(1000)
+        shot("reader")
+        rule.onNodeWithContentDescription("Text settings").performClick()
+        waitFor("Reader View text")
+        shot("reader-text")
+        back()
+        rule.runOnUiThread { B.shown?.readerView(false) }
+        menu()
+        rule.onNodeWithTag("tile:Translate").performClick()
+        waitFor("Translate this page?")
+        shot("translate")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
     }
 
     /** Where the page's view is on the screen, in pixels. */

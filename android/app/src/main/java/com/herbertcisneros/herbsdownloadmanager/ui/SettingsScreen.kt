@@ -391,7 +391,9 @@ private fun BrowserGroup(ui: Ui) {
     Item("Search engine", engine) { pickEngine = true }
     Item("Text size", if (size == 100) "As the phone's (100%)" else "$size%") { sizing = true }
     Toggle("Save passwords", "Asks before keeping one in Sign-ins", save) { save = it; B.setSavePasswords(ctx, it) }
-    Item("Site permissions", "Location, camera, microphone and notifications, asked per site") { ui.go(Screen.SitePermissions) }
+    // Its value, as every row shows (settings-browser.png): how many sites have answers.
+    val answered = remember { com.herbertcisneros.herbsdownloadmanager.browser.SitePermissions.all(ctx).size }
+    Item("Site permissions", if (answered == 0) "No site has asked yet" else "Answers for $answered site${if (answered == 1) "" else "s"}") { ui.go(Screen.SitePermissions) }
     Toggle("HTTPS-Only Mode", "Tries every address over https; says so when a site has no secure version", https) { https = it; B.setHttpsOnly(ctx, it) }
     Item("Delete Browsing Data…", "Cookies and site data, cached files, open tabs, site permissions, translation languages") { deleting = true }
 

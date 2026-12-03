@@ -125,9 +125,13 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
         if (state == null && url.isEmpty()) {
             // After ☰'s sheet has gone (it takes the focus back as it closes).
             androidx.compose.runtime.snapshotFlow { ui.menu }.first { !it }
-            kotlinx.coroutines.delay(350)
-            // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.)
-            if (page.opened == 0) runCatching { focus.requestFocus() }
+            // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.) Asked again once the
+            // page's view has attached, which can take the focus itself.
+            for (wait in listOf(350L, 600L, 1000L)) {
+                kotlinx.coroutines.delay(wait)
+                if (page.opened > 0 || editing) break
+                runCatching { focus.requestFocus() }
+            }
             return@LaunchedEffect
         }
         withTimeoutOrNull(30_000) { Gecko.ubo.first { it != null } }
