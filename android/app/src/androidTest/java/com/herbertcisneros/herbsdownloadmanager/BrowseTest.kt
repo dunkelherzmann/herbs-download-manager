@@ -610,8 +610,22 @@ class BrowseTest : Base() {
             Thread.sleep(700)
             val button = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
             device.click(x(button.x), y(button.y))
+            Thread.sleep(1000)
+            // The button's state right after the tap (busy, ok, bad and why), which it keeps only a few seconds.
+            val after: List<String> = try {
+                val answer = kotlinx.coroutines.runBlocking {
+                    Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId)
+                        .put("tap", org.json.JSONArray().put(button.x.toDouble()).put(button.y.toDouble())), 10)
+                } as? org.json.JSONObject
+                val frames = answer?.optJSONArray("frames") ?: org.json.JSONArray()
+                (0 until frames.length()).mapNotNull { i ->
+                    val f = frames.optJSONObject(i) ?: return@mapNotNull null
+                    val h = f.optString("helper").takeIf { h -> h.isNotEmpty() && h != "null" } ?: return@mapNotNull null
+                    "$h; under the tap ${f.opt("under")} in a frame at ${f.opt("corner")}"
+                }
+            } catch (e: Exception) { listOf("probe failed: $e") }
             if (runCatching { waitUntil(15) { model.rows.value.isNotEmpty() } }.isSuccess) return
-            tries += "try $attempt: $r at ×$scale in $gecko"
+            tries += "try $attempt: $r at ×$scale in $gecko, tapped ${x(button.x)},${y(button.y)}, then $after"
             // A download that came late is the one asked for: no second tap, which would add another.
             Thread.sleep(2000)
             if (model.rows.value.isNotEmpty()) return

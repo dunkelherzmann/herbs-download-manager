@@ -36,8 +36,13 @@
   api.runtime.sendMessage({ type: "hello" }).then((a) => { if (a && a.aside) { aside = true; orphaned(); } }).catch(() => {});
   // A finger needs more than a pointer: on a touch screen the button is as big as a phone app's toolbar buttons
   // (Herbert, Android, 2026-12-03: "way too small to tap on it with a finger").
-  const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  const SIZE = TOUCH ? 44 : 22;
+  // Asked when the button is placed. Firefox's engine on a phone can answer "(pointer: coarse)" false (W3Schools' pages
+  // on Android, top page and frame alike, got the desktop's 22 px button, 2026-12-03), while "(hover: none)" and the
+  // touch points still say a finger: either is a touch screen. A laptop's touch screen has a mouse's hover, and keeps
+  // the small button.
+  const touch = () =>
+    typeof matchMedia === "function" && (matchMedia("(pointer: coarse)").matches || (matchMedia("(hover: none)").matches && navigator.maxTouchPoints > 0));
+  let SIZE = touch() ? 44 : 22;
   // How far right of the middle of a picture or video the button's near edge sits: players centre a play button of
   // up to about 68 px there (YouTube's, on a phone and a computer alike), so this leaves a gap of 14 px or more.
   const BESIDE = 48;
@@ -52,14 +57,16 @@
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
     :host { all: initial; }
-    #dm { position: fixed; z-index: 2147483647; width: ${SIZE}px; height: ${SIZE}px; padding: 0; margin: 0;
+    #dm { position: fixed; z-index: 2147483647; width: 22px; height: 22px; padding: 0; margin: 0;
       border: 1px solid rgba(255,255,255,0.7); border-radius: 6px; background: rgba(28,28,30,0.78);
       box-shadow: 0 1px 4px rgba(0,0,0,0.4); cursor: pointer; display: none; place-items: center; }
     #dm.shown { display: grid; }
     #dm:hover { background: rgba(0,122,255,0.95); }
     #dm:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
-    img { width: ${TOUCH ? 30 : 16}px; height: ${TOUCH ? 30 : 16}px; display: block; pointer-events: none; }
-    span { display: none; color: #fff; font: 700 ${TOUCH ? 24 : 13}px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    img { width: 16px; height: 16px; display: block; pointer-events: none; }
+    span { display: none; color: #fff; font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    #dm[data-touch] { width: 44px; height: 44px; } #dm[data-touch] img { width: 30px; height: 30px; }
+    #dm[data-touch] span { font-size: 24px; }
     #dm.ok { background: #248a3d; } #dm.bad { background: #d70015; }
     #dm.ok img, #dm.bad img { display: none; } #dm.ok .ok, #dm.bad .bad { display: block; }
     #dm.busy img { opacity: 0.5; }
@@ -71,6 +78,7 @@
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
   <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div>`;
   const button = root.querySelector("#dm");
+  button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
   root.querySelector("img").src = api.runtime.getURL("icons/icon-32.png");
 
@@ -346,6 +354,8 @@
   // Right of the middle of what's on screen of the element; beside a link too small to hold it.
   function place() {
     if (!target || !target.el.isConnected) return hide(true);
+    SIZE = touch() ? 44 : 22;
+    button.toggleAttribute("data-touch", SIZE === 44);
     const r = target.el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return hide(true);
     let left;

@@ -197,8 +197,8 @@
         // tell where it is), for a test that taps one as a person would (a site's cookie question). Read only.
         const results = await real.scripting.executeScript({
           target: { tabId: message.tabId, allFrames: true },
-          args: [message.fx ?? -1, message.fy ?? -1, message.css || [], message.find || ""],
-          func: (fx, fy, css, find) => {
+          args: [message.fx ?? -1, message.fy ?? -1, message.css || [], message.find || "", message.tap || null],
+          func: (fx, fy, css, find, tap) => {
             const show = (el) => {
               const r = el.getBoundingClientRect();
               const bg = getComputedStyle(el).backgroundImage || "";
@@ -240,12 +240,21 @@
               placed = w === window.top;
             } catch {}
             const found = buttons.map((b) => ({ placed, rect: { left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy } }));
-            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30), css: styles, found,
+            // With `tap` (a point of the top page, CSS pixels), what this frame has there, its own place given.
+            const under = tap && placed ? document.elementsFromPoint(tap[0] - dx, tap[1] - dy).slice(0, 6).map((el) => `${el.tagName}#${el.id}`) : undefined;
+            return { href: location.href.slice(0, 140), at, media: media.slice(0, 30), css: styles, found, under,
+              corner: placed ? [Math.round(dx), Math.round(dy), innerWidth, innerHeight] : undefined,
               // The helper's button (content.js) in this frame: whether it shows, where, for what.
               helper: (() => {
                 const host = document.querySelector("herbs-dm-button");
                 const b = host && host.openOrClosedShadowRoot && host.openOrClosedShadowRoot.querySelector("button:not(#keep):not(#drop)");
-                return b ? `${b.className} at ${b.style.left},${b.style.top}: ${b.title}` : null;
+                if (!b) return null;
+                const r = b.getBoundingClientRect();
+                const mid = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).slice(0, 4).map((el) => el.tagName);
+                return `${b.className} at ${b.style.left},${b.style.top}: ${b.title} (box ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}, ` +
+                  `host ${getComputedStyle(host).display}/${getComputedStyle(host).visibility}, button ${getComputedStyle(b).display}/${getComputedStyle(b).pointerEvents}, at its middle ${mid}, ` +
+                  `touch ${b.hasAttribute("data-touch")}: ${["(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"].map((q) => `${q} ${matchMedia(q).matches}`)} ` +
+                  `points ${navigator.maxTouchPoints}, top ${(() => { try { return window.top.matchMedia("(pointer: coarse)").matches; } catch (e) { return String(e).slice(0, 40); } })()})`;
               })(),
             };
           },
