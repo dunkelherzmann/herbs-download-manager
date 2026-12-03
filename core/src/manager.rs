@@ -865,9 +865,10 @@ impl Manager {
         for r in removed.iter().filter_map(|s| s.running.as_ref()) {
             r.control.pause();
         }
-        // Kept for Undo and Restore, a running download is first let stop and save where it got to: its task holds
-        // the other reference to `Running` until it has.
-        if app_trash.is_some() {
+        // Kept for Undo and Restore, or sent to the Trash with its file, a running download is first let stop and save
+        // where it got to: its task holds the other reference to `Running` until it has (on Windows an open file
+        // can't be moved, so it stayed behind; reviewer, #89).
+        if app_trash.is_some() || delete_files {
             let until = Instant::now() + std::time::Duration::from_secs(5);
             while Instant::now() < until && removed.iter().filter_map(|s| s.running.as_ref()).any(|r| Arc::strong_count(r) > 1) {
                 std::thread::sleep(std::time::Duration::from_millis(20));

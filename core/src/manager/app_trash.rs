@@ -362,6 +362,9 @@ mod tests {
         dir
     }
 
+    // A read-only folder keeps its files on Unix (Android, the Mac, Linux); Windows' read-only mark on a folder doesn't,
+    // so there the original can't be made to stay (check.sh on Windows, #89).
+    #[cfg(unix)]
     #[test]
     fn a_copy_whose_original_cant_be_removed_is_taken_back() {
         let dir = scratch("stuck");
