@@ -376,3 +376,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Android
 - [ ] **Android: the download list, the browser and every other full screen are tabs, as Edge for Android treats its tabs.** *Requested 2026-12-03 · Android.* His words: "the download manager side of the app and the browser side of the app, and any other full screen section of the app should be treated like tabs are treated in Edge for android". So the tab button and the Tabs page hold Downloads, each web page, and screens such as Settings, Trash, History and Favorites alike: switched, closed and reopened the same way.
   - [ ] Android
+- [ ] **Android: icons and bars sized like Facebook's top bar, smaller than today.** *Requested 2026-12-03 · Android.* His words: "use facebooks top bar as reference for the size the icons HDM should have in relation to this image and their own size, they're too big for the screen size", with a picture of Facebook's mobile site in Browse (`design/android/inspiration/facebook-top-bar-size.png`): Facebook's row of icons is smaller in proportion to the screen than Browse's address row, ☰ frame and bottom buttons.
+  - [ ] Android
