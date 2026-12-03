@@ -394,7 +394,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Android
   - [ ] Desktop
 - [ ] **The helper's button right of the middle of a picture or video, clear of the player's play button.** *Requested 2026-12-03 · Android and Desktop (the extension's code, shared).* His words, with two pictures (a wide player and a tall one, the button drawn right of the play button): "Can you move the extension's helper icon to the right side of the x/y intersection point? ... ideally the same distance between the native play/pause button for both horizontal and vertical player views. Same for the stock app extension and the android app extension." The button stays level with the middle of what's on screen of the picture or video, its near edge 48 px right of that middle on wide and tall players alike (clear of a play button up to about 68 px wide, YouTube's, which players centre there); left of the middle when the right has no room, in the middle when neither side has. Extension 1.43. `BrowseTest`'s helper tests tap it there.
-  - [ ] Android
+  - [x] Android
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
