@@ -567,7 +567,7 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("tile:Translate").performClick()
         waitFor("Translate this page?")
         shot("translate")
-        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        rule.onNode(hasText("Not Now") and hasClickAction()).performClick()
     }
 
     /** Where the page's view is on the screen, in pixels. */
