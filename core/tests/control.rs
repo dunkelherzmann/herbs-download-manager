@@ -236,6 +236,88 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// bugs.md 2026-12-03: a Dailymotion video failed. Its master playlist answers anyone but its player 403 (the app
+/// can't read it), while its quality and sound playlists and their pieces answer anyone; the browser reads the master
+/// and hands its text over. The kept copy's relative addresses (a line, and a sound playlist's `URI="…"`) are made
+/// whole against the master's address, and the video downloads with its sound.
+#[test]
+fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/split");
+    let mut refused = MockFile::new(std::fs::read(media.join("master.m3u8")).unwrap());
+    refused.requires = vec![("x-only-the-player".into(), "yes".into())];
+    s.put("/dm/manifest/master.m3u8", refused);
+    for name in ["0.m3u8", "1.m3u8", "0_s0.ts", "0_s1.ts", "0_s2.ts", "1_s0.ts", "1_s1.ts", "1_s2.ts", "1_s3.ts"] {
+        s.put(&format!("/dm/manifest/{name}"), MockFile::new(std::fs::read(media.join(name)).unwrap()));
+    }
+    let dir = folder("browser-master");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+    let master = s.url("/dm/manifest/master.m3u8");
+    let refused = ask(json!({"command": "add", "urls": [master], "check": true, "stream": true, "name": "dm.mp4"}));
+    assert!(!refused.ok && refused.error.is_some(), "the app can't read it: {refused:?}");
+    let text = std::fs::read_to_string(media.join("master.m3u8")).unwrap();
+    let added = ask(json!({"command": "add", "urls": [master], "manifest": text, "check": true, "stream": true, "name": "dm.mp4"}));
+    assert!(added.ok, "{added:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "dm.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // A playlist without the address it came from can't be made whole, and text that is neither kind is refused.
+    let lost = ask(json!({"command": "add", "urls": [], "manifest": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n0.m3u8\n", "stream": true}));
+    assert!(lost.error.as_deref().is_some_and(|e| e.contains("address it came from")), "{lost:?}");
+    let neither = ask(json!({"command": "add", "urls": [master], "manifest": "hello", "stream": true}));
+    assert!(neither.error.as_deref().is_some_and(|e| e.contains("isn't a DASH manifest or an HLS playlist")), "{neither:?}");
+    // A playlist of 4 MB or more isn't kept (a page's text can't make the app write without end).
+    let huge = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024));
+    let too_big = ask(json!({"command": "add", "urls": [master], "manifest": huge, "stream": true, "name": "big.mp4"}));
+    assert!(too_big.error.as_deref().is_some_and(|e| e.contains("too big")), "{too_big:?}");
+    let just = format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{}\n", "a".repeat(4 * 1024 * 1024 - 40));
+    assert!(just.len() <= 4 * 1024 * 1024);
+    let fits = ask(json!({"command": "add", "urls": [master], "manifest": just, "stream": true, "name": "fits.mp4", "queue": true}));
+    assert!(fits.ok, "one just under the limit is kept: {fits:?}");
+    let kept = std::fs::read_dir(dir.join("manifests")).unwrap().map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap()).collect::<Vec<_>>();
+    let copy = kept.iter().find(|k| k.starts_with("#EXTM3U") && k.contains("GROUP-ID")).expect("the master's copy is kept");
+    assert!(copy.contains(&format!("URI=\"{}\"", s.url("/dm/manifest/1.m3u8"))) && copy.contains(&s.url("/dm/manifest/0.m3u8")), "{copy}");
+    let file = std::fs::read(dir.join("files/dm.mp4")).unwrap();
+    assert!(file.len() > 10_000, "{} bytes", file.len());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// An embedded player's stream whose playlist, too, wants the player's token: the check before adding asks with the
+/// player's headers, as the download does.
+#[test]
+fn the_check_before_adding_asks_with_the_players_headers() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-ts");
+    let token = |data: Vec<u8>| {
+        let mut f = MockFile::new(data);
+        f.requires = vec![("x-token".into(), "t1".into())];
+        f
+    };
+    s.put("/m3u8/abc", token(std::fs::read(media.join("index.m3u8")).unwrap()));
+    for n in 0..3 {
+        s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
+    }
+    let dir = folder("player-headers");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+    let bare = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "bare.mp4"}));
+    assert!(bare.error.as_deref().is_some_and(|e| e.contains("can't download")), "{bare:?}");
+    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4",
+                            "referer": "http://127.0.0.1/player", "headers": [["X-Token", "t1"]]}));
+    assert!(stream.ok, "{stream:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "player.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
     let rt = tokio::runtime::Runtime::new().unwrap();

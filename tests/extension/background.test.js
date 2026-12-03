@@ -172,6 +172,85 @@ test("a stream a player in an embedded frame fetched is handed over with the pla
   assert.equal(plain(b.sent.find((m) => m.urls && m.urls[0] === other)).referer, PAGE.url);
 });
 
+test("Vimeo's framed player: its own JSON playlist leads to the video's HLS master, listed with the player's Referer", async () => {
+  const hls = "https://vod-adaptive-ak.vimeocdn.com/exp=1~acl=%2Fe3%2F%2A~hmac=9/e3/v2/playlist/av/primary/prot/cXNyPTE/playlist.m3u8?omit=opus&pathsig=8c";
+  const json = "https://vod-adaptive-ak.vimeocdn.com/exp=1~acl=%2Fe3%2F%2A~hmac=9/e3/v2/playlist/av/primary/prot/cXNyPTE/playlist.json?omit=av1-hevc&pathsig=7d";
+  const frames = [];
+  const b = load({ tabs: [PAGE], fetch: (url) => ({ body: url === hls ? MASTER : VOD }), script: () => hls });
+  b.chrome.scripting.executeScript = async (o) => {
+    frames.push(o);
+    return [{ result: o.func.name === "vimeoHls" ? { url: hls, seconds: 204 } : "" }];
+  };
+  b.chrome.webRequest.onSendHeaders.fire({ tabId: 1, frameId: 7, url: json, type: "xmlhttprequest", requestHeaders: headers({
+    Referer: "https://player.vimeo.com/", Origin: "https://player.vimeo.com" }) });
+  await b.respond({ url: json, frameId: 7, responseHeaders: headers({ "content-type": "application/json" }) });
+  await new Promise((r) => setTimeout(r, 0));
+  await b.get("noting");
+  assert.deepEqual(plain(frames.map((f) => [f.target, f.world])), [[{ tabId: 1, frameIds: [7] }, "MAIN"]], "asked in the player's own frame");
+  const items = await b.items();
+  assert.deepEqual(items.map((i) => [i.url, i.kind, i.hidden]), [[hls, "stream", false]]);
+  assert.deepEqual(plain(items[0].qualities), [{ lines: 1080, bandwidth: 5000000 }, { lines: 360, bandwidth: 900000 }]);
+  assert.equal(items[0].seconds, 204, "its length, from the player's settings");
+  // Asked once: the player reading its playlist again doesn't ask again.
+  await b.respond({ url: json, frameId: 7 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(frames.length, 1);
+  await b.ask({ type: "add", tabId: 1, item: items[0] });
+  const sent = plain(b.sent.find((m) => m.command === "add" && m.urls[0] === hls));
+  assert.equal(sent.referer, "https://player.vimeo.com/", "the player's Referer, not the framing page");
+  // Another site's playlist.json is no Vimeo player's.
+  await b.respond({ url: "https://www.example.com/api/playlist.json", frameId: 0 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(frames.length, 1);
+});
+
+test("a framed Vimeo player's video is listed once its frame has loaded, before it plays", async () => {
+  const hls = "https://vod-adaptive-ak.vimeocdn.com/exp=1~hmac=9/e3/v2/playlist/av/primary/prot/cXNyPTE/playlist.m3u8?pathsig=8c";
+  let asked = 0;
+  const b = load({ tabs: [PAGE], fetch: (url) => ({ body: url === hls ? MASTER : VOD }) });
+  b.chrome.scripting.executeScript = async (o) => {
+    asked++;
+    // Its settings aren't there on the first look (the frame's text still coming).
+    return [{ result: asked < 2 ? null : { url: hls, seconds: 204 } }];
+  };
+  b.chrome.webRequest.onCompleted.fire({ tabId: 1, frameId: 4, type: "sub_frame", url: "https://player.vimeo.com/video/1008872622?h=3dec58a0f7" });
+  for (let i = 0; i < 40 && !(await b.items()).length; i++) await new Promise((r) => setTimeout(r, 100));
+  await b.get("noting");
+  assert.deepEqual((await b.items()).map((i) => [i.url, i.kind, i.seconds]), [[hls, "stream", 204]]);
+  // The tab's own page, or another site's frame, isn't asked.
+  b.chrome.webRequest.onCompleted.fire({ tabId: 1, frameId: 0, type: "sub_frame", url: "https://player.vimeo.com/video/1" });
+  b.chrome.webRequest.onCompleted.fire({ tabId: 1, frameId: 5, type: "sub_frame", url: "https://player.example.com/video/1" });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(asked, 2);
+});
+
+test("a master playlist the app is refused is read here and handed over as text (Dailymotion)", async () => {
+  const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nhttps://vod.example.net/sec(x)/360/manifest.m3u8\n";
+  const url = "https://cdndirector.example.com/manifest/video/x1.m3u8?sec=abc";
+  const b = load({ tabs: [PAGE], fetch: () => ({ body: master }),
+                   native: (m) => (m.manifest ? { ok: true } : { ok: false, error: `can't download “${url}”: 403 Forbidden` }) });
+  const answer = await b.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });
+  assert.equal(answer.ok, true);
+  const adds = b.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(adds.length, 2, "asked once with the address, then with the playlist's text");
+  assert.equal(adds[1].manifest, master);
+  assert.deepEqual(adds[1].urls, [url], "its address goes too, for the addresses in it");
+  // Its token run out (the playlist answers the browser too with 403 now): the copy kept when it was listed goes.
+  let reads = 0;
+  const d = load({ tabs: [PAGE], fetch: () => (++reads === 1 ? { body: master, headers: { "content-type": "application/vnd.apple.mpegurl" } } : { status: 403, body: "" }),
+                   native: (m) => (m.manifest ? { ok: true } : { ok: false, error: `can't download “${url}”: 403 Forbidden` }) });
+  await d.respond({ url, responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }] });
+  const late = await d.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true, quality: "360" });
+  assert.equal(late.ok, true, "added from the kept copy");
+  const lateAdds = d.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(lateAdds.at(-1).manifest, master);
+  assert.equal(lateAdds.at(-1).quality, "360", "with the quality chosen");
+  // Any other failure isn't asked again.
+  const c = load({ tabs: [PAGE], fetch: () => ({ body: master }), native: () => ({ ok: false, error: "404 Not Found" }) });
+  await c.ask({ type: "add", tabId: 1, item: { url, kind: "stream" }, start: true });
+  assert.equal(c.sent.filter((m) => m.command === "add").length, 1);
+});
+
 test("a player that sent no Referer is handed over without one, even after the background script slept", async () => {
   const b = load({ tabs: [PAGE], fetch: () => ({ body: VOD }) });
   const url = "https://player.example.org/m3u8/7075342";
@@ -319,6 +398,41 @@ test("the page's button on a file the page holds itself (WhatsApp Web) has the p
   // A sound the page holds is named by its type.
   await b.ask({ type: "page-button", player: { src: "blob:https://web.whatsapp.com/77", kind: "audio", seconds: 9, blob: { size: 9000, type: "audio/ogg" } } }, { tab: WHATSAPP });
   assert.match(b.sent.filter((m) => m.command === "add")[1].name, /\.ogg$/);
+});
+
+test("a status's picture at a blob: address, and a video its service worker serves, come from the page's copy (WhatsApp)", async () => {
+  const WHATSAPP = { id: 1, url: "https://web.whatsapp.com/", title: "WhatsApp" };
+  const b = load({ tabs: [WHATSAPP], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
+  const picture = { src: "blob:https://web.whatsapp.com/9a1", kind: "image", seconds: 0, blob: { size: 120000, type: "image/jpeg" } };
+  assert.equal((await b.ask({ type: "page-button", player: picture }, { tab: WHATSAPP, frameId: 0 })).ok, true);
+  const add = b.sent.filter((m) => m.command === "add").at(-1);
+  assert.deepEqual([add.size, add.name], [120000, "WhatsApp.jpg"]);
+  assert.equal(b.toTabs.at(-1).src, picture.src, "the page sends its copy");
+  // A picture the page holds whose size can't be read isn't offered.
+  const none = await b.ask({ type: "page-button", player: { ...picture, blob: null } }, { tab: WHATSAPP, frameId: 0 });
+  assert.equal(none.ok, false);
+  // Its own site's address the network answers 404 (its service worker plays it): asked for first, then, refused, the
+  // page's copy.
+  const video = { src: "https://web.whatsapp.com/stream/video?key=false_status@broadcast_3AB7", kind: "video", seconds: 30,
+                  blob: { size: 2000000, type: "video/mp4" } };
+  const w = load({ tabs: [WHATSAPP], tabMessage: () => ({ ok: true }),
+                   native: (m) => (m.urls ? { ok: false, error: `can't download “${m.urls[0]}”: 404 Not Found` } : { ok: true }) });
+  assert.equal((await w.ask({ type: "page-button", player: video }, { tab: WHATSAPP, frameId: 0 })).ok, true);
+  const adds = w.sent.filter((m) => m.command === "add").map(plain);
+  assert.deepEqual(adds[0].urls, [video.src], "its address first");
+  assert.deepEqual([adds[1].urls, adds[1].size], [undefined, 2000000], "then the page's copy");
+  assert.equal(w.toTabs.at(-1).src, video.src);
+});
+
+test("a same-site file on a page with a service worker keeps its address and its own name (reviewer)", async () => {
+  const SITE = { id: 1, url: "https://pwa.example.com/gallery", title: "Gallery" };
+  const b = load({ tabs: [SITE], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
+  const photo = { src: "https://pwa.example.com/uploads/IMG_1234.jpg", kind: "image", seconds: 0, blob: { size: 90000, type: "image/jpeg" } };
+  assert.equal((await b.ask({ type: "page-button", player: photo }, { tab: SITE, frameId: 0 })).ok, true);
+  const adds = b.sent.filter((m) => m.command === "add").map(plain);
+  assert.equal(adds.length, 1, "downloaded as itself, no page's copy");
+  assert.deepEqual(adds[0].urls, [photo.src]);
+  assert.equal(b.toTabs.filter((m) => m.type === "blob-download").length, 0);
 });
 
 test("Take downloads is set to the switch's state, never flipped", async () => {
