@@ -291,6 +291,23 @@ fn every_state_and_alert_is_pictured_in_light_and_dark() {
         h.get_by_role_and_label(Role::Button, t::LOCK).hover();
         h.run_steps(4);
     });
+    both("hover_delete", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Row, "files.example.org").click();
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::Button, t::DELETE).hover();
+        h.run_steps(4);
+    });
+    both_with("hover_unlock", SIZE, &mut results, |m| {
+        three(m);
+        m.vault().lock();
+    }, |h| {
+        h.get_by_role_and_label(Role::Button, t::UNLOCK).hover();
+        h.run_steps(4);
+    });
+    both_with("hover_create", SIZE, &mut results, |_| {}, |h| {
+        h.get_by_role_and_label(Role::Button, t::CREATE_PASSWORD).hover();
+        h.run_steps(4);
+    });
     both("hover_password", SIZE, &mut results, |h| {
         h.get_by_role_and_label(Role::Button, t::CHANGE_PASSWORD).hover();
         h.run_steps(4);
