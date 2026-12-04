@@ -462,3 +462,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Windows
   - [ ] Android
   - [ ] Browser extension
+- [x] **Keep the shared core, the desktop-only and the Android-only parts apart in the spec and the docs; each platform's caveats handled on their own.** *Requested 2026-12-04 · Mac, Linux, Windows, Android.* His words: the Android app and the desktop app "have a shared core but different requirements and specs, set by their unique platforms", with "a clear distinction between shared core functionality, desktop-only functionality and mobile-only functionality"; there will be some overlap, but each platform's specific caveats are handled independently. `SPECIFICATION.md` now reads Part I shared core (`core/`, `ffi/`, `extension/`), Part II desktop only, Part III Android only, with a table of which part each topic is in; section numbers stay the topics' IDs in every part. `design/android/layout.md`, `docs/agents/android.md` and `CLAUDE.md` say where each kind of rule goes; the 1:1 rule holds between the desktop systems only. Done in #92.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
