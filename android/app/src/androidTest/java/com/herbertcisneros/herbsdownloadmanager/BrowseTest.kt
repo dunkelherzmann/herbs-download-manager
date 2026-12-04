@@ -948,6 +948,31 @@ class BrowseTest : Base() {
         }
     }
 
+    /**
+     * With `shots` (light or dark) and `shotsDir` (a run of the format tests by hand, as shots.sh passes them), the
+     * format tests picture their menus for the design check into Download/shotsDir; without them, nothing.
+     */
+    private val shotsMode = InstrumentationRegistry.getArguments().getString("shots")
+    private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+    @org.junit.Before fun shotsMode() {
+        if (shotsMode == null) return
+        shell("cmd uimode night ${if (shotsMode == "dark") "yes" else "no"}")
+        Thread.sleep(1500)
+    }
+    @org.junit.After fun lightAgain() {
+        if (shotsMode != null) shell("cmd uimode night no")
+    }
+    private fun picture(name: String) {
+        if (shotsMode == null) return
+        rule.waitForIdle()
+        Thread.sleep(700)
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+            InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots").apply { mkdirs() }
+        File(dir, "$name-$shotsMode.png").outputStream().use {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
     private fun askWhy(): String = askProbe()?.first?.optString("why") ?: ""
 
     /** Taps the pop-up's button `name` with a real tap where it is on screen. */
@@ -990,6 +1015,7 @@ class BrowseTest : Base() {
         rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
         rule.onNodeWithTag("format:mp3").assertIsNotEnabled()
         rule.onNode(hasText("Its sound is AAC", substring = true)).assertExists()
+        picture("found-format-menu")
         rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
         // The sound alone needs no quality.
         rule.onAllNodes(hasTestTag("Quality to download") and hasAnyAncestor(card)).assertCountEquals(0)
@@ -1003,6 +1029,7 @@ class BrowseTest : Base() {
         foundSheet()
         rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
         rule.onNodeWithTag("format:mkv").performClick()
+        picture("found-format-mkv")
         rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(card)).performScrollTo().performClick()
         // The lowest quality, the quickest to download.
         val qualities = page.items.first { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 }.optJSONArray("qualities")!!
@@ -1047,6 +1074,11 @@ class BrowseTest : Base() {
         }
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
         assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to true), formats)
+        picture("helper-formats")
+        // A dimmed format says why when tapped, and the menu stays open.
+        tapAsk("mp3")
+        runCatching { waitUntil(10) { askWhy().contains("AAC") } }.onFailure { throw AssertionError("why: '${askWhy()}'", it) }
+        picture("helper-formats-why")
         tapAsk("mkv")
         val file = runCatching { theDownload(300) }.getOrElse {
             throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText} ${it.url.take(80)}" }}; button ${helperStates()}", it)

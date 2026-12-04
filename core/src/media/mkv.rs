@@ -715,6 +715,44 @@ mod tests {
     }
 
     #[test]
+    fn a_stream_that_starts_late_starts_at_0_and_keeps_the_gap_between_its_tracks() {
+        // As a stream joined from the middle of a live one: the video's first frame at 10 s, the sound's at 10.5 s.
+        let (dir, mut sp) = spool("late");
+        let mut video = Vec::new();
+        for i in 0..30i64 {
+            let at = sp.put(&[i as u8; 3]).unwrap();
+            video.push(Sample { dts: 900_000 + i * 3000, cts: 0, duration: 3000, sync: i == 0, offset: at, size: 3 });
+        }
+        let mut sound = Vec::new();
+        for i in 0..10i64 {
+            let at = sp.put(&[0xA0, i as u8]).unwrap();
+            sound.push(Sample { dts: 504_000 + i * 1024, cts: 0, duration: 1024, sync: true, offset: at, size: 2 });
+        }
+        let tracks = [
+            track(Kind::Video, 90_000, avc_entry(), video),
+            track(Kind::Audio, 48_000, sound_entry(b"mp4a", 2, 48_000, Some((b"esds", &ESDS_AAC))), sound),
+        ];
+        let path = dir.join("out.mkv");
+        write(&path, &tracks, &mut sp).unwrap();
+        let d = std::fs::read(&path).unwrap();
+        let seg = children(&d, 0, d.len())[1];
+        let parts = children(&d, seg.body, seg.end);
+        let cluster = parts.iter().copied().find(|e| e.id == CLUSTER).unwrap();
+        assert_eq!(uint_of(&d, one(&d, cluster, 0xE7)), 0);
+        let blocks: Vec<(u8, i16)> = children(&d, cluster.body, cluster.end)
+            .into_iter()
+            .filter(|e| e.id == SIMPLE_BLOCK)
+            .map(|b| (d[b.body] & 0x7f, i16::from_be_bytes([d[b.body + 1], d[b.body + 2]])))
+            .collect();
+        assert_eq!(blocks[0], (1, 0), "the video first, at 0: {blocks:?}");
+        assert_eq!(blocks.iter().find(|b| b.0 == 2), Some(&(2, 500)), "the sound half a second later: {blocks:?}");
+        assert!(blocks.windows(2).all(|w| w[0].1 <= w[1].1), "{blocks:?}");
+        let info = parts.iter().copied().find(|e| e.id == INFO).unwrap();
+        assert_eq!(float_of(&d, one(&d, info, 0x4489)), 1000.0, "the video's 1 s, the sound ending before it");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn each_codec_has_its_matroska_name_and_private_data() {
         let t = |entry: Vec<u8>, kind: Kind| track(kind, 48_000, entry, Vec::new());
         let visual = |kind: &[u8; 4], child: Option<(&[u8; 4], &[u8])>| {
@@ -765,8 +803,9 @@ mod tests {
         // An unknown descriptor before the decoder config is stepped over by its length.
         let other = [0, 0, 0, 0, 7, 3, 1, 2, 3, 4, 13, 0x6B, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         assert_eq!(esds_config(&other), Some((0x6B, Vec::new())));
-        // A length over 127 takes two bytes (0x81 0x02: 130), and the decoder config is found after it.
-        let long = [&[0u8, 0, 0, 0, 7, 0x81, 0x02][..], &[0; 130], &[4, 13, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x11, 0x90]].concat();
+        // A length over 127 takes two bytes (0x81 0x02: 130), and the decoder config is found after it (the skipped bytes
+        // not zeros, which would read as empty descriptors and hide a wrong length).
+        let long = [&[0u8, 0, 0, 0, 7, 0x81, 0x02][..], &[0x09; 130], &[4, 13, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x11, 0x90]].concat();
         assert_eq!(esds_config(&long), Some((0x40, vec![0x11, 0x90])));
     }
 }
