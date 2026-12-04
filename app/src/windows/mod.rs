@@ -149,8 +149,9 @@ impl Open {
             if let Some(a) = drawn {
                 action = Some(a);
             }
-            // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls.
-            if self.overflow > 0.5 && !self.fitted {
+            // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls. (Drawn
+            // inside the main window, as in the tests, the command would resize the main window instead.)
+            if self.overflow > 0.5 && !self.fitted && class != ViewportClass::EmbeddedWindow {
                 self.fitted = true;
                 let size = ui.ctx().input(|i| i.viewport().inner_rect).map(|r| r.size()).unwrap_or(self.size());
                 let grown = size + egui::vec2(0.0, self.overflow.ceil());

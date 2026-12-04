@@ -23,10 +23,12 @@ use crate::windows::{self, Action, Kind, Open};
 use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
 
-/// How often the list is read from the engine (about four times a second).
 /// A line of the list's text and its width on the Mac, whose text the columns' first widths are measured from.
 const COLUMN_SAMPLE: (&str, f32) = ("0 bytes / Unknown · Failed (404 Not Found) · Connections", 325.125);
+/// The Name column's narrowest first width, when the other columns are widened to fit a system's text.
+const NAME_AT_LEAST: f32 = 184.0;
 
+/// How often the list is read from the engine (about four times a second).
 pub const REFRESH: Duration = Duration::from_millis(250);
 /// How long a note stays in the footer.
 const NOTICE_FOR: Duration = Duration::from_secs(8);
@@ -782,10 +784,15 @@ impl MainWindow {
         // The first widths come from the Mac's text: a system whose text runs wider gets columns as much wider.
         if !std::mem::replace(&mut self.columns_fitted, true) {
             let sample = ui.fonts_mut(|f| f.layout_no_wrap(COLUMN_SAMPLE.0.into(), egui::TextStyle::Body.resolve(ui.style()), Color32::WHITE).size().x);
-            let ratio = sample / COLUMN_SAMPLE.1;
+            // Name takes what the others leave; they grow no further than leaves it room for a file's name.
+            let shown = self.layout.columns();
+            let others: f32 = shown.iter().filter(|c| **c != Column::Name).map(|c| self.layout.width(*c)).sum();
+            let spacing = ui.spacing().item_spacing.x * shown.len() as f32;
+            let fits = (ui.available_width() - spacing - NAME_AT_LEAST) / others.max(1.0);
+            let ratio = (sample / COLUMN_SAMPLE.1).min(fits);
             if ratio > 1.0 {
                 for c in Column::ALL.into_iter().filter(|c| *c != Column::Name) {
-                    self.layout.set_width(c, (self.layout.width(c) * ratio).ceil());
+                    self.layout.set_width(c, (self.layout.width(c) * ratio).floor());
                 }
             }
         }
