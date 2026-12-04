@@ -196,8 +196,16 @@ fn the_layout_is_remembered_and_bad_lines_keep_the_defaults() {
     l.set_width(Column::Status, 180.0);
     l.sort = Sort { column: Column::Size, ascending: true };
     l.keep_on_top = true;
+    // Size dragged before Status, Name to the end.
+    l.move_column(Column::Size, Some(Column::Status));
+    l.move_column(Column::Name, None);
+    assert_eq!(&l.columns()[..3], &[Column::Size, Column::Status, Column::Speed]);
+    assert_eq!(*l.columns().last().unwrap(), Column::Name);
     let back = Layout::from_text(&l.to_text());
     assert_eq!(back, l);
+    // An older layout without some columns keeps those after the named ones.
+    let old = Layout::from_text("column size 100 1\ncolumn name 220 1\n");
+    assert_eq!(&old.order[..3], &[Column::Size, Column::Name, Column::Note]);
     assert!(back.is_shown(Column::Name), "Name can't be hidden");
     let odd = Layout::from_text("sidebar 9999 1\ncolumn status 5 1\nsort nothing 1\nfilter Nowhere -\nnonsense\n");
     assert_eq!(odd.sidebar_width, 360.0, "kept within 190–360");

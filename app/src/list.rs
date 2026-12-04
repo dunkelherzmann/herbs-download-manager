@@ -362,6 +362,8 @@ pub struct Layout {
     pub kind: Option<FileKind>,
     pub shown: [bool; 11],
     pub widths: [f32; 11],
+    /// The columns in the order the list shows them (their titles can be dragged).
+    pub order: [Column; 11],
     pub sort: Sort,
     pub keep_on_top: bool,
 }
@@ -376,6 +378,7 @@ impl Default for Layout {
             kind: None,
             shown: Column::ALL.map(Column::shown_at_first),
             widths: Column::ALL.map(Column::initial_width),
+            order: Column::ALL,
             sort: Sort::default(),
             keep_on_top: false,
         }
@@ -405,13 +408,25 @@ impl Layout {
 
     /// The columns the list shows, in order.
     pub fn columns(&self) -> Vec<Column> {
-        Column::ALL.into_iter().filter(|c| self.is_shown(*c)).collect()
+        self.order.into_iter().filter(|c| self.is_shown(*c)).collect()
+    }
+
+    /// Moves a column to just before another (None: to the end), as dragging its title does.
+    pub fn move_column(&mut self, c: Column, before: Option<Column>) {
+        if before == Some(c) {
+            return;
+        }
+        let mut order: Vec<Column> = self.order.into_iter().filter(|o| *o != c).collect();
+        let at = before.and_then(|b| order.iter().position(|o| *o == b)).unwrap_or(order.len());
+        order.insert(at, c);
+        self.order.copy_from_slice(&order);
     }
 
     /// One line per thing remembered; the Linux app's `column` and `sort` lines read the same.
     pub fn to_text(&self) -> String {
         let mut out = format!("sidebar {} {}\n", self.sidebar_width.round(), self.sidebar_shown as u8);
-        for c in Column::ALL {
+        // In the columns' order, as the Linux app writes them.
+        for c in self.order {
             out.push_str(&format!("column {} {} {}\n", c.key(), self.width(c).round(), self.is_shown(c) as u8));
         }
         out.push_str(&format!("sort {} {}\n", self.sort.column.key(), self.sort.ascending as u8));
@@ -425,6 +440,7 @@ impl Layout {
     /// Reads what `to_text` wrote; anything it doesn't know, or out of range, keeps its default.
     pub fn from_text(text: &str) -> Layout {
         let mut l = Layout::default();
+        let mut order: Vec<Column> = Vec::new();
         for line in text.lines() {
             let parts: Vec<&str> = line.split(' ').collect();
             match parts.as_slice() {
@@ -436,6 +452,9 @@ impl Layout {
                 }
                 ["column", key, width, shown] => {
                     if let Some(c) = Column::from_key(key) {
+                        if !order.contains(&c) {
+                            order.push(c);
+                        }
                         if let Ok(w) = width.parse::<f32>()
                             && (30.0..=2000.0).contains(&w)
                         {
@@ -464,6 +483,10 @@ impl Layout {
                 _ => {}
             }
         }
+        // Columns the text didn't name keep their place after the ones it did.
+        let rest: Vec<Column> = Column::ALL.into_iter().filter(|c| !order.contains(c)).collect();
+        order.extend(rest);
+        l.order.copy_from_slice(&order);
         l
     }
 }

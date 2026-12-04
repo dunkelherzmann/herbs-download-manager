@@ -28,8 +28,8 @@ fn column_samples(c: Column) -> &'static [&'static str] {
     match c {
         Column::Status => &["Failed (404 Not Found)", "Downloading 100%"],
         Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
-        Column::Speed => &["88.8 MB/s"],
-        Column::TimeLeft => &["8 h 88 min"],
+        Column::Speed => &["10.5 MB/s"],
+        Column::TimeLeft => &["1 h 05 min"],
         Column::Connections => &["32 / 32"],
         Column::Mirrors => &["2 / 3", "1 of 1"],
         Column::Added | Column::Finished => &["Yesterday at 88:88"],
@@ -41,7 +41,9 @@ const COLUMN_PAD: f32 = 12.0;
 /// Room for the sort mark beside a title.
 const SORT_MARK_ROOM: f32 = 16.0;
 /// The Name column's narrowest first width, when the other columns are widened to fit a system's text.
-const NAME_AT_LEAST: f32 = 184.0;
+const NAME_AT_LEAST: f32 = 150.0;
+/// The columns that give up room first when not all fit, down to their titles: their grey text matters least.
+const GIVE_FIRST: [Column; 4] = [Column::Added, Column::Finished, Column::Location, Column::Note];
 
 /// How often the list is read from the engine (about four times a second).
 pub const REFRESH: Duration = Duration::from_millis(250);
@@ -147,6 +149,8 @@ pub struct MainWindow {
     queued: Option<Command>,
     /// The columns' widths were remembered, or already fitted to this system's text.
     columns_fitted: bool,
+    /// The column whose title is being dragged.
+    column_drag: Option<Column>,
 }
 
 impl MainWindow {
@@ -184,6 +188,7 @@ impl MainWindow {
             awake: None,
             queued: None,
             columns_fitted: false,
+            column_drag: None,
         }
     }
 
@@ -797,20 +802,31 @@ impl MainWindow {
     fn table(&mut self, ui: &mut Ui, shown: &[Row], ids: &[u64], f: &Facts, command: &mut Option<Command>) {
         let palette = theme::of(ui);
         // First widths fit each column's title and its usual text in this system's font, and no wider; Name takes
-        // the rest. If that leaves Name less than its least, the other columns give up room in proportion.
+        // the rest. If that leaves Name less than its least, the grey columns give up room down to their titles
+        // first (Date Added, then Note…), and only then do all of them, in proportion.
         if !std::mem::replace(&mut self.columns_fitted, true) {
             let font = egui::TextStyle::Body.resolve(ui.style());
             let measure = |text: &str| ui.fonts_mut(|f| f.layout_no_wrap(text.into(), font.clone(), Color32::WHITE).size().x);
+            let title_of = |c: Column, sort: Column| (measure(c.title()) + COLUMN_PAD + if sort == c { SORT_MARK_ROOM } else { 0.0 }).ceil();
+            let sort = self.layout.sort.column;
             for c in Column::ALL.into_iter().filter(|c| !column_samples(*c).is_empty()) {
-                let mark = if self.layout.sort.column == c { SORT_MARK_ROOM } else { 0.0 };
-                let title = measure(c.title()) + COLUMN_PAD + mark;
                 let text = column_samples(c).iter().map(|s| measure(s) + COLUMN_PAD).fold(0.0, f32::max);
-                self.layout.set_width(c, title.max(text).ceil());
+                self.layout.set_width(c, title_of(c, sort).max(text.ceil()));
             }
             let shown = self.layout.columns();
-            let others: f32 = shown.iter().filter(|c| **c != Column::Name).map(|c| self.layout.width(*c)).sum();
             let spacing = ui.spacing().item_spacing.x * shown.len() as f32;
-            let fits = (ui.available_width() - spacing - NAME_AT_LEAST) / others.max(1.0);
+            let room = ui.available_width() - spacing - NAME_AT_LEAST;
+            let others = |l: &Layout| shown.iter().filter(|c| **c != Column::Name).map(|c| l.width(*c)).sum::<f32>();
+            for c in GIVE_FIRST.into_iter().filter(|c| shown.contains(c)) {
+                let over = others(&self.layout) - room;
+                if over <= 0.0 {
+                    break;
+                }
+                let least = title_of(c, sort);
+                let w = self.layout.width(c);
+                self.layout.set_width(c, (w - over).max(least.min(w)));
+            }
+            let fits = room / others(&self.layout).max(1.0);
             if fits < 1.0 {
                 for c in Column::ALL.into_iter().filter(|c| *c != Column::Name) {
                     self.layout.set_width(c, (self.layout.width(c) * fits).floor());
@@ -820,11 +836,17 @@ impl MainWindow {
         let columns = self.layout.columns();
         let (now, home, system) = ((self.clock)(), self.home.clone(), self.system);
         let label_color = ui.visuals().text_color();
+        // The system's accent, before the list's own selection tint is set below.
+        let accent = ui.visuals().selection.bg_fill;
         let modifiers = ui.input(|i| i.modifiers);
         let mut clicked: Option<(u64, bool)> = None;
         let mut right_clicked: Option<u64> = None;
         let mut sort = self.layout.sort;
         let mut widths: Vec<f32> = Vec::new();
+        // Each title's place, for dragging a column to another (as AppKit's titles drag).
+        let mut titles: Vec<(Column, egui::Rect)> = Vec::new();
+        let mut dragging = self.column_drag;
+        let mut moved: Option<(Column, Option<Column>)> = None;
         let selection = &self.selection;
         let layout = &self.layout;
         let window = &*self;
@@ -862,7 +884,7 @@ impl MainWindow {
                         let mut title_area = None;
                         header.col(|ui| {
                             // The column's own place: the cell's response can reach past it, over the next title.
-                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(("title", c.key())), Sense::click()));
+                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(("title", c.key())), Sense::click_and_drag()));
                             ui.add_space(4.0);
                             ui.label(RichText::new(c.title()).color(palette.secondary));
                             if sort.column == *c {
@@ -871,6 +893,10 @@ impl MainWindow {
                         });
                         let Some(cell) = title_area else { continue };
                         header_band = header_band.union(cell.rect);
+                        titles.push((*c, cell.rect));
+                        if cell.drag_started() {
+                            dragging = Some(*c);
+                        }
                         let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", c.title())]));
                         cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, c.title()));
                         if cell.clicked() {
@@ -917,6 +943,30 @@ impl MainWindow {
                         response.context_menu(|ui| context_menu(ui, f, system, command));
                     });
                 });
+            // A dragged title: an accent line where it would go, and the move when it's let go.
+            if let Some(moving) = dragging {
+                let pointer = ui.ctx().pointer_interact_pos();
+                let target = pointer.map(|p| drop_place(&titles, p.x));
+                if let (Some((x, _)), Some(p)) = (target, pointer) {
+                    ui.painter().line_segment([egui::pos2(x, header_band.top() + 2.0), egui::pos2(x, header_band.bottom() - 2.0)], Stroke::new(2.0, accent));
+                    // The title itself follows the pointer, lifted on a tinted chip.
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let galley = ui.painter().layout_no_wrap(moving.title().into(), font, label_color);
+                    // Beside the pointer, so the line where it will go stays in sight.
+                    let size = galley.size() + vec2(16.0, 6.0);
+                    let chip = egui::Rect::from_min_size(egui::pos2(p.x + 8.0, header_band.center().y - size.y / 2.0), size);
+                    let layer = ui.painter().clone().with_layer_id(egui::LayerId::new(egui::Order::Tooltip, ui.id().with("column drag")));
+                    layer.rect(chip, 6.0, palette.capsule_on.gamma_multiply(0.92), Stroke::new(1.0, accent), egui::StrokeKind::Inside);
+                    layer.galley(chip.center() - galley.size() / 2.0, galley, label_color);
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                }
+                if !ui.input(|i| i.pointer.any_down()) {
+                    if let Some((_, before)) = target {
+                        moved = Some((moving, before));
+                    }
+                    dragging = None;
+                }
+            }
             // A short line after each title but the last, where the columns meet.
             let mut x = table_left - spacing / 2.0;
             for w in widths.iter().take(widths.len().saturating_sub(1)) {
@@ -925,6 +975,10 @@ impl MainWindow {
                 ui.painter().line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], separator);
             }
         });
+        self.column_drag = dragging;
+        if let Some((c, before)) = moved {
+            self.layout.move_column(c, before);
+        }
         // Each column keeps the width it was given; Name fills what's left.
         for (c, w) in columns.iter().zip(&widths).filter(|(c, _)| **c != Column::Name) {
             self.layout.set_width(*c, w.round());
@@ -1836,6 +1890,17 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
         *command = Some(c);
     }
+}
+
+/// Where a dragged title would go for a pointer at `x`: the line's place, and the column it would go before (None:
+/// after the last).
+fn drop_place(titles: &[(Column, egui::Rect)], x: f32) -> (f32, Option<Column>) {
+    for (c, r) in titles {
+        if x < r.center().x {
+            return (r.left(), Some(*c));
+        }
+    }
+    (titles.last().map_or(x, |(_, r)| r.right()), None)
 }
 
 /// The context menu of the selected downloads (§4.1, as the Mac builds it): Rename and Move To only for one finished

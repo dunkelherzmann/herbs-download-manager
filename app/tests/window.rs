@@ -141,12 +141,48 @@ fn every_column_shown_at_first_fits_the_first_window_size() {
     let layout = &h.state().layout;
     let end = lefts.last().unwrap() + layout.width(*last);
     assert!(end <= right, "{} ends at {end} past the window's {right}", last.title());
-    assert!(lefts[1] - lefts[0] >= 180.0, "Name keeps room for a file's name: {}", lefts[1] - lefts[0]);
+    assert!(lefts[1] - lefts[0] >= 150.0, "Name keeps room for a file's name: {}", lefts[1] - lefts[0]);
     // Each column is wide enough for its title and its usual text in this system's font (the Designer's round 2).
     for (c, pair) in shown.iter().zip(lefts.windows(2)) {
         let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
         let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(c.title().into(), font, egui::Color32::WHITE).size().x);
         assert!(pair[1] - pair[0] >= words + 8.0, "{}'s title touches the next column ({} wide for {words})", c.title(), pair[1] - pair[0]);
+    }
+    // Status and Size show their usual longest text whole (the Designer's round 2: cut on the PC fonts).
+    for (c, text) in [(hdm_app::list::Column::Status, "Failed (404 Not Found)"), (hdm_app::list::Column::Size, "0 bytes / Unknown")] {
+        let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
+        let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.into(), font, egui::Color32::WHITE).size().x);
+        assert!(layout.width(c) >= words, "{} is {} wide for \"{text}\" ({words})", c.title(), layout.width(c));
+    }
+}
+
+/// A column title drags to another place (as AppKit's do): an accent line shows where it will go, and the order is
+/// remembered with the layout.
+#[test]
+fn a_column_title_drags_to_another_place() {
+    use hdm_app::list::Column;
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(sample()), theme);
+        let size = h.get_by_role_and_label(Role::Button, Column::Size.title()).rect().center();
+        let note = h.get_by_role_and_label(Role::Button, Column::Note.title()).rect();
+        h.drag_at(size);
+        h.run_steps(1);
+        for step in 1..=6 {
+            h.hover_at(size + (egui::pos2(note.left() + 6.0, size.y) - size) * (step as f32 / 6.0));
+            h.run_steps(1);
+        }
+        picture(&mut h, &format!("main_window/column_drag_{}_{suffix}", common::SYSTEM), &mut results);
+        h.drop_at(egui::pos2(note.left() + 6.0, size.y));
+        h.run_steps(3);
+        let columns = h.state().layout.columns();
+        assert_eq!(&columns[..3], &[Column::Name, Column::Size, Column::Note], "Size goes before Note");
+        assert_eq!(h.state().layout.sort, hdm_app::list::Sort::default(), "a drag doesn't sort");
+        // The titles follow the new order, and it's remembered.
+        let size_now = h.get_by_role_and_label(Role::Button, Column::Size.title()).rect().left();
+        let note_now = h.get_by_role_and_label(Role::Button, Column::Note.title()).rect().left();
+        assert!(size_now < note_now);
+        assert!(h.state().layout_text().find("column size").unwrap() < h.state().layout_text().find("column note").unwrap());
     }
 }
 
@@ -213,7 +249,35 @@ fn the_main_menu_opens_with_its_submenus() {
         h.run_steps(4);
         h.get_all_by_label(t::DELETE).last().unwrap().hover();
         h.run_steps(4);
+        delete_opens_beside_tasks(h);
     });
+    // The smallest window still fits ☰ with Tasks ▸ Delete ▸ open (layout.md), Quit uncovered.
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.set_size(vec2(760.0, 420.0));
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.run_steps(3);
+    h.get_by_label(t::TASKS).hover();
+    h.run_steps(4);
+    h.get_all_by_label(t::DELETE).last().unwrap().hover();
+    h.run_steps(4);
+    delete_opens_beside_tasks(&h);
+    for item in [t::DELETE_SELECTED, t::DELETE_ALL] {
+        let r = h.get_by_label_contains(item).rect();
+        assert!(r.left() >= 0.0 && r.right() <= 760.0 && r.bottom() <= 420.0, "{item} at {r:?} leaves the 760×420 window");
+    }
+}
+
+/// Delete ▸ opens on the side Tasks ▸ opened on (the left, at the window's right edge), so it covers neither Tasks nor
+/// the ☰ menu's Quit.
+fn delete_opens_beside_tasks(h: &Harness<'_, App>) {
+    let entire = h.get_by_label(t::DELETE_ALL).rect();
+    // Tasks ▸'s own Delete ▸ item (the toolbar's Delete is higher up).
+    let tasks = h.get_all_by_label(t::DELETE).map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    assert!(entire.right() <= tasks.left(), "Delete ▸ ({entire:?}) opens over Tasks ▸ ({tasks:?})");
+    // Its accessible name ends with its key.
+    let quit = h.get_by_label_contains(System::CURRENT.quit()).rect();
+    assert!(!entire.intersects(quit), "Delete ▸ covers Quit");
 }
 
 #[test]

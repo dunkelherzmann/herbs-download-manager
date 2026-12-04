@@ -1175,8 +1175,6 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.37.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bec9144f49b7a28b5f395d3147e325b4fe3e77ba686eac11d1bdf0a7da3f375f"
 dependencies = [
  "accesskit",
  "ahash",
@@ -1969,6 +1967,8 @@ dependencies = [
  "arboard",
  "block2 0.6.2",
  "chrono",
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
  "eframe",
  "egui",
  "egui_extras",
@@ -1981,6 +1981,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-user-notifications 0.3.2",
  "open",
+ "reqwest",
  "rfd",
  "tokio",
  "windows",

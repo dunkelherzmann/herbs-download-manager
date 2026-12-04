@@ -51,6 +51,9 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     hdm_app::crash::install(data_dir.join("crashes"));
+    // §9.2: the system's proxy for each address, set before the Manager makes its client.
+    let args: Vec<String> = std::env::args().collect();
+    hdm_app::proxy::install(hdm_app::proxy::test_pac(&args, test_copy));
     let manager = match Manager::open_forgetting_sign_ins(&data_dir) {
         Ok(m) => m,
         Err(e) => {
@@ -67,7 +70,6 @@ fn main() -> eframe::Result {
         eprintln!("hdm can't reach the app: {e}");
     }
     // Test hook, as the Mac and Linux apps have: `--add URL` (repeatable) adds and starts a download.
-    let args: Vec<String> = std::env::args().collect();
     for pair in args.windows(2).filter(|p| p[0] == "--add") {
         let s = manager.settings();
         let folder = hdm_app::save_folder(&manager);

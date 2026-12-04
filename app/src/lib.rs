@@ -11,6 +11,7 @@ pub mod icons;
 pub mod list;
 pub mod main_window;
 pub mod open_with;
+pub mod proxy;
 pub mod queue_done;
 pub mod segments_bar;
 pub mod system;

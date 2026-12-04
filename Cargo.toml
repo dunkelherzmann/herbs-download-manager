@@ -12,6 +12,7 @@ license = "MIT"
 # Super reaches egui outside the Mac (Ctrl+Super+S and Ctrl+Super+T on Linux): vendor/egui-winit/PATCH.md.
 [patch.crates-io]
 egui-winit = { path = "vendor/egui-winit" }
+egui = { path = "vendor/egui" }
 
 [profile.release]
 lto = "thin"
