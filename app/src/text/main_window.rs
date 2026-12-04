@@ -345,4 +345,4 @@ pub const USER_NAME_HOVER: &str = "Your user name on this site";
 pub const PASSWORD_FIELD: &str = "Password";
 pub const PASSWORD_HOVER: &str = "Your password on this site";
 pub const SIGN_IN: &str = "Sign In";
-pub const SIGN_IN_HOVER: &str = "Start the download again with this user name and password";
+pub const SIGN_IN_HOVER: &str = "Start the download again with this user name and password (Return)";

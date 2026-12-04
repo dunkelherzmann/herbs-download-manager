@@ -1005,7 +1005,7 @@ def crash_report(c):
 def dialogs(c):
     """The alerts and sheets, each as it shows over its window near the top: icon, bold question, the explanation,
     Cancel first (left) and the default (filled)."""
-    p = Pic(1240, 960, c)
+    p = Pic(1240, 800, c)
     cards = []
 
     def card(x, y, w, title, lines, buttons, extra=None, n=21):

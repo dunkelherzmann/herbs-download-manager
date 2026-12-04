@@ -9,10 +9,26 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers, Theme, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotResults};
-use hdm_app::commands::Window;
+use hdm_app::commands::{Command, Window};
 use hdm_app::main_window::{Dialog, MainWindow};
 use hdm_app::system::System;
 use hdm_app::text::main_window as t;
+
+/// The system the windows are drawn as: the one the tests run on.
+const S: System = System::CURRENT;
+
+/// A menu item's accessible name: its words, then its key as this system writes it, if it has one.
+fn item(words: &str, c: Command) -> String {
+    match c.key_text(S) {
+        key if key.is_empty() => words.to_string(),
+        key => format!("{words} {key}"),
+    }
+}
+
+/// Delete's third answer, naming this system's bin.
+fn trash_too() -> String {
+    t::MOVE_TO_TRASH_TOO.replace("{trash}", S.trash())
+}
 use hdm_app::text::fill;
 
 /// A download's row, found by its accessible name ("name, status").
@@ -204,11 +220,11 @@ fn a_right_click_selects_the_row_and_opens_its_menu() {
     h.run_steps(4);
     assert!(h.state().is_selected(6));
     // A finished download can be renamed and moved; it has no Connections submenu.
-    h.get_by_label("Rename…");
+    h.get_by_label(&item("Rename…", Command::Rename));
     h.get_by_label("Open");
-    assert!(h.get_by_label("Resume ⌘R").accesskit_node().is_disabled(), "a finished download can't be resumed");
+    assert!(h.get_by_label(&item(t::RESUME, Command::Resume)).accesskit_node().is_disabled(), "a finished download can't be resumed");
     assert_eq!(h.get_all_by_label(t::CONNECTIONS).count(), 2, "only the column's title and its words");
-    h.get_by_label(&format!("{} ⌘⌫", t::DELETE_ASK)).click();
+    h.get_by_label(&item(t::DELETE_ASK, Command::DeleteSelected)).click();
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::Delete { ids, .. }) if ids == &vec![6]));
 }
@@ -228,8 +244,8 @@ fn delete_asks_with_cancel_first_and_four_answers() {
     ask_to_delete(&mut h, "report.pdf");
     h.get_by_label("Delete “report.pdf”?");
     h.get_by_label_contains("can't be undone");
-    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, "Move to Trash Too", t::DELETE_FOR_GOOD]
-        .iter()
+    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, &trash_too(), t::DELETE_FOR_GOOD]
+        .into_iter()
         .map(|label| h.get_by_role_and_label(Role::Button, label).rect().left())
         .collect();
     assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove from List, Move to Trash Too, Delete Files for Good: {buttons:?}");
@@ -261,7 +277,7 @@ fn move_to_trash_too_moves_the_files_to_the_systems_bin() {
     let fake = Fake::with(sample());
     let mut h = harness(&fake, Theme::Light);
     ask_to_delete(&mut h, "README.md");
-    h.get_by_label("Move to Trash Too").click();
+    h.get_by_label(&trash_too()).click();
     h.run_steps(3);
     assert_eq!(fake.calls(), ["remove [7] files true"]);
     h.get_by_label(t::UNDO_BUTTON);
@@ -305,7 +321,8 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
     h.run_steps(3);
     assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
     row_named!(h, "report.pdf");
-    h.key_press_modifiers(Modifiers::MAC_CMD | Modifiers::COMMAND | Modifiers::CTRL, Key::S);
+    let key = hdm_app::system::keys::sidebar(S).unwrap();
+    h.key_press_modifiers(key.modifiers, key.logical_key);
     h.run_steps(3);
     assert!(!h.state().layout.sidebar_shown);
     assert!(h.query_by_label("Finished, 3").is_none());
@@ -503,7 +520,7 @@ fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
         h.state_mut().0.crashed(crash_report());
         h.run_steps(3);
     });
-    for (name, button) in [("hover_crash_show", t::SHOW_IN_FINDER), ("hover_crash_copy", t::COPY_REPORT), ("hover_crash_ok", t::OK)] {
+    for (name, button) in [("hover_crash_show", S.show_in_folder()), ("hover_crash_copy", t::COPY_REPORT), ("hover_crash_ok", t::OK)] {
         pictures.extend(both(name, |h| {
             h.state_mut().0.crashed(crash_report());
             h.run_steps(3);
@@ -583,7 +600,7 @@ fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
     assert!(h.state().quitting(), "at 0 the app quits");
 
     let (mut h, _, _) = queue_done(WhenDone::ShutDown, Theme::Light);
-    h.get_by_label("Your Mac will shut down in 60 seconds.");
+    h.get_by_label(&hdm_app::queue_done::sentence(WhenDone::ShutDown, S, 60));
     h.get_by_role_and_label(Role::Button, t::SHUT_DOWN_NOW);
     assert!(h.state_mut().0.cancel_countdown(WhenDone::Sleep).is_err(), "it counts down to shutting down");
     h.state_mut().0.cancel_countdown(WhenDone::ShutDown).unwrap();
@@ -595,7 +612,7 @@ fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
 fn the_countdown_names_the_computer_as_each_system_does() {
     use hd_core::schedule::WhenDone;
     use hdm_app::queue_done::sentence;
-    assert_eq!(sentence(WhenDone::Sleep, System::CURRENT, 5), "Your Mac will go to sleep in 5 seconds.");
+    assert_eq!(sentence(WhenDone::Sleep, System::Mac, 5), "Your Mac will go to sleep in 5 seconds.");
     assert_eq!(sentence(WhenDone::Sleep, System::Linux, 5), "The computer will go to sleep in 5 seconds.");
     assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The computer will shut down in 9 seconds.");
 }
