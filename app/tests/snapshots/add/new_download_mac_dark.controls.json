@@ -23,7 +23,7 @@
 {"role": "TextRun", "label": "Size:", "x": 85.5, "y": 270.7, "w": 26.4, "h": 16.0},
 {"role": "Label", "label": "1.0 MB, resumable · already downloaded", "x": 120.0, "y": 270.7, "w": 225.1, "h": 16.0},
 {"role": "TextRun", "label": "1.0 MB, resumable · already downloaded", "x": 120.0, "y": 270.7, "w": 225.1, "h": 16.0},
-{"role": "CheckBox", "label": "Only the sound", "x": 120.0, "y": 309.7, "w": 103.2, "h": 26.0},
+{"role": "CheckBox", "label": "Only the sound", "x": 120.0, "y": 311.7, "w": 106.2, "h": 22.0},
 {"role": "Label", "label": "Stream:", "x": 68.5, "y": 314.7, "w": 43.5, "h": 16.0},
 {"role": "TextRun", "label": "Stream:", "x": 68.5, "y": 314.7, "w": 43.4, "h": 16.0},
 {"role": "Button", "label": "Cancel", "x": 312.0, "y": 366.9, "w": 84.0, "h": 28.0},

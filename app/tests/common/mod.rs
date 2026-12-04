@@ -107,6 +107,33 @@ pub struct State {
     pub calls: Vec<String>,
     pub removed: Vec<Row>,
     pub segments: std::collections::HashMap<u64, Vec<hd_core::segments::Segment>>,
+    pub speed_limit: std::collections::HashMap<u64, u64>,
+    pub checksum: std::collections::HashMap<u64, hd_core::checksum::Checksum>,
+}
+
+/// What the Download window shows of a download: the main link, a mirror and one that served a different file;
+/// three connections while it runs.
+pub fn detail_of(row: Row, segments: Vec<hd_core::segments::Segment>, speed_limit: Option<u64>, checksum: Option<hd_core::checksum::Checksum>) -> hd_core::manager::Detail {
+    use hd_core::transfer::{ConnInfo, SourceInfo, SourceStatus};
+    let running = row.status.is_running();
+    let mirror = row.url.replace("example.org", "mirror.example.net");
+    let old = row.url.replace("example.org", "old.example.com");
+    let sources = vec![
+        SourceInfo { url: row.url.clone(), status: if running { SourceStatus::Working } else { SourceStatus::Idle }, enabled: true, active: if running { 3 } else { 0 }, speed: if running { 6_900_000 } else { 0 }, bytes: 1_900_000_000 },
+        SourceInfo { url: mirror.clone(), status: if running { SourceStatus::Working } else { SourceStatus::Idle }, enabled: true, active: if running { 1 } else { 0 }, speed: if running { 2_200_000 } else { 0 }, bytes: 900_000_000 },
+        SourceInfo { url: old, status: SourceStatus::DifferentFile, enabled: false, active: 0, speed: 0, bytes: 0 },
+    ];
+    let connections = if running {
+        segments
+            .iter()
+            .filter(|s| s.owner.is_some())
+            .enumerate()
+            .map(|(i, s)| ConnInfo { id: i, source: if i == 1 { mirror.clone() } else { row.url.clone() }, start: s.start, end: s.end, pos: s.pos, bytes: s.pos - s.start, speed: 3_000_000 + 400_000 * i as u64, state: "Downloading".into() })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    hd_core::manager::Detail { row, segments, connections, sources, speed_limit, checksum, verified: None }
 }
 
 /// A fake engine over a shared list; the test keeps a handle to look at it.
@@ -199,6 +226,41 @@ impl Engine for Fake {
     }
     fn segments(&self, id: u64) -> Vec<hd_core::segments::Segment> {
         self.0.lock().unwrap().segments.get(&id).cloned().unwrap_or_default()
+    }
+    fn detail(&self, id: u64) -> Option<hd_core::manager::Detail> {
+        let s = self.0.lock().unwrap();
+        let row = s.rows.iter().find(|r| r.id == id)?.clone();
+        Some(detail_of(row, s.segments.get(&id).cloned().unwrap_or_default(), s.speed_limit.get(&id).copied(), s.checksum.get(&id).cloned()))
+    }
+    fn set_speed_limit(&self, id: u64, limit: Option<u64>) {
+        self.call(format!("set_speed_limit {id} {limit:?}"));
+        let mut s = self.0.lock().unwrap();
+        match limit {
+            Some(l) => s.speed_limit.insert(id, l),
+            None => s.speed_limit.remove(&id),
+        };
+    }
+    fn set_checksum(&self, id: u64, checksum: Option<hd_core::checksum::Checksum>) {
+        self.call(format!("set_checksum {id} {:?}", checksum.as_ref().map(|c| c.algorithm.name())));
+        let mut s = self.0.lock().unwrap();
+        match checksum {
+            Some(c) => s.checksum.insert(id, c),
+            None => s.checksum.remove(&id),
+        };
+    }
+    fn add_mirrors(&self, id: u64, urls: &[String]) -> usize {
+        self.call(format!("add_mirrors {id} {urls:?}"));
+        urls.len()
+    }
+    fn make_main(&self, id: u64, url: &str) -> bool {
+        self.call(format!("make_main {id} {url}"));
+        true
+    }
+    fn remove_source(&self, id: u64, url: &str) {
+        self.call(format!("remove_source {id} {url}"));
+    }
+    fn set_source_enabled(&self, id: u64, url: &str, on: bool) {
+        self.call(format!("set_source_enabled {id} {url} {on}"));
     }
 }
 

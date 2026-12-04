@@ -249,7 +249,7 @@ impl NewDownload {
         widgets::form_row(ui, t::STREAM, LABELS, |ui| {
             let line = vec2(width, ui.spacing().interact_size.y + 4.0);
             ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add_enabled(stream, egui::Checkbox::new(&mut self.sound_only, t::SOUND_ONLY))
+                ui.add_enabled(stream, crate::widgets::Tick::new(&mut self.sound_only, t::SOUND_ONLY))
                     .on_hover_text(t::SOUND_ONLY_HOVER)
                     .on_disabled_hover_text(t::SOUND_ONLY_HOVER);
             });

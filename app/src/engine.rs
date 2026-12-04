@@ -30,6 +30,21 @@ pub trait Engine {
     fn segments(&self, _id: u64) -> Vec<hd_core::segments::Segment> {
         Vec::new()
     }
+    /// What the Download window shows (§6).
+    fn detail(&self, _id: u64) -> Option<hd_core::manager::Detail> {
+        None
+    }
+    fn set_speed_limit(&self, _id: u64, _limit: Option<u64>) {}
+    fn set_checksum(&self, _id: u64, _checksum: Option<hd_core::checksum::Checksum>) {}
+    /// Add Mirror… (§7.1): returns how many were new.
+    fn add_mirrors(&self, _id: u64, _urls: &[String]) -> usize {
+        0
+    }
+    fn make_main(&self, _id: u64, _url: &str) -> bool {
+        false
+    }
+    fn remove_source(&self, _id: u64, _url: &str) {}
+    fn set_source_enabled(&self, _id: u64, _url: &str, _on: bool) {}
 }
 
 impl Engine for Manager {
@@ -76,6 +91,27 @@ impl Engine for Manager {
         Manager::set_connections(self, id, n)
     }
     fn segments(&self, id: u64) -> Vec<hd_core::segments::Segment> {
-        self.detail(id).map(|d| d.segments).unwrap_or_default()
+        Manager::detail(self, id).map(|d| d.segments).unwrap_or_default()
+    }
+    fn detail(&self, id: u64) -> Option<hd_core::manager::Detail> {
+        Manager::detail(self, id)
+    }
+    fn set_speed_limit(&self, id: u64, limit: Option<u64>) {
+        Manager::set_speed_limit(self, id, limit)
+    }
+    fn set_checksum(&self, id: u64, checksum: Option<hd_core::checksum::Checksum>) {
+        Manager::set_checksum(self, id, checksum)
+    }
+    fn add_mirrors(&self, id: u64, urls: &[String]) -> usize {
+        Manager::add_mirrors(self, id, urls)
+    }
+    fn make_main(&self, id: u64, url: &str) -> bool {
+        Manager::make_main(self, id, url)
+    }
+    fn remove_source(&self, id: u64, url: &str) {
+        Manager::remove_source(self, id, url)
+    }
+    fn set_source_enabled(&self, id: u64, url: &str, on: bool) {
+        Manager::set_source_enabled(self, id, url, on)
     }
 }

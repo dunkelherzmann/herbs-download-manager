@@ -4,6 +4,7 @@
 
 pub mod add_links;
 pub mod batch;
+pub mod download;
 pub mod new_download;
 
 use std::path::PathBuf;
@@ -21,24 +22,39 @@ pub enum Action {
     Add { links: Vec<PendingLink>, folder: PathBuf, connections: u32, start: bool },
     /// Close, and list these links in Add Links (a web page's files, a batch).
     AddLinks(Vec<String>),
+    /// The Download window's Pause and Resume (Pause asks first when it would start over), and its Add Mirror….
+    Pause(u64),
+    Resume(u64),
+    AddMirror(u64),
+}
+
+impl Action {
+    /// Whether the window closes once the main window has done it.
+    pub fn closes(&self) -> bool {
+        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_))
+    }
 }
 
 pub enum Kind {
     NewDownload(new_download::NewDownload),
     AddLinks(add_links::AddLinks),
     Batch(batch::Batch),
+    Download(download::DownloadWindow),
 }
 
 pub struct Open {
     pub id: ViewportId,
     pub kind: Kind,
+    shown_title: Option<String>,
+    /// Brought forward in its next frame (opened again while open).
+    pub focus: bool,
 }
 
 impl Open {
     pub fn new(kind: Kind) -> Open {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Open { id: ViewportId::from_hash_of(("hdm window", n)), kind }
+        Open { id: ViewportId::from_hash_of(("hdm window", n)), kind, shown_title: None, focus: false }
     }
 
     pub fn title(&self) -> String {
@@ -46,6 +62,7 @@ impl Open {
             Kind::NewDownload(_) => crate::text::add::NEW_DOWNLOAD.into(),
             Kind::AddLinks(w) => w.title(),
             Kind::Batch(_) => crate::text::add::BATCH.into(),
+            Kind::Download(w) => w.title(),
         }
     }
 
@@ -54,6 +71,7 @@ impl Open {
             Kind::NewDownload(_) => new_download::SIZE,
             Kind::AddLinks(_) => add_links::SIZE,
             Kind::Batch(_) => batch::SIZE,
+            Kind::Download(_) => download::SIZE,
         }
     }
 
@@ -62,6 +80,7 @@ impl Open {
             Kind::NewDownload(_) => new_download::SIZE * egui::vec2(0.85, 1.0),
             Kind::AddLinks(_) => egui::vec2(560.0, 320.0),
             Kind::Batch(_) => batch::SIZE * egui::vec2(0.8, 1.0),
+            Kind::Download(_) => egui::vec2(560.0, 380.0),
         }
     }
 
@@ -71,6 +90,7 @@ impl Open {
             Kind::NewDownload(w) => w.ui(ui),
             Kind::AddLinks(w) => w.ui(ui),
             Kind::Batch(w) => w.ui(ui),
+            Kind::Download(w) => w.ui(ui),
         }
     }
 
@@ -100,8 +120,15 @@ impl Open {
             if let Some(a) = drawn {
                 action = Some(a);
             }
-            // The title follows what it shows ("Add 6 Links").
-            ui.ctx().send_viewport_cmd(ViewportCommand::Title(self.title()));
+            // The title follows what it shows ("Add 6 Links"), sent only when it changes.
+            if std::mem::take(&mut self.focus) {
+                ui.ctx().send_viewport_cmd(ViewportCommand::Focus);
+            }
+            let title = self.title();
+            if self.shown_title.as_deref() != Some(title.as_str()) {
+                ui.ctx().send_viewport_cmd(ViewportCommand::Title(title.clone()));
+                self.shown_title = Some(title);
+            }
             action
         })
     }

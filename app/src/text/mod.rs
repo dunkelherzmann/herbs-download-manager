@@ -3,6 +3,7 @@
 //! move them.
 
 pub mod add;
+pub mod download;
 pub mod main_window;
 
 /// A template with its `{name}` places filled in.

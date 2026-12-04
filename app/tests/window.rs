@@ -84,14 +84,6 @@ fn both(name: &str, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
     results
 }
 
-/// Two clicks at one place (the harness gives each its own frame).
-fn double_click(h: &mut Harness<'_, App>, pos: egui::Pos2) {
-    h.event(egui::Event::PointerMoved(pos));
-    for pressed in [true, false, true, false] {
-        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-    }
-    h.step();
-}
 
 
 #[test]
@@ -299,12 +291,6 @@ fn windows_not_built_yet_say_so() {
     h.get_by_label(t::OK).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
-    // A fresh window: an earlier click within 0.3 s would make these two a triple-click.
-    let mut h = harness_stepping(&Fake::with(sample()), Theme::Light, 0.05);
-    let at = row_named!(h, "photos-2026.zip").rect().center();
-    double_click(&mut h, at);
-    h.run_steps(3);
-    assert_eq!(h.state().dialog(), Some(&Dialog::NotBuilt(Window::Download)), "an unfinished download's window");
 }
 
 #[test]

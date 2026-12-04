@@ -366,7 +366,7 @@ impl AddLinks {
                         let offline = matches!(item.known, Known::Problem(_));
                         row.col(|ui| {
                             let name = fill(t::TICK_NAME, &[("name", &item.name)]);
-                            let tick = ui.checkbox(&mut item.ticked, "").on_hover_text(t::TICK_HOVER);
+                            let tick = ui.add(crate::widgets::Tick::new(&mut item.ticked, "")).on_hover_text(t::TICK_HOVER);
                             tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, item.ticked, &name));
                         });
                         let dim = |text: &str| RichText::new(text).color(palette.secondary);
@@ -403,11 +403,11 @@ impl AddLinks {
             self.sound_only = false;
         }
         ui.horizontal(|ui| {
-            ui.add_enabled(can_mirror, egui::Checkbox::new(&mut self.as_mirrors, t::AS_MIRRORS))
+            ui.add_enabled(can_mirror, crate::widgets::Tick::new(&mut self.as_mirrors, t::AS_MIRRORS))
                 .on_hover_text(t::AS_MIRRORS_HOVER)
                 .on_disabled_hover_text(t::AS_MIRRORS_HOVER);
             ui.add_space(30.0);
-            ui.add_enabled(streams, egui::Checkbox::new(&mut self.sound_only, t::SOUND_OF_STREAMS))
+            ui.add_enabled(streams, crate::widgets::Tick::new(&mut self.sound_only, t::SOUND_OF_STREAMS))
                 .on_hover_text(t::SOUND_OF_STREAMS_HOVER)
                 .on_disabled_hover_text(t::SOUND_OF_STREAMS_HOVER);
         });

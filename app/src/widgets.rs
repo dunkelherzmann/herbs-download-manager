@@ -31,6 +31,15 @@ pub fn form_label(ui: &mut Ui, text: &str, width: f32) {
     });
 }
 
+/// A form's label in the secondary colour, at the right of its column (the Download window's "Link:").
+pub fn form_label_dim(ui: &mut Ui, text: &str, width: f32) {
+    let color = theme::of(ui).secondary;
+    ui.allocate_ui_with_layout(vec2(width, 18.0), Layout::right_to_left(Align::Center), |ui| {
+        ui.set_min_width(width);
+        ui.label(RichText::new(text).color(color));
+    });
+}
+
 /// Secondary text: hints, a size line, a summary.
 pub fn dim(ui: &mut Ui, text: impl Into<String>) -> Response {
     let color = theme::of(ui).secondary;
@@ -181,4 +190,60 @@ pub fn form_row<R>(ui: &mut Ui, label: &str, width: f32, add: impl FnOnce(&mut U
         add(ui)
     })
     .inner
+}
+
+/// A tick box as the Mac draws one: filled with the accent and a white tick when on, an outlined box when off.
+pub struct Tick<'a> {
+    on: &'a mut bool,
+    label: String,
+}
+
+impl<'a> Tick<'a> {
+    pub fn new(on: &'a mut bool, label: impl Into<String>) -> Tick<'a> {
+        Tick { on, label: label.into() }
+    }
+}
+
+impl egui::Widget for Tick<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let side = 15.0;
+        let galley = (!self.label.is_empty()).then(|| {
+            egui::WidgetText::from(self.label.as_str()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button)
+        });
+        let text_size = galley.as_ref().map_or(egui::Vec2::ZERO, |g| g.size() + vec2(6.0, 0.0));
+        let size = vec2(side + text_size.x, ui.spacing().interact_size.y.min(22.0).max(text_size.y));
+        let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+        if response.clicked() {
+            *self.on = !*self.on;
+            response.mark_changed();
+        }
+        let on = *self.on;
+        let label = self.label.clone();
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), on, label.clone()));
+        if ui.is_rect_visible(rect) {
+            let dark = ui.visuals().dark_mode;
+            let p = theme::of(ui);
+            let tick_box = egui::Rect::from_center_size(egui::pos2(rect.left() + side / 2.0, rect.center().y), vec2(side, side));
+            let painter = ui.painter();
+            if on {
+                painter.rect_filled(tick_box, 4.0, theme::accent(dark));
+                let c = tick_box.center();
+                painter.line(vec![c + vec2(-4.0, 0.2), c + vec2(-1.2, 3.2), c + vec2(4.0, -3.4)], egui::Stroke::new(1.8, Color32::WHITE));
+            } else {
+                let fill = ui.visuals().text_edit_bg_color.unwrap_or(p.content);
+                painter.rect_filled(tick_box, 4.0, fill);
+                let edge = if dark { Color32::from_gray(0x6a) } else { Color32::from_gray(0xb4) };
+                painter.rect_stroke(tick_box, 4.0, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+            }
+            if response.hovered() && ui.is_enabled() {
+                painter.rect_filled(tick_box, 4.0, if dark { Color32::from_white_alpha(18) } else { Color32::from_black_alpha(10) });
+            }
+            if let Some(g) = galley {
+                let color = ui.style().interact(&response).text_color();
+                let color = if ui.is_enabled() { ui.visuals().text_color() } else { color };
+                painter.galley(egui::pos2(tick_box.right() + 6.0, rect.center().y - g.size().y / 2.0), g, color);
+            }
+        }
+        response
+    }
 }

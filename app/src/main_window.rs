@@ -63,9 +63,9 @@ pub enum Dialog {
 }
 
 pub struct MainWindow {
-    engine: Box<dyn Engine>,
+    engine: std::rc::Rc<dyn Engine>,
     pub system: System,
-    clock: Box<dyn Fn() -> i64>,
+    clock: std::rc::Rc<dyn Fn() -> i64>,
     rows: Vec<Row>,
     /// Whether the ☰ menu was open in the last frame, so its button looks pressed.
     menu_open: std::cell::Cell<bool>,
@@ -104,9 +104,9 @@ pub struct MainWindow {
 impl MainWindow {
     pub fn new(engine: Box<dyn Engine>, system: System) -> MainWindow {
         MainWindow {
-            engine,
+            engine: std::rc::Rc::from(engine),
             system,
-            clock: Box::new(|| chrono::Utc::now().timestamp()),
+            clock: std::rc::Rc::new(|| chrono::Utc::now().timestamp()),
             rows: Vec::new(),
             menu_open: Default::default(),
             segments: Default::default(),
@@ -150,7 +150,7 @@ impl MainWindow {
 
     /// The time the list's dates are written against (the tests fix it).
     pub fn with_clock(mut self, now: impl Fn() -> i64 + 'static) -> MainWindow {
-        self.clock = Box::new(now);
+        self.clock = std::rc::Rc::new(now);
         self
     }
 
@@ -759,7 +759,7 @@ impl MainWindow {
                 match shown.iter().find(|r| r.id == id) {
                     // Double-click opens a finished file; anything else gets its Download window (§2.2).
                     Some(r) if r.status == Status::Finished && on_disk(r) => open_path(r.path.as_ref().unwrap()),
-                    _ => self.dialog = Some(Dialog::NotBuilt(Window::Download)),
+                    _ => self.open_download(id, windows::download::Tab::Info),
                 }
             } else {
                 self.selection.click(id, ids, modifiers.shift, modifiers.command);
@@ -829,7 +829,7 @@ impl MainWindow {
                 let more = *more;
                 alert(&ctx, heading, body, &buttons, 2, None, |ui| {
                     if more {
-                        ui.checkbox(rest, ta::SAME_FOR_REST);
+                        ui.add(crate::widgets::Tick::new(rest, ta::SAME_FOR_REST));
                     }
                 })
             }
@@ -928,7 +928,31 @@ impl MainWindow {
         self.dialog = Some(Dialog::PauseLost { ids, heading, all });
     }
 
+    /// A download's own window, brought forward when it's open already (§6).
+    pub fn open_download(&mut self, id: u64, tab: windows::download::Tab) {
+        for open in &mut self.windows {
+            if let Kind::Download(w) = &mut open.kind
+                && w.id == id
+            {
+                w.tab = tab;
+                open.focus = true;
+                return;
+            }
+        }
+        let clock = self.clock.clone();
+        let w = windows::download::DownloadWindow::new(self.engine.clone(), self.system, id, tab).with_clock(move || clock());
+        if w.exists() {
+            self.windows.push(Open::new(Kind::Download(w)));
+        }
+    }
+
     fn open_window(&mut self, w: Window) {
+        let first = self.selection.rows(&self.rows).first().map(|r| r.id);
+        match (w, first) {
+            (Window::Download, Some(id)) => return self.open_download(id, windows::download::Tab::Info),
+            (Window::Properties, Some(id)) => return self.open_download(id, windows::download::Tab::Info),
+            _ => {}
+        }
         let Some(manager) = self.manager.clone() else {
             self.dialog = Some(Dialog::NotBuilt(w));
             return;
@@ -1060,9 +1084,20 @@ impl MainWindow {
         }
         // The last first, so the places of the others stay right.
         for (i, action) in actions.into_iter().rev() {
-            self.windows.remove(i);
+            if action.closes() {
+                self.windows.remove(i);
+            }
             match action {
                 Action::Close => {}
+                Action::Pause(id) => {
+                    let rows: Vec<Row> = self.rows.iter().filter(|r| r.id == id).cloned().collect();
+                    self.pause(rows, false);
+                }
+                Action::Resume(id) => self.engine.resume(&[id]),
+                Action::AddMirror(id) => {
+                    self.selection.only(id);
+                    self.open_window(Window::AddMirror);
+                }
                 Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
                 Action::AddLinks(links) => self.add_links(links),
             }

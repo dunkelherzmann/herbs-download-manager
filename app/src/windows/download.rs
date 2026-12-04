@@ -1,0 +1,586 @@
+//! The Download window (§6, design/desktop/download-*.png): the segments bar, the percent and numbers, Pause or
+//! Resume and Close, then the Info, Connections, Mirrors and Options tabs. One window per download; closing it never
+//! stops the download. Ported from linux/src/detail.rs.
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use egui::{Align, Button, Layout, RichText, Sense, Ui, vec2};
+use egui_extras::{Column, TableBuilder};
+use hd_core::checksum::{Algorithm, Checksum};
+use hd_core::format;
+use hd_core::manager::{Detail, Status};
+
+use super::Action;
+use crate::commands::Command;
+use crate::engine::Engine;
+use crate::system::System;
+use crate::text::{download as t, fill};
+use crate::{segments_bar, theme, widgets};
+
+pub const SIZE: egui::Vec2 = vec2(680.0, 470.0);
+const REFRESH: Duration = Duration::from_millis(500);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Tab {
+    #[default]
+    Info,
+    Connections,
+    Mirrors,
+    Options,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 4] = [Tab::Info, Tab::Connections, Tab::Mirrors, Tab::Options];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Tab::Info => t::INFO,
+            Tab::Connections => t::CONNECTIONS,
+            Tab::Mirrors => t::MIRRORS,
+            Tab::Options => t::OPTIONS,
+        }
+    }
+
+    fn hover(self) -> &'static str {
+        match self {
+            Tab::Info => t::INFO_HOVER,
+            Tab::Connections => t::CONNECTIONS_HOVER,
+            Tab::Mirrors => t::MIRRORS_HOVER,
+            Tab::Options => t::OPTIONS_HOVER,
+        }
+    }
+}
+
+pub struct DownloadWindow {
+    pub id: u64,
+    pub tab: Tab,
+    engine: Rc<dyn Engine>,
+    system: System,
+    detail: Option<Detail>,
+    read_at: Option<Instant>,
+    /// The source picked in the Mirrors tab, by its address.
+    pub selected_source: Option<String>,
+    limit_on: bool,
+    limit_text: String,
+    limit_mb: bool,
+    algorithm: Option<Algorithm>,
+    checksum_text: String,
+    checksum_note: String,
+    now: Box<dyn Fn() -> i64>,
+}
+
+impl DownloadWindow {
+    pub fn new(engine: Rc<dyn Engine>, system: System, id: u64, tab: Tab) -> DownloadWindow {
+        let detail = engine.detail(id);
+        let (limit_on, limit_text, limit_mb) = match detail.as_ref().and_then(|d| d.speed_limit) {
+            Some(l) => {
+                let mb = l >= 1_000_000 && l % 100_000 == 0;
+                (true, trim_number(l as f64 / if mb { 1_000_000.0 } else { 1_000.0 }), mb)
+            }
+            None => (false, "500".into(), false),
+        };
+        let checksum = detail.as_ref().and_then(|d| d.checksum.clone());
+        DownloadWindow {
+            id,
+            tab,
+            engine,
+            system,
+            read_at: detail.as_ref().map(|_| Instant::now()),
+            detail,
+            selected_source: None,
+            limit_on,
+            limit_text,
+            limit_mb,
+            algorithm: checksum.as_ref().map(|c| c.algorithm),
+            checksum_text: checksum.as_ref().map(|c| c.value.clone()).unwrap_or_default(),
+            checksum_note: if checksum.is_some() { t::CHECKSUM_NOTE.into() } else { String::new() },
+            now: Box::new(|| chrono::Utc::now().timestamp()),
+        }
+    }
+
+    /// The clock the dates are read against (the tests fix it).
+    pub fn with_clock(mut self, now: impl Fn() -> i64 + 'static) -> DownloadWindow {
+        self.now = Box::new(now);
+        self
+    }
+
+    /// The window's title: the file's name.
+    pub fn title(&self) -> String {
+        self.detail.as_ref().map(|d| d.row.name.clone()).unwrap_or_default()
+    }
+
+    /// Whether the download is still in the list; its window closes when it's gone.
+    pub fn exists(&self) -> bool {
+        self.detail.is_some()
+    }
+
+    fn refresh(&mut self, ctx: &egui::Context) {
+        if self.read_at.is_none_or(|at| at.elapsed() >= REFRESH) {
+            self.detail = self.engine.detail(self.id);
+            self.read_at = Some(Instant::now());
+        }
+        ctx.request_repaint_after(REFRESH);
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
+        self.refresh(ui.ctx());
+        let Some(d) = self.detail.clone() else { return Some(Action::Close) };
+        let mut action = None;
+        let r = &d.row;
+        let finished = r.status == Status::Finished;
+        // The bar.
+        let (rect, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
+        segments_bar::paint(ui.painter(), rect, r, &d.segments, segments_bar::Colors::of(ui));
+        bar.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, t::BAR));
+        bar.on_hover_text(t::BAR_HOVER);
+        ui.add_space(8.0);
+        // The percent, the numbers, Pause or Resume and Close.
+        ui.horizontal(|ui| {
+            let percent = match r.fraction {
+                Some(f) => format!("{}%", (f * 100.0).floor() as u32),
+                None if finished => "100%".into(),
+                None => String::new(),
+            };
+            ui.label(RichText::new(percent).size(24.0).strong());
+            let left = format::time_left_text(r.time_left);
+            let numbers = [
+                format::size_text(r.downloaded, r.size, finished),
+                format::speed_text(r.speed),
+                if left.is_empty() { String::new() } else { fill(t::LEFT, &[("time", &left)]) },
+            ]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(t::SEPARATOR);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::button(ui, t::CLOSE).on_hover_text(t::CLOSE_HOVER).clicked() {
+                    action = Some(Action::Close);
+                }
+                let running = r.status.is_running();
+                let (label, hover) = if running {
+                    (t::PAUSE, fill(t::PAUSE_HOVER, &[("key", &Command::Pause.key_text(self.system))]))
+                } else {
+                    (t::RESUME, fill(t::RESUME_HOVER, &[("key", &Command::Resume.key_text(self.system))]))
+                };
+                let can = running || matches!(r.status, Status::Waiting | Status::Paused | Status::Failed(_));
+                let toggle = ui.add_enabled(can, Button::new(label).min_size(widgets::BUTTON_SIZE));
+                let why = fill(t::DIMMED, &[("hover", &hover), ("why", t::FINISHED_WHY)]);
+                if toggle.on_hover_text(hover).on_disabled_hover_text(why).clicked() {
+                    action = Some(if running { Action::Pause(self.id) } else { Action::Resume(self.id) });
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(numbers).color(theme::of(ui).secondary)).truncate());
+                });
+            });
+        });
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            // Centred: four segments of 88 with 2 between, in a frame of 2.
+            ui.add_space(((ui.available_width() - (4.0 * 88.0 + 3.0 * 2.0 + 4.0)) / 2.0).max(0.0));
+            segmented(ui, &mut self.tab);
+        });
+        ui.add_space(10.0);
+        let p = theme::of(ui);
+        egui::Frame::new()
+            .fill(p.bar)
+            .stroke(egui::Stroke::new(1.0, p.separator))
+            .corner_radius(8)
+            .inner_margin(egui::Margin::same(12))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                match self.tab {
+                    Tab::Info => self.info(ui, &d),
+                    Tab::Connections => self.connections(ui, &d),
+                    Tab::Mirrors => {
+                        if let Some(a) = self.mirrors(ui, &d) {
+                            action = Some(a);
+                        }
+                    }
+                    Tab::Options => self.options(ui, &d),
+                }
+            });
+        action
+    }
+
+    fn info(&mut self, ui: &mut Ui, d: &Detail) {
+        let r = &d.row;
+        let finished = r.status == Status::Finished;
+        let size = match r.size {
+            Some(s) => fill(t::SIZE_BYTES, &[("size", &format::bytes(s)), ("bytes", &grouped(s))]),
+            None => t::UNKNOWN.into(),
+        };
+        let checksum = d.verified.clone().unwrap_or_else(|| match &d.checksum {
+            Some(c) => fill(t::CHECKSUM_SET, &[("kind", c.algorithm.name())]),
+            None => t::NO_CHECKSUM.into(),
+        });
+        let now = (self.now)();
+        let added = crate::list::date_text(Some(r.added), now);
+        let rows: [(&str, String, bool); 7] = [
+            (t::LINK, r.url.clone(), false),
+            (t::FOLDER, crate::list::tilde(&r.folder, crate::list::home().as_deref()), false),
+            (t::SIZE, size, false),
+            (t::RESUMABLE, if r.resumable { t::YES.into() } else { t::NO_RESUME.into() }, false),
+            (t::ADDED, added, false),
+            (t::FINISHED, if finished { crate::list::date_text(r.finished, now) } else { t::NOT_YET.into() }, !finished),
+            (t::CHECKSUM, checksum, d.checksum.is_none() && d.verified.is_none()),
+        ];
+        let secondary = theme::of(ui).secondary;
+        egui::Grid::new("info").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+            for (label, value, dim) in rows {
+                widgets::form_label_dim(ui, label, 110.0);
+                let text = if dim { RichText::new(&value).color(secondary) } else { RichText::new(&value) };
+                ui.add(egui::Label::new(text).truncate().selectable(true)).on_hover_text(&value);
+                ui.end_row();
+            }
+        });
+    }
+
+    fn connections(&mut self, ui: &mut Ui, d: &Detail) {
+        let r = &d.row;
+        let finished = r.status == Status::Finished;
+        let rows: Vec<[String; 5]> = d
+            .connections
+            .iter()
+            .map(|c| {
+                let range = if c.end == 0 { String::new() } else { format!("{}–{}", format::bytes(c.start), format::bytes(c.end)) };
+                let bytes = if c.bytes > 0 { format::bytes(c.bytes) } else { String::new() };
+                [host(&c.source), range, bytes, format::speed_text(c.speed), c.state.clone()]
+            })
+            .collect();
+        let height = ui.available_height() - 40.0;
+        ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
+            text_table(ui, "connections", &[t::SOURCE, t::RANGE, t::DOWNLOADED, t::SPEED, t::STATE], &[0.3, 0.22, 0.16, 0.14, 0.18], &rows, None);
+            if rows.is_empty() {
+                widgets::dim(ui, t::NO_CONNECTIONS);
+            }
+        });
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            let n = r.allowed_connections;
+            let plus = ui.add_enabled(!finished && n < 32, Button::new("+").min_size(vec2(28.0, 24.0)));
+            plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n < 32, t::ADD_CONNECTION));
+            let plus_why = if finished { t::FINISHED_WHY } else { t::AT_MOST };
+            if plus.on_hover_text(t::ADD_CONNECTION).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::ADD_CONNECTION), ("why", plus_why)])).clicked() {
+                self.engine.set_connections(self.id, (n + 1).min(32));
+                self.read_at = None;
+            }
+            let minus = ui.add_enabled(!finished && n > 1, Button::new("−").min_size(vec2(28.0, 24.0)));
+            minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n > 1, t::REMOVE_CONNECTION));
+            let minus_why = if finished { t::FINISHED_WHY } else { t::AT_LEAST };
+            if minus.on_hover_text(t::REMOVE_CONNECTION).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::REMOVE_CONNECTION), ("why", minus_why)])).clicked() {
+                self.engine.set_connections(self.id, n.saturating_sub(1).max(1));
+                self.read_at = None;
+            }
+            ui.add_space(6.0);
+            widgets::dim(ui, fill(t::IN_USE, &[("n", &r.active_connections.to_string()), ("total", &n.to_string())]));
+        });
+    }
+
+    fn mirrors(&mut self, ui: &mut Ui, d: &Detail) -> Option<Action> {
+        let mut action = None;
+        let main = d.row.url.clone();
+        let height = ui.available_height() - 40.0;
+        let p = theme::of(ui);
+        let mut clicked: Option<String> = None;
+        let mut menu: Option<(&'static str, String)> = None;
+        ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
+            let width = ui.available_width();
+            TableBuilder::new(ui)
+                .id_salt("mirrors")
+                .striped(true)
+                .sense(Sense::click())
+                .column(Column::exact(26.0))
+                .column(Column::exact(width * 0.38))
+                .column(Column::exact(width * 0.17))
+                .column(Column::exact(width * 0.13))
+                .column(Column::exact(width * 0.11))
+                .column(Column::remainder())
+                .header(22.0, |mut h| {
+                    for title in ["", t::ADDRESS, t::STATE, t::CONNECTIONS, t::SPEED, t::SERVED] {
+                        h.col(|ui| {
+                            ui.label(RichText::new(title).color(p.secondary));
+                        });
+                    }
+                })
+                .body(|mut body| {
+                    for s in &d.sources {
+                        let selected = self.selected_source.as_deref() == Some(&s.url);
+                        body.row(24.0, |mut row| {
+                            row.set_selected(selected);
+                            row.col(|ui| {
+                                let mut on = s.enabled;
+                                let hover = if s.enabled { t::SOURCE_ON_HOVER } else { t::SOURCE_OFF_HOVER };
+                                let tick = ui.add(widgets::Tick::new(&mut on, ""));
+                                tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, fill(t::SOURCE_ON, &[("url", &s.url)])));
+                                if tick.on_hover_text(hover).changed() {
+                                    self.engine.set_source_enabled(self.id, &s.url, on);
+                                    self.read_at = None;
+                                }
+                            });
+                            row.col(|ui| {
+                                let text = if s.url == main { format!("{}{}", s.url, t::MAIN_LINK) } else { s.url.clone() };
+                                ui.add(egui::Label::new(&text).truncate().selectable(false)).on_hover_text(&s.url);
+                            });
+                            row.col(|ui| {
+                                let state = s.status.text();
+                                let text = if s.status.is_dead() && !matches!(s.status, hd_core::transfer::SourceStatus::NoResumeSupport) {
+                                    RichText::new(&state).color(p.danger)
+                                } else {
+                                    RichText::new(&state)
+                                };
+                                ui.add(egui::Label::new(text).truncate().selectable(false)).on_hover_text(&state);
+                            });
+                            for text in [s.active.to_string(), format::speed_text(s.speed), format::bytes(s.bytes)] {
+                                row.col(|ui| {
+                                    ui.add(egui::Label::new(text).selectable(false));
+                                });
+                            }
+                            let response = row.response();
+                            if response.clicked() || response.secondary_clicked() {
+                                clicked = Some(s.url.clone());
+                            }
+                            response.context_menu(|ui| {
+                                crate::main_window::menu_style(ui);
+                                let mirror = s.url != main;
+                                if ui.button(t::COPY_LINK).clicked() {
+                                    menu = Some(("copy", s.url.clone()));
+                                }
+                                if ui.add_enabled(mirror, Button::new(t::MAKE_MAIN)).clicked() {
+                                    menu = Some(("main", s.url.clone()));
+                                }
+                                if ui.add_enabled(mirror, Button::new(t::REMOVE)).clicked() {
+                                    menu = Some(("remove", s.url.clone()));
+                                }
+                            });
+                        });
+                    }
+                });
+        });
+        if let Some(url) = clicked {
+            self.selected_source = Some(url);
+        }
+        let selected = self.selected_source.clone().filter(|u| d.sources.iter().any(|s| &s.url == u));
+        let mirror = selected.as_ref().is_some_and(|u| u != &main);
+        let why = if selected.is_none() { t::NONE_SELECTED } else { t::IS_MAIN };
+        ui.horizontal(|ui| {
+            let key = Command::AddMirror.key_text(self.system);
+            if widgets::button(ui, t::ADD_MIRROR).on_hover_text(fill(t::ADD_MIRROR_HOVER, &[("key", &key)])).clicked() {
+                action = Some(Action::AddMirror(self.id));
+            }
+            let copy_hover = fill(t::COPY_LINK_HOVER, &[("key", &Command::Copy.key_text(self.system))]);
+            let copy = ui.add_enabled(selected.is_some(), Button::new(t::COPY_LINK).min_size(widgets::BUTTON_SIZE));
+            if copy.on_hover_text(&copy_hover).on_disabled_hover_text(fill(t::DIMMED, &[("hover", &copy_hover), ("why", t::NONE_SELECTED)])).clicked() {
+                menu = selected.clone().map(|u| ("copy", u));
+            }
+            let make = ui.add_enabled(mirror, Button::new(t::MAKE_MAIN).min_size(widgets::BUTTON_SIZE));
+            if make.on_hover_text(t::MAKE_MAIN_HOVER).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::MAKE_MAIN_HOVER), ("why", why)])).clicked() {
+                menu = selected.clone().map(|u| ("main", u));
+            }
+            let remove = ui.add_enabled(mirror, Button::new(t::REMOVE).min_size(widgets::BUTTON_SIZE));
+            if remove.on_hover_text(t::REMOVE_HOVER).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::REMOVE_HOVER), ("why", why)])).clicked() {
+                menu = selected.clone().map(|u| ("remove", u));
+            }
+        });
+        // ⌘C copies the selected source while no field has the keys.
+        if selected.is_some() && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) && !ui.ctx().egui_wants_keyboard_input() {
+            menu = selected.clone().map(|u| ("copy", u));
+        }
+        match menu {
+            Some(("copy", url)) => ui.ctx().copy_text(url),
+            Some(("main", url)) if url != main => {
+                self.engine.make_main(self.id, &url);
+                self.read_at = None;
+            }
+            Some(("remove", url)) if url != main => {
+                self.engine.remove_source(self.id, &url);
+                self.selected_source = None;
+                self.read_at = None;
+            }
+            _ => {}
+        }
+        action
+    }
+
+    fn options(&mut self, ui: &mut Ui, d: &Detail) {
+        let finished = d.row.status == Status::Finished;
+        egui::Grid::new("options").num_columns(2).spacing(vec2(10.0, 10.0)).show(ui, |ui| {
+            widgets::form_label_dim(ui, t::CONNECTIONS_LABEL, 110.0);
+            let mut n = d.row.allowed_connections;
+            let field = ui.add_enabled(!finished, egui::DragValue::new(&mut n).range(1..=32).speed(0.1));
+            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, !finished, t::CONNECTIONS));
+            if field.on_hover_text(t::CONNECTIONS_FIELD_HOVER).changed() {
+                self.engine.set_connections(self.id, n);
+                self.read_at = None;
+            }
+            ui.end_row();
+
+            widgets::form_label_dim(ui, t::SPEED_LIMIT, 110.0);
+            ui.add_enabled_ui(!finished, |ui| {
+                ui.horizontal(|ui| {
+                    let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, t::LIMIT_TO)).on_hover_text(t::LIMIT_TO_HOVER).changed();
+                    ui.add_enabled_ui(self.limit_on, |ui| {
+                        let edit = egui::TextEdit::singleline(&mut self.limit_text).desired_width(70.0);
+                        changed |= widgets::field(ui, edit, t::LIMIT_FIELD).on_hover_text(t::LIMIT_FIELD_HOVER).changed();
+                        let unit = if self.limit_mb { t::MB } else { t::KB };
+                        let before = self.limit_mb;
+                        egui::ComboBox::from_id_salt("unit").selected_text(unit).width(70.0).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.limit_mb, false, t::KB);
+                            ui.selectable_value(&mut self.limit_mb, true, t::MB);
+                        })
+                        .response
+                        .on_hover_text(t::LIMIT_UNIT_HOVER)
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::LIMIT_UNIT));
+                        changed |= before != self.limit_mb;
+                    });
+                    if changed {
+                        self.apply_limit();
+                    }
+                });
+            });
+            ui.end_row();
+
+            widgets::form_label_dim(ui, t::CHECKSUM, 110.0);
+            ui.horizontal(|ui| {
+                let before = self.algorithm;
+                let shown = self.algorithm.map(|a| a.name()).unwrap_or(t::NO_CHECKSUM);
+                egui::ComboBox::from_id_salt("algorithm").selected_text(shown).width(90.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.algorithm, None, t::NO_CHECKSUM);
+                    for a in Algorithm::ALL {
+                        ui.selectable_value(&mut self.algorithm, Some(a), a.name());
+                    }
+                })
+                .response
+                .on_hover_text(t::CHECKSUM_KIND_HOVER)
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::CHECKSUM_KIND));
+                let edit = egui::TextEdit::singleline(&mut self.checksum_text).hint_text(t::CHECKSUM_VALUE_HINT).desired_width(f32::INFINITY);
+                let value = widgets::field(ui, edit, t::CHECKSUM_VALUE).on_hover_text(t::CHECKSUM_VALUE_HOVER);
+                if value.changed() {
+                    self.apply_checksum(true);
+                } else if before != self.algorithm {
+                    self.apply_checksum(false);
+                }
+            });
+            ui.end_row();
+            ui.label("");
+            widgets::dim(ui, &self.checksum_note);
+            ui.end_row();
+        });
+    }
+
+    fn apply_limit(&mut self) {
+        let value: Option<f64> = self.limit_text.trim().replace(',', ".").parse().ok().filter(|v: &f64| *v > 0.0);
+        let bytes = if self.limit_on { value.map(|v| (v * if self.limit_mb { 1_000_000.0 } else { 1_000.0 }) as u64) } else { None };
+        if self.limit_on && bytes.is_none() {
+            return;
+        }
+        self.engine.set_speed_limit(self.id, bytes);
+        self.read_at = None;
+    }
+
+    /// The checksum as typed: a pasted value picks its kind by its length (§6).
+    fn apply_checksum(&mut self, guess: bool) {
+        let text = self.checksum_text.trim().to_string();
+        if guess && let Some(a) = Algorithm::of_value(&text) {
+            self.algorithm = Some(a);
+        }
+        match self.algorithm.filter(|_| !text.is_empty()) {
+            None => {
+                self.engine.set_checksum(self.id, None);
+                self.checksum_note.clear();
+            }
+            Some(a) => match Checksum::new(a, &text) {
+                Ok(c) => {
+                    self.engine.set_checksum(self.id, Some(c));
+                    self.checksum_note = t::CHECKSUM_NOTE.into();
+                }
+                Err(e) => self.checksum_note = e,
+            },
+        }
+        self.read_at = None;
+    }
+}
+
+/// The tabs as one row of joined buttons (layout.md: no native tab view).
+fn segmented(ui: &mut Ui, tab: &mut Tab) {
+    let p = theme::of(ui);
+    egui::Frame::new().fill(p.capsule).corner_radius(7).inner_margin(egui::Margin::same(2)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for each in Tab::ALL {
+                let on = *tab == each;
+                let text = if on { RichText::new(each.title()).strong() } else { RichText::new(each.title()) };
+                let chosen = if ui.visuals().dark_mode { p.capsule_on } else { p.content };
+                let button = Button::new(text).min_size(vec2(88.0, 22.0)).corner_radius(5).fill(if on { chosen } else { egui::Color32::TRANSPARENT });
+                let response = ui.add(button);
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, each.title()));
+                if response.on_hover_text(each.hover()).clicked() {
+                    *tab = each;
+                }
+            }
+        });
+    });
+}
+
+/// A table of text cells with its titles, each cut short with the whole in its hover text.
+fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths: &[f32; N], rows: &[[String; N]], _selected: Option<usize>) {
+    let p = theme::of(ui);
+    let width = ui.available_width();
+    let mut table = TableBuilder::new(ui).id_salt(id).striped(true);
+    for (i, w) in widths.iter().enumerate() {
+        table = table.column(if i + 1 == N { Column::remainder() } else { Column::exact(width * w) });
+    }
+    table
+        .header(22.0, |mut h| {
+            for title in titles {
+                h.col(|ui| {
+                    ui.label(RichText::new(*title).color(p.secondary));
+                });
+            }
+        })
+        .body(|mut body| {
+            for cells in rows {
+                body.row(24.0, |mut row| {
+                    for text in cells {
+                        row.col(|ui| {
+                            let label = ui.add(egui::Label::new(text).truncate().selectable(false));
+                            if !text.is_empty() {
+                                label.on_hover_text(text);
+                            }
+                        });
+                    }
+                });
+            }
+        });
+}
+
+fn host(url: &str) -> String {
+    url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or(url).to_string()
+}
+
+/// 6114656256 → "6,114,656,256".
+pub fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn trim_number(v: f64) -> String {
+    let s = format!("{v:.1}");
+    s.strip_suffix(".0").unwrap_or(&s).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn big_numbers_are_grouped_in_threes() {
+        assert_eq!(super::grouped(6_114_656_256), "6,114,656,256");
+        assert_eq!(super::grouped(999), "999");
+        assert_eq!(super::grouped(1_000), "1,000");
+    }
+}
