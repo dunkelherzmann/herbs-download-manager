@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -976,6 +977,14 @@ class BrowseTest : Base() {
 
     private fun askWhy(): String = askProbe()?.first?.optString("why") ?: ""
 
+    /** Whether any of the open pop-up's buttons overlaps the helper's own button, where it is now. */
+    private fun askCoversTheHelper(): Boolean {
+        val (ask, at) = askProbe() ?: throw AssertionError("no pop-up open")
+        val h = rectOf(ask.getJSONObject("helper"))
+        val helper = android.graphics.RectF(h.left + at.x, h.top + at.y, h.right + at.x, h.bottom + at.y)
+        return askButtons().any { android.graphics.RectF.intersects(it.rect, helper) }
+    }
+
     /** Taps the pop-up's button `name` with a real tap where it is on screen. */
     private fun tapAsk(name: String) {
         val b = askButtons().firstOrNull { it.name == name } ?: throw AssertionError("no $name in the pop-up: ${askButtons()}")
@@ -1132,8 +1141,7 @@ class BrowseTest : Base() {
             if (runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.isSuccess) break
             tries += "try $attempt: ${helperStates()}; "
         }
-        val over = askButtons().filter { it.rect.contains(helper.x, helper.y) }
-        assertTrue("the pop-up covers the helper's button at $helper: $over", over.isEmpty())
+        assertTrue("the pop-up covers the helper's button: ${askButtons()}", !askCoversTheHelper())
         Thread.sleep(1500)
         assertTrue("Vimeo's own menu opened too: ${vimeoMenu()}", vimeoMenu().isEmpty())
         return tries
@@ -1170,6 +1178,21 @@ class BrowseTest : Base() {
             tapAsk("mp3")
             runCatching { waitUntil(10) { askWhy().contains("recodificarlo") } }.onFailure { throw AssertionError("why: '${askWhy()}'", it) }
             picture("helper-formats-why-es")
+            // Found on this page's Format picker in Spanish too: its tooltip, then its menu.
+            if (shotsMode != null) {
+                tapAsk("keep")
+                rule.onNodeWithTag("found-button").performClick()
+                runCatching { waitUntil(30) { shown(hasTestTag("Format to download")) } }.onFailure { throw AssertionError("no format to pick", it) }
+                runCatching { waitUntil(60) { rule.onAllNodes(hasTestTag("picture")).fetchSemanticsNodes().size >= page.items.count { it.optString("kind") == "stream" } } }
+                rule.onAllNodes(hasTestTag("Format to download")).onFirst().performScrollTo().performTouchInput { longClick() }
+                Thread.sleep(500)
+                picture("found-format-tip-es")
+                rule.onNode(hasText("Encontrado en esta página", substring = true) and !hasTestTag("found-button")).performClick()
+                runCatching { waitUntil(10) { !shown(hasText("Nada se recodifica", substring = true)) } }.onFailure { throw AssertionError("the tooltip stays", it) }
+                rule.onAllNodes(hasTestTag("Format to download")).onFirst().performClick()
+                Thread.sleep(500)
+                picture("found-format-menu-es")
+            }
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
         }

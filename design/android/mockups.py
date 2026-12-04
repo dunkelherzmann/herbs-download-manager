@@ -3354,7 +3354,7 @@ def found_format(c):
 ASK_BG, ASK_BTN, ASK_EDGE, ASK_TEXT, ASK_SOFT = "#1c1c1e", "#2c2c2e", "#a3a3a4", "#ffffff", "#c6c6c7"
 
 
-def helper_popup(p, X, cx, y, explained=False, beside=None):
+def helper_popup(p, X, cx, y, explained=False, beside=None, against=None):
     """The helper's long press over a video (Android only) [110]: Download as, a 2 × 2 grid of formats (the one it
     can't make dimmed [109]), a divider, Cancel and Hide. After a tap on the dimmed one, its reason takes the title's
     place. Each row two equal columns as wide as the widest label, 10 px each side; returns its bottom."""
@@ -3368,6 +3368,10 @@ def helper_popup(p, X, cx, y, explained=False, beside=None):
     if beside:                                  # (button's left, its middle, frame's top and bottom): left of it
         bl, bm, ft, fb = beside
         x = bl - 6 - w
+        y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
+    if against:                                 # (frame's left, button's middle, frame's top and bottom): at its left
+        fl, bm, ft, fb = against
+        x = fl + 8
         y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
     p.r(x + 1, y + 2, w, h, "#000000", rx=8, op=0.35)
     p.r(x, y, w, h, ASK_BG, rx=8)
@@ -3395,7 +3399,12 @@ def helper_popup(p, X, cx, y, explained=False, beside=None):
     return dict(x=x, y=y, w=w, h=h, mp3=marks["MP3 sound"])
 
 
-def video_page(p, X, Y):
+def helper_button(p, bx, by):
+    p.r(bx, by, 44, 44, "#1c1c1e", "#d8d8d8", rx=6, op=0.9)
+    small_icon(p, bx + 7, by + 7, 30, "#ffffff")
+
+
+def video_page(p, X, Y, button=True):
     """A page in the browser with a video the page plays, and the helper's button on it (Part I §13)."""
     c = p.c
     page_with_bar(p, X, Y)
@@ -3408,13 +3417,13 @@ def video_page(p, X, Y):
     # The helper's button on a touch screen: 44 px, level with the video's middle, its near edge 48 px right of it
     # (content.js place(), BESIDE; approved 2026-12-03, design/reviews.md).
     bx, by = vx + vw / 2 + 48, vy + vh / 2 - 22
-    p.r(bx, by, 44, 44, "#1c1c1e", "#d8d8d8", rx=6, op=0.9)
-    small_icon(p, bx + 7, by + 7, 30, "#ffffff")
+    if button:
+        helper_button(p, bx, by)
     return bx, by
 
 
 def helper_formats(c):
-    p = new_pic(c, 3)
+    p = new_pic(c, 4)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "Long press on the helper: Download as"))
@@ -3434,6 +3443,20 @@ def helper_formats(c):
     bx, by = video_page(p, X, Y)
     vy = Y + SB + 234
     o = helper_popup(p, X, bx + 22, by + 50, beside=(bx, by + 22, vy, vy + 180))
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "Too small around it: the button moves beside"))
+    video_page(p, X, Y, button=False)
+    # A small frame of its own (MDN's output frame: 300 × 200, a 250 px video): no room above, below or beside.
+    fx, fy, fw, fh = X + 30, vy - 8, 300, 200
+    p.r(X + 20, vy - 8, PW - 40, 240, c["bg"])
+    p.r(fx, fy, fw, fh, c["bg"], c["line"], rx=4)
+    p.r(fx + 12, fy + 30, 250, 140, "#6b5a4a", rx=2)
+    home = fx + 12 + 125 + 48
+    by = fy + 30 + 70 - 22
+    o = helper_popup(p, X, home + 22, by + 50, against=(fx, by + 22, fy, fy + fh))
+    helper_button(p, o["x"] + o["w"] + 6, by)
     p.badge(o["x"] + 2, o["y"] + 2, 110)
     gesture_bar(p, X, Y)
     save(p, "helper-formats")

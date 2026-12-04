@@ -290,7 +290,10 @@
                   return { name: b.dataset.format || b.id, text: b.textContent, dimmed: b.getAttribute("aria-disabled") === "true",
                     rect: { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy } };
                 });
-                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "" };
+                const h = root.querySelector("#dm").getBoundingClientRect();
+                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "",
+                  // The helper's own button, where it is now (it moves beside the pop-up in a small frame).
+                  helper: { left: h.left + dx, top: h.top + dy, right: h.right + dx, bottom: h.bottom + dy } };
               })(),
               // A player's own context menu while it shows (Vimeo's: "View keyboard shortcuts"), for the test that a
               // long press on the helper doesn't open it too.

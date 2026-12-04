@@ -471,8 +471,9 @@
   // A finger's tap is a mouse move only when the page lets it be one: Vimeo's player cancels a tap's mouse events, so
   // a tap on its video showed nothing (2026-12-04). The touch's own pointer event comes whatever the page does.
   on(window, "pointerup", (e) => e.pointerType === "touch" && lookAt(e), { passive: true, capture: true });
-  on(window, "scroll", () => target && place(), { passive: true, capture: true });
-  on(window, "resize", () => target && place(), { passive: true });
+  const replace = () => target && (ask.classList.contains("open") ? placeAsk() : place());
+  on(window, "scroll", replace, { passive: true, capture: true });
+  on(window, "resize", replace, { passive: true });
   on(document, "mouseleave", () => target && hide(false));
   // The manifests the page received before this copy started (it was put into an open tab after an update): the
   // page's own script (content-main.js) keeps them and sends them again.
@@ -519,6 +520,7 @@
   let pressedLong = false;
   function closeAsk() {
     ask.classList.remove("open");
+    if (target) place();
   }
   function dismiss() {
     if (target) dismissed.add(target.el);
@@ -559,6 +561,7 @@
     offerFormats();
   }
   function placeAsk() {
+    place();
     const b = button.getBoundingClientRect();
     const a = ask.getBoundingClientRect();
     // 8 px from the edges where there's room (design/android/helper-formats.svg).
@@ -577,6 +580,19 @@
       ask.style.top = `${fit(b.top + b.height / 2 - a.height / 2, a.height, innerHeight, y)}px`;
       return;
     }
+    if (!below && !above && a.width + 6 + b.width <= innerWidth - 2 * x) {
+      // A frame too small for it anywhere around the button but wide enough for both side by side: against the frame's
+      // side with more room, and the button moves beside it while it's open, so neither covers the other (the pop-up
+      // hid its own button, 2026-12-04; it goes back when the pop-up closes).
+      const atLeft = b.left >= innerWidth - b.right;
+      const popLeft = atLeft ? x : innerWidth - x - a.width;
+      ask.style.left = `${popLeft}px`;
+      button.style.left = `${atLeft ? popLeft + a.width + 6 : popLeft - 6 - b.width}px`;
+      ask.style.top = `${fit(b.top + b.height / 2 - a.height / 2, a.height, innerHeight, y)}px`;
+      return;
+    }
+    // Otherwise centred on the button, under it, above it, or in a frame too small for both (MDN's output frame,
+    // 233 × 200 px) over it until it closes.
     ask.style.left = `${fit(b.left + b.width / 2 - a.width / 2, a.width, innerWidth, x)}px`;
     // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
     ask.style.top = `${fit(below ? b.bottom + 6 : above ? b.top - 6 - a.height : 0, a.height, innerHeight, y)}px`;
