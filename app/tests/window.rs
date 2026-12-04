@@ -66,6 +66,7 @@ fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) 
     #[cfg(target_os = "macos")]
     {
         h.snapshot(name);
+        common::write_controls(h, name);
         results.extend(h.take_snapshot_results());
     }
     #[cfg(not(target_os = "macos"))]
@@ -318,4 +319,89 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
     assert!(!h.state().layout.sidebar_shown);
     assert!(h.query_by_label("Finished, 3").is_none());
     assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
+}
+
+#[test]
+fn every_control_explains_itself_on_hover() {
+    let mut results = both("hover_keep_on_top", |h| {
+        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).hover();
+        h.run_steps(4);
+    });
+    // Nothing selected: Resume is dimmed and its hover text says why.
+    results.extend(both("hover_dimmed", |h| {
+        h.get_by_role_and_label(Role::Button, t::RESUME).hover();
+        h.run_steps(4);
+    }));
+    results.extend(both("hover_context_pause", |h| {
+        row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click_secondary();
+        h.run_steps(3);
+        h.get_by_label_contains(&format!("{} ", t::PAUSE)).hover();
+        h.run_steps(4);
+    }));
+    results.extend(both("hover_done", |h| {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        h.run_steps(3);
+        h.get_by_label(t::DONE).hover();
+        h.run_steps(4);
+    }));
+    results.extend(both("hover_undo", |h| {
+        ask_to_delete(h, "report.pdf");
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        h.get_by_label(t::UNDO_BUTTON).hover();
+        h.run_steps(4);
+    }));
+}
+
+#[test]
+fn keep_on_top_on_shows_the_pin_filled() {
+    let _pictures = both("keep_on_top_on", |h| {
+        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).click();
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).click();
+    h.run_steps(3);
+    assert!(h.state().layout.keep_on_top);
+    assert_eq!(h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+}
+
+#[test]
+fn removing_shows_the_undo_notice_in_the_footer() {
+    let _pictures = both("undo_notice", |h| {
+        ask_to_delete(h, "report.pdf");
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+    });
+}
+
+#[test]
+fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
+    let hover = |h: &mut Harness<'_, App>| {
+        h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
+        h.run_steps(2);
+    };
+    let _pictures = both("drop_overlay", hover);
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    hover(&mut h);
+    h.input_mut().hovered_files.clear();
+    // A dropped file without links says so.
+    let dir = std::env::temp_dir().join(format!("hdm-drop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("nothing.txt");
+    std::fs::write(&file, "no addresses in here").unwrap();
+    #[derive(Debug)]
+    struct Dropped(std::path::PathBuf);
+    impl egui::DroppedFile for Dropped {
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+        fn bytes(&self) -> Result<Vec<u8>, String> {
+            std::fs::read(&self.0).map_err(|e| e.to_string())
+        }
+    }
+    h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(file)));
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::add::DROP_NO_LINKS));
+    std::fs::remove_dir_all(dir).unwrap();
 }

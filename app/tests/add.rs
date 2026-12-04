@@ -135,6 +135,7 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
         #[cfg(target_os = "macos")]
         {
             h.snapshot(&format!("add/{name}_{suffix}"));
+            common::write_controls(&h, &format!("add/{name}_{suffix}"));
             results.extend(h.take_snapshot_results());
         }
     }

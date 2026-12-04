@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{Align, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, Align2, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column as TableColumn, TableBuilder};
 use hd_core::format::{FileKind, Filter};
 use hd_core::manager::{Row, Status};
@@ -67,6 +67,10 @@ pub struct MainWindow {
     pub system: System,
     clock: Box<dyn Fn() -> i64>,
     rows: Vec<Row>,
+    /// Whether the ☰ menu was open in the last frame, so its button looks pressed.
+    menu_open: std::cell::Cell<bool>,
+    /// The segments of each download whose bar shows, read with the rows.
+    segments: std::collections::HashMap<u64, Vec<hd_core::segments::Segment>>,
     refreshed: Option<Instant>,
     pub layout: Layout,
     selection: Selection,
@@ -104,6 +108,8 @@ impl MainWindow {
             system,
             clock: Box::new(|| chrono::Utc::now().timestamp()),
             rows: Vec::new(),
+            menu_open: Default::default(),
+            segments: Default::default(),
             refreshed: None,
             layout: Layout::default(),
             selection: Selection::default(),
@@ -193,6 +199,7 @@ impl MainWindow {
     fn refresh(&mut self, ctx: &egui::Context) {
         if self.refreshed.is_none_or(|at| at.elapsed() >= REFRESH) {
             self.rows = self.engine.rows();
+            self.segments = self.rows.iter().filter(|r| list::shows_bar(r)).map(|r| (r.id, self.engine.segments(r.id))).collect();
             self.refreshed = Some(Instant::now());
         }
         ctx.request_repaint_after(REFRESH);
@@ -302,6 +309,34 @@ impl MainWindow {
             let level = if self.layout.keep_on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
         }
+        self.drops(ui);
+    }
+
+    /// Files dragged over the window dim it and say "Drop links here"; dropped, their links open Add Links (§5.4).
+    /// egui sees only files: links and text from a browser come through each system's own code.
+    fn drops(&mut self, ui: &mut Ui) {
+        let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
+        if hovering {
+            let rect = ui.ctx().content_rect();
+            let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop")));
+            painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(115));
+            painter.text(rect.center(), Align2::CENTER_CENTER, t::DROP_LINKS_HERE, egui::FontId::proportional(32.0), egui::Color32::WHITE);
+        }
+        let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
+        if !paths.is_empty() {
+            self.drop_files(&paths);
+        }
+    }
+
+    /// The links in dropped files: text, web pages, Markdown (§5.7), or a message when there are none.
+    pub fn drop_files(&mut self, paths: &[PathBuf]) {
+        let text: String = paths.iter().filter_map(|p| hd_core::links::text_of_file(p)).collect::<Vec<_>>().join("\n");
+        let links = hd_core::links::find(&text);
+        if links.is_empty() {
+            self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::NO_LINKS_IN_BODY.into() });
+        } else {
+            self.add_links(links);
+        }
     }
 
     /// The window's keys (layout.md's menu table). The search field keeps its own: Delete, F2, ⌘A, ⌘Z, ⌘X, ⌘C, ⌘V.
@@ -387,7 +422,7 @@ impl MainWindow {
             ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
                 self.main_menu(ui, f, command);
                 let on = self.layout.keep_on_top;
-                let pin = icon_button(ui, Icon::Pin, true, on);
+                let pin = icon_button(ui, if on { Icon::PinOn } else { Icon::Pin }, true, on);
                 pin.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t::KEEP_ON_TOP));
                 let hover = if on { t::KEEP_ON_TOP_ON_HOVER } else { t::KEEP_ON_TOP_HOVER };
                 let key = Command::KeepOnTop.key_text(s);
@@ -402,8 +437,15 @@ impl MainWindow {
     fn main_menu(&self, ui: &mut Ui, f: &Facts, command: &mut Option<Command>) {
         let s = self.system;
         let atom = Atom::paint(vec2(18.0, 18.0), |ui, a| icons::paint(ui.painter(), a.rect, 17.0, Icon::Menu, a.fallback_text_color));
-        let button = Button::new(atom).min_size(vec2(34.0, 28.0));
-        let (menu, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+        // Pressed while its menu is open, as a Mac toolbar button that shows a menu.
+        let open = self.menu_open.get();
+        let button = Button::new(atom).min_size(vec2(34.0, 28.0)).selected(open);
+        let pressed = theme::of(ui).capsule_on;
+        let (menu, inner) = ui.scope(|ui| {
+            ui.visuals_mut().selection.bg_fill = pressed;
+            ui.visuals_mut().selection.stroke = ui.visuals().widgets.inactive.fg_stroke;
+            egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+            menu_style(ui);
             ui.set_min_width(240.0);
             let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
             submenu(ui, t::FILE, |ui| {
@@ -469,7 +511,13 @@ impl MainWindow {
                 item(ui, Command::Hide, command);
             }
             item(ui, Command::Quit, command);
-        });
+        })
+        })
+        .inner;
+        if open != inner.is_some() {
+            self.menu_open.set(inner.is_some());
+            ui.ctx().request_repaint();
+        }
         menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t::MAIN_MENU));
         menu.on_hover_text(t::MAIN_MENU_HOVER);
     }
@@ -657,7 +705,7 @@ impl MainWindow {
                         for c in &columns {
                             row.col(|ui| {
                                 if *c == Column::Name {
-                                    name_cell(ui, r, palette);
+                                    name_cell(ui, r, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
                                     return;
                                 }
                                 let text = list::cell_text(*c, r, now, home.as_deref());
@@ -1212,9 +1260,28 @@ fn kind_words(k: FileKind) -> &'static str {
 }
 
 /// A framed icon button of the header row.
+/// A framed icon button of the header row; while `on` (the find bar open, Keep on Top on) its glyph is in the accent
+/// colour, as a Mac toolbar shows a toggled item.
 fn icon_button(ui: &mut Ui, icon: Icon, enabled: bool, on: bool) -> egui::Response {
-    let atom = Atom::paint(vec2(18.0, 18.0), move |ui, a| icons::paint(ui.painter(), a.rect, 17.0, icon, a.fallback_text_color));
-    ui.add_enabled(enabled, Button::new(atom).min_size(vec2(34.0, 28.0)).selected(on))
+    let accent = theme::accent(ui.visuals().dark_mode);
+    let atom = Atom::paint(vec2(18.0, 18.0), move |ui, a| icons::paint(ui.painter(), a.rect, 17.0, icon, if on { accent } else { a.fallback_text_color }));
+    ui.add_enabled(enabled, Button::new(atom).min_size(vec2(34.0, 28.0)))
+}
+
+/// A menu's look: the item under the pointer (and an open submenu's) in the accent colour with white words, rows a
+/// little shorter than buttons (macOS menus).
+pub fn menu_style(ui: &mut Ui) {
+    let accent = theme::accent(ui.visuals().dark_mode);
+    let v = ui.visuals_mut();
+    for w in [&mut v.widgets.hovered, &mut v.widgets.open, &mut v.widgets.active] {
+        w.weak_bg_fill = accent;
+        w.bg_fill = accent;
+        w.fg_stroke = Stroke::new(1.0, egui::Color32::WHITE);
+    }
+    let s = ui.spacing_mut();
+    s.button_padding.y = 2.0;
+    s.interact_size.y = 22.0;
+    s.item_spacing.y = 2.0;
 }
 
 /// A header row button for a command, dimmed when it can't act, its hover text then saying why.
@@ -1236,7 +1303,11 @@ fn divider(ui: &mut Ui) {
 }
 
 fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::Response {
-    ui.menu_button(title, add).response
+    ui.menu_button(title, |ui| {
+        menu_style(ui);
+        add(ui)
+    })
+    .response
 }
 
 /// A menu item: its name and key; dimmed when it can't act, its hover text then saying why. `custom` gives
@@ -1277,6 +1348,7 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
 /// The context menu of the selected downloads (§4.1, as the Mac builds it): Rename and Move To only for one finished
 /// download, Note for one, Connections only while none is finished; the rest dimmed when they don't apply.
 fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>) {
+    menu_style(ui);
     ui.set_min_width(220.0);
     let rows = f.selected;
     let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
@@ -1355,7 +1427,7 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
 }
 
 /// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in.
-fn name_cell(ui: &mut Ui, r: &Row, palette: theme::Palette) {
+fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
     let rect = ui.available_rect_before_wrap();
     let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
     icons::paint(ui.painter(), icon_rect, 15.0, Icon::of_kind(r.kind), palette.secondary);
@@ -1375,16 +1447,7 @@ fn name_cell(ui: &mut Ui, r: &Row, palette: theme::Palette) {
         name(ui);
         let width = (rect.right() - ui.cursor().left() - 8.0).max(20.0);
         let (track, response) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
-        ui.painter().rect_filled(track, 2.0, palette.capsule_on);
-        let color = match r.status {
-            Status::Failed(_) => palette.danger,
-            Status::Paused | Status::Waiting => palette.secondary,
-            _ => ui.visuals().selection.bg_fill,
-        };
-        let done = r.fraction.unwrap_or(0.0).clamp(0.0, 1.0) as f32;
-        let mut filled = track;
-        filled.set_width((track.width() * done).max(if matches!(r.status, Status::Failed(_)) { 2.0 } else { 0.0 }));
-        ui.painter().rect_filled(filled, 2.0, color);
+        crate::segments_bar::paint(ui.painter(), track, r, segments, crate::segments_bar::Colors::of(ui));
         response.on_hover_text(list::bar_hover(r));
     });
 }

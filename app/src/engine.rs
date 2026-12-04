@@ -26,6 +26,10 @@ pub trait Engine {
     /// Puts back what the last Delete removed; returns how many came back.
     fn undo_remove(&self) -> usize;
     fn set_connections(&self, id: u64, n: u32);
+    /// A download's segments for its bar (§6); none when it has no saved or live ones.
+    fn segments(&self, _id: u64) -> Vec<hd_core::segments::Segment> {
+        Vec::new()
+    }
 }
 
 impl Engine for Manager {
@@ -70,5 +74,8 @@ impl Engine for Manager {
     }
     fn set_connections(&self, id: u64, n: u32) {
         Manager::set_connections(self, id, n)
+    }
+    fn segments(&self, id: u64) -> Vec<hd_core::segments::Segment> {
+        self.detail(id).map(|d| d.segments).unwrap_or_default()
     }
 }

@@ -76,12 +76,34 @@ pub fn sample() -> Vec<Row> {
     vec![big, bunny, photos, setup, podcast, report, readme, archive]
 }
 
+/// Four segments for an unfinished download with something done: the first complete, two being fetched (by no
+/// one while it isn't running), the last not begun.
+pub fn segments_of(r: &Row) -> Option<Vec<hd_core::segments::Segment>> {
+    use hd_core::segments::Segment;
+    let size = r.size?;
+    let done = (size as f64 * r.fraction?) as u64;
+    if r.status == Status::Finished || done == 0 {
+        return None;
+    }
+    let q = size / 4;
+    let owner = |n| r.status.is_running().then_some(n);
+    let first = done.min(q);
+    let rest = (done - first) / 2;
+    Some(vec![
+        Segment { start: 0, end: q, pos: first, owner: (first < q).then_some(0).and(owner(0)) },
+        Segment { start: q, end: 2 * q, pos: q + rest.min(q), owner: owner(1) },
+        Segment { start: 2 * q, end: 3 * q, pos: 2 * q + rest.min(q), owner: owner(2) },
+        Segment { start: 3 * q, end: size, pos: 3 * q, owner: None },
+    ])
+}
+
 #[derive(Default)]
 pub struct State {
     pub rows: Vec<Row>,
     pub queue_running: bool,
     pub calls: Vec<String>,
     pub removed: Vec<Row>,
+    pub segments: std::collections::HashMap<u64, Vec<hd_core::segments::Segment>>,
 }
 
 /// A fake engine over a shared list; the test keeps a handle to look at it.
@@ -90,7 +112,8 @@ pub struct Fake(pub Arc<Mutex<State>>);
 
 impl Fake {
     pub fn with(rows: Vec<Row>) -> Fake {
-        Fake(Arc::new(Mutex::new(State { rows, ..Default::default() })))
+        let segments = rows.iter().filter_map(|r| Some((r.id, segments_of(r)?))).collect();
+        Fake(Arc::new(Mutex::new(State { rows, segments, ..Default::default() })))
     }
     pub fn calls(&self) -> Vec<String> {
         self.0.lock().unwrap().calls.clone()
@@ -171,4 +194,49 @@ impl Engine for Fake {
     fn set_connections(&self, id: u64, n: u32) {
         self.call(format!("set_connections {id} {n}"));
     }
+    fn segments(&self, id: u64) -> Vec<hd_core::segments::Segment> {
+        self.0.lock().unwrap().segments.get(&id).cloned().unwrap_or_default()
+    }
+}
+
+/// Writes `tests/snapshots/NAME.controls.json` beside the picture: every control of the window in reading order,
+/// its role, label, place and size in points, from the accessibility tree. The Designer judges spacing from it.
+pub fn write_controls<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
+    use egui_kittest::kittest::NodeT;
+    let quoted = |t: &str| {
+        let mut out = String::from("\"");
+        for c in t.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    };
+    let scale = f64::from(h.ctx.pixels_per_point());
+    let mut rows: Vec<(i32, i32, String)> = Vec::new();
+    let mut waiting: Vec<_> = h.root().children().collect();
+    while let Some(node) = waiting.pop() {
+        waiting.extend(node.children());
+        let access = node.accesskit_node();
+        let Some(rect) = access.bounding_box() else { continue };
+        let label = access.label().or_else(|| access.value()).unwrap_or_default();
+        let (x, y, w, hh) = (rect.x0 / scale, rect.y0 / scale, rect.width() / scale, rect.height() / scale);
+        if label.is_empty() || ![x, y, w, hh].iter().all(|n| n.is_finite()) || w <= 0.0 {
+            continue;
+        }
+        let row = format!(
+            "{{\"role\": {}, \"label\": {}, \"x\": {x:.1}, \"y\": {y:.1}, \"w\": {w:.1}, \"h\": {hh:.1}}}",
+            quoted(&format!("{:?}", access.role())),
+            quoted(&label)
+        );
+        rows.push((y.round() as i32, x.round() as i32, row));
+    }
+    rows.sort();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots").join(format!("{name}.controls.json"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, format!("[\n{}\n]\n", rows.into_iter().map(|r| r.2).collect::<Vec<_>>().join(",\n"))).unwrap();
 }

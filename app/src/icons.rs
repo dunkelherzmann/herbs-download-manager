@@ -16,6 +16,8 @@ pub enum Icon {
     Settings,
     Search,
     Pin,
+    /// Keep on Top while on: the pin filled.
+    PinOn,
     Menu,
     Folder,
     Down,
@@ -119,6 +121,11 @@ pub fn paint(painter: &Painter, rect: Rect, size: f32, icon: Icon, color: Color3
             // Head, body narrowing to a collar, the collar, and the needle (Herb's Contacts Optimizer's pin).
             line(&[(4.0, 0.5), (12.0, 0.5)]);
             line(&[(5.5, 0.5), (5.5, 6.0), (2.5, 9.5), (13.5, 9.5), (10.5, 6.0), (10.5, 0.5)]);
+            line(&[(8.0, 9.5), (8.0, 16.0)]);
+        }
+        Icon::PinOn => {
+            line(&[(4.0, 0.5), (12.0, 0.5)]);
+            painter.add(egui::Shape::convex_polygon(vec![p(5.5, 0.5), p(10.5, 0.5), p(10.5, 6.0), p(13.5, 9.5), p(2.5, 9.5), p(5.5, 6.0)], color, stroke));
             line(&[(8.0, 9.5), (8.0, 16.0)]);
         }
         Icon::Menu => {
