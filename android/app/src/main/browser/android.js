@@ -277,6 +277,20 @@
                   `touch ${b.hasAttribute("data-touch")}: ${["(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"].map((q) => `${q} ${matchMedia(q).matches}`)} ` +
                   `points ${navigator.maxTouchPoints}, top ${(() => { try { return window.top.matchMedia("(pointer: coarse)").matches; } catch (e) { return String(e).slice(0, 40); } })()})`;
               })(),
+              // The helper's long-press pop-up while it's open: each of its buttons (#keep, #drop, or its format) with its
+              // box in the top page's CSS pixels and whether it's dimmed, and the reason it shows, for tests to tap.
+              ask: (() => {
+                const host = document.querySelector("herbs-dm-button");
+                const root = host && host.openOrClosedShadowRoot;
+                const ask = root && root.querySelector("#ask.open");
+                if (!ask) return undefined;
+                const buttons = [...ask.querySelectorAll("button")].filter((b) => b.getClientRects().length).map((b) => {
+                  const r = b.getBoundingClientRect();
+                  return { name: b.dataset.format || b.id, text: b.textContent, dimmed: b.getAttribute("aria-disabled") === "true",
+                    rect: { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy } };
+                });
+                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "" };
+              })(),
             };
           },
         }).catch((e) => [{ result: { error: String(e) } }]);

@@ -374,6 +374,45 @@ test("the page's button on a streamed video takes the tab's stream", async () =>
   assert.deepEqual([add.urls[0], add.stream], ["https://cdn.example.com/v/index.m3u8", true]);
 });
 
+// Android's format choice (Herbert, 2026-12-04): MP4 or MKV, or the sound alone as AAC or MP3, never re-encoded.
+test("a streamed video can be saved as MP4, MKV or its sound, MP3 only when its sound is MP3", async () => {
+  const aac = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nlo.m3u8\n";
+  const mp3 = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.34\"\nlo.m3u8\n";
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }), fetch: (url) => ({ body: url.endsWith("aac.m3u8") ? aac : url.endsWith("mp3.m3u8") ? mp3 : VOD }) });
+  await b.respond({ url: "https://cdn.example.com/v/aac.m3u8" });
+  const player = { src: "blob:https://www.example.com/3", kind: "video", seconds: 95 };
+  const formats = await b.ask({ type: "page-formats", player }, { tab: PAGE });
+  assert.deepEqual(plain(formats.formats), { mp4: true, mkv: true, aac: true, mp3: false });
+  // MKV: the stream joined into Matroska.
+  assert.equal((await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE })).ok, true);
+  let add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.stream, add.mkv, add.sound_only], [true, true, undefined]);
+  // AAC: its sound alone.
+  await b.ask({ type: "page-button", player, format: "aac" }, { tab: PAGE });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.sound_only, add.mkv], [true, undefined]);
+  // MP3 of AAC sound would be re-encoding: refused, saying why, and nothing added (nor when only asked why).
+  const adds = b.sent.filter((m) => m.command === "add").length;
+  const refused = await b.ask({ type: "page-button", player, format: "mp3" }, { tab: PAGE });
+  assert.deepEqual([refused.ok, /AAC/.test(refused.error)], [false, true]);
+  await b.ask({ type: "page-button", player, format: "mp4", check: true }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").length, adds);
+
+  // MP3 sound: MP3 offered, AAC not.
+  const c = load({ tabs: [PAGE], native: () => ({ ok: true }), fetch: (url) => ({ body: url.endsWith("mp3.m3u8") ? mp3 : VOD }) });
+  await c.respond({ url: "https://cdn.example.com/v/mp3.m3u8" });
+  assert.deepEqual(plain((await c.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: true, aac: false, mp3: true });
+});
+
+test("a whole video file is saved as the site sent it: no other format", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const player = { src: "https://cdn.example.com/clip.mp4", kind: "video", seconds: 12 };
+  assert.deepEqual(plain((await b.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: false, aac: false, mp3: false });
+  const refused = await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE });
+  assert.deepEqual([refused.ok, /whole file/.test(refused.error)], [false, true]);
+  assert.equal(b.sent.filter((m) => m.command === "add").length, 0);
+});
+
 test("the page's button on a file the page holds itself (WhatsApp Web) has the page send its copy", async () => {
   const WHATSAPP = { id: 1, url: "https://web.whatsapp.com/", title: "WhatsApp" };
   const b = load({ tabs: [WHATSAPP], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
@@ -779,8 +818,10 @@ test("the helper's texts come from the app in its language, English when it does
   assert.deepEqual(asked.filter((c) => c === "words"), ["words"], "asked once a minute at most, not for every page");
   const quiet = load({ native: () => { throw new Error("no host"); } });
   assert.deepEqual(plain(await quiet.ask({ type: "words" })), { words: {} }, "none (content.js keeps English) without the app");
-  // content.js shows them in the long-press pop-up and on the button: every text it shows has its key.
-  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "extension", "content.js"), "utf8");
+  // content.js shows them in the long-press pop-up and on the button, background.js in its answers to them: every
+  // text either shows has its key.
+  const read = (file) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "extension", file), "utf8");
+  const src = read("content.js") + read("background.js");
   const en = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "en.json"), "utf8"));
   const es = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "es.json"), "utf8"));
   const keys = [...src.matchAll(/"(extension\.[a-zA-Z.]+)"/g)].map((m) => m[1]);
@@ -790,6 +831,6 @@ test("the helper's texts come from the app in its language, English when it does
     assert.ok(es[key], `es.json has ${key}`);
   }
   for (const [key, text] of Object.entries(en).filter(([k]) => k.startsWith("extension."))) {
-    assert.ok(src.includes(JSON.stringify(text).slice(1, -1)), `content.js keeps ${key}'s English as its fallback`);
+    assert.ok(src.includes(JSON.stringify(text).slice(1, -1)), `content.js or background.js keeps ${key}'s English as its fallback`);
   }
 });

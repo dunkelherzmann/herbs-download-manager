@@ -15,6 +15,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -890,12 +893,18 @@ class BrowseTest : Base() {
         device.click(side[0], side[1])
         Thread.sleep(700)
         assertTrue("the button shows: ${helperStates()}", helperStates().any { it.startsWith("shown") })
-        // Held a second: the pop-up opens under the button (44 px), its Hide 72 px wide right of Cancel.
+        // Held a second: the pop-up opens by the button. MDN's clip is one whole file: it offers MP4 and dims the
+        // others, and a dimmed one, tapped, says why and adds nothing (Herbert, 2026-12-04).
         device.swipe(button[0], button[1], button[0], button[1], 200)
         Thread.sleep(700)
         assertTrue("the pop-up opens: ${helperStates()}", helperStates().any { it.contains("(ask open") })
-        val hide = at(b.x + 39, b.y + 52)
-        device.click(hide[0], hide[1])
+        runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.onFailure { throw AssertionError("no formats: ${askButtons()}", it) }
+        assertEquals(mapOf("mp4" to false, "mkv" to true, "aac" to true, "mp3" to true),
+                     askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed })
+        tapAsk("mkv")
+        runCatching { waitUntil(10) { askWhy().contains("whole file") } }.onFailure { throw AssertionError("no reason: '${askWhy()}'", it) }
+        assertEquals("a dimmed format adds nothing", 0, model.rows.value.size)
+        tapAsk("drop")
         Thread.sleep(700)
         // The button is gone from this video: a tap that would show it, then one where it was, add nothing.
         device.click(side[0], side[1])
@@ -904,6 +913,128 @@ class BrowseTest : Base() {
         device.click(button[0], button[1])
         Thread.sleep(8000)
         assertEquals("nothing downloaded", 0, model.rows.value.size)
+    }
+
+    /** A button of the helper's open long-press pop-up: its name (keep, drop, or a format), place (CSS px) and look. */
+    private data class AskButton(val name: String, val rect: android.graphics.RectF, val dimmed: Boolean)
+
+    /** The helper's long-press pop-up, as hdm-probe reads it in whichever frame has it open. */
+    private fun askProbe(): org.json.JSONObject? {
+        val answer = kotlinx.coroutines.runBlocking {
+            Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
+        } as? org.json.JSONObject
+        val frames = answer?.optJSONArray("frames") ?: return null
+        return (0 until frames.length()).mapNotNull { frames.optJSONObject(it)?.optJSONObject("ask") }.firstOrNull()
+    }
+
+    private fun askButtons(): List<AskButton> {
+        val buttons = askProbe()?.optJSONArray("buttons") ?: return emptyList()
+        return (0 until buttons.length()).map { buttons.getJSONObject(it) }.map { AskButton(it.optString("name"), rectOf(it.getJSONObject("rect")), it.optBoolean("dimmed")) }
+    }
+
+    private fun askWhy(): String = askProbe()?.optString("why") ?: ""
+
+    /** Taps the pop-up's button `name` with a real tap where it is on screen. */
+    private fun tapAsk(name: String) {
+        val b = askButtons().firstOrNull { it.name == name } ?: throw AssertionError("no $name in the pop-up: ${askButtons()}")
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val gecko = geckoOnScreen()
+        val scale = gecko.width() / players().getJSONObject("view").getDouble("width")
+        device.click((gecko.left + b.rect.centerX() * scale).toInt(), (gecko.top + b.rect.centerY() * scale).toInt())
+        Thread.sleep(700)
+    }
+
+    /** What the phone's own media reader finds in `file`: each track's kind (video/, audio/) and length in seconds. */
+    private fun tracksOf(file: File): List<Pair<String, Double>> {
+        val reader = android.media.MediaExtractor().apply { setDataSource(file.path) }
+        val tracks = (0 until reader.trackCount).map { reader.getTrackFormat(it) }
+        reader.release()
+        return tracks.map { it.getString(android.media.MediaFormat.KEY_MIME)!! to it.getLong(android.media.MediaFormat.KEY_DURATION) / 1_000_000.0 }
+    }
+
+    /** The Oregon guide's 3:24 Vimeo video (a stream with AAC sound), listed once its player was asked to play. */
+    private fun vimeoStreamListed() {
+        browse()
+        open(vimeoGuide)
+        runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
+            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): a found video can be saved as MP4 or MKV, or only its sound as AAC or MP3,
+     * from Found on this page. The Vimeo guide's stream: its sound is AAC, so MP3 is dimmed with the reason; AAC gives
+     * an .m4a with only the sound, MKV a Matroska file the phone plays, picture and sound each 3:24 long.
+     */
+    @Test fun foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac() {
+        vimeoStreamListed()
+        foundSheet()
+        val card = hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))
+        runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
+            .onFailure { throw AssertionError("no format to pick", it) }
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:mp3").assertIsNotEnabled()
+        rule.onNode(hasText("Its sound is AAC", substring = true)).assertExists()
+        rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
+        // The sound alone needs no quality.
+        rule.onAllNodes(hasTestTag("Quality to download") and hasAnyAncestor(card)).assertCountEquals(0)
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(1, 300)
+        val sound = File(model.rows.value.single().path!!)
+        assertTrue(sound.name, sound.name.endsWith(".m4a"))
+        val soundTracks = tracksOf(sound)
+        assertTrue("$soundTracks", soundTracks.size == 1 && soundTracks[0].first.startsWith("audio/") && soundTracks[0].second in 200.0..208.0)
+
+        foundSheet()
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:mkv").performClick()
+        rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        // The lowest quality, the quickest to download.
+        val qualities = page.items.first { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 }.optJSONArray("qualities")!!
+        val lowest = (0 until qualities.length()).minOf { qualities.getJSONObject(it).optInt("lines") }
+        rule.onNode(hasText("${lowest}p", substring = true) and hasClickAction()).performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(2, 300)
+        val video = File(model.rows.value.first { it.path != sound.path }.path!!)
+        assertTrue(video.name, video.name.endsWith(".mkv"))
+        assertEquals("Matroska", "1a45dfa3", video.inputStream().use { it.readNBytes(4) }.joinToString("") { "%02x".format(it) })
+        val tracks = tracksOf(video)
+        android.util.Log.i("HDMTEST", "mkv ${video.name} ${video.length()} bytes: $tracks")
+        assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 200.0..208.0 } && tracks.any { it.first.startsWith("audio/") && it.second in 200.0..208.0 })
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): the helper's long-press menu on a streamed video offers its formats too;
+     * MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
+     */
+    @Test fun theHelpersLongPressMenuSavesAStreamAsMkv() {
+        vimeoStreamListed()
+        val video = { videoAt({ it.optString("src").contains("player.vimeo.com") }) }
+        runCatching { waitUntil(60) { video() != null } }.onFailure { throw AssertionError("no video placed: ${players()}", it) }
+        bringIntoView(video)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        var tries = ""
+        for (attempt in 1..4) {
+            val gecko = geckoOnScreen()
+            val view = players().getJSONObject("view")
+            val scale = gecko.width() / view.getDouble("width")
+            val r = video()!!
+            fun at(x: Float, y: Float) = intArrayOf((gecko.left + x * scale).toInt(), (gecko.top + y * scale).toInt())
+            val side = at(r.left + 0.2f * r.width(), r.centerY())
+            device.click(side[0], side[1])
+            Thread.sleep(700)
+            val b = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
+            val button = at(b.x, b.y)
+            device.swipe(button[0], button[1], button[0], button[1], 200)
+            if (runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.isSuccess) break
+            tries += "try $attempt: ${helperStates()}; "
+        }
+        val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
+        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to true), formats)
+        tapAsk("mkv")
+        val file = theDownload(300)
+        assertTrue(file.name, file.name.endsWith(".mkv"))
+        val tracks = tracksOf(file)
+        assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 200.0..208.0 } && tracks.any { it.first.startsWith("audio/") && it.second in 200.0..208.0 })
     }
 
     /**

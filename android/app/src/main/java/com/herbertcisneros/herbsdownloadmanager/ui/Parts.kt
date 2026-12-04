@@ -113,7 +113,7 @@ fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = 
  * Where a tooltip goes: under its button (a header's buttons sit right under the status bar, where one above would be
  * drawn over the clock), and inside the screen with a 16 px margin, so both lines read whole at the right edge.
  */
-private object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
+internal object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: androidx.compose.ui.unit.IntRect,
         windowSize: androidx.compose.ui.unit.IntSize,

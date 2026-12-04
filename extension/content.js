@@ -72,16 +72,28 @@
     #dm.busy img { opacity: 0.5; }
     #ask { position: fixed; z-index: 2147483647; display: none; gap: 6px; padding: 6px; border-radius: 8px;
       background: rgba(28,28,30,0.92); box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
-    #ask.open { display: flex; }
+    #ask.open { display: flex; flex-direction: column; }
+    #ask .row { display: flex; gap: 6px; }
+    #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 156px; }
+    #ask .why:empty, #formats[hidden] { display: none; }
+    #formats { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.25); }
+    #ask button[aria-disabled="true"] { opacity: 0.45; }
+    #formats button { font-size: 13px; }
     #ask button { box-sizing: border-box; width: 72px; height: 36px; padding: 0; border: 1px solid rgba(255,255,255,0.55); border-radius: 6px;
       background: transparent; color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div>`;
+  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><div id="formats" hidden><div class="title">Download as</div><div class="row"><button type="button" data-format="mp4">MP4 video</button><button type="button" data-format="mkv">MKV video</button></div><div class="row"><button type="button" data-format="aac">AAC sound</button><button type="button" data-format="mp3">MP3 sound</button></div><div class="why" role="status"></div></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
   root.querySelector("img").src = api.runtime.getURL("icons/icon-32.png");
 
+  const FORMAT_WORDS = {
+    mp4: ["extension.format.mp4", "MP4 video"],
+    mkv: ["extension.format.mkv", "MKV video"],
+    aac: ["extension.format.aac", "AAC sound"],
+    mp3: ["extension.format.mp3", "MP3 sound"],
+  };
   // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
   // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (Herbert, 2026-12-04).
   let appWords = {};
@@ -90,6 +102,8 @@
     ask.setAttribute("aria-label", say("extension.ask.label", "Hide Herb's Download Manager's button here?"));
     root.querySelector("#keep").textContent = say("extension.ask.cancel", "Cancel");
     root.querySelector("#drop").textContent = say("extension.ask.hide", "Hide");
+    root.querySelector("#formats .title").textContent = say("extension.format.title", "Download as");
+    for (const b of root.querySelectorAll("[data-format]")) b.textContent = say(...FORMAT_WORDS[b.dataset.format]);
   };
   api.runtime.sendMessage({ type: "words" }).then((answer) => {
     if (answer && answer.words) {
@@ -502,14 +516,56 @@
     button.classList.remove("shown");
     target = null;
   }
+  // On Android the long press also offers the format of a video (Herbert, 2026-12-04): MP4 or MKV, or its sound alone
+  // as AAC or MP3, never re-encoded; a format this video can't have is dimmed, and tapping it says why.
+  const ANDROID = /Android/.test(navigator.userAgent);
+  const formats = root.querySelector("#formats");
+  const why = root.querySelector("#formats .why");
+  let formatsFor = null;
+  async function offerFormats() {
+    const asked = target;
+    formats.hidden = true;
+    why.textContent = "";
+    formatsFor = null;
+    if (!ANDROID || !asked || (asked.kind !== "video" && asked.kind !== "stream")) return;
+    let answer = null;
+    try {
+      answer = await api.runtime.sendMessage({ type: "page-formats", player: playerOf(asked) });
+    } catch {}
+    if (target !== asked || !ask.classList.contains("open") || !(answer && answer.ok)) return;
+    formatsFor = asked;
+    for (const b of root.querySelectorAll("[data-format]")) b.setAttribute("aria-disabled", String(!answer.formats[b.dataset.format]));
+    formats.hidden = false;
+    placeAsk();
+  }
   function openAsk() {
     clearTimeout(hideTimer);
     ask.classList.add("open");
+    sharpen();
+    placeAsk();
+    offerFormats();
+  }
+  function placeAsk() {
     const b = button.getBoundingClientRect();
     const a = ask.getBoundingClientRect();
     const below = b.bottom + 6 + a.height <= innerHeight;
     ask.style.left = `${Math.max(0, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - a.width))}px`;
     ask.style.top = `${below ? b.bottom + 6 : Math.max(0, b.top - 6 - a.height)}px`;
+  }
+  for (const b of root.querySelectorAll("[data-format]")) {
+    b.addEventListener("click", async (e) => {
+      e.preventDefault();
+      if (!formatsFor || formatsFor !== target) return closeAsk();
+      // A dimmed format says why instead (the extension's reason, in the app's language).
+      if (b.getAttribute("aria-disabled") === "true") {
+        const answer = await api.runtime.sendMessage({ type: "page-button", player: playerOf(target), format: b.dataset.format, check: true }).catch(() => null);
+        why.textContent = (answer && answer.error) || "";
+        placeAsk();
+        return;
+      }
+      closeAsk();
+      download(b.dataset.format);
+    });
   }
   button.addEventListener("pointerdown", (e) => {
     pointer = e.pointerType || "mouse";
@@ -546,20 +602,28 @@
       return;
     }
     if (!target || button.classList.contains("busy")) return;
-    // A picture may have been found by the tap that opened a player over it (YouTube Music's Play button, on its
-    // search card's picture): a video or sound under the button now is what was meant (the helper saved the search
-    // card's picture, 2026-12-04).
-    if (target.kind === "image") {
-      const b = button.getBoundingClientRect();
-      const now = fileAt(b.left + b.width / 2, b.top + b.height / 2);
-      if (now && (now.kind === "video" || now.kind === "audio")) {
-        target = now;
-        button.title = label(target);
-        button.setAttribute("aria-label", label(target));
-      }
+    sharpen();
+    download("");
+  }, true);
+
+  // A picture may have been found by the tap that opened a player over it (YouTube Music's Play button, on its search
+  // card's picture): a video or sound under the button now is what was meant (the helper saved the search card's
+  // picture, 2026-12-04).
+  function sharpen() {
+    if (!target || target.kind !== "image") return;
+    const b = button.getBoundingClientRect();
+    const now = fileAt(b.left + b.width / 2, b.top + b.height / 2);
+    if (now && (now.kind === "video" || now.kind === "audio")) {
+      target = now;
+      button.title = label(target);
+      button.setAttribute("aria-label", label(target));
     }
-    const { el, src, kind } = target;
-    const player = {
+  }
+
+  // What the button stands for, as background.js reads it.
+  function playerOf(t) {
+    const { el, src, kind } = t;
+    return {
       // A video's or sound's address as it plays now (it may have changed since the pointer came).
       src: el instanceof HTMLMediaElement ? sourceOf(el) : src,
       kind,
@@ -570,13 +634,19 @@
       // The page that holds it: this frame's (a frame written by its page, about:blank or srcdoc, has its page's).
       page: web(location.href) ? location.href : document.baseURI,
     };
+  }
+
+  // Downloads what the button stands for, in `format` (MP4, MKV, AAC, MP3; "" for the usual).
+  async function download(format) {
+    if (!target || button.classList.contains("busy")) return;
+    const player = playerOf(target);
     // A file the page holds itself: background.js takes the page's copy when it finds no file of its own for it.
     if (pageOnly(player.src)) player.blob = await blobFacts(player.src);
     clearTimeout(resetTimer);
     button.className = "shown busy";
     let answer;
     try {
-      answer = (await current()) ? await api.runtime.sendMessage({ type: "page-button", player }) : { ok: false, error: STALE() };
+      answer = (await current()) ? await api.runtime.sendMessage({ type: "page-button", player, format }) : { ok: false, error: STALE() };
     } catch {
       answer = { ok: false, error: say("extension.button.updated", "Herb's Download Manager's extension was updated: load the page again.") };
     }
@@ -593,5 +663,5 @@
       }
       if (!button.matches(":hover")) hide(false);
     }, ok ? 2000 : 5000);
-  }, true);
+  }
 })();

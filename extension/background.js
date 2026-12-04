@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.45";
+const SCRIPT_VERSION = "1.46";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -367,7 +367,13 @@ async function variantsOf(url) {
     const urls = [];
     const variants = [];
     const sounds = [];
+    let audio = "";
     lines.forEach((l, i) => {
+      // The sound's codec, as the playlist names it: MP3 (mp4a.40.34, mp4a.6B, mp4a.69) or AAC (other mp4a), for the
+      // format choice (an MP3 file only when the sound already is MP3: it's never re-encoded).
+      const codecs = (l.startsWith("#EXT-X-STREAM-INF") && attrOf(l, "CODECS")) || "";
+      if (!audio && /mp4a\.(40\.34|6b|69)\b/i.test(codecs)) audio = "mp3";
+      else if (!audio && /mp4a\./i.test(codecs)) audio = "aac";
       if (l.startsWith("#EXT-X-STREAM-INF") && lines[i + 1] && !lines[i + 1].startsWith("#")) {
         urls.push(new URL(lines[i + 1], url).href);
         const size = /^(\d+)[xX](\d+)$/.exec(attrOf(l, "RESOLUTION") || "");
@@ -402,7 +408,7 @@ async function variantsOf(url) {
     }
     // A master's own text, kept with the item: Dailymotion's answers no one but its player, and only for a while
     // (bugs.md 2026-12-03), so the app may need this copy when it's added later.
-    return { urls, qualities, sounds, live, master: variants.length && text.length <= 16 * 1024 ? text : undefined };
+    return { urls, qualities, sounds, live, audio, master: variants.length && text.length <= 16 * 1024 ? text : undefined };
   } catch {
     return { urls: [], qualities: [], sounds: [], live: false };
   }
@@ -690,6 +696,7 @@ function note(d, found) {
       item.variants = variants;
       item.qualities = found.qualities;
       item.sounds = found.sounds;
+      if (found.audio) item.audio = found.audio;
       item.live = found.live;
       if (found.master) item.master = found.master;
       for (const i of items) if (variants.includes(i.url)) i.hidden = true;
@@ -974,7 +981,18 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       // address as its Referer when the browser didn't see the request itself.
       const page = message.player && message.player.page;
       const frame = !sender.frameId ? "" : web(page) ? page : web(sender.url) ? sender.url : "";
-      let answer = await addItem(tab, item, { start: true, open: true, frame });
+      // A format chosen in the button's long-press menu (Android): one the item can't have is refused, saying why.
+      const format = message.format || "";
+      if (format && !formatsOf(item)[format]) {
+        reply({ ok: false, error: await formatRefusal(format, item) });
+        return;
+      }
+      // Only asked why a format is dimmed: nothing is added.
+      if (message.check) {
+        reply({ ok: true });
+        return;
+      }
+      let answer = await addItem(tab, item, { start: true, open: true, frame, ...formatOptions(format) });
       // Its own site's address the app is refused, which the page reads (WhatsApp's statuses play from
       // web.whatsapp.com/stream/video?key=…, which its service worker answers and the network answers 404): the page's
       // copy. Only then: a same-site file that downloads keeps its address and its own name.
@@ -984,6 +1002,11 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         answer = await addItem(tab, copy, { start: true, open: true, frame });
       }
       reply(answer);
+    } else if (message.type === "page-formats") {
+      // The long-press menu on a page's video (Android): which formats it can be saved in, before one is chosen.
+      const tab = sender.tab;
+      const item = tab && await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
+      reply(item ? { ok: true, formats: formatsOf(item) } : { ok: false });
     } else if (message.type === "media-access") {
       // A file's own preview in the list: the browser asks for it as the page would (§15).
       await mediaAccess(message.url, message.page);
@@ -1053,8 +1076,30 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
   return true; // answers later
 });
 
-// Adds a listed item to the app (from the list or the right-click menu): `message` carries start, quality, sound
-// and soundOnly.
+// The formats a found video can be saved in (Android's format choice, Herbert 2026-12-04), each true or false: MP4
+// and MKV (a stream joined into either, never re-encoded), AAC or MP3 (a stream's sound alone, as the site sent it:
+// MP3 only when it is MP3, AAC unless the playlist says MP3). A whole file is saved as the site sent it.
+function formatsOf(item) {
+  const stream = STREAMED.includes(item.kind) || item.stream === true;
+  return { mp4: true, mkv: stream, aac: stream && item.audio !== "mp3", mp3: stream && item.audio === "mp3" };
+}
+
+// Why `item` can't be saved as `format`, in the app's language.
+async function formatRefusal(format, item) {
+  const words = await appWords();
+  const say = (key, english) => words[key] || english;
+  if (!(STREAMED.includes(item.kind) || item.stream === true)) return say("extension.format.wholeFile", "This video is one whole file: it's saved as the site sent it.");
+  if (format === "mp3") return say("extension.format.notMp3", "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC.");
+  return say("extension.format.notAac", "Its sound is MP3: it's saved as MP3, as the site sent it.");
+}
+
+// A format choice as add options: `mkv`, `aac` or `mp3` (`mp4`, or none, is the default).
+function formatOptions(format) {
+  return { mkv: format === "mkv", soundOnly: format === "aac" || format === "mp3" };
+}
+
+// Adds a listed item to the app (from the list or the right-click menu): `message` carries start, quality, sound,
+// soundOnly and mkv.
 async function addItem(tab, item, message) {
   // A file the app found on the page comes with its name; what the tab played is named here, by the site's rule when
   // it has one, or as asked in the list.
@@ -1070,6 +1115,8 @@ async function addItem(tab, item, message) {
   if (message.sound !== undefined) options.sound = message.sound;
   // Only its sound, saved as it is (.m4a, or .mp3).
   if (message.soundOnly && options.stream) options.sound_only = true;
+  // Matroska instead of MP4: the same picture and sound (the format choice).
+  else if (message.mkv && options.stream) options.mkv = true;
   // Only a section of it (H:MM:SS), for a long stream.
   if (options.stream && message.from) options.from = message.from;
   if (options.stream && message.to) options.to = message.to;
@@ -1146,7 +1193,8 @@ async function youTubeItem(tab, frame = null) {
     kind: "youtube", url: `https://www.youtube.com/watch?v=${video.id}`, videoId: video.id, title: video.title, author: video.author,
     seconds: video.seconds, quality: best ? `${best.lines}p` : "", qualities: video.qualities.map((q) => ({ lines: q.lines, size: q.size })),
     sizes: video.qualities.map((q) => [q.lines, q.size]), sound: video.sound, ready: video.ready, size: (best ? best.size : 0) + (video.sound || 0), seen: 1,
-    frameId,
+    // YouTube's MP4 sound is AAC.
+    audio: "aac", frameId,
   };
 }
 
@@ -1174,10 +1222,11 @@ async function addYouTube(tab, item, options, message) {
   const picture = soundOnly ? 0 : ((item.sizes || []).find(([l]) => !lines || l <= lines) || [0, 0])[1];
   const feed = `yt-${item.videoId}-${Date.now().toString(36)}`;
   const name = soundOnly ? options.name.replace(/\.mp4$/i, ".m4a") : options.name;
+  const mkv = !soundOnly && !!message.mkv;
   let answer;
   try {
     answer = await api.runtime.sendNativeMessage(HOST, { command: "add", feed, size: picture + (item.sound || 0), name, referer: item.url,
-      subfolder: options.subfolder, open: options.open, queue: false });
+      subfolder: options.subfolder, open: options.open, queue: false, mkv });
   } catch {
     return { ok: false, error: `${NAME} isn't set up for this browser, or isn't installed.` };
   }
