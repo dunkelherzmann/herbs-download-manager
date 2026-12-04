@@ -92,6 +92,12 @@ fn main() -> eframe::Result {
             hdm_app::theme::install(&cc.egui_ctx);
             let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
             let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT).with_layout(&layout).with_manager(manager.clone());
+            // `--features SCRIPT OUT NAME=VALUE…`: the feature tests, each step through the window's own code.
+            if let Some((script, out, vars)) = hdm_app::features::asked() {
+                let (host, bridge) = hdm_app::features::pair(cc.egui_ctx.clone());
+                window = window.with_features(bridge);
+                hdm_app::features::start(manager.clone(), host, script, out, vars);
+            }
             if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
                 window.crashed(report);
             }

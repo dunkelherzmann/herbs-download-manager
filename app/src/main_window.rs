@@ -111,6 +111,8 @@ pub struct MainWindow {
     pasted: Option<String>,
     /// Reads the clipboard's text (the tests give their own).
     clipboard: Box<dyn Fn() -> Option<String>>,
+    /// `--features`: the scenario's steps, run at the start of a frame.
+    features: Option<crate::features::Bridge>,
 }
 
 impl MainWindow {
@@ -141,6 +143,7 @@ impl MainWindow {
             adds: Default::default(),
             pasted: None,
             clipboard: Box::new(clipboard_text),
+            features: None,
         }
     }
 
@@ -250,6 +253,7 @@ impl MainWindow {
         }
         let ctx = ui.ctx().clone();
         self.refresh(&ctx);
+        self.feature_steps(&ctx);
         if self.notice.as_ref().is_some_and(|n| n.at.elapsed() >= NOTICE_FOR) {
             self.notice = None;
         }
@@ -1027,6 +1031,96 @@ impl MainWindow {
         }
     }
 
+    /// Hands the window the feature tests' steps (`--features`).
+    pub fn with_features(mut self, bridge: crate::features::Bridge) -> MainWindow {
+        self.features = Some(bridge);
+        self
+    }
+
+    /// Runs the feature tests' steps waiting for this frame, each as its button, menu or answered alert would.
+    fn feature_steps(&mut self, ctx: &egui::Context) {
+        let Some(bridge) = &self.features else { return };
+        let requests: Vec<crate::features::Request> = bridge.requests.try_iter().collect();
+        let adding = bridge.adding.clone();
+        // An add goes on over frames (asking about names in use): the waiting step goes on once it's done.
+        adding.store(self.adding(), std::sync::atomic::Ordering::SeqCst);
+        for r in requests {
+            // Each step sees every row as it is now, and the downloads it names selected.
+            self.rows = self.engine.rows();
+            self.refreshed = Some(Instant::now());
+            self.selection.set(&r.ids);
+            let result = self.feature(ctx, &r.name, &r.ids, &r.args);
+            if self.adding() {
+                adding.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            let _ = r.reply.send(result);
+        }
+    }
+
+    fn feature(&mut self, ctx: &egui::Context, name: &str, ids: &[u64], args: &[String]) -> Result<(), String> {
+        let selected: Vec<Row> = self.rows.iter().filter(|r| ids.contains(&r.id)).cloned().collect();
+        let first = || ids.first().copied().ok_or_else(|| format!("{name} needs a download"));
+        match name {
+            "add" | "add-as-mirrors" | "add-sound-only" => {
+                // New Download and Add Links end in the same add; Add Links' "Treat as mirrors" makes one link with
+                // mirrors, and "Only the sound of streamed videos" marks each stream.
+                let manager = self.manager.clone().ok_or("no download list")?;
+                let [folder, start, links @ ..] = args else { return Err(format!("{name} needs a folder, start or wait, and links")) };
+                let pending: Vec<PendingLink> = match name {
+                    "add" => links.iter().map(|u| PendingLink { url: u.clone(), ..Default::default() }).collect(),
+                    "add-sound-only" => links
+                        .iter()
+                        .map(|u| PendingLink { url: u.clone(), stream: true, choice: Some(hd_core::addflow::sound_only_choice(&manager)), ..Default::default() })
+                        .collect(),
+                    _ => vec![PendingLink { url: links.first().cloned().unwrap_or_default(), mirrors: links.iter().skip(1).cloned().collect(), ..Default::default() }],
+                };
+                self.add(pending, folder.into(), manager.settings().connections, start == "start");
+                self.step_adds();
+            }
+            "resume" if selected.is_empty() => self.engine.start_queue(),
+            "resume" => self.engine.resume(&selected.iter().filter(|r| can_resume(r)).map(|r| r.id).collect::<Vec<_>>()),
+            "pause" => self.pause(selected.iter().filter(|r| r.status.is_running()).cloned().collect(), false),
+            "stop-all" => self.pause(self.rows.iter().filter(|r| r.status.is_running()).cloned().collect(), true),
+            // Restart's question, answered Restart.
+            "restart" => self.engine.restart(ids),
+            "start-queue" => self.engine.start_queue(),
+            "stop-queue" => self.engine.stop_queue(),
+            // Delete's question answered Remove from List, or Move to Trash Too.
+            "delete" | "delete-files" => {
+                let _ = self.engine.remove(ids, name == "delete-files");
+            }
+            // Add Mirror…, Rename…, Note… answered; Move To…'s folder chosen.
+            "add-mirror" => {
+                self.engine.add_mirrors(first()?, args);
+            }
+            "rename" => {
+                self.engine.rename_file(first()?, args.first().ok_or("rename needs a name")?)?;
+            }
+            "move" => {
+                self.engine.move_file(first()?, std::path::Path::new(args.first().ok_or("move needs a folder")?))?;
+            }
+            "note" => self.engine.set_note(first()?, &args.join(" ")),
+            // The countdown once the queue is done, answered Cancel.
+            "cancel-when-done" => {
+                let word = args.first().map(String::as_str).unwrap_or("");
+                self.cancel_countdown(WhenDone::from_word(word).ok_or("cancel-when-done needs quit, sleep or shut-down")?)?;
+            }
+            // The Download window's Options tab, its checksum field.
+            "set-checksum" => {
+                let [algorithm, value, ..] = args else { return Err("set-checksum needs an algorithm and a value".into()) };
+                let algorithm = hd_core::checksum::Algorithm::ALL
+                    .into_iter()
+                    .find(|a| a.extension() == algorithm.to_lowercase() || a.name().eq_ignore_ascii_case(algorithm))
+                    .ok_or("no such algorithm")?;
+                self.engine.set_checksum(first()?, Some(hd_core::checksum::Checksum::new(algorithm, value)?));
+            }
+            other => return Err(format!("no command {other}")),
+        }
+        self.refreshed = None;
+        ctx.request_repaint();
+        Ok(())
+    }
+
     /// Feature tests: answers the countdown to `action` with Cancel.
     pub fn cancel_countdown(&mut self, action: WhenDone) -> Result<(), String> {
         match &self.dialog {
@@ -1379,6 +1473,8 @@ impl MainWindow {
                 }
             }
             // With nothing selected, Resume starts what waits in the queue (oldest first).
+            Resume if selected.is_empty() => self.engine.start_queue(),
+            // With nothing selected, Resume starts the waiting downloads as Start Queue does (T2).
             Resume if selected.is_empty() => self.engine.start_queue(),
             Resume => self.engine.resume(&ids_of(&selected.iter().filter(|r| can_resume(r)).cloned().collect::<Vec<_>>())),
             Pause => self.pause(selected.iter().filter(|r| r.status.is_running()).cloned().collect(), false),

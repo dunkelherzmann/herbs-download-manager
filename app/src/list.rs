@@ -299,6 +299,13 @@ impl Selection {
     }
 
     /// Just this one (a right-click on a row outside the selection).
+    /// Exactly these downloads (the feature tests' steps name theirs).
+    pub fn set(&mut self, ids: &[u64]) {
+        self.picked = ids.to_vec();
+        self.anchor = ids.first().copied();
+        self.cursor = ids.last().copied();
+    }
+
     pub fn only(&mut self, id: u64) {
         self.picked = vec![id];
         self.anchor = Some(id);

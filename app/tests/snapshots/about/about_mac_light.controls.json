@@ -1,8 +1,8 @@
 [
 {"role": "Label", "label": "Herb's Download Manager", "x": 124.1, "y": 102.0, "w": 191.8, "h": 19.0},
 {"role": "TextRun", "label": "Herb's Download Manager", "x": 124.0, "y": 102.0, "w": 191.8, "h": 19.0},
-{"role": "Label", "label": "Version 0.1.537+egui-rewrite.30 (core 0.1.0+dev)", "x": 81.6, "y": 127.0, "w": 276.8, "h": 16.0},
-{"role": "TextRun", "label": "Version 0.1.537+egui-rewrite.30 (core 0.1.0+dev)", "x": 81.5, "y": 127.0, "w": 276.8, "h": 16.0},
+{"role": "Label", "label": "Version 0.1.42 (core 0.1.42)", "x": 143.6, "y": 127.0, "w": 152.8, "h": 16.0},
+{"role": "TextRun", "label": "Version 0.1.42 (core 0.1.42)", "x": 143.5, "y": 127.0, "w": 152.8, "h": 16.0},
 {"role": "Label", "label": "A download manager · Many connections · Mirrors · Streams", "x": 52.6, "y": 155.0, "w": 334.8, "h": 16.0},
 {"role": "TextRun", "label": "A download manager · Many connections · Mirrors · Streams", "x": 52.5, "y": 155.0, "w": 334.8, "h": 16.0},
 {"role": "Label", "label": "By dunkelherzmann", "x": 164.4, "y": 183.0, "w": 111.1, "h": 16.0},

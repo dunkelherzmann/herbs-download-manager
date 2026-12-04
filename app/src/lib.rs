@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod crash;
 pub mod engine;
+pub mod features;
 pub mod icons;
 pub mod list;
 pub mod main_window;

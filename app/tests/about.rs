@@ -41,6 +41,9 @@ fn alone(theme: Theme) -> Harness<'static, Alone> {
 #[test]
 fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
     let mut results = SnapshotResults::new();
+    let real = alone(Theme::Light);
+    real.get_by_label_contains(hdm_app::VERSION);
+    hdm_app::windows::about::set_versions_for_this_thread("0.1.42", "0.1.42");
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = alone(theme);
         #[cfg(target_os = "macos")]
@@ -53,7 +56,7 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
         }
         h.get_by_label(t::ABOUT_NAME);
         h.get_by_label(t::ABOUT_LINK);
-        h.get_by_label_contains(hdm_app::VERSION);
+        h.get_by_label_contains("0.1.42");
         h.get_by_role_and_label(Role::Button, t::OK).click();
         h.run_steps(2);
         assert!(matches!(h.state().0, Some(hdm_app::windows::Action::Close)));

@@ -598,3 +598,13 @@ fn the_countdown_names_the_computer_as_each_system_does() {
     assert_eq!(sentence(WhenDone::Sleep, System::Linux, 5), "The computer will go to sleep in 5 seconds.");
     assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The computer will shut down in 9 seconds.");
 }
+
+#[test]
+fn resume_with_nothing_selected_starts_the_waiting_downloads_as_start_queue_does() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    assert!(!h.get_by_role_and_label(Role::Button, t::RESUME).accesskit_node().is_disabled(), "one download waits");
+    h.get_by_role_and_label(Role::Button, t::RESUME).click();
+    h.run_steps(2);
+    assert_eq!(fake.calls(), ["start_queue"]);
+}
