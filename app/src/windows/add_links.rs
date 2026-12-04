@@ -366,7 +366,7 @@ impl AddLinks {
                         let mut title_area = None;
                         header.col(|ui| {
                             // The title row only: the column's own response reaches down over the list.
-                            title_area = Some(ui.interact(ui.max_rect(), ui.id().with(title), Sense::click()));
+                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(title), Sense::click()));
                             ui.add_space(4.0);
                             ui.label(RichText::new(title).color(palette.secondary));
                             if let Some((c, ascending)) = self.sort

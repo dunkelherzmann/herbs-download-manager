@@ -701,7 +701,7 @@ impl MainWindow {
                         let mut title_area = None;
                         header.col(|ui| {
                             // The column's own place: the cell's response can reach past it, over the next title.
-                            title_area = Some(ui.interact(ui.max_rect(), ui.id().with(("title", c.key())), Sense::click()));
+                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(("title", c.key())), Sense::click()));
                             ui.add_space(4.0);
                             ui.label(RichText::new(c.title()).color(palette.secondary));
                             if sort.column == *c {
@@ -990,6 +990,13 @@ impl MainWindow {
                 }
                 let data = manager.data_dir().to_path_buf();
                 Kind::Settings(windows::settings::SettingsWindow::new(manager, data))
+            }
+            Window::SignIns => {
+                if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::SignIns(_))) {
+                    open.focus = true;
+                    return;
+                }
+                Kind::SignIns(windows::sign_ins::SignInsWindow::new(manager))
             }
             other => {
                 self.dialog = Some(Dialog::NotBuilt(other));

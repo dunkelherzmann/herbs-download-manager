@@ -269,3 +269,32 @@ pub fn sort_mark(ui: &mut Ui, ascending: bool, color: Color32) {
         crate::icons::paint(ui.painter(), mark, 10.0, crate::icons::Icon::ChevronDown, color);
     }
 }
+
+/// A list's frame, filling `height`, with no lines down the list inside it (each title gets its own, `title_lines`).
+pub fn framed(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
+    let p = theme::of(ui);
+    egui::Frame::new().stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
+        ui.set_min_size(vec2(ui.available_width(), height - 2.0));
+        ui.set_max_height(height - 2.0);
+        ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+        add(ui);
+    });
+}
+
+/// A short line between titles where the columns meet, and one under the title row across the list.
+pub fn title_lines(ui: &Ui, left: f32, widths: &[f32], band: egui::Rect, from: usize) {
+    let stroke = egui::Stroke::new(1.0, theme::of(ui).separator);
+    let spacing = ui.spacing().item_spacing.x;
+    let mut x = left - spacing / 2.0;
+    for (i, w) in widths.iter().take(widths.len().saturating_sub(1)).enumerate() {
+        x += w + spacing;
+        if i + 1 >= from {
+            ui.painter().line_segment([egui::pos2(x, band.top() + 5.0), egui::pos2(x, band.bottom() - 5.0)], stroke);
+        }
+    }
+    if band.is_positive() {
+        let full = ui.max_rect();
+        ui.painter().line_segment([egui::pos2(full.left() - 4.0, band.bottom()), egui::pos2(full.right() + 4.0, band.bottom())], stroke);
+    }
+}
+

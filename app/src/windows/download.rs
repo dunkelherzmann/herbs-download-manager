@@ -177,7 +177,7 @@ impl DownloadWindow {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             // Centred: four segments of 88 with 2 between, in a frame of 2.
-            ui.add_space(((ui.available_width() - (4.0 * 88.0 + 3.0 * 2.0 + 4.0)) / 2.0).max(0.0));
+            ui.add_space(((ui.available_width() - segmented_width(ui)) / 2.0).max(0.0));
             segmented(ui, &mut self.tab);
         });
         ui.add_space(10.0);
@@ -249,7 +249,7 @@ impl DownloadWindow {
             })
             .collect();
         let height = ui.available_height() - 40.0;
-        framed(ui, height, |ui| {
+        widgets::framed(ui, height, |ui| {
             text_table(ui, "connections", &[t::SOURCE, t::RANGE, t::DOWNLOADED, t::SPEED, t::STATE], &[0.24, 0.24, 0.15, 0.13, 0.0], &rows);
             if rows.is_empty() {
                 ui.add_space(4.0);
@@ -262,14 +262,14 @@ impl DownloadWindow {
         ui.add_space(8.0);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let n = r.allowed_connections;
-            let plus = ui.add_enabled(!finished && n < 32, Button::new("+").min_size(vec2(28.0, 24.0)));
+            let plus = ui.add_enabled(!finished && n < 32, Button::new(RichText::new("+").size(17.0)).min_size(vec2(28.0, 24.0)));
             plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n < 32, t::ADD_CONNECTION));
             let plus_why = if finished { t::FINISHED_WHY } else { t::AT_MOST };
             if plus.on_hover_text(t::ADD_CONNECTION).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::ADD_CONNECTION), ("why", plus_why)])).clicked() {
                 self.engine.set_connections(self.id, (n + 1).min(32));
                 self.read_at = None;
             }
-            let minus = ui.add_enabled(!finished && n > 1, Button::new("−").min_size(vec2(28.0, 24.0)));
+            let minus = ui.add_enabled(!finished && n > 1, Button::new(RichText::new("−").size(17.0)).min_size(vec2(28.0, 24.0)));
             minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n > 1, t::REMOVE_CONNECTION));
             let minus_why = if finished { t::FINISHED_WHY } else { t::AT_LEAST };
             if minus.on_hover_text(t::REMOVE_CONNECTION).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::REMOVE_CONNECTION), ("why", minus_why)])).clicked() {
@@ -290,7 +290,7 @@ impl DownloadWindow {
         let mut menu: Option<(&'static str, String)> = None;
         let mut band = egui::Rect::NOTHING;
         let mut drawn = Vec::new();
-        framed(ui, height, |ui| {
+        widgets::framed(ui, height, |ui| {
             // The selection is a tint under the row's words, as in the list, so a ticked box keeps its look.
             let v = ui.visuals_mut();
             v.selection.bg_fill = v.selection.bg_fill.gamma_multiply(if v.dark_mode { 0.45 } else { 0.22 });
@@ -371,7 +371,7 @@ impl DownloadWindow {
                         });
                     }
                 });
-            title_lines(ui, left, &drawn, band, 2);
+            widgets::title_lines(ui, left, &drawn, band, 2);
         });
         ui.add_space(8.0);
         if let Some(url) = clicked {
@@ -528,17 +528,32 @@ impl DownloadWindow {
     }
 }
 
+/// The tab row's width, to centre it.
+fn segmented_width(ui: &Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = Tab::ALL.iter().map(|t| ui.painter().layout_no_wrap(t.title().to_string(), font.clone(), egui::Color32::WHITE).size().x * 1.08).fold(0.0, f32::max);
+    let width = (widest + 2.0 * ui.spacing().button_padding.x).max(88.0);
+    4.0 * width + 3.0 * 2.0 + 4.0
+}
+
 /// The tabs as one row of joined buttons (layout.md: no native tab view).
 fn segmented(ui: &mut Ui, tab: &mut Tab) {
     let p = theme::of(ui);
     egui::Frame::new().fill(p.capsule).corner_radius(7).inner_margin(egui::Margin::same(2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
+            // Every tab as wide as the widest in bold, so the row keeps its width whichever is chosen.
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let widest = Tab::ALL
+                .iter()
+                .map(|t| ui.painter().layout_no_wrap(t.title().to_string(), font.clone(), egui::Color32::WHITE).size().x * 1.08)
+                .fold(0.0, f32::max);
+            let width = (widest + 2.0 * ui.spacing().button_padding.x).max(88.0);
             for each in Tab::ALL {
                 let on = *tab == each;
                 let text = if on { theme::bold(RichText::new(each.title())) } else { RichText::new(each.title()) };
                 let chosen = if ui.visuals().dark_mode { p.capsule_on } else { p.content };
-                let button = Button::new(text).min_size(vec2(88.0, 22.0)).corner_radius(5).fill(if on { chosen } else { egui::Color32::TRANSPARENT });
+                let button = Button::new(text).min_size(vec2(width, 22.0)).corner_radius(5).fill(if on { chosen } else { egui::Color32::TRANSPARENT });
                 let response = ui.add(button);
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, each.title()));
                 if response.on_hover_text(each.hover()).clicked() {
@@ -547,34 +562,6 @@ fn segmented(ui: &mut Ui, tab: &mut Tab) {
             }
         });
     });
-}
-
-/// A list's frame, filling `height`, with no lines down the list inside it (each title gets its own, `title_lines`).
-fn framed(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
-    let p = theme::of(ui);
-    egui::Frame::new().stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
-        ui.set_min_size(vec2(ui.available_width(), height - 2.0));
-        ui.set_max_height(height - 2.0);
-        ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
-        add(ui);
-    });
-}
-
-/// A short line between titles where the columns meet, and one under the title row across the list.
-fn title_lines(ui: &Ui, left: f32, widths: &[f32], band: egui::Rect, from: usize) {
-    let stroke = egui::Stroke::new(1.0, theme::of(ui).separator);
-    let spacing = ui.spacing().item_spacing.x;
-    let mut x = left - spacing / 2.0;
-    for (i, w) in widths.iter().take(widths.len().saturating_sub(1)).enumerate() {
-        x += w + spacing;
-        if i + 1 >= from {
-            ui.painter().line_segment([egui::pos2(x, band.top() + 5.0), egui::pos2(x, band.bottom() - 5.0)], stroke);
-        }
-    }
-    if band.is_positive() {
-        let full = ui.max_rect();
-        ui.painter().line_segment([egui::pos2(full.left() - 4.0, band.bottom()), egui::pos2(full.right() + 4.0, band.bottom())], stroke);
-    }
 }
 
 /// A table of text cells with its titles, each cut short with the whole in its hover text; the last column takes
@@ -614,7 +601,7 @@ fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths:
                 });
             }
         });
-    title_lines(ui, left, &drawn, band, 1);
+    widgets::title_lines(ui, left, &drawn, band, 1);
 }
 
 fn host(url: &str) -> String {

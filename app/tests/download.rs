@@ -27,6 +27,7 @@ impl eframe::App for Alone {
 }
 
 fn alone(fake: &Fake, id: u64, tab: Tab, theme: Theme) -> Harness<'static, Alone> {
+    hdm_app::list::set_home_for_this_thread(Some("/Users/test".into()));
     let engine: std::rc::Rc<dyn hdm_app::engine::Engine> = std::rc::Rc::new(fake.clone());
     let window = DownloadWindow::new(engine, System::Mac, id, tab).with_clock(noon);
     let builder = Harness::builder()

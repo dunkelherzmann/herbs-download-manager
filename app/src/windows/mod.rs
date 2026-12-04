@@ -6,6 +6,7 @@ pub mod add_links;
 pub mod batch;
 pub mod download;
 pub mod settings;
+pub mod sign_ins;
 pub mod new_download;
 
 use std::path::PathBuf;
@@ -44,6 +45,7 @@ pub enum Kind {
     Batch(batch::Batch),
     Download(download::DownloadWindow),
     Settings(settings::SettingsWindow),
+    SignIns(sign_ins::SignInsWindow),
 }
 
 pub struct Open {
@@ -68,6 +70,7 @@ impl Open {
             Kind::Batch(_) => crate::text::add::BATCH.into(),
             Kind::Download(w) => w.title(),
             Kind::Settings(_) => crate::text::settings::TITLE.into(),
+            Kind::SignIns(_) => crate::text::sign_ins::TITLE.into(),
         }
     }
 
@@ -78,6 +81,7 @@ impl Open {
             Kind::Batch(_) => batch::SIZE,
             Kind::Download(_) => download::SIZE,
             Kind::Settings(_) => settings::SIZE,
+            Kind::SignIns(_) => sign_ins::SIZE,
         }
     }
 
@@ -88,6 +92,7 @@ impl Open {
             Kind::Batch(_) => batch::SIZE * egui::vec2(0.8, 1.0),
             Kind::Download(_) => egui::vec2(560.0, 380.0),
             Kind::Settings(_) => egui::vec2(480.0, 360.0),
+            Kind::SignIns(_) => egui::vec2(560.0, 260.0),
         }
     }
 
@@ -99,6 +104,7 @@ impl Open {
             Kind::Batch(w) => w.ui(ui),
             Kind::Download(w) => w.ui(ui),
             Kind::Settings(w) => w.ui(ui),
+            Kind::SignIns(w) => w.ui(ui),
         }
     }
 
