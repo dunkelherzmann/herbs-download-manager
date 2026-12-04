@@ -56,52 +56,15 @@ pub struct FragmentedTrack {
 pub fn read_init(data: &[u8]) -> Result<Vec<FragmentedTrack>, JoinError> {
     let bad = || JoinError::Damaged(crate::language::text("media.mp4.initUnreadable"));
     let moov = child(data, b"moov").ok_or_else(bad)?;
-    let movie_timescale = child(moov, b"mvhd").and_then(|m| if m[0] == 1 { be32(m, 20) } else { be32(m, 12) }).unwrap_or(1000).max(1);
-    let mut tracks = Vec::new();
     let trex: Vec<&[u8]> = child(moov, b"mvex").map(|m| boxes(m).into_iter().filter(|(k, _)| k == b"trex").map(|(_, b)| b).collect()).unwrap_or_default();
-    for (kind, trak) in boxes(moov) {
-        if &kind != b"trak" {
-            continue;
-        }
-        let tkhd = child(trak, b"tkhd").ok_or_else(bad)?;
-        let id = if tkhd[0] == 1 { be32(tkhd, 20) } else { be32(tkhd, 12) }.ok_or_else(bad)?;
-        let wh_at = tkhd.len().saturating_sub(8);
-        let (width, height) = (be32(tkhd, wh_at).unwrap_or(0) >> 16, be32(tkhd, wh_at + 4).unwrap_or(0) >> 16);
-        let mdia = child(trak, b"mdia").ok_or_else(bad)?;
-        let mdhd = child(mdia, b"mdhd").ok_or_else(bad)?;
-        let (timescale, lang_at) = if mdhd[0] == 1 { (be32(mdhd, 20), 32) } else { (be32(mdhd, 12), 20) };
-        let language = mdhd.get(lang_at..lang_at + 2).map(|l| {
-            let code = u16::from_be_bytes([l[0], l[1]]);
-            (0..3).rev().map(|i| (((code >> (5 * i)) & 0x1f) as u8 + 0x60) as char).collect::<String>()
-        });
-        let handler = child(mdia, b"hdlr").and_then(|h| h.get(8..12)).ok_or_else(bad)?;
-        let kind = match handler {
-            b"vide" => Kind::Video,
-            b"soun" => Kind::Audio,
-            _ => continue, // subtitles, metadata
-        };
-        let stsd = child(mdia, b"minf").and_then(|m| child(m, b"stbl")).and_then(|s| child(s, b"stsd")).ok_or_else(bad)?;
-        // stsd: version and flags, a count, then the entries: the first is the one fragments use.
-        let entries = stsd.get(8..).ok_or_else(bad)?;
-        let first = be32(entries, 0).ok_or_else(bad)? as usize;
-        let entry = entries.get(..first).ok_or_else(bad)?.to_vec();
-        if entry.get(4..8).is_some_and(|k| k == b"encv" || k == b"enca") {
-            return Err(JoinError::Unsupported(crate::language::text("media.unsupported.drmVideo")));
-        }
+    let mut tracks = Vec::new();
+    for (id, mut track, _) in movie_tracks(moov)? {
+        // A stream's length comes from its pieces, not its init section's edit list.
+        track.shown = None;
         let defaults = trex.iter().find(|t| be32(t, 4) == Some(id));
-        let edit = child(trak, b"edts").and_then(|e| child(e, b"elst")).and_then(|elst| read_elst(elst, movie_timescale));
         tracks.push(FragmentedTrack {
             id,
-            track: Track {
-                kind,
-                timescale: timescale.ok_or_else(bad)?,
-                entry,
-                width,
-                height,
-                language: language.filter(|l| l.chars().all(|c| c.is_ascii_lowercase())).unwrap_or_else(|| "und".into()),
-                samples: Vec::new(),
-                edit,
-            },
+            track,
             default_duration: defaults.and_then(|t| be32(t, 12)).unwrap_or(0),
             default_size: defaults.and_then(|t| be32(t, 16)).unwrap_or(0),
             default_flags: defaults.and_then(|t| be32(t, 20)).unwrap_or(0),
@@ -113,9 +76,215 @@ pub fn read_init(data: &[u8]) -> Result<Vec<FragmentedTrack>, JoinError> {
     Ok(tracks)
 }
 
-/// An edit list as (seconds of empty edits before it, the media time the first real edit starts at).
-fn read_elst(elst: &[u8], movie_timescale: u32) -> Option<(f64, i64)> {
-    let version = elst[0];
+/// A full box's version (its first byte); `Err` for an empty box.
+fn version(b: &[u8]) -> Result<u8, ()> {
+    b.first().copied().ok_or(())
+}
+
+/// The picture and sound tracks a `moov` describes, with no samples: (track ID, the track, its sample table `stbl`),
+/// each track's edit list read into `edit` and (for a whole file) the length it shows into `shown`.
+/// Subtitle and metadata tracks are left out; `Err` when a box it needs is missing or cut short. Protected (DRM)
+/// tracks are refused.
+fn movie_tracks(moov: &[u8]) -> Result<Vec<(u32, Track, &[u8])>, JoinError> {
+    let movie_timescale = child(moov, b"mvhd").and_then(|m| if version(m) == Ok(1) { be32(m, 20) } else { be32(m, 12) }).unwrap_or(1000).max(1);
+    let mut tracks = Vec::new();
+    for (kind, trak) in boxes(moov) {
+        if &kind != b"trak" {
+            continue;
+        }
+        let Some((id, track, stbl)) = movie_track(trak, movie_timescale)? else { continue };
+        tracks.push((id, track, stbl));
+    }
+    Ok(tracks)
+}
+
+/// One `trak` of `movie_tracks`; `None` for a track that's neither picture nor sound.
+fn movie_track(trak: &[u8], movie_timescale: u32) -> Result<Option<(u32, Track, &[u8])>, JoinError> {
+    let bad = || JoinError::Damaged(crate::language::text("media.mp4.initUnreadable"));
+    let tkhd = child(trak, b"tkhd").ok_or_else(bad)?;
+    let id = if version(tkhd).map_err(|()| bad())? == 1 { be32(tkhd, 20) } else { be32(tkhd, 12) }.ok_or_else(bad)?;
+    let wh_at = tkhd.len().saturating_sub(8);
+    let (width, height) = (be32(tkhd, wh_at).unwrap_or(0) >> 16, be32(tkhd, wh_at + 4).unwrap_or(0) >> 16);
+    let mdia = child(trak, b"mdia").ok_or_else(bad)?;
+    let mdhd = child(mdia, b"mdhd").ok_or_else(bad)?;
+    let (timescale, lang_at) = if version(mdhd).map_err(|()| bad())? == 1 { (be32(mdhd, 20), 32) } else { (be32(mdhd, 12), 20) };
+    let language = mdhd.get(lang_at..lang_at + 2).map(|l| {
+        let code = u16::from_be_bytes([l[0], l[1]]);
+        (0..3).rev().map(|i| (((code >> (5 * i)) & 0x1f) as u8 + 0x60) as char).collect::<String>()
+    });
+    let handler = child(mdia, b"hdlr").and_then(|h| h.get(8..12)).ok_or_else(bad)?;
+    let kind = match handler {
+        b"vide" => Kind::Video,
+        b"soun" => Kind::Audio,
+        _ => return Ok(None), // subtitles, metadata
+    };
+    let stbl = child(mdia, b"minf").and_then(|m| child(m, b"stbl")).ok_or_else(bad)?;
+    let stsd = child(stbl, b"stsd").ok_or_else(bad)?;
+    // stsd: version and flags, a count, then the entries: the first is the one the samples use.
+    let entries = stsd.get(8..).ok_or_else(bad)?;
+    let first = be32(entries, 0).ok_or_else(bad)? as usize;
+    let entry = entries.get(..first).ok_or_else(bad)?.to_vec();
+    if entry.get(4..8).is_some_and(|k| k == b"encv" || k == b"enca") {
+        return Err(JoinError::Unsupported(crate::language::text("media.unsupported.drmVideo")));
+    }
+    let edit = child(trak, b"edts").and_then(|e| child(e, b"elst")).and_then(|elst| read_elst(elst, movie_timescale));
+    let timescale = timescale.filter(|&t| t > 0).ok_or_else(bad)?;
+    let track = Track {
+        kind,
+        timescale,
+        entry,
+        width,
+        height,
+        language: language.filter(|l| l.chars().all(|c| c.is_ascii_lowercase())).unwrap_or_else(|| "und".into()),
+        samples: Vec::new(),
+        edit: edit.map(|(empty, start, _)| (empty, start)),
+        // The edit's length in the movie's timescale, as the track's.
+        shown: edit.and_then(|(_, _, length)| (length > 0).then(|| (length as u128 * timescale as u128 / movie_timescale as u128) as u64)),
+    };
+    Ok(Some((id, track, stbl)))
+}
+
+/// Reads a whole MP4 file (progressive, not fragments: its index `moov` before or after its media) into its picture
+/// and sound tracks. Each sample's `offset` is where its bytes lie in the file itself, so the file serves as the
+/// spool (`Spool::open`) and nothing is copied. `Err` when it isn't an MP4, or its index points past its end.
+pub fn read_whole(file: &mut std::fs::File) -> Result<Vec<Track>, JoinError> {
+    use std::io::{Read, Seek, SeekFrom};
+    let bad = || JoinError::Damaged(crate::language::text("media.mp4.wholeUnreadable"));
+    let len = file.metadata()?.len();
+    // The top-level boxes, by their headers alone: the media can be gigabytes; the index is small.
+    let mut at = 0u64;
+    let mut moov = None;
+    let mut first = true;
+    while at + 8 <= len {
+        let mut head = [0u8; 16];
+        file.seek(SeekFrom::Start(at))?;
+        file.read_exact(&mut head[..8])?;
+        let kind: [u8; 4] = head[4..8].try_into().unwrap();
+        // An MP4 starts with its file type (or, in an older QuickTime file, another box whose name is letters).
+        if first && !(kind == *b"ftyp" || kind.iter().all(u8::is_ascii_alphanumeric)) {
+            return Err(bad());
+        }
+        first = false;
+        let (size, header) = match u32::from_be_bytes(head[..4].try_into().unwrap()) {
+            0 => (len - at, 8),
+            1 => {
+                file.read_exact(&mut head[8..16])?;
+                (u64::from_be_bytes(head[8..16].try_into().unwrap()), 16)
+            }
+            n => (n as u64, 8),
+        };
+        if size < header || at + size > len {
+            break;
+        }
+        if &kind == b"moov" {
+            // A file's index is at most a few megabytes; more is a damaged size.
+            let body = usize::try_from(size - header).ok().filter(|&n| n <= 512 << 20).ok_or_else(bad)?;
+            let mut data = vec![0u8; body];
+            file.read_exact(&mut data)?;
+            moov = Some(data);
+            break;
+        }
+        at += size;
+    }
+    let moov = moov.ok_or_else(bad)?;
+    let mut tracks = Vec::new();
+    let read = movie_tracks(&moov).map_err(|e| if matches!(e, JoinError::Damaged(_)) { bad() } else { e })?;
+    for (_, mut track, stbl) in read {
+        track.samples = sample_table(stbl, track.kind, len).ok_or_else(bad)?;
+        if !track.samples.is_empty() {
+            tracks.push(track);
+        }
+    }
+    if tracks.is_empty() {
+        return Err(bad());
+    }
+    Ok(tracks)
+}
+
+/// A progressive MP4 track's samples from its sample table (`stbl`): their times (`stts`, `ctts`), key frames
+/// (`stss`), sizes (`stsz`) and where they lie (`stsc` with `stco` or `co64`), checked against the file's length.
+fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
+    let full = |k: &[u8; 4]| child(stbl, k);
+    // Sizes: one for all, or one each.
+    let stsz = full(b"stsz")?;
+    let (fixed, count) = (be32(stsz, 4)?, be32(stsz, 8)? as usize);
+    // Every sample takes at least a byte of the file, so a count beyond it is damage, not a long video.
+    if count as u64 > file_len {
+        return None;
+    }
+    let size = |n: usize| if fixed != 0 { Some(fixed) } else { be32(stsz, 12 + 4 * n) };
+    // Decode times: runs of (count, duration).
+    let stts = full(b"stts")?;
+    let mut durations = Vec::with_capacity(count);
+    for e in 0..be32(stts, 4)? as usize {
+        let (n, d) = (be32(stts, 8 + 8 * e)?, be32(stts, 12 + 8 * e)?);
+        for _ in 0..n {
+            if durations.len() == count {
+                break;
+            }
+            durations.push(d);
+        }
+    }
+    // Presentation offsets (B-frames): runs of (count, offset); version 1 signed, and version 0 read the same way.
+    let mut offsets = Vec::new();
+    if let Some(ctts) = full(b"ctts") {
+        for e in 0..be32(ctts, 4)? as usize {
+            let (n, o) = (be32(ctts, 8 + 8 * e)?, be32(ctts, 12 + 8 * e)? as i32);
+            for _ in 0..n {
+                if offsets.len() == count {
+                    break;
+                }
+                offsets.push(o);
+            }
+        }
+    }
+    // Key frames by number (from 1); none listed means every sample is one.
+    let sync: Option<std::collections::HashSet<u32>> =
+        full(b"stss").map(|stss| (0..be32(stss, 4).unwrap_or(0) as usize).filter_map(|e| be32(stss, 8 + 4 * e)).collect());
+    // Chunks: where each starts, and how many samples each holds (runs from a first chunk on).
+    let chunks: Vec<u64> = if let Some(stco) = full(b"stco") {
+        (0..be32(stco, 4)? as usize).map(|c| be32(stco, 8 + 4 * c).map(u64::from)).collect::<Option<_>>()?
+    } else {
+        let co64 = full(b"co64")?;
+        (0..be32(co64, 4)? as usize).map(|c| be64(co64, 8 + 8 * c)).collect::<Option<_>>()?
+    };
+    let stsc = full(b"stsc")?;
+    let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|e| Some((be32(stsc, 8 + 12 * e)?, be32(stsc, 12 + 12 * e)?))).collect::<Option<_>>()?;
+    let mut samples = Vec::with_capacity(count);
+    let mut dts = 0i64;
+    for (c, &start) in chunks.iter().enumerate() {
+        let number = c as u32 + 1;
+        let per_chunk = runs.iter().take_while(|(first, _)| *first <= number).last()?.1;
+        let mut offset = start;
+        for _ in 0..per_chunk {
+            let n = samples.len();
+            if n == count {
+                break;
+            }
+            let size = size(n)?;
+            if offset + size as u64 > file_len {
+                return None;
+            }
+            let duration = *durations.get(n)?;
+            samples.push(Sample {
+                dts,
+                cts: offsets.get(n).copied().unwrap_or(0),
+                duration,
+                sync: kind == Kind::Audio || sync.as_ref().is_none_or(|s| s.contains(&(n as u32 + 1))),
+                offset,
+                size,
+            });
+            dts += duration as i64;
+            offset += size as u64;
+        }
+    }
+    (samples.len() == count).then_some(samples)
+}
+
+/// An edit list as (seconds of empty edits before it, the media time the first real edit starts at, how long that
+/// edit is in the movie's timescale).
+fn read_elst(elst: &[u8], movie_timescale: u32) -> Option<(f64, i64, u64)> {
+    let version = *elst.first()?;
     let count = be32(elst, 4)?;
     let mut empty = 0u64;
     let mut at = 8;
@@ -129,7 +298,7 @@ fn read_elst(elst: &[u8], movie_timescale: u32) -> Option<(f64, i64)> {
         if media_time == -1 {
             empty += duration;
         } else {
-            return Some((empty as f64 / movie_timescale as f64, media_time));
+            return Some((empty as f64 / movie_timescale as f64, media_time, duration));
         }
     }
     None
@@ -190,7 +359,7 @@ fn read_traf(traf: &[u8], moof_start: usize, data: &[u8], tracks: &mut [Fragment
         default_flags = be32(tfhd, at).ok_or_else(bad)?;
     }
     let mut dts = match child(traf, b"tfdt") {
-        Some(tfdt) if tfdt[0] == 1 => be64(tfdt, 4).ok_or_else(bad)? as i64,
+        Some(tfdt) if tfdt.first() == Some(&1) => be64(tfdt, 4).ok_or_else(bad)? as i64,
         Some(tfdt) => be32(tfdt, 4).ok_or_else(bad)? as i64,
         None => t.track.samples.last().map(|s| s.dts + s.duration as i64).unwrap_or(0),
     };
@@ -208,7 +377,7 @@ fn read_traf(traf: &[u8], moof_start: usize, data: &[u8], tracks: &mut [Fragment
         if &k != b"trun" {
             continue;
         }
-        let version = trun[0];
+        let version = *trun.first().ok_or_else(bad)?;
         let tf = be32(trun, 0).ok_or_else(bad)? & 0x00ff_ffff;
         let count = be32(trun, 4).ok_or_else(bad)?;
         let mut at = 8;
@@ -390,7 +559,8 @@ fn trak(b: &mut Boxes, t: &Track, id: u32, offsets: &[u64], origin: f64, duratio
     // Presentation runs to the last sample's end: as long as the decode times, less anything the edit list skips
     // beyond the first picture (a lead-in). Rounded up: rounded down, the player cuts the last few sound samples.
     let skipped = (media_start - (first_pts(t) - t.samples[0].dts).max(0)).max(0) as u64;
-    let shown = ((media_duration - skipped.min(media_duration)) * MOVIE_TIMESCALE).div_ceil(t.timescale as u64);
+    let length = (media_duration - skipped.min(media_duration)).min(t.shown.unwrap_or(u64::MAX));
+    let shown = (length * MOVIE_TIMESCALE).div_ceil(t.timescale as u64);
     b.begin(b"edts").begin_full(b"elst", 1, 0).u32(if delay > 0 { 2 } else { 1 });
     if delay > 0 {
         b.u64(delay).u64(u64::MAX).u32(0x0001_0000);

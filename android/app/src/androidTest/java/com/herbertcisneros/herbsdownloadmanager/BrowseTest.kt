@@ -1109,6 +1109,81 @@ class BrowseTest : Base() {
         runCatching { waitUntil(10) { vimeoMenu().contains("keyboard shortcuts") } }.onFailure { throw AssertionError("Vimeo's menu unseen: '${vimeoMenu()}'", it) }
     }
 
+    /** W3Schools' page on HTML video: its Big Buck Bunny clip, a whole MP4 file (H.264, two AAC tracks) in the page. */
+    private val w3Video = "https://www.w3schools.com/html/html5_video.asp"
+    private val w3Clip = { v: org.json.JSONObject -> v.optString("src").contains("mov_bbb.mp4") && v.optString("frame").isEmpty() }
+
+    /** W3Schools' clip, listed once the page has fetched it (played, muted, if its page doesn't fetch it by itself). */
+    private fun w3ClipListed() {
+        browse()
+        open(w3Video)
+        answerCookies("Decline")
+        val listed = { page.items.any { it.optString("url").endsWith("/mov_bbb.mp4") } }
+        if (runCatching { waitUntil(20) { listed() } }.isFailure) {
+            kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", page.tabId).put("mute", true), 10) }
+        }
+        runCatching { waitUntil(60) { listed() } }
+            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optString("url").take(80)}" }}", it) }
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): a whole video file (progressive MP4, not a stream) can be saved as MKV or
+     * its sound as AAC from Found on this page, as a stream can: downloaded, then written again, never re-encoded. Its
+     * sound is AAC, so MP3 is dimmed with the reason. W3Schools' Big Buck Bunny clip, 10 s.
+     */
+    @Test fun foundOnThisPageSavesAWholeMp4AsMkvOrItsSoundAsAac() {
+        w3ClipListed()
+        foundSheet()
+        val card = hasTestTag("played:mov_bbb.mp4")
+        runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
+            .onFailure { throw AssertionError("no format to pick", it) }
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:mkv").assertIsEnabled()
+        rule.onNodeWithTag("format:mp3").assertIsNotEnabled()
+        rule.onNode(hasText("Its sound is AAC", substring = true)).assertExists()
+        rule.onNodeWithTag("format:mkv").performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(1, 180)
+        val video = File(model.rows.value.single().path!!)
+        assertEquals("mov_bbb.mkv", video.name)
+        assertEquals("Matroska", "1a45dfa3", video.inputStream().use { it.readNBytes(4) }.joinToString("") { "%02x".format(it) })
+        assertTrue("the MP4 it came as is gone", !File(video.parentFile, "mov_bbb.mp4").exists())
+        val tracks = tracksOf(video)
+        assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 9.5..10.5 } && tracks.count { it.first.startsWith("audio/") && it.second in 9.5..10.5 } == 2)
+
+        foundSheet()
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(2, 180)
+        val sound = File(model.rows.value.first { it.path != video.path }.path!!)
+        assertEquals("mov_bbb.m4a", sound.name)
+        val soundTracks = tracksOf(sound)
+        assertTrue("$soundTracks", soundTracks.size == 1 && soundTracks[0].first.startsWith("audio/") && soundTracks[0].second in 9.5..10.5)
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): the helper's long-press menu on a whole MP4 file offers MKV and AAC too
+     * (MP3 dimmed, saying why); AAC saves its sound alone. W3Schools' clip, in the page itself.
+     */
+    @Test fun theHelpersLongPressMenuSavesAWholeMp4AsItsSound() {
+        browse()
+        open(w3Video)
+        answerCookies("Decline")
+        val tries = openTheHelpersMenu { videoAt(which = w3Clip) }
+        val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
+        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to true), formats)
+        tapAsk("mp3")
+        runCatching { waitUntil(10) { askWhy().contains("AAC") } }.onFailure { throw AssertionError("why: '${askWhy()}'", it) }
+        tapAsk("aac")
+        val file = runCatching { theDownload(180) }.getOrElse {
+            throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText}" }}; button ${helperStates()}", it)
+        }
+        assertEquals("mov_bbb.m4a", file.name)
+        val tracks = tracksOf(file)
+        assertTrue("$tracks", tracks.size == 1 && tracks[0].first.startsWith("audio/") && tracks[0].second in 9.5..10.5)
+    }
+
     /**
      * Long-presses the helper's button on the Vimeo guide's framed player until its pop-up offers the formats (up to
      * four tries: the player's controls may take the first tap), and checks the pop-up lies clear of the button: the
@@ -1118,7 +1193,17 @@ class BrowseTest : Base() {
      */
     private fun openTheVimeoHelpersMenu(): String {
         val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
-        val video = { videoAt({ it.optString("src").contains("player.vimeo.com") }, vimeo) }
+        val tries = openTheHelpersMenu { videoAt({ it.optString("src").contains("player.vimeo.com") }, vimeo) }
+        Thread.sleep(1500)
+        assertTrue("Vimeo's own menu opened too: ${vimeoMenu()}", vimeoMenu().isEmpty())
+        return tries
+    }
+
+    /**
+     * Long-presses the helper's button on the video at `video` (CSS pixels in the page) until its pop-up offers the
+     * formats, up to four tries, and checks the pop-up lies clear of the button. Returns what each failed try saw.
+     */
+    private fun openTheHelpersMenu(video: () -> android.graphics.RectF?): String {
         runCatching { waitUntil(60) { video() != null } }.onFailure { throw AssertionError("no video placed: ${players()}", it) }
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         bringIntoView(video)
@@ -1145,8 +1230,6 @@ class BrowseTest : Base() {
             tries += "try $attempt: ${helperStates()}; "
         }
         assertTrue("the pop-up covers the helper's button: ${askButtons()}", !askCoversTheHelper())
-        Thread.sleep(1500)
-        assertTrue("Vimeo's own menu opened too: ${vimeoMenu()}", vimeoMenu().isEmpty())
         return tries
     }
 

@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.46";
+const SCRIPT_VERSION = "1.47";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -1081,18 +1081,27 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 // The formats a found video can be saved in (Android's format choice, Herbert 2026-12-04), each true or false: MP4
-// and MKV (a stream joined into either, never re-encoded), AAC or MP3 (a stream's sound alone, as the site sent it:
-// MP3 only when it is MP3, AAC unless the playlist says MP3). A whole file is saved as the site sent it.
+// and MKV (a stream joined into either, or a whole MP4 file written again, never re-encoded), AAC or MP3 (the sound
+// alone, as the site sent it: MP3 only when a stream's playlist says MP3; a whole MP4's sound is AAC, and if it turns
+// out MP3 it's saved as .mp3). Any other whole file (WebM, a page's own copy) is saved as the site sent it.
 function formatsOf(item) {
   const stream = STREAMED.includes(item.kind) || item.stream === true;
-  return { mp4: true, mkv: stream, aac: stream && item.audio !== "mp3", mp3: stream && item.audio === "mp3" };
+  const whole = wholeMp4(item);
+  return { mp4: true, mkv: stream || whole, aac: whole || (stream && item.audio !== "mp3"), mp3: stream && item.audio === "mp3" };
+}
+
+// A whole MP4 video file at its own address (not a stream, nor a copy the page holds): the app downloads it, then
+// writes it again as MKV or as its sound when that's chosen.
+function wholeMp4(item) {
+  const stream = STREAMED.includes(item.kind) || item.stream === true;
+  return !stream && item.kind === "video" && !item.pageFile && web(item.url) && ["mp4", "m4v"].includes(extensionFor(item));
 }
 
 // Why `item` can't be saved as `format`, in the app's language.
 async function formatRefusal(format, item) {
   const words = await appWords();
   const say = (key, english) => words[key] || english;
-  if (!(STREAMED.includes(item.kind) || item.stream === true)) return say("extension.format.wholeFile", "This video is one whole file: it's saved as the site sent it.");
+  if (!(STREAMED.includes(item.kind) || item.stream === true || wholeMp4(item))) return say("extension.format.wholeFile", "This video is one whole file: it's saved as the site sent it.");
   if (format === "mp3") return say("extension.format.notMp3", "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC.");
   return say("extension.format.notAac", "Its sound is MP3: it's saved as MP3, as the site sent it.");
 }
@@ -1117,10 +1126,11 @@ async function addItem(tab, item, message) {
   // A stream's quality and sound chosen in the list (S13, S14 otherwise).
   if (message.quality) options.quality = message.quality;
   if (message.sound !== undefined) options.sound = message.sound;
-  // Only its sound, saved as it is (.m4a, or .mp3).
-  if (message.soundOnly && options.stream) options.sound_only = true;
+  // Only its sound, saved as it is (.m4a, or .mp3); a whole MP4 file's once it's downloaded.
+  const formatted = options.stream || wholeMp4(item);
+  if (message.soundOnly && formatted) options.sound_only = true;
   // Matroska instead of MP4: the same picture and sound (the format choice).
-  else if (message.mkv && options.stream) options.mkv = true;
+  else if (message.mkv && formatted) options.mkv = true;
   // Only a section of it (H:MM:SS), for a long stream.
   if (options.stream && message.from) options.from = message.from;
   if (options.stream && message.to) options.to = message.to;

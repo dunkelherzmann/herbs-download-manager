@@ -519,7 +519,7 @@ impl Stream {
         if samples.is_empty() {
             return Err(damaged(crate::language::text("media.ts.noSamples")));
         }
-        Ok(Track { kind, timescale, entry: b.out, width, height, language: "und".into(), samples, edit: None })
+        Ok(Track { kind, timescale, entry: b.out, width, height, language: "und".into(), samples, edit: None, shown: None })
     }
 }
 

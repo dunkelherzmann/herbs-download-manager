@@ -25,6 +25,8 @@ const SIMPLE_BLOCK: u32 = 0xA3;
 const BLOCK_GROUP: u32 = 0xA0;
 const BLOCK: u32 = 0xA1;
 const BLOCK_DURATION: u32 = 0x9B;
+const CODEC_DELAY: u32 = 0x56AA;
+const DISCARD_PADDING: u32 = 0x75A2;
 
 /// Timestamps are in milliseconds (TimestampScale 1,000,000 ns).
 const MS: f64 = 1000.0;
@@ -67,6 +69,16 @@ fn element(id: u32, body: &[u8]) -> Vec<u8> {
 fn uint(id: u32, v: u64) -> Vec<u8> {
     let b = v.to_be_bytes();
     let skip = b.iter().position(|&x| x != 0).unwrap_or(7);
+    element(id, &b[skip..])
+}
+
+/// A signed number in as few bytes as it needs (its top bit the sign).
+fn int(id: u32, v: i64) -> Vec<u8> {
+    let b = v.to_be_bytes();
+    let mut skip = 0;
+    while skip < 7 && ((b[skip] == 0 && b[skip + 1] & 0x80 == 0) || (b[skip] == 0xFF && b[skip + 1] & 0x80 != 0)) {
+        skip += 1;
+    }
     element(id, &b[skip..])
 }
 
@@ -131,6 +143,19 @@ fn esds_config(esds: &[u8]) -> Option<(u8, Vec<u8>)> {
     object.map(|o| (o, Vec::new()))
 }
 
+/// Whether a sound sample entry holds MP3 (MPEG audio): `.mp3`, or `mp4a` whose object type says so.
+pub(crate) fn is_mp3(entry: &[u8]) -> bool {
+    match entry.get(4..8) {
+        Some(b".mp3") => true,
+        Some(b"mp4a") => child(entry, SOUND, b"esds").and_then(esds_config).is_some_and(|(object, _)| matches!(object, 0x69 | 0x6B)),
+        _ => false,
+    }
+}
+
+/// A visual sample entry's own fields take 78 bytes, a sound one's 28 (version 0) before its boxes.
+const VISUAL: usize = 78;
+const SOUND: usize = 28;
+
 /// Matroska's codec ID and private data for a track, from its MP4 sample entry; also the sound's rate and channels.
 struct Codec {
     id: &'static str,
@@ -142,9 +167,6 @@ struct Codec {
 fn codec(t: &Track) -> Result<Codec, JoinError> {
     let e = &t.entry;
     let kind: [u8; 4] = e.get(4..8).and_then(|k| k.try_into().ok()).ok_or_else(|| JoinError::Damaged("no sample entry".into()))?;
-    // A visual sample entry's own fields take 78 bytes, a sound one's 28 (version 0) before its boxes.
-    const VISUAL: usize = 78;
-    const SOUND: usize = 28;
     let unsupported = || JoinError::Unsupported(format!("Matroska can't take {} here", String::from_utf8_lossy(&kind)));
     let with = |id: &'static str, private: Option<&[u8]>| Codec { id, private: private.map(<[u8]>::to_vec), delay: None };
     Ok(match &kind {
@@ -166,7 +188,7 @@ fn codec(t: &Track) -> Result<Codec, JoinError> {
             let d = child(e, SOUND, b"dOps").ok_or_else(unsupported)?;
             let (channels, pre_skip, rate, gain, family) = (
                 *d.get(1).ok_or_else(unsupported)?,
-                u16::from_be_bytes([d[2], d[3]]),
+                u16::from_be_bytes(d.get(2..4).ok_or_else(unsupported)?.try_into().unwrap()),
                 u32::from_be_bytes(d.get(4..8).ok_or_else(unsupported)?.try_into().unwrap()),
                 i16::from_be_bytes(d.get(8..10).ok_or_else(unsupported)?.try_into().unwrap()),
                 *d.get(10).ok_or_else(unsupported)?,
@@ -187,6 +209,7 @@ fn codec(t: &Track) -> Result<Codec, JoinError> {
             private.extend(d.get(4..).unwrap_or_default());
             with("A_FLAC", Some(&private))
         }
+        b".mp3" => with("A_MPEG/L3", None),
         b"ac-3" => with("A_AC3", None),
         b"ec-3" => with("A_EAC3", None),
         b"tx3g" => with("S_TEXT/UTF8", None),
@@ -201,8 +224,35 @@ fn sound_format(entry: &[u8]) -> (f64, u64) {
     (rate as f64, channels as u64)
 }
 
+/// A sound track's lead-in, in its own timescale: the samples its edit list starts after (an AAC encoder's priming),
+/// which Matroska keeps as the track's CodecDelay for players to decode and drop, as an MP4's edit list has them do.
+/// Opus has its own (its pre-skip).
+fn lead_in(t: &Track) -> i64 {
+    if t.kind != Kind::Audio || t.edit.is_none() || t.entry.get(4..8) == Some(b"Opus") {
+        return 0;
+    }
+    media_start_of(t)
+}
+
+/// A sound track's padding after its end, in its own timescale: what the edit list leaves out of its last sample.
+fn padding(t: &Track) -> u64 {
+    let Some(shown) = t.shown.filter(|_| t.kind == Kind::Audio) else { return 0 };
+    let total: u64 = t.samples.iter().map(|s| s.duration as u64).sum();
+    let last = t.samples.last().map_or(0, |s| s.duration as u64);
+    // Only within the last sample: more would be a damaged edit list, not padding.
+    (total.saturating_sub(lead_in(t) as u64)).saturating_sub(shown).min(last)
+}
+
+/// Nanoseconds of `samples` at `timescale`.
+fn nanoseconds(samples: u64, timescale: u32) -> u64 {
+    (samples as u128 * 1_000_000_000 / timescale.max(1) as u128) as u64
+}
+
 fn track_entry(t: &Track, number: u64) -> Result<Vec<u8>, JoinError> {
-    let c = codec(t)?;
+    let mut c = codec(t)?;
+    if lead_in(t) > 0 {
+        c.delay = Some(nanoseconds(lead_in(t) as u64, t.timescale));
+    }
     let mut body = Vec::new();
     body.extend(uint(0xD7, number));
     body.extend(uint(0x73C5, number));
@@ -218,8 +268,10 @@ fn track_entry(t: &Track, number: u64) -> Result<Vec<u8>, JoinError> {
         body.extend(element(0x63A2, p));
     }
     if let Some(delay) = c.delay {
-        body.extend(uint(0x56AA, delay));
-        body.extend(uint(0x56BB, 80_000_000)); // Opus' seek pre-roll: 80 ms
+        body.extend(uint(CODEC_DELAY, delay));
+        if c.id == "A_OPUS" {
+            body.extend(uint(0x56BB, 80_000_000)); // Opus' seek pre-roll: 80 ms
+        }
     }
     match t.kind {
         Kind::Video => body.extend(element(0xE0, &[uint(0xB0, t.width as u64), uint(0xBA, t.height as u64)].concat())),
@@ -266,8 +318,10 @@ pub fn write(path: &Path, tracks: &[Track], spool: &mut Spool) -> Result<(), Joi
     // Each sample's presentation time on the file's timeline, in ms: as in the MP4, a track that starts later keeps its
     // pause, and its edit list's start is time 0 of its own (samples before it, a sound encoder's lead-in, come before).
     let origin = tracks.iter().map(|t| start_of(t)).fold(f64::INFINITY, f64::min);
+    // A sound's lead-in stays before its start: its CodecDelay moves its blocks that much later, and players move
+    // them back and drop it.
     let time = |t: &Track, s: &super::Sample| -> i64 {
-        let from = t.samples[0].dts + media_start_of(t);
+        let from = t.samples[0].dts + media_start_of(t) - lead_in(t);
         ((start_of(t) - origin) * MS + (s.dts + s.cts as i64 - from) as f64 * MS / t.timescale as f64).round() as i64
     };
     // Subtitle samples: their text, read now (they're small), and empty ones left out.
@@ -284,11 +338,11 @@ pub fn write(path: &Path, tracks: &[Track], spool: &mut Spool) -> Result<(), Joi
         }
         texts.push(v);
     }
-    // In decode order across tracks, each track's decode times on the file's timeline (a sound's lead-in before the
-    // video it leads into).
+    // In decode order across tracks, each track's decode times on the file's timeline (a sound's lead-in where its
+    // CodecDelay puts it, beside the video it leads into).
     let mut order: Vec<(f64, usize, usize)> = Vec::new();
     for (ti, t) in tracks.iter().enumerate() {
-        let from = t.samples.first().map_or(0, |s| s.dts) + media_start_of(t);
+        let from = t.samples.first().map_or(0, |s| s.dts) + media_start_of(t) - lead_in(t);
         for (si, s) in t.samples.iter().enumerate() {
             if t.kind == Kind::Text && texts[ti][si].is_none() {
                 continue;
@@ -323,11 +377,16 @@ pub fn write(path: &Path, tracks: &[Track], spool: &mut Spool) -> Result<(), Joi
         let relative = ((at - c.time) as i16).to_be_bytes();
         let text = t.kind == Kind::Text;
         let data_len = if text { texts[ti][si].as_ref().map_or(0, Vec::len) } else { s.size as usize } as u64;
-        let (head, tail) = if text {
-            // A subtitle shows for its sample's duration: a BlockGroup with a Block and its BlockDuration.
-            let duration = (s.duration as f64 * MS / t.timescale as f64).round() as u64;
+        // A subtitle shows for its sample's duration, and a sound's last block says how much of it is padding: each a
+        // BlockGroup with a Block and that after it.
+        let pad = if t.kind == Kind::Audio && si + 1 == t.samples.len() { padding(t) } else { 0 };
+        let (head, tail) = if text || pad > 0 {
+            let tail = if text {
+                uint(BLOCK_DURATION, (s.duration as f64 * MS / t.timescale as f64).round() as u64)
+            } else {
+                int(DISCARD_PADDING, nanoseconds(pad, t.timescale) as i64)
+            };
             let block_body = 4 + data_len;
-            let tail = uint(BLOCK_DURATION, duration);
             let mut block = id_bytes(BLOCK);
             block.extend(size_bytes(block_body));
             block.extend([0x80 | (ti as u8 + 1), relative[0], relative[1], 0]);
@@ -351,8 +410,10 @@ pub fn write(path: &Path, tracks: &[Track], spool: &mut Spool) -> Result<(), Joi
     let duration = tracks
         .iter()
         .map(|t| {
+            // Where it ends as it plays: less its lead-in (its CodecDelay) and its padding.
             let last = t.samples.last().unwrap();
-            time(t, last) - shift + (last.duration as f64 * MS / t.timescale as f64).round() as i64
+            let end = last.dts + last.duration as i64 - lead_in(t) - padding(t) as i64;
+            time(t, last) - shift + ((end - last.dts) as f64 * MS / t.timescale as f64).round() as i64
         })
         .max()
         .unwrap_or(0);
@@ -440,6 +501,12 @@ mod tests {
         assert_eq!(id_bytes(0xA3), [0xA3]);
         assert_eq!(uint(0xD7, 1), [0xD7, 0x81, 1]);
         assert_eq!(uint(0xE7, 0), [0xE7, 0x81, 0]);
+        assert_eq!(int(0x75A2, 0), [0x75, 0xA2, 0x81, 0]);
+        assert_eq!(int(0x75A2, 127), [0x75, 0xA2, 0x81, 0x7F]);
+        assert_eq!(int(0x75A2, 128), [0x75, 0xA2, 0x82, 0, 0x80], "a 0 in front keeps it positive");
+        assert_eq!(int(0x75A2, -1), [0x75, 0xA2, 0x81, 0xFF]);
+        assert_eq!(int(0x75A2, -129), [0x75, 0xA2, 0x82, 0xFF, 0x7F]);
+        assert_eq!(nanoseconds(1024, 48_000), 21_333_333);
         assert_eq!(size8(5), [1, 0, 0, 0, 0, 0, 0, 5]);
     }
 
@@ -523,7 +590,7 @@ mod tests {
     const ESDS_AAC: [u8; 31] = [0, 0, 0, 0, 3, 25, 0, 0, 0, 4, 17, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x11, 0x90, 6, 1, 2];
 
     fn track(kind: Kind, timescale: u32, entry: Vec<u8>, samples: Vec<Sample>) -> Track {
-        Track { kind, timescale, entry, width: 640, height: 360, language: "eng".into(), samples, edit: None }
+        Track { kind, timescale, entry, width: 640, height: 360, language: "eng".into(), samples, edit: None, shown: None }
     }
 
     /// A file's structure, read back: the segment's size, the seek head's targets, the tracks, every block's track,
@@ -640,9 +707,9 @@ mod tests {
     }
 
     /// Without key frames for a while, a cluster still ends every 5 s; a sound track that starts with a lead-in
-    /// (its edit list starting 2,048 in) moves every time later so none is below 0, the tracks keeping their distance.
+    /// (its edit list starting 2,048 in) keeps it as its CodecDelay, its blocks that much later, from 0.
     #[test]
-    fn long_runs_split_and_a_lead_in_moves_the_timeline() {
+    fn long_runs_split_and_a_lead_in_is_the_codec_delay() {
         let (dir, mut sp) = spool("split");
         let mut sound = Vec::new();
         for i in 0..600i64 {
@@ -658,8 +725,7 @@ mod tests {
         let parts = children(&d, seg.body, seg.end);
         let clusters: Vec<El> = parts.iter().copied().filter(|e| e.id == CLUSTER).collect();
         let starts: Vec<u64> = clusters.iter().map(|c| uint_of(&d, one(&d, *c, 0xE7))).collect();
-        // 600 blocks of 21.33 ms = 12.8 s: a new cluster at the first block 5 s or more after the last's start (the
-        // lead-in of 42.7 ms moves all).
+        // 600 blocks of 21.33 ms = 12.8 s: a new cluster at the first block 5 s or more after the last's start.
         assert_eq!(starts.len(), 3, "{starts:?}");
         assert_eq!(starts[0], 0, "the first block (lead-in) at 0");
         for w in starts.windows(2) {
@@ -668,13 +734,17 @@ mod tests {
         let first = children(&d, clusters[0].body, clusters[0].end).into_iter().filter(|e| e.id == SIMPLE_BLOCK).nth(2).unwrap();
         let rel = i16::from_be_bytes([d[first.body + 1], d[first.body + 2]]);
         assert_eq!(rel, 43, "the third block, where presentation starts, 42.7 ms after the lead-in's first");
+        let entry = children(&d, one(&d, parts.iter().copied().find(|e| e.id == TRACKS).unwrap(), TRACK_ENTRY).body, d.len());
+        let delay = entry.iter().copied().find(|e| e.id == CODEC_DELAY).expect("a CodecDelay");
+        assert_eq!(uint_of(&d, delay), 42_666_666, "2,048 of 48,000 in ns");
+        assert!(entry.iter().all(|e| e.id != 0x56BB), "no seek pre-roll: that's Opus'");
         // No cues without a picture: the seek head points at none.
         assert!(parts.iter().all(|e| e.id != CUES));
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn blocks_come_in_time_order_and_a_lead_in_moves_the_other_tracks_too() {
+    fn blocks_come_in_time_order_and_a_lead_in_stays_before_the_others_start() {
         let (dir, mut sp) = spool("order");
         // Video at 30 fps (timescale 90,000) from 0; sound (48 kHz) with an encoder lead-in of 2,048 before its
         // presentation starts, at the video's 0.
@@ -703,14 +773,59 @@ mod tests {
             .map(|b| (d[b.body] & 0x7f, i16::from_be_bytes([d[b.body + 1], d[b.body + 2]])))
             .collect();
         assert!(blocks.windows(2).all(|w| w[0].1 <= w[1].1), "blocks in time order, the tracks interleaved: {blocks:?}");
-        // The sound's lead-in (42.7 ms) comes first at 0, and the video's first frame with the sound's presentation.
+        // The sound's blocks 42.7 ms later than it plays (its CodecDelay, which players take off), so its lead-in is at
+        // 0 with the video's first frame, and its presentation at 43 as written: at 0 once the delay is taken off.
         let first = |track: u8, n: usize| blocks.iter().filter(|b| b.0 == track).nth(n).unwrap().1;
         assert_eq!(first(2, 0), 0);
         assert_eq!(first(2, 2), 43);
-        assert_eq!(first(1, 0), 43, "{blocks:?}");
-        // The duration: the sound's end, the last (49 blocks of 21.3 ms from 0), past the video's (1 s from 42.7 ms).
+        assert_eq!(first(1, 0), 0, "{blocks:?}");
+        // The duration: the sound's end as it plays (49 blocks of 21.3 ms less the lead-in), past the video's (1 s).
         let info = parts.iter().copied().find(|e| e.id == INFO).unwrap();
-        assert_eq!(float_of(&d, one(&d, info, 0x4489)), 1045.0);
+        assert_eq!(float_of(&d, one(&d, info, 0x4489)), 1003.0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A whole file's edit list that ends inside its sound's last block (the encoder's padding): that block goes in a
+    /// BlockGroup whose DiscardPadding says how much of it players drop, as ffmpeg writes it.
+    #[test]
+    fn the_padding_after_a_sounds_end_is_its_last_blocks_discard_padding() {
+        let (dir, mut sp) = spool("padding");
+        let mut sound = Vec::new();
+        for i in 0..10i64 {
+            let at = sp.put(&[0xA0, i as u8]).unwrap();
+            sound.push(Sample { dts: i * 1024, cts: 0, duration: 1024, sync: true, offset: at, size: 2 });
+        }
+        let mut s = track(Kind::Audio, 48_000, sound_entry(b"mp4a", 2, 48_000, Some((b"esds", &ESDS_AAC))), sound);
+        // From 1,024 in (a block of lead-in), 8,000 shown: of the 9,216 after it, the last 1,216 aren't, which is more
+        // than a block, so only the last block's 1,024 are dropped.
+        s.edit = Some((0.0, 1024));
+        s.shown = Some(8000);
+        assert_eq!(padding(&s), 1024);
+        s.shown = Some(8800);
+        assert_eq!(padding(&s), 416);
+        let path = dir.join("out.mkv");
+        write(&path, &[s], &mut sp).unwrap();
+        let d = std::fs::read(&path).unwrap();
+        let seg = children(&d, 0, d.len())[1];
+        let parts = children(&d, seg.body, seg.end);
+        let cluster = parts.iter().copied().find(|e| e.id == CLUSTER).unwrap();
+        let blocks = children(&d, cluster.body, cluster.end);
+        assert_eq!(blocks.iter().filter(|e| e.id == SIMPLE_BLOCK).count(), 9, "the others as they were");
+        let group = *blocks.last().unwrap();
+        assert_eq!(group.id, BLOCK_GROUP, "the last block in a group");
+        let block = one(&d, group, BLOCK);
+        assert_eq!(&d[block.body + 4..block.end], &[0xA0, 9], "the last sample's bytes");
+        let pad = one(&d, group, DISCARD_PADDING);
+        assert_eq!(&d[pad.body..pad.end], &[0, 0x84, 0x3E, 0x2A], "416 of 48,000 = 8,666,666 ns, signed (a 0 in front)");
+        // The duration: 10 blocks less the lead-in and the padding = 8,800 of 48,000.
+        let info = parts.iter().copied().find(|e| e.id == INFO).unwrap();
+        assert_eq!(float_of(&d, one(&d, info, 0x4489)), 183.0);
+        // No edit list: nothing dropped.
+        let mut plain = track(Kind::Audio, 48_000, Vec::new(), vec![Sample { dts: 0, cts: 0, duration: 1024, sync: true, offset: 0, size: 1 }]);
+        plain.shown = Some(10);
+        assert_eq!((lead_in(&plain), padding(&plain)), (0, 1014), "an edit's length counts from the first sample without a start");
+        plain.shown = None;
+        assert_eq!(padding(&plain), 0);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -775,6 +890,10 @@ mod tests {
         let dops = [0, 2, 0x01, 0x38, 0, 0, 0xBB, 0x80, 0xFF, 0xFD, 0];
         let head = [b"OpusHead".as_slice(), &[1, 2, 0x38, 0x01, 0x80, 0xBB, 0, 0, 0xFD, 0xFF, 0]].concat();
         assert_eq!(c(sound_entry(b"Opus", 2, 48_000, Some((b"dOps", &dops))), Kind::Audio).unwrap(), ("A_OPUS", Some(head), Some(6_500_000)));
+        // A dOps cut short is refused as Matroska can't take it, never a panic (it read d[2] and d[3] unchecked).
+        for short in [&dops[..1], &dops[..2], &dops[..3], &dops[..9]] {
+            assert!(matches!(codec(&t(sound_entry(b"Opus", 2, 48_000, Some((b"dOps", short))), Kind::Audio)), Err(JoinError::Unsupported(_))), "{short:?}");
+        }
         // FLAC: dfLa's blocks after "fLaC".
         assert_eq!(c(sound_entry(b"fLaC", 2, 44_100, Some((b"dfLa", &[0, 0, 0, 0, 0x80, 0, 0, 1, 7]))), Kind::Audio).unwrap(),
                    ("A_FLAC", Some(b"fLaC\x80\0\0\x01\x07".to_vec()), None));
@@ -785,6 +904,11 @@ mod tests {
         assert_eq!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).unwrap().0, "A_MPEG/L3");
         mp3[11] = 0x69;
         assert_eq!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).unwrap().0, "A_MPEG/L3");
+        assert!(is_mp3(&sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3)))));
+        assert!(is_mp3(&sound_entry(b".mp3", 2, 44_100, None)));
+        assert_eq!(c(sound_entry(b".mp3", 2, 44_100, None), Kind::Audio).unwrap().0, "A_MPEG/L3");
+        assert!(!is_mp3(&sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &ESDS_AAC)))));
+        assert!(!is_mp3(&sound_entry(b"Opus", 2, 48_000, Some((b"dOps", &dops)))));
         mp3[11] = 0x20;
         assert!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).is_err(), "MPEG-4 video in a sound entry");
         assert!(matches!(codec(&t(visual(b"mp4v", None), Kind::Video)), Err(JoinError::Unsupported(_))));

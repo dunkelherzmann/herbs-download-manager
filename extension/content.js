@@ -665,13 +665,15 @@
   // document have had the press.
   // Seen from the window, the press's path ends at the host (the shadow root is closed): what it pressed inside is
   // what's at its point, or for a click from the keyboard (no point) what has the focus.
+  // Only the person's own presses: a page's script can send the host made-up ones (dispatchEvent, el.click()), which
+  // would start a download, open the pop-up or hide the button without anyone touching it. Those go on to the page.
   const pressed = (e) => {
     const p = (e.changedTouches && e.changedTouches[0]) || e;
     return ((p.clientX || p.clientY) && root.elementFromPoint(p.clientX, p.clientY)) || root.activeElement;
   };
   for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click", "dblclick", "contextmenu"]) {
     on(window, type, (e) => {
-      if (!e.composedPath().includes(host)) return;
+      if (!e.isTrusted || !e.composedPath().includes(host)) return;
       e.stopImmediatePropagation();
       if (e.type === "pointerup" || e.type === "pointercancel") clearTimeout(held);
       const el = pressed(e);
