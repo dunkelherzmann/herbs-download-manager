@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the egui app as a Mac .app: dist/egui/Herb's Download Manager.app, with hdm beside it, ad-hoc signed.
-# Run it as a test copy (HD_DATA_DIR and HD_DOWNLOADS_DIR set); it replaces /Applications' copy only once the
-# rewrite is merged (macos/scripts/build.sh --install does that today).
+# Run it as a test copy (HD_DATA_DIR and HD_DOWNLOADS_DIR set), or copy it over /Applications' app, as Herbert's
+# own copy has been since 2026-12-04.
 #   app/scripts/build-mac.sh
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

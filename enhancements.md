@@ -452,3 +452,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **The egui app is Herb's DM itself, an original app in its own right, not a rewrite or port: it is to replace the Swift, GTK and Win32 apps, and its version says so.** *Requested 2026-12-04 · Mac, Linux, Windows.* His words: "treat as an original app in its own right and not as "+egui-rewrite.83" a rewrite … I want this version to eventually replace the other one, not as a port but as the original". `VERSION` is 0.2 on its branch and `scripts/version.sh` gives a branch that starts its own line plain numbers (0.2.N, no "+branch.N"); the spec, design notes and CLAUDE.md call it the app and the older ones what it replaces. His Mac's /Applications copy is the egui app since 2026-12-04 (the Swift one kept in the worktree's `dist/previous-swift/`). The boxes tick when it has replaced the older app on each.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

@@ -3,6 +3,12 @@
 Read `~/.agents/library/herberts-preferences/SKILL.md` first (Herbert's global CLAUDE.md says so). `SPECIFICATION.md`
 is the product, `enhancements.md` and `bugs.md` the record of requests.
 
+## The desktop app
+
+Herb's DM on the Mac, Linux and Windows is the egui app in `app/`, an original app in its own right, not a rewrite
+or port of the Swift, GTK and Win32 hosts (`macos/`, `linux/`, `windows/`), which it is to replace. Never call it a
+rewrite or port in text, versions or names; its builds number 0.2.N (`VERSION` 0.2; Herbert, 2026-12-04).
+
 ## Android
 
 The Android app lives in `android/` (Jetpack Compose over UniFFI, the same `core/`, `ffi/` and `extension/`; joined

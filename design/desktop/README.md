@@ -1,4 +1,4 @@
-# Desktop mockups for the egui rewrite (rough draft, 2026-12-03)
+# Desktop mockups for Herb's DM (egui; rough draft, 2026-12-03)
 
 Rough mockups of every window of Herb's Download Manager rebuilt in egui: the same app as today's Mac (the
 reference), one look on the Mac, Linux and Windows. Arrangement and proportions only; greys and placeholder glyphs.

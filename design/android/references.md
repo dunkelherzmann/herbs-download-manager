@@ -69,7 +69,7 @@ Where one does clearly better:
 | Text fields: paste handles, selection, autofill (14, 16) | basic; Android's text selection handles aren't there | native |
 | The Sharesheet's see-through New Download (13, 29) | needs a second activity around the egui view | an ordinary activity |
 | The in-app browser (42–45) | a native GeckoView or WebView beside the egui view, with its own touch and keyboard handling | `AndroidView` holds GeckoView or WebView in the same screen |
-| Same code and look as the desktop app (rows, bar of segments, tabs) | the same widgets and the same core calls as the desktop egui rewrite | written again in Kotlin over the core (UniFFI, like the Mac app) |
+| Same code and look as the desktop app (rows, bar of segments, tabs) | the same widgets and the same core calls as the desktop app (egui) | written again in Kotlin over the core (UniFFI, like the Mac app) |
 
 Rows added in the revision (2026-12-02):
 

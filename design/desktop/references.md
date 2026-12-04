@@ -1,7 +1,7 @@
 # Where each part of the egui draft comes from
 
 One row per element. The number is the orange badge in the pictures. "Today's Mac" is the Swift app in
-`macos/Sources/HerbsDownloadManager/`, the reference this rewrite keeps. Craft findings: `fnd_N` are in
+`macos/Sources/HerbsDownloadManager/`, whose features the egui app keeps. Craft findings: `fnd_N` are in
 `.investigation/design-refs.cany` (this worktree, untracked); `dm:fnd_N` are in the earlier survey
 `~/Projects/herbs-download-manager/.investigation/download-managers.cany` (spec §14). Ideas only: no other app's icons,
 text, colours or control shapes are taken.
