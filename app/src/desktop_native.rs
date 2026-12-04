@@ -433,6 +433,10 @@ mod win {
     const SHOW: usize = 1;
     const EXIT: usize = 2;
 
+    /// Windows keeps its own state for all of these (the icon's thread, the thread's execution state).
+    #[derive(Default)]
+    pub struct State;
+
     /// The hidden window of the icon's thread, while the icon shows.
     static TRAY: AtomicIsize = AtomicIsize::new(0);
 
