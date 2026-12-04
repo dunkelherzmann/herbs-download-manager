@@ -82,7 +82,8 @@ fn key_name(system: System, key: Key) -> &'static str {
         Key::Backspace => "Backspace",
         Key::Delete => "Delete",
         Key::Escape => "Esc",
-        Key::Enter => "Return",
+        Key::Enter if system == System::Mac => "Return",
+        Key::Enter => "Enter",
         other => other.symbol_or_name(),
     }
 }

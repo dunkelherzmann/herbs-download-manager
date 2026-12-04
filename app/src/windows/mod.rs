@@ -52,13 +52,18 @@ pub struct Open {
     shown_title: Option<String>,
     /// Brought forward in its next frame (opened again while open).
     pub focus: bool,
+    /// How much taller its content was than the window in the last frame: text measures a little larger on Linux
+    /// and Windows than on the Mac the sizes come from.
+    overflow: f32,
+    /// Grown once to fit its content; after that the window keeps the size its user gives it.
+    fitted: bool,
 }
 
 impl Open {
     pub fn new(kind: Kind) -> Open {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Open { id: ViewportId::from_hash_of(("hdm window", n)), kind, shown_title: None, focus: false }
+        Open { id: ViewportId::from_hash_of(("hdm window", n)), kind, shown_title: None, focus: false, overflow: 0.0, fitted: false }
     }
 
     pub fn title(&self) -> String {
@@ -96,17 +101,26 @@ impl Open {
 
     /// The window's content, as the tests draw it on its own.
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
-        match &mut self.kind {
+        let room = ui.available_rect_before_wrap();
+        let mut inner = 0.0;
+        let action = match &mut self.kind {
             Kind::NewDownload(w) => w.ui(ui),
             Kind::AddLinks(w) => w.ui(ui),
             Kind::Batch(w) => w.ui(ui),
             Kind::Download(w) => w.ui(ui),
             Kind::Settings(w) => {
-                w.ui(ui);
+                inner = w.ui(ui);
                 None
             }
             Kind::About => about::ui(ui),
-        }
+        };
+        self.overflow = (ui.min_rect().bottom() - room.bottom()).max(inner).max(0.0);
+        action
+    }
+
+    /// How much taller the window must be to show all of its content (0 when it fits).
+    pub fn overflow(&self) -> f32 {
+        self.overflow
     }
 
     /// Draws it as its own window, above other apps' windows too while Keep on Top is on.
@@ -134,6 +148,14 @@ impl Open {
             };
             if let Some(a) = drawn {
                 action = Some(a);
+            }
+            // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls.
+            if self.overflow > 0.5 && !self.fitted {
+                self.fitted = true;
+                let size = ui.ctx().input(|i| i.viewport().inner_rect).map(|r| r.size()).unwrap_or(self.size());
+                let grown = size + egui::vec2(0.0, self.overflow.ceil());
+                ui.ctx().send_viewport_cmd(ViewportCommand::InnerSize(grown));
+                ui.ctx().send_viewport_cmd(ViewportCommand::MinInnerSize(self.min_size().max(egui::vec2(0.0, grown.y))));
             }
             // The title follows what it shows ("Add 6 Links"), sent only when it changes.
             if std::mem::take(&mut self.focus) {

@@ -24,6 +24,9 @@ use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
 
 /// How often the list is read from the engine (about four times a second).
+/// A line of the list's text and its width on the Mac, whose text the columns' first widths are measured from.
+const COLUMN_SAMPLE: (&str, f32) = ("0 bytes / Unknown · Failed (404 Not Found) · Connections", 325.125);
+
 pub const REFRESH: Duration = Duration::from_millis(250);
 /// How long a note stays in the footer.
 const NOTICE_FOR: Duration = Duration::from_secs(8);
@@ -125,6 +128,8 @@ pub struct MainWindow {
     awake: Option<bool>,
     /// A command asked for outside a frame (`run_command`), run in the next.
     queued: Option<Command>,
+    /// The columns' widths were remembered, or already fitted to this system's text.
+    columns_fitted: bool,
 }
 
 impl MainWindow {
@@ -161,6 +166,7 @@ impl MainWindow {
             desktop: Box::new(crate::desktop::Plain),
             awake: None,
             queued: None,
+            columns_fitted: false,
         }
     }
 
@@ -207,6 +213,7 @@ impl MainWindow {
     /// The remembered layout (`layout_text`), as the last start left it.
     pub fn with_layout(mut self, text: &str) -> MainWindow {
         self.layout = Layout::from_text(text);
+        self.columns_fitted = text.contains("column ");
         self
     }
 
@@ -772,6 +779,16 @@ impl MainWindow {
 
     fn table(&mut self, ui: &mut Ui, shown: &[Row], ids: &[u64], f: &Facts, command: &mut Option<Command>) {
         let palette = theme::of(ui);
+        // The first widths come from the Mac's text: a system whose text runs wider gets columns as much wider.
+        if !std::mem::replace(&mut self.columns_fitted, true) {
+            let sample = ui.fonts_mut(|f| f.layout_no_wrap(COLUMN_SAMPLE.0.into(), egui::TextStyle::Body.resolve(ui.style()), Color32::WHITE).size().x);
+            let ratio = sample / COLUMN_SAMPLE.1;
+            if ratio > 1.0 {
+                for c in Column::ALL.into_iter().filter(|c| *c != Column::Name) {
+                    self.layout.set_width(c, (self.layout.width(c) * ratio).ceil());
+                }
+            }
+        }
         let columns = self.layout.columns();
         let (now, home, system) = ((self.clock)(), self.home.clone(), self.system);
         let label_color = ui.visuals().text_color();
@@ -908,10 +925,13 @@ impl MainWindow {
         let text = self.footer_text();
         let palette = theme::of(ui);
         ui.horizontal(|ui| {
+            // The notice follows the line after the footer's own " · ", not the space between controls.
+            ui.spacing_mut().item_spacing.x = 0.0;
             let line = ui.add(egui::Label::new(RichText::new(&text).color(palette.secondary)).truncate());
             line.on_hover_text(&text);
             if let Some(notice) = &self.notice {
-                ui.label(RichText::new(format!("{}{}", t::SEPARATOR.trim_start(), notice.text)).color(palette.secondary));
+                ui.label(RichText::new(format!("{}{}", t::SEPARATOR, notice.text)).color(palette.secondary));
+                ui.add_space(8.0);
                 if notice.undo
                     && self.undo_count > 0
                     && ui.add(Button::new(RichText::new(t::UNDO_BUTTON).color(ui.visuals().hyperlink_color)).frame(false))

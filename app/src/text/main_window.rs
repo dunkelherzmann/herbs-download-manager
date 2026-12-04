@@ -150,6 +150,10 @@ pub const CHOOSE_APP: &str = "Choose an App…";
 pub const CHOOSE_APP_HOVER: &str = "Pick the app that opens the file";
 pub const SHOW_IN_FINDER: &str = "Show in Finder";
 pub const SHOW_IN_FOLDER: &str = "Show in Folder";
+/// The status area's (Linux) and notification area's (Windows) icon menu (§2).
+pub const TRAY_SHOW: &str = "Show Herb's Download Manager";
+pub const TRAY_QUIT_LINUX: &str = "Quit Herb's DM";
+pub const TRAY_EXIT_WINDOWS: &str = "Exit";
 pub const SHOW_IN_FINDER_HOVER: &str = "Show the file in Finder";
 pub const SHOW_IN_FOLDER_HOVER: &str = "Show the file in its folder";
 pub const RESTART: &str = "Restart…";

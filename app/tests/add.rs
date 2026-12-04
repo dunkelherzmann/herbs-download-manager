@@ -132,6 +132,12 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
             h.step();
         }
         h.run_steps(3);
+        // As the app does: a system whose text runs taller gets a taller window, once.
+        let overflow = h.state().0.overflow();
+        if overflow > 0.5 {
+            h.set_size(size + egui::vec2(0.0, overflow.ceil()));
+            h.run_steps(3);
+        }
         {
             h.snapshot(&format!("add/{name}_{}_{suffix}", common::SYSTEM));
             common::write_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));

@@ -31,9 +31,16 @@ objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationTrigger", "block2"] }
 
-# The queue-done countdown's Sleep and Shut Down through systemd-logind (already built for accesskit).
+# The queue-done countdown's Sleep and Shut Down through systemd-logind, the portal's sleep inhibitor and the
+# notifications (zbus, already built for accesskit); the status area's icon (ksni, over the same zbus).
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
+
+# Windows' own parts (desktop_native.rs): the notification area's icon, keeping awake, toasts.
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi"] }
 
 [dev-dependencies]
 hd-mock = { path = "../tools/hd-mock" }

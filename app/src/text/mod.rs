@@ -8,6 +8,11 @@ pub mod settings;
 pub mod main_window;
 
 /// A template with its `{name}` places filled in.
+/// A text naming the Return key as this system's keyboards do: Return on the Mac, Enter on PC keyboards.
+pub fn keyed(text: &str) -> String {
+    if crate::system::System::CURRENT == crate::system::System::Mac { text.to_string() } else { text.replace("(Return)", "(Enter)") }
+}
+
 pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;

@@ -175,7 +175,7 @@ pub fn alert_sized(
                             }
                             Style::Plain => button(ui, label),
                         };
-                        let r = if hover.is_empty() { r } else { r.on_hover_text(*hover) };
+                        let r = if hover.is_empty() { r } else { r.on_hover_text(crate::text::keyed(hover)) };
                         if r.clicked() {
                             answer = Some(i);
                         }

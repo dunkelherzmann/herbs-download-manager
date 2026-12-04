@@ -396,4 +396,12 @@ pub fn assert_no_overlaps<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
         }
     }
     assert!(clashes.is_empty(), "{name}: drawn over each other:\n{}", clashes.join("\n"));
+    // Nothing runs past the window's edge either: text measures a little larger on some systems than on others.
+    let window = h.ctx.content_rect();
+    let cut: Vec<String> = items
+        .iter()
+        .filter(|(_, r, _)| r.x0 / scale < f64::from(window.left()) - 0.5 || r.y0 / scale < f64::from(window.top()) - 0.5 || r.x1 / scale > f64::from(window.right()) + 0.5 || r.y1 / scale > f64::from(window.bottom()) + 0.5)
+        .map(|(what, r, _)| format!("{what} at {:.0},{:.0}–{:.0},{:.0}", r.x0 / scale, r.y0 / scale, r.x1 / scale, r.y1 / scale))
+        .collect();
+    assert!(cut.is_empty(), "{name}: cut at the window's edge ({window:?}):\n{}", cut.join("\n"));
 }

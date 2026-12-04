@@ -457,7 +457,7 @@ impl AddLinks {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             widgets::bottom_row(ui, |ui| {
-                if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(t::DOWNLOAD_THEM_HOVER).clicked() {
+                if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(crate::text::keyed(t::DOWNLOAD_THEM_HOVER)).clicked() {
                     action = self.submit(true);
                 }
                 if widgets::button(ui, t::ADD).on_hover_text(t::ADD_THEM_HOVER).clicked() {

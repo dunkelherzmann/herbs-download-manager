@@ -510,7 +510,13 @@ fn crash_report() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join("hdm-app-window-crash");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("2026-12-03 09-41-07.txt");
-    std::fs::write(&path, "Herb's Download Manager 0.1.N (core 0.1.N), macOS 27.2, arm64\n2026-12-03 09:41:07 +01:00\npanicked at core/src/segments.rs:412:9:\nrange 0..4096 out of bounds for length 2048\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n").unwrap();
+    // As crash.rs writes it on each system (fixed numbers, so the pictures stay put).
+    let system = match common::SYSTEM {
+        "mac" => "macOS 27.2, arm64",
+        "windows" => "Windows 10.0.26200, x86_64",
+        _ => "Linux 6.17.0-8-generic, x86_64",
+    };
+    std::fs::write(&path, format!("Herb's Download Manager 0.1.30 (core 0.1.30), {system}\n2026-12-03 09:41:07 +01:00\npanicked at core/src/segments.rs:412:9:\nrange 0..4096 out of bounds for length 2048\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n")).unwrap();
     path
 }
 

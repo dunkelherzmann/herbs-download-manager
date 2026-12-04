@@ -71,9 +71,10 @@ impl SettingsWindow {
         self.manager.set_settings(self.s.clone());
     }
 
-    pub fn ui(&mut self, ui: &mut Ui) {
+    /// Returns how much taller its content is than the window (0 when it fits).
+    pub fn ui(&mut self, ui: &mut Ui) -> f32 {
         let before = self.s.clone();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let out = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             self.downloads(ui);
             self.connections(ui);
@@ -84,6 +85,7 @@ impl SettingsWindow {
         if self.s != before {
             self.save();
         }
+        (out.content_size.y - out.inner_rect.height()).max(0.0)
     }
 
     fn downloads(&mut self, ui: &mut Ui) {
@@ -304,9 +306,18 @@ fn summary_cell(ui: &mut Ui, text: &str) -> egui::Response {
 /// A setting's row: its label at the right of the label column, the control after it; every row as tall as a
 /// control, so the gaps are even.
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    // The label column is as wide as the widest label on this system (measured in the last frame), so every row's
+    // control starts at the same place whatever the system's font.
+    let id = egui::Id::unique("settings label column");
+    let width = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(LABEL).max(LABEL);
+    let wanted = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), egui::TextStyle::Body.resolve(ui.style()), egui::Color32::WHITE).size().x).ceil();
+    if wanted > width {
+        ui.ctx().data_mut(|d| d.insert_temp(id, wanted));
+        ui.ctx().request_discard("the label column widened");
+    }
     ui.horizontal(|ui| {
         ui.set_min_height(ui.spacing().interact_size.y);
-        widgets::form_label(ui, label, LABEL);
+        widgets::form_label(ui, label, width);
         add(ui);
     });
 }

@@ -293,6 +293,8 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Delete ⌘⌫ | Delete | Delete |
 | Rename… (no key) | Rename… F2 | Rename… F2 |
 | Help ⌘? | F1 | F1 |
+| Return (the default button, in hover texts) | Enter | Enter |
+| Show Sidebar ⌃⌘S | Ctrl+Super+S | Ctrl+Alt+S |
 | Keep on Top ⌃⌘T | Ctrl+Super+T | Ctrl+Alt+T |
 | Redo ⇧⌘Z | Ctrl+Shift+Z | Ctrl+Y |
 | Your Mac will shut down… | The computer will shut down… | The PC will shut down… |

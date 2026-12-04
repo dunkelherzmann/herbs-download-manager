@@ -15,6 +15,8 @@ use hdm_app::windows::settings::SettingsWindow;
 /// The window on its own, as its viewport draws it.
 struct Alone {
     window: SettingsWindow,
+    /// How much taller its content was than the window (the app grows the window by it once).
+    overflow: f32,
 }
 
 impl eframe::App for Alone {
@@ -22,7 +24,7 @@ impl eframe::App for Alone {
         let fill = hdm_app::theme::of(ui).content;
         egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(20, 16)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            self.window.ui(ui);
+            self.overflow = self.window.ui(ui);
         });
     }
 }
@@ -50,8 +52,14 @@ fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
     let builder = builder.wgpu();
-    let mut h = builder.build_eframe(|_| Alone { window });
+    let mut h = builder.build_eframe(|_| Alone { window, overflow: 0.0 });
     h.run_steps(3);
+    // As the app does: a system whose text runs taller gets a taller window, once.
+    let overflow = h.state().overflow;
+    if overflow > 0.5 {
+        h.set_size(hdm_app::windows::settings::SIZE + egui::vec2(0.0, overflow.ceil()));
+        h.run_steps(3);
+    }
     h
 }
 

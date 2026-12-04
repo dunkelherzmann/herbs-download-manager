@@ -256,7 +256,7 @@ impl NewDownload {
         });
         ui.add_space(14.0);
         widgets::bottom_row(ui, |ui| {
-            if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(t::DOWNLOAD_IT_HOVER).clicked() {
+            if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(crate::text::keyed(t::DOWNLOAD_IT_HOVER)).clicked() {
                 action = self.submit(true);
             }
             if widgets::button(ui, t::ADD).on_hover_text(t::ADD_IT_HOVER).clicked() {
