@@ -72,6 +72,12 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     /** The bar of segments of each unfinished download, for the list's rows. */
     private val _segments = MutableStateFlow<Map<ULong, List<SegmentInfo>>>(emptyMap())
     val segments: StateFlow<Map<ULong, List<SegmentInfo>>> = _segments
+    /** Browse's Found on this page folded to its round button [44]: one choice for every tab, kept across restarts. */
+    val foundFolded = MutableStateFlow(prefs.getBoolean("foundFolded", false))
+    fun setFoundFolded(folded: Boolean) {
+        foundFolded.value = folded
+        prefs.edit().putBoolean("foundFolded", folded).apply()
+    }
     /** The Download screen's last tab (remembered). */
     var detailTab: Int
         get() = prefs.getInt("detailTab", 0)

@@ -5,6 +5,12 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -1381,6 +1387,59 @@ class BrowseTest : Base() {
         rule.runOnUiThread { page.reload() }
         runCatching { waitUntil(150) { listed() } }.onFailure { throw AssertionError("after Reload: ${page.files.map { it.name }}", it) }
         assertEquals(0, model.rows.value.size)
+    }
+
+    /**
+     * Found on this page folds and unfolds (enhancements.md 2026-12-04): a long press folds it to a round button whose
+     * badge shows the count, a tap opens the sheet folded or unfolded, the fold is kept in a new window, and a second
+     * long press brings its name back.
+     */
+    @Test fun foundFoldsWithALongPressAndATapOpensItEitherWay() {
+        browse()
+        open(gnuHello)
+        runCatching { waitUntil(150) { page.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files ${page.files.map { it.name }}", it) }
+        val named = hasText("Found on this page", substring = true) and hasClickAction()
+        val badge = { rule.onAllNodes(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNodes().size }
+        fun tapOpensTheSheet() {
+            rule.onNodeWithTag("found-button").performClick()
+            waitFor("Delete All")
+            Espresso.pressBack()
+            waitUntil { !rule.exists("Delete All") }
+        }
+        // Unfolded (the default): its name, no badge; a tap opens the sheet.
+        rule.onNode(named).assertExists()
+        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unfolded"))
+        assertEquals("Fold to a round button", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        assertEquals(0, badge())
+        tapOpensTheSheet()
+        // A long press folds it: no name, the count in its badge, its label still names it for TalkBack.
+        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
+        waitUntil { model.foundFolded.value }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
+        val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)
+        // The badge shows the count (its look: ShotsTest.foundFoldPictures), but TalkBack hears it once, in the label.
+        assertEquals(1, badge())
+        val badgeNode = rule.onNode(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNode()
+        fun spoken(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.contains(SemanticsProperties.Text) ||
+            n.config.contains(SemanticsProperties.ContentDescription) || n.children.any { spoken(it) }
+        assertTrue("the badge's count reaches TalkBack: ${badgeNode.children.map { it.config }}", !spoken(badgeNode))
+        rule.onNodeWithContentDescription("Found on this page", substring = true).assertExists()
+        // TalkBack: its state, and Unfold as its long-press action.
+        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Folded"))
+        assertEquals("Unfold to show its name", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        tapOpensTheSheet()
+        // Kept: a new window (turning the phone) shows it folded still.
+        recreate()
+        waitUntil { badge() == 1 }
+        assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
+        // A second long press unfolds it.
+        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
+        waitUntil { !model.foundFolded.value }
+        rule.waitForIdle()
+        rule.onNode(named).assertExists()
+        assertEquals(0, badge())
+        tapOpensTheSheet()
     }
 
     private val featuresUrl get() = "$L/browse/features.html"
