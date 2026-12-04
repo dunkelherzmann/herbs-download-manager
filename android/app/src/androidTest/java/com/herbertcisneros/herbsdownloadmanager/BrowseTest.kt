@@ -903,6 +903,9 @@ class BrowseTest : Base() {
         runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.onFailure { throw AssertionError("no formats: ${askButtons()}", it) }
         assertEquals(mapOf("mp4" to false, "mkv" to true, "aac" to true, "mp3" to true),
                      askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed })
+        // MDN's output frame is too small for the pop-up above, below or beside the button: the pop-up goes against
+        // its far side and the button moves beside it (the button was hidden under it, 2026-12-04).
+        assertTrue("the pop-up covers the helper's button: ${askButtons()} ${helperStates()}", !askCoversTheHelper())
         picture("helper-formats-whole")
         tapAsk("mkv")
         runCatching { waitUntil(10) { askWhy().contains("whole file") } }.onFailure { throw AssertionError("no reason: '${askWhy()}'", it) }
@@ -1166,11 +1169,7 @@ class BrowseTest : Base() {
     @Test fun theHelpersPopUpSpeaksTheAppsLanguage() {
         try {
             // Picked once Browse is open (its button is found by its English name), before the page loads.
-            // background.js keeps the app's words a minute (appWords): the page loads once that has passed.
-            vimeoStreamListed {
-                InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
-                Thread.sleep(61_000)
-            }
+            vimeoStreamListed { InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") } }
             openTheVimeoHelpersMenu()
             val texts = askButtons().associate { it.name to (it.text) }
             assertEquals(mapOf("mp4" to "Video MP4", "mkv" to "Video MKV", "aac" to "Sonido AAC", "mp3" to "Sonido MP3", "keep" to "Cancelar", "drop" to "Ocultar"), texts)

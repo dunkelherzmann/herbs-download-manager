@@ -61,7 +61,8 @@
       border: 1px solid rgba(255,255,255,0.7); border-radius: 6px; background: rgba(28,28,30,0.78);
       box-shadow: 0 1px 4px rgba(0,0,0,0.4); cursor: pointer; display: none; place-items: center; }
     #dm.shown { display: grid; }
-    #dm:hover { background: rgba(0,122,255,0.95); }
+    /* Only where a pointer really hovers: a finger's tap left the button blue on a phone. */
+    @media (hover: hover) { #dm:hover { background: rgba(0,122,255,0.95); } }
     #dm:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
     img { width: 16px; height: 16px; display: block; pointer-events: none; }
     span { display: none; color: #fff; font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -399,7 +400,10 @@
   }
 
   // Right of the middle of what's on screen of the element; beside a link too small to hold it.
+  // While the pop-up is open, the button's place is the pop-up's to set (it may move beside it): placeAsk.
+  let placing = false;
   function place() {
+    if (!placing && ask.classList.contains("open")) return placeAsk();
     if (!target || !target.el.isConnected) return hide(true);
     SIZE = touch() ? 44 : 22;
     button.toggleAttribute("data-touch", SIZE === 44);
@@ -471,9 +475,8 @@
   // A finger's tap is a mouse move only when the page lets it be one: Vimeo's player cancels a tap's mouse events, so
   // a tap on its video showed nothing (2026-12-04). The touch's own pointer event comes whatever the page does.
   on(window, "pointerup", (e) => e.pointerType === "touch" && lookAt(e), { passive: true, capture: true });
-  const replace = () => target && (ask.classList.contains("open") ? placeAsk() : place());
-  on(window, "scroll", replace, { passive: true, capture: true });
-  on(window, "resize", replace, { passive: true });
+  on(window, "scroll", () => target && place(), { passive: true, capture: true });
+  on(window, "resize", () => target && place(), { passive: true });
   on(document, "mouseleave", () => target && hide(false));
   // The manifests the page received before this copy started (it was put into an open tab after an update): the
   // page's own script (content-main.js) keeps them and sends them again.
@@ -561,7 +564,13 @@
     offerFormats();
   }
   function placeAsk() {
-    place();
+    placing = true;
+    try {
+      place();
+    } finally {
+      placing = false;
+    }
+    if (!target || !ask.classList.contains("open")) return;
     const b = button.getBoundingClientRect();
     const a = ask.getBoundingClientRect();
     // 8 px from the edges where there's room (design/android/helper-formats.svg).
@@ -581,7 +590,7 @@
       return;
     }
     if (!below && !above && a.width + 6 + b.width <= innerWidth - 2 * x) {
-      // A frame too small for it anywhere around the button but wide enough for both side by side: against the frame's
+      // A frame too small for it anywhere around the button (MDN's output frame) but wide enough for both side by side: against the frame's
       // side with more room, and the button moves beside it while it's open, so neither covers the other (the pop-up
       // hid its own button, 2026-12-04; it goes back when the pop-up closes).
       const atLeft = b.left >= innerWidth - b.right;
@@ -591,8 +600,8 @@
       ask.style.top = `${fit(b.top + b.height / 2 - a.height / 2, a.height, innerHeight, y)}px`;
       return;
     }
-    // Otherwise centred on the button, under it, above it, or in a frame too small for both (MDN's output frame,
-    // 233 × 200 px) over it until it closes.
+    // Otherwise centred on the button: under it, above it, or in a frame too narrow for the pop-up and the button
+    // side by side (under about 270 px), over it until it closes.
     ask.style.left = `${fit(b.left + b.width / 2 - a.width / 2, a.width, innerWidth, x)}px`;
     // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
     ask.style.top = `${fit(below ? b.bottom + 6 : above ? b.top - 6 - a.height : 0, a.height, innerHeight, y)}px`;

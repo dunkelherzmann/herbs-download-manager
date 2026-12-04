@@ -896,10 +896,13 @@ function nameFor(item, title) {
 }
 
 // The extension's own texts in the app's language (the helper's button and its long-press pop-up), asked of the app
-// at most once a minute, as its language can change; none (English) when it doesn't answer.
+// at most once a minute, as its language can change; none (English) when it doesn't answer. On Android the app answers
+// in the same process, so it's asked every time: a minute's copy showed the last language's buttons beside the new
+// one's reason after a change (2026-12-04).
 let wordsAsked = null;
 async function appWords() {
-  if (wordsAsked && Date.now() - wordsAsked.at < 60000) return wordsAsked.words;
+  const phone = typeof navigator === "object" && /Android/.test(navigator.userAgent || "");
+  if (!phone && wordsAsked && Date.now() - wordsAsked.at < 60000) return wordsAsked.words;
   let words = {};
   try {
     const answer = await api.runtime.sendNativeMessage(HOST, { command: "words" });

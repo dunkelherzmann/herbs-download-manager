@@ -827,6 +827,14 @@ test("the helper's texts come from the app in its language, English when it does
   assert.deepEqual(plain(await b.ask({ type: "words" })), { words }, "the app's Spanish, as it gave it");
   await b.ask({ type: "words" });
   assert.deepEqual(asked.filter((c) => c === "words"), ["words"], "asked once a minute at most, not for every page");
+  // On Android the app answers in the same process, so it's asked every time: a language just changed shows at once,
+  // never the last one's buttons beside the new one's reason (the pop-up mixed Spanish and English, 2026-12-04).
+  const phoneAsked = [];
+  const phone = load({ userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0",
+    native: (m) => { phoneAsked.push(m.command); return { ok: true, words }; } });
+  await phone.ask({ type: "words" });
+  await phone.ask({ type: "words" });
+  assert.deepEqual(phoneAsked.filter((c) => c === "words"), ["words", "words"], "on Android, asked each time");
   const quiet = load({ native: () => { throw new Error("no host"); } });
   assert.deepEqual(plain(await quiet.ask({ type: "words" })), { words: {} }, "none (content.js keeps English) without the app");
   // content.js shows them in the long-press pop-up and on the button, background.js in its answers to them: every
