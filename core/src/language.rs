@@ -89,13 +89,18 @@ fn parse(json: &str) -> Result<Language, String> {
         };
         texts.insert(key.clone(), s.to_string());
     }
-    let code = texts.remove("language.code").unwrap_or_default().trim().to_string();
+    let code = texts.remove("language.code").unwrap_or_default().trim().to_lowercase();
     let name = texts.remove("language.name").unwrap_or_default().trim().to_string();
-    if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') || code.len() > 20 {
+    if !valid_code(&code) {
         return Err(text("language.error.code"));
     }
     let name = if name.is_empty() { code.clone() } else { name };
     Ok(Language { code, name, texts })
+}
+
+/// A language code a file may carry: letters, digits, `-` and `_`, at most 20 (so it is also a safe file name).
+fn valid_code(code: &str) -> bool {
+    !code.is_empty() && code.len() <= 20 && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// The `{name}` places in a text.
@@ -264,6 +269,9 @@ pub fn import_message(r: &ImportReport) -> String {
 
 /// Takes an imported language away; a built-in one with the same code comes back.
 pub fn remove(data_dir: &Path, code: &str) -> Result<(), String> {
+    if !valid_code(code) {
+        return Err(text("language.error.code"));
+    }
     let file = folder(data_dir).join(format!("{}.json", code.to_lowercase()));
     std::fs::remove_file(&file).map_err(|e| e.to_string())?;
     if current_code().eq_ignore_ascii_case(code) {
@@ -449,6 +457,9 @@ mod tests {
         remove(&dir, "de").unwrap();
         assert_eq!(current_code(), "en");
         assert!(!list(&dir).iter().any(|l| l.code == "de"));
+        std::fs::write(dir.join("x.json"), "{}").unwrap();
+        assert!(remove(&dir.join("languages"), "../x").is_err(), "a code that isn't one is refused");
+        assert!(dir.join("x.json").exists());
         set(&dir, "en");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -471,7 +482,8 @@ mod tests {
     fn an_imported_spanish_takes_the_built_in_ones_place_until_removed() {
         let dir = temp();
         import(&dir, r#"{"language.code": "es", "language.name": "Español (mío)", "status.waiting": "Esperando ya"}"#).unwrap();
-        let es: Vec<_> = list(&dir).into_iter().filter(|l| l.code == "es").collect();
+        import(&dir, r#"{"language.code": "ES", "language.name": "Español (mío)", "status.waiting": "Esperando ya"}"#).unwrap();
+        let es: Vec<_> = list(&dir).into_iter().filter(|l| l.code.eq_ignore_ascii_case("es")).collect();
         assert_eq!(es.len(), 1);
         assert!(es[0].imported && es[0].name == "Español (mío)");
         remove(&dir, "es").unwrap();
