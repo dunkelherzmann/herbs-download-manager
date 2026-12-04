@@ -173,12 +173,13 @@ class ScreensTest : Base() {
         rule.onNodeWithTag("tabs-button").performClick()
         rule.onNode(hasText("Downloads") and hasAnyAncestor(hasTestTag("tab:Settings")), useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("tab:Settings").performClick()
-        rule.onNodeWithText("Search engine").performScrollTo()
+        // The list's end: the Browser group fills the view's lower half.
+        rule.onNodeWithText("Delete Browsing Data…").performScrollTo()
         rule.waitForIdle()
         rule.onNodeWithTag("tabs-button").performClick()
         rule.onNode(hasText("Browser") and hasAnyAncestor(hasTestTag("tab:Settings")), useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("tab:Settings").performClick()
-        rule.onNodeWithText("Search engine").assertIsDisplayed()
+        rule.onNodeWithText("Delete Browsing Data…").assertIsDisplayed()
     }
 
     @Test fun settingsChangesApplyAtOnceAndStay() {

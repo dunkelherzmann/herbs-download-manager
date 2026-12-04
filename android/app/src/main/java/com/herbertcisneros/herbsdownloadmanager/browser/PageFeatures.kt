@@ -279,10 +279,9 @@ internal fun Page.installFeatures() {
         override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {
             state?.detectedLanguages?.docLangTag?.let { pageLanguage = it }
             val now = translation ?: return
-            when {
-                state?.error != null -> translation = now.copy(state = Translation.State.Failed, error = state.error)
-                state?.requestedTranslationPair != null && state.isEngineReady == true -> translation = now.copy(state = Translation.State.Done)
-            }
+            // Done comes from translate()'s answer: the engine reads as ready while the language still downloads, and the
+            // strip said "Translated" before anything was (ShotsTest's translate-downloading picture).
+            if (state?.error != null) translation = now.copy(state = Translation.State.Failed, error = state.error)
         }
     }
 }

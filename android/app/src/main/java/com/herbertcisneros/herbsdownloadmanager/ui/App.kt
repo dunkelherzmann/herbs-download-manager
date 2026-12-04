@@ -78,7 +78,7 @@ class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
     var savedTitle: String = ""
     var savedUrl: String = ""
     var savedState: String? = null
-    /** Settings' place in its list, kept while the tab is out of sight, and the group at the top of the view (its line in Tabs [97]). */
+    /** Settings' place in its list, kept while the tab is out of sight, and the group at the middle of the view (its line in Tabs [97]). */
     val settingsScroll = androidx.compose.foundation.ScrollState(0)
     var settingsGroup by androidx.compose.runtime.mutableStateOf("")
 }

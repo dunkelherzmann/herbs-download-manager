@@ -430,7 +430,7 @@ list and its own ad-blocker count.
   - **The list:** every tab in order, **Downloads first** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
     the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
     History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
-    [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the top of the view: "Browser"; the tab keeps its place in
+    [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the middle of the view: "Browser"; the tab keeps its place in
     the list), and **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
     "current tab"), in the violet tint in the Incognito section. **Tap** a row shows that tab.
   - Under the list, one line: "Tap a tab to show it. Downloads always stays; the others come back after a restart."

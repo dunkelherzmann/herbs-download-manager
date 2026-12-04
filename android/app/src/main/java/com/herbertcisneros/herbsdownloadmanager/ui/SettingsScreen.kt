@@ -88,12 +88,11 @@ fun SettingsScreen(ui: Ui) {
     val qualities = streamQualityChoices()
     val languages = soundLanguageChoices()
 
-    // The group at the top of the view names the tab's place in Tabs ("Settings" over "Browser", tabs.png [97]).
+    // The group at the middle of the view names the tab's place in Tabs ("Settings" over "Browser", tabs.png [97]).
     val tab = ui.current
     val tops = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
-    val slack = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
     LaunchedEffect(tab) {
-        androidx.compose.runtime.snapshotFlow { tops.entries.sortedBy { it.value }.let { g -> (g.lastOrNull { it.value <= tab.settingsScroll.value + slack } ?: g.firstOrNull())?.key.orEmpty() } }
+        androidx.compose.runtime.snapshotFlow { tops.entries.sortedBy { it.value }.let { g -> (g.lastOrNull { it.value <= tab.settingsScroll.value + tab.settingsScroll.viewportSize / 2 } ?: g.firstOrNull())?.key.orEmpty() } }
             .collect { tab.settingsGroup = it }
     }
     TabScaffold(ui, t("settings.title")) { pad ->
