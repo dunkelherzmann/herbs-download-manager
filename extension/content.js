@@ -456,7 +456,7 @@
   // Looked for at most once a frame while the pointer moves; players often lay their controls over the video, so
   // everything under the pointer is checked, not just the top element.
   let pending = false;
-  on(window, "mousemove", (e) => {
+  const lookAt = (e) => {
     if (pending || orphaned()) return;
     pending = true;
     requestAnimationFrame(() => {
@@ -466,7 +466,11 @@
       if (found && !dismissed.has(found.el)) show(found);
       else if (target) hide(false);
     });
-  }, { passive: true, capture: true });
+  };
+  on(window, "mousemove", lookAt, { passive: true, capture: true });
+  // A finger's tap is a mouse move only when the page lets it be one: Vimeo's player cancels a tap's mouse events, so
+  // a tap on its video showed nothing (2026-12-04). The touch's own pointer event comes whatever the page does.
+  on(window, "pointerup", (e) => e.pointerType === "touch" && lookAt(e), { passive: true, capture: true });
   on(window, "scroll", () => target && place(), { passive: true, capture: true });
   on(window, "resize", () => target && place(), { passive: true });
   on(document, "mouseleave", () => target && hide(false));
@@ -561,65 +565,95 @@
     const edge = (room, size) => Math.min(8, Math.max(0, (room - size) / 2));
     const x = edge(innerWidth, a.width);
     const y = edge(innerHeight, a.height);
+    const fit = (v, size, room, margin) => Math.max(margin, Math.min(v, room - margin - size));
     const below = b.bottom + 6 + a.height <= innerHeight - y;
-    ask.style.left = `${Math.max(x, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - x - a.width))}px`;
-    // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
-    ask.style.top = `${Math.max(y, Math.min(below ? b.bottom + 6 : b.top - 6 - a.height, innerHeight - y - a.height))}px`;
-  }
-  for (const b of root.querySelectorAll("[data-format]")) {
-    b.addEventListener("click", async (e) => {
-      e.preventDefault();
-      if (!formatsFor || formatsFor !== target) return closeAsk();
-      // A dimmed format says why instead (the extension's reason, in the app's language).
-      if (b.getAttribute("aria-disabled") === "true") {
-        const answer = await api.runtime.sendMessage({ type: "page-button", player: playerOf(target), format: b.dataset.format, check: true }).catch(() => null);
-        why.textContent = (answer && answer.error) || "";
-        formats.classList.toggle("explained", !!why.textContent);
-        placeAsk();
-        return;
-      }
-      closeAsk();
-      download(b.dataset.format);
-    });
-  }
-  button.addEventListener("pointerdown", (e) => {
-    pointer = e.pointerType || "mouse";
-    pressedLong = false;
-    clearTimeout(held);
-    if (pointer === "touch") held = setTimeout(() => { pressedLong = true; openAsk(); }, 500);
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(type, () => clearTimeout(held));
-  button.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    // (A long press on a touch screen is a contextmenu too.)
-    if (pointer === "touch") {
-      pressedLong = true;
-      openAsk();
-    } else {
-      dismiss();
-    }
-  }, true);
-  for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "click", "contextmenu"]) ask.addEventListener(type, (e) => e.stopPropagation());
-  root.querySelector("#keep").addEventListener("click", (e) => { e.preventDefault(); closeAsk(); });
-  root.querySelector("#drop").addEventListener("click", (e) => { e.preventDefault(); dismiss(); });
-
-  // Swallowed before the page sees it, so a click doesn't also play, pause or open what's under it.
-  for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) {
-    button.addEventListener(type, (e) => e.stopPropagation());
-  }
-  button.addEventListener("click", async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    // The end of a long press (its pop-up is open) downloads nothing.
-    if (pressedLong) {
-      pressedLong = false;
+    const above = b.top - 6 - a.height >= y;
+    const right = b.right + 6 + a.width <= innerWidth - x;
+    const left = b.left - 6 - a.width >= x;
+    if (!below && !above && (right || left)) {
+      // A frame too short for it above or below (a framed player, 200 px high on a phone): beside the button, right
+      // or else left, level with its middle as far as the frame allows (it was drawn over the button, 2026-12-04).
+      ask.style.left = `${right ? b.right + 6 : b.left - 6 - a.width}px`;
+      ask.style.top = `${fit(b.top + b.height / 2 - a.height / 2, a.height, innerHeight, y)}px`;
       return;
     }
-    if (!target || button.classList.contains("busy")) return;
-    sharpen();
-    download("");
-  }, true);
+    ask.style.left = `${fit(b.left + b.width / 2 - a.width / 2, a.width, innerWidth, x)}px`;
+    // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
+    ask.style.top = `${fit(below ? b.bottom + 6 : above ? b.top - 6 - a.height : 0, a.height, innerHeight, y)}px`;
+  }
+  async function pickFormat(b) {
+    if (!formatsFor || formatsFor !== target) return closeAsk();
+    // A dimmed format says why instead (the extension's reason, in the app's language).
+    if (b.getAttribute("aria-disabled") === "true") {
+      const answer = await api.runtime.sendMessage({ type: "page-button", player: playerOf(target), format: b.dataset.format, check: true }).catch(() => null);
+      why.textContent = (answer && answer.error) || "";
+      formats.classList.toggle("explained", !!why.textContent);
+      placeAsk();
+      return;
+    }
+    closeAsk();
+    download(b.dataset.format);
+  }
+  function pressButton(e) {
+    if (e.type === "pointerdown") {
+      pointer = e.pointerType || "mouse";
+      pressedLong = false;
+      clearTimeout(held);
+      if (pointer === "touch") held = setTimeout(() => { pressedLong = true; openAsk(); }, 500);
+    } else if (e.type === "contextmenu") {
+      e.preventDefault();
+      // (A long press on a touch screen is a contextmenu too.)
+      if (pointer === "touch") {
+        pressedLong = true;
+        openAsk();
+      } else {
+        dismiss();
+      }
+    } else if (e.type === "click") {
+      e.preventDefault();
+      // The end of a long press (its pop-up is open) downloads nothing.
+      if (pressedLong) {
+        pressedLong = false;
+        return;
+      }
+      if (!target || button.classList.contains("busy")) return;
+      sharpen();
+      download("");
+    }
+  }
+  function pressAsk(e, el) {
+    if (e.type === "contextmenu") e.preventDefault();
+    if (e.type !== "click") return;
+    const b = el && el.closest("button");
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.format) pickFormat(b);
+    else if (b.id === "keep") closeAsk();
+    else if (b.id === "drop") dismiss();
+  }
+  button.addEventListener("pointerleave", () => clearTimeout(held));
+  // Every press on the button or its pop-up is handled here, at the window's capture, and goes no further: the page
+  // never sees it, so a tap doesn't also play, pause or open what's under it, and a long press doesn't also open the
+  // page's own menu (Vimeo's framed player opened its menu, "View keyboard shortcuts", behind the pop-up, from a
+  // contextmenu listener on its document, 2026-12-04). This content script starts before the page's scripts, so its
+  // listener here comes first; one on the button itself runs only after the page's listeners at the window and the
+  // document have had the press.
+  // Seen from the window, the press's path ends at the host (the shadow root is closed): what it pressed inside is
+  // what's at its point, or for a click from the keyboard (no point) what has the focus.
+  const pressed = (e) => {
+    const p = (e.changedTouches && e.changedTouches[0]) || e;
+    return ((p.clientX || p.clientY) && root.elementFromPoint(p.clientX, p.clientY)) || root.activeElement;
+  };
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click", "dblclick", "contextmenu"]) {
+    on(window, type, (e) => {
+      if (!e.composedPath().includes(host)) return;
+      e.stopImmediatePropagation();
+      if (e.type === "pointerup" || e.type === "pointercancel") clearTimeout(held);
+      const el = pressed(e);
+      if (el && button.contains(el)) pressButton(e);
+      else if (el && ask.contains(el)) pressAsk(e, el);
+    }, { capture: true });
+  }
 
   // A picture may have been found by the tap that opened a player over it (YouTube Music's Play button, on its search
   // card's picture): a video or sound under the button now is what was meant (the helper saved the search card's

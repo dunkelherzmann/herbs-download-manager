@@ -444,8 +444,9 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   (Facebook's stories) is found all the same. Its hover
   text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
   once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
-  the click. Right-clicking the button hides it at once (the browser's menu doesn't open); a long press opens a small
-  pop-up under it, Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
+  the click, nor a long press on it (a player's own menu, as Vimeo's, stays shut). Right-clicking the button hides it at
+  once (the browser's menu doesn't open); a long press opens a small pop-up under it (above it when there's no room
+  below, beside it in a frame too short for either), Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
   through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
   with nothing to match the button

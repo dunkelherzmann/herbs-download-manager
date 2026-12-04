@@ -292,6 +292,11 @@
                 });
                 return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "" };
               })(),
+              // A player's own context menu while it shows (Vimeo's: "View keyboard shortcuts"), for the test that a
+              // long press on the helper doesn't open it too.
+              menu: [...document.querySelectorAll('[class*="ContextMenu"]')]
+                .filter((m) => m.getClientRects().length && getComputedStyle(m).visibility !== "hidden" && getComputedStyle(m).opacity !== "0")
+                .map((m) => m.innerText.trim()).filter(Boolean).join(" | "),
             };
           },
         }).catch((e) => [{ result: { error: String(e) } }]);
