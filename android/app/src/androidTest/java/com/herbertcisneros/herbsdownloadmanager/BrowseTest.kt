@@ -188,6 +188,12 @@ class BrowseTest : Base() {
         waitUntil(60) { !(Browser.shown?.loading ?: true) }
         // Out of editing the field shows the site (layout.md [63]).
         rule.onNodeWithTag("address").assertTextContains("digital.uoregon.edu")
+        // TalkBack reads the site once: the visible host is drawn over the field, which holds the same text, so the drawn
+        // copy stays out of the field's semantics (it read "digital.uoregon.edu digital.uoregon.edu", 2026-12-04).
+        val address = rule.onNodeWithTag("address").fetchSemanticsNode().config
+        val spoken = address.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } +
+            listOfNotNull(address.getOrElseNullable(SemanticsProperties.EditableText) { null }?.text)
+        assertEquals("the address field's text: $spoken", 1, spoken.count { it.contains("digital.uoregon.edu") })
         // A frame's address never takes the page's (Page.kt's onLocationChange guard). No test fails without that guard
         // now: GeckoView 161 reported no frame's address here, nor on hd-mock's page that once showed it (2026-12-03).
         Thread.sleep(5000)
