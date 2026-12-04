@@ -284,14 +284,16 @@ pub fn write(path: &Path, tracks: &[Track], spool: &mut Spool) -> Result<(), Joi
         }
         texts.push(v);
     }
-    // In decode order across tracks, as the MP4's mdat.
+    // In decode order across tracks, each track's decode times on the file's timeline (a sound's lead-in before the
+    // video it leads into).
     let mut order: Vec<(f64, usize, usize)> = Vec::new();
     for (ti, t) in tracks.iter().enumerate() {
+        let from = t.samples.first().map_or(0, |s| s.dts) + media_start_of(t);
         for (si, s) in t.samples.iter().enumerate() {
             if t.kind == Kind::Text && texts[ti][si].is_none() {
                 continue;
             }
-            order.push((s.dts as f64 / t.timescale as f64, ti, si));
+            order.push((start_of(t) - origin + (s.dts - from) as f64 / t.timescale as f64, ti, si));
         }
     }
     order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -672,6 +674,47 @@ mod tests {
     }
 
     #[test]
+    fn blocks_come_in_time_order_and_a_lead_in_moves_the_other_tracks_too() {
+        let (dir, mut sp) = spool("order");
+        // Video at 30 fps (timescale 90,000) from 0; sound (48 kHz) with an encoder lead-in of 2,048 before its
+        // presentation starts, at the video's 0.
+        let mut video = Vec::new();
+        for i in 0..30i64 {
+            let at = sp.put(&[i as u8; 3]).unwrap();
+            video.push(Sample { dts: i * 3000, cts: 0, duration: 3000, sync: i == 0, offset: at, size: 3 });
+        }
+        let mut sound = Vec::new();
+        for i in 0..49i64 {
+            let at = sp.put(&[0xA0, i as u8]).unwrap();
+            sound.push(Sample { dts: i * 1024, cts: 0, duration: 1024, sync: true, offset: at, size: 2 });
+        }
+        let mut s = track(Kind::Audio, 48_000, sound_entry(b"mp4a", 2, 48_000, Some((b"esds", &ESDS_AAC))), sound);
+        s.edit = Some((0.0, 2048));
+        let path = dir.join("out.mkv");
+        write(&path, &[track(Kind::Video, 90_000, avc_entry(), video), s], &mut sp).unwrap();
+        let d = std::fs::read(&path).unwrap();
+        let seg = children(&d, 0, d.len())[1];
+        let parts = children(&d, seg.body, seg.end);
+        let cluster = parts.iter().copied().find(|e| e.id == CLUSTER).unwrap();
+        // (track, time in ms) of each block, as written.
+        let blocks: Vec<(u8, i16)> = children(&d, cluster.body, cluster.end)
+            .into_iter()
+            .filter(|e| e.id == SIMPLE_BLOCK)
+            .map(|b| (d[b.body] & 0x7f, i16::from_be_bytes([d[b.body + 1], d[b.body + 2]])))
+            .collect();
+        assert!(blocks.windows(2).all(|w| w[0].1 <= w[1].1), "blocks in time order, the tracks interleaved: {blocks:?}");
+        // The sound's lead-in (42.7 ms) comes first at 0, and the video's first frame with the sound's presentation.
+        let first = |track: u8, n: usize| blocks.iter().filter(|b| b.0 == track).nth(n).unwrap().1;
+        assert_eq!(first(2, 0), 0);
+        assert_eq!(first(2, 2), 43);
+        assert_eq!(first(1, 0), 43, "{blocks:?}");
+        // The duration: the sound's end, the last (49 blocks of 21.3 ms from 0), past the video's (1 s from 42.7 ms).
+        let info = parts.iter().copied().find(|e| e.id == INFO).unwrap();
+        assert_eq!(float_of(&d, one(&d, info, 0x4489)), 1045.0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn each_codec_has_its_matroska_name_and_private_data() {
         let t = |entry: Vec<u8>, kind: Kind| track(kind, 48_000, entry, Vec::new());
         let visual = |kind: &[u8; 4], child: Option<(&[u8; 4], &[u8])>| {
@@ -722,5 +765,8 @@ mod tests {
         // An unknown descriptor before the decoder config is stepped over by its length.
         let other = [0, 0, 0, 0, 7, 3, 1, 2, 3, 4, 13, 0x6B, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         assert_eq!(esds_config(&other), Some((0x6B, Vec::new())));
+        // A length over 127 takes two bytes (0x81 0x02: 130), and the decoder config is found after it.
+        let long = [&[0u8, 0, 0, 0, 7, 0x81, 0x02][..], &[0; 130], &[4, 13, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x11, 0x90]].concat();
+        assert_eq!(esds_config(&long), Some((0x40, vec![0x11, 0x90])));
     }
 }

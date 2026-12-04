@@ -1052,7 +1052,11 @@ class BrowseTest : Base() {
         }
         assertTrue(file.name, file.name.endsWith(".mkv"))
         val tracks = tracksOf(file)
-        assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 200.0..208.0 } && tracks.any { it.first.startsWith("audio/") && it.second in 200.0..208.0 })
+        // The page's first Vimeo player (the one tapped) is a guide of about 1:32, not the 3:24 one listed first: its
+        // video and sound, whole, last as long as each other.
+        val picture = tracks.firstOrNull { it.first.startsWith("video/") }
+        val sound = tracks.firstOrNull { it.first.startsWith("audio/") }
+        assertTrue("$tracks", picture != null && sound != null && picture.second > 60 && kotlin.math.abs(picture.second - sound.second) < 1)
     }
 
     /**
