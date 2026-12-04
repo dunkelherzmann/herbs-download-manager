@@ -8,6 +8,7 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCENARIO="${SCENARIO:-$ROOT/tests/features.scenario}"
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
 [ -x "$CARGO" ] || CARGO=cargo
 WORK="$(mktemp -d)"
@@ -15,9 +16,9 @@ PORT=$((20000 + $$ % 20000))
 "$CARGO" build -q --manifest-path "$ROOT/Cargo.toml" -p hd-mock || exit 2
 if [ -z "${APP:-}" ]; then
     "$CARGO" build -q --manifest-path "$ROOT/Cargo.toml" -p hdm-app || exit 2
-    APP="$ROOT/target/debug/herbs-download-manager"
+    APP="$TARGET/debug/herbs-download-manager"
 fi
-"$ROOT/target/debug/hd-mock" --features --port "$PORT" > "$WORK/mock.txt" 2>&1 &
+"$TARGET/debug/hd-mock" --features --port "$PORT" > "$WORK/mock.txt" 2>&1 &
 MOCK=$!
 trap 'kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; rm -rf "$WORK"' EXIT
 i=0; while ! grep -q '^sha256' "$WORK/mock.txt" && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
