@@ -51,3 +51,10 @@ reinstall your build (theirs may have replaced it) and run again.
   VP9 pick.
 - **A session sign-in remembered from an earlier browser add** overrides a download's Dress Referer for that host
   until the app restarts: when testing header changes, add with a fresh host or check the vault's session entries.
+- **Tests never bind fixed localhost ports** (add.rs used 47811/47812): Master Control's ssh tunnels hold such ports.
+  Take a free port, and normalise the URL in pictures.
+- **`scripts/mutants.sh`**: never point its `CARGO_TARGET_DIR` inside the repo. cargo-mutants copies the tree, fails
+  with "Failed to copy … rcgu.o" and exits 1, though every mutant ran.
+- **Waiting on `scripts/check.sh` in the background**: the background task can say "completed" within seconds while
+  check.sh keeps running. Wait on `.build/check/*.status` (Monitor, with `pgrep check.sh` as the end), not on the
+  task's notice.

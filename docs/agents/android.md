@@ -156,3 +156,17 @@
 - **Tapping a notification in a test**: use `Base.sendAndWaitResumed(pendingIntent)`, not `send()` then a Compose
   query. MainActivity is singleTask, so the tap pauses and resumes it, and a query while it's paused throws "No compose
   hierarchies found" or crashes the app in `measureAndLayout` (2026-12-02; catching the exception alone wasn't enough).
+- **Check a fix on the release build** (2026-12-04): Herbert's phone runs the release (minified) APK, and four fixes
+  that passed the debug tests on the emulator failed on his phone (the crash in Found on this page, Vimeo, YouTube,
+  YouTube Music). Before calling an Android fix done, install the release APK on the emulator and try it on the real
+  site the fix is for, not on a stand-in page.
+- **Compose test traps**: a `testTag` on a child of a `combinedClickable` row is found only with
+  `useUnmergedTree = true`. A Material tooltip left up makes `onAllNodes(isRoot())` fail with "No compose
+  hierarchies": tap elsewhere and wait for its text to go before the next picture. Material3's `Badge` keeps its count
+  `Text` for TalkBack even with `clearAndSetSemantics` on its modifier: wrap the Badge in a `Box` with
+  `clearAndSetSemantics`, clear the Text too, and assert the node has no Text or ContentDescription.
+- **Debug pictures in shared Download**: a reinstalled app can't overwrite pictures an earlier install left there, so
+  stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
+- **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
+  and the pid of a `sleep` that holds it), and tap buttons by their label (`uiautomator dump`, its bounds), never by
+  fixed coordinates.
