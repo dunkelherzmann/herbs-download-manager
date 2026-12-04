@@ -179,8 +179,11 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     Surface(Modifier.fillMaxSize(), color = if (page.incognito) incognitoScheme().surface else MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            // Drawn as a TextureView, inside the window: as a SurfaceView, a page loaded while the keyboard was up kept
+            // the part the keyboard had covered black after it went down, through reloads and repaints (the
+            // drop-down's picture, prompts.png); only a view drawn in the window was painted whole.
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this); keepKeyboardHeard(this) } },
+                factory = { c -> GeckoView(c).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
                 update = { view ->
                     if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session); tellPlaceOnScreen(view) }
                 },
@@ -512,15 +515,6 @@ fun incognitoScheme(): ColorScheme {
         onPrimary = Color.White,
     )
 }
-
-/**
- * Each GeckoView puts the listener that tells its page the keyboard's height on the window as it attaches, and a view
- * leaving takes it off again when the view holds no listener of its own. A new tab's view attaches before the last
- * tab's view leaves, so the page in sight stopped hearing the keyboard: one loaded while it was up kept that part of
- * the view unpainted, black, after it went down (the drop-down's picture, prompts.png). A listener of ours that does
- * nothing keeps a leaving view from taking the window's away.
- */
-fun keepKeyboardHeard(view: GeckoView) = view.addWindowInsetsListener("hdm-keep") { _, insets -> insets }
 
 /** The address row, the strip and the bottom bar in the incognito tint while it's on. */
 @Composable

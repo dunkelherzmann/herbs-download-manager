@@ -1678,8 +1678,8 @@ class BrowseTest : Base() {
 
     /**
      * A page opened in a new tab while the keyboard is up is painted whole once the keyboard goes down: the part the
-     * keyboard covered stayed black (under the drop-down's choice box, prompts.png), since the last tab's view, leaving
-     * as the new one came, took the window's keyboard listener away and the page never heard the keyboard go.
+     * keyboard covered stayed black (under the drop-down's choice box, prompts.png) while the page was drawn as a
+     * SurfaceView, in two rounds of five; drawn as a TextureView it is painted whole.
      */
     @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
         browse()
@@ -1714,7 +1714,9 @@ class BrowseTest : Base() {
         waitUntil(30) { page.reader != null }
         val html = page.reader!!.html
         assertTrue("the article's text is there", html.contains("Blender", ignoreCase = true))
-        assertFalse("no caption of a dropped picture: ${html.take(600)}", html.contains("Film poster"))
+        // The words Reader View shows (a picture's alt text goes with its tag).
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(html), " ")
+        assertFalse("no caption of a dropped picture: ${shown.substringBefore("Film poster").takeLast(300)}", shown.contains("Film poster"))
         assertFalse(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml("<figure><img src=a.png><figcaption>Film poster</figcaption></figure><p>Text</p>").contains("Film poster"))
         rule.onNodeWithTag("reader-strip").assertExists()
         rule.onNodeWithContentDescription("Text settings").performClick()
