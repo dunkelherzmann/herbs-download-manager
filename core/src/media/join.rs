@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::mkv;
 use super::mp4::{self, FragmentedTrack};
 use super::ts::{Codec, Demuxer, Pes, Stream};
 use super::{JoinError, Kind, Spool, Track};
@@ -23,6 +24,8 @@ pub struct Joiner {
     sources: Vec<Source>,
     /// Only the sound is kept (the picture's tracks are left out of the file).
     sound_only: bool,
+    /// Written as Matroska (`.mkv`) instead of MP4.
+    mkv: bool,
     /// Only the first whole picture is kept: a still for a preview.
     still: bool,
     /// Subtitles written as their own tracks beside the picture and sound.
@@ -33,6 +36,8 @@ pub struct Joiner {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Written {
     Mp4,
+    /// Matroska: the same samples as the MP4 would hold.
+    Mkv,
     /// Sound only, in MPEG audio (MP3): its frames one after the other, as the stream had them.
     Mp3,
 }
@@ -44,12 +49,17 @@ const JUMP_SECONDS: f64 = 10.0;
 impl Joiner {
     /// The pieces' bytes wait in `spool_path` until `finish`.
     pub fn new(spool_path: &Path) -> Result<Joiner, JoinError> {
-        Ok(Joiner { spool: Spool::create(spool_path)?, sources: Vec::new(), sound_only: false, still: false, subtitles: Vec::new() })
+        Ok(Joiner { spool: Spool::create(spool_path)?, sources: Vec::new(), sound_only: false, mkv: false, still: false, subtitles: Vec::new() })
     }
 
     /// Keeps only the sound: the file is an `.m4a` (or `.mp3`), with no picture.
     pub fn sound_only(&mut self) {
         self.sound_only = true;
+    }
+
+    /// Writes Matroska (`.mkv`) instead of MP4: the same samples, never re-encoded. Sound only stays `.m4a` or `.mp3`.
+    pub fn mkv(&mut self) {
+        self.mkv = true;
     }
 
     /// Subtitles to add as tracks, each labelled with its language (left out with sound only or a still).
@@ -205,6 +215,10 @@ impl Joiner {
                     tracks.push(track);
                 }
             }
+        }
+        if self.mkv && !self.sound_only && !self.still {
+            mkv::write(path, &tracks, &mut self.spool)?;
+            return Ok(Written::Mkv);
         }
         mp4::write(path, &tracks, &mut self.spool)?;
         Ok(Written::Mp4)

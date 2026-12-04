@@ -1011,5 +1011,6 @@
   "extension.button.downloading": "Downloading with Herb's Download Manager",
   "extension.button.noAnswer": "Herb's Download Manager didn't answer.",
   "extension.button.updated": "Herb's Download Manager's extension was updated: load the page again.",
-  "extension.button.restarted": "Herb's Download Manager's extension was restarted to load its new version: click again."
+  "extension.button.restarted": "Herb's Download Manager's extension was restarted to load its new version: click again.",
+  "browser.mkvNeedsStream": "MKV works for streamed video (.m3u8, .mpd), and “{url}” isn't one"
 }

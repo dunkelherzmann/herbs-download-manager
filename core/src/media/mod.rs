@@ -9,6 +9,7 @@ pub mod hls;
 pub mod download;
 pub mod feed;
 pub mod join;
+pub mod mkv;
 pub mod mp4;
 pub mod played;
 pub mod scan;
@@ -34,6 +35,9 @@ pub struct StreamChoice {
     /// Only the sound track is downloaded and saved as it is (`.m4a`, or `.mp3`): the picture is left out.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sound_only: bool,
+    /// The picture and sound are saved as Matroska (`.mkv`) instead of MP4: the same samples, never re-encoded.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mkv: bool,
     /// Subtitle languages to keep in the file (S15): empty for none, `*` for every one the stream has.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subtitles: Vec<String>,
@@ -89,6 +93,15 @@ pub fn sound_only_name(name: &str) -> String {
         Some((stem, ext)) if ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("ts") => format!("{stem}.m4a"),
         Some(_) => name.to_string(),
         None => format!("{name}.m4a"),
+    }
+}
+
+/// A stream's file name when it's saved as Matroska: `.mp4` (or `.ts`) becomes `.mkv`.
+pub fn mkv_name(name: &str) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("ts") => format!("{stem}.mkv"),
+        Some((_, ext)) if ext.eq_ignore_ascii_case("mkv") => name.to_string(),
+        _ => format!("{name}.mkv"),
     }
 }
 
@@ -218,6 +231,11 @@ mod section_tests {
         assert_eq!(clock(3723), "1h02m03s");
         assert_eq!(clock(125), "2m05s");
         assert_eq!(section_name("Rain.mp4", (3720, 4200)), "Rain (1h02m00s–1h10m00s).mp4");
+        assert_eq!(mkv_name("Rain.mp4"), "Rain.mkv");
+        assert_eq!(mkv_name("Rain.TS"), "Rain.mkv");
+        assert_eq!(mkv_name("Rain.mkv"), "Rain.mkv");
+        assert_eq!(mkv_name("Rain"), "Rain.mkv");
+        assert_eq!(mkv_name("Rain 2.0"), "Rain 2.0.mkv");
         // Pieces of 6 s: 0:10–0:20 needs the second (6–12), third (12–18) and fourth (18–24).
         let kept = pieces_in_section((0..10).collect::<Vec<u32>>(), |_| 6.0, (10, 20));
         assert_eq!(kept, [1, 2, 3]);

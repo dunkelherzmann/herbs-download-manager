@@ -547,6 +547,7 @@ impl Manager {
         // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined).
         let name = match &choice {
             Some(c) if c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
+            Some(c) if c.mkv => name.map(|n| crate::media::mkv_name(&n)),
             _ => name,
         };
         // A section is named after the part it holds.

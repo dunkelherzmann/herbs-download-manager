@@ -283,6 +283,11 @@ pub(crate) fn start_of(t: &Track) -> f64 {
 /// The media time presentation starts at, counted from the first sample's decode time: the first picture (B-frames
 /// decode earlier), or where the source's edit list starts (after a sound encoder's lead-in samples).
 fn media_start(t: &Track) -> i64 {
+    media_start_of(t)
+}
+
+/// `media_start`, for the Matroska writer.
+pub(crate) fn media_start_of(t: &Track) -> i64 {
     let from = t.edit.map(|(_, m)| m).unwrap_or_else(|| first_pts(t));
     (from - t.samples[0].dts).max(0)
 }
