@@ -465,7 +465,9 @@ private val MEDIA_EXT = Regex("""\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ogv|mp3|m4a
 internal fun wholeMp4(item: JSONObject): Boolean {
     val url = item.optString("url")
     if (item.optString("kind") != "video" || item.optBoolean("pageFile") || !url.matches(Regex("(?i)^https?:.*"))) return false
-    val last = runCatching { java.net.URLDecoder.decode(java.net.URI(url).rawPath.orEmpty().substringAfterLast('/'), "UTF-8") }.getOrDefault("")
+    // The name from the address as written (a raw space made java.net.URI refuse it, and a .webm passed for MP4).
+    val path = url.substringBefore('#').substringBefore('?').substringAfter("://").substringAfter('/', "")
+    val last = runCatching { java.net.URLDecoder.decode(path.substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrDefault(path.substringAfterLast('/'))
     val ext = if (MEDIA_EXT.containsMatchIn(last)) last.substringAfterLast('.').lowercase() else {
         val mime = item.optString("mime")
         when {

@@ -173,7 +173,8 @@ pub fn read_whole(file: &mut std::fs::File) -> Result<Vec<Track>, JoinError> {
             }
             n => (n as u64, 8),
         };
-        if size < header || at + size > len {
+        // Compared with the rest of the file, not added to where it starts: a 64-bit size near the top wrapped round.
+        if size < header || size > len - at {
             break;
         }
         if &kind == b"moov" {
@@ -217,7 +218,9 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
     let size = |n: usize| if fixed != 0 { Some(fixed) } else { be32(stsz, 12 + 4 * n) };
     // Decode times: runs of (count, duration).
     let stts = full(b"stts")?;
-    let mut durations = Vec::with_capacity(count);
+    // Room as the samples come, beyond a million: a count can still be made up (a fixed size of one byte).
+    let room = count.min(1 << 20);
+    let mut durations = Vec::with_capacity(room);
     for e in 0..be32(stts, 4)? as usize {
         let (n, d) = (be32(stts, 8 + 8 * e)?, be32(stts, 12 + 8 * e)?);
         for _ in 0..n {
@@ -252,7 +255,7 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
     };
     let stsc = full(b"stsc")?;
     let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|e| Some((be32(stsc, 8 + 12 * e)?, be32(stsc, 12 + 12 * e)?))).collect::<Option<_>>()?;
-    let mut samples = Vec::with_capacity(count);
+    let mut samples = Vec::with_capacity(room);
     let mut dts = 0i64;
     for (c, &start) in chunks.iter().enumerate() {
         let number = c as u32 + 1;
@@ -715,6 +718,11 @@ mod tests {
         assert_eq!((t.edit, t.shown), (Some((0.0, 0)), Some(180_000)));
         // A file that doesn't start with a box named in letters isn't an MP4.
         std::fs::write(&path, whole_file(b"\0\x01\x02\x03")).unwrap();
+        assert!(read_whole(&mut std::fs::File::open(&path).unwrap()).is_err());
+        // A box after the file type whose 64-bit size runs to the top of all numbers: refused, not walked round to the
+        // start again (it looped for ever).
+        let huge = [mp4_box(b"ftyp", b"isom\0\0\0\0"), 1u32.to_be_bytes().to_vec(), b"free".to_vec(), (u64::MAX - 15).to_be_bytes().to_vec()].concat();
+        std::fs::write(&path, huge).unwrap();
         assert!(read_whole(&mut std::fs::File::open(&path).unwrap()).is_err());
         std::fs::remove_file(&path).ok();
     }
