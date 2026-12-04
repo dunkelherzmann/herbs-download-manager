@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -151,10 +152,38 @@ class ShotsTest : Base() {
             shot("$lang-about")
             rule.onNodeWithText(t("about.licence")).inSight().performClick()
             shot("$lang-licence")
+            scrollDialogToEnd()
+            shot("$lang-licence-end")
             rule.onNodeWithText(t("common.ok")).performClick()
             rule.onNodeWithText(t("common.ok")).performClick()
         }
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+        // About at the phone's largest text (Settings ▸ Display ▸ Font size, 2.0 on Android 16): it scrolls.
+        shell("settings put system font_scale 2.0")
+        try {
+            waitUntil { ctx.resources.configuration.fontScale > 1.9f }
+            Thread.sleep(2000)
+            rule.onNodeWithContentDescription(t("parts.mainMenu")).performClick()
+            rule.onNodeWithText(t("menu.about")).inSight().performClick()
+            shot("en-about-large")
+            scrollDialogToEnd()
+            shot("en-about-large-end")
+            rule.onNodeWithText(t("common.ok")).performClick()
+        } finally {
+            shell("settings put system font_scale 1.0")
+        }
+    }
+
+    /** Scrolls the open dialog's text to its end: the scroller holding About's "By" line or Licence's heading, not the
+     *  list behind the dialog (a swipe there can't be injected into the dialog's window). */
+    private fun scrollDialogToEnd() {
+        rule.onNode(
+            androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(
+                androidx.compose.ui.test.hasText(t("about.by")) or androidx.compose.ui.test.hasText(t("about.licence.mit")),
+            ),
+            useUnmergedTree = true, // the dialog's card is clickable, so its texts merge into it
+        ).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        rule.waitForIdle()
     }
 
     @Test fun spanishPictures() {
