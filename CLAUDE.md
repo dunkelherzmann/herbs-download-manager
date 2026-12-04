@@ -60,8 +60,9 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
 - Keys in a Mac test copy: Master Control's `click`/`key` with `window` answer `focus_refused` for it (2026-11-27),
   though `lsappinfo front` shows its pid in front. Bring it forward with a real click at a point of a screenshot of its
   window (no `window`), press its buttons with `press`, and send keys with System Events (`key code N`) only after
-  checking `lsappinfo front` is the test copy's pid. Herbert said he yields the Mac for tests when asked with a
-  pop-up (`display dialog ... giving up after 5`); say when it's his again (`display notification`).
+  checking `lsappinfo front` is the test copy's pid. Test on the Mac through Master Control without
+  needing him (his rule, 2026-12-04): its `take_over` asks only when he is using the Mac; never a `display dialog`
+  of your own, and read the result yourself (`screenshot`, `log stream`).
 - Code reached while `AppModel` is being made (its first `refresh()`, observers, anything `init` calls) must not read
   `AppModel.shared`: the app traps at launch with "dispatch_once ... trying to lock recursively". Pass the model or its
   manager in instead (hit twice: hdm's control server, the scheduler's countdown).

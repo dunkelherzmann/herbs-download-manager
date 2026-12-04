@@ -49,6 +49,12 @@ impl Native {
         {
             mac::on_dock_click();
             mac::app_menu();
+            // The center's delegate is set at launch, as Apple asks. macOS asks it whether to show a banner while the
+            // app is in front only when the app was opened through LaunchServices (Finder, the Dock, `open`): a
+            // binary started from a shell gets none then, only the Notification Center entry (2026-12-04).
+            if notifies() {
+                mac::center();
+            }
         }
         Native {
             #[cfg(target_os = "macos")]
@@ -252,7 +258,7 @@ mod mac {
 
     /// The center, set up once: Open and Show in Finder, and who hears the clicks. None outside an app bundle (macOS
     /// raises an exception there).
-    fn center() -> Option<Retained<UNUserNotificationCenter>> {
+    pub fn center() -> Option<Retained<UNUserNotificationCenter>> {
         static READY: std::sync::Once = std::sync::Once::new();
         NSBundle::mainBundle().bundleIdentifier()?;
         let center = UNUserNotificationCenter::currentNotificationCenter();
