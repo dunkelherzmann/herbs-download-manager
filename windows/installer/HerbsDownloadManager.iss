@@ -13,12 +13,28 @@
 #endif
 ; Windows' numeric file version can't hold a branch build's "+dev.N" (scripts/version.sh): it gets the part before.
 #define NumVersion (Pos("+", AppVersion) > 0 ? Copy(AppVersion, 1, Pos("+", AppVersion) - 1) : AppVersion)
-#define AppName "Herb's Download Manager"
+; Where the app's files are and where the setup goes (the egui app: app\scripts\package-windows.ps1 gives dist\egui).
+#ifndef SourceDir
+  #define SourceDir "..\..\dist"
+#endif
+#ifndef OutDir
+  #define OutDir "..\..\dist"
+#endif
+; /DTest: a test copy's setup, with its own id, name and folder, so installing it never updates the installed app.
+#ifdef Test
+  #define AppName "Herb's Download Manager (test copy)"
+#else
+  #define AppName "Herb's Download Manager"
+#endif
 #define AppExe "HerbsDownloadManager.exe"
 #define Repo "https://github.com/dunkelherzmann/herbs-download-manager"
 
 [Setup]
+#ifdef Test
+AppId={{6F0D3C2A-8E51-4B7A-9C1D-2E4F5A6B7C80}
+#else
 AppId={{92541440-37F8-4FF0-8070-735886187A6A}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -49,8 +65,12 @@ UninstallDisplayName={#AppName}
 WizardStyle=modern dynamic
 Compression=lzma2/max
 SolidCompression=yes
-OutputDir=..\..\dist
+OutputDir={#OutDir}
+#ifdef Test
+OutputBaseFilename=Herbs-Download-Manager-{#AppVersion}-Windows-Test-Setup
+#else
 OutputBaseFilename=Herbs-Download-Manager-{#AppVersion}-Windows-Setup
+#endif
 ; A running copy is closed for the update (it asks first) and opened again afterwards.
 CloseApplications=yes
 RestartApplications=yes
@@ -62,8 +82,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\..\dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\hdm.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\hdm.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Download files over many connections at once"; AppUserModelID: "dunkelherzmann.HerbsDownloadManager"
