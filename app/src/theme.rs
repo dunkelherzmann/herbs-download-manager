@@ -212,10 +212,17 @@ pub fn follow_desktop(ctx: &egui::Context) {
             _ => None,
         })
     }
-    fn set(dark: bool) {
+    // A window's frame reads the scheme when it's made; a change while it's open needs telling (`frames`).
+    fn set(dark: bool, frames: bool) {
         DARK.store(dark, Ordering::SeqCst);
         if let Some(ctx) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             ctx.options_mut(|o| o.fallback_theme = if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            if frames {
+                let theme = if dark { egui::SystemTheme::Dark } else { egui::SystemTheme::Light };
+                for id in ctx.input(|i| i.raw.viewports.keys().copied().collect::<Vec<_>>()) {
+                    ctx.send_viewport_cmd_to(id, egui::ViewportCommand::SetTheme(theme));
+                }
+            }
             ctx.request_repaint();
         }
     }
@@ -234,10 +241,10 @@ pub fn follow_desktop(ctx: &egui::Context) {
             for signal in signals {
                 let Ok((space, key, value)) = signal.body().deserialize::<(String, String, OwnedValue)>() else { continue };
                 if space == "org.freedesktop.appearance" && key == "color-scheme" {
-                    set(scheme(&value) == Some(1));
+                    set(scheme(&value) == Some(1), true);
                 }
             }
         });
     });
-    set(DARK.load(Ordering::SeqCst));
+    set(DARK.load(Ordering::SeqCst), false);
 }
