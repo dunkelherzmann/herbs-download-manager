@@ -442,3 +442,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+
+- [ ] No text or control drawn over another: every picture test fails on an overlap, label columns grow to their widest label (as Herb's Cash Flow fits its rows) (2026-12-04)
+  - [x] Mac (egui rewrite, 6d3093e)
+  - [ ] Linux
+  - [ ] Windows
