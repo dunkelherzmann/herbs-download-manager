@@ -166,7 +166,8 @@ fun LanguageScreen(ui: Ui) {
                     } catch (e: CoreException) {
                         e.text()
                     }
-                    Words.use(ctx, dataDir)
+                    // The language in use removed: follow the phone again, so a choice stays shown.
+                    if (Words.pickedCode.equals(lang.code, true)) Words.pick(ctx, dataDir, null) else Words.use(ctx, dataDir)
                     ui.model.refresh()
                     version++
                 }) { Text(t("common.remove")) }

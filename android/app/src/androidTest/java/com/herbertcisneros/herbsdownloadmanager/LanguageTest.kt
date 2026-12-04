@@ -1,6 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -74,5 +75,8 @@ class LanguageTest : Base() {
         rule.waitForIdle()
         assertTrue(languageList(dataDir).none { it.code == "de" })
         rule.onNodeWithText("Language").assertIsDisplayed()
+        // The language in use was removed: the page follows the phone again, and says so.
+        assertEquals(null, Words.pickedCode)
+        rule.onNodeWithTag("language:system").assertIsSelected()
     }
 }
