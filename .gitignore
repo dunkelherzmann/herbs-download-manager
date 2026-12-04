@@ -35,3 +35,4 @@ design/desktop/*.png
 *.new.png
 *.diff.png
 *.old.png
+app/packaging/linux/.build/

@@ -40,6 +40,12 @@ pub struct Native {
     linux: linux::State,
 }
 
+/// Windows: running downloads pause when the session ends (sign-out, restart, shut down), as Quit pauses them.
+#[cfg(windows)]
+pub fn quit_at_sign_out(window: &impl raw_window_handle::HasWindowHandle) {
+    win::quit_at_sign_out(window);
+}
+
 impl Native {
     /// Called once the window exists, with the list (for notifications' clicks).
     pub fn new(ctx: &egui::Context, manager: &Manager) -> Native {
@@ -541,6 +547,27 @@ mod win {
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Signing out, restarting or shutting down: Windows ends the process once WM_ENDSESSION returns, so the window
+    /// is subclassed to pause running downloads first, as Quit does (§10); winit itself lets the message pass.
+    pub fn quit_at_sign_out(window: &impl raw_window_handle::HasWindowHandle) {
+        let Ok(handle) = window.window_handle() else { return };
+        let raw_window_handle::RawWindowHandle::Win32(win32) = handle.as_raw() else { return };
+        let hwnd = HWND(win32.hwnd.get() as *mut core::ffi::c_void);
+        unsafe {
+            let _ = windows::Win32::UI::Shell::SetWindowSubclass(hwnd, Some(ending), 1, 0);
+        }
+    }
+
+    unsafe extern "system" fn ending(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _: usize, _: usize) -> LRESULT {
+        if msg == WM_ENDSESSION && wparam.0 != 0 {
+            if let Some(manager) = super::MANAGER.get() {
+                manager.quit(std::time::Duration::from_secs(5));
+            }
+            std::process::exit(0);
+        }
+        unsafe { windows::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) }
     }
 
     pub fn keep_awake(on: bool) {

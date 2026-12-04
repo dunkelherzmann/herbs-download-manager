@@ -130,6 +130,8 @@ fn main() -> eframe::Result {
                 }
                 let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
                 let desktop = hdm_app::desktop_native::Native::new(&cc.egui_ctx, &manager);
+                #[cfg(windows)]
+                hdm_app::desktop_native::quit_at_sign_out(cc);
                 hd_core::control::on_show(|| hdm_app::desktop::ask(hdm_app::desktop::Asked::Show));
                 // The browser extension reaches the app through hdm beside it (§13): tell the browsers where it is. A test
                 // copy leaves them pointing at the installed app.
