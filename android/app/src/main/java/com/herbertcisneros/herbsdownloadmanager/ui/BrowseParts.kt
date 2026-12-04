@@ -48,7 +48,11 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -191,9 +195,14 @@ private fun ReaderLookSheet(settings: ReaderLook, onDone: () -> Unit) {
             Choice(listOf(t("browse.reader.sansSerif"), t("browse.reader.serif")), if (settings.serif) 1 else 0) { settings.serif = it == 1; settings.save() }
             Text(t("browse.reader.textSize"), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { settings.size = (settings.size - 10).coerceAtLeast(50); settings.save() }) { Text("−", fontSize = 20.sp) }
-                Text("${settings.size}%", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                TextButton(onClick = { settings.size = (settings.size + 10).coerceAtMost(200); settings.save() }) { Text("+", fontSize = 20.sp) }
+                // − and + as round buttons at the row's ends (find-reader.png, third).
+                TipButton(Icons.Outlined.Remove, t("browse.reader.smaller.label"), t("browse.reader.smaller.tip"), enabled = settings.size > 50, look = Look.Round) {
+                    settings.size = (settings.size - 10).coerceAtLeast(50); settings.save()
+                }
+                Text("${settings.size}%", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                TipButton(Icons.Outlined.Add, t("browse.reader.larger.label"), t("browse.reader.larger.tip"), enabled = settings.size < 200, look = Look.Round) {
+                    settings.size = (settings.size + 10).coerceAtMost(200); settings.save()
+                }
             }
             Text(t("browse.reader.colours"), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
             val colors = listOf("Light", "Sepia", "Dark") // the saved ids; the words shown come from the language file
@@ -210,10 +219,19 @@ private fun Choice(options: List<String>, chosen: Int, onChoose: (Int) -> Unit) 
 }
 
 /** The strips over the address field for Reader View and translating [65, 70, 71]. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModeStrips(page: Page, onLook: () -> Unit) {
     if (page.reader != null) ModeStrip(Icons.AutoMirrored.Outlined.Article, t("browse.reader.strip"), Modifier.testTag("reader-strip")) {
-        TipButton(Icons.Outlined.TextFields, t("browse.reader.settings.label"), t("browse.reader.settings.tip"), modifier = Modifier.size(36.dp), onClick = onLook)
+        // Aa as a pill like Close beside it (find-reader.png), its name and tooltip "Text settings".
+        androidx.compose.material3.TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("browse.reader.settings.tip")) } },
+                                              state = androidx.compose.material3.rememberTooltipState()) {
+            val label = t("browse.reader.settings.label")
+            OutlinedButton(onClick = onLook, modifier = Modifier.height(26.dp).semantics { contentDescription = label }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                Text("Aa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clearAndSetSemantics {})
+            }
+        }
+        Spacer(Modifier.width(6.dp))
         StripButton(t("common.close")) { page.readerView(false) }
     }
     val tr = page.translation ?: return
@@ -691,10 +709,10 @@ fun Suggestions(ui: Ui, text: String, onPick: (String) -> Unit) {
 
 /**
  * An article's HTML as Reader View's text shows it: pictures and embedded media left out (the text view would draw
- * each as an object box), a table's cells kept apart and its rows on lines of their own.
+ * each as an object box) with their captions, a table's cells kept apart and its rows on lines of their own.
  */
 fun readableHtml(html: String): String = html
-    .replace(Regex("(?is)<(svg|picture|video|audio|iframe|object|math)\\b.*?</\\1>"), "")
+    .replace(Regex("(?is)<(svg|picture|video|audio|iframe|object|math|figcaption)\\b.*?</\\1>"), "")
     .replace(Regex("(?i)<(img|source|embed)\\b[^>]*>"), "")
     .replace(Regex("(?i)</t[dh]>")) { " " + it.value }
     .replace(Regex("(?i)</tr>"), "<br></tr>")

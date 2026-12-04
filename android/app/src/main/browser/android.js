@@ -112,7 +112,12 @@
             args: [!!message.check],
             func: (check) => {
               if (check) return { readable: isProbablyReaderable(document) };
-              const a = new Readability(document.cloneNode(true)).parse();
+              // Reader View shows no pictures (readableHtml drops them), so their captions go too: a lone "Film poster"
+              // under the title read as the article's first line (Wikipedia's infobox-caption). A table's <caption>
+              // is its title and stays.
+              const doc = document.cloneNode(true);
+              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption") el.remove();
+              const a = new Readability(doc).parse();
               return a ? { title: a.title, siteName: a.siteName, content: a.content, length: a.length } : null;
             },
           });

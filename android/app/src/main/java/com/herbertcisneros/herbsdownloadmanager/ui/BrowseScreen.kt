@@ -133,6 +133,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     var editing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var look by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val imeUp = androidx.compose.runtime.rememberUpdatedState(keyboardUp())
 
     LaunchedEffect(page) { Browser.show(page) }
     // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
@@ -145,11 +147,13 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             // After ☰'s sheet has gone (it takes the focus back as it closes).
             androidx.compose.runtime.snapshotFlow { ui.menu }.first { !it }
             // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.) Asked again once the
-            // page's view has attached, which can take the focus itself.
-            for (wait in listOf(350L, 600L, 1000L)) {
+            // page's view has attached, which can take the focus itself. The focus alone left the keyboard down when
+            // the window wasn't yet taking input (new-tab.png has it up [56]): asked for until it shows.
+            for (wait in listOf(350L, 600L, 1000L, 1500L)) {
                 kotlinx.coroutines.delay(wait)
-                if (page.opened > 0 || editing) break
-                runCatching { focus.requestFocus() }
+                if (page.opened > 0 || imeUp.value) break
+                if (!editing) runCatching { focus.requestFocus() }
+                if (editing) keyboard?.show()
             }
             return@LaunchedEffect
         }

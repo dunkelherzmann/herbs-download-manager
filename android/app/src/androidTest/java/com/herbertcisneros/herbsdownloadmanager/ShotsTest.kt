@@ -139,6 +139,18 @@ class ShotsTest : Base() {
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
+    /** Whether the keyboard is up (the window's insets say so). */
+    private fun keyboardShown(): Boolean {
+        var up = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
+            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
+            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        return up
+    }
+
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
     /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
     @Test fun aboutPictures() {
@@ -631,6 +643,7 @@ class ShotsTest : Base() {
         val page = B.shown!!
         // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
         waitFor("Most visited")
+        waitUntil(10) { keyboardShown() } // the field over the keyboard [56]
         shot("new-tab")
         rule.onNodeWithTag("address").performTextInput("ubu")
         waitFor("Search with")
@@ -823,7 +836,16 @@ class ShotsTest : Base() {
         waitFor("Translate this page?")
         runCatching { waitFor("about", 20) } // the download's size
         shot("translate")
-        rule.onNode(hasText("Not Now") and hasClickAction()).performClick()
+        // Translate: the strip while German downloads, then translated with Show Original (translate.png, second and
+        // third). A language already on the phone from an earlier run skips the download: the strip shows a moment.
+        rule.onAllNodes(hasText("Translate") and hasClickAction()).onLast().performClick()
+        waitUntil(10) { B.shown?.translation != null }
+        shot("translate-downloading", wait = 300)
+        waitUntil(240) { B.shown?.translation?.state != com.herbertcisneros.herbsdownloadmanager.browser.Translation.State.Working }
+        waitFor("Show Original")
+        Thread.sleep(2000) // the page's words replaced
+        shot("translate-done")
+        rule.onNode(hasText("Show Original") and hasClickAction()).performClick()
     }
 
     /** Where the page's view is on the screen, in pixels. */
@@ -976,16 +998,20 @@ class ShotsTest : Base() {
         shot("incognito-left", wait = 300)
         // Tabs: Downloads and the pages (tabs.png, second), then ✕ on one with Undo (fifth) and Close All (fourth).
         val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        // Settings among them, scrolled to its Browser group: its row reads "Settings" over "Browser".
+        menu()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Search engine").performScrollTo()
         rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
         waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
         rule.onNodeWithTag("tabs-button").performClick()
-        waitFor("Tabs 3")
+        waitFor("Tabs 4")
         shot("tabs")
         rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
         waitFor("Tab closed")
         shot("tabs-closed", wait = 300)
         rule.onNodeWithText("Close All").performClick()
-        waitFor("tab closed")
+        waitFor("tabs closed")
         shot("tabs-closed-all", wait = 300)
     }
 

@@ -32,6 +32,7 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Gecko
 import com.herbertcisneros.herbsdownloadmanager.browser.Hidden
 import com.herbertcisneros.herbsdownloadmanager.browser.Page
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -186,6 +187,8 @@ class BrowseTest : Base() {
         browse()
         // No last page yet: a blank page with the address field ready.
         waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
+        // And the keyboard up to type on (new-tab.png [56]): the focus alone left it down.
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("a new tab's field has no keyboard", it) }
         rule.onNodeWithTag("address").performTextInput(vimeoGuide)
         rule.onNodeWithTag("address").performImeAction()
         waitUntil(60) { page.title.contains("Vimeo") }
@@ -1643,6 +1646,7 @@ class BrowseTest : Base() {
         waitUntil(30) { first.title.isNotEmpty() }
         tile("New Tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("☰ ▸ New Tab's field has no keyboard", it) }
         open(vimeoGuide)
         waitUntil(30) { page.title.contains("Vimeo") }
         rule.onNodeWithContentDescription("Tabs, 3 open").assertExists()
@@ -1670,6 +1674,33 @@ class BrowseTest : Base() {
         rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
         undo()
         waitUntil { ui.tabs.size == 3 }
+    }
+
+    /**
+     * Reader View [70] leaves out a picture's caption with the picture: Wikipedia's article on Big Buck Bunny captions
+     * its poster "Film poster", which stood alone under the title as the article's first line. Its strip has the Aa
+     * pill, which opens the text settings with − and + (find-reader.png).
+     */
+    @Test fun readerViewLeavesOutTheCaptionsOfThePicturesItDrops() {
+        browse()
+        open("https://en.wikipedia.org/wiki/Big_Buck_Bunny") { it.contains("Big_Buck_Bunny") }
+        waitUntil(30) { page.readable }
+        // Its text size from 100% (the setting is kept for every reader page, across runs too).
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("hdm", android.content.Context.MODE_PRIVATE).edit().putInt("readerSize", 100).commit()
+        rule.runOnUiThread { page.readerView(true) }
+        waitUntil(30) { page.reader != null }
+        val html = page.reader!!.html
+        assertTrue("the article's text is there", html.contains("Blender", ignoreCase = true))
+        assertFalse("no caption of a dropped picture: ${html.take(600)}", html.contains("Film poster"))
+        assertFalse(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml("<figure><img src=a.png><figcaption>Film poster</figcaption></figure><p>Text</p>").contains("Film poster"))
+        rule.onNodeWithTag("reader-strip").assertExists()
+        rule.onNodeWithContentDescription("Text settings").performClick()
+        waitFor("Reader View text")
+        rule.onNodeWithContentDescription("Larger text").performClick()
+        waitFor("110%")
+        rule.onNodeWithContentDescription("Smaller text").performClick()
+        waitFor("100%")
     }
 
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
