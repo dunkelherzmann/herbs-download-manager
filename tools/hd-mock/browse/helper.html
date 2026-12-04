@@ -6,7 +6,9 @@
      ?cover lays a picture over the paused video (as Instagram's feed does), ?blob plays the page's own decrypted copy
      of clip.mp4 from a blob: address (as WhatsApp Web does), ?inert-picture and ?inert-video lay a picture or video
      that ignores the pointer under a layer that takes the taps (Facebook's stories), ?own-picture shows a picture from
-     the page's own blob:, ?sw a video its service worker serves at its own site's address (WhatsApp's statuses). -->
+     the page's own blob:, ?sw a video its service worker serves at its own site's address (WhatsApp's statuses),
+     ?opens-player a picture that, tapped, opens a player over itself and stays under it (YouTube Music's search card,
+     whose Play button opens the song's player page over the card). -->
 <style>body { margin: 0; font-family: sans-serif; } .box { position: relative; width: 100%; height: 60vh; }
 video, img.cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }</style></head><body>
 <div class="box" id="box"></div>
@@ -44,6 +46,17 @@ if (q.includes("cover")) {
     if (!navigator.serviceWorker.controller) return location.reload();
     box.append(video("/browse/stream/video?key=status_1"));
   });
+} else if (q.includes("opens-player")) {
+  const img = Object.assign(document.createElement("img"), { className: "cover",
+    src: "https://interactive-examples.mdn.mozilla.net/media/cc0-images/grapefruit-slice-332-332.jpg" });
+  img.addEventListener("click", () => {
+    const player = document.createElement("div");
+    player.style.cssText = "position:absolute;inset:0;z-index:2;background:#000";
+    box.append(player);
+    // Its video comes a moment later, as YouTube Music's player page loads the song after it opens.
+    setTimeout(() => player.append(video(src)), 300);
+  }, { once: true });
+  box.append(img);
 } else if (q.includes("inert")) {
   // As Facebook's stories: the picture or video ignores the pointer (pointer-events: none) under a layer that takes
   // the taps (its next and previous zones), so the point finds neither.

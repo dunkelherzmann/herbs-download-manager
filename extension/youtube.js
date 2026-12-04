@@ -95,6 +95,36 @@
       if (seenBy.size > 12) seenBy.delete(seenBy.keys().next().value);
     } catch {}
   }
+  // Some of YouTube's players (YouTube Music's site on a phone, 2026-12-04) are told to stream with plain requests
+  // whose addresses only the player can work out, though their answer also holds the streaming protocol's address
+  // and settings: they're told to use the protocol instead (the switch is in the answer), as the others do, so the
+  // video can be downloaded. An answer without the protocol's address is left as it is.
+  function preferSabr(answer) {
+    try {
+      const common = answer && answer.playerConfig && answer.playerConfig.mediaCommonConfig;
+      if (common && common.useServerDrivenAbr === false && common.mediaUstreamerRequestConfig
+          && answer.streamingData && answer.streamingData.serverAbrStreamingUrl) common.useServerDrivenAbr = true;
+    } catch {}
+    return answer;
+  }
+  // The page's first answer comes in the page itself (`ytInitialPlayerResponse`, or text the page reads with
+  // JSON.parse), later ones from the player's requests (`/youtubei/v1/player`).
+  const parse = JSON.parse;
+  JSON.parse = function () {
+    const value = parse.apply(this, arguments);
+    return value && typeof value === "object" && value.playerConfig ? preferSabr(value) : value;
+  };
+  const json = Response.prototype.json;
+  Response.prototype.json = function () {
+    return json.apply(this, arguments).then((value) => (value && typeof value === "object" && value.playerConfig ? preferSabr(value) : value));
+  };
+  let initial;
+  try {
+    Object.defineProperty(window, "ytInitialPlayerResponse", {
+      configurable: true, get: () => initial, set: (value) => { initial = value && typeof value === "object" ? preferSabr(value) : value; },
+    });
+  } catch {}
+
   const originalFetch = window.fetch;
   window.fetch = function (input, init) {
     try {
@@ -103,6 +133,21 @@
         // The player passes a Request that holds its method and body: read the body from a copy.
         if (input instanceof Request && input.method === "POST") input.clone().arrayBuffer().then((b) => note(url, b), () => {});
         else if (init && String(init.method).toUpperCase() === "POST") note(url, init.body);
+      }
+      // A player's answer, read as text by the player (Response.text), is changed on its way.
+      if (url && url.includes("/youtubei/v1/player")) {
+        return originalFetch.apply(this, arguments).then(async (answer) => {
+          try {
+            const body = await answer.clone().text();
+            const value = parse(body);
+            const before = value && value.playerConfig && value.playerConfig.mediaCommonConfig && value.playerConfig.mediaCommonConfig.useServerDrivenAbr;
+            preferSabr(value);
+            if (before !== false || value.playerConfig.mediaCommonConfig.useServerDrivenAbr !== true) return answer;
+            return new Response(JSON.stringify(value), { status: answer.status, statusText: answer.statusText, headers: answer.headers });
+          } catch {
+            return answer;
+          }
+        });
       }
     } catch {}
     return originalFetch.apply(this, arguments);

@@ -275,3 +275,14 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **YouTube and YouTube Music don't work in Android's in-app browser** (Herbert, 2026-12-04, the test phone: "neither youtube or youtube music are working on the android version's browser"; then: "I play the videos (youtube) and songs (youtube music) but the app isn't capturing the content and when the helper pops up and I try downloading with it it downloads a picture cover of the song in youtube music and nothing on youtube on a video, trying the found on this page button lists video qualities but not mp3 for videos and when I try downloading in any quality nothing happens and in one instance it showed an attempt in failed status").
+  Found on the emulator: (1) YouTube told YouTube Music's phone player (and, it seems, some phones' YouTube player) to stream with plain requests instead of its streaming protocol (`useServerDrivenAbr: false` in its answer), so youtube.js never saw a stream and Download waited 30 s for nothing; youtube.js now turns the switch on when the answer holds the protocol's address and settings. (2) The helper saved the picture of the search card the song was started from: the tap on its Play button lands on that picture, then the song's player opens over it, and the helper kept the picture still under the player. A helper holding a picture now looks again when tapped and takes a video or sound under it; a picture in YouTube's player (the song's cover over its hidden video) stands for what it plays. (3) Found on this page had no Sound only; a stream's picker now ends with Only the sound (.m4a: YouTube sends AAC, not MP3). (4) A YouTube link pasted into New Download or shared to the app was opened out of sight on YouTube's cookie page (consent.youtube.com), which nobody answered; the hidden page now answers it "Reject all".
+  - [ ] Android
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **The helper's long-press pop-up is in English on a phone set to Spanish** (Herbert, 2026-12-04, the test phone: "the tap and hold menu for the extension helper is still in english in spite of the testing phone's language being Spanish"). The extension had no translations: its pop-up (Cancel, Hide) and the button's labels and messages were written in English in content.js. Now they are `extension.*` texts in `languages/*.json`, which the extension asks the app for (`words`, answered in the app's language, English when the app doesn't answer).
+  - [ ] Android
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

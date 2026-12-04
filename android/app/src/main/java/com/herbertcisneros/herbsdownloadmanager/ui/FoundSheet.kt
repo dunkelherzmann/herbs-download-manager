@@ -138,7 +138,7 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        if (quality != null) message.put("quality", quality)
+        if (quality == "sound") message.put("soundOnly", true) else if (!quality.isNullOrEmpty()) message.put("quality", quality)
         val answer = Gecko.ask(message, 120) as? JSONObject
         val ok = answer?.optBoolean("ok") == true
         ui.model.refresh()
@@ -304,7 +304,11 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         val size = q.optLong("size")
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
-    var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
+    // A stream's sound alone (Part I, Sound only) as the picker's last choice (Herbert, 2026-12-04: no way to take only
+    // a YouTube video's sound); a stream with no sizes to choose gets "Video and sound" before it.
+    val all = if (kind !in STREAMED) choices
+              else choices.ifEmpty { listOf("" to t("found.videoAndSound")) } + ("sound" to t("found.soundOnly"))
+    var quality by remember(key) { mutableStateOf(all.firstOrNull()?.first) }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("played:$label")) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
@@ -338,14 +342,14 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         // in the width left over (a long "2160p · 712.4 MB" squeezed Download into a column of letters).
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (choices.size > 1) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
-                    quality = choices[i].first
+                if (all.size > 1) Picker(all.firstOrNull { it.first == quality }?.second ?: "", all.map { it.second }, "Quality to download") { i ->
+                    quality = all[i].first
                 }
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { add(item, false, quality.takeIf { choices.size > 1 }) }) { Text(t("found.addToQueue")) }
+            OutlinedButton(onClick = { add(item, false, quality.takeIf { all.size > 1 }) }) { Text(t("found.addToQueue")) }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { add(item, true, quality.takeIf { choices.size > 1 }) }) { Text(t("found.download")) }
+            Button(onClick = { add(item, true, quality.takeIf { all.size > 1 }) }) { Text(t("found.download")) }
         }
     }
 }

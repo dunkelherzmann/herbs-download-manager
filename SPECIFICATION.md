@@ -601,7 +601,11 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   streaming settings it carries, so an advert's stream is never taken for the video's. It then asks for the video's
   picture and sound as the player does: what it has (each track's pieces so far), where the player is, the
   playback cookie and contexts the server gives back, following redirects and backing off as told, each piece
-  once and in order. The layout of the protocol follows the open-source googlevideo project (MIT).
+  once and in order. The layout of the protocol follows the open-source googlevideo project (MIT). A player YouTube
+  tells to stream with plain requests instead (`useServerDrivenAbr: false`, as YouTube Music's site on a phone was
+  told, 2026-12-04), though its answer holds the protocol's address and settings, is told to use the protocol (the
+  switch turned on in the answer before the player reads it), so its video can be downloaded too. A picture in
+  YouTube's player (YouTube Music's cover of a song while only its sound plays) stands for what the player plays.
   - On a watch page (`/watch`, `/shorts/`, `/live/`; live streams aren't offered), the list shows the video first as
     a card: YouTube's own picture of it with its length, the badge YOUTUBE, its title, "YouTube video · <channel> ·
     <length>", and a quality picker with each size ("720p · 99.9 MB"; MP4 pictures only, H.264 before AV1 at the
@@ -1243,9 +1247,11 @@ Naming Rules.
 ## 15. Streamed video and sound
 
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
-  filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
+  filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo. A stream's picker ends
+  with **Only the sound** (Sound only in Part I; "Video and sound" before it when the stream has no sizes to choose).
 - **Pages out of sight** (YouTube's, for a link typed or shared into the app) are GeckoView pages kept out of sight,
-  muted.
+  muted. One YouTube sends to its cookie page (consent.youtube.com) is answered there "Reject all", as on a page in
+  sight, and goes on to its video.
 
 ## 16. The Android app
 

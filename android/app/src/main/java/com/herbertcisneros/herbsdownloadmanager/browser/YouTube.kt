@@ -61,6 +61,13 @@ object YouTube {
             val tab = page.tabId!!
             Gecko.ask(JSONObject().put("type", "hdm-mute").put("tabId", tab), 10)
             while (true) {
+                // YouTube may send a page out of sight to its cookie page instead (2026-12-04, with the cookie set):
+                // answered there, after which it goes on to the video.
+                if (Uri.parse(page.url).host.equals("consent.youtube.com", true)) {
+                    Gecko.ask(JSONObject().put("type", "hdm-youtube-reject").put("tabId", tab), 10)
+                    delay(2_000)
+                    continue
+                }
                 val video = Gecko.ask(JSONObject().put("type", "hdm-youtube").put("tabId", tab), 10) as? JSONObject
                 if (video != null && video.optBoolean("live")) return@withTimeoutOrNull Look.Live
                 page.refreshItems()

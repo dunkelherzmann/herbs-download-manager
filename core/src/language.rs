@@ -354,6 +354,18 @@ mod tests {
     }
 
     #[test]
+    fn the_browser_extension_is_told_its_texts_in_the_language_in_use() {
+        let dir = temp();
+        set(&dir, "es");
+        let words = crate::control::extension_words().words.unwrap();
+        assert_eq!(words["extension.ask.cancel"], "Cancelar");
+        assert_eq!(words["extension.ask.hide"], "Ocultar");
+        assert!(words.keys().all(|k| k.starts_with("extension.")), "only the extension's own texts");
+        set(&dir, "en");
+        assert_eq!(crate::control::extension_words().words.unwrap()["extension.ask.hide"], "Hide");
+    }
+
+    #[test]
     fn spanish_has_every_english_text_with_the_same_places() {
         let es = parse(BUILT_IN[1]).unwrap();
         assert_eq!(es.code, "es");
@@ -377,11 +389,12 @@ mod tests {
         }
     }
 
-    /// Every key the Android app and the core use is in en.json, and every key in en.json is used.
+    /// Every key the Android app, the core and the browser extension (its `extension.*` texts) use is in en.json, and
+    /// every key in en.json is used.
     #[test]
     fn every_key_is_known_and_used() {
         let root = crate::test_crate_dir().join("..");
-        let dirs = [root.join("core/src"), root.join("ffi/src"), root.join("android/app/src")];
+        let dirs = [root.join("core/src"), root.join("ffi/src"), root.join("android/app/src"), root.join("extension")];
         if !dirs.iter().all(|d| d.is_dir()) {
             return; // the tests' copy on a phone has no sources
         }
@@ -391,7 +404,7 @@ mod tests {
                 let p = e.path();
                 if p.is_dir() {
                     walk(&p, out);
-                } else if p.extension().is_some_and(|x| x == "kt" || x == "rs") {
+                } else if p.extension().is_some_and(|x| x == "kt" || x == "rs" || x == "js") {
                     out.push_str(&std::fs::read_to_string(&p).unwrap());
                     out.push('\n');
                 }

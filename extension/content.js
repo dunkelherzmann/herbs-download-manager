@@ -82,6 +82,22 @@
   const ask = root.querySelector("#ask");
   root.querySelector("img").src = api.runtime.getURL("icons/icon-32.png");
 
+  // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
+  // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (Herbert, 2026-12-04).
+  let appWords = {};
+  const say = (key, english) => appWords[key] || english;
+  const speak = () => {
+    ask.setAttribute("aria-label", say("extension.ask.label", "Hide Herb's Download Manager's button here?"));
+    root.querySelector("#keep").textContent = say("extension.ask.cancel", "Cancel");
+    root.querySelector("#drop").textContent = say("extension.ask.hide", "Hide");
+  };
+  api.runtime.sendMessage({ type: "words" }).then((answer) => {
+    if (answer && answer.words) {
+      appWords = answer.words;
+      speak();
+    }
+  }).catch(() => {});
+
   // Manifests the page received in its data replies (content-main.js), handed to background.js.
   on(window, "message", (e) => {
     if (e.source !== window || !e.data || !Array.isArray(e.data.herbsDmManifests) || orphaned()) return;
@@ -240,8 +256,14 @@
       return "";
     }
   }
-  const WORD = { video: "video", audio: "sound", image: "picture", stream: "video", file: "file" };
-  const label = (t) => `Download this ${WORD[t.kind] || "file"} with Herb's Download Manager`;
+  const VIDEO = ["extension.button.video", "Download this video with Herb's Download Manager"];
+  const LABEL = {
+    video: VIDEO,
+    stream: VIDEO,
+    audio: ["extension.button.sound", "Download this sound with Herb's Download Manager"],
+    image: ["extension.button.picture", "Download this picture with Herb's Download Manager"],
+  };
+  const label = (t) => say(...(LABEL[t.kind] || ["extension.button.file", "Download this file with Herb's Download Manager"]));
 
   function sourceOf(el) {
     if (el.currentSrc || el.src) return el.currentSrc || el.src;
@@ -332,6 +354,11 @@
       if (el instanceof HTMLVideoElement || el instanceof HTMLAudioElement) {
         if (big(el, SIZE + 8)) return { el, src: sourceOf(el), kind: el instanceof HTMLVideoElement ? "video" : "audio" };
       } else if (el instanceof HTMLImageElement) {
+        // A picture in YouTube's player stands for what it plays: YouTube Music shows a song's cover there while only
+        // its sound plays, its video hidden (Herbert's helper saved the cover, 2026-12-04).
+        const player = /(^|\.)youtube\.com$/.test(location.hostname) && el.closest("ytmusic-player, #movie_player, .html5-video-player");
+        const playing = player && player.querySelector("video");
+        if (playing && sourceOf(playing)) return { el, src: sourceOf(playing), kind: "video" };
         // A picture laid over a video (its cover before it plays, as Instagram's feed does) stands for the video.
         const video = els.find((v) => v instanceof HTMLVideoElement && covers(el, v));
         if (video && big(video, SIZE + 8)) return { el: video, src: sourceOf(video), kind: "video" };
@@ -445,7 +472,7 @@
 
   // Whether the background script answers as this version (fresh.js has why it might not). When it doesn't, a hidden
   // frame of the extension's restart page restarts the extension, which loads its files anew.
-  const STALE = "Herb's Download Manager's extension was restarted to load its new version: click again.";
+  const STALE = () => say("extension.button.restarted", "Herb's Download Manager's extension was restarted to load its new version: click again.");
   async function current() {
     const answer = await Promise.race([
       api.runtime.sendMessage({ type: "hello" }).catch(() => null),
@@ -519,6 +546,18 @@
       return;
     }
     if (!target || button.classList.contains("busy")) return;
+    // A picture may have been found by the tap that opened a player over it (YouTube Music's Play button, on its
+    // search card's picture): a video or sound under the button now is what was meant (the helper saved the search
+    // card's picture, 2026-12-04).
+    if (target.kind === "image") {
+      const b = button.getBoundingClientRect();
+      const now = fileAt(b.left + b.width / 2, b.top + b.height / 2);
+      if (now && (now.kind === "video" || now.kind === "audio")) {
+        target = now;
+        button.title = label(target);
+        button.setAttribute("aria-label", label(target));
+      }
+    }
     const { el, src, kind } = target;
     const player = {
       // A video's or sound's address as it plays now (it may have changed since the pointer came).
@@ -537,13 +576,13 @@
     button.className = "shown busy";
     let answer;
     try {
-      answer = (await current()) ? await api.runtime.sendMessage({ type: "page-button", player }) : { ok: false, error: STALE };
+      answer = (await current()) ? await api.runtime.sendMessage({ type: "page-button", player }) : { ok: false, error: STALE() };
     } catch {
-      answer = { ok: false, error: "Herb's Download Manager's extension was updated: load the page again." };
+      answer = { ok: false, error: say("extension.button.updated", "Herb's Download Manager's extension was updated: load the page again.") };
     }
     const ok = answer && answer.ok;
     button.className = `shown ${ok ? "ok" : "bad"}`;
-    const words = ok ? "Downloading with Herb's Download Manager" : (answer && answer.error) || "Herb's Download Manager didn't answer.";
+    const words = ok ? say("extension.button.downloading", "Downloading with Herb's Download Manager") : (answer && answer.error) || say("extension.button.noAnswer", "Herb's Download Manager didn't answer.");
     button.title = words;
     button.setAttribute("aria-label", words);
     resetTimer = setTimeout(() => {

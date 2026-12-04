@@ -756,6 +756,8 @@
   "found.selected": "{n} selected",
   "found.addToQueue": "Add to Queue",
   "found.download": "Download",
+  "found.soundOnly": "Only the sound",
+  "found.videoAndSound": "Video and sound",
   "found.kind.videoSound": "Video with sound",
   "found.kind.file": "File",
   "found.pictureOf": "Picture of {name}",
@@ -998,5 +1000,16 @@
   "trash.daysAgo.other": "{n} days ago",
   "found.badge.file": "FILE",
   "found.badge.sound": "SOUND",
-  "found.badge.video": "VIDEO"
+  "found.badge.video": "VIDEO",
+  "extension.ask.label": "Hide Herb's Download Manager's button here?",
+  "extension.ask.cancel": "Cancel",
+  "extension.ask.hide": "Hide",
+  "extension.button.video": "Download this video with Herb's Download Manager",
+  "extension.button.sound": "Download this sound with Herb's Download Manager",
+  "extension.button.picture": "Download this picture with Herb's Download Manager",
+  "extension.button.file": "Download this file with Herb's Download Manager",
+  "extension.button.downloading": "Downloading with Herb's Download Manager",
+  "extension.button.noAnswer": "Herb's Download Manager didn't answer.",
+  "extension.button.updated": "Herb's Download Manager's extension was updated: load the page again.",
+  "extension.button.restarted": "Herb's Download Manager's extension was restarted to load its new version: click again."
 }
