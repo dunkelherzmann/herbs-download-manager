@@ -170,8 +170,13 @@ fn compare_with_ffmpeg(name: &str, playlist: &str, joined: &Path) {
         .unwrap();
     assert!(made.status.success(), "ffmpeg's join: {}", String::from_utf8_lossy(&made.stderr));
     let theirs = decoded(&ffmpeg, &reference);
+    same_frames(name, &ours, &theirs);
+}
+
+/// The same frames in the same order and the same spacing in time, and the streams starting together as they did.
+fn same_frames(name: &str, ours: &[Vec<(f64, String)>], theirs: &[Vec<(f64, String)>]) {
     assert_eq!(ours.len(), theirs.len(), "{name}: as many streams");
-    for (s, (a, b)) in ours.iter().zip(&theirs).enumerate() {
+    for (s, (a, b)) in ours.iter().zip(theirs).enumerate() {
         assert_eq!(a.len(), b.len(), "{name}: stream {s} has {} frames, ffmpeg's {}", a.len(), b.len());
         let hashes = |v: &Vec<(f64, String)>| v.iter().map(|(_, h)| h.clone()).collect::<Vec<_>>();
         let (ha, hb) = (hashes(a), hashes(b));
@@ -188,8 +193,8 @@ fn compare_with_ffmpeg(name: &str, playlist: &str, joined: &Path) {
     }
     // And the streams start together as they did (sound against picture).
     if ours.len() == 2 {
-        let offset = |v: &Vec<Vec<(f64, String)>>| v[1][0].0 - v[0][0].0;
-        assert!((offset(&ours) - offset(&theirs)).abs() < 0.001, "{name}: sound moved against the picture: {} s, ffmpeg {} s", offset(&ours), offset(&theirs));
+        let offset = |v: &[Vec<(f64, String)>]| v[1][0].0 - v[0][0].0;
+        assert!((offset(ours) - offset(theirs)).abs() < 0.001, "{name}: sound moved against the picture: {} s, ffmpeg {} s", offset(ours), offset(theirs));
     }
 }
 
@@ -452,7 +457,14 @@ fn a_whole_mp4_file_saved_as_mkv() {
         let (_dir, mkv, written) = whole_into(&format!("whole-mkv-{file}"), file, "whole.mkv", false);
         assert_eq!(written, Written::Mkv, "{file}");
         assert_eq!(&std::fs::read(&mkv).unwrap()[..4], &[0x1a, 0x45, 0xdf, 0xa3], "{file}: an EBML file");
-        compare_with_ffmpeg("progressive", file, &mkv);
+        // Against ffmpeg's reading of the file itself, which honours its edit list (where the sound starts and ends):
+        // ffmpeg 8's own MKV of it drops the end's padding, so one sound frame more than the file plays (Linux).
+        let Some(ffmpeg) = ffmpeg() else {
+            eprintln!("no ffmpeg here: {file} saved as MKV but not compared");
+            continue;
+        };
+        let original = fixtures().join("progressive").join(file);
+        same_frames(file, &decoded(&ffmpeg, &mkv), &decoded(&ffmpeg, &original));
     }
 }
 
