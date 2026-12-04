@@ -240,7 +240,16 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64, most: usize) -> Option<V
     };
     let stsc = full(b"stsc")?;
     let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|e| Some((be32(stsc, 8 + 12 * e)?, be32(stsc, 12 + 12 * e)?))).collect::<Option<_>>()?;
-    let per_chunk: Vec<u32> = (1..=chunks.len() as u32).map(|number| Some(runs.iter().take_while(|(first, _)| *first <= number).last()?.1)).collect::<Option<_>>()?;
+    // Each chunk takes the last run from its number on, found in one walk (millions of chunks and runs were searched
+    // run by run for each chunk, for hours).
+    let mut run = 0;
+    let mut per_chunk = Vec::with_capacity(chunks.len());
+    for number in 1..=chunks.len() as u32 {
+        while runs.get(run + 1).is_some_and(|&(first, _)| first <= number) {
+            run += 1;
+        }
+        per_chunk.push(runs.get(run).filter(|&&(first, _)| first <= number)?.1);
+    }
     // The times and the chunks each count the samples too: both must say as many as the sizes, or one is made up.
     let timed: u64 = times.iter().map(|&(n, _)| n as u64).sum();
     let chunked: u64 = per_chunk.iter().map(|&n| n as u64).sum();
@@ -718,6 +727,36 @@ mod tests {
         assert_eq!(small(3, 2, MOST_SAMPLES), None);
         assert_eq!(small(2, 3, MOST_SAMPLES), None);
         assert_eq!((small(2, 2, 1), small(2, 2, 2)), (None, Some(2)), "at most `most`");
+        // Two million chunks, each its own run: refused in one walk, not searched run by run for each chunk.
+        let many = 2_000_000u32;
+        let stsc: Vec<u8> = (1..=many).flat_map(|c| [c, 1, 1]).flat_map(u32::to_be_bytes).collect();
+        let stco: Vec<u8> = (0..many).flat_map(|c| c.to_be_bytes()).collect();
+        let table = [
+            mp4_box(b"stsz", &[&[0u8; 4][..], &10u32.to_be_bytes(), &2u32.to_be_bytes()].concat()),
+            mp4_box(b"stts", &[&[0u8; 4][..], &1u32.to_be_bytes(), &2u32.to_be_bytes(), &1024u32.to_be_bytes()].concat()),
+            mp4_box(b"stsc", &[&[0u8; 4][..], &many.to_be_bytes(), &stsc].concat()),
+            mp4_box(b"stco", &[&[0u8; 4][..], &many.to_be_bytes(), &stco].concat()),
+        ]
+        .concat();
+        let started = std::time::Instant::now();
+        assert!(sample_table(&table, Kind::Audio, 100_000_000, MOST_SAMPLES).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        // Runs from chunk 1 and from chunk 3 over three chunks; a first run starting after chunk 1 is damage.
+        let runs = |r: &[(u32, u32)], chunks: u32| {
+            let stsc: Vec<u8> = r.iter().flat_map(|&(f, n)| [f, n, 1]).flat_map(u32::to_be_bytes).collect();
+            let stco: Vec<u8> = (0..chunks).flat_map(|c| (c * 100).to_be_bytes()).collect();
+            let count: u32 = r.iter().map(|&(f, n)| n * (r.iter().map(|&(g, _)| g).find(|&g| g > f).unwrap_or(chunks + 1) - f)).sum();
+            let table = [
+                mp4_box(b"stsz", &[&[0u8; 4][..], &10u32.to_be_bytes(), &count.to_be_bytes()].concat()),
+                mp4_box(b"stts", &[&[0u8; 4][..], &1u32.to_be_bytes(), &count.to_be_bytes(), &1024u32.to_be_bytes()].concat()),
+                mp4_box(b"stsc", &[&[0u8; 4][..], &(r.len() as u32).to_be_bytes(), &stsc].concat()),
+                mp4_box(b"stco", &[&[0u8; 4][..], &chunks.to_be_bytes(), &stco].concat()),
+            ]
+            .concat();
+            sample_table(&table, Kind::Audio, 1000, MOST_SAMPLES).map(|s| s.iter().map(|s| s.offset).collect::<Vec<_>>())
+        };
+        assert_eq!(runs(&[(1, 2), (3, 1)], 3), Some(vec![0, 10, 100, 110, 200]));
+        assert_eq!(runs(&[(2, 2)], 3), None);
         // A whole file's tracks together: its two samples are refused within one, read within two.
         let path = std::env::temp_dir().join(format!("hdm-whole-most-{}.mp4", std::process::id()));
         std::fs::write(&path, whole_file(b"ftyp")).unwrap();
