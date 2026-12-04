@@ -137,6 +137,7 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
         {
             h.snapshot(&format!("add/{name}_{}_{suffix}", common::SYSTEM));
             common::write_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));
+            common::assert_no_overlaps(&h, name);
             results.extend(h.take_snapshot_results());
             h.get_by_role_and_label(egui::accesskit::Role::Button, hover).hover();
             h.run_steps(8);

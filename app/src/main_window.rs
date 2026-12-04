@@ -698,7 +698,10 @@ impl MainWindow {
             table
                 .header(26.0, |mut header| {
                     for c in &columns {
-                        let (_, cell) = header.col(|ui| {
+                        let mut title_area = None;
+                        header.col(|ui| {
+                            // The column's own place: the cell's response can reach past it, over the next title.
+                            title_area = Some(ui.interact(ui.max_rect(), ui.id().with(("title", c.key())), Sense::click()));
                             ui.add_space(4.0);
                             ui.label(RichText::new(c.title()).color(palette.secondary));
                             if sort.column == *c {
@@ -712,6 +715,7 @@ impl MainWindow {
                                 }
                             }
                         });
+                        let Some(cell) = title_area else { continue };
                         header_band = header_band.union(cell.rect);
                         let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", c.title())]));
                         cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, c.title()));
@@ -985,6 +989,15 @@ impl MainWindow {
             // The clipboard's first link fills the Link field (§5.1 A1).
             Window::NewDownload => Kind::NewDownload(windows::new_download::NewDownload::new(manager, (self.clipboard)().and_then(|t| hd_core::links::find(&t).into_iter().next()))),
             Window::Batch => Kind::Batch(windows::batch::Batch::new()),
+            Window::Settings => {
+                // One Settings window: opening it again brings it forward.
+                if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::Settings(_))) {
+                    open.focus = true;
+                    return;
+                }
+                let data = manager.data_dir().to_path_buf();
+                Kind::Settings(windows::settings::SettingsWindow::new(manager, data))
+            }
             other => {
                 self.dialog = Some(Dialog::NotBuilt(other));
                 return;
@@ -1118,6 +1131,7 @@ impl MainWindow {
                     self.pause(rows, false);
                 }
                 Action::Resume(id) => self.engine.resume(&[id]),
+                Action::SignIns => self.open_window(Window::SignIns),
                 Action::AddMirror(id) => {
                     self.selection.only(id);
                     self.open_window(Window::AddMirror);

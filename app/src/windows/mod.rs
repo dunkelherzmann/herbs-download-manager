@@ -5,6 +5,7 @@
 pub mod add_links;
 pub mod batch;
 pub mod download;
+pub mod settings;
 pub mod new_download;
 
 use std::path::PathBuf;
@@ -26,12 +27,14 @@ pub enum Action {
     Pause(u64),
     Resume(u64),
     AddMirror(u64),
+    /// Settings' Manage…: the Sign-ins window.
+    SignIns,
 }
 
 impl Action {
     /// Whether the window closes once the main window has done it.
     pub fn closes(&self) -> bool {
-        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_))
+        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_) | Action::SignIns)
     }
 }
 
@@ -40,6 +43,7 @@ pub enum Kind {
     AddLinks(add_links::AddLinks),
     Batch(batch::Batch),
     Download(download::DownloadWindow),
+    Settings(settings::SettingsWindow),
 }
 
 pub struct Open {
@@ -63,6 +67,7 @@ impl Open {
             Kind::AddLinks(w) => w.title(),
             Kind::Batch(_) => crate::text::add::BATCH.into(),
             Kind::Download(w) => w.title(),
+            Kind::Settings(_) => crate::text::settings::TITLE.into(),
         }
     }
 
@@ -72,6 +77,7 @@ impl Open {
             Kind::AddLinks(_) => add_links::SIZE,
             Kind::Batch(_) => batch::SIZE,
             Kind::Download(_) => download::SIZE,
+            Kind::Settings(_) => settings::SIZE,
         }
     }
 
@@ -81,6 +87,7 @@ impl Open {
             Kind::AddLinks(_) => egui::vec2(560.0, 320.0),
             Kind::Batch(_) => batch::SIZE * egui::vec2(0.8, 1.0),
             Kind::Download(_) => egui::vec2(560.0, 380.0),
+            Kind::Settings(_) => egui::vec2(480.0, 360.0),
         }
     }
 
@@ -91,6 +98,7 @@ impl Open {
             Kind::AddLinks(w) => w.ui(ui),
             Kind::Batch(w) => w.ui(ui),
             Kind::Download(w) => w.ui(ui),
+            Kind::Settings(w) => w.ui(ui),
         }
     }
 

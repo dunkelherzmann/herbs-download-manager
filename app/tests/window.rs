@@ -67,6 +67,9 @@ fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) 
     {
         h.snapshot(name);
         common::write_controls(h, name);
+        if !["menu", "hover", "alert", "drop"].iter().any(|w| name.contains(w)) {
+            common::assert_no_overlaps(h, name);
+        }
         results.extend(h.take_snapshot_results());
     }
     #[cfg(not(target_os = "macos"))]
@@ -202,7 +205,7 @@ fn a_right_click_selects_the_row_and_opens_its_menu() {
     h.get_by_label("Rename…");
     h.get_by_label("Open");
     assert!(h.get_by_label("Resume ⌘R").accesskit_node().is_disabled(), "a finished download can't be resumed");
-    assert_eq!(h.get_all_by_label(t::CONNECTIONS).count(), 1, "only the column's title");
+    assert_eq!(h.get_all_by_label(t::CONNECTIONS).count(), 2, "only the column's title and its words");
     h.get_by_label(&format!("{} ⌘⌫", t::DELETE_ASK)).click();
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::Delete { ids, .. }) if ids == &vec![6]));

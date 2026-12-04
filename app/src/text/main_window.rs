@@ -202,6 +202,7 @@ pub const TODAY_AT: &str = "Today at {time}";
 pub const YESTERDAY_AT: &str = "Yesterday at {time}";
 pub const DATE_AT: &str = "{date} at {time}";
 pub const NO_DOWNLOADS: &str = "No downloads yet";
+pub const WINDOW_SIGNINS: &str = "Sign-ins";
 pub const QUEUE_RUNNING: &str = "Queue running";
 pub const QUEUE_STOPPED: &str = "Queue stopped";
 /// Over the window while files are dragged in.

@@ -53,6 +53,9 @@ fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut
             let name = format!("download/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
             common::write_controls(&h, &name);
+            if !name.contains("hover") && !name.contains("mirrors") {
+                common::assert_no_overlaps(&h, &name);
+            }
             results.extend(h.take_snapshot_results());
         }
         #[cfg(not(target_os = "macos"))]

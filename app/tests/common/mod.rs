@@ -305,3 +305,50 @@ pub fn write_controls<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, format!("[\n{}\n]\n", rows.into_iter().map(|r| r.2).collect::<Vec<_>>().join(",\n"))).unwrap();
 }
+
+/// Fails when two texts or controls of the window are drawn over each other (Herb's Cash Flow's rule: nothing is cut
+/// off or drawn over another; the room is made instead). Menus, hover texts and alerts lie over the window on
+/// purpose, so pictures of them aren't checked.
+pub fn assert_no_overlaps<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let leaf = |r: Role| {
+        matches!(r, Role::Label | Role::Button | Role::CheckBox | Role::ComboBox | Role::TextInput | Role::SpinButton | Role::Tab | Role::Link | Role::RadioButton)
+    };
+    let mut items: Vec<(String, egui::accesskit::Rect, String)> = Vec::new();
+    let mut waiting: Vec<_> = h.root().children().collect();
+    while let Some(node) = waiting.pop() {
+        waiting.extend(node.children());
+        let a = node.accesskit_node();
+        if !leaf(a.role()) {
+            continue;
+        }
+        let Some(rect) = a.bounding_box() else { continue };
+        let label = a.label().or_else(|| a.value()).unwrap_or_default();
+        if rect.width() <= 0.5 || rect.height() <= 0.5 || label.trim().is_empty() {
+            continue;
+        }
+        items.push((format!("{:?} “{label}”", a.role()), rect, label));
+    }
+    let scale = f64::from(h.ctx.pixels_per_point());
+    let mut clashes = Vec::new();
+    let inside = |a: &egui::accesskit::Rect, b: &egui::accesskit::Rect| a.x0 >= b.x0 - 0.5 && a.x1 <= b.x1 + 0.5 && a.y0 >= b.y0 - 0.5 && a.y1 <= b.y1 + 0.5;
+    for (i, (a, ra, la)) in items.iter().enumerate() {
+        for (b, rb, lb) in &items[i + 1..] {
+            // A control's own caption inside it (a column title's click area and its words) is one thing.
+            if la == lb && (inside(ra, rb) || inside(rb, ra)) {
+                continue;
+            }
+            // A button set wholly inside another (a sidebar row's ▸) is nested on purpose, as in Finder.
+            if a.starts_with("Button") && b.starts_with("Button") && (inside(ra, rb) || inside(rb, ra)) {
+                continue;
+            }
+            let w = (ra.x1.min(rb.x1) - ra.x0.max(rb.x0)) / scale;
+            let hh = (ra.y1.min(rb.y1) - ra.y0.max(rb.y0)) / scale;
+            if w > 1.0 && hh > 1.0 {
+                clashes.push(format!("{a} and {b} ({w:.0}×{hh:.0} pt)"));
+            }
+        }
+    }
+    assert!(clashes.is_empty(), "{name}: drawn over each other:\n{}", clashes.join("\n"));
+}

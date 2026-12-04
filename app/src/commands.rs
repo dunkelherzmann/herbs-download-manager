@@ -79,6 +79,7 @@ pub enum Window {
     About,
     OpenWith,
     Hide,
+    SignIns,
 }
 
 impl Window {
@@ -99,6 +100,7 @@ impl Window {
             Window::About => t::WINDOW_ABOUT,
             Window::OpenWith => t::WINDOW_OPEN_WITH,
             Window::Hide => t::WINDOW_HIDE,
+            Window::SignIns => t::WINDOW_SIGNINS,
         }
     }
 }

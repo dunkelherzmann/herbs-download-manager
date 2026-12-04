@@ -345,15 +345,19 @@ impl AddLinks {
                 .header(26.0, |mut header| {
                     header.col(|_| {});
                     for (column, title) in [(LinkColumn::Name, t::COLUMN_NAME), (LinkColumn::Size, t::COLUMN_SIZE), (LinkColumn::Folder, t::COLUMN_FOLDER), (LinkColumn::Link, t::COLUMN_LINK)] {
-                        let (_, cell) = header.col(|ui| {
+                        let mut title_area = None;
+                        header.col(|ui| {
                             ui.label(RichText::new(title).color(palette.secondary));
                             if let Some((c, ascending)) = self.sort
                                 && c == column
                             {
                                 ui.label(RichText::new(if ascending { "⌃" } else { "⌄" }).color(palette.secondary));
                             }
+                            // The title row only: the column's own response reaches down over the list.
+                            title_area = Some(ui.interact(ui.max_rect(), ui.id().with(title), Sense::click()));
                         });
-                        let cell = cell.interact(Sense::click()).on_hover_text(fill(t::SORT_HOVER, &[("column", &title.to_lowercase())]));
+                        let Some(cell) = title_area else { continue };
+                        let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", &title.to_lowercase())]));
                         cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
                         if cell.clicked() {
                             clicked = Some(column);
