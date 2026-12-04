@@ -41,7 +41,7 @@ fn write(dir: &Path, what: &str, place: &str, stack: &str) -> std::io::Result<Pa
         crate::APP_NAME,
         crate::VERSION,
         hd_core::version(),
-        now.format("%Y-%m-%d %H:%M:%S")
+        now.format("%Y-%m-%d %H:%M:%S %:z")
     );
     std::fs::write(&path, text)?;
     Ok(path)
