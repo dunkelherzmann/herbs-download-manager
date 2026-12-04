@@ -595,7 +595,9 @@ A dialog near the top, over the list, ending at its OK button:
 - "By dunkelherzmann"
 - "Android version: a local build, not published."
 - "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The repository is the app's public home, and the Android version lives in it (`android/`) but isn't published, with no page of its own, so About doesn't pretend it has one.
-- OK
+- The "as is" notice's short form, small and dim (approved by Herbert, 2026-12-03): "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse."
+- The link **Licence**, which shows Licence in About's place: the full notice in the app's language, then "The MIT licence" and the repository's `LICENSE` word for word in English (in the app, so it reads offline; its 80-column lines joined so the phone wraps them), scrolling; its OK (or Back) goes back to About.
+- OK; About scrolls when large text makes it taller than the screen.
 
 ## App icon (`icon.png`) [31, 39]
 

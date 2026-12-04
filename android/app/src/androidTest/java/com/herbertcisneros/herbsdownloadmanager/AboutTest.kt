@@ -26,6 +26,29 @@ class AboutTest {
         rule.onNodeWithText("OK").performClick()
     }
 
+    /** The "as is" notice (enhancements.md): About shows its short form, and Licence the full notice and LICENSE. */
+    @Test fun aboutShowsTheAsIsNoticeAndLicenceOpensTheFullTextAndLicense() {
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithText("About Herb's Download Manager").performClick()
+        rule.onNodeWithText(
+            "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; " +
+                "the author isn't responsible for misuse.",
+        ).inSight().assertIsDisplayed()
+        rule.onNodeWithText("Licence").inSight().performClick()
+        rule.onNodeWithText("You alone are responsible for what you download with it", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("The author is not responsible for any unlawful use.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("The MIT licence").assertIsDisplayed()
+        // LICENSE word for word, its 80-column lines joined: the first paragraph and the warranty's start.
+        rule.onNodeWithText("MIT License\n\nCopyright (c) 2026 Herbert Cisneros\n\nPermission is hereby granted", substring = true).assertExists()
+        rule.onNodeWithText("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,", substring = true)
+            .inSight().assertIsDisplayed()
+        // OK goes back to About, whose OK closes it.
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("By dunkelherzmann").assertIsDisplayed()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("By dunkelherzmann").assertDoesNotExist()
+    }
+
     @Test fun thePackagesVersionIsTheBuilds() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)

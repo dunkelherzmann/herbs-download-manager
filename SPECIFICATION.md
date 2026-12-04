@@ -1174,6 +1174,15 @@ Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
 - **The app:** Jetpack Compose over the core, through UniFFI's Kotlin bindings (`ffi/`), for Android phones; built
   on the Mac (the core with `cargo-ndk`, the app with Gradle) and tested on the Mac's emulator (`docs/agents/android.md`).
   Not published yet: About says it is a local build.
+- **About** (☰ ▸ About Herb's Download Manager, a dialog): the desktop's About (icon, name, versions, the line about
+  the app, author, the project's link), the Android build's note, then the "as is" notice's short form: "Provided as
+  is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't
+  responsible for misuse." and a **Licence** link. Licence shows, in About's place, the full notice ("Herb's Download
+  Manager is free software, provided as is, without warranty of any kind (MIT licence). You alone are responsible for
+  what you download with it and how you use it: download only what you have the right to, and follow the law and the
+  terms of the sites you use. The author is not responsible for any unlawful use.") and `LICENSE` word for word, in
+  English, from the app itself (no network needed); OK or Back returns to About. In Spanish the notice is translated
+  ("Se ofrece tal cual, sin garantía…") and `LICENSE` stays in English (`design/android/layout.md`, About).
 - **HTTPS** trusts Android's own certificates, which the core reads from Conscrypt's store (updated by Android 14 and
   later) or the system's folder: the platform verifier the desktop uses needs a handle on Android's Java runtime that
   the core doesn't have.

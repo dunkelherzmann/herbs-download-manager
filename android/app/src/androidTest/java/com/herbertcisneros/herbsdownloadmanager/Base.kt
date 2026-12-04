@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -131,6 +133,9 @@ open class Base {
 fun SemanticsNodeInteractionsProvider.searchField() = onNode(
     androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search"))
 )
+
+/** Scrolls the node into view when its dialog scrolls; a dialog that fits has nothing to scroll (no scroll action). */
+fun SemanticsNodeInteraction.inSight(): SemanticsNodeInteraction = apply { runCatching { performScrollTo() } }
 
 fun SemanticsNodeInteractionsProvider.exists(text: String) =
     onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()

@@ -1503,7 +1503,7 @@ def trash(c):
 
 
 def about(c):
-    p = new_pic(c, 1)
+    p = new_pic(c, 2)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "☰ ▸ About Herb's Download Manager"))
     downloads_tab(p, X, Y, badges=False)
@@ -1515,7 +1515,12 @@ def about(c):
              None, ("By dunkelherzmann", 13, "dim", False), None,
              ("Android version: a local build, not published.", 12, "dim", False),
              ("The app's home (the desktop version):", 12, "dim", False),
-             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False)]
+             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False), None,
+             # The "as is" notice's short form (enhancements.md), then Licence: the full notice and LICENSE.
+             ("Provided as is, without warranty. You're responsible", 11.5, "dim", False),
+             ("for what you download and for using it lawfully;", 11.5, "dim", False),
+             ("the author isn't responsible for misuse.", 11.5, "dim", False),
+             ("Licence", 12, "acc", False)]
     h = 24 + 80 + 16 + sum(10 if ln is None else 22 for ln in lines) + 16 + 40 + 20
     p.r(dx, dy, dw, h, c["sheet"], rx=24)
     app_icon(p, X + PW / 2, dy + 24 + 40, 80)
@@ -1531,6 +1536,53 @@ def about(c):
     button(p, dx + dw - 24 - 72, y, "OK", "filled", w=72)
     p.badge(dx + dw - 6, dy + 6, 30)
     p.badge(X + PW / 2 + 46, dy + 30, 31)
+    gesture_bar(p, X, Y)
+    # Licence: the full notice in the app's language, then LICENSE word for word (English), scrolling; OK goes back.
+    X = px(1)
+    phone(p, X, Y, cap(c, "About ▸ Licence: the full notice and LICENSE"))
+    downloads_tab(p, X, Y, badges=False)
+    scrim(p, X, Y)
+    dx, dy, dw = X + 24, Y + SB + HDR + 20, PW - 48
+    body = [
+            ("Herb's Download Manager is free software,", 'dim'),
+            ('provided as is, without warranty of any', 'dim'),
+            ('kind (MIT licence). You alone are', 'dim'),
+            ('responsible for what you download with it', 'dim'),
+            ('and how you use it: download only what you', 'dim'),
+            ('have the right to, and follow the law and', 'dim'),
+            ('the terms of the sites you use. The author', 'dim'),
+            ('is not responsible for any unlawful use.', 'dim'),
+            None,
+            ('The MIT licence', 'bold'),
+            None,
+            ('MIT License', 'small'),
+            None,
+            ('Copyright (c) 2026 Herbert Cisneros', 'small'),
+            None,
+            ('Permission is hereby granted, free of charge, to', 'small'),
+            ('any person obtaining a copy of this software and', 'small'),
+            ('associated documentation files (the "Software"),', 'small'),
+            ('to deal in the Software without restriction,', 'small'),
+            ('including without limitation the rights to use,', 'small'),
+            ('copy, modify, merge, publish, distribute…', 'small'),
+    ]
+    h = 24 + 30 + sum(8 if ln is None else 20 for ln in body) + 16 + 40 + 20
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    y = dy + 24
+    p.t(dx + 24, y + 20, "Licence", 18, bold=True)
+    y += 34
+    for ln in body:
+        if ln is None:
+            y += 8
+            continue
+        s, kind = ln
+        if kind == "bold":
+            p.t(dx + 24, y + 15, s, 13.5, bold=True, maxw=dw - 48)
+        else:
+            p.t(dx + 24, y + 15, s, 13 if kind == "dim" else 11.5, c["dim"], maxw=dw - 48)
+        y += 20
+    y += 16
+    button(p, dx + dw - 24 - 72, y, "OK", "filled", w=72)
     gesture_bar(p, X, Y)
     save(p, "about")
 
