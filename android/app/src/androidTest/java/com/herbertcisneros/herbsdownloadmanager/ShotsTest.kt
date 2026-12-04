@@ -74,10 +74,12 @@ class ShotsTest : Base() {
         File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
     /** The screen as a picture, and beside it NAME-MODE.controls.json: each control's role, label, place and size. */
-    private fun shot(name: String, wait: Long = 700) {
+    private fun shot(name: String, wait: Long = 700, controls: Boolean = true) {
         rule.waitForIdle()
         Thread.sleep(wait)
         save(name, InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        // A tooltip's popup leaves no Compose hierarchy to list while it's up: its picture comes without the list.
+        if (!controls) return
         // A sheet or dialog's window can still be appearing: a few tries.
         val list = (1..10).firstNotNullOfOrNull { runCatching { controls() }.getOrElse { Thread.sleep(300); null } } ?: controls()
         File(dir, "$name-$mode.controls.json").writeText(list)
@@ -175,14 +177,37 @@ class ShotsTest : Base() {
         rule.onNodeWithContentDescription(t("languages.remove.tip", "language" to "Deutsch")).performClick()
         shot("es-language-remove")
         rule.onNodeWithText(t("common.cancel")).performClick()
+        rule.onNodeWithContentDescription(t("languages.remove.tip", "language" to "Deutsch")).performTouchInput { longClick() }
+        shot("es-language-tip", wait = 300, controls = false)
+        rule.onAllNodesWithText(t("languages.title")).onFirst().performClick()
+        Thread.sleep(800)
+        importResults("es")
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
         Thread.sleep(800)
         shot("language")
         rule.onNodeWithContentDescription("Remove Deutsch").performClick()
         shot("language-remove")
         rule.onNodeWithText("Cancel").performClick()
+        importResults("en")
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
+        shot("settings-language")
         model.stopQueue()
         model.pause(model.rows.value.map { it.id })
+    }
+
+    /** Import's result dialog, as an import of a German file says it: all texts, then some left out and named. */
+    private fun importResults(prefix: String) {
+        val dir = model.dataDir.path
+        val english = org.json.JSONObject(com.herbertcisneros.herbsdownloadmanager.core.englishLanguageFile())
+        val whole = org.json.JSONObject(english.toString()).put("language.code", "de").put("language.name", "Deutsch")
+        val part = org.json.JSONObject().put("language.code", "de").put("language.name", "Deutsch").put("languages.title", "Sprache")
+            .put("status.failed", "Fehler ({grund})").put("menu.oldCommand", "Alt")
+        for ((name, json) in listOf("all" to whole, "some" to part)) {
+            val text = com.herbertcisneros.herbsdownloadmanager.core.languageImport(dir, json.toString()).message
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.languageMessage = text }
+            shot("$prefix-import-$name".removePrefix("en-"))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.languageMessage = null }
+        }
     }
 
     @Test fun pictures() {

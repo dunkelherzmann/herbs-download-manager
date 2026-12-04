@@ -43,6 +43,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The message dialog's text (an import's result): outside the screen so the picture test can show it. */
+internal var languageMessage by mutableStateOf<String?>(null)
+
+/** A language's name in the page's own language ("inglés" in Spanish); its own name when Android doesn't know it. */
+private fun nameInPage(code: String, own: String): String =
+    java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag(Words.code))
+        .takeIf { it.isNotEmpty() && it != code }?.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag(Words.code)) } ?: own
+
 /** The file name Export suggests. */
 const val ENGLISH_FILE_NAME = "Herb's DM - English.json"
 
@@ -50,7 +58,7 @@ const val ENGLISH_FILE_NAME = "Herb's DM - English.json"
 fun languageSummary(ctx: android.content.Context, dataDir: String): String {
     val all = languageList(dataDir)
     val picked = (Words.pickedCode ?: Words.picked(ctx))?.let { code -> all.firstOrNull { it.code.equals(code, true) } }
-    return picked?.name ?: t("languages.followPhone.with", "language" to (all.firstOrNull { it.code == Words.code }?.name ?: Words.code))
+    return picked?.name ?: t("languages.followPhone.with", "language" to nameInPage(Words.code, all.firstOrNull { it.code == Words.code }?.name ?: Words.code))
 }
 
 /**
@@ -67,7 +75,6 @@ fun LanguageScreen(ui: Ui) {
     val all = remember(version, Words.code) { languageList(dataDir) }
     remember(version) { Words.picked(ctx) }
     val picked = Words.pickedCode
-    var message by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf<LanguageInfo?>(null) }
     fun pick(code: String?) {
         Words.pick(ctx, dataDir, code)
@@ -80,13 +87,13 @@ fun LanguageScreen(ui: Ui) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(englishLanguageFile().toByteArray()) } }.isSuccess
             }
-            message = if (ok) t("languages.exported") else t("languages.exportFailed")
+            languageMessage = if (ok) t("languages.exported") else t("languages.exportFailed")
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            message = withContext(Dispatchers.IO) {
+            languageMessage = withContext(Dispatchers.IO) {
                 val text = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
                 text.fold(
                     { json ->
@@ -104,8 +111,7 @@ fun LanguageScreen(ui: Ui) {
             version++
         }
     }
-    val now = all.firstOrNull { it.code == Words.code }?.name ?: Words.code
-    TabScaffold(ui, t("languages.title"), now, foot = {
+    TabScaffold(ui, t("languages.title"), languageSummary(ctx, dataDir), foot = {
         CommandRow {
             Command(Icons.Outlined.FileUpload, t("languages.export")) { export.launch(ENGLISH_FILE_NAME) }
             Command(Icons.Outlined.FileDownload, t("languages.import")) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
@@ -125,8 +131,9 @@ fun LanguageScreen(ui: Ui) {
                         .selectable(selected = chosen, role = Role.RadioButton) { pick(code) },
                 )
             }
+            val phone = languageChoose(dataDir, null, systemTags())
             row(null, t("languages.followPhone"), t("languages.followPhone.line", "language" to
-                (all.firstOrNull { it.code == languageChoose(dataDir, null, systemTags()) }?.name ?: "English")))
+                nameInPage(phone, all.firstOrNull { it.code == phone }?.name ?: phone)))
             for (lang in all) {
                 val line = when {
                     !lang.imported -> t("languages.builtIn")
@@ -138,10 +145,10 @@ fun LanguageScreen(ui: Ui) {
             Text(t("languages.howTo"), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    message?.let { text ->
+    languageMessage?.let { text ->
         TopAlertDialog(
-            onDismissRequest = { message = null },
-            confirmButton = { Button(onClick = { message = null }) { Text(t("common.ok")) } },
+            onDismissRequest = { languageMessage = null },
+            confirmButton = { Button(onClick = { languageMessage = null }) { Text(t("common.ok")) } },
             title = { Text(t("languages.title")) },
             text = { Text(text) },
         )
@@ -153,7 +160,7 @@ fun LanguageScreen(ui: Ui) {
             confirmButton = {
                 Button(onClick = {
                     remove = null
-                    message = try {
+                    languageMessage = try {
                         languageRemove(dataDir, lang.code)
                         null
                     } catch (e: CoreException) {
