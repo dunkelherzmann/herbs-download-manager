@@ -858,7 +858,7 @@ def download_window(c, tab):
 
 
 def settings(c):
-    w, h = 640, 880
+    w, h = 640, 846
     p, x, top = dialog_window(c, w, h, "Settings")
     lx, fx = x + 230, x + 240
     y = top + 16
@@ -909,9 +909,7 @@ def settings(c):
     row("Video stream quality:", lambda yy: popup(p, fx, yy, 120, "Highest"))
     row("Sound language:", lambda yy: popup(p, fx, yy, 160, "The stream's own"))
     row("Subtitles:", lambda yy: popup(p, fx, yy, 120, "None"))
-    head("Sign-ins and browser")
-    row("Sign-ins:", lambda yy: (p.t(fx, yy + 16, "3 saved, encrypted", 13, c["dim"]),
-                                 button(p, fx + 200, yy - 1, "Manage…", w=90)))
+    head("Browser")
     row("Browser extension:", lambda yy: button(p, fx, yy - 1, "Show Extension Folder", w=170))
     p.t(fx, y + 2, "Chrome, Edge, Brave and Vivaldi load it unpacked;", 11.5, c["dim"])
     p.t(fx, y + 18, "Firefox as a temporary add-on.", 11.5, c["dim"])
@@ -1057,9 +1055,9 @@ def dialogs(c):
     def signin(x, yy):
         field(p, x + 40, yy, W3 - 80, placeholder="User name")
         field(p, x + 40, yy + 30, W3 - 80, placeholder="Password")
-        checkbox(p, x + 40, yy + 64, True, "Remember for example.com")
-    y += card(col2, y, W3, "files.example.com asks for a user name and password", ["Sign in to download the file."],
-              [("Cancel", 76, ""), ("Sign In", 80, "default")], extra=(signin, 92), n=20) + 16
+    y += card(col2, y, W3, "files.example.org asks for a user name and password",
+              ["Sign in to download “podcast-ep12.mp3”. The app keeps this", "sign-in until it quits and never saves it."],
+              [("Cancel", 76, ""), ("Sign In", 80, "default")], extra=(signin, 62), n=20) + 16
     y = 20
 
     def note(x, yy):
@@ -1082,9 +1080,6 @@ def dialogs(c):
     y += card(col3, y, W3, "Add Mirror", ["Other servers with the same file, one address per line.",
               "A running download starts using them at once."], [("Cancel", 76, ""), ("Add", 64, "default")],
               extra=(mirror, 62)) + 16
-    y += card(col3, y, W3, "Create an Administrator Password",
-              ["It encrypts saved passwords and cookies. At least 8", "characters; it can't be recovered."],
-              [("Not Now", 84, ""), ("Store as Plain Text", 150, ""), ("Create…", 84, "default")], n=20) + 16
     return p
 
 
