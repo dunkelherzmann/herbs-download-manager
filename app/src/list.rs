@@ -154,7 +154,8 @@ pub fn cell_text(column: Column, r: &Row, now: i64, home: Option<&Path>) -> Stri
 
 /// The bar under a name: shown while a download is unfinished and has something to show.
 pub fn shows_bar(r: &Row) -> bool {
-    r.status != Status::Finished && (r.fraction.is_some() || r.status.is_running() || r.downloaded > 0)
+    // A failed download too: its bar starts red (the mockup's main window).
+    r.status != Status::Finished && (r.fraction.is_some() || r.status.is_running() || r.downloaded > 0 || matches!(r.status, Status::Failed(_)))
 }
 
 /// The bar's hover text: "47%: 2.8 GB of 5.9 GB".

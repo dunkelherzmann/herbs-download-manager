@@ -73,7 +73,7 @@
 {"role": "Label", "label": "Today at 08:00", "x": 1064.0, "y": 204.0, "w": 86.0, "h": 16.0},
 {"role": "Button", "label": "Note…", "x": 316.5, "y": 214.0, "w": 220.0, "h": 22.0},
 {"role": "Button", "label": "All Programs, 2", "x": 8.0, "y": 221.0, "w": 183.0, "h": 26.0},
-{"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 244.0, "w": 108.6, "h": 16.0},
+{"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 239.0, "w": 108.6, "h": 16.0},
 {"role": "Label", "label": "Failed (404 Not Found)", "x": 504.0, "y": 244.0, "w": 120.0, "h": 16.0},
 {"role": "Label", "label": "0 bytes / Unknown", "x": 636.0, "y": 244.0, "w": 105.2, "h": 16.0},
 {"role": "Label", "label": "4", "x": 908.0, "y": 244.0, "w": 8.2, "h": 16.0},

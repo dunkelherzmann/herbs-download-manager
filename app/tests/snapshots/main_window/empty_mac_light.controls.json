@@ -51,6 +51,6 @@
 {"role": "Label", "label": "Click New Download, paste a link (⌘V) or drop links here; the browser extension hands over the browser's downloads", "x": 477.7, "y": 377.5, "w": 444.6, "h": 32.0},
 {"role": "TextRun", "label": "Click New Download, paste a link (⌘V) or drop links here; the browser extension ", "x": 477.5, "y": 377.5, "w": 444.6, "h": 16.0},
 {"role": "TextRun", "label": "hands over the browser's downloads", "x": 597.5, "y": 393.5, "w": 205.3, "h": 16.0},
-{"role": "Label", "label": "0 selected · 0 active", "x": 12.0, "y": 674.0, "w": 111.8, "h": 16.0},
-{"role": "TextRun", "label": "0 selected · 0 active", "x": 12.0, "y": 674.0, "w": 111.8, "h": 16.0}
+{"role": "Label", "label": "0 selected · 0 active · Queue stopped", "x": 12.0, "y": 674.0, "w": 207.5, "h": 16.0},
+{"role": "TextRun", "label": "0 selected · 0 active · Queue stopped", "x": 12.0, "y": 674.0, "w": 207.5, "h": 16.0}
 ]

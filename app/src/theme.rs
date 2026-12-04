@@ -106,6 +106,11 @@ pub fn accent(dark: bool) -> Color32 {
     base(dark).selection
 }
 
+/// A toggled glyph's colour: the accent, lighter in dark mode so it reads on a grey tile.
+pub fn accent_glyph(dark: bool) -> Color32 {
+    if dark { base(dark).link } else { base(dark).selection }
+}
+
 /// The palette for the appearance this part of the window is drawn in.
 pub fn of(ui: &egui::Ui) -> Palette {
     palette(ui.visuals().dark_mode)

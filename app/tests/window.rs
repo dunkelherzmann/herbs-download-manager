@@ -313,9 +313,9 @@ fn every_control_explains_itself_on_hover() {
         h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).hover();
         h.run_steps(4);
     });
-    // Nothing selected: Resume is dimmed and its hover text says why.
+    // Nothing selected: Pause is dimmed and its hover text says why.
     results.extend(both("hover_dimmed", |h| {
-        h.get_by_role_and_label(Role::Button, t::RESUME).hover();
+        h.get_by_role_and_label(Role::Button, t::PAUSE).hover();
         h.run_steps(4);
     }));
     results.extend(both("hover_context_pause", |h| {

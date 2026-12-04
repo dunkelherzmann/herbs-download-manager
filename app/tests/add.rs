@@ -110,7 +110,8 @@ impl eframe::App for Alone {
     }
 }
 
-fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: impl Fn(&Open) -> bool) -> SnapshotResults {
+/// Also pictures the window with `hover`'s hover text shown, as NAME_hover.
+fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: impl Fn(&Open) -> bool, hover: &str) -> SnapshotResults {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = Harness::builder()
@@ -137,6 +138,11 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
             h.snapshot(&format!("add/{name}_{}_{suffix}", common::SYSTEM));
             common::write_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));
             results.extend(h.take_snapshot_results());
+            h.get_by_role_and_label(egui::accesskit::Role::Button, hover).hover();
+            h.run_steps(8);
+            h.snapshot(&format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
+            common::write_controls(&h, &format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
+            results.extend(h.take_snapshot_results());
         }
     }
     results
@@ -150,7 +156,7 @@ fn new_download_asks_the_server_and_download_adds_and_starts_it() {
         let mut nd = hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link.clone()));
         nd.mirrors = w.server.url("/mirror/report.pdf");
         Open::new(Kind::NewDownload(nd))
-    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.contains("downloaded")));
+    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.contains("already")), hdm_app::text::add::DOWNLOAD);
 
     let mut h = main_window(&w);
     h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD).click();
@@ -189,7 +195,7 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
     let all_known = |o: &Open| matches!(&o.kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking));
     let _pictures = picture_alone("add_links", hdm_app::windows::add_links::SIZE, || {
         Open::new(Kind::AddLinks(hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone())))
-    }, all_known);
+    }, all_known, hdm_app::text::add::CHECK_ALL);
 
     let mut h = main_window(&w);
     h.state_mut().0.add_links(links.clone());
@@ -235,10 +241,10 @@ fn batch_previews_its_links_and_continue_lists_them_in_add_links() {
         let mut b = hdm_app::windows::batch::Batch::new();
         b.pattern = "https://example.com/img^(###1-100).jpg".into();
         Open::new(Kind::Batch(b))
-    }, |_| true);
+    }, |_| true, hdm_app::text::add::CONTINUE);
     let mut b = hdm_app::windows::batch::Batch::new();
     b.pattern = "https://example.com/img^(###1-100).jpg".into();
-    assert_eq!(b.preview().unwrap(), "100 links\nFirst: https://example.com/img001.jpg\nLast:  https://example.com/img100.jpg");
+    assert_eq!(b.preview().unwrap(), ["https://example.com/img001.jpg", "…", "https://example.com/img100.jpg", "100 links"]);
     b.pattern = "https://example.com/^(3-1".into();
     assert!(b.preview().is_err(), "a mistake in the pattern is said");
 

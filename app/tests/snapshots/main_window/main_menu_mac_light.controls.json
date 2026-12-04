@@ -81,7 +81,7 @@
 {"role": "Button", "label": "About Herb's Download Manager", "x": 943.0, "y": 218.0, "w": 240.0, "h": 22.0},
 {"role": "Button", "label": "All Programs, 2", "x": 8.0, "y": 221.0, "w": 183.0, "h": 26.0},
 {"role": "Button", "label": "Add Mirror… ⌥⌘M", "x": 811.5, "y": 234.0, "w": 115.6, "h": 22.0},
-{"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 244.0, "w": 108.6, "h": 16.0},
+{"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 239.0, "w": 108.6, "h": 16.0},
 {"role": "Label", "label": "Failed (404 Not Found)", "x": 504.0, "y": 244.0, "w": 120.0, "h": 16.0},
 {"role": "Label", "label": "0 bytes / Unknown", "x": 636.0, "y": 244.0, "w": 105.2, "h": 16.0},
 {"role": "Label", "label": "4", "x": 908.0, "y": 244.0, "w": 8.2, "h": 16.0},

@@ -7,7 +7,8 @@ use super::Action;
 use crate::text::{add as t, fill};
 use crate::{theme, widgets};
 
-pub const SIZE: egui::Vec2 = vec2(600.0, 250.0);
+/// Ends at its buttons (the mockup's): the help, the field, three preview lines, the count and the buttons.
+pub const SIZE: egui::Vec2 = vec2(600.0, 204.0);
 
 #[derive(Default)]
 pub struct Batch {
@@ -29,34 +30,45 @@ impl Batch {
         hd_core::links::expand_batch(text)
     }
 
-    /// The preview: "1 link: …", or the count with the first and last.
-    pub fn preview(&self) -> Result<String, String> {
+    /// The preview, as the mockup lists it: the first link, "…" and the last, then the count.
+    pub fn preview(&self) -> Result<Vec<String>, String> {
         Ok(match self.links()?.as_slice() {
-            [] => String::new(),
-            [one] => fill(t::BATCH_ONE, &[("link", one)]),
-            many => fill(t::BATCH_MANY, &[("n", &many.len().to_string()), ("first", &many[0]), ("last", &many[many.len() - 1])]),
+            [] => Vec::new(),
+            [one] => vec![one.clone(), t::BATCH_ONE.into()],
+            [first, last] => vec![first.clone(), last.clone(), fill(t::BATCH_MANY, &[("n", "2")])],
+            many => vec![many[0].clone(), t::BATCH_BETWEEN.into(), many[many.len() - 1].clone(), fill(t::BATCH_MANY, &[("n", &many.len().to_string())])],
         })
     }
 
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
         let mut action = None;
-        let field = widgets::field(ui, egui::TextEdit::singleline(&mut self.pattern).hint_text(t::BATCH_HINT).desired_width(f32::INFINITY), t::BATCH_NAME);
+        let palette = theme::of(ui);
+        ui.add(egui::Label::new(RichText::new(t::BATCH_HELP).color(palette.secondary)).wrap());
+        ui.add_space(4.0);
+        let edit = egui::TextEdit::singleline(&mut self.pattern).hint_text(t::BATCH_HINT).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY);
+        let field = widgets::field(ui, edit, t::BATCH_NAME);
         if self.focus {
             field.request_focus();
             self.focus = false;
         }
         field.on_hover_text(t::BATCH_HOVER);
-        ui.add_space(6.0);
-        let palette = theme::of(ui);
-        ui.add(egui::Label::new(RichText::new(t::BATCH_HELP).small().color(palette.secondary)).wrap());
-        ui.add_space(6.0);
         let links = self.links().unwrap_or_default();
+        ui.spacing_mut().item_spacing.y = 2.0;
         match self.preview() {
-            Ok(text) => ui.add(egui::Label::new(RichText::new(text).monospace().color(palette.secondary)).wrap()),
+            Ok(lines) => {
+                let n = lines.len();
+                for (i, line) in lines.into_iter().enumerate() {
+                    // The links in the field's type and grey; the count in ordinary type.
+                    let text = if i + 1 < n { RichText::new(line).monospace().color(palette.secondary) } else { RichText::new(line) };
+                    ui.add(egui::Label::new(text).truncate());
+                }
+            }
             // A mistake in the pattern is red, as on the Mac.
-            Err(e) => ui.add(egui::Label::new(RichText::new(e).color(palette.danger)).wrap()),
-        };
-        ui.add_space(12.0);
+            Err(e) => {
+                ui.add(egui::Label::new(RichText::new(e).color(palette.danger)).wrap());
+            }
+        }
+        ui.add_space(6.0);
         let ready = !links.is_empty();
         widgets::bottom_row(ui, |ui| {
             let next = ui.add_enabled_ui(ready, |ui| widgets::default_button(ui, t::CONTINUE)).inner;

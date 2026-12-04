@@ -42,7 +42,7 @@ pub const NOT_RESUMABLE: &str = "{size}, can't resume";
 pub const SIZE_UNKNOWN: &str = "size unknown, can't resume";
 pub const WITH_PROBLEM: &str = "{text} — {problem}";
 pub const DOWNLOADED_ALREADY: &str = "{text} · {got} downloaded already";
-pub const ALL_DOWNLOADED_ALREADY: &str = "{text} · already downloaded";
+pub const ALL_DOWNLOADED_ALREADY: &str = "{text} · the whole file is already in the folder";
 pub const ENTER_A_LINK: &str = "Enter a web link (http, https or ftp)";
 
 // ── Add Links ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -88,8 +88,10 @@ pub const BATCH_NAME: &str = "Batch link";
 pub const BATCH_HOVER: &str = "Batch link: a link with a range placeholder";
 pub const BATCH_HELP: &str = "Put a range where the number or letters change: ^(###1-100) pads to 3 digits, ^(0-ffH) counts in \
                               hexadecimal, ^(a-z) or ^(AA-BZ) in letters. Separate several ranges with commas.";
-pub const BATCH_ONE: &str = "1 link: {link}";
-pub const BATCH_MANY: &str = "{n} links\nFirst: {first}\nLast:  {last}";
+pub const BATCH_ONE: &str = "1 link";
+pub const BATCH_MANY: &str = "{n} links";
+/// Between the first link and the last.
+pub const BATCH_BETWEEN: &str = "…";
 pub const CONTINUE: &str = "Continue…";
 pub const CONTINUE_HOVER: &str = "Show the links in the Add Links window";
 

@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{Align, Align2, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column as TableColumn, TableBuilder};
 use hd_core::format::{FileKind, Filter};
 use hd_core::manager::{Row, Status};
@@ -216,7 +216,8 @@ impl MainWindow {
         if speed > 0 {
             parts.push(hd_core::format::speed_text(speed));
         }
-        parts.extend(self.engine.queue_text());
+        // The queue's state always shows (the mockups' footers), stopped too with nothing waiting.
+        parts.push(self.engine.queue_text().unwrap_or_else(|| if self.engine.queue_running() { t::QUEUE_RUNNING.into() } else { t::QUEUE_STOPPED.into() }));
         parts.join(t::SEPARATOR)
     }
 
@@ -318,9 +319,32 @@ impl MainWindow {
         let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
         if hovering {
             let rect = ui.ctx().content_rect();
+            let dark = ui.visuals().dark_mode;
             let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop")));
-            painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(115));
-            painter.text(rect.center(), Align2::CENTER_CENTER, t::DROP_LINKS_HERE, egui::FontId::proportional(32.0), egui::Color32::WHITE);
+            painter.rect_filled(rect, 0.0, Color32::from_black_alpha(if dark { 110 } else { 45 }));
+            let card = egui::Rect::from_center_size(rect.center(), vec2(330.0, 116.0));
+            let accent = theme::accent(dark);
+            painter.rect_filled(card, 12.0, ui.visuals().window_fill);
+            let edge = card.shrink(1.0);
+            let r = 12.0;
+            let dashes = |a: egui::Pos2, b: egui::Pos2| painter.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, accent), 6.0, 4.0));
+            dashes(edge.left_top() + vec2(r, 0.0), edge.right_top() - vec2(r, 0.0));
+            dashes(edge.left_bottom() + vec2(r, 0.0), edge.right_bottom() - vec2(r, 0.0));
+            dashes(edge.left_top() + vec2(0.0, r), edge.left_bottom() - vec2(0.0, r));
+            dashes(edge.right_top() + vec2(0.0, r), edge.right_bottom() - vec2(0.0, r));
+            for (c, a0) in [(edge.left_top() + vec2(r, r), 180.0_f32), (edge.right_top() + vec2(-r, r), 270.0), (edge.right_bottom() - vec2(r, r), 0.0), (edge.left_bottom() + vec2(r, -r), 90.0)] {
+                let arc: Vec<egui::Pos2> = (0..=8).map(|i| {
+                    let a = (a0 + i as f32 * 90.0 / 8.0).to_radians();
+                    c + vec2(a.cos(), a.sin()) * r
+                }).collect();
+                painter.add(egui::Shape::line(arc, Stroke::new(1.5, accent)));
+            }
+            let arrow = card.center() - vec2(0.0, 22.0);
+            painter.line_segment([arrow - vec2(0.0, 8.0), arrow + vec2(0.0, 8.0)], Stroke::new(1.8, accent));
+            painter.line(vec![arrow + vec2(-5.0, 3.0), arrow + vec2(0.0, 8.0), arrow + vec2(5.0, 3.0)], Stroke::new(1.8, accent));
+            let words = egui::WidgetText::from(theme::bold(RichText::new(t::DROP_LINKS_HERE).size(22.0)))
+                .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+            painter.galley(card.center() + vec2(-words.size().x / 2.0, 2.0), words, ui.visuals().strong_text_color());
         }
         let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         if !paths.is_empty() {
@@ -1298,7 +1322,7 @@ fn kind_words(k: FileKind) -> &'static str {
 /// A framed icon button of the header row; while `on` (the find bar open, Keep on Top on) its glyph is in the accent
 /// colour, as a Mac toolbar shows a toggled item.
 fn icon_button(ui: &mut Ui, icon: Icon, enabled: bool, on: bool) -> egui::Response {
-    let accent = theme::accent(ui.visuals().dark_mode);
+    let accent = theme::accent_glyph(ui.visuals().dark_mode);
     let atom = Atom::paint(vec2(18.0, 18.0), move |ui, a| icons::paint(ui.painter(), a.rect, 17.0, icon, if on { accent } else { a.fallback_text_color }));
     ui.add_enabled(enabled, Button::new(atom).min_size(vec2(34.0, 28.0)))
 }
@@ -1373,7 +1397,7 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     if let Some(on) = tick {
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, why.is_none(), on, label));
     }
-    let hover = hover.unwrap_or_else(|| c.hover(s));
+    let hover = hover.unwrap_or_else(|| c.hover_with_key(s));
     let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
     if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
         *command = Some(c);

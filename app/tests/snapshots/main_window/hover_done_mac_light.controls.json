@@ -75,7 +75,7 @@
 {"role": "Button", "label": "All Other, 0", "x": 8.0, "y": 249.0, "w": 183.0, "h": 26.0},
 {"role": "Button", "label": "Downloading, 2", "x": 8.0, "y": 277.0, "w": 183.0, "h": 26.0},
 {"role": "Button", "label": "Show or hide the file types under Downloading", "x": 11.0, "y": 279.0, "w": 18.0, "h": 22.0},
-{"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 288.0, "w": 108.6, "h": 16.0},
+{"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 283.0, "w": 108.6, "h": 16.0},
 {"role": "Label", "label": "Failed (404 Not Found)", "x": 504.0, "y": 288.0, "w": 120.0, "h": 16.0},
 {"role": "Label", "label": "0 bytes / Unknown", "x": 636.0, "y": 288.0, "w": 105.2, "h": 16.0},
 {"role": "Label", "label": "4", "x": 908.0, "y": 288.0, "w": 8.2, "h": 16.0},

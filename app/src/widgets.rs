@@ -118,7 +118,17 @@ pub fn alert(
         .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 40.0)))
         .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::symmetric(20, 18)))
         .show(ctx, |ui| {
-            ui.set_width(360.0);
+            // As wide as its buttons need, at least 360, before anything is centred on it.
+            let spacing = ui.spacing().item_spacing.x;
+            let widths: Vec<f32> = buttons
+                .iter()
+                .map(|(label, _, _)| {
+                    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE);
+                    (galley.size().x + 2.0 * ui.spacing().button_padding.x).max(BUTTON_SIZE.x)
+                })
+                .collect();
+            let total: f32 = widths.iter().sum::<f32>() + spacing * (buttons.len().saturating_sub(1)) as f32;
+            ui.set_width(total.max(360.0));
             ui.vertical_centered(|ui| {
                 if let Some(icon) = app_icon(ui.ctx()) {
                     ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(48.0, 48.0)));
@@ -133,16 +143,7 @@ pub fn alert(
                 ui.add_space(8.0);
                 extra(ui);
                 ui.add_space(8.0);
-                // Centred: measured once, then laid out from the middle.
-                let spacing = ui.spacing().item_spacing.x;
-                let widths: Vec<f32> = buttons
-                    .iter()
-                    .map(|(label, _, _)| {
-                        let galley = ui.painter().layout_no_wrap(label.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE);
-                        (galley.size().x + 2.0 * ui.spacing().button_padding.x).max(BUTTON_SIZE.x)
-                    })
-                    .collect();
-                let total: f32 = widths.iter().sum::<f32>() + spacing * (buttons.len().saturating_sub(1)) as f32;
+                // Centred: measured above, then laid out from the middle.
                 ui.horizontal(|ui| {
                     ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
                     for (i, (label, hover, style)) in buttons.iter().enumerate() {
