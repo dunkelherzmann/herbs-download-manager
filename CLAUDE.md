@@ -6,7 +6,9 @@ is the product, `enhancements.md` and `bugs.md` the record of requests.
 ## Android
 
 The Android app lives in `android/` (Jetpack Compose over UniFFI, the same `core/`, `ffi/` and `extension/`; joined
-from its local fork on 2026-12-03, `docs/fork-or-merge.md`). Android work: read `docs/agents/android.md` first. Its
+from its local fork on 2026-12-03, `docs/fork-or-merge.md`). The two share a core, not a spec: `SPECIFICATION.md` is
+Part I shared core (what both do, built once), Part II desktop only, Part III Android only, and each platform's caveats
+stay in its own part, never forced through the other's design (the 1:1 rule is between Mac, Linux and Windows). Android work: read `docs/agents/android.md` first. Its
 tests run on the Mac's emulator (`android/scripts/test-app.sh`, `test-core.sh`), not in `scripts/check.sh` or Actions;
 run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A merge that changes only `android/`,
 `design/android/` or docs needs no new desktop install.

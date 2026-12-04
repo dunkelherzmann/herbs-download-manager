@@ -1,5 +1,11 @@
 # Android notes for agents
 
+- **Shared core, desktop-only, Android-only** (Herbert, 2026-12-04: the two apps share a core, not a spec). Behaviour
+  both apps have goes into `SPECIFICATION.md` Part I and into `core/`, `ffi/` or `extension/`, built once; what only
+  the phone does goes into Part III and `design/android/layout.md`; desktop-only rules are Part II. A shared feature
+  that needs to work differently on the phone gets its Android caveat in Part III (and the code behind
+  `cfg(target_os = "android")` or in `android/`), never by bending the desktop's design, and a desktop rule (the 1:1
+  look of Mac, Linux and Windows, Keep on Top, menus and shortcuts) never binds the phone.
 - **Toolchain on the Mac** (installed 2026-12-02): JDK 21 (`brew install openjdk@21`), the Android SDK in
   `~/Library/Android/sdk` (platform 36, build-tools 36, NDK 28.2.13676358, emulator, platform-tools, cmdline-tools),
   `cargo-ndk` (`cargo install cargo-ndk`; it isn't in Homebrew) and the Rust targets `aarch64-linux-android` and
@@ -16,7 +22,8 @@
   through `hd_core::test_crate_dir()` (`HD_CORE_DIR` on the device): never `env!("CARGO_MANIFEST_DIR")` in a test.
   `cargo-ndk` drops cargo's JSON output, so the script finds the test programs by name; `adb shell` inside a
   `while read` loop needs `</dev/null` or it eats the list.
-- **What the core does differently on Android**: no system Trash (`core/src/trash.rs` answers with an error; the app
+- **What the core does differently on Android** (Part III of the spec lists every caveat): HTTPS trusts Android's
+  own certificates (`core/src/http.rs`), no system Trash (`core/src/trash.rs` answers with an error; the app
   sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
   through the share sheet).
 - **UI stack**: Jetpack Compose over UniFFI; the mockups are in `design/android/`.

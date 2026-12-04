@@ -1,5 +1,11 @@
 # Android layout (phone, portrait)
 
+This is the Android-only part of the specification in detail: `SPECIFICATION.md` Part I is the shared core both apps
+follow, Part III the Android app's own caveats, and this file its screens. The desktop's rules (the 1:1 look of the
+Mac, Linux and Windows versions, Keep on Top, the menus and shortcuts of Part II) don't bind it; where the phone
+needs a shared feature to work differently, the difference is written here and in Part III, never forced on the
+desktop. "spec §N" below is that topic's number, the same in every part of the spec.
+
 A rough mockup: arrangement and proportions only. The greys stand in for the final colours, which follow the
 phone's light or dark setting in the colours of Android's own Files app (taken from a real phone when it's built).
 The glyphs stand in for Material Symbols, one colour. Numbers in brackets are rows of `references.md`. Sizes are in the Sizes section below.
@@ -586,7 +592,7 @@ A dialog near the top, over the list, ending at its OK button:
 - "A download manager · Many connections · Mirrors · Streams"
 - "By dunkelherzmann"
 - "Android version: a local build, not published."
-- "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The desktop repository is the app's public home; this Android fork is local only, with no page of its own, so About doesn't pretend it has one.
+- "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The repository is the app's public home, and the Android version lives in it (`android/`) but isn't published, with no page of its own, so About doesn't pretend it has one.
 - OK
 
 ## App icon (`icon.png`) [31, 39]

@@ -1,34 +1,60 @@
 # Herb's Download Manager: specification
 
-Herb's Download Manager (Herb's DM for short, where space is tight, such as the macOS menu bar) is a download manager for macOS, Linux and Windows. It downloads one file over many connections
+Herb's Download Manager (Herb's DM for short, where space is tight, such as the macOS menu bar) is a download manager for macOS, Linux and Windows, and for Android phones. It downloads one file over many connections
 at once, from one server or from several mirrors of the same file, and stops and resumes without losing what it has.
-Its main inspiration is Progressive Downloader (threads and mirrors per task). Its window, toolbar and
-icons follow AB Download Manager's layout; its menus are in one Main Menu (☰), as in Herb's Terminal. There are no tags.
+Its main inspiration is Progressive Downloader (threads and mirrors per task). There are no tags.
 
-The macOS version is the reference. The Linux and Windows versions look and work 1:1 like it, except the window
-controls: minimize, maximize and close sit on the right. On Linux the Main Menu (☰) takes the left corner of the title
-bar; on Windows it stays at the right end of the toolbar, as on the Mac, just before the window controls. Every version
-follows the system's light or dark appearance (on Windows, Settings ▸ Personalization ▸ Colors ▸ Choose your app mode),
-with the Mac window's colours in each.
+## How this specification is laid out
 
-**App icon** (`icon/icon.svg`, its own design): a frosted-white drive, its lid narrower at the top, with a gray
-download arrow coming in from above and a blue light on the right of its base, on a blue macOS-style rounded square
-with a dark blue rim. `icon/make.sh` draws it for every platform: `macos/Resources/AppIcon.icns`,
-`linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and `windows/icons/app.ico`.
+The desktop app and the Android app share a core, not a spec: each platform's requirements come from the platform
+itself. So the specification has three parts:
 
-Section 12 summarizes the reference apps this design was drawn from, with sources.
+- **Part I, shared core:** what both apps do, built once in `core/` (the download engine), `ffi/` (its bindings) and
+  `extension/` (the browser extension).
+- **Part II, desktop only:** the Mac, Linux and Windows app. The three look and work 1:1 like each other, with the Mac
+  version as the reference.
+- **Part III, Android only:** the phone app (`android/`), whose screens are drawn and worded in
+  `design/android/layout.md`.
 
-## 1. Platforms and build
+Overlap is fine: a feature both apps have is described once in Part I, and where it behaves differently on one
+platform, that platform's caveat is in that platform's part, never forced through the other's design. The 1:1 rule
+holds between the desktop systems, not between the desktop and the phone.
 
-| Platform | App | Build |
-|---|---|---|
-| macOS 15+, Apple silicon | Swift 6 + AppKit host over the shared core | Built on Mac |
-| Windows 11 | Rust Win32 host (`windows` crate) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`windows/installer`, Inno Setup; no administrator rights), for all users by `windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
-| Linux | Rust GTK 4 + libadwaita host (`gtk4-rs`) over the shared core, Flatpak `org.herbsdownloadmanager.app` | Built on Linux |
+**Section numbers name topics** and are the same in every part, since code, tests and the trackers cite them (§5.6,
+§15): §5.3 in Part I says how added links are checked, §5.3 in Part II is the desktop's Add Links window, and §5.3 in
+Part III the Android's Add Links tab. A part leaves out the topics it has nothing to add to. The appendix (§14) summarizes the reference apps this design
+was drawn from, with sources.
+
+| Topic | Part I, shared core | Part II, desktop only | Part III, Android only |
+|---|---|---|---|
+| §1 Platforms | the engine, its bindings, networking | AppKit, GTK 4 and Win32 hosts, installers, app icon | Jetpack Compose host, Android's certificates |
+| §2 The list | filters, statuses, search | main window, sidebar, columns, footer, Dock or tray | Downloads tab, filter chips, status line |
+| §3 Toolbar | | toolbar, Keep on Top | no toolbar, no Keep on Top |
+| §4 Menus | Rename, Move To, Note | ☰ Main Menu, context menu, alerts | ☰ sheet, long-press menu |
+| §5 Adding downloads | the fields, reading and checking links, batches, names, import and export | windows, shortcuts, drag and drop | New Download sheet, Add Links tab, Android's Sharesheet |
+| §6 A download's details | bar of segments, connections, mirrors, options, checksum | Download window | a download's tab |
+| §7 Mirrors | all of it | drops on a row, where the buttons sit | where the buttons sit |
+| §8 Connections and segments | all of it | | |
+| §9 Settings and sign-ins | the settings and sign-ins | Settings window, Watch the clipboard, the system's proxy | Settings tab, Only on Wi-Fi, the VPN note, Browser |
+| §10 Stop and resume | pause, resume, restart, quit | kept awake, Delete to the system's Trash | the app's own Trash, the background service |
+| §11 Queue and scheduler | the queue, start and stop times | footer, when the queue is done (quit, sleep, shut down) | status line |
+| §12 Command line and MCP | | `hdm` and its MCP server | none |
+| §13 Browser extension | the page's button, how downloads are asked for | the desktop's browsers, native messaging, Edge | runs inside the app's own browser |
+| §15 Streams and page scans | all of it | the extension's list, pages out of sight | Found on this page, pages out of sight |
+| §16 The Android app | | | in-app browser, tabs, History, Favorites, Incognito |
+| §14 Reference apps | the appendix, after Part III | | |
+
+# Part I: Shared core
+
+What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and each app draws its own screens over it.
+
+## 1. The core and its hosts
 
 - **Shared core** (`core/`, Rust, one Cargo workspace): the download engine (sources, segments, connections,
   mirrors, resume state, speed limits, queue) with no UI. Each host draws its native UI over it. The Mac host calls
   it through Swift bindings generated by UniFFI; the Windows and Linux hosts are Rust and use it directly.
+- **Its hosts:** the desktop app on the Mac, Linux and Windows (Part II §1) and the Android app (Part III §1), which
+  calls the core through Kotlin bindings, also generated by UniFFI (`ffi/`).
 - **Why Rust**: up to 32 connections per download write into one file at once, and Rust's compiler refuses data
   races and use-after-free in that code; async I/O (Tokio) keeps hundreds of connections on a few threads; Cargo
   builds the same core on all three machines; and the Windows and Linux hosts need no second language.
@@ -37,156 +63,53 @@ Section 12 summarizes the reference apps this design was drawn from, with source
   connection, so 32 connections really are 32 (HTTP/2 would fold them into one). Proxies come from the system
   settings, read by a small function per platform.
 - Protocols: HTTP and HTTPS.
+- **The browser extension** (`extension/`) is shared too: the desktop's browsers run it (Part II §13), and the Android
+  app runs it unchanged inside its own browser (Part III §13), so a fix to how it finds or names files reaches both.
+- **Languages** (`core/languages/`, `core/src/language.rs`): every text a host shows comes from one language file,
+  `en.json` (flat `"key": "text"` entries, `{name}` places, `.one`/`.other` keys for texts that depend on a number), so
+  all hosts share one list; the core's own texts (statuses, sizes, times, queue, scheduler, messages) come from it too,
+  in the language the host picks (English when it picks none). English and Spanish (`es.json`, neutral Spanish with
+  "tú") are built in; a text a language lacks shows in English. A translation of the exported English file is imported
+  after checks: it reads as JSON, has `language.code`, isn't English; texts whose `{…}` places differ from English's
+  and keys the app doesn't have are left out and named in the message ("312 of 340 texts translated; the rest show in
+  English"). It is kept in the data folder's `languages/` across updates and can be removed; one with a built-in
+  code ("es") takes that one's place until removed. Tests fail when `es.json` lacks a key or a `{place}` differs, and
+  when a key is used in code but missing from `en.json` or listed there but unused. Today the Android app and the core
+  use it; the desktop's texts join with the egui rewrite.
 
-## 2. Main window
+## 2. The download list
 
-The layout, top to bottom:
+Both apps list every download, newest first, and filter the list by status:
 
-1. **Title bar**: the window controls, the title "Herb's Download Manager", the toolbar (§3), **Search** (🔍, T10)
-   and, at the right end on macOS (on Windows just before the window controls), the **Main Menu** (☰, §4). Search opens a find bar at the top right of the list,
-   as in Herb's Terminal: it shows only downloads whose name, link or note contains the text as you type, and Done (Esc)
-   hides it and shows every download again. Every menu is in the window, so on a wide screen no
-   command needs a trip to the top of the screen.
-2. **Toolbar** (§3).
-3. **Sidebar** on the left, resizable by dragging its edge: the status filters (§2.1).
-4. **Download list** (§2.2) to the right of the sidebar.
-5. **Footer**: number of selected downloads, number of active downloads, total download speed.
-
-Closing the window (its close button, Close Window, Hide Herb's DM) leaves the app running, so downloads carry on: on
-the Mac in the Dock, on Windows in the notification area, where a click on its icon brings the window back and a
-right-click offers Show and Quit, on Linux in the status area (a StatusNotifierItem, which GNOME shows through its
-AppIndicator extension and KDE itself), where a click on its icon or Show Herb's Download Manager brings the window
-back and Quit Herb's DM quits. Anything that needs the window meanwhile (Add Links from Watch the clipboard, a
-name-in-use question, a sign-in prompt) brings it back first. Opening the app again while it runs brings its window back; only one copy runs at a
-time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
-width and the list's columns and sort are remembered.
-Dropping links, text or `.txt`/`.html` files on the window adds every link found (§5.4); while dragging, the
-window dims and shows "Drop links here". Dropped on an unfinished download in the list (the row is highlighted),
-they become its mirrors instead (§7.1). The footer also shows a short note for a few seconds after a link becomes a
-mirror ("Added as a mirror of “file.zip”").
-
-### 2.1 Sidebar filters
-
-| Id | Filter | Shows | Icon |
-|---|---|---|---|
-| F1 | All | every download | folder |
-| F2 | Downloading | running and connecting downloads | arrow down |
-| F3 | Paused | paused and waiting (queued) downloads | pause |
-| F4 | Finished | completed downloads | checkmark in a circle |
-| F5 | Unfinished | everything not finished, failed included | clock with an arrow |
-
-Each filter shows its count. Under each filter, file-type groups (Compressed, Documents, Music, Pictures, Video,
-Programs, Other) narrow the list by file extension. The groups are fixed; there are no tags and no user labels.
-
-### 2.2 Download list
-
-Columns, all sortable, every column but Name can be hidden from the header's context menu:
-
-| Id | Column | Content |
+| Id | Filter | Shows |
 |---|---|---|
-| L1 | Name | file icon by type, file name, thin progress bar under the name while unfinished |
-| L2 | Status | Waiting, Connecting, Downloading 47%, Finishing… (every byte is in; the file is being written out and named), Paused 47%, Finished, Failed (reason) |
-| L3 | Size | downloaded / total ("1.2 GB / 4.0 GB"; total "Unknown" when the server sends none) |
-| L4 | Speed | current speed |
-| L5 | Time Left | estimated time left |
-| L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data |
-| L7 | Mirrors | while it runs, sources in use / known ("2 / 3"); otherwise how many of its sources gave it data, of those known ("2 of 3"; a finished download from an older list counts its link) |
-| L8 | Date Added | default sort, newest first |
-| L9 | Date Finished | |
-| L10 | Location | destination folder |
-| L11 | Note | the user's own note (§4.1); shown by default, after Name |
+| F1 | All | every download |
+| F2 | Downloading | running and connecting downloads |
+| F3 | Paused | paused and waiting (queued) downloads |
+| F4 | Finished | completed downloads |
+| F5 | Unfinished | everything not finished, failed included |
 
-Double-clicking a finished download opens the file; an unfinished one opens its Download window (§6).
+Each filter shows its count. A search shows only the downloads whose name, link or note contains the text as you
+type. A download's status is one of Waiting, Connecting, Downloading 47%, Finishing… (every byte is in; the file is
+being written out and named), Paused 47%, Finished, Failed (reason).
 
-## 3. Toolbar
+## 4. Rename, Move To and Note
 
-Left to right, each a monochrome icon button with a hover bubble (what it is, what it does, its shortcut) and an
-accessibility label. Buttons that don't apply to the selection are disabled.
+### 4.1 What they do
 
-| Id | Button | Hover text | Shortcut (macOS / Linux, Windows) |
-|---|---|---|---|
-| T1 | New Download | "New Download: add a link to download" | ⌘N / Ctrl+N |
-| T2 | Resume. With nothing selected it starts the waiting downloads as Start Queue does (oldest first, no more at once than S4) | "Resume: continue the selected downloads, or with none selected start the waiting ones" | ⌘R / Ctrl+R |
-| T3 | Pause | "Pause: stop the selected downloads, keeping what's downloaded" | ⌘. / Ctrl+. |
-| T4 | Start Queue | "Start Queue: download waiting items one after another" | ⇧⌘R / Ctrl+Shift+R |
-| T5 | Stop Queue | "Stop Queue: stop starting new items from the queue" | — |
-| T6 | Stop All | "Stop All: stop the queue and pause every running download" | ⌥⌘. / Ctrl+Alt+. |
-| T7 | Delete | "Delete: remove the selected downloads from the list" | ⌘⌫ / Delete |
-| T8 | Settings | "Settings" | ⌘, / Ctrl+, |
-| T10 | Search (🔍): opens the find bar (§2) | "Search: show only downloads whose name, link or note contains some text" | ⌘F / Ctrl+F |
-| T11 | Keep on Top (📌, between Settings and Search; filled and tinted while on). On Linux (GNOME on Wayland lets no app keep itself above others) the app installs a small GNOME Shell extension of its own, `keep-on-top@herbsdownloadmanager.org`, and asks it; GNOME starts a newly installed one only at the next login, so the first time it says to log out and back in once, and Keep on Top stays on. On a desktop without GNOME Shell it says Keep on Top needs GNOME and turns off | "Keep on Top: keep Herb's DM above every other app's windows" | ⌃⌘T / Ctrl+Alt+T (Linux: Ctrl+Super+T, since Ubuntu opens a terminal on Ctrl+Alt+T) |
-| T9 | Main Menu (☰, after the search field on macOS and Windows; the left corner on Linux) | "Main Menu: every command, from File, Edit, Tasks, View, Window and Help to Settings and Quit" | — |
-
-Separators group T2–T3, T4–T5, T6, T7 and T8, as in AB Download Manager.
-
-Icons use each platform's own monochrome symbols, never another app's artwork:
-
-| Action | macOS (SF Symbols) | Linux (Adwaita symbolic) | Windows (Segoe Fluent Icons) |
-|---|---|---|---|
-| New Download | `link.badge.plus` | `list-add-symbolic` | Link with a small Add |
-| Resume | `play.fill` | `media-playback-start-symbolic` | PlaySolid |
-| Pause | `pause.fill` | `media-playback-pause-symbolic` | PauseSolid |
-| Start Queue | `text.line.first.and.arrowtriangle.forward` | `media-seek-forward-symbolic` | three lines, a small PlaySolid before the first |
-| Stop Queue | `stop.circle` | `media-playback-stop-symbolic` | a circle with a small StopSolid |
-| Stop All | `stop.fill` | `process-stop-symbolic` | StopSolid (rounded) |
-| Delete | `trash` | `user-trash-symbolic` | Delete |
-| Settings | `gearshape` | `emblem-system-symbolic` | Settings |
-| Search | `magnifyingglass` | `system-search-symbolic` | Search |
-| Keep on Top | `pin` / `pin.fill` | `view-pin-symbolic` | Pin / Pinned |
-| Main Menu | `line.3.horizontal` | `open-menu-symbolic` | GlobalNavigationButton |
-
-## 4. Menus
-
-Every menu is in the **Main Menu** (☰, T9), as in Herb's Terminal: one submenu per menu below, following AB Download
-Manager's File / Tasks / Tools / Help fitted to each platform's conventions (Edit and Window are the standard menus),
-then Settings…, About Herb's Download Manager, Hide Herb's DM (macOS) and Quit Herb's DM. On macOS the system menu bar
-keeps only the app menu (Herb's DM), which macOS always shows there. On every platform the shortcuts work from any of
-the app's windows (Close Window and Minimize act on the window in front), Cut, Copy and Paste in text fields included.
-
-| Menu | Items |
-|---|---|
-| Herb's DM (macOS menu bar only) | About Herb's Download Manager · Settings… ⌘, · Hide Herb's DM / Hide Others / Show All · Quit Herb's DM ⌘Q |
-| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W · (Linux: Exit) |
-| Edit | standard (Undo, Cut, Copy, Paste, Select All) · Find ⌘F (opens the find bar) |
-| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Note… · — · Delete ▸ (Selected ⌘⌫, All Finished, All Unfinished, All Missing Files, Entire List) |
-| View | Show Sidebar ⌃⌘S · Keep on Top ⌃⌘T (checkmark while on: every window of the app stays above other apps' windows, full-screen ones included; remembered) · Columns ▸ · Show Download Window ⌘O |
-| Window | standard (macOS); Minimize ⌘M · Zoom · — · Bring All to Front (Windows, Linux) |
-| Help | Herb's Download Manager Help ⌘? (F1 on Linux and Windows): opens the guide, `HELP.md`, on the project's page |
-| (end of the Main Menu) | Settings… ⌘, · About Herb's Download Manager · — · Hide Herb's DM ⌘H (macOS; Ctrl+H on Windows, which closes the window to the notification area) · Quit Herb's DM ⌘Q |
-
-**About Herb's Download Manager** shows the app's icon, name, version and core version ("Version 0.1.178 (core
-0.1.178)"), "A download manager · Many connections ·
-Mirrors · Streams", "By dunkelherzmann" and the project's address as a link that opens it in the browser.
-
-**Alerts and sheets** (Delete, a name in use, sign-ins, the scheduler's countdown…) answer the keyboard on the Mac as
-on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons, Return or
-Enter presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
-text field in an alert keeps Tab and the arrows for itself. Linux's dialogs do this on their own. Windows draws its
-alerts as the Mac's (the app's icon above a bold question and its explanation, centred; two buttons side by side with
-the default on the right, more stacked with the default on top), in the light or dark look, with the same keys.
-
-### 4.1 Download context menu
-
-Right-clicking downloads shows: Open · Open With ▸ · Show in Finder (Show in Folder) · Rename… · Move To… · Note… · — · Resume · Pause ·
-Restart · — · **Add Mirror…** · **Connections ▸** (Add Connection, Remove Connection, the live list) · — ·
-Copy Link · Properties · — · Delete. Items that don't apply are hidden (Connections for finished downloads) or
-disabled. Open With ▸ lists the apps the system suggests for the file, the default one first and marked "(default)";
-on Windows it ends with Choose Another App…, Windows' own "Open with" window. In the Linux Flatpak, which can't see the
-desktop's apps, it holds Choose an App…, the desktop's own app chooser.
-
-**Rename…** (F2 on Linux and Windows) and **Move To…** work on one finished download whose file is on disk; they are
-also in the Main Menu's Tasks. Rename asks for the new name, with the part before the extension selected; Move To asks
+**Rename…** and **Move To…** work on one finished download whose file is on disk.
+Rename asks for the new name, with the part before the extension selected; Move To asks
 for a folder, and the file keeps its name. The download stays in the list with its new name and folder. An existing
 file is never replaced: the app says "A file named “x” is already there". A move to another drive copies the file,
 checks the copy's size and only then removes the original.
 
-**Note…** (also in the Main Menu's Tasks) works on one download, finished or not: it asks for a line of text,
-shown in the Note column (L11) and found by the search (T10). Line breaks become spaces; a blank note removes it.
+**Note…** works on one download, finished or not: it asks for a line of text,
+shown with the download and found by the search (§2). Line breaks become spaces; a blank note removes it.
 The note is saved with the list.
 
 ## 5. Adding downloads
 
-### 5.1 New Download window (⌘N)
+### 5.1 New Download
 
 | Id | Field | Behaviour |
 |---|---|---|
@@ -208,25 +131,18 @@ folder and name chosen (copied to another drive if need be) and continues, or is
 is. **Cancel**, closing the window, changing the link, Skip in §5.6, the link becoming a mirror, or quitting discards
 what was fetched.
 
-### 5.2 Add from Clipboard (⇧⌘V, or ⌘V in the main window)
+### 5.2 Links in a text
 
-Every link in the clipboard's text opens the Add Links window (§5.3), where each is checked and a web page gives way
+Every link in the clipboard's text opens Add Links (§5.3), where each is checked and a web page gives way
 to the files on it. Links are read from a paste the way JDownloader reads one: `hxxp://` and `h**p://` count as
 `http://`; links run together (`…a.ziphttps://…b.zip`) are split; a link carried in another's query
 (`?u=https%3A%2F%2F…`) is listed too, after it; `www.` addresses count without `http://`, and so does a paste that is
-only one `example.com/path`. A copied part of a web page brings its links' relative addresses (`files/a.zip`) too:
-they count against the page it was copied from, whose address the browser stores with the copy (Chrome, Edge and other
-Chromium browsers on all three systems, Firefox on Linux and Windows). Pasting in the main window does the same: ⌘V
-(Edit ▸ Paste) on the Mac, Ctrl+V on Linux and Windows, whenever no text field (the find bar's) has the cursor; one
-that has takes the paste as usual.
+only one `example.com/path`.
 
-### 5.3 Add Links window (several links)
+### 5.3 Add Links: checking the links
 
-A list of the links found, each with a checkbox, name, size and folder, and a filter field. Clicking a column's
-header sorts the list by it, and clicking it again reverses the order, with the usual arrow in the header (hover text
-"Sort by name; click again for the reverse order" where the toolkit doesn't show one itself): names and addresses A to
-Z (case aside, numbers by value: "part 2" before "part 10"), sizes by bytes, smallest first (unknown sizes first).
-Checkboxes, the filter and Check All / Uncheck All work on the sorted rows as before. Each link is checked as it arrives, four at a time: its
+A list of the links found, each with a checkbox, name, size and folder, and a filter field.
+Each link is checked as it arrives, four at a time: its
 row gets the file's real name and size, a web page's row gives way to the files on it (§15), and a link that doesn't
 answer as a file is unchecked and says why: "Offline (404 Not Found)", "Offline (The server didn't answer)" or
 "Needs a sign-in". Ticking it again adds it all the same. **Treat as mirrors of
@@ -234,20 +150,14 @@ one file** combines the checked links into one download with mirrors (offered wh
 **Only the sound of streamed videos** (offered when a checked link is a stream) saves just the sound of each checked
 stream (§15); other files are added as they are. Buttons: Cancel, Add, Download. Links are added one at a time in list order, so links to the same file (the same
 name, and the same size when known) become one download and its mirrors (§7.1 M5); the footer line says so ("5
-links checked: 2 downloads with mirrors"), and afterwards the main window's footer sums up what was added. While the
-window is open, links, text and link files dropped on it, or on the main window or the Dock icon, join the list as
-more rows (several mirrors of one file at once, say); a link already listed is skipped, with a beep when none was new.
-While links are dragged over it, the window dims and shows "Drop links to add them". Add or Download with nothing
-checked beeps.
+links checked: 2 downloads with mirrors").
 
-### 5.4 Drag and drop
+### 5.5 Batch Download
 
-Links, text, a web page's HTML (the addresses of its links), and text-based files (§5.7) dropped on the window or
-the Dock icon open the Add Links window with every link they contain. The pointer shows the copy sign only when what
-is dragged holds links. Copied web pages count too: Add from Clipboard and Watch the clipboard read their HTML as well
-as their text. On Windows, files handed to the `.exe` (Open with, a drop on its icon or shortcut) open
-Import Links the same way, in the copy already running if there is one; on Linux, text files opened with the
-app from the file manager (Open With) do too.
+A link with a range placeholder makes a series: `https://example.com/img^(###1-100).jpg` gives `img001.jpg` …
+`img100.jpg`. Ranges are decimal (`#` pads to that many digits), hexadecimal (`H` or `h` after the range) or
+alphabetical (`a-z`, `AA-BZ`), and several ranges are separated by commas. A preview shows the first and last
+links and the count before they go to the Add Links window.
 
 ### 5.6 A name in use
 
@@ -255,7 +165,7 @@ app from the file manager (Open With) do too.
 fitted before the file is made: characters some system refuses (`/ \ : * ? " < > |` and control characters) become
 `_`, leading dots and trailing dots and spaces go, a Windows device name (`CON`, `NUL`, `COM1`…) gets `_` after it,
 and a name longer than 230 bytes (room for " (2)" and the part file's suffix within every system's 255) is
-shortened before its extension, which is kept. On Windows the whole path is also kept under 250 characters.
+shortened before its extension, which is kept.
 
 Whenever a download is added (New Download, Add Links, Import, clipboard, drop, Batch), a **different** file with
 the same name, whether a download in the list (finished, or unfinished with another size) or a file in the folder, asks:
@@ -270,14 +180,14 @@ name. Replace moves the existing file to the Trash and removes its download from
 mirrors of the kept or replacing download, or skipped too. A link to the same file as an unfinished download is
 not a clash: it becomes its mirror (§7.1 M5).
 
-### 5.7 Import Links (⇧⌘O)
+### 5.7 Import Links
 
 File ▸ Import Links… chooses one or more files and opens the Add Links window with every link in them. It reads any
 text-based file: with no extension, `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.html`, rich text and word-processor
 files (`.rtf`, `.rtfd`, `.doc`, `.docx`, `.odt`, web archives; their hyperlinks count too, not only the visible
 text) and `.webloc` bookmarks. A file that isn't text (a zip, an image) has no links, and the app says so.
 
-### 5.8 Export Links (⇧⌘E)
+### 5.8 Export Links
 
 File ▸ Export Links… saves the selected downloads' links, or every download's when none is selected, as a text file
 ("Herb's DM links 2026-11-10.txt"). Each file's name comes with its link and its mirrors under it, drawn as a tree
@@ -293,24 +203,15 @@ the way `tree` draws a folder, oldest download first:
 ```
 
 Import Links reads it back: Add Links gathers the links to each file into one download and its mirrors again.
-`hdm export [ID…]` prints the same tree, and the MCP tool `export_links` returns it. It is off while the list is
-empty.
+It is off while the list is empty.
 
-### 5.5 Batch Download (⇧⌘N)
+## 6. A download's details
 
-A link with a range placeholder makes a series: `https://example.com/img^(###1-100).jpg` gives `img001.jpg` …
-`img100.jpg`. Ranges are decimal (`#` pads to that many digits), hexadecimal (`H` or `h` after the range) or
-alphabetical (`a-z`, `AA-BZ`), and several ranges are separated by commas. A preview shows the first and last
-links and the count before they go to the Add Links window.
-
-## 6. Download window
-
-Opens for a download from the list (double-click or ⌘O). Its title is the file name.
+Each download has a view of its own (the desktop's Download window, Part II §6; Android's download tab, Part III §6):
 
 - **Header**: progress bar drawn as the file's segments (a segment's downloaded part green once it is complete, in
   the accent colour while a connection works on it, grey while it waits; a thin line where each segment starts; the
   gaps still to fetch left empty; a finished download all green), percentage, downloaded / total, speed, time left.
-- **Buttons**: Resume / Pause (one toggling button), Close. Closing the window never stops the download.
 - **Tabs**:
   - **Info**: link, folder, size, resumable or not, date added, date finished, checksum.
   - **Connections**: one row per connection: source (host), byte range, downloaded, speed, state (Connecting,
@@ -338,8 +239,6 @@ Mirrors can be added at every stage:
 | M1 | Before | the Mirrors field of the New Download window (§5.1), or "Treat as mirrors of one file" (§5.3) |
 | M2 | During | Add Mirror… (⌥⌘M, context menu, Mirrors tab) on a running download: the mirror is checked at once and new or freed connections start using it without a pause |
 | M3 | After | Add Mirror… on a paused, waiting, failed or finished download: the mirror is saved with the download and used when it resumes or restarts |
-
-| M4 | Any | links dropped on an unfinished download in the list (§2) |
 | M5 | Adding | a link added in any way (New Download, Add Links, clipboard, drop, Batch) that names the same file as an unfinished download (the same file name, and the same size when both are known) becomes that download's mirror instead of a second download; Download also resumes it |
 
 Add Mirror… takes one address per line. A mirror equal to an existing source is ignored. A mirror that turns out
@@ -367,11 +266,9 @@ connections, speed and bytes served; each cell's hover text is its whole text. U
 moves its connections to the others; checking it again makes it available. The original link can be unchecked too,
 as long as one source stays on.
 
-**Copy Link** (a button beside Add Mirror…, on right-clicking a source, and ⌘C / Ctrl+C in the list) puts the selected
-source's address, the main link's or a mirror's, on the clipboard.
+**Copy Link** puts the selected source's address, the main link's or a mirror's, on the clipboard.
 
-**Make Main Link** (a button beside Add Mirror… and Remove, and on right-clicking a mirror; hover text "Make Main Link:
-the selected mirror becomes the download's link, and the link becomes a mirror. What was downloaded is kept") makes
+**Make Main Link** makes
 the selected mirror the download's link; the old link goes first among its mirrors. A running download goes on
 without a pause, and a stopped one keeps what it has. The download does it on its own too: when it stops (finished,
 paused or failed) with its link failed (gone, behind a sign-in, another file or a web page) and a mirror that served
@@ -476,6 +373,564 @@ hand-written list alone until it's changed there.
   the new password blank removes it, after a confirmation, and stores them as plain text. On Linux the list is a
   group in Settings itself.
 
+## 10. Stop and resume
+
+- **Pause** stops a download's connections and keeps every downloaded byte. The resume state (sources, validators,
+  remaining ranges) is saved with each pause, every 5 seconds while downloading, and on quit.
+- **Resume** reconnects to the working sources and fetches only the remaining ranges. It works after quitting the
+  app, a crash, a restart or a power loss: at launch, downloads that were running come back Paused, with their
+  ranges checked against the `.hdpart` file.
+- **Can't resume**: when no source supports ranges, Pause asks "This download can't be resumed and will start over.
+  Pause anyway?" with Cancel as the default.
+- **A changed file**: a resumed range is checked against the server's validator (`ETag` or `Last-Modified`); on a
+  server that gives none, the range starts 32 KB early and those bytes are compared with what was saved. A
+  difference fails the source with *File changed on the server*.
+- **Expired link**: adding a working mirror (§7.1 M3) to a failed or paused download replaces the dead source and
+  continues from where it stopped.
+- **Restart** discards the downloaded data (after confirming, Cancel the default) and starts again from all sources.
+- **Quit** while downloads run asks "Downloads are running. Pause them and quit?" (Cancel the default) on every
+  platform; quitting pauses them, and they resume at the next launch if they were running.
+- **Delete** takes downloads off the list, and their files too when asked, through the core's Trash
+  (`Manager::trash`): the system's Trash on the desktop (Part II §10), the app's own on Android (Part III §10).
+
+## 11. Queue
+
+One queue holds downloads that were added but not started. **Start Queue** starts waiting downloads in the order they
+were added while fewer than "Downloads at once" are running (every running download counts); **Stop Queue** stops
+starting new ones and lets running ones finish. A download started with Download (§5.1) or Resume runs at once,
+whatever the queue's limit. While the queue runs, a download added with Add starts as soon as there is room. **Stop
+All** stops the queue too, so pausing everything doesn't start the next waiting download. Whether the queue runs is
+remembered: a queue running at quit runs again at the next launch.
+
+### 11.1 Scheduler
+
+Settings has a Scheduler group:
+
+| Id | Setting | Default |
+|---|---|---|
+| Q1 | Start the queue at (a time, local) | Off, 01:00 |
+| Q2 | Stop the queue at | Off, 07:00 |
+| Q3 | On (Mon … Sun) | every day |
+
+- At the start time, on a chosen day, the queue starts (Start Queue). At the stop time it stops, and downloads still
+  running pause and go back to waiting in the queue, so the next start carries on with them. A stop time no later
+  than the start time is the next morning's; with no start time, the stop happens on the chosen days.
+- The times are checked every second. A time missed while the app was closed or the computer slept counts when the
+  app next looks, and only the latest one: after a start and a stop were both missed, the queue stays stopped.
+  Changing the schedule counts from then on, so a time already past today doesn't fire.
+- The queue is done when it was running, had something to do, and has nothing left running or waiting (a failed
+  download doesn't hold it up).
+- Kept in `settings.json` under `schedule`, and when it last looked in `queue.json`.
+
+## 13. Browser extension
+
+The browser extension (`extension/`) finds what web pages load and play, and hands downloads to the app with the
+browser's cookies and page. One copy serves both apps: the desktop's browsers run it (Part II §13), and the Android
+app runs it unchanged inside its own browser (Part III §13). In any browser:
+
+- **The page's own download button.** On every page and frame, a small button with the app's icon shows just right
+  of the middle of what's on screen of the file under the pointer or finger (a corner held players' own ✕), 22 px with a
+  mouse and 44 px on a touch screen, and goes 0.8 s after the pointer leaves. Files are: a link to a file
+  (its address ends in a file type the page scan knows, §15, such as `.zip`, `.pdf`, `.dmg`, `.mp4` or `.m3u8`, or
+  the link has `download`), a picture (from 48 × 48 pixels), a picture drawn as an element's background (not the
+  page's own), a video or sound (players' layers over a video don't hide it, nor a picture covering most of it, such as
+  the cover Instagram's feed shows before a video plays), and an embedded document (`<embed>`,
+  `<object>`). A link to a file wins over what it holds, so a thumbnail that links to its full picture gives that
+  picture; the button sits level with the middle of what's on screen of the bigger of the two, its near edge 48 px
+  right of it, clear of the play button players centre there (left of the middle when the right has no room), and
+  beside a link too small to hold it. A
+  picture, video or sound only the page can read (its own `blob:`, or its own site's address that its service worker
+  answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
+  (Facebook's stories) is found all the same. Its hover
+  text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
+  once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
+  the click. Right-clicking the button hides it at once (the browser's menu doesn't open); a long press opens a small
+  pop-up under it, Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
+  video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
+  through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
+  with nothing to match the button
+  turns red with "Nothing to download yet: play it first." The button turns green with a ✓ for 2 seconds when the
+  app took it, red with "!" and the reason for 5 seconds when not. It sits in its own closed shadow root, so the
+  page's styles can't change it. Embedded content works as the page itself does: frames from other sites, frames a
+  page writes itself (`srcdoc`, an `about:blank` frame filled by the page, which keeps the button after
+  `document.open`), the files inside web components (their shadow roots, open or closed), and YouTube's player
+  embedded in another site (§15). A file in a frame is handed over with that frame's address as its Referer, or its
+  page's for a frame the page wrote, unless the browser saw the request itself.
+- A download the extension hands over is asked for as the browser asked: its User-Agent, the page as Referer (when
+  the browser saw a player fetch it, exactly that request's Referer, Origin and User-Agent, none when it sent none,
+  and the rest of its lines (Accept, Accept-Language, Sec-Fetch-*, Sec-Ch-Ua*, its own tokens; not its cookies,
+  which go apart, nor Host, Range or lengths), which servers behind Cloudflare check on a stream's pieces: a
+  player embedded from another site sends its frame's address or nothing, and its server refuses any other; kept an
+  hour, and with the listed item so the extension's background script going to sleep doesn't lose them; an empty
+  Referer replaces one the app remembered for the site; for a stream whose own address the browser didn't see
+  asked, the last headers the tab sent to its host), and otherwise
+  the page's Origin when the request goes to another site (as a web player's fetches do), with every request of
+  that download (a stream's playlists, keys and pieces too). Guarded streams refuse pieces to a downloader that
+  introduces itself otherwise (403). When a stream is still refused, its failure says why if its links tell: a
+  token that expired ("The stream's link expired at 15:26: open its page again and add it anew") or one tied to the
+  browser's network address.
+  A master playlist that answers no one but its player (Dailymotion's, while its quality playlists and pieces answer
+  anyone) is read by the extension as the player read it, or taken from the copy kept when it was listed, and handed
+  over as text: the app keeps it as `manifests/<sha256>.m3u8` in the data folder, each address in it made whole
+  against the master's own, and downloads from it. The check before adding asks with the player's headers too.
+- **Links tied to an address family.** Sites tie a stream's links to the address of the browser that asked for them,
+  sometimes its IPv6 network for one link and its IPv4 address for the next. A link that names the viewer's address
+  (a token's `ip` or `ip_cidr`, or a public address written in its path or query) is fetched over that family. A
+  request refused (403) over one family, from a host that has the other, is asked once more over the other, and the
+  family that works is remembered for that host. This holds for a stream's playlists and pieces, and for every
+  request of a file download.
+- The cookies and page arrive as a sign-in for the link's site for this session only (§9.1): they're never written
+  to disk, and they keep a saved sign-in's user name and password.
+
+## 15. Streamed video and sound
+
+Sites stream video as HLS (an `.m3u8` playlist of pieces) or DASH (an `.mpd` manifest). The app downloads the
+pieces and joins them into one `.mp4` file with its own code in the shared core, never re-encoding anything: each
+picture and sound sample keeps the bytes the site sent, so the file has the site's quality.
+
+- **HLS:** a master playlist's quality is chosen by S13, or for that stream in the extension's list or `hdm add
+  --quality`: the best one (the most pixels, then H.264 or H.265 over VP9 or AV1, then the most bits a second; every
+  player opens H.264 and H.265, while QuickTime doesn't play VP9 in an MP4) whose picture is at most that many lines
+  (its shorter side, so a tall phone video's 720p is 720 wide), or the smallest when every one is bigger; Highest
+  takes the best. HDR versions (`VIDEO-RANGE` PQ or HLG) are left out when a standard version exists, since most
+  screens show them washed out; a stream that gives no picture sizes takes its best. Its separate sound track, when
+  it has one, is the first language of S14 (or the one chosen for it) that its group has, `en` matching `en-US`;
+  else the group's default, the stream's own sound. Pieces may be MPEG-TS (`.ts`), MP4 fragments
+  with an init section, or packed audio (bare AAC or MP3 frames behind an ID3 tag giving their time, as YouTube's
+  sound comes); byte ranges, AES-128 encryption and discontinuities are handled. Protected streams
+  (SAMPLE-AES, FairPlay, Widevine and other DRM) are refused with "This stream is protected (DRM): it can't be
+  saved", never broken.
+- **Subtitles (S15):** a stream keeps the subtitles S15 asks for (or `hdm add --subtitles`, MCP `subtitles`) as
+  subtitle tracks in its MP4 (`tx3g`, which QuickTime, VLC, IINA and ffmpeg's mov_text read), each labelled with its
+  language (ISO 639-2, `eng`, `deu`), alternatives to each other and off until a player turns one on. The picture and
+  sound are untouched. HLS: the variant's SUBTITLES group, WebVTT pieces, one track per language, forced subtitles
+  (signs only) left out; X-TIMESTAMP-MAP places cues on the picture's clock, and cues without it count from the
+  stream's start. DASH: WebVTT kept as one file per language (subtitles inside MP4 pieces aren't read yet). Cues
+  lose WebVTT's markup and styling; overlapping ones show on separate lines. A language whose subtitles can't be read
+  is left out without failing the video; live recordings and sound only keep none.
+- **A stream's mirrors:** a stream download tries its link first, then each mirror in turn, until one gives the
+  stream; its pieces all come from that one source (each source cuts its own), so a mirror takes over the whole
+  stream rather than sharing it. The Mirrors tab shows each one's state, the one that served it becomes the link
+  (as for files, §7.3), and Make Main Link works for streams too.
+- **A section of a long video:** the extension's **Download Section…** (under ▾, HLS streams) asks **From** and
+  **To** (hours, minutes and seconds; To filled in with its length, From with 0:00:00) and downloads only the pieces
+  that cover that part, joined into one MP4 as a whole stream is, never re-encoded: the file starts and ends on the
+  stream's piece boundaries, so it's a few seconds wider than asked at most. It's named after the part:
+  "Rain (1h02m00s–1h10m00s).mp4". Without To, it runs to the end. `hdm add --from --to` does the same. A section
+  past the stream's end fails saying how long the stream is ("The section starts after the stream ends (12h01m01s
+  long)"); live streams and DASH manifests refuse a section for now, and a whole video file isn't split.
+- **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound Only**,
+  `hdm add --sound-only`) downloads just its sound track and saves it as it came, never re-encoded: AAC as an `.m4a`
+  file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
+  the start and becomes `.mp3` when the sound turns out to be MP3. A separate sound track (HLS's chosen as above, or
+  DASH's best) is the only playlist fetched; when the sound is inside the picture's pieces, a sound-only variant is
+  taken if the master lists one (its codecs name no picture), else the chosen quality's pieces, whose picture is
+  left out of the file. A stream with no sound fails with "This stream has no sound to save"; Dolby (AC-3) sound,
+  which can't be kept on its own here, fails saying so. A whole video file isn't split: sound only is for streams.
+- **In the list:** a link whose address ends in `.m3u8` (added in any way: New Download, Add Links, `hdm add`, the
+  browser extension) becomes a stream download, named after the playlist as `.mp4`: its own name, or the folder
+  it's in when the playlist has a generic one (`index`, `master`, `playlist`, `chunklist`…), else the site's name.
+  Its pieces download several at once (up to 6, within "Connections per download"), within the speed limits, each
+  retried like a source (S6), into `<name>.hdparts` beside the file. The size shown is estimated from the pieces so
+  far. Pause keeps the pieces already in, and Resume fetches only the rest; once every piece is in, the file is
+  joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too.
+- **Live streams** (a playlist with no end) are recorded: the playlist is read again about once a piece's length,
+  and new pieces are added as they come. A live stream that ends finishes like any other; **Pause** ends the
+  recording and saves what was recorded.
+- **Joining:** MPEG-TS pieces with H.264 or H.265 video and AAC or MP3 sound become an MP4 with the same samples;
+  MP4 fragments are copied sample by sample, keeping their init section's edit lists (the sound's start against the
+  picture), and each fragment starts at its own stated time (a sample before it lasts until then, so durations
+  rounded by the stream don't add up to a drift). Packed audio is placed by its ID3 time, on the same clock as the
+  picture. The index (`moov`) goes first, so the file plays before it's read to the end. A piece whose
+  timestamps start again is placed right after the previous one. Kept pieces are noted with the version of each
+  track they belong to (its quality's codecs, size and rate; its sound's name), and a track's pieces are set aside
+  when a resumed stream's chosen version differs, never joined with another's. A codec MP4 isn't given here (AC-3 sound) leaves
+  the pieces joined as one `.ts` file instead.
+- **Held to ffmpeg's standard:** the core's tests join streams of each kind and compare the result with ffmpeg's own
+  join (`-c copy`): every decoded picture and sound block the same, at the same times (within a millisecond), sound
+  and picture as far apart as before. ffmpeg is only the tests' reference; the app never uses it. macOS doesn't
+  decode MP3 sound inside MP4 (ffmpeg's file behaves the same); other players do.
+- **The browser extension's list:** the extension notes what each tab loads that can be downloaded, in the order
+  seen: stream playlists (HLS by an `.m3u8` address or an `mpegurl` type; DASH by `.mpd` or `dash+xml`) and whole
+  video and sound files (by a `video/` or `audio/` type, or a media file's extension with no type). Left out:
+  stream pieces (`.ts`, `.m4s`, `video/mp2t`…), ranges and files under 1 MB that a page's script fetched (pieces
+  of a player's stream), sounds under 64 KB a page plays (clicks, chimes), scripts, styles and pages. On a page
+  that plays a DASH stream, video and sound files under 20 MB are left out too (its pieces), those seen before the
+  manifest included. A file is named by its Content-Disposition (`filename*=` first, then `filename=`) when the
+  server gives one, and counts as media by that name when its link says nothing (`/dl?id=7` sent as
+  `Talk.mp3`). An address that only hints at a stream (`/api/playlist/master/`, `hls` as a part of its path, `m3u8`
+  in its query) is read once to see whether it is one, at most 20 a page. A playlist is read again as its page asked
+  for it: with the headers the page sent (kept 10 minutes), Referer, Origin and User-Agent set by a browser rule for
+  that one address and removed after. A master
+  playlist is read once and its quality and sound playlists are left out of the list. Vimeo's player
+  (`player.vimeo.com`, usually framed by another site's page) plays from a JSON playlist of its own (`playlist.json`),
+  which isn't listed; its HLS master, which its settings in its frame name with the video's length, is, once the
+  player's frame has loaded (before it plays) and when it reads its playlist. The list is forgotten when the tab goes
+  to another page.
+**The page's own download button** (§13) finds the file a video plays through a `blob:` address (sites that fetch
+the next videos before they're shown and play them through one, as TikTok and reels do) by its length (within half a
+second; the closest wins) and picture size, against each file the tab fetched, read from its index in its first
+512 KB with the page's cookies; then the video in the page's data closest to it in length (within 1.5 s); then the
+tab's stream that the list shows first. Before length, a video in the page's data whose post or story the page names
+wins: the button hands over the parts of the page's address (`/stories/<user>/<id>/`) and of the links to posts
+around the video (`/p/<code>/`, `/reel/<code>/`), so stories of the same length (many are 15 s) are told apart. When no
+fetched file matches and the `blob:` address holds a whole file (a video or sound the page decrypted itself, as
+WhatsApp Web plays them: what the tab fetched is encrypted), the page sends its own copy to the app, a megabyte at a
+time, and the app keeps it as it is, named by the page's title and the file's type (`.mp4`, `.webm`, `.mov`, `.ogg`,
+`.m4a`, `.mp3`); the tab must stay open until it's done. A stream played through `blob:` can't be read that way and
+goes on to the page's data and the tab's stream. A file whose link has no file's name in it is listed under its page's title, as the app
+names it.
+A stream is named after its page ("<title>.mp4"), whatever its address; a file after its link, or its page when the link's name has no
+  media extension. A file a player fetches in pieces by byte range in its address (`bytestart`, `byteend`,
+  `range`) is never listed (one such piece was a reel's fragments without its beginning or sound). When the list
+  opens, the extension also reads the page's scripts for DASH manifests in its data (JSON strings holding `<MPD`,
+  as Facebook's reels) and lists each once, first, as "Video with sound · 720p · 2:07" under the page's title; a
+  click hands the manifest to the app. Manifests a page receives later in its data replies (Instagram's and
+  Facebook's feeds load each reel's `video_dash_manifest` through GraphQL as you scroll) are listed the same way: a
+  small script in the page's own world (`content-main.js`) reads each XMLHttpRequest text reply, and each fetch reply
+  typed JSON or JavaScript under 20 MB (from a copy), that mentions "MPD", and passes the manifests on; the extension
+  keeps the newest 30 (4 MB at most) for the tab while it stays on the same site (Instagram's stories change the
+  address for each story, and the next ones arrive before they show). The page sees no difference. Manifests are
+  read from the JSON (a reply may start with `for (;;);` or hold one per line), with `<` written `\u003C` or
+  `\u003c`, and each keeps the ids of the post or story holding it and of the objects around it (`pk`, `id`, `code`).
+- **YouTube.** YouTube's player streams a video only through its own protocol (SABR: `POST` requests to `videoplayback`
+  with protobuf bodies, answered in UMP parts), and its addresses need a token the player makes, so neither the app
+  nor a page scan can fetch it. The extension downloads it in YouTube's page itself (`youtube.js`, in the page's own
+  world on www, m and music.youtube.com and in YouTube's embedded players): it learns from the player's own requests the streaming address (with its
+  `n` value already worked out by the player) and the streamer context with its token, keeping each request by the
+  streaming settings it carries, so an advert's stream is never taken for the video's. It then asks for the video's
+  picture and sound as the player does: what it has (each track's pieces so far), where the player is, the
+  playback cookie and contexts the server gives back, following redirects and backing off as told, each piece
+  once and in order. The layout of the protocol follows the open-source googlevideo project (MIT).
+  - On a watch page (`/watch`, `/shorts/`, `/live/`; live streams aren't offered), the list shows the video first as
+    a card: YouTube's own picture of it with its length, the badge YOUTUBE, its title, "YouTube video · <channel> ·
+    <length>", and a quality picker with each size ("720p · 99.9 MB"; MP4 pictures only, H.264 before AV1 at the
+    same size, the best chosen). **Download** adds it, **Sound Only** (under ▾) takes just the sound as `.m4a`. The
+    page's own download button on YouTube's player does the same with the best quality. The video is the one the
+    page's address names (`watch?v=`, `/shorts/`, `/live/`), from the player that plays it: Shorts play in their own
+    player (`#shorts-player`), watch pages in `#movie_player`. The site's naming rule
+    names it; without one it's named after the video's title.
+  - YouTube's player embedded in another site's page (`youtube.com/embed/<id>`, `youtube-nocookie.com/embed/<id>`):
+    the page's own download button on it downloads the embed's video at the best quality, streamed by the embed's
+    frame the same way; the tab's page names it by its site's rule. On a watch page, only the page's own player is
+    asked, never a YouTube frame inside it.
+  - The app makes the download first (always its own, never a mirror of another, and started at once, since the page
+    streams it now) with an `hdm-feed:<id>?size=<bytes>` link, then the page streams: each piece goes from the page
+    through `content.js` and the background script to `hdm`, whose `feed` command stores it in the download's
+    `.hdparts` folder (asked again for a minute while the app opens or the download hasn't started); at the end the
+    app joins the picture and sound into one MP4, as any stream's. The YouTube tab must stay open until it's done.
+  - Pause or Cancel in the app tells the page to stop. A fed download can't continue where it stopped (its pieces
+    come only from its page): resumed, or when the page sends nothing for 90 seconds (its tab was closed), it fails
+    with "The browser stopped sending it: download it again from its page". YouTube's own errors are shown as they
+    come ("YouTube refused the stream (403).").
+  - It needs YouTube's player to have started streaming the video (after any advert): before that the list's
+    Download says "Play the video for a moment first (after any advert), so YouTube's player starts streaming it."
+  - **Pasted into the app.** A YouTube link (`watch?v=`, `/shorts/`, `/live/`, `/embed/`, `youtu.be/`) pasted, dropped,
+    typed or imported into Add Links isn't read as a page: its row says "Looking at the video…" while the app opens the
+    video's watch page out of sight (as a page's player above, up to 45 seconds) with `youtube.js` and a small bridge
+    of the core's in it (which answers YouTube's cookie question, asked in the EU, with "only the needed cookies",
+    `SOCS=CAI`, and loads the page again once: the question pauses the player). Once its player has played a few seconds (by then YouTube gives the page its full token), the
+    row gives way to the video: its title as the name (`.mp4`), "<size>, YouTube video", the size of the picture
+    Settings' stream quality picks (the best when none is set) and the sound. "Only the sound of streamed videos"
+    applies to it. Downloading it makes a fed download (`hdm-feed:app-yt_…`); when it starts (or starts again after a
+    pause, from the beginning), the app opens the page out of sight once more and feeds it the extension's way, so the
+    file is the same as the extension's. A live video says "Live YouTube video: it can be downloaded once the broadcast
+    has ended" (the extension leaves live videos out too); one whose page never played says "YouTube video: its page
+    didn't play it; try again, or download it from the browser".
+  - A request that drops while YouTube's answer is coming ("Load failed", "Failed to fetch") is asked again, up to
+    five times, a second longer each time; the player's newer token is taken as soon as one of its requests carries it.
+- **Scanning a page:** a web page's address typed in New Download (its size line says "A web page: Download lists
+  the files and media on it", and Download or Add opens Add Links for it), or pasted, dropped or imported into Add
+  Links, is read and its row gives way to the files and media found on it, each checked already: its name, size and
+  kind ("78.7 KB, Video", "300 KB, Document", "Video stream"). When the page's text names no video, sound or stream (its
+  player builds the video's address only while it runs; a video site's thumbnails don't count), Add Links says
+  "Looking at the page's player…" and opens the page out of sight and muted in a web engine of the platform's own
+  (Part II §15, Part III §15), in a view of its own that keeps no cookies or files, named to sites as the platform's
+  browser,
+  for up to 15 seconds (1.5 seconds more once a playlist turns up). It notes what
+  the page and its frames fetch or play, and the scan checks that with the frame as referer, so the row gives way to
+  the stream the player would have played. A page with nothing on it even then stays as an unchecked row saying "Web
+  page: no files found". A server's folder listing ("Index of /…", Python's "Directory listing for /…",
+  IIS's "[To Parent Directory]") gives every file in it, whatever its type or size, and its subfolders' files, three
+  levels down and at most 40 folders. On any page, archives split in parts (`.001`, `.7z.002`, `.r00`, `.z01`),
+  subtitles, e-books and model files count as files, and checksum, recovery and info files (`.sfv`, `.md5`, `.par2`,
+  `.nfo`, `.srt`) are kept however small. `hdm scan PAGE [--json] [--add]`, the MCP tool `scan_page` and the extension's
+  **Find Files on This Page** do the same. A link that is itself a file or a stream (a playlist, even one whose
+  address names no type) is listed as that one item.
+  - **From the browser:** the extension's list looks through the page as soon as it opens (and in the side panel,
+    whenever its tab shows another page), so nothing has to be played first; **Find Files on This Page** looks again.
+    Every kind of file it can download is listed (videos, streams, sounds, pictures, archives, documents,
+    programs, and anything else a server sends as a file). The results' heading, "Files on this page", has **At
+    least**, the smallest file to show: Any size (the default), 100 KB, 1 MB, 10 MB, 50 MB, 100 MB, 500 MB or 1 GB,
+    kept for next time; files of that size or bigger show, a file of unknown size always shows, and with all left
+    out the list says "No files of 1 MB or more on this page."
+    It hands the app the page as the browser shows it, after its scripts ran: every frame (embedded players
+    included), each with the browser's cookies for it, the addresses the frames already fetched, and the browser's
+    User-Agent. The app checks what they name with those cookies, the browser's User-Agent and the frame as referer.
+    Typed into the app, a page is read with the sign-ins saved for its site and a browser's User-Agent (sites send
+    other programs a bare page without its player).
+  - **Embedded players:** frames and players the page embeds (`<iframe>`, `<frame>`, `<embed>`, `<object>`, JSON-LD's
+    `embedUrl`) and a page that only sends its visitor on (`<meta http-equiv="refresh">`) are read too, two levels
+    deep, at most 12 pages in all, each with the page that embeds it as referer.
+  - What's looked at: the page's links and sources (`href`, `src`, `data-src`, `srcset`, `content`, `poster`…),
+    full addresses anywhere in its scripts and data, quoted paths ending in a known file type (`"clip/
+    index.m3u8"`, as players write them), and addresses a player's setup names as its media by key (`"file":`,
+    `"src":`, `"hls":`, `"video_url":`, `"contentUrl":`…), whatever their address looks like (up to 60 on a page).
+    Addresses hidden in the text are decoded first: JSON and script escapes (`https:\/\/`, `\u002F`, `\x2F`), HTML
+    entities (`&#47;`), percent-encoding (`https%3A%2F%2F`, also twice), base64, and scripts packed with the common
+    `eval(function(p,a,c,k,e,d)…)` packer (its word table is read; nothing is run). Nothing a site does to keep
+    downloaders out is got round: no captchas, waiting pages, sign-in forms, coded addresses or DRM.
+  - What's left out before asking: pages (`.html`, `.php`…), the site's own scripts, styles, fonts and icons
+    (`.js`, `.css`, `.svg`, `.woff`…), stream pieces (`.ts`, `.m4s`), and links with no file name that don't look
+    like a download path (`/download/…`, `?file=…`).
+  - Each candidate is checked with its server (up to 400 on a page, 8 at once, 4 to one server): it's listed when
+    its type is a file's (video, sound, picture, document, archive, program, any type sent as an attachment, or
+    anything over 2 MB that isn't text), or it is an HLS playlist or DASH manifest (read to be sure), at
+    least 50 KB for pictures (smaller are icons and thumbnails) and 10 KB for others. Broken links and protected
+    streams aren't listed. A master playlist hides its quality playlists; the page's one stream is named after the
+    page ("<title>.mp4"), several after their playlists. A file whose address gives a name without a type gets its
+    type's extension ("77" sent as `video/mp4` is "77.mp4"). The same name and size under two addresses is listed once.
+- **DASH:** a link ending in `.mpd`, or a manifest the browser extension finds in a page's data (Facebook carries
+  its reels' manifests in the page instead of loading them), is a stream download: the best video (the most
+  pixels, then the most bits a second) and the best sound, joined into one MP4 like HLS (S13 and S14 choose among HLS qualities and sound tracks only, for now). Pieces are found three
+  ways: one file per quality with its init section and index (`SegmentBase`, Facebook's reels: the index's
+  subsegments are the pieces, fetched by byte range), listed (`SegmentList`), or from a pattern (`SegmentTemplate`
+  with `$Number$` or `$Time$`, by piece length or a `SegmentTimeline`). Sound keeps its place against the picture as
+  the source has it (ffmpeg's join of two separate files starts each at zero instead). Protected tracks
+  (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
+  kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
+
+# Part II: Desktop only (Mac, Linux, Windows)
+
+The desktop app's window, toolbar and icons follow AB Download Manager's layout; its menus are in one Main Menu (☰),
+as in Herb's Terminal.
+
+The macOS version is the reference. The Linux and Windows versions look and work 1:1 like it, except the window
+controls: minimize, maximize and close sit on the right. On Linux the Main Menu (☰) takes the left corner of the title
+bar; on Windows it stays at the right end of the toolbar, as on the Mac, just before the window controls. Every version
+follows the system's light or dark appearance (on Windows, Settings ▸ Personalization ▸ Colors ▸ Choose your app mode),
+with the Mac window's colours in each.
+
+**App icon** (`icon/icon.svg`, its own design): a frosted-white drive, its lid narrower at the top, with a gray
+download arrow coming in from above and a blue light on the right of its base, on a blue macOS-style rounded square
+with a dark blue rim. `icon/make.sh` draws it for every platform: `macos/Resources/AppIcon.icns`,
+`linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and `windows/icons/app.ico`.
+
+## 1. Platforms and build
+
+| Platform | App | Build |
+|---|---|---|
+| macOS 15+, Apple silicon | Swift 6 + AppKit host over the shared core | Built on Mac |
+| Windows 11 | Rust Win32 host (`windows` crate) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`windows/installer`, Inno Setup; no administrator rights), for all users by `windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
+| Linux | Rust GTK 4 + libadwaita host (`gtk4-rs`) over the shared core, Flatpak `org.herbsdownloadmanager.app` | Built on Linux |
+
+## 2. Main window
+
+The layout, top to bottom:
+
+1. **Title bar**: the window controls, the title "Herb's Download Manager", the toolbar (§3), **Search** (🔍, T10)
+   and, at the right end on macOS (on Windows just before the window controls), the **Main Menu** (☰, §4). Search opens a find bar at the top right of the list,
+   as in Herb's Terminal: it shows only downloads whose name, link or note contains the text as you type, and Done (Esc)
+   hides it and shows every download again. Every menu is in the window, so on a wide screen no
+   command needs a trip to the top of the screen.
+2. **Toolbar** (§3).
+3. **Sidebar** on the left, resizable by dragging its edge: the status filters (§2.1).
+4. **Download list** (§2.2) to the right of the sidebar.
+5. **Footer**: number of selected downloads, number of active downloads, total download speed.
+
+Closing the window (its close button, Close Window, Hide Herb's DM) leaves the app running, so downloads carry on: on
+the Mac in the Dock, on Windows in the notification area, where a click on its icon brings the window back and a
+right-click offers Show and Quit, on Linux in the status area (a StatusNotifierItem, which GNOME shows through its
+AppIndicator extension and KDE itself), where a click on its icon or Show Herb's Download Manager brings the window
+back and Quit Herb's DM quits. Anything that needs the window meanwhile (Add Links from Watch the clipboard, a
+name-in-use question, a sign-in prompt) brings it back first. Opening the app again while it runs brings its window back; only one copy runs at a
+time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
+width and the list's columns and sort are remembered.
+Dropping links, text or `.txt`/`.html` files on the window adds every link found (§5.4); while dragging, the
+window dims and shows "Drop links here". Dropped on an unfinished download in the list (the row is highlighted),
+they become its mirrors instead (§7.1). The footer also shows a short note for a few seconds after a link becomes a
+mirror ("Added as a mirror of “file.zip”").
+
+### 2.1 Sidebar filters
+
+The sidebar lists §2's filters (F1–F5, Part I), each with its icon: All a folder, Downloading an arrow down, Paused a
+pause sign, Finished a checkmark in a circle, Unfinished a clock with an arrow.
+
+Each filter shows its count. Under each filter, file-type groups (Compressed, Documents, Music, Pictures, Video,
+Programs, Other) narrow the list by file extension. The groups are fixed; there are no tags and no user labels.
+
+### 2.2 Download list
+
+Columns, all sortable, every column but Name can be hidden from the header's context menu:
+
+| Id | Column | Content |
+|---|---|---|
+| L1 | Name | file icon by type, file name, thin progress bar under the name while unfinished |
+| L2 | Status | Waiting, Connecting, Downloading 47%, Finishing… (every byte is in; the file is being written out and named), Paused 47%, Finished, Failed (reason) |
+| L3 | Size | downloaded / total ("1.2 GB / 4.0 GB"; total "Unknown" when the server sends none) |
+| L4 | Speed | current speed |
+| L5 | Time Left | estimated time left |
+| L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data |
+| L7 | Mirrors | while it runs, sources in use / known ("2 / 3"); otherwise how many of its sources gave it data, of those known ("2 of 3"; a finished download from an older list counts its link) |
+| L8 | Date Added | default sort, newest first |
+| L9 | Date Finished | |
+| L10 | Location | destination folder |
+| L11 | Note | the user's own note (§4.1); shown by default, after Name |
+
+Double-clicking a finished download opens the file; an unfinished one opens its Download window (§6).
+
+## 3. Toolbar
+
+Left to right, each a monochrome icon button with a hover bubble (what it is, what it does, its shortcut) and an
+accessibility label. Buttons that don't apply to the selection are disabled.
+
+| Id | Button | Hover text | Shortcut (macOS / Linux, Windows) |
+|---|---|---|---|
+| T1 | New Download | "New Download: add a link to download" | ⌘N / Ctrl+N |
+| T2 | Resume. With nothing selected it starts the waiting downloads as Start Queue does (oldest first, no more at once than S4) | "Resume: continue the selected downloads, or with none selected start the waiting ones" | ⌘R / Ctrl+R |
+| T3 | Pause | "Pause: stop the selected downloads, keeping what's downloaded" | ⌘. / Ctrl+. |
+| T4 | Start Queue | "Start Queue: download waiting items one after another" | ⇧⌘R / Ctrl+Shift+R |
+| T5 | Stop Queue | "Stop Queue: stop starting new items from the queue" | — |
+| T6 | Stop All | "Stop All: stop the queue and pause every running download" | ⌥⌘. / Ctrl+Alt+. |
+| T7 | Delete | "Delete: remove the selected downloads from the list" | ⌘⌫ / Delete |
+| T8 | Settings | "Settings" | ⌘, / Ctrl+, |
+| T10 | Search (🔍): opens the find bar (§2) | "Search: show only downloads whose name, link or note contains some text" | ⌘F / Ctrl+F |
+| T11 | Keep on Top (📌, between Settings and Search; filled and tinted while on). On Linux (GNOME on Wayland lets no app keep itself above others) the app installs a small GNOME Shell extension of its own, `keep-on-top@herbsdownloadmanager.org`, and asks it; GNOME starts a newly installed one only at the next login, so the first time it says to log out and back in once, and Keep on Top stays on. On a desktop without GNOME Shell it says Keep on Top needs GNOME and turns off | "Keep on Top: keep Herb's DM above every other app's windows" | ⌃⌘T / Ctrl+Alt+T (Linux: Ctrl+Super+T, since Ubuntu opens a terminal on Ctrl+Alt+T) |
+| T9 | Main Menu (☰, after the search field on macOS and Windows; the left corner on Linux) | "Main Menu: every command, from File, Edit, Tasks, View, Window and Help to Settings and Quit" | — |
+
+Separators group T2–T3, T4–T5, T6, T7 and T8, as in AB Download Manager.
+
+Icons use each platform's own monochrome symbols, never another app's artwork:
+
+| Action | macOS (SF Symbols) | Linux (Adwaita symbolic) | Windows (Segoe Fluent Icons) |
+|---|---|---|---|
+| New Download | `link.badge.plus` | `list-add-symbolic` | Link with a small Add |
+| Resume | `play.fill` | `media-playback-start-symbolic` | PlaySolid |
+| Pause | `pause.fill` | `media-playback-pause-symbolic` | PauseSolid |
+| Start Queue | `text.line.first.and.arrowtriangle.forward` | `media-seek-forward-symbolic` | three lines, a small PlaySolid before the first |
+| Stop Queue | `stop.circle` | `media-playback-stop-symbolic` | a circle with a small StopSolid |
+| Stop All | `stop.fill` | `process-stop-symbolic` | StopSolid (rounded) |
+| Delete | `trash` | `user-trash-symbolic` | Delete |
+| Settings | `gearshape` | `emblem-system-symbolic` | Settings |
+| Search | `magnifyingglass` | `system-search-symbolic` | Search |
+| Keep on Top | `pin` / `pin.fill` | `view-pin-symbolic` | Pin / Pinned |
+| Main Menu | `line.3.horizontal` | `open-menu-symbolic` | GlobalNavigationButton |
+
+## 4. Menus
+
+Every menu is in the **Main Menu** (☰, T9), as in Herb's Terminal: one submenu per menu below, following AB Download
+Manager's File / Tasks / Tools / Help fitted to each platform's conventions (Edit and Window are the standard menus),
+then Settings…, About Herb's Download Manager, Hide Herb's DM (macOS) and Quit Herb's DM. On macOS the system menu bar
+keeps only the app menu (Herb's DM), which macOS always shows there. On every platform the shortcuts work from any of
+the app's windows (Close Window and Minimize act on the window in front), Cut, Copy and Paste in text fields included.
+
+| Menu | Items |
+|---|---|
+| Herb's DM (macOS menu bar only) | About Herb's Download Manager · Settings… ⌘, · Hide Herb's DM / Hide Others / Show All · Quit Herb's DM ⌘Q |
+| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W · (Linux: Exit) |
+| Edit | standard (Undo, Cut, Copy, Paste, Select All) · Find ⌘F (opens the find bar) |
+| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Note… · — · Delete ▸ (Selected ⌘⌫, All Finished, All Unfinished, All Missing Files, Entire List) |
+| View | Show Sidebar ⌃⌘S · Keep on Top ⌃⌘T (checkmark while on: every window of the app stays above other apps' windows, full-screen ones included; remembered) · Columns ▸ · Show Download Window ⌘O |
+| Window | standard (macOS); Minimize ⌘M · Zoom · — · Bring All to Front (Windows, Linux) |
+| Help | Herb's Download Manager Help ⌘? (F1 on Linux and Windows): opens the guide, `HELP.md`, on the project's page |
+| (end of the Main Menu) | Settings… ⌘, · About Herb's Download Manager · — · Hide Herb's DM ⌘H (macOS; Ctrl+H on Windows, which closes the window to the notification area) · Quit Herb's DM ⌘Q |
+
+**About Herb's Download Manager** shows the app's icon, name, version and core version ("Version 0.1.178 (core
+0.1.178)"), "A download manager · Many connections ·
+Mirrors · Streams", "By dunkelherzmann" and the project's address as a link that opens it in the browser.
+
+**Alerts and sheets** (Delete, a name in use, sign-ins, the scheduler's countdown…) answer the keyboard on the Mac as
+on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons, Return or
+Enter presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
+text field in an alert keeps Tab and the arrows for itself. Linux's dialogs do this on their own. Windows draws its
+alerts as the Mac's (the app's icon above a bold question and its explanation, centred; two buttons side by side with
+the default on the right, more stacked with the default on top), in the light or dark look, with the same keys.
+
+### 4.1 Download context menu
+
+Right-clicking downloads shows: Open · Open With ▸ · Show in Finder (Show in Folder) · Rename… · Move To… · Note… · — · Resume · Pause ·
+Restart · — · **Add Mirror…** · **Connections ▸** (Add Connection, Remove Connection, the live list) · — ·
+Copy Link · Properties · — · Delete. Items that don't apply are hidden (Connections for finished downloads) or
+disabled. Open With ▸ lists the apps the system suggests for the file, the default one first and marked "(default)";
+on Windows it ends with Choose Another App…, Windows' own "Open with" window. In the Linux Flatpak, which can't see the
+desktop's apps, it holds Choose an App…, the desktop's own app chooser.
+
+**Rename…** (F2 on Linux and Windows), **Move To…** and **Note…** are also in the Main Menu's Tasks; what they do is
+§4.1 of Part I. The note shows in the Note column (L11) and is found by the search (T10).
+
+## 5. Adding downloads
+
+### 5.1 New Download window (⌘N)
+
+A window with the fields of §5.1 (Part I), opened with ⌘N (Ctrl+N), the toolbar's New Download (T1) or File ▸ New
+Download….
+
+### 5.2 Add from Clipboard (⇧⌘V, or ⌘V in the main window)
+
+It reads the clipboard's links as §5.2 of Part I says. A copied part of a web page brings its links' relative addresses (`files/a.zip`) too:
+they count against the page it was copied from, whose address the browser stores with the copy (Chrome, Edge and other
+Chromium browsers on all three systems, Firefox on Linux and Windows). Pasting in the main window does the same: ⌘V
+(Edit ▸ Paste) on the Mac, Ctrl+V on Linux and Windows, whenever no text field (the find bar's) has the cursor; one
+that has takes the paste as usual.
+
+### 5.3 Add Links window (several links)
+
+The window shows the rows of §5.3 (Part I). Clicking a column's
+header sorts the list by it, and clicking it again reverses the order, with the usual arrow in the header (hover text
+"Sort by name; click again for the reverse order" where the toolkit doesn't show one itself): names and addresses A to
+Z (case aside, numbers by value: "part 2" before "part 10"), sizes by bytes, smallest first (unknown sizes first).
+Checkboxes, the filter and Check All / Uncheck All work on the sorted rows as before. Afterwards the main window's
+footer sums up what was added. While the
+window is open, links, text and link files dropped on it, or on the main window or the Dock icon, join the list as
+more rows (several mirrors of one file at once, say); a link already listed is skipped, with a beep when none was new.
+While links are dragged over it, the window dims and shows "Drop links to add them". Add or Download with nothing
+checked beeps.
+
+### 5.4 Drag and drop
+
+Links, text, a web page's HTML (the addresses of its links), and text-based files (§5.7) dropped on the window or
+the Dock icon open the Add Links window with every link they contain. The pointer shows the copy sign only when what
+is dragged holds links. Copied web pages count too: Add from Clipboard and Watch the clipboard read their HTML as well
+as their text. On Windows, files handed to the `.exe` (Open with, a drop on its icon or shortcut) open
+Import Links the same way, in the copy already running if there is one; on Linux, text files opened with the
+app from the file manager (Open With) do too.
+
+### 5.6 A name in use
+
+On Windows the whole path is also kept under 250 characters.
+
+### 5.8 Export Links (⇧⌘E)
+
+`hdm export [ID…]` prints the same tree, and the MCP tool `export_links` returns it (§12).
+
+## 6. Download window
+
+Opens for a download from the list (double-click or ⌘O). Its title is the file name.
+
+- **Buttons**: Resume / Pause (one toggling button), Close. Closing the window never stops the download.
+
+## 7. Mirrors
+
+### 7.1 Adding mirrors
+
+| Id | When | How |
+|---|---|---|
+| M4 | Any | links dropped on an unfinished download in the list (§2) |
+
+### 7.3 Sources list
+
+**Copy Link** is a button beside Add Mirror…, on right-clicking a source, and ⌘C / Ctrl+C in the list.
+
+**Make Main Link** is a button beside Add Mirror… and Remove, and on right-clicking a mirror; its hover text reads
+"Make Main Link: the selected mirror becomes the download's link, and the link becomes a mirror. What was downloaded
+is kept".
+
+## 9. Settings
+
+The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
+of its table, S16 (Watch the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them, and
+§9.1's Manage… window.
+
 ### 9.2 The system's proxy
 
 Every request goes through the proxy the system is set to use, and directly when there is none; this computer's own
@@ -495,61 +950,28 @@ change for a test. HTTP and SOCKS proxies are both used.
   suspend on Linux (through its portal, in the Flatpak), and `SetThreadExecutionState` on Windows. When nothing is
   downloading, it sleeps as usual. Closing a laptop's lid or choosing Sleep still sleeps it.
 
-- **Pause** stops a download's connections and keeps every downloaded byte. The resume state (sources, validators,
-  remaining ranges) is saved with each pause, every 5 seconds while downloading, and on quit.
-- **Resume** reconnects to the working sources and fetches only the remaining ranges. It works after quitting the
-  app, a crash, a restart or a power loss: at launch, downloads that were running come back Paused, with their
-  ranges checked against the `.hdpart` file.
-- **Can't resume**: when no source supports ranges, Pause asks "This download can't be resumed and will start over.
-  Pause anyway?" with Cancel as the default.
-- **A changed file**: a resumed range is checked against the server's validator (`ETag` or `Last-Modified`); on a
-  server that gives none, the range starts 32 KB early and those bytes are compared with what was saved. A
-  difference fails the source with *File changed on the server*.
-- **Expired link**: adding a working mirror (§7.1 M3) to a failed or paused download replaces the dead source and
-  continues from where it stopped.
-- **Restart** discards the downloaded data (after confirming, Cancel the default) and starts again from all sources.
-- **Quit** while downloads run asks "Downloads are running. Pause them and quit?" (Cancel the default) on every
-  platform; quitting pauses them, and they resume at the next launch if they were running.
 - **Delete** asks whether to remove only the list entry (the default) or to move the file to the Trash as well (the
   Recycle Bin on Windows), so it can be put back; nothing is ever erased. A file that can't go to the Trash (a drive
   without one) stays where it is, and the footer says so.
 
 ## 11. Queue
 
-One queue holds downloads that were added but not started. **Start Queue** starts waiting downloads in the order they
-were added while fewer than "Downloads at once" are running (every running download counts); **Stop Queue** stops
-starting new ones and lets running ones finish. A download started with Download (§5.1) or Resume runs at once,
-whatever the queue's limit. While the queue runs, a download added with Add starts as soon as there is room. **Stop
-All** stops the queue too, so pausing everything doesn't start the next waiting download. Whether the queue runs is
-remembered: a queue running at quit runs again at the next launch. The footer shows "Queue running" or "Queue
+The footer shows "Queue running" or "Queue
 stopped" with the number of waiting downloads, the scheduler's next start or stop, and what happens when the queue
 is done ("Queue running, 2 waiting, stops at 07:00, then sleeps").
 
 ### 11.1 Scheduler
 
-Settings has a Scheduler group:
-
 | Id | Setting | Default |
 |---|---|---|
-| Q1 | Start the queue at (a time, local) | Off, 01:00 |
-| Q2 | Stop the queue at | Off, 07:00 |
-| Q3 | On (Mon … Sun) | every day |
 | Q4 | When the queue is done | Do nothing; Quit, Sleep or Shut down |
 
-- At the start time, on a chosen day, the queue starts (Start Queue). At the stop time it stops, and downloads still
-  running pause and go back to waiting in the queue, so the next start carries on with them. A stop time no later
-  than the start time is the next morning's; with no start time, the stop happens on the chosen days.
-- The times are checked every second. A time missed while the app was closed or the computer slept counts when the
-  app next looks, and only the latest one: after a start and a stop were both missed, the queue stays stopped.
-  Changing the schedule counts from then on, so a time already past today doesn't fire.
-- The queue is done when it was running, had something to do, and has nothing left running or waiting (a failed
-  download doesn't hold it up). Then, with Q4 other than Do nothing, the main window shows "The queue is done" with
+- When the queue is done (§11.1, Part I) and Q4 is other than Do nothing, the main window shows "The queue is done" with
   a 60-second countdown ("Your Mac will shut down in 60 seconds."), **Cancel** (the default) and **Quit Now**,
   **Sleep Now** or **Shut Down Now**; when the countdown ends, that happens. Stopping the queue isn't being done.
 - Sleep and Shut down: on the Mac `pmset sleepnow` and loginwindow's Shut Down (macOS may ask once to allow it); on
   Linux systemd-logind (`Suspend`, `PowerOff`; the Flatpak may talk to `org.freedesktop.login1`); on Windows
   `SetSuspendState` and `shutdown /s`. A test copy (`HD_DATA_DIR` set) only logs them.
-- Kept in `settings.json` under `schedule`, and when it last looked in `queue.json`.
 
 ## 12. Command line and MCP server
 
@@ -633,34 +1055,6 @@ downloads to the app. The browser keeps a download the app doesn't take.
     another page.
   - **Reload** (⌘R, Ctrl+R in the list) loads the tab again, starting the list afresh (deleted items come back), and
     once the page has loaded, looks through it again (Find Files on This Page).
-- **The page's own download button.** On every page and frame, a small button with the app's icon shows just right
-  of the middle of what's on screen of the file under the pointer or finger (a corner held players' own ✕), 22 px with a
-  mouse and 44 px on a touch screen, and goes 0.8 s after the pointer leaves. Files are: a link to a file
-  (its address ends in a file type the page scan knows, §15, such as `.zip`, `.pdf`, `.dmg`, `.mp4` or `.m3u8`, or
-  the link has `download`), a picture (from 48 × 48 pixels), a picture drawn as an element's background (not the
-  page's own), a video or sound (players' layers over a video don't hide it, nor a picture covering most of it, such as
-  the cover Instagram's feed shows before a video plays), and an embedded document (`<embed>`,
-  `<object>`). A link to a file wins over what it holds, so a thumbnail that links to its full picture gives that
-  picture; the button sits level with the middle of what's on screen of the bigger of the two, its near edge 48 px
-  right of it, clear of the play button players centre there (left of the middle when the right has no room), and
-  beside a link too small to hold it. A
-  picture, video or sound only the page can read (its own `blob:`, or its own site's address that its service worker
-  answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
-  (Facebook's stories) is found all the same. Its hover
-  text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
-  once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
-  the click. Right-clicking the button hides it at once (the browser's menu doesn't open); a long press opens a small
-  pop-up under it, Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
-  video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
-  through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
-  with nothing to match the button
-  turns red with "Nothing to download yet: play it first." The button turns green with a ✓ for 2 seconds when the
-  app took it, red with "!" and the reason for 5 seconds when not. It sits in its own closed shadow root, so the
-  page's styles can't change it. Embedded content works as the page itself does: frames from other sites, frames a
-  page writes itself (`srcdoc`, an `about:blank` frame filled by the page, which keeps the button after
-  `document.open`), the files inside web components (their shadow roots, open or closed), and YouTube's player
-  embedded in another site (§15). A file in a frame is handed over with that frame's address as its Referer, or its
-  page's for a frame the page wrote, unless the browser saw the request itself.
 - **The extension checks that its background script is current.** Edge can keep running an extension's old
   background script from its cache after the extension's files were replaced by a newer version; the old script
   doesn't answer what it doesn't know. Before handing a file over, the page's button asks the background script which
@@ -673,31 +1067,6 @@ downloads to the app. The browser keeps a download the app doesn't take.
   own pages), so the page's button works without loading the page again. The copy left from before steps aside and
   takes its button away, and the page's own script hands the new copy the manifests it received before (its newest
   60), so videos the page loaded earlier (Instagram's feed) are still found.
-- A download the extension hands over is asked for as the browser asked: its User-Agent, the page as Referer (when
-  the browser saw a player fetch it, exactly that request's Referer, Origin and User-Agent, none when it sent none,
-  and the rest of its lines (Accept, Accept-Language, Sec-Fetch-*, Sec-Ch-Ua*, its own tokens; not its cookies,
-  which go apart, nor Host, Range or lengths), which servers behind Cloudflare check on a stream's pieces: a
-  player embedded from another site sends its frame's address or nothing, and its server refuses any other; kept an
-  hour, and with the listed item so the extension's background script going to sleep doesn't lose them; an empty
-  Referer replaces one the app remembered for the site; for a stream whose own address the browser didn't see
-  asked, the last headers the tab sent to its host), and otherwise
-  the page's Origin when the request goes to another site (as a web player's fetches do), with every request of
-  that download (a stream's playlists, keys and pieces too). Guarded streams refuse pieces to a downloader that
-  introduces itself otherwise (403). When a stream is still refused, its failure says why if its links tell: a
-  token that expired ("The stream's link expired at 15:26: open its page again and add it anew") or one tied to the
-  browser's network address.
-  A master playlist that answers no one but its player (Dailymotion's, while its quality playlists and pieces answer
-  anyone) is read by the extension as the player read it, or taken from the copy kept when it was listed, and handed
-  over as text: the app keeps it as `manifests/<sha256>.m3u8` in the data folder, each address in it made whole
-  against the master's own, and downloads from it. The check before adding asks with the player's headers too.
-- **Links tied to an address family.** Sites tie a stream's links to the address of the browser that asked for them,
-  sometimes its IPv6 network for one link and its IPv4 address for the next. A link that names the viewer's address
-  (a token's `ip` or `ip_cidr`, or a public address written in its path or query) is fetched over that family. A
-  request refused (403) over one family, from a host that has the other, is asked once more over the other, and the
-  family that works is remembered for that host. This holds for a stream's playlists and pieces, and for every
-  request of a file download.
-- The cookies and page arrive as a sign-in for the link's site for this session only (§9.1): they're never written
-  to disk, and they keep a saved sign-in's user name and password.
 - The extension talks to `hdm` (§12) by native messaging, which passes on only `add`, `ping`, `open`, `scan`, `preview` and `feed` (a YouTube video's pieces, §15). At each launch the
   app registers `hdm` with the browsers it finds for the user: a host manifest named
   `org.herbsdownloadmanager.hdm.json` in each browser's `NativeMessagingHosts` folder on the Mac and Linux (Firefox's
@@ -730,6 +1099,200 @@ downloads to the app. The browser keeps a download the app doesn't take.
 - Firefox from a Snap (Ubuntu's) starts `hdm` through the desktop's portal, which asks once whether to allow it.
 - Not yet: Safari, which only keeps extensions signed by an Apple developer; browsers in a Flatpak sandbox, which
   can't start `hdm`.
+
+## 15. Streamed video and sound
+
+**Pages out of sight.** A page's player (§15's page scans, Part I) and YouTube's page play in the system's own web
+engine (WebKit on the Mac and Linux, WebView2 on Windows), inside a window nobody sees (off every screen, fully
+transparent, ignoring the mouse; outside a window the player wouldn't really play), named to sites as the system's
+browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no player).
+
+**The extension's list** (its toolbar button, §13):
+
+- **The list's order:** a menu beside "Played on this page" (kept for next time): **Smart order** (the default)
+  lists DASH videos, then HLS streams, then video files, then sounds; within those a finished stream before a live
+  one (a playlist with no end), then media from the page's own site (the last two parts of its host, so
+  video.example.com counts for www.example.com) before other sites', then in the order found. **Oldest first** and
+  **Newest first** go by when each was found. With nothing found yet, the list says "Start the video (and skip any
+  ads), and it shows here, or press Reload" (Reload, §13, loads the page again so its player fetches its media
+  again); whatever the tab finds while the list is open joins it.
+- The button shows how many items the tab has. Each item is a card: its preview on
+  the left, then a badge for its kind (HLS, DASH, MP4, MP3, PDF…) before its name (a stream: the page's title; two
+  lines at most), a line with what it is ("Video stream", "Video", "Sound"), its size and site, or how adding it
+  went ("Added to the queue", "Downloading", or why not), and at the bottom right its tools: **✏** (name it first:
+  a field with the name it would get, to change, then Download), what it is as a chip (format and quality or size),
+  and **Download** with **▾** beside it. Download starts it at once in the app, with the page's cookies and address,
+  or does what its site's rule says (§13: ask for a name first, sound only, or Copy Address); ▾ opens **Add to
+  Queue**, **Download Now** (when the rule does something else), **Sound Only** (streams) and **Copy Address**. A
+  stream with more than one quality or sound track shows them as chips instead: **Auto quality** (as in Settings),
+  **Highest** and each picture size with its bit rate ("720p · 2.8 Mb/s", one per size, HDR left out as above); and
+  **Auto sound**, **The stream's own sound** and each sound track by name and language ("English (en)"). What they
+  show is what the app downloads.
+Each video, stream and picture shows a **thumbnail** to its left, in both lists (played on this page, and files on
+this page), so several found on one page can be told apart. A video's is one picture with a play mark and its length
+over its corner ("0:13"); a picture's is the picture itself (one over 20 MB isn't loaded for this and shows its mark).
+A sound or another file shows its kind's mark instead. Pictures are found by their kind (the page scan's "Picture"),
+their type or their name (`.jpg`, `.png`, `.webp`…); whole video files likewise (the scan's "Video", `.mp4`,
+`.webm`…). A stream's is made by `hdm` itself (the app needn't run), with the page's
+cookies: the first whole picture of its smallest quality's first piece, as a tiny MP4 (a few KB), and its length from
+the playlist or manifest (none for a live stream). Three are made at a time and kept while the browser runs. A whole
+video file's picture and length, and a picture, are read by the browser, which asks for them as their page would
+(the site's cookies and the page as Referer, set by a browser rule for that address, for videos and pictures, for two
+minutes: TikTok's server refuses its files to anyone without its `tt_chain_token` cookie). A video or picture that
+can't be shown (a DASH quality kept as one file with no index, a protected or broken stream, a format the browser
+can't draw, a refused address) shows its kind's mark instead, with the video's length when it's known.
+Each item has a **×** in its corner that removes it from the list. It stays out while the tab shows that page, even
+when the page fetches it again; a video read from the page's own data is noted by its manifest. Another page in the
+tab starts a fresh list.
+**Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Sound
+Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
+
+# Part III: Android only
+
+## 1. Platform and build
+
+- **The app:** Jetpack Compose over the core, through UniFFI's Kotlin bindings (`ffi/`), for Android phones; built
+  on the Mac (the core with `cargo-ndk`, the app with Gradle) and tested on the Mac's emulator (`docs/agents/android.md`).
+  Not published yet: About says it is a local build.
+- **HTTPS** trusts Android's own certificates, which the core reads from Conscrypt's store (updated by Android 14 and
+  later) or the system's folder: the platform verifier the desktop uses needs a handle on Android's Java runtime that
+  the core doesn't have.
+- **App icon:** an adaptive icon, a themed icon and a notification icon of its own (`design/android/layout.md`, App icon).
+
+## 2. The Downloads tab
+
+The list is the Downloads tab, the first tab, which never closes (`design/android/layout.md`, Downloads tab): §2's
+filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
+name, a slim bar of segments and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at
+the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+
+## 3. No toolbar, no Keep on Top
+
+A phone has no toolbar row and no Keep on Top (Herbert's decision: the app doesn't compete with the phone's browser):
+the notification shows the progress outside the app, and Start Queue or Stop Queue sits at the end of the Downloads
+tab's title row.
+
+## 4. Menus
+
+☰ is a sheet on every tab: a grid of labelled icons, then File, Tasks, Help, Trash, Settings, About and Quit Herb's DM.
+The desktop's Edit, View and Window menus aren't there, and shortcuts show only with a hardware keyboard attached. A
+long press on a download selects it and opens Open File, Share File, Share Link, Move to Trash and Delete…; selection
+mode's More holds the rest of the desktop's context menu (§4.1).
+
+## 5. Adding downloads
+
+- **New Download** is a bottom sheet with §5.1's fields; its buttons are Cancel, **Add to Queue** (the desktop's Add)
+  and Download, and Save to starts at Android's Download folder.
+- **Add Links** is a tab of its own (one per share or paste).
+- **Links come in through Android's Sharesheet** in place of drag and drop: one link opens the New Download sheet over
+  the app that shared it, several links or a page open Add Links. Paste in the Downloads tab (☰ ▸ File ▸ Add from
+  Clipboard) opens Add Links.
+- A name in use (§5.6) asks in a dialog, and Replace's file goes to the app's own Trash (§10).
+
+## 6. A download's tab
+
+Each download opens as a tab of its own (one per download) with §6's Info, Connections, Mirrors and Options, and
+Pause or Resume, Restart, Copy Link, Share and Delete over the button row.
+
+## 7. Mirrors
+
+In the Mirrors tab a tap picks a source; Make Main Link, Remove (dimmed for the main link) and Add Mirror… sit under
+the list. Nothing is dropped on a row: a phone has no drag and drop between apps here.
+
+## 9. Settings
+
+- Settings is a tab: one scrolling list in groups, each change applied at once; Sign-ins and Site permissions are
+  pages inside it.
+- **Left out:** Watch the clipboard (S16: Android lets only the app in front read it) and the scheduler's when the
+  queue is done (Q4: the app can't sleep or shut down the phone).
+- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data and go on by themselves over Wi-Fi),
+  Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show Thumbnails, and the Browser group (§16).
+- **Settings ▸ Language** (first, above the groups): Follow the Phone (the phone's language when the app has it, else
+  English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
+  and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own
+  (its preferences); the whole app, its notifications and the core's texts change at once.
+- A web page's password fields go to Android's autofill service (the phone's password manager), never to Sign-ins;
+  Sign-ins (§9.1) stay for downloads from servers that ask.
+- The system's proxy (§9.2) is the desktop's: the Android app sets no proxy of its own for the core.
+
+## 10. Stop and resume
+
+- **Trash and Delete are two commands:** Move to Trash puts the downloads' files in the app's own Trash (☰ ▸ Trash,
+  with Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
+  the files for good or remove only the entries. Android's own trash isn't used.
+- **Downloads go on in the background** in a foreground service with its progress notification; nothing else keeps
+  the phone awake. Quit Herb's DM (☰) stops the service, asking first while downloads run.
+
+## 11. Queue
+
+The queue's state is in the Downloads tab's status line. The scheduler has the start and stop times and the days.
+
+## 12. No command line
+
+`hdm` and its MCP server have no place on Android: a phone has no terminal for them and no other app to answer.
+
+## 13. The extension inside the app's browser
+
+The extension runs in the in-app browser (§16, GeckoView) under a manifest made for GeckoView, with
+`android/app/src/main/browser/android.js` standing in for what GeckoView lacks (the downloads API's events, the
+right-click menu, the toolbar button). Its requests reach the core directly, so nothing is registered with any
+browser and no native messaging is used. Taking the page's downloads is always on: a page's own download opens the New
+Download sheet with the page's cookies, address and User-Agent. Left out for now: Select All, the list's order and
+Naming Rules.
+
+## 15. Streamed video and sound
+
+- **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
+  filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
+- **Pages out of sight** (YouTube's, for a link typed or shared into the app) are GeckoView pages kept out of sight,
+  muted.
+
+## 16. The Android app
+
+The Android version's screens, words and behaviour are specified in `design/android/layout.md` (with its mockups in
+`design/android/`); its notes for agents are in `docs/agents/android.md`. What only the Android app has:
+
+- **The in-app browser** (Browse, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
+  unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
+- **Every full screen is a tab, in Edge for Android's look** (layout.md [97–107]): Downloads (always first, never
+  closed), each web page, Settings, Trash, History, Favorites, each download's own screen and Add Links. Every tab has
+  the same button row at the bottom (‹ Back · › Forward · the middle slot · the tab button with its count · ☰), 48 dp
+  tall with 24 dp icons (Facebook's top bar's proportions); the middle slot is + New Download on Downloads and
+  Downloads elsewhere. Tabs that aren't web pages have a 52 dp title row at the top; each tab's own things (the
+  address field, Search downloads and Browse, …) sit just over the row. The tab button opens Tabs (Tabs | Incognito,
+  ✕ on each with Undo, Close All with Undo, New Tab). Back goes back inside a tab, then closes it and shows the tab
+  that opened it; Settings, Trash, History and Favorites are one tab each. Every normal tab comes back after a
+  restart (`tabs.json` in the data folder), the one in sight in front; incognito tabs never do. ☰ is a sheet: a grid
+  of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,
+  Desktop Site, Reader View, Translate, Save as PDF, Print), then File, Tasks, Help, Trash, Settings, About and Quit.
+- **Firefox for Android's browser features** (layout.md [62–96], `firefox-features.md`): several pages at once, each
+  with its own Found on this page; Find in Page; Desktop Site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader View (Mozilla's Readability);
+  Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
+  the page's own questions (drop-down lists, alerts, dates, colours, files, sign-ins) as the app's dialogs; full
+  screen video; links to other apps asked first; site permissions; HTTPS-Only Mode; a new-tab page with Favorites
+  and Most visited; suggestions while typing; pull to reload; Settings ▸ Browser (search engine, text size, save
+  passwords, site permissions, HTTPS-Only Mode, delete browsing data). uBlock Origin is one switch for all pages:
+  the site in sight decides it.
+- **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete All take items off this tab's
+  list, with Undo, until Reload or another page.
+- **It acts as a browser** (layout.md [47–53]): the browser's ☰ has New Tab, New Incognito Tab, Favorites, History
+  and Add to Favorites (Remove from Favorites on a saved page).
+  - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
+    address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); Search shows the pages
+    whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,
+    the default · Today · Everything, each with its count; Cancel the default) and can't be undone. A tap opens the
+    page in the browser.
+  - **Favorites** keep the page you're on under its title, in the order added; ✎ Edit Favorite renames one or
+    removes it (with Undo); a tap opens it. Adding and removing from ☰ show a note with Undo.
+  - Both are kept in the app's data folder (`browser-history.json`, `browser-favorites.json`), so they survive
+    restarts; History keeps the last 5,000 pages.
+  - **Incognito** tabs show pages in Gecko's private browsing, in a violet tint with the strip "Incognito · not kept
+    in History" and **Leave**, which closes every incognito tab. Nothing of it is remembered: no History, not the last page, not the ad blocker's
+    per-site switch. uBlock Origin and the extension run in it (allowed in private browsing), and a download from it
+    goes with its own cookies, never the normal ones. Leave, Quit or Android closing the app deletes its cookies,
+    site data and cache and returns to the normal page last in sight; downloads and favorites stay.
+
+# Appendix
 
 ## 14. Reference apps
 
@@ -858,313 +1421,3 @@ Studied 2026-11-10. Sources: shipped app (`JDownloader.jar`, read without runnin
   (Packagizer), link filters, archive extraction with passwords, folder watch, event scripts, a scheduler, quit or
   shut down when done, backups, site plugins with premium accounts and captcha solving, router reconnects and
   remote control through its own cloud.
-
-## 15. Streamed video and sound
-
-Sites stream video as HLS (an `.m3u8` playlist of pieces) or DASH (an `.mpd` manifest). The app downloads the
-pieces and joins them into one `.mp4` file with its own code in the shared core, never re-encoding anything: each
-picture and sound sample keeps the bytes the site sent, so the file has the site's quality.
-
-- **HLS:** a master playlist's quality is chosen by S13, or for that stream in the extension's list or `hdm add
-  --quality`: the best one (the most pixels, then H.264 or H.265 over VP9 or AV1, then the most bits a second; every
-  player opens H.264 and H.265, while QuickTime doesn't play VP9 in an MP4) whose picture is at most that many lines
-  (its shorter side, so a tall phone video's 720p is 720 wide), or the smallest when every one is bigger; Highest
-  takes the best. HDR versions (`VIDEO-RANGE` PQ or HLG) are left out when a standard version exists, since most
-  screens show them washed out; a stream that gives no picture sizes takes its best. Its separate sound track, when
-  it has one, is the first language of S14 (or the one chosen for it) that its group has, `en` matching `en-US`;
-  else the group's default, the stream's own sound. Pieces may be MPEG-TS (`.ts`), MP4 fragments
-  with an init section, or packed audio (bare AAC or MP3 frames behind an ID3 tag giving their time, as YouTube's
-  sound comes); byte ranges, AES-128 encryption and discontinuities are handled. Protected streams
-  (SAMPLE-AES, FairPlay, Widevine and other DRM) are refused with "This stream is protected (DRM): it can't be
-  saved", never broken.
-- **Subtitles (S15):** a stream keeps the subtitles S15 asks for (or `hdm add --subtitles`, MCP `subtitles`) as
-  subtitle tracks in its MP4 (`tx3g`, which QuickTime, VLC, IINA and ffmpeg's mov_text read), each labelled with its
-  language (ISO 639-2, `eng`, `deu`), alternatives to each other and off until a player turns one on. The picture and
-  sound are untouched. HLS: the variant's SUBTITLES group, WebVTT pieces, one track per language, forced subtitles
-  (signs only) left out; X-TIMESTAMP-MAP places cues on the picture's clock, and cues without it count from the
-  stream's start. DASH: WebVTT kept as one file per language (subtitles inside MP4 pieces aren't read yet). Cues
-  lose WebVTT's markup and styling; overlapping ones show on separate lines. A language whose subtitles can't be read
-  is left out without failing the video; live recordings and sound only keep none.
-- **A stream's mirrors:** a stream download tries its link first, then each mirror in turn, until one gives the
-  stream; its pieces all come from that one source (each source cuts its own), so a mirror takes over the whole
-  stream rather than sharing it. The Mirrors tab shows each one's state, the one that served it becomes the link
-  (as for files, §7.3), and Make Main Link works for streams too.
-- **A section of a long video:** the extension's **Download Section…** (under ▾, HLS streams) asks **From** and
-  **To** (hours, minutes and seconds; To filled in with its length, From with 0:00:00) and downloads only the pieces
-  that cover that part, joined into one MP4 as a whole stream is, never re-encoded: the file starts and ends on the
-  stream's piece boundaries, so it's a few seconds wider than asked at most. It's named after the part:
-  "Rain (1h02m00s–1h10m00s).mp4". Without To, it runs to the end. `hdm add --from --to` does the same. A section
-  past the stream's end fails saying how long the stream is ("The section starts after the stream ends (12h01m01s
-  long)"); live streams and DASH manifests refuse a section for now, and a whole video file isn't split.
-- **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound Only**,
-  `hdm add --sound-only`) downloads just its sound track and saves it as it came, never re-encoded: AAC as an `.m4a`
-  file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
-  the start and becomes `.mp3` when the sound turns out to be MP3. A separate sound track (HLS's chosen as above, or
-  DASH's best) is the only playlist fetched; when the sound is inside the picture's pieces, a sound-only variant is
-  taken if the master lists one (its codecs name no picture), else the chosen quality's pieces, whose picture is
-  left out of the file. A stream with no sound fails with "This stream has no sound to save"; Dolby (AC-3) sound,
-  which can't be kept on its own here, fails saying so. A whole video file isn't split: sound only is for streams.
-- **In the list:** a link whose address ends in `.m3u8` (added in any way: New Download, Add Links, `hdm add`, the
-  browser extension) becomes a stream download, named after the playlist as `.mp4`: its own name, or the folder
-  it's in when the playlist has a generic one (`index`, `master`, `playlist`, `chunklist`…), else the site's name.
-  Its pieces download several at once (up to 6, within "Connections per download"), within the speed limits, each
-  retried like a source (S6), into `<name>.hdparts` beside the file. The size shown is estimated from the pieces so
-  far. Pause keeps the pieces already in, and Resume fetches only the rest; once every piece is in, the file is
-  joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too.
-- **Live streams** (a playlist with no end) are recorded: the playlist is read again about once a piece's length,
-  and new pieces are added as they come. A live stream that ends finishes like any other; **Pause** ends the
-  recording and saves what was recorded.
-- **Joining:** MPEG-TS pieces with H.264 or H.265 video and AAC or MP3 sound become an MP4 with the same samples;
-  MP4 fragments are copied sample by sample, keeping their init section's edit lists (the sound's start against the
-  picture), and each fragment starts at its own stated time (a sample before it lasts until then, so durations
-  rounded by the stream don't add up to a drift). Packed audio is placed by its ID3 time, on the same clock as the
-  picture. The index (`moov`) goes first, so the file plays before it's read to the end. A piece whose
-  timestamps start again is placed right after the previous one. Kept pieces are noted with the version of each
-  track they belong to (its quality's codecs, size and rate; its sound's name), and a track's pieces are set aside
-  when a resumed stream's chosen version differs, never joined with another's. A codec MP4 isn't given here (AC-3 sound) leaves
-  the pieces joined as one `.ts` file instead.
-- **Held to ffmpeg's standard:** the core's tests join streams of each kind and compare the result with ffmpeg's own
-  join (`-c copy`): every decoded picture and sound block the same, at the same times (within a millisecond), sound
-  and picture as far apart as before. ffmpeg is only the tests' reference; the app never uses it. macOS doesn't
-  decode MP3 sound inside MP4 (ffmpeg's file behaves the same); other players do.
-- **The list's order:** a menu beside "Played on this page" (kept for next time): **Smart order** (the default)
-  lists DASH videos, then HLS streams, then video files, then sounds; within those a finished stream before a live
-  one (a playlist with no end), then media from the page's own site (the last two parts of its host, so
-  video.example.com counts for www.example.com) before other sites', then in the order found. **Oldest first** and
-  **Newest first** go by when each was found. With nothing found yet, the list says "Start the video (and skip any
-  ads), and it shows here, or press Reload" (Reload, §13, loads the page again so its player fetches its media
-  again); whatever the tab finds while the list is open joins it.
-- **The browser extension's list:** the extension notes what each tab loads that can be downloaded, in the order
-  seen: stream playlists (HLS by an `.m3u8` address or an `mpegurl` type; DASH by `.mpd` or `dash+xml`) and whole
-  video and sound files (by a `video/` or `audio/` type, or a media file's extension with no type). Left out:
-  stream pieces (`.ts`, `.m4s`, `video/mp2t`…), ranges and files under 1 MB that a page's script fetched (pieces
-  of a player's stream), sounds under 64 KB a page plays (clicks, chimes), scripts, styles and pages. On a page
-  that plays a DASH stream, video and sound files under 20 MB are left out too (its pieces), those seen before the
-  manifest included. A file is named by its Content-Disposition (`filename*=` first, then `filename=`) when the
-  server gives one, and counts as media by that name when its link says nothing (`/dl?id=7` sent as
-  `Talk.mp3`). An address that only hints at a stream (`/api/playlist/master/`, `hls` as a part of its path, `m3u8`
-  in its query) is read once to see whether it is one, at most 20 a page. A playlist is read again as its page asked
-  for it: with the headers the page sent (kept 10 minutes), Referer, Origin and User-Agent set by a browser rule for
-  that one address and removed after. A master
-  playlist is read once and its quality and sound playlists are left out of the list. Vimeo's player
-  (`player.vimeo.com`, usually framed by another site's page) plays from a JSON playlist of its own (`playlist.json`),
-  which isn't listed; its HLS master, which its settings in its frame name with the video's length, is, once the
-  player's frame has loaded (before it plays) and when it reads its playlist. The button shows how many
-  items the tab has; the list is forgotten when the tab goes to another page. Each item is a card: its preview on
-  the left, then a badge for its kind (HLS, DASH, MP4, MP3, PDF…) before its name (a stream: the page's title; two
-  lines at most), a line with what it is ("Video stream", "Video", "Sound"), its size and site, or how adding it
-  went ("Added to the queue", "Downloading", or why not), and at the bottom right its tools: **✏** (name it first:
-  a field with the name it would get, to change, then Download), what it is as a chip (format and quality or size),
-  and **Download** with **▾** beside it. Download starts it at once in the app, with the page's cookies and address,
-  or does what its site's rule says (§13: ask for a name first, sound only, or Copy Address); ▾ opens **Add to
-  Queue**, **Download Now** (when the rule does something else), **Sound Only** (streams) and **Copy Address**. A
-  stream with more than one quality or sound track shows them as chips instead: **Auto quality** (as in Settings),
-  **Highest** and each picture size with its bit rate ("720p · 2.8 Mb/s", one per size, HDR left out as above); and
-  **Auto sound**, **The stream's own sound** and each sound track by name and language ("English (en)"). What they
-  show is what the app downloads.
-Each video, stream and picture shows a **thumbnail** to its left, in both lists (played on this page, and files on
-this page), so several found on one page can be told apart. A video's is one picture with a play mark and its length
-over its corner ("0:13"); a picture's is the picture itself (one over 20 MB isn't loaded for this and shows its mark).
-A sound or another file shows its kind's mark instead. Pictures are found by their kind (the page scan's "Picture"),
-their type or their name (`.jpg`, `.png`, `.webp`…); whole video files likewise (the scan's "Video", `.mp4`,
-`.webm`…). A stream's is made by `hdm` itself (the app needn't run), with the page's
-cookies: the first whole picture of its smallest quality's first piece, as a tiny MP4 (a few KB), and its length from
-the playlist or manifest (none for a live stream). Three are made at a time and kept while the browser runs. A whole
-video file's picture and length, and a picture, are read by the browser, which asks for them as their page would
-(the site's cookies and the page as Referer, set by a browser rule for that address, for videos and pictures, for two
-minutes: TikTok's server refuses its files to anyone without its `tt_chain_token` cookie). A video or picture that
-can't be shown (a DASH quality kept as one file with no index, a protected or broken stream, a format the browser
-can't draw, a refused address) shows its kind's mark instead, with the video's length when it's known.
-Each item has a **×** in its corner that removes it from the list. It stays out while the tab shows that page, even
-when the page fetches it again; a video read from the page's own data is noted by its manifest. Another page in the
-tab starts a fresh list.
-**The page's own download button** (§13) finds the file a video plays through a `blob:` address (sites that fetch
-the next videos before they're shown and play them through one, as TikTok and reels do) by its length (within half a
-second; the closest wins) and picture size, against each file the tab fetched, read from its index in its first
-512 KB with the page's cookies; then the video in the page's data closest to it in length (within 1.5 s); then the
-tab's stream that the list shows first. Before length, a video in the page's data whose post or story the page names
-wins: the button hands over the parts of the page's address (`/stories/<user>/<id>/`) and of the links to posts
-around the video (`/p/<code>/`, `/reel/<code>/`), so stories of the same length (many are 15 s) are told apart. When no
-fetched file matches and the `blob:` address holds a whole file (a video or sound the page decrypted itself, as
-WhatsApp Web plays them: what the tab fetched is encrypted), the page sends its own copy to the app, a megabyte at a
-time, and the app keeps it as it is, named by the page's title and the file's type (`.mp4`, `.webm`, `.mov`, `.ogg`,
-`.m4a`, `.mp3`); the tab must stay open until it's done. A stream played through `blob:` can't be read that way and
-goes on to the page's data and the tab's stream. A file whose link has no file's name in it is listed under its page's title, as the app
-names it.
-**Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Sound
-Only** (under ▾, streams) adds just its sound (see Sound only above). A stream is named after
-  its page ("<title>.mp4"), whatever its address; a file after its link, or its page when the link's name has no
-  media extension. A file a player fetches in pieces by byte range in its address (`bytestart`, `byteend`,
-  `range`) is never listed (one such piece was a reel's fragments without its beginning or sound). When the list
-  opens, the extension also reads the page's scripts for DASH manifests in its data (JSON strings holding `<MPD`,
-  as Facebook's reels) and lists each once, first, as "Video with sound · 720p · 2:07" under the page's title; a
-  click hands the manifest to the app. Manifests a page receives later in its data replies (Instagram's and
-  Facebook's feeds load each reel's `video_dash_manifest` through GraphQL as you scroll) are listed the same way: a
-  small script in the page's own world (`content-main.js`) reads each XMLHttpRequest text reply, and each fetch reply
-  typed JSON or JavaScript under 20 MB (from a copy), that mentions "MPD", and passes the manifests on; the extension
-  keeps the newest 30 (4 MB at most) for the tab while it stays on the same site (Instagram's stories change the
-  address for each story, and the next ones arrive before they show). The page sees no difference. Manifests are
-  read from the JSON (a reply may start with `for (;;);` or hold one per line), with `<` written `\u003C` or
-  `\u003c`, and each keeps the ids of the post or story holding it and of the objects around it (`pk`, `id`, `code`).
-- **YouTube.** YouTube's player streams a video only through its own protocol (SABR: `POST` requests to `videoplayback`
-  with protobuf bodies, answered in UMP parts), and its addresses need a token the player makes, so neither the app
-  nor a page scan can fetch it. The extension downloads it in YouTube's page itself (`youtube.js`, in the page's own
-  world on www, m and music.youtube.com and in YouTube's embedded players): it learns from the player's own requests the streaming address (with its
-  `n` value already worked out by the player) and the streamer context with its token, keeping each request by the
-  streaming settings it carries, so an advert's stream is never taken for the video's. It then asks for the video's
-  picture and sound as the player does: what it has (each track's pieces so far), where the player is, the
-  playback cookie and contexts the server gives back, following redirects and backing off as told, each piece
-  once and in order. The layout of the protocol follows the open-source googlevideo project (MIT).
-  - On a watch page (`/watch`, `/shorts/`, `/live/`; live streams aren't offered), the list shows the video first as
-    a card: YouTube's own picture of it with its length, the badge YOUTUBE, its title, "YouTube video · <channel> ·
-    <length>", and a quality picker with each size ("720p · 99.9 MB"; MP4 pictures only, H.264 before AV1 at the
-    same size, the best chosen). **Download** adds it, **Sound Only** (under ▾) takes just the sound as `.m4a`. The
-    page's own download button on YouTube's player does the same with the best quality. The video is the one the
-    page's address names (`watch?v=`, `/shorts/`, `/live/`), from the player that plays it: Shorts play in their own
-    player (`#shorts-player`), watch pages in `#movie_player`. The site's naming rule
-    names it; without one it's named after the video's title.
-  - YouTube's player embedded in another site's page (`youtube.com/embed/<id>`, `youtube-nocookie.com/embed/<id>`):
-    the page's own download button on it downloads the embed's video at the best quality, streamed by the embed's
-    frame the same way; the tab's page names it by its site's rule. On a watch page, only the page's own player is
-    asked, never a YouTube frame inside it.
-  - The app makes the download first (always its own, never a mirror of another, and started at once, since the page
-    streams it now) with an `hdm-feed:<id>?size=<bytes>` link, then the page streams: each piece goes from the page
-    through `content.js` and the background script to `hdm`, whose `feed` command stores it in the download's
-    `.hdparts` folder (asked again for a minute while the app opens or the download hasn't started); at the end the
-    app joins the picture and sound into one MP4, as any stream's. The YouTube tab must stay open until it's done.
-  - Pause or Cancel in the app tells the page to stop. A fed download can't continue where it stopped (its pieces
-    come only from its page): resumed, or when the page sends nothing for 90 seconds (its tab was closed), it fails
-    with "The browser stopped sending it: download it again from its page". YouTube's own errors are shown as they
-    come ("YouTube refused the stream (403).").
-  - It needs YouTube's player to have started streaming the video (after any advert): before that the list's
-    Download says "Play the video for a moment first (after any advert), so YouTube's player starts streaming it."
-  - **Pasted into the app.** A YouTube link (`watch?v=`, `/shorts/`, `/live/`, `/embed/`, `youtu.be/`) pasted, dropped,
-    typed or imported into Add Links isn't read as a page: its row says "Looking at the video…" while the app opens the
-    video's watch page out of sight (as a page's player above, up to 45 seconds) with `youtube.js` and a small bridge
-    of the core's in it (which answers YouTube's cookie question, asked in the EU, with "only the needed cookies",
-    `SOCS=CAI`, and loads the page again once: the question pauses the player). Once its player has played a few seconds (by then YouTube gives the page its full token), the
-    row gives way to the video: its title as the name (`.mp4`), "<size>, YouTube video", the size of the picture
-    Settings' stream quality picks (the best when none is set) and the sound. "Only the sound of streamed videos"
-    applies to it. Downloading it makes a fed download (`hdm-feed:app-yt_…`); when it starts (or starts again after a
-    pause, from the beginning), the app opens the page out of sight once more and feeds it the extension's way, so the
-    file is the same as the extension's. A live video says "Live YouTube video: it can be downloaded once the broadcast
-    has ended" (the extension leaves live videos out too); one whose page never played says "YouTube video: its page
-    didn't play it; try again, or download it from the browser".
-  - A request that drops while YouTube's answer is coming ("Load failed", "Failed to fetch") is asked again, up to
-    five times, a second longer each time; the player's newer token is taken as soon as one of its requests carries it.
-- **Scanning a page:** a web page's address typed in New Download (its size line says "A web page: Download lists
-  the files and media on it", and Download or Add opens Add Links for it), or pasted, dropped or imported into Add
-  Links, is read and its row gives way to the files and media found on it, each checked already: its name, size and
-  kind ("78.7 KB, Video", "300 KB, Document", "Video stream"). When the page's text names no video, sound or stream (its
-  player builds the video's address only while it runs; a video site's thumbnails don't count), Add Links says
-  "Looking at the page's player…" and opens the page out of sight and muted in the system's own web engine (WebKit on
-  the Mac and Linux, WebView2 on Windows), in a view of its own that keeps no cookies or files, inside a window nobody
-  sees (off every screen, fully transparent, ignoring the mouse; outside a window the player wouldn't really play), named to sites as the system's
-  browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no player),
-  for up to 15 seconds (1.5 seconds more once a playlist turns up). It notes what
-  the page and its frames fetch or play, and the scan checks that with the frame as referer, so the row gives way to
-  the stream the player would have played. A page with nothing on it even then stays as an unchecked row saying "Web
-  page: no files found". A server's folder listing ("Index of /…", Python's "Directory listing for /…",
-  IIS's "[To Parent Directory]") gives every file in it, whatever its type or size, and its subfolders' files, three
-  levels down and at most 40 folders. On any page, archives split in parts (`.001`, `.7z.002`, `.r00`, `.z01`),
-  subtitles, e-books and model files count as files, and checksum, recovery and info files (`.sfv`, `.md5`, `.par2`,
-  `.nfo`, `.srt`) are kept however small. `hdm scan PAGE [--json] [--add]`, the MCP tool `scan_page` and the extension's
-  **Find Files on This Page** do the same. A link that is itself a file or a stream (a playlist, even one whose
-  address names no type) is listed as that one item.
-  - **From the browser:** the extension's list looks through the page as soon as it opens (and in the side panel,
-    whenever its tab shows another page), so nothing has to be played first; **Find Files on This Page** looks again.
-    Every kind of file it can download is listed (videos, streams, sounds, pictures, archives, documents,
-    programs, and anything else a server sends as a file). The results' heading, "Files on this page", has **At
-    least**, the smallest file to show: Any size (the default), 100 KB, 1 MB, 10 MB, 50 MB, 100 MB, 500 MB or 1 GB,
-    kept for next time; files of that size or bigger show, a file of unknown size always shows, and with all left
-    out the list says "No files of 1 MB or more on this page."
-    It hands the app the page as the browser shows it, after its scripts ran: every frame (embedded players
-    included), each with the browser's cookies for it, the addresses the frames already fetched, and the browser's
-    User-Agent. The app checks what they name with those cookies, the browser's User-Agent and the frame as referer.
-    Typed into the app, a page is read with the sign-ins saved for its site and a browser's User-Agent (sites send
-    other programs a bare page without its player).
-  - **Embedded players:** frames and players the page embeds (`<iframe>`, `<frame>`, `<embed>`, `<object>`, JSON-LD's
-    `embedUrl`) and a page that only sends its visitor on (`<meta http-equiv="refresh">`) are read too, two levels
-    deep, at most 12 pages in all, each with the page that embeds it as referer.
-  - What's looked at: the page's links and sources (`href`, `src`, `data-src`, `srcset`, `content`, `poster`…),
-    full addresses anywhere in its scripts and data, quoted paths ending in a known file type (`"clip/
-    index.m3u8"`, as players write them), and addresses a player's setup names as its media by key (`"file":`,
-    `"src":`, `"hls":`, `"video_url":`, `"contentUrl":`…), whatever their address looks like (up to 60 on a page).
-    Addresses hidden in the text are decoded first: JSON and script escapes (`https:\/\/`, `\u002F`, `\x2F`), HTML
-    entities (`&#47;`), percent-encoding (`https%3A%2F%2F`, also twice), base64, and scripts packed with the common
-    `eval(function(p,a,c,k,e,d)…)` packer (its word table is read; nothing is run). Nothing a site does to keep
-    downloaders out is got round: no captchas, waiting pages, sign-in forms, coded addresses or DRM.
-  - What's left out before asking: pages (`.html`, `.php`…), the site's own scripts, styles, fonts and icons
-    (`.js`, `.css`, `.svg`, `.woff`…), stream pieces (`.ts`, `.m4s`), and links with no file name that don't look
-    like a download path (`/download/…`, `?file=…`).
-  - Each candidate is checked with its server (up to 400 on a page, 8 at once, 4 to one server): it's listed when
-    its type is a file's (video, sound, picture, document, archive, program, any type sent as an attachment, or
-    anything over 2 MB that isn't text), or it is an HLS playlist or DASH manifest (read to be sure), at
-    least 50 KB for pictures (smaller are icons and thumbnails) and 10 KB for others. Broken links and protected
-    streams aren't listed. A master playlist hides its quality playlists; the page's one stream is named after the
-    page ("<title>.mp4"), several after their playlists. A file whose address gives a name without a type gets its
-    type's extension ("77" sent as `video/mp4` is "77.mp4"). The same name and size under two addresses is listed once.
-- **DASH:** a link ending in `.mpd`, or a manifest the browser extension finds in a page's data (Facebook carries
-  its reels' manifests in the page instead of loading them), is a stream download: the best video (the most
-  pixels, then the most bits a second) and the best sound, joined into one MP4 like HLS (S13 and S14 choose among HLS qualities and sound tracks only, for now). Pieces are found three
-  ways: one file per quality with its init section and index (`SegmentBase`, Facebook's reels: the index's
-  subsegments are the pieces, fetched by byte range), listed (`SegmentList`), or from a pattern (`SegmentTemplate`
-  with `$Number$` or `$Time$`, by piece length or a `SegmentTimeline`). Sound keeps its place against the picture as
-  the source has it (ffmpeg's join of two separate files starts each at zero instead). Protected tracks
-  (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
-  kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
-
-
-## 16. Android version (this fork, local only)
-
-The Android version's screens, words and behaviour are specified in `design/android/layout.md` (with its mockups in
-`design/android/`); its notes for agents are in `docs/agents/android.md`. What it adds to the desktop app:
-
-- **Languages** (layout.md, Settings ▸ Language): every word comes from the core's language file
-  (`core/languages/en.json`, flat `"key": "text"` entries, `{name}` places, `.one`/`.other` for texts that depend on a
-  number; `core/src/language.rs`). English and Spanish are built in; the app follows the phone's language unless
-  Settings ▸ Language picks one. Export English saves the English file, complete for this version; a translation of it
-  is imported after checks (it reads as JSON, has `language.code`, isn't English; texts whose `{…}` places differ from
-  English's and keys the app doesn't have are left out and named), kept in the data folder's `languages/` across
-  updates, and can be removed; a text it lacks shows in English. An imported file with a built-in code ("es") takes
-  the built-in one's place until removed. Tests fail when `es.json` lacks a key, a `{place}` differs, or a key is used
-  in code but missing from `en.json` or listed there but unused.
-- **The in-app browser** (Browse, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
-  unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
-- **Every full screen is a tab, in Edge for Android's look** (layout.md [97–107]): Downloads (always first, never
-  closed), each web page, Settings, Trash, History, Favorites, each download's own screen and Add Links. Every tab has
-  the same button row at the bottom (‹ Back · › Forward · the middle slot · the tab button with its count · ☰), 48 dp
-  tall with 24 dp icons (Facebook's top bar's proportions); the middle slot is + New Download on Downloads and
-  Downloads elsewhere. Tabs that aren't web pages have a 52 dp title row at the top; each tab's own things (the
-  address field, Search downloads and Browse, …) sit just over the row. The tab button opens Tabs (Tabs | Incognito,
-  ✕ on each with Undo, Close All with Undo, New Tab). Back goes back inside a tab, then closes it and shows the tab
-  that opened it; Settings, Trash, History and Favorites are one tab each. Every normal tab comes back after a
-  restart (`tabs.json` in the data folder), the one in sight in front; incognito tabs never do. ☰ is a sheet: a grid
-  of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,
-  Desktop Site, Reader View, Translate, Save as PDF, Print), then File, Tasks, Help, Trash, Settings, About and Quit.
-- **Firefox for Android's browser features** (layout.md [62–96], `firefox-features.md`): several pages at once, each
-  with its own Found on this page; Find in Page; Desktop Site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader View (Mozilla's Readability);
-  Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
-  the page's own questions (drop-down lists, alerts, dates, colours, files, sign-ins) as the app's dialogs; full
-  screen video; links to other apps asked first; site permissions; HTTPS-Only Mode; a new-tab page with Favorites
-  and Most visited; suggestions while typing; pull to reload; Settings ▸ Browser (search engine, text size, save
-  passwords, site permissions, HTTPS-Only Mode, delete browsing data). uBlock Origin is one switch for all pages:
-  the site in sight decides it.
-- **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete All take items off this tab's
-  list, with Undo, until Reload or another page.
-- **It acts as a browser** (layout.md [47–53]): the browser's ☰ has New Tab, New Incognito Tab, Favorites, History
-  and Add to Favorites (Remove from Favorites on a saved page).
-  - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
-    address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); Search shows the pages
-    whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,
-    the default · Today · Everything, each with its count; Cancel the default) and can't be undone. A tap opens the
-    page in the browser.
-  - **Favorites** keep the page you're on under its title, in the order added; ✎ Edit Favorite renames one or
-    removes it (with Undo); a tap opens it. Adding and removing from ☰ show a note with Undo.
-  - Both are kept in the app's data folder (`browser-history.json`, `browser-favorites.json`), so they survive
-    restarts; History keeps the last 5,000 pages.
-  - **Incognito** tabs show pages in Gecko's private browsing, in a violet tint with the strip "Incognito · not kept
-    in History" and **Leave**, which closes every incognito tab. Nothing of it is remembered: no History, not the last page, not the ad blocker's
-    per-site switch. uBlock Origin and the extension run in it (allowed in private browsing), and a download from it
-    goes with its own cookies, never the normal ones. Leave, Quit or Android closing the app deletes its cookies,
-    site data and cache and returns to the normal page last in sight; downloads and favorites stay.
