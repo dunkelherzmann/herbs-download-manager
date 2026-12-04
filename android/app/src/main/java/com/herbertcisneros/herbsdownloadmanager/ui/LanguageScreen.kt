@@ -49,7 +49,7 @@ const val ENGLISH_FILE_NAME = "Herb's DM - English.json"
 /** Settings ▸ Language's line: the language picked, or "Follow the Phone (Español)". */
 fun languageSummary(ctx: android.content.Context, dataDir: String): String {
     val all = languageList(dataDir)
-    val picked = Words.picked(ctx)?.let { code -> all.firstOrNull { it.code.equals(code, true) } }
+    val picked = (Words.pickedCode ?: Words.picked(ctx))?.let { code -> all.firstOrNull { it.code.equals(code, true) } }
     return picked?.name ?: t("languages.followPhone.with", "language" to (all.firstOrNull { it.code == Words.code }?.name ?: Words.code))
 }
 
@@ -64,8 +64,9 @@ fun LanguageScreen(ui: Ui) {
     val dataDir = ui.model.dataDir.path
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    val all = remember(version) { languageList(dataDir) }
-    val picked = remember(version) { Words.picked(ctx) }
+    val all = remember(version, Words.code) { languageList(dataDir) }
+    remember(version) { Words.picked(ctx) }
+    val picked = Words.pickedCode
     var message by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf<LanguageInfo?>(null) }
     fun pick(code: String?) {

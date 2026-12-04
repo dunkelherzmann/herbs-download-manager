@@ -103,7 +103,6 @@ import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import com.herbertcisneros.herbsdownloadmanager.core.Filter
 import com.herbertcisneros.herbsdownloadmanager.core.filterMatches
-import com.herbertcisneros.herbsdownloadmanager.core.filterTitle
 import com.herbertcisneros.herbsdownloadmanager.core.speedText
 import com.herbertcisneros.herbsdownloadmanager.isFailed
 import com.herbertcisneros.herbsdownloadmanager.isFinished
@@ -186,7 +185,7 @@ fun MainScreen(ui: Ui) {
                 rows.isEmpty() -> Empty()
                 shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(t("main.nothingHere"), style = MaterialTheme.typography.titleMedium)
-                    Secondary(filterTitle(filter), Modifier.padding(top = 48.dp))
+                    Secondary(filterName(filter), Modifier.padding(top = 48.dp))
                 }
                 // Nothing floats over the list any more: it ends just above the bars.
                 else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -261,7 +260,7 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
         for (f in Filter.entries) {
             val n = rows.count { filterMatches(f, it.status) }
             FilterChip(
-                selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterTitle(f)} $n") },
+                selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterName(f)} $n") },
                 leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
             )
         }
@@ -379,7 +378,10 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
-            Secondary(rowLine(row), color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish).
+            Text(rowLine(row), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                 color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
         // 12 dp between the bar and the button. Selection mode acts through its own row of commands: the rows'
         // buttons step aside.
@@ -462,4 +464,13 @@ fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queue
         add(queueText ?: if (running) (if (waiting > 0) t("main.queueRunningWaiting", "waiting" to waiting) else t("main.queueRunning")) else t("main.queueStopped"))
     }
     return parts.filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** A filter's name in the app's language (read from the table, so a change of language redraws it). */
+fun filterName(f: com.herbertcisneros.herbsdownloadmanager.core.Filter): String = when (f) {
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.ALL -> t("filter.all")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.DOWNLOADING -> t("filter.downloading")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.PAUSED -> t("filter.paused")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.FINISHED -> t("filter.finished")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.UNFINISHED -> t("filter.unfinished")
 }

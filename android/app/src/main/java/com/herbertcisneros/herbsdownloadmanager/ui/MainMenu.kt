@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -254,7 +255,9 @@ private fun MenuWindow(open: Boolean, onClose: () -> Unit, content: @Composable 
 /** A row of the menu's grid: four tiles. */
 @Composable
 private fun GridRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    // At least 72 dp, taller when a language's two-line name needs it (Spanish "Nueva pestaña de incógnito").
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).heightIn(min = 72.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
 
 /** A tile of the grid: a 20 dp icon in a 44 × 36 dp rounded box over its 11 sp name (a tick when it's on). */
 @Composable

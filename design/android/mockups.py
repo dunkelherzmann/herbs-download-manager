@@ -236,6 +236,10 @@ class Pic:
             self.l(cx, cy - 9 * k, cx, cy + 3 * k, col, 2, "round")
             self.path(f"M{cx-5*k},{cy-2*k} L{cx},{cy+3*k} L{cx+5*k},{cy-2*k}", stroke=col, sw=2)
             self.path(f"M{cx-9*k},{cy+3*k} L{cx-9*k},{cy+8*k} L{cx+9*k},{cy+8*k} L{cx+9*k},{cy+3*k}", stroke=col, sw=2)
+        elif kind == "upload":   # Export: an arrow going up out of a tray
+            self.l(cx, cy - 9 * k, cx, cy + 3 * k, col, 2, "round")
+            self.path(f"M{cx-5*k},{cy-4*k} L{cx},{cy-9*k} L{cx+5*k},{cy-4*k}", stroke=col, sw=2)
+            self.path(f"M{cx-9*k},{cy+3*k} L{cx-9*k},{cy+8*k} L{cx+9*k},{cy+8*k} L{cx+9*k},{cy+3*k}", stroke=col, sw=2)
         elif kind == "favs":  # Favorites (the list): a star over lines
             pts = []
             for i in range(10):
@@ -1221,7 +1225,7 @@ def settings(c):
     p = new_pic(c, 3)
     Y = PY
     groups = [
-        [("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
+        [("Language", "Follow the Phone (English)"), ("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
          ("Connections per server", "32"), ("Downloads at once", "3"), ("Speed limit, all downloads", "Off"),
          ("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", None),
          ("Look for checksum files", "sw1"), ("Keep the server's date", "sw0")],
@@ -1269,10 +1273,47 @@ def settings(c):
             y += 53
         plain_tab(p, X, Y, "Settings")
         if i == 0:
-            p.badge(X + PW - 14, Y + SB + TITLE + 18, 24)
+            p.badge(X + PW - 14, Y + SB + TITLE + 18 + 53, 24)  # on Downloads, under Language
             p.badge(X + 110, Y + SB + 14, 99)
         gesture_bar(p, X, Y)
     save(p, "settings")
+
+
+LANGS = [("Follow the Phone", "The phone's language when the app has it: English now", False, False),
+         ("English", "Built in", True, False), ("Español", "Built in", False, False),
+         ("Deutsch", "Imported · 2 of 996 texts translated, the rest in English", False, True)]
+
+
+def language(c):
+    """Settings ▸ Language, a page of the Settings tab (layout.md, Settings, Language; built 2026-12-04)."""
+    p = new_pic(c, 1)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Settings ▸ Language"))
+    y = Y + SB + TITLE + 8
+    for lab, sub, on, imported in LANGS:
+        maxw = PW - 72 - (44 if imported else 0)
+        lines = wrap(sub, 12.5, maxw)
+        h = 34 + 18 * len(lines) + 12
+        p.circ(X + 30, y + 24, 10, stroke=c["acc"] if on else c["dim"], sw=2)
+        if on:
+            p.circ(X + 30, y + 24, 5.5, c["acc"])
+        p.t(X + 56, y + 29, lab, 15)
+        for i, ln in enumerate(lines):
+            p.t(X + 56, y + 48 + 18 * i, ln, 12.5, c["dim"])
+        if imported:   # Remove, which asks first
+            p.g("trash", X + PW - 30, y + h / 2, c["text"], 0.9)
+        y += h + 6
+    y += 8
+    for i, ln in enumerate(wrap("To translate the app: Export English saves every text the app shows in a .json file. "
+                                "Change only the texts to your language, 1:1, keeping each key and every {…} place, set "
+                                "\"language.code\" and \"language.name\", then Import it here.", 12.5, PW - 32)):
+        p.t(X + 16, y + 16 + 18 * i, ln, 12.5, c["dim"])
+    status_bar(p, X, Y)
+    title_row(p, X, Y, "Language", sub="English")
+    action_bottom(p, X, Y, [("upload", "Export English", False), ("dl", "Import", False)])
+    gesture_bar(p, X, Y)
+    save(p, "language")
 
 
 def browser_page(p, X, Y, notif=False):
@@ -3204,6 +3245,7 @@ if __name__ == "__main__":
         detail(c)
         detail_info(c)
         settings(c)
+        language(c)
         share(c)
         notification(c)
         trash(c)

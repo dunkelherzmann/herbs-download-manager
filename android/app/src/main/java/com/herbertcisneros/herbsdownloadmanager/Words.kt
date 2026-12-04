@@ -23,8 +23,12 @@ object Words {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE)
 
+    /** What Settings ▸ Language picked, or null to follow the phone (kept as state: a change redraws the page). */
+    var pickedCode: String? by mutableStateOf(null)
+        private set
+
     /** What Settings ▸ Language picked, or null to follow the phone. */
-    fun picked(ctx: Context): String? = prefs(ctx).getString("language", null)?.takeIf { it.isNotEmpty() }
+    fun picked(ctx: Context): String? = prefs(ctx).getString("language", null)?.takeIf { it.isNotEmpty() }.also { pickedCode = it }
 
     /** Picks a language (null follows the phone) and uses it at once. */
     fun pick(ctx: Context, dataDir: String, code: String?) {

@@ -161,11 +161,26 @@ class ShotsTest : Base() {
         shot("es-detail")
         go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
         shot("es-settings")
+        rule.onNodeWithText(t("settings.subtitles")).performScrollTo()
+        shot("es-settings-2")
+        rule.onNodeWithText(t("settings.serverLimits")).performScrollTo()
+        shot("es-settings-3")
+        repeat(3) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        shot("es-settings-4")
+        // An imported language (a translator's German file with two texts) with its Remove button, and Remove's question.
+        com.herbertcisneros.herbsdownloadmanager.core.languageImport(model.dataDir.path,
+            org.json.JSONObject().put("language.code", "de").put("language.name", "Deutsch").put("languages.title", "Sprache").put("filter.paused", "Angehalten").toString())
         go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Language)
         shot("es-language")
+        rule.onNodeWithContentDescription(t("languages.remove.tip", "language" to "Deutsch")).performClick()
+        shot("es-language-remove")
+        rule.onNodeWithText(t("common.cancel")).performClick()
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
         Thread.sleep(800)
         shot("language")
+        rule.onNodeWithContentDescription("Remove Deutsch").performClick()
+        shot("language-remove")
+        rule.onNodeWithText("Cancel").performClick()
         model.stopQueue()
         model.pause(model.rows.value.map { it.id })
     }
