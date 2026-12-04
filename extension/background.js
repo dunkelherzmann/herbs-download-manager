@@ -642,9 +642,10 @@ async function itemForPlayer(tab, player, frame = null) {
   const hints = (player.hints || []).map(String);
   const named = streams.filter((i) => i.kind === "page-dash" && (i.ids || []).some((id) => hints.includes(id)));
   if (named.length) return named.sort((a, b) => (player.seconds ? near(a) - near(b) : 0))[0];
-  // Else one with this length (within 1.5 s), else the stream the list shows first.
-  const dashed = player.seconds ? streams.filter((i) => i.kind === "page-dash" && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
-  return dashed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
+  // Else one with this length (within 1.5 s; a page with several players, the Vimeo guides of 0:27 to 3:24 saved the
+  // first one listed whichever was pressed, 2026-12-04), else the stream the list shows first.
+  const timed = player.seconds ? streams.filter((i) => i.seconds > 0 && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
+  return timed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
 }
 
 // The page's own copy of what plays at `player.src` (content.js read its size: `player.blob`), sent by the page.

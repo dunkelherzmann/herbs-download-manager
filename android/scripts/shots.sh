@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pictures of the real screens, light and dark, for the design check: runs ShotsTest in hdm-test twice and copies the
 # pictures (each with NAME.controls.json) to android/app/build/shots/. SHOTS_TEST=NAME runs one of its tests only
-# (spanishPictures: the app in Spanish).
+# (spanishPictures: the app in Spanish). SHOTS_CLASS=CLASS runs another test class that takes pictures when given
+# `shots` and `shotsDir` (BrowseTest's format tests: SHOTS_CLASS=BrowseTest SHOTS_TEST=a,b).
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -12,7 +13,11 @@ rm -rf "$out"; mkdir -p "$out"
 # Each run saves into a folder of its own on the phone, since other sessions' runs share the emulator.
 dir="hdm-shots-$$"
 for mode in light dark; do
-    sh scripts/test-app.sh "-Pandroid.testInstrumentationRunnerArguments.class=com.herbertcisneros.herbsdownloadmanager.ShotsTest${SHOTS_TEST:+#$SHOTS_TEST}" \
+    cls="com.herbertcisneros.herbsdownloadmanager.${SHOTS_CLASS:-ShotsTest}"
+    # Several tests: each named with its class (a,b becomes CLASS#a,CLASS#b).
+    tests=""
+    [ -n "${SHOTS_TEST:-}" ] && tests=$(printf '%s' "$SHOTS_TEST" | tr ',' '\n' | sed "s|^|$cls#|" | paste -sd, -)
+    sh scripts/test-app.sh "-Pandroid.testInstrumentationRunnerArguments.class=${tests:-$cls}" \
         "-Pandroid.testInstrumentationRunnerArguments.shots=$mode" "-Pandroid.testInstrumentationRunnerArguments.shotsDir=$dir" || true
     adb pull "/sdcard/Download/$dir/." "$out/" >/dev/null 2>&1 || true
     adb shell rm -rf "/sdcard/Download/$dir"

@@ -73,6 +73,11 @@
     #ask { position: fixed; z-index: 2147483647; display: none; gap: 6px; padding: 6px; border-radius: 8px;
       background: rgba(28,28,30,0.92); box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
     #ask.open { display: flex; flex-direction: column; }
+    /* A short frame (a framed player, 200 px high on a phone) can't hold the whole pop-up: it scrolls rather than
+       cutting off Cancel and Hide, and a reason shown takes the title's place. */
+    #ask { max-height: calc(100vh - 8px); overflow-y: auto; box-sizing: border-box; }
+    #ask > *, #formats > * { flex-shrink: 0; }
+    #formats.explained .title { display: none; }
     #ask .row { display: flex; gap: 6px; }
     #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 156px; }
     #ask .why:empty, #formats[hidden] { display: none; }
@@ -526,6 +531,7 @@
     const asked = target;
     formats.hidden = true;
     why.textContent = "";
+    formats.classList.remove("explained");
     formatsFor = null;
     if (!ANDROID || !asked || (asked.kind !== "video" && asked.kind !== "stream")) return;
     let answer = null;
@@ -550,7 +556,8 @@
     const a = ask.getBoundingClientRect();
     const below = b.bottom + 6 + a.height <= innerHeight;
     ask.style.left = `${Math.max(0, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - a.width))}px`;
-    ask.style.top = `${below ? b.bottom + 6 : Math.max(0, b.top - 6 - a.height)}px`;
+    // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
+    ask.style.top = `${Math.max(0, Math.min(below ? b.bottom + 6 : b.top - 6 - a.height, innerHeight - a.height))}px`;
   }
   for (const b of root.querySelectorAll("[data-format]")) {
     b.addEventListener("click", async (e) => {
@@ -560,6 +567,7 @@
       if (b.getAttribute("aria-disabled") === "true") {
         const answer = await api.runtime.sendMessage({ type: "page-button", player: playerOf(target), format: b.dataset.format, check: true }).catch(() => null);
         why.textContent = (answer && answer.error) || "";
+        formats.classList.toggle("explained", !!why.textContent);
         placeAsk();
         return;
       }

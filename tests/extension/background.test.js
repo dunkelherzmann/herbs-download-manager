@@ -374,6 +374,17 @@ test("the page's button on a streamed video takes the tab's stream", async () =>
   assert.deepEqual([add.urls[0], add.stream], ["https://cdn.example.com/v/index.m3u8", true]);
 });
 
+test("the page's button on one of several streamed players takes the stream as long as it", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const short = { url: "https://cdn.example.com/a/playlist.m3u8", kind: "stream", seconds: 27, hidden: false, seen: 1 };
+  const long = { url: "https://cdn.example.com/b/playlist.m3u8", kind: "stream", seconds: 204, hidden: false, seen: 2 };
+  await b.get("setItems")(1, [short, long]);
+  await b.ask({ type: "page-button", player: { src: "blob:https://player.vimeo.com/9", kind: "video", seconds: 204.42 } }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], long.url);
+  await b.ask({ type: "page-button", player: { src: "blob:https://player.vimeo.com/8", kind: "video", seconds: 27.3 } }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], short.url);
+});
+
 // Android's format choice (Herbert, 2026-12-04): MP4 or MKV, or the sound alone as AAC or MP3, never re-encoded.
 test("a streamed video can be saved as MP4, MKV or its sound, MP3 only when its sound is MP3", async () => {
   const aac = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nlo.m3u8\n";
