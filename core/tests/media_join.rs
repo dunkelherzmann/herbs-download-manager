@@ -457,14 +457,22 @@ fn a_whole_mp4_file_saved_as_mkv() {
         let (_dir, mkv, written) = whole_into(&format!("whole-mkv-{file}"), file, "whole.mkv", false);
         assert_eq!(written, Written::Mkv, "{file}");
         assert_eq!(&std::fs::read(&mkv).unwrap()[..4], &[0x1a, 0x45, 0xdf, 0xa3], "{file}: an EBML file");
-        // Against ffmpeg's reading of the file itself, which honours its edit list (where the sound starts and ends):
-        // ffmpeg 8's own MKV of it drops the end's padding, so one sound frame more than the file plays (Linux).
+        // Against ffmpeg's reading of the file itself, which drops the sound's lead-in as its edit list says. Not
+        // against ffmpeg's own MKV of it: ffmpeg 8 (Linux) drops the end's padding there, one sound frame too many.
         let Some(ffmpeg) = ffmpeg() else {
             eprintln!("no ffmpeg here: {file} saved as MKV but not compared");
             continue;
         };
         let original = fixtures().join("progressive").join(file);
-        same_frames(file, &decoded(&ffmpeg, &mkv), &decoded(&ffmpeg, &original));
+        let (mut ours, mut theirs) = (decoded(&ffmpeg, &mkv), decoded(&ffmpeg, &original));
+        // The sound's last frame: ffmpeg 9 cuts the end's padding from both; ffmpeg 8 only from ours (DiscardPadding),
+        // not from the MP4 it reads. So ours is that frame or its beginning, and the rest must match exactly.
+        for (a, b) in ours.iter_mut().zip(theirs.iter_mut()).skip(1) {
+            let size = |f: &(f64, String)| f.1.split_whitespace().next().unwrap().parse::<usize>().unwrap();
+            let (last, full) = (a.pop().unwrap(), b.pop().unwrap());
+            assert!(size(&last) <= size(&full) && size(&last) > 0, "{file}: the sound's last frame, {} vs ffmpeg's {}", last.1, full.1);
+        }
+        same_frames(file, &ours, &theirs);
     }
 }
 
