@@ -188,7 +188,7 @@
               videos: (function all(root) {
                 return [...root.querySelectorAll("video"), ...[...root.querySelectorAll("*")].filter((el) => el.shadowRoot).flatMap((el) => all(el.shadowRoot))];
               })(document).map((v) => {
-                return { time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
+                return { time: v.currentTime, seconds: Number.isFinite(v.duration) ? v.duration : 0, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
                          rect: box(v.getBoundingClientRect()), placed, frame: window === window.top ? "" : location.href.slice(0, 200) };
               }),
               // The top page's frames, where each is in it: a test taps a video in a frame that couldn't place itself.

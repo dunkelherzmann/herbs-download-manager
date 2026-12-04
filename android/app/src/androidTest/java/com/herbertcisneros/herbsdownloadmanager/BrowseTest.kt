@@ -1024,7 +1024,8 @@ class BrowseTest : Base() {
      */
     @Test fun theHelpersLongPressMenuSavesAStreamAsMkv() {
         vimeoStreamListed()
-        val video = { videoAt({ it.optString("src").contains("player.vimeo.com") }) }
+        val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
+        val video = { videoAt({ it.optString("src").contains("player.vimeo.com") }, vimeo) }
         runCatching { waitUntil(60) { video() != null } }.onFailure { throw AssertionError("no video placed: ${players()}", it) }
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         bringIntoView(video)
@@ -1052,11 +1053,13 @@ class BrowseTest : Base() {
         }
         assertTrue(file.name, file.name.endsWith(".mkv"))
         val tracks = tracksOf(file)
-        // The page's first Vimeo player (the one tapped) is a guide of about 1:32, not the 3:24 one listed first: its
-        // video and sound, whole, last as long as each other.
+        // Whole: video and sound as long as the player tapped (the page has several Vimeo guides, of 0:27 to 3:24).
+        val videos = players().optJSONArray("videos")!!
+        val seconds = (0 until videos.length()).map { videos.getJSONObject(it) }.first(vimeo).optDouble("seconds")
         val picture = tracks.firstOrNull { it.first.startsWith("video/") }
         val sound = tracks.firstOrNull { it.first.startsWith("audio/") }
-        assertTrue("$tracks", picture != null && sound != null && picture.second > 60 && kotlin.math.abs(picture.second - sound.second) < 1)
+        assertTrue("$tracks, the player $seconds s", picture != null && sound != null && seconds > 5 &&
+            kotlin.math.abs(picture.second - seconds) < 1 && kotlin.math.abs(sound.second - seconds) < 1)
     }
 
     /**
