@@ -22,6 +22,15 @@ pub const OS: egui::os::OperatingSystem = if cfg!(target_os = "macos") {
 pub const SYSTEM: &str = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
 
 /// 4 Dec 2026 at 12:00 in the computer's time zone, so "Today at …" reads the same on every run.
+/// The modifiers a real keyboard sets for a shortcut's, as egui-winit reports them (the app's copy, which passes
+/// Super on): the Ctrl key sets ctrl and command outside the Mac, ⌘ sets command and mac_cmd on it.
+pub fn as_pressed(m: egui::Modifiers) -> egui::Modifiers {
+    let mac = cfg!(target_os = "macos");
+    let ctrl_key = m.ctrl || (m.command && !mac);
+    let cmd_key = m.mac_cmd || (m.command && mac);
+    egui::Modifiers { alt: m.alt, shift: m.shift, ctrl: ctrl_key, command: if mac { cmd_key } else { ctrl_key }, mac_cmd: cmd_key }
+}
+
 pub fn noon() -> i64 {
     use chrono::{Local, TimeZone};
     Local.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).single().unwrap().timestamp()

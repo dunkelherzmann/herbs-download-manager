@@ -99,7 +99,8 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 
 /// The keys of the main window's commands, as layout.md's menu table and "Words per system" give them.
 ///
-/// ⌃⌘S and ⌃⌘T are Ctrl+Super+S and Ctrl+Super+T on Linux (Ctrl+Alt+T is Ubuntu's terminal; egui sees Super there
+/// ⌃⌘S and ⌃⌘T are Ctrl+Super+S and Ctrl+Super+T on Linux (Ctrl, not Command: once Super is in a pattern egui wants
+/// its Ctrl exactly, and a real Ctrl key sets both) (Ctrl+Alt+T is Ubuntu's terminal; egui sees Super there
 /// through the app's copy of egui-winit, vendor/egui-winit/PATCH.md) and Ctrl+Alt+S and Ctrl+Alt+T on Windows, where
 /// Windows keeps the Windows key's combinations for itself.
 pub mod keys {
@@ -182,14 +183,14 @@ pub mod keys {
     pub fn sidebar(system: System) -> Option<KeyboardShortcut> {
         match system {
             System::Mac => key(with(Modifiers::MAC_CMD, Modifiers::CTRL), Key::S),
-            System::Linux => key(with(CMD, Modifiers::MAC_CMD), Key::S),
+            System::Linux => key(with(Modifiers::CTRL, Modifiers::MAC_CMD), Key::S),
             System::Windows => key(with(CMD, Modifiers::ALT), Key::S),
         }
     }
     pub fn keep_on_top(system: System) -> Option<KeyboardShortcut> {
         match system {
             System::Mac => key(with(Modifiers::MAC_CMD, Modifiers::CTRL), Key::T),
-            System::Linux => key(with(CMD, Modifiers::MAC_CMD), Key::T),
+            System::Linux => key(with(Modifiers::CTRL, Modifiers::MAC_CMD), Key::T),
             System::Windows => key(with(CMD, Modifiers::ALT), Key::T),
         }
     }

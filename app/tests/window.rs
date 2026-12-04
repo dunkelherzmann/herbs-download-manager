@@ -434,9 +434,14 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
     assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
     row_named!(h, "report.pdf");
     let key = hdm_app::system::keys::sidebar(S).unwrap();
-    h.key_press_modifiers(key.modifiers, key.logical_key);
+    h.key_press_modifiers(common::as_pressed(key.modifiers), key.logical_key);
     h.run_steps(3);
     assert!(!h.state().layout.sidebar_shown);
+    // Keep on Top's keys too, as a real keyboard sends them (Ctrl+Super+T on Linux matched nothing, 2026-12-04).
+    let key = hdm_app::system::keys::keep_on_top(S).unwrap();
+    h.key_press_modifiers(common::as_pressed(key.modifiers), key.logical_key);
+    h.run_steps(3);
+    assert!(h.state().layout.keep_on_top);
     assert!(h.query_by_label("Finished, 3").is_none());
     assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
 }
