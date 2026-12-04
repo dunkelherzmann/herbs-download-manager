@@ -278,6 +278,12 @@ impl MainWindow {
     }
 
     /// Quitting was asked for and answered (or nothing was running): the host may close.
+    /// A new window after one closed for real (Wayland): what the old one had applied is applied again.
+    pub fn reopened(&mut self, ctx: &egui::Context) {
+        self.applied_on_top = None;
+        self.desktop.show(ctx);
+    }
+
     pub fn quitting(&self) -> bool {
         self.quitting
     }
@@ -407,8 +413,11 @@ impl MainWindow {
         let mut command: Option<Command> = self.queued.take();
 
         // Closing the window leaves the app running, so downloads carry on (§2); only Quit quits.
+        // Where a window can't be hidden (Wayland) it closes for real and the app runs on without it (main.rs).
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if !self.desktop.closes_for_real() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
             self.desktop.closed(&ctx);
         }
 

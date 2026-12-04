@@ -60,7 +60,7 @@ impl Native {
             #[cfg(target_os = "macos")]
             activity: None,
             #[cfg(all(unix, not(target_os = "macos")))]
-            linux: Default::default(),
+            linux: linux::State::new(),
         }
     }
 }
@@ -295,14 +295,27 @@ mod mac {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 impl Desktop for Native {
-    /// Out of sight; the status area's icon brings it back.
+    /// Out of sight; the status area's icon brings it back. Wayland hides no window: it closes, and Show opens a
+    /// new one (main.rs).
     fn hide(&mut self, ctx: &egui::Context) {
-        Plain.hide(ctx);
         self.linux.icon(true);
+        if !self.closes_for_real() {
+            Plain.hide(ctx);
+        } else if !crate::desktop::away() {
+            crate::desktop::set_away(true);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
     fn show(&mut self, ctx: &egui::Context) {
+        if crate::desktop::away() {
+            crate::desktop::want_window();
+            return;
+        }
         self.linux.icon(false);
         Plain.show(ctx);
+    }
+    fn closes_for_real(&self) -> bool {
+        self.linux.wayland
     }
     fn keep_awake(&mut self, downloading: bool) {
         self.linux.inhibit(downloading);
@@ -347,9 +360,16 @@ mod linux {
         inhibited: Option<(Connection, OwnedObjectPath)>,
         /// How the last Keep on Top went, set by its thread.
         pub on_top: std::sync::Arc<Mutex<Option<crate::gnome_keep_on_top::Outcome>>>,
+        /// The window is a Wayland one (winit's choice: WAYLAND_DISPLAY or WAYLAND_SOCKET set), which can't hide.
+        pub wayland: bool,
     }
 
     impl State {
+        pub fn new() -> State {
+            let wayland = ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().any(|v| std::env::var_os(v).is_some_and(|d| !d.is_empty()));
+            State { wayland, ..Default::default() }
+        }
+
         /// The status area's icon while the window is out of sight (§2), a StatusNotifierItem.
         pub fn icon(&mut self, on: bool) {
             if on && self.icon.is_none() {

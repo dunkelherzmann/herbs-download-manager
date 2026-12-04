@@ -1,6 +1,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
 use hd_core::manager::{Manager, NewDownload};
 use hdm_app::main_window::MainWindow;
 use hdm_app::system::System;
@@ -15,24 +19,40 @@ struct App {
     manager: Manager,
 }
 
-impl eframe::App for App {
+/// The app outlives its window where a window closes for real (Wayland, `Desktop::closes_for_real`): each window
+/// eframe opens shares it.
+#[derive(Clone, Default)]
+struct Shared(Rc<RefCell<Option<App>>>);
+
+impl Shared {
+    fn with<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
+        f(self.0.borrow_mut().as_mut().expect("the app is made with the first window"))
+    }
+}
+
+impl eframe::App for Shared {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.window.logic(ctx);
+        self.with(|app| app.window.logic(ctx));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.window.draw(ui);
+        self.with(|app| app.window.draw(ui));
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        storage.set_string(LAYOUT_KEY, self.window.layout_text());
+        storage.set_string(LAYOUT_KEY, self.with(|app| app.window.layout_text()));
     }
 
-    /// Quitting (§10): running downloads pause and start again at the next launch.
+    /// Quitting (§10): running downloads pause and start again at the next launch. A window closed for real
+    /// (Wayland) isn't quitting: the app runs on in `main`.
     fn on_exit(&mut self) {
-        self.manager.quit(std::time::Duration::from_secs(5));
+        if !hdm_app::desktop::away() {
+            self.with(|app| app.manager.quit(QUIT_WAIT));
+        }
     }
 }
+
+const QUIT_WAIT: Duration = Duration::from_secs(5);
 
 fn main() -> eframe::Result {
     if std::env::args().any(|arg| arg == "--self-check") {
@@ -94,38 +114,68 @@ fn main() -> eframe::Result {
     }
     let mut options = eframe::NativeOptions { viewport, persistence_path: Some(data_dir.join("window.ron")), ..Default::default() };
     hdm_app::graphics(&mut options.wgpu_options.wgpu_setup);
-    eframe::run_native(
-        APP_NAME,
-        options,
-        Box::new(move |cc| {
-            hdm_app::theme::install(&cc.egui_ctx);
-            let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
-            let desktop = hdm_app::desktop_native::Native::new(&cc.egui_ctx, &manager);
-            hd_core::control::on_show(|| hdm_app::desktop::ask(hdm_app::desktop::Asked::Show));
-            // The browser extension reaches the app through hdm beside it (§13): tell the browsers where it is. A test
-            // copy leaves them pointing at the installed app.
-            if !test_copy && let Some(hdm) = hdm_app::hdm_path() {
-                let data_dir = data_dir.clone();
-                std::thread::spawn(move || {
-                    for problem in hd_core::browser::register(&hdm, &data_dir) {
-                        eprintln!("{problem}");
-                    }
-                });
+    let shared = Shared::default();
+    loop {
+        let app = shared.clone();
+        let (manager, data_dir) = (manager.clone(), data_dir.clone());
+        let shown = eframe::run_native(
+            APP_NAME,
+            options.clone(),
+            Box::new(move |cc| {
+                hdm_app::theme::install(&cc.egui_ctx);
+                if app.0.borrow().is_some() {
+                    hdm_app::desktop::wake_with(&cc.egui_ctx);
+                    app.with(|a| a.window.reopened(&cc.egui_ctx));
+                    return Ok(Box::new(app));
+                }
+                let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
+                let desktop = hdm_app::desktop_native::Native::new(&cc.egui_ctx, &manager);
+                hd_core::control::on_show(|| hdm_app::desktop::ask(hdm_app::desktop::Asked::Show));
+                // The browser extension reaches the app through hdm beside it (§13): tell the browsers where it is. A test
+                // copy leaves them pointing at the installed app.
+                if !test_copy && let Some(hdm) = hdm_app::hdm_path() {
+                    let data_dir = data_dir.clone();
+                    std::thread::spawn(move || {
+                        for problem in hd_core::browser::register(&hdm, &data_dir) {
+                            eprintln!("{problem}");
+                        }
+                    });
+                }
+                let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT)
+                    .with_layout(&layout)
+                    .with_manager(manager.clone())
+                    .with_desktop(desktop);
+                // `--features SCRIPT OUT NAME=VALUE…`: the feature tests, each step through the window's own code.
+                if let Some((script, out, vars)) = hdm_app::features::asked() {
+                    let (host, bridge) = hdm_app::features::pair(cc.egui_ctx.clone());
+                    window = window.with_features(bridge);
+                    hdm_app::features::start(manager.clone(), host, script, out, vars);
+                }
+                if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
+                    window.crashed(report);
+                }
+                *app.0.borrow_mut() = Some(App { window, manager });
+                Ok(Box::new(app))
+            }),
+        );
+        if !hdm_app::desktop::away() {
+            return shown;
+        }
+        // The window closed for real (Wayland): the app runs on without one, the list read and questions noticed
+        // as the window would, until something wants the window (Show, a question) or Quit.
+        let ctx = egui::Context::default();
+        hdm_app::desktop::wake_with(&ctx);
+        loop {
+            shared.with(|app| app.window.logic(&ctx));
+            if shared.with(|app| app.window.quitting()) {
+                shared.with(|app| app.manager.quit(QUIT_WAIT));
+                return Ok(());
             }
-            let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT)
-                .with_layout(&layout)
-                .with_manager(manager.clone())
-                .with_desktop(desktop);
-            // `--features SCRIPT OUT NAME=VALUE…`: the feature tests, each step through the window's own code.
-            if let Some((script, out, vars)) = hdm_app::features::asked() {
-                let (host, bridge) = hdm_app::features::pair(cc.egui_ctx.clone());
-                window = window.with_features(bridge);
-                hdm_app::features::start(manager.clone(), host, script, out, vars);
+            if hdm_app::desktop::take_wanted() {
+                break;
             }
-            if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
-                window.crashed(report);
-            }
-            Ok(Box::new(App { window, manager }))
-        }),
-    )
+            hdm_app::desktop::wait(Duration::from_millis(500));
+        }
+        hdm_app::desktop::set_away(false);
+    }
 }

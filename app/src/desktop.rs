@@ -3,8 +3,9 @@
 //! tests); `crate::system_desktop::Native` is each system's own code. Other threads (a second launch through `hdm`'s
 //! door, the status area's icon) ask through `ask`, which the window reads in its next frame.
 
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 use hd_core::manager::Row;
 
@@ -33,6 +34,11 @@ pub trait Desktop {
     fn keep_awake(&mut self, downloading: bool);
     /// A download just finished and Settings ▸ Show a notification (S9) is on.
     fn finished(&mut self, row: &Row);
+    /// True where a window can't be hidden, only closed (Wayland): closing it closes it for real, the app runs on
+    /// without one (`away`), and Show opens a new one.
+    fn closes_for_real(&self) -> bool {
+        false
+    }
 }
 
 /// Only what egui does itself: the window shown or not.
@@ -65,19 +71,55 @@ pub enum Asked {
 }
 
 static ASKED: AtomicU8 = AtomicU8::new(0);
-static CONTEXT: OnceLock<egui::Context> = OnceLock::new();
+static CONTEXT: Mutex<Option<egui::Context>> = Mutex::new(None);
+/// Closed for real (`Desktop::closes_for_real`): no window until something wants one.
+static AWAY: AtomicBool = AtomicBool::new(false);
+static WANTED: AtomicBool = AtomicBool::new(false);
+static WOKEN: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 
-/// The window's context, so an ask wakes it while it's hidden.
+/// The window's context, so an ask wakes it while it's hidden; a window opened again brings its own.
 pub fn wake_with(ctx: &egui::Context) {
-    let _ = CONTEXT.set(ctx.clone());
+    *CONTEXT.lock().unwrap() = Some(ctx.clone());
 }
 
 /// Asks the window from any thread; it answers in its next frame (Quit outranks Show).
 pub fn ask(what: Asked) {
     ASKED.fetch_max(what as u8, Ordering::SeqCst);
-    if let Some(ctx) = CONTEXT.get() {
+    if let Some(ctx) = CONTEXT.lock().unwrap().as_ref() {
         ctx.request_repaint();
     }
+    wake();
+}
+
+/// The window closed for real, or opened again.
+pub fn set_away(away: bool) {
+    AWAY.store(away, Ordering::SeqCst);
+}
+
+pub fn away() -> bool {
+    AWAY.load(Ordering::SeqCst)
+}
+
+/// While away: something wants the window (Show, a question); `take_wanted` tells the app to open it again.
+pub fn want_window() {
+    WANTED.store(true, Ordering::SeqCst);
+    wake();
+}
+
+pub fn take_wanted() -> bool {
+    WANTED.swap(false, Ordering::SeqCst)
+}
+
+fn wake() {
+    *WOKEN.0.lock().unwrap() = true;
+    WOKEN.1.notify_all();
+}
+
+/// While away: waits for an ask or `want_window`, at most `most`.
+pub fn wait(most: Duration) {
+    let woken = WOKEN.0.lock().unwrap();
+    let mut woken = WOKEN.1.wait_timeout_while(woken, most, |w| !*w).unwrap().0;
+    *woken = false;
 }
 
 /// What was asked since the last frame, once.
