@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -25,7 +26,7 @@ fun openFile(ctx: Context, path: String) {
     try {
         ctx.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(ctx, "No app on this phone opens ${File(path).name}.", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, t("files.noApp", "name" to File(path).name), Toast.LENGTH_LONG).show()
     }
 }
 

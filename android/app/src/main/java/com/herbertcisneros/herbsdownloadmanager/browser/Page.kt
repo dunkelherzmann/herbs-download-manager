@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.herbertcisneros.herbsdownloadmanager.AppModel
+import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.ui.NewRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -208,7 +209,7 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
                     val link = AppLink.of(ctx, request.uri)
                     when {
                         link != null -> appLink = link
-                        else -> AppLink.fallback(request.uri)?.let { session.loadUri(it) } ?: Browser.onNote?.invoke("No app on this phone opens this link")
+                        else -> AppLink.fallback(request.uri)?.let { session.loadUri(it) } ?: Browser.onNote?.invoke(t("page.noApp"))
                     }
                     return GeckoResult.deny()
                 }

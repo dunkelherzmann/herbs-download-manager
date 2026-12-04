@@ -245,7 +245,7 @@ pub fn copied_from(data: &[u8]) -> Option<String> {
 
 /// One `^(…)` placeholder's values.
 fn expand_range(spec: &str) -> Result<Vec<String>, String> {
-    let bad = || format!("“{spec}” isn't a range like ###1-100, 0-ffH or a-z");
+    let bad = || crate::language::text_with("links.badRange", &[("spec", spec)]);
     let mut values = Vec::new();
     for part in spec.split(',').map(str::trim) {
         let (body, hex) = match part.strip_suffix(['H', 'h']) {
@@ -272,7 +272,7 @@ fn expand_range(spec: &str) -> Result<Vec<String>, String> {
                 };
                 values.push(text);
                 if values.len() > 100_000 {
-                    return Err("That makes more than 100,000 links".into());
+                    return Err(crate::language::text("links.tooMany"));
                 }
             }
         } else if !a.is_empty() && a.len() == b.len() && a.chars().chain(b.chars()).all(|c| c.is_ascii_alphabetic()) {
@@ -292,7 +292,7 @@ fn expand_range(spec: &str) -> Result<Vec<String>, String> {
                 }
                 values.push(String::from_utf8(chars).unwrap_or_default());
                 if values.len() > 100_000 {
-                    return Err("That makes more than 100,000 links".into());
+                    return Err(crate::language::text("links.tooMany"));
                 }
             }
         } else {
@@ -309,22 +309,22 @@ pub fn expand_batch(pattern: &str) -> Result<Vec<String>, String> {
     let mut rest = pattern.trim();
     let mut found = false;
     while let Some(at) = rest.find("^(") {
-        let close = rest[at..].find(')').ok_or("A “^(” has no closing “)”")? + at;
+        let close = rest[at..].find(')').ok_or_else(|| crate::language::text("links.noClosing"))? + at;
         let values = expand_range(&rest[at + 2..close])?;
         let prefix = &rest[..at];
         links = links.iter().flat_map(|l| values.iter().map(move |v| format!("{l}{prefix}{v}"))).collect();
         if links.len() > 100_000 {
-            return Err("That makes more than 100,000 links".into());
+            return Err(crate::language::text("links.tooMany"));
         }
         rest = &rest[close + 1..];
         found = true;
     }
     if !found {
-        return Err("Put a range like ^(###1-100) where the number goes".into());
+        return Err(crate::language::text("links.putRange"));
     }
     let links: Vec<String> = links.into_iter().map(|l| l + rest).collect();
     if links.first().is_some_and(|l| reqwest::Url::parse(l).is_err()) {
-        return Err("That isn't a web link".into());
+        return Err(crate::language::text("links.notWebLink"));
     }
     Ok(links)
 }

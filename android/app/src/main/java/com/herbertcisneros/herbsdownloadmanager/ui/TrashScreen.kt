@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Surface
 import android.text.format.DateUtils
@@ -51,12 +53,12 @@ fun TrashScreen(ui: Ui) {
     LaunchedEffect(Unit) { model.refreshTrash() }
     LaunchedEffect(items) { picked.retainAll(items.map { it.id }.toSet()) }
     val total = items.sumOf { it.size }
-    val count = "${items.size} file${if (items.size == 1) "" else "s"}"
-    TabScaffold(ui, "Trash", "$count · ${bytesText(total)}", foot = {
+    val count = tn("trash.files", items.size)
+    TabScaffold(ui, t("trash.title"), "$count · ${bytesText(total)}", foot = {
         CommandRow {
-            Command(Icons.Outlined.RestoreFromTrash, "Restore", picked.isNotEmpty()) { model.restoreFromTrash(picked.toList()); picked.clear() }
-            Command(Icons.Outlined.DeleteForever, "Delete Forever", picked.isNotEmpty()) { ask = picked.toList() }
-            Command(Icons.Outlined.DeleteSweep, "Empty Trash", items.isNotEmpty()) { ask = items.map { it.id } }
+            Command(Icons.Outlined.RestoreFromTrash, t("trash.restore"), picked.isNotEmpty()) { model.restoreFromTrash(picked.toList()); picked.clear() }
+            Command(Icons.Outlined.DeleteForever, t("trash.deleteForever"), picked.isNotEmpty()) { ask = picked.toList() }
+            Command(Icons.Outlined.DeleteSweep, t("trash.empty"), items.isNotEmpty()) { ask = items.map { it.id } }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -78,16 +80,16 @@ fun TrashScreen(ui: Ui) {
                         Column {
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val at = item.deleted.toLong() * 1000
-                            val ago = if (System.currentTimeMillis() - at < 60_000) "just now"
+                            val ago = if (System.currentTimeMillis() - at < 60_000) t("trash.justNow")
                             else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                            Secondary("${bytesText(item.size)} · from ${shortFolder(item.folder)} · deleted $ago")
+                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago))
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
             Text(
-                "Files stay here until you delete them forever or empty the Trash. Restore puts a file back in its folder and its download back in the list.",
+                t("trash.note"),
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -95,11 +97,10 @@ fun TrashScreen(ui: Ui) {
     ask?.let { ids ->
         val all = ids.size == items.size && items.isNotEmpty()
         val bytes = items.filter { it.id in ids }.sumOf { it.size }
-        val n = "${ids.size} file${if (ids.size == 1) "" else "s"}"
         Question(
-            if (all) "Empty the Trash?" else "Delete forever?",
-            "$n (${bytesText(bytes)}) ${if (ids.size == 1) "is" else "are"} deleted for good. This can't be undone.",
-            if (all) "Empty Trash" else "Delete Forever", safeFirst = true, onDismiss = { ask = null },
+            if (all) t("trash.emptyQuestion") else t("trash.deleteForeverQuestion"),
+            tn("trash.deleteForGood", ids.size, "bytes" to bytesText(bytes)),
+            if (all) t("trash.empty") else t("trash.deleteForever"), safeFirst = true, onDismiss = { ask = null },
         ) {
             if (all) model.emptyTrash() else model.deleteForever(ids)
             picked.clear()

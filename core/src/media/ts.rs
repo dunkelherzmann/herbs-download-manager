@@ -215,7 +215,7 @@ impl Codec {
             0x24 => Codec::Hevc,
             0x0f => Codec::Aac,
             0x03 | 0x04 => Codec::Mpeg,
-            0x81 | 0x87 => return Err(JoinError::Unsupported("Dolby (AC-3) sound".into())),
+            0x81 | 0x87 => return Err(JoinError::Unsupported(crate::language::text("media.unsupported.ac3"))),
             // Timed metadata (ID3), subtitles and the like: not part of the picture or the sound.
             _ => return Ok(None),
         }))
@@ -458,8 +458,8 @@ impl Stream {
         let (width, height, timescale);
         match self.codec {
             Codec::H264 => {
-                let (sps, pps) = (self.sps.ok_or_else(|| damaged("no H.264 SPS"))?, self.pps.ok_or_else(|| damaged("no H.264 PPS"))?);
-                (width, height) = h264_size(&sps).ok_or_else(|| damaged("an H.264 SPS that can't be read"))?;
+                let (sps, pps) = (self.sps.ok_or_else(|| damaged(crate::language::text("media.ts.noH264Sps")))?, self.pps.ok_or_else(|| damaged(crate::language::text("media.ts.noH264Pps")))?);
+                (width, height) = h264_size(&sps).ok_or_else(|| damaged(crate::language::text("media.ts.badH264Sps")))?;
                 visual_entry(&mut b, b"avc1", width, height);
                 b.begin(b"avcC").u8(1).u8(sps[1]).u8(sps[2]).u8(sps[3]).u8(0xff).u8(0xe1).u16(sps.len() as u16).bytes(&sps);
                 b.u8(1).u16(pps.len() as u16).bytes(&pps).end();
@@ -468,11 +468,11 @@ impl Stream {
             }
             Codec::Hevc => {
                 let (vps, sps, pps) = (
-                    self.vps.ok_or_else(|| damaged("no H.265 VPS"))?,
-                    self.sps.ok_or_else(|| damaged("no H.265 SPS"))?,
-                    self.pps.ok_or_else(|| damaged("no H.265 PPS"))?,
+                    self.vps.ok_or_else(|| damaged(crate::language::text("media.ts.noH265Vps")))?,
+                    self.sps.ok_or_else(|| damaged(crate::language::text("media.ts.noH265Sps")))?,
+                    self.pps.ok_or_else(|| damaged(crate::language::text("media.ts.noH265Pps")))?,
                 );
-                let info = hevc_sps(&sps).ok_or_else(|| damaged("an H.265 SPS that can't be read"))?;
+                let info = hevc_sps(&sps).ok_or_else(|| damaged(crate::language::text("media.ts.badH265Sps")))?;
                 (width, height) = (info.width, info.height);
                 visual_entry(&mut b, b"hvc1", width, height);
                 b.begin(b"hvcC").u8(1).bytes(&info.profile).u16(0xf000).u8(0xfc).u8(0xfc | info.chroma);
@@ -485,7 +485,7 @@ impl Stream {
                 timescale = 90_000;
             }
             Codec::Aac | Codec::Mpeg => {
-                let s = self.sound.ok_or_else(|| damaged("no sound blocks"))?;
+                let s = self.sound.ok_or_else(|| damaged(crate::language::text("media.ts.noSound")))?;
                 (width, height, timescale) = (0, 0, s.rate);
                 b.begin(b"mp4a").zeros(6).u16(1).zeros(8).u16(s.channels).u16(16).zeros(4).u32(s.rate << 16);
                 let (object, config): (u8, &[u8]) = match self.codec {
@@ -517,14 +517,14 @@ impl Stream {
             s.duration = 3600;
         }
         if samples.is_empty() {
-            return Err(damaged("a stream with no samples"));
+            return Err(damaged(crate::language::text("media.ts.noSamples")));
         }
         Ok(Track { kind, timescale, entry: b.out, width, height, language: "und".into(), samples, edit: None })
     }
 }
 
-fn damaged(what: &str) -> JoinError {
-    JoinError::Damaged(format!("The stream has {what}"))
+fn damaged(message: String) -> JoinError {
+    JoinError::Damaged(message)
 }
 
 /// The start of a video sample entry (`avc1`, `hvc1`), left open for its configuration box.

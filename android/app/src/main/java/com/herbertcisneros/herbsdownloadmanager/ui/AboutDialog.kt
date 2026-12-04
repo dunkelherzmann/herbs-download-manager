@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import android.content.ActivityNotFoundException
@@ -38,7 +39,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     TopAlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { Button(onClick = onDismiss) { Text("OK") } },
+        confirmButton = { Button(onClick = onDismiss) { Text(t("common.ok")) } },
         icon = {
             val icon = ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher)!!.toBitmap(192, 192).asImageBitmap()
             Image(icon, contentDescription = null, modifier = Modifier.size(64.dp).clip(CircleShape))
@@ -46,12 +47,12 @@ fun AboutDialog(onDismiss: () -> Unit) {
         title = { Text("Herb's Download Manager", textAlign = TextAlign.Center) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Version ${BuildConfig.VERSION_NAME}", textAlign = TextAlign.Center)
-                Text("core ${coreVersion()}", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("A download manager · Many connections · Mirrors · Streams", textAlign = TextAlign.Center)
-                Text("By dunkelherzmann", textAlign = TextAlign.Center)
-                Text("Android version: a local build, not published.", textAlign = TextAlign.Center)
-                Text("The app's home (the desktop version):", textAlign = TextAlign.Center)
+                Text(t("about.version", "version" to BuildConfig.VERSION_NAME), textAlign = TextAlign.Center)
+                Text(t("about.core", "version" to coreVersion()), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t("about.tagline"), textAlign = TextAlign.Center)
+                Text(t("about.by"), textAlign = TextAlign.Center)
+                Text(t("about.android"), textAlign = TextAlign.Center)
+                Text(t("about.home"), textAlign = TextAlign.Center)
                 // A link in the text, not a button: a button's padding left an empty band above OK.
                 Text(
                     HOME_PAGE.removePrefix("https://"), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
@@ -67,6 +68,6 @@ fun openLink(ctx: Context, url: String) {
     try {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(ctx, "No app on this phone opens web links.", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, t("about.noBrowser"), Toast.LENGTH_LONG).show()
     }
 }

@@ -75,12 +75,14 @@ import com.herbertcisneros.herbsdownloadmanager.isFinished
 import com.herbertcisneros.herbsdownloadmanager.isPaused
 import com.herbertcisneros.herbsdownloadmanager.isRunning
 import com.herbertcisneros.herbsdownloadmanager.isWaiting
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import kotlinx.coroutines.delay
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-private val TABS = listOf("Info", "Connections", "Mirrors", "Options")
+private fun tabNames() = listOf(t("detail.tabs.info"), t("detail.tabs.connections"), t("detail.tabs.mirrors"), t("detail.tabs.options"))
 
 /** A download's own screen (layout.md): bar of segments, figures, its row of commands and four tabs. */
 @Composable
@@ -104,17 +106,17 @@ fun DetailScreen(ui: Ui, id: ULong) {
     TabScaffold(ui, row.name, stateText(row), foot = {
         CommandRow {
             when {
-                row.status.isRunning || row.status.isWaiting -> Command(Icons.Outlined.Pause, "Pause") { ui.pause(listOf(id)) }
-                else -> Command(Icons.Outlined.PlayArrow, "Resume", row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
+                row.status.isRunning || row.status.isWaiting -> Command(Icons.Outlined.Pause, t("detail.pause")) { ui.pause(listOf(id)) }
+                else -> Command(Icons.Outlined.PlayArrow, t("detail.resume"), row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
             }
-            Command(Icons.Outlined.RestartAlt, "Restart") { ui.ask = Ask.Restart(listOf(id)) }
-            Command(Icons.Outlined.ContentCopy, "Copy Link") {
+            Command(Icons.Outlined.RestartAlt, t("detail.restart")) { ui.ask = Ask.Restart(listOf(id)) }
+            Command(Icons.Outlined.ContentCopy, t("common.copyLink")) {
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
-                model.showNote("Link copied")
+                model.showNote(t("detail.linkCopied"))
             }
-            Command(Icons.Outlined.Share, "Share", row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
-            Command(Icons.Outlined.Delete, "Trash") { model.trash(listOf(id)); ui.back() }
-            Command(Icons.Outlined.DeleteForever, "Delete") { ui.ask = Ask.Delete(listOf(id)) }
+            Command(Icons.Outlined.Share, t("common.share"), row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
+            Command(Icons.Outlined.Delete, t("detail.trash")) { model.trash(listOf(id)); ui.back() }
+            Command(Icons.Outlined.DeleteForever, t("common.delete")) { ui.ask = Ask.Delete(listOf(id)) }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -134,11 +136,11 @@ fun DetailScreen(ui: Ui, id: ULong) {
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
             }
             PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, minTabWidth = 72.dp) {
-                TABS.forEachIndexed { i, t ->
+                tabNames().forEachIndexed { i, title ->
                     Tab(
                         selected = tab == i, onClick = { tab = i; model.detailTab = i },
                         selectedContentColor = MaterialTheme.colorScheme.primary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = { Text(t, maxLines = 1, softWrap = false) })
+                        text = { Text(title, maxLines = 1, softWrap = false) })
                 }
             }
             when (tab) {
@@ -170,20 +172,20 @@ private fun InfoTab(ui: Ui, d: DownloadDetail) {
     val row = d.row
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (row.status.isFinished && row.path?.let { File(it).exists() } != true) {
-            Text("The file isn't there any more: it was moved or deleted outside Herb's DM.", color = MaterialTheme.colorScheme.error)
+            Text(t("detail.fileGone"), color = MaterialTheme.colorScheme.error)
         }
-        Field("Link", row.url)
-        Field("Folder", folderName(row.folder))
-        val total = row.size?.let { bytesText(it) } ?: "unknown"
-        Field("Size", "$total, ${if (row.resumable) "resumable" else "can't resume"}")
-        Field("Added · Finished", "${dateText(row.added)} · ${dateText(row.finished)}")
+        Field(t("detail.link"), row.url)
+        Field(t("detail.folder"), folderName(row.folder))
+        val total = row.size?.let { bytesText(it) } ?: t("detail.unknown")
+        Field(t("detail.size"), if (row.resumable) t("detail.sizeResumable", "size" to total) else t("detail.sizeNoResume", "size" to total))
+        Field(t("detail.addedFinished"), "${dateText(row.added)} · ${dateText(row.finished)}")
         // The checksum and its result, "none" until one is set (layout.md).
-        Field("Checksum", listOfNotNull(
-            if (d.checksumAlgorithm == null) "none" else listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "),
+        Field(t("detail.checksum"), listOfNotNull(
+            if (d.checksumAlgorithm == null) t("detail.none") else listOfNotNull(d.checksumAlgorithm?.title(), d.checksumValue).joinToString(" "),
             d.verified,
         ).joinToString(" · "))
-        Field("Note", row.note.ifEmpty { "none" }) {
-            TipButton(Icons.Outlined.Edit, "Edit note", "Edit note: change or clear this download's note") { ui.ask = Ask.Note(row.id) }
+        Field(t("detail.note"), row.note.ifEmpty { t("detail.none") }) {
+            TipButton(Icons.Outlined.Edit, t("detail.editNote"), t("detail.editNoteTip")) { ui.ask = Ask.Note(row.id) }
         }
     }
 }
@@ -210,10 +212,10 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
 }
 
 /** "1 connection", "3 connections". */
-fun connectionCount(n: UInt) = "$n connection${if (n == 1u) "" else "s"}"
+fun connectionCount(n: UInt) = tn("detail.connectionCount", n.toLong())
 
 /** "14 of 32 connections working", "1 of 1 connection working": the noun follows the total. */
-fun connectionsWorking(active: UInt, allowed: UInt) = "$active of $allowed connection${if (allowed == 1u) "" else "s"} working"
+fun connectionsWorking(active: UInt, allowed: UInt) = tn("detail.connectionsWorking", allowed.toLong(), "active" to active)
 
 @Composable
 private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
@@ -223,7 +225,7 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
     Column(Modifier.padding(vertical = 8.dp)) {
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(d.sources, key = { it.url }) { s ->
-                val bad = s.statusText.startsWith("Failed") || s.statusText.startsWith("Different") || s.statusText.startsWith("File changed")
+                val bad = s.failed
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (s.url == picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
@@ -231,9 +233,9 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(s.enabled, { on -> model.core.setSourceEnabled(d.row.id, s.url, on) },
-                        modifier = Modifier.semanticsLabel("Use ${s.url}"))
+                        modifier = Modifier.semanticsLabel(t("detail.use", "url" to s.url)))
                     Column(Modifier.weight(1f)) {
-                        Text(s.url + if (s.isOriginal) " (main link)" else "", maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                        Text(if (s.isOriginal) t("detail.mainLink", "url" to s.url) else s.url, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                         Secondary(
                             listOf(s.statusText, if (s.active > 0u) connectionCount(s.active) else "", s.speedText).filter { it.isNotEmpty() }.joinToString(" · "),
                             color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -245,17 +247,17 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Three framed buttons on one line each: less inner padding than Material's 24 dp, so they fit a phone.
             val pad = PaddingValues(horizontal = 14.dp)
-            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Make Main Link", maxLines = 1, softWrap = false) }
-            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text("Remove", maxLines = 1, softWrap = false) }
-            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, contentPadding = pad) { Text("Add Mirror…", maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { pick?.let { model.core.makeMain(d.row.id, it.url) } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text(t("detail.makeMainLink"), maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { pick?.let { model.core.removeSource(d.row.id, it.url); picked = null } }, enabled = pick != null && !pick.isOriginal, contentPadding = pad) { Text(t("common.remove"), maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = { ui.ask = Ask.AddMirror(d.row.id) }, contentPadding = pad) { Text(t("detail.addMirror"), maxLines = 1, softWrap = false) }
         }
         // The hint under the buttons, as the mockup has it.
-        Secondary("Tap a source to pick it; its box turns it on or off.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Secondary(t("detail.mirrorHint"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
 }
 
 /** What a value of no known length gets: the lengths that are. */
-const val CHECKSUM_LENGTHS = "Not a checksum of a known length: MD5 has 32 hexadecimal digits, SHA-1 40, SHA-256 64 and SHA-512 128."
+val CHECKSUM_LENGTHS: String get() = t("detail.checksumLengths")
 
 private val UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
 
@@ -274,20 +276,20 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
     fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) amount.toULongOrNull()?.let { it * UNITS[unit].second } else null)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Connections", Modifier.weight(1f))
+            Text(t("detail.optionsConnections"), Modifier.weight(1f))
             Stepper(d.row.allowedConnections) { model.core.setConnections(id, it); model.refresh() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Speed limit", Modifier.weight(1f))
-            Switch(limitOn, { limitOn = it; applyLimit() }, Modifier.semanticsLabel("Speed limit"))
+            Text(t("detail.speedLimit"), Modifier.weight(1f))
+            Switch(limitOn, { limitOn = it; applyLimit() }, Modifier.semanticsLabel(t("detail.speedLimit")))
         }
         // Limit to and Unit show while the limit is off too, dimmed (the mockup's Options).
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, enabled = limitOn, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text("Limit to") })
-            Choice("Unit", UNITS[unit].first, UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(t("detail.limitTo")) })
+            Choice(t("detail.unit"), UNITS[unit].first, UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
         }
-        Text("Checksum to verify at the end", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+        Text(t("detail.checksumToVerify"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
         // No button: a second after the last change the value applies, so a value typed key by key isn't taken as an
         // MD5 or SHA-1 on the way to 64 digits. An empty value clears the checksum. A value of no known length, or one
         // that doesn't fit the chosen algorithm, says why and keeps the checksum set before.
@@ -312,12 +314,12 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
         val flush by rememberUpdatedState { if (pending()) applyChecksum() }
         DisposableEffect(id) { onDispose { flush() } }
         val picked = checksumAlgorithmOf(value)
-        val choices = listOf(picked?.let { "${it.title()} (picked from the length)" } ?: "Picked from the length") + ChecksumAlgorithm.entries.map { it.title() }
-        Choice("Algorithm", algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1] }
+        val choices = listOf(picked?.let { t("detail.pickedFromLength", "algorithm" to it.title()) } ?: t("detail.pickedFromLengthPlain")) + ChecksumAlgorithm.entries.map { it.title() }
+        Choice(t("detail.algorithm"), algorithm?.title() ?: choices[0], choices) { i -> algorithm = if (i == 0) null else ChecksumAlgorithm.entries[i - 1] }
         OutlinedTextField(
-            value, { value = it.trim() }, label = { Text("Expected value") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            value, { value = it.trim() }, label = { Text(t("detail.expectedValue")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             isError = checkProblem != null, supportingText = checkProblem?.let { { Text(it) } },
-            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, "Paste checksum", "Paste: put the clipboard's text in this field") { value = clipboardText(ctx).trim() } },
+            trailingIcon = { TipButton(Icons.Outlined.ContentPaste, t("detail.pasteChecksum"), t("detail.pasteChecksumTip")) { value = clipboardText(ctx).trim() } },
         )
     }
 }
@@ -350,12 +352,12 @@ fun Modifier.semanticsLabel(label: String) = this.semantics { contentDescription
 
 /** The header's line under the file name: the state alone ("Downloading"); the figures are under the bar. */
 fun stateText(row: DownloadRow): String = when (row.status) {
-    DownloadStatus.Waiting -> "Waiting"
-    DownloadStatus.Connecting -> "Connecting"
-    DownloadStatus.Downloading -> "Downloading"
-    DownloadStatus.Finishing -> "Finishing"
-    DownloadStatus.Paused -> "Paused"
-    DownloadStatus.Finished -> "Finished"
+    DownloadStatus.Waiting -> t("detail.stateWaiting")
+    DownloadStatus.Connecting -> t("detail.stateConnecting")
+    DownloadStatus.Downloading -> t("detail.stateDownloading")
+    DownloadStatus.Finishing -> t("detail.stateFinishing")
+    DownloadStatus.Paused -> t("detail.statePaused")
+    DownloadStatus.Finished -> t("detail.stateFinished")
     // A failed download says why.
     is DownloadStatus.Failed -> row.statusText
 }

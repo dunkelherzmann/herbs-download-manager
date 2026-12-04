@@ -69,7 +69,7 @@ impl Checksum {
     pub fn new(algorithm: Algorithm, value: &str) -> Result<Checksum, String> {
         let v: String = value.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
         if v.len() != algorithm.hex_len() || !v.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Err(format!("A {} value is {} hexadecimal digits", algorithm.name(), algorithm.hex_len()));
+            return Err(crate::language::text_with("checksum.badLength", &[("name", algorithm.name()), ("digits", &algorithm.hex_len().to_string())]));
         }
         Ok(Checksum { algorithm, value: v })
     }

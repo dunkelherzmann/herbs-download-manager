@@ -1,5 +1,6 @@
 //! Text the list shows, the same on every platform (SPECIFICATION.md §2.1, §2.2).
 
+use crate::language::{plural, text, text_with};
 use crate::manager::Status;
 
 /// The fixed file-type groups under each sidebar filter (§2.1).
@@ -56,6 +57,19 @@ impl FileKind {
             FileKind::Other => "Other",
         }
     }
+
+    /// Its name's key in the language file.
+    pub fn key(self) -> &'static str {
+        match self {
+            FileKind::Compressed => "kind.compressed",
+            FileKind::Documents => "kind.documents",
+            FileKind::Music => "kind.music",
+            FileKind::Pictures => "kind.pictures",
+            FileKind::Video => "kind.video",
+            FileKind::Programs => "kind.programs",
+            FileKind::Other => "kind.otherFiles",
+        }
+    }
 }
 
 /// The sidebar's status filters (§2.1).
@@ -81,6 +95,17 @@ impl Filter {
         }
     }
 
+    /// Its name's key in the language file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Filter::All => "filter.all",
+            Filter::Downloading => "filter.downloading",
+            Filter::Paused => "filter.paused",
+            Filter::Finished => "filter.finished",
+            Filter::Unfinished => "filter.unfinished",
+        }
+    }
+
     pub fn matches(self, status: &Status) -> bool {
         match self {
             Filter::All => true,
@@ -94,18 +119,18 @@ impl Filter {
 
 /// L2: Waiting, Connecting, Downloading 47%, Finishing…, Paused 47%, Finished, Failed (reason).
 pub fn status_text(status: &Status, fraction: Option<f64>) -> String {
-    let pct = |word: &str| match fraction {
-        Some(f) => format!("{word} {}%", (f * 100.0).floor() as u32),
-        None => word.to_string(),
+    let pct = |key: &str, with_percent: &str| match fraction {
+        Some(f) => text_with(with_percent, &[("percent", &((f * 100.0).floor() as u32).to_string())]),
+        None => text(key),
     };
     match status {
-        Status::Waiting => "Waiting".into(),
-        Status::Connecting => "Connecting".into(),
-        Status::Downloading => pct("Downloading"),
-        Status::Finishing => "Finishing…".into(),
-        Status::Paused => pct("Paused"),
-        Status::Finished => "Finished".into(),
-        Status::Failed(reason) => format!("Failed ({reason})"),
+        Status::Waiting => text("status.waiting"),
+        Status::Connecting => text("status.connecting"),
+        Status::Downloading => pct("status.downloading", "status.downloading.percent"),
+        Status::Finishing => text("status.finishing"),
+        Status::Paused => pct("status.paused", "status.paused.percent"),
+        Status::Finished => text("status.finished"),
+        Status::Failed(reason) => text_with("status.failed", &[("reason", reason)]),
     }
 }
 
@@ -113,17 +138,17 @@ pub fn status_text(status: &Status, fraction: Option<f64>) -> String {
 /// What Add Links says of a link that didn't answer as a file (§5.3): "Needs a sign-in", or "Offline (404 Not
 /// Found)". Such a row is unchecked.
 pub fn offline_text(error: &str) -> String {
-    if error.starts_with(crate::transfer::LOGIN_NEEDED) || error.starts_with("401") {
-        "Needs a sign-in".into()
+    if error.starts_with(crate::transfer::LOGIN_NEEDED) || error.starts_with(&crate::transfer::login_needed()) || error.starts_with("401") {
+        text("status.needsSignIn")
     } else {
-        format!("Offline ({error})")
+        text_with("status.offline", &[("error", error)])
     }
 }
 
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
     if n < 1000 {
-        return if n == 1 { "1 byte".into() } else { format!("{n} bytes") };
+        return plural("size.bytes", n, &[]);
     }
     let mut value = n as f64 / 1000.0;
     let mut unit = 0;
@@ -134,7 +159,7 @@ pub fn bytes(n: u64) -> String {
     if value >= 100.0 {
         format!("{} {}", value.round() as u64, UNITS[unit])
     } else {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{} {}", format!("{value:.1}").replace('.', &text("number.decimal")), UNITS[unit])
     }
 }
 
@@ -143,7 +168,7 @@ pub fn size_text(downloaded: u64, size: Option<u64>, finished: bool) -> String {
     match size {
         Some(s) if finished => bytes(s),
         Some(s) => format!("{} / {}", bytes(downloaded), bytes(s)),
-        None => format!("{} / Unknown", bytes(downloaded)),
+        None => text_with("size.ofUnknown", &[("done", &bytes(downloaded))]),
     }
 }
 
@@ -156,10 +181,10 @@ pub fn speed_text(speed: u64) -> String {
 pub fn time_left_text(seconds: Option<u64>) -> String {
     let Some(s) = seconds else { return String::new() };
     match s {
-        0..60 => format!("{s} s"),
-        60..3600 => format!("{} min", s.div_ceil(60).min(59)),
-        3600..86400 => format!("{} h {:02} min", s / 3600, (s % 3600) / 60),
-        _ => format!("{} d {} h", s / 86400, (s % 86400) / 3600),
+        0..60 => text_with("time.seconds", &[("s", &s.to_string())]),
+        60..3600 => text_with("time.minutes", &[("min", &s.div_ceil(60).min(59).to_string())]),
+        3600..86400 => text_with("time.hours", &[("h", &(s / 3600).to_string()), ("min", &format!("{:02}", (s % 3600) / 60))]),
+        _ => text_with("time.days", &[("d", &(s / 86400).to_string()), ("h", &((s % 86400) / 3600).to_string())]),
     }
 }
 

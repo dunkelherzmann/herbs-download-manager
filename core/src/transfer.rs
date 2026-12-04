@@ -18,6 +18,7 @@ use reqwest::header::{ACCEPT_ENCODING, COOKIE, IF_RANGE, RANGE, REFERER};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, watch};
 
+use crate::language::{text, text_with};
 use crate::http;
 use crate::segments::{Segment, Segments};
 
@@ -141,14 +142,14 @@ impl SourceStatus {
 
     pub fn text(&self) -> String {
         match self {
-            SourceStatus::Checking => "Checking".into(),
-            SourceStatus::Working => "Working".into(),
-            SourceStatus::Idle => "Idle".into(),
-            SourceStatus::Slow => "Slow".into(),
-            SourceStatus::Failed(reason) => format!("Failed: {reason}"),
-            SourceStatus::DifferentFile => "Different file".into(),
-            SourceStatus::FileChanged => "File changed".into(),
-            SourceStatus::NoResumeSupport => "No resume support".into(),
+            SourceStatus::Checking => text("source.checking"),
+            SourceStatus::Working => text("source.working"),
+            SourceStatus::Idle => text("source.idle"),
+            SourceStatus::Slow => text("source.slow"),
+            SourceStatus::Failed(reason) => text_with("source.failed", &[("reason", reason)]),
+            SourceStatus::DifferentFile => text("source.differentFile"),
+            SourceStatus::FileChanged => text("source.fileChanged"),
+            SourceStatus::NoResumeSupport => text("source.noResume"),
         }
     }
 }
@@ -256,7 +257,18 @@ pub struct Control {
 /// Connection slots per download; `allowed` says how many are in use.
 const MAX_CONNECTIONS: usize = 32;
 /// What a source that answers 401 fails with.
+/// Its English text: what a failure is compared with (see `is_login_needed`); shown through `login_needed()`.
 pub const LOGIN_NEEDED: &str = "The server asks for a user name and password";
+
+/// `LOGIN_NEEDED` in the language in use.
+pub fn login_needed() -> String {
+    text("error.loginNeeded")
+}
+
+/// Whether a failure is `LOGIN_NEEDED`, in English or in the language in use.
+pub fn is_login_needed(msg: &str) -> bool {
+    msg == LOGIN_NEEDED || msg == login_needed()
+}
 /// Bytes compared again when a range continues on a server without validators.
 const OVERLAP: u64 = 32 * 1024;
 
@@ -325,7 +337,7 @@ pub(crate) fn stop_outcome(rx: &watch::Receiver<u8>) -> Option<Outcome> {
     match *rx.borrow() {
         RUN => None,
         PAUSE => Some(Outcome::Paused),
-        _ => Some(Outcome::Failed("Stopped".into())),
+        _ => Some(Outcome::Failed(text("error.stopped"))),
     }
 }
 
@@ -553,7 +565,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
     control.stop.send_replace(RUN);
     let stop = control.stop.subscribe();
     if reqwest::Url::parse(&req.url).is_err() {
-        return Outcome::Failed("Not a valid link".into());
+        return Outcome::Failed(text("error.notValidLink"));
     }
     let max_conns = req.connections.clamp(1, 32) as usize;
     // The saved state is this download's while its link is among the sources: a mirror made the main link (by hand
@@ -647,7 +659,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
             let Some(joined) = joined else { break };
             let Ok((i, host, result)) = joined else { continue };
             match result {
-                Err(_) => reason = Some("The server didn't answer".to_string()),
+                Err(_) => reason = Some(text("error.noAnswer")),
                 Ok(Err(e)) => reason = Some(error_text(&e)),
                 Ok(Ok(r)) if r.status().is_success() => {
                     if http::is_page(r.headers()) {
@@ -688,7 +700,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
         if let Some(found) = plain {
             break found;
         }
-        let reason = reason.unwrap_or_else(|| "No source to download from".into());
+        let reason = reason.unwrap_or_else(|| text("error.noSource"));
         let alive = sources.iter().any(|s| s.enabled && !s.status.is_dead());
         if !alive || attempt >= req.retries as usize {
             return Outcome::Failed(failure_text(sources.len(), &reason));
@@ -764,12 +776,12 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
     };
     let (dest, file) = match claimed {
         Ok(c) => c,
-        Err(e) => return Outcome::Failed(format!("Can't create the file in {}: {e}", req.folder.display())),
+        Err(e) => return Outcome::Failed(text_with("error.cantCreateFile", &[("folder", &req.folder.display().to_string()), ("error", &e.to_string())])),
     };
     if let Some(size) = size
         && let Err(e) = file.set_len(size)
     {
-        return Outcome::Failed(format!("Can't make room for the file: {e}"));
+        return Outcome::Failed(text_with("error.cantMakeRoom", &[("error", &e.to_string())]));
     }
     // Ranged downloads are split over connections; without ranges or a size, one connection reads to the end.
     let segs = if resumable { Segments::new(size.unwrap_or(0), tuning.min_split) } else { Segments::new(u64::MAX, u64::MAX) };
@@ -782,7 +794,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
 }
 
 fn failure_text(sources: usize, reason: &str) -> String {
-    if sources > 1 { format!("All sources failed: {reason}") } else { reason.to_string() }
+    if sources > 1 { text_with("error.allSourcesFailed", &[("reason", reason)]) } else { reason.to_string() }
 }
 
 async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns: usize, stop: watch::Receiver<u8>) -> Outcome {
@@ -869,19 +881,19 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     let complete = job.sequential || job.segs.lock().unwrap().is_complete();
     if !complete {
         job.save();
-        return Outcome::Failed("The download stopped before every byte was in".into());
+        return Outcome::Failed(text("error.incomplete"));
     }
     job.progress.finishing.store(true, Ordering::SeqCst);
     let size = job.state.size;
     if job.sequential {
         let got = job.progress.downloaded.load(Ordering::SeqCst);
         if size.is_some_and(|s| s != got) {
-            return Outcome::Failed(format!("The server sent {got} of {} bytes", size.unwrap_or(0)));
+            return Outcome::Failed(text_with("error.shortBody", &[("got", &got.to_string()), ("size", &size.unwrap_or(0).to_string())]));
         }
         let _ = job.file.set_len(got);
     }
     if let Err(e) = job.file.sync_all() {
-        return Outcome::Failed(format!("Can't write the file: {e}"));
+        return Outcome::Failed(text_with("error.cantWrite", &[("error", &e.to_string())]));
     }
     let dest = job.state.dest.clone();
     // §6, S8: the whole file is checked against its checksum before it gets its name.
@@ -890,7 +902,7 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     let announced = job.progress.announced.lock().unwrap().clone();
     let expected = match (set, announced) {
         (Some(c), _) => Some((c, None)),
-        (None, Some(c)) => Some((c, Some("announced by the server".to_string()))),
+        (None, Some(c)) => Some((c, Some(text("checksum.announced")))),
         (None, None) if job.look_for_checksum_files => {
             crate::checksum::look_for(&job.client, &job.state.url, &name).await.map(|(c, from)| (c, Some(from)))
         }
@@ -899,18 +911,16 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     if let Some((expected, from)) = expected {
         let (part, algorithm) = (part_path(&dest), expected.algorithm);
         let from = from.map(|f| format!(" ({f})")).unwrap_or_default();
+        let algorithm_name = algorithm.name();
         match tokio::task::spawn_blocking(move || crate::checksum::hash_file(&part, algorithm)).await {
             Ok(Ok(got)) if got == expected.value => {
-                *job.progress.verified.lock().unwrap() = Some(format!("{} matches{from}", algorithm.name()));
+                *job.progress.verified.lock().unwrap() = Some(text_with("checksum.matchesFrom", &[("name", algorithm_name), ("from", &from)]));
             }
             Ok(Ok(_)) => {
                 job.save();
-                return Outcome::Failed(format!(
-                    "The {} checksum doesn't match{from}: the file is damaged or isn't the expected one. Restart downloads it again",
-                    algorithm.name()
-                ));
+                return Outcome::Failed(text_with("checksum.failedFrom", &[("name", algorithm_name), ("from", &from)]));
             }
-            _ => return Outcome::Failed("Can't read the file to check its checksum".into()),
+            _ => return Outcome::Failed(text("checksum.cantReadForCheck")),
         }
     }
     match std::fs::rename(part_path(&dest), &dest) {
@@ -927,7 +937,7 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
             }
             Outcome::Finished(dest)
         }
-        Err(e) => Outcome::Failed(format!("Can't rename the finished file: {e}")),
+        Err(e) => Outcome::Failed(text_with("error.cantRename", &[("error", &e.to_string())])),
     }
 }
 
@@ -1120,7 +1130,7 @@ impl Job {
 
     fn fail_no_sources(&self) {
         let count = self.sources.read().unwrap().len();
-        let reason = self.last_reason.lock().unwrap().clone().unwrap_or_else(|| "No source is working".into());
+        let reason = self.last_reason.lock().unwrap().clone().unwrap_or_else(|| text("error.noSourceWorking"));
         self.fail(failure_text(count, &reason));
     }
 
@@ -1135,7 +1145,7 @@ impl Job {
         // The download's failure message gives the plain reason ("404 Not Found"), not the Mirrors tab's text.
         let reason = match &status {
             SourceStatus::Failed(reason) => reason.clone(),
-            SourceStatus::FileChanged => "File changed on the server".into(),
+            SourceStatus::FileChanged => text("error.fileChangedOnServer"),
             other => other.text(),
         };
         *self.last_reason.lock().unwrap() = Some(reason);
@@ -1274,7 +1284,7 @@ impl Job {
                 true
             }
             Problem::Permanent(msg) => {
-                if msg == LOGIN_NEEDED {
+                if is_login_needed(&msg) {
                     self.note_login(&self.source(src).url, StatusCode::UNAUTHORIZED);
                 }
                 self.kill(src, SourceStatus::Failed(msg));
@@ -1334,7 +1344,7 @@ impl Job {
         let response = tokio::select! {
             r = tokio::time::timeout(self.tuning.first_answer_timeout, http::send_matching(&self.client, &source.url, build)) => match r {
                 Ok(r) => r.map_err(|e| Problem::Transient(error_text(&e)))?,
-                Err(_) => return Err(Problem::Transient("The server didn't answer".into())),
+                Err(_) => return Err(Problem::Transient(text("error.noAnswer"))),
             },
             _ = stopped_ref(&mut stop) => return Err(Problem::Stopped),
         };
@@ -1346,7 +1356,7 @@ impl Job {
             StatusCode::PARTIAL_CONTENT if http::content_range_start(response.headers()) == Some(from) => {
                 self.compare_overlap(response, from, overlap).await
             }
-            StatusCode::PARTIAL_CONTENT => Err(Problem::Transient("The server sent the wrong range".into())),
+            StatusCode::PARTIAL_CONTENT => Err(Problem::Transient(text("error.wrongRange"))),
             // A full answer to a range request with If-Range: the file is no longer the same.
             StatusCode::OK => Err(Problem::FileChanged),
             other => Err(status_problem(other)),
@@ -1366,13 +1376,13 @@ impl Job {
             match next {
                 Err(_) => return Err(Problem::Stalled),
                 Ok(Err(e)) => return Err(Problem::Transient(error_text(&e))),
-                Ok(Ok(None)) => return Err(Problem::Transient("The server closed the connection early".into())),
+                Ok(Ok(None)) => return Err(Problem::Transient(text("error.closedEarly"))),
                 Ok(Ok(Some(bytes))) => got.extend_from_slice(&bytes),
             }
         }
         if overlap > 0 {
             let mut have = vec![0u8; overlap as usize];
-            read_at(&self.file, &mut have, from).map_err(|e| Problem::Permanent(format!("Can't read the file: {e}")))?;
+            read_at(&self.file, &mut have, from).map_err(|e| Problem::Permanent(text_with("error.cantRead", &[("error", &e.to_string())])))?;
             if have != got[..overlap as usize] {
                 return Err(Problem::FileChanged);
             }
@@ -1412,7 +1422,7 @@ impl Job {
                     return if done || self.sequential {
                         Ok(())
                     } else {
-                        Err(Problem::Transient("The server closed the connection early".into()))
+                        Err(Problem::Transient(text("error.closedEarly")))
                     };
                 }
                 Ok(Ok(Some(bytes))) => {
@@ -1475,7 +1485,7 @@ impl Job {
         let s = segs.get(idx);
         let n = (buf.len() as u64).min(s.remaining()) as usize;
         if n > 0 {
-            write_at(&self.file, &buf[..n], s.pos).map_err(|e| Problem::Permanent(format!("Can't write the file: {e}")))?;
+            write_at(&self.file, &buf[..n], s.pos).map_err(|e| Problem::Permanent(text_with("error.cantWrite", &[("error", &e.to_string())])))?;
             segs.advance(idx, n as u64);
             self.progress.downloaded.fetch_add(n as u64, Ordering::SeqCst);
             source.bytes.fetch_add(n as u64, Ordering::SeqCst);
@@ -1510,7 +1520,7 @@ impl Job {
             let mut stop = self.stop.clone();
             let result = tokio::select! {
                 r = tokio::time::timeout(self.tuning.first_answer_timeout, http::send_matching(&self.client, &source.url, build)) => {
-                    r.map_err(|_| "The server didn't answer".to_string()).and_then(|r| r.map_err(|e| error_text(&e)))
+                    r.map_err(|_| text("error.noAnswer")).and_then(|r| r.map_err(|e| error_text(&e)))
                 }
                 _ = stopped_ref(&mut stop) => return,
             };
@@ -1769,14 +1779,14 @@ impl Job {
             let source = sources.get(src).map(|s| s.text.clone()).unwrap_or_default();
             let (start, end, pos) = segs.owned_by(id).map(|i| segs.get(i)).map_or((0, 0, 0), |g| (g.start, g.end, g.pos));
             let state = match c.phase.load(Ordering::SeqCst) {
-                _ if !c.running.load(Ordering::SeqCst) => "Idle".to_string(),
-                CONNECTING => "Connecting".to_string(),
-                DOWNLOADING => "Downloading".to_string(),
+                _ if !c.running.load(Ordering::SeqCst) => text("connection.idle"),
+                CONNECTING => text("connection.connecting"),
+                DOWNLOADING => text("connection.downloading"),
                 WAITING => match retry {
-                    Some(t) => format!("Retrying in {} s", (t - now).as_secs().max(1)),
-                    None => "Idle".to_string(),
+                    Some(t) => text_with("connection.retrying", &[("s", &(t - now).as_secs().max(1).to_string())]),
+                    None => text("connection.idle"),
                 },
-                _ => "Idle".to_string(),
+                _ => text("connection.idle"),
             };
             conns.push(ConnInfo {
                 id,
@@ -1897,7 +1907,7 @@ pub(crate) fn signed_as(rb: reqwest::RequestBuilder, url: &reqwest::Url, vault: 
 
 fn status_problem(status: StatusCode) -> Problem {
     if status == StatusCode::UNAUTHORIZED {
-        return Problem::Permanent(LOGIN_NEEDED.into());
+        return Problem::Permanent(login_needed());
     }
     let text = format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_string();
     match status.as_u16() {
@@ -1909,11 +1919,11 @@ fn status_problem(status: StatusCode) -> Problem {
 
 pub(crate) fn error_text(e: &reqwest::Error) -> String {
     if e.is_timeout() {
-        "The server didn't answer in time".into()
+        text("error.timeout")
     } else if e.is_connect() {
-        "Can't connect to the server".into()
+        text("error.cantConnect")
     } else {
-        "The connection was lost".into()
+        text("error.connectionLost")
     }
 }
 
@@ -1939,7 +1949,7 @@ async fn sleep_unless_stopped(d: Duration, stop: &watch::Receiver<u8>) -> bool {
 }
 
 fn outcome_for_stop(stop: &watch::Receiver<u8>) -> Outcome {
-    if *stop.borrow() == PAUSE { Outcome::Paused } else { Outcome::Failed("Stopped".into()) }
+    if *stop.borrow() == PAUSE { Outcome::Paused } else { Outcome::Failed(text("error.stopped")) }
 }
 
 /// One receiver that fires when the user pauses or the job aborts itself.

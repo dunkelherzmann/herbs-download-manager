@@ -121,9 +121,9 @@ pub fn parse(text: &str, base: &Url) -> Result<Playlist, String> {
     let text = text.trim_start_matches('\u{feff}');
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     if lines.next() != Some("#EXTM3U") {
-        return Err("This isn't an HLS playlist".into());
+        return Err(crate::language::text("media.hls.notPlaylist"));
     }
-    let join = |link: &str| base.join(link).map_err(|_| format!("A playlist link doesn't work: {link}"));
+    let join = |link: &str| base.join(link).map_err(|_| crate::language::text_with("media.hls.badLink", &[("link", link)]));
     let (mut variants, mut audio, mut segments) = (Vec::new(), Vec::new(), Vec::new());
     let mut subtitles = Vec::new();
     let mut pending_variant: Option<Vec<(String, String)>> = None;
@@ -171,7 +171,7 @@ pub fn parse(text: &str, base: &Url) -> Result<Playlist, String> {
             key = match attr(&a, "METHOD").unwrap_or("NONE") {
                 "NONE" => Key::None,
                 "AES-128" => Key::Aes128 {
-                    url: join(attr(&a, "URI").ok_or("An encrypted stream gives no key")?)?,
+                    url: join(attr(&a, "URI").ok_or_else(|| crate::language::text("media.hls.noKey"))?)?,
                     iv: attr(&a, "IV").and_then(hex16),
                 },
                 other => Key::Protected(other.to_string()),
@@ -182,7 +182,7 @@ pub fn parse(text: &str, base: &Url) -> Result<Playlist, String> {
             }
         } else if let Some(rest) = line.strip_prefix("#EXT-X-MAP:") {
             let a = attributes(rest);
-            let url = join(attr(&a, "URI").ok_or("A stream's init section has no address")?)?;
+            let url = join(attr(&a, "URI").ok_or_else(|| crate::language::text("media.hls.noInitAddress"))?)?;
             map = Some((url, attr(&a, "BYTERANGE").and_then(|r| byterange(r, 0))));
         } else if line.starts_with('#') {
             continue;
@@ -220,7 +220,7 @@ pub fn parse(text: &str, base: &Url) -> Result<Playlist, String> {
         return Ok(Playlist::Master { variants, audio, subtitles });
     }
     if segments.is_empty() {
-        return Err("The playlist lists nothing to download".into());
+        return Err(crate::language::text("media.hls.nothing"));
     }
     Ok(Playlist::Media { segments, ended })
 }

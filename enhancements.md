@@ -438,7 +438,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android: built 2026-12-04 (Settings ▸ Language, every screen, notification and core message; `core/languages/es.json`)
   - [ ] Browser extension
 - [ ] **An "as is" notice: the app comes without warranty, and any unlawful use is the user's responsibility, not the author's.** *Requested 2026-12-03 · Mac, Linux, Windows, Android, browser extension.* His words: "Add that the app is provided as is and that any unlawful use is the users responsability and not the creator's (find the right wording for this scope)".
   - **Wording, approved by Herbert (2026-12-03, "Approve wording"):**
@@ -460,5 +460,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android: built 2026-12-04. The core part is done for every platform: `core/src/language.rs`, `core/languages/en.json` (986 texts: Android's and the core's; the desktop's join with the egui rewrite), import checks, tests. Android: Settings ▸ Language with Export English, Import and Remove. Not yet: `hdm language` (desktop).
   - [ ] Browser extension

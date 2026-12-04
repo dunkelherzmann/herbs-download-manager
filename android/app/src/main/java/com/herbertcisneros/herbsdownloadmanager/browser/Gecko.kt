@@ -3,6 +3,7 @@ package com.herbertcisneros.herbsdownloadmanager.browser
 import android.content.Context
 import android.util.Log
 import com.herbertcisneros.herbsdownloadmanager.AppModel
+import com.herbertcisneros.herbsdownloadmanager.t
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,13 +88,13 @@ object Gecko {
                 ext.setMessageDelegate(uiMessages, "hdm_ui")
                 hdm.value = ext
                 installUbo(controller)
-            }, { e -> fail("The browser's extension didn't start in incognito pages", e) })
-        }, { e -> fail("The browser's extension didn't start", e) })
+            }, { e -> fail(t("gecko.extensionIncognito"), e) })
+        }, { e -> fail(t("gecko.extension"), e) })
     }
 
     private fun fail(what: String, e: Throwable?) {
         Log.e(TAG, what, e)
-        problem.value = "$what: ${e?.message ?: "no reason given"}"
+        problem.value = t("gecko.failed", "what" to what, "reason" to (e?.message ?: t("gecko.noReason")))
     }
 
     /**
@@ -108,7 +109,7 @@ object Gecko {
                 allowIncognito(have).accept({ ext ->
                     ubo.value = ext
                     Log.i(TAG, "uBlock Origin ${ext?.metaData?.version}, enabled ${ext?.metaData?.enabled}, in incognito ${ext?.metaData?.allowedInPrivateBrowsing}")
-                }, { e -> fail("uBlock Origin couldn't run in incognito pages", e) })
+                }, { e -> fail(t("gecko.uboIncognito"), e) })
                 return@accept
             }
             controller.install("resource://android/assets/ubo.xpi").then({ ext -> ext?.let { allowIncognito(it) } ?: GeckoResult.fromValue(null) }).accept({ ext ->
@@ -117,8 +118,8 @@ object Gecko {
                     delay(8_000)
                     ubo.value = ext
                 }
-            }, { e -> fail("uBlock Origin couldn't be installed", e) })
-        }, { e -> fail("The browser's add-ons couldn't be listed", e) })
+            }, { e -> fail(t("gecko.uboInstall"), e) })
+        }, { e -> fail(t("gecko.addons"), e) })
     }
 
     /**
@@ -168,10 +169,10 @@ object Gecko {
                         added(model, request, text)
                         text
                     } catch (e: IllegalStateException) {
-                        JSONObject().put("ok", false).put("error", "Herb's DM's list was closed").toString()
+                        JSONObject().put("ok", false).put("error", t("gecko.listClosed")).toString()
                     } catch (e: Exception) {
                         Log.e(TAG, "the extension's request failed in the core", e)
-                        JSONObject().put("ok", false).put("error", "Herb's DM couldn't do it: ${e.message ?: e.javaClass.simpleName}").toString()
+                        JSONObject().put("ok", false).put("error", t("gecko.cantDo", "reason" to (e.message ?: e.javaClass.simpleName))).toString()
                     }
                 }
                 result.complete(answer)
@@ -192,7 +193,7 @@ object Gecko {
         val given = if (asked.isNull("name")) "" else asked.optString("name")
         val name = given.ifEmpty { model.rows.value.maxByOrNull { it.added }?.name.orEmpty() }
         val what = if (name.isEmpty()) "" else " “$name”"
-        model.showAdded(if (asked.optBoolean("queue")) "Added to the queue:$what" else "Downloading$what")
+        model.showAdded(if (asked.optBoolean("queue")) t("gecko.addedQueue", "what" to what) else t("gecko.downloading", "what" to what))
         val vibrator = appContext.getSystemService(android.os.Vibrator::class.java) ?: return
         val tick = if (android.os.Build.VERSION.SDK_INT >= 29) android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)
         else android.os.VibrationEffect.createOneShot(20, android.os.VibrationEffect.DEFAULT_AMPLITUDE)

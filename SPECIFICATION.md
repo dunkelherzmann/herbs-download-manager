@@ -1120,6 +1120,15 @@ Only** (under ▾, streams) adds just its sound (see Sound only above). A stream
 The Android version's screens, words and behaviour are specified in `design/android/layout.md` (with its mockups in
 `design/android/`); its notes for agents are in `docs/agents/android.md`. What it adds to the desktop app:
 
+- **Languages** (layout.md, Settings ▸ Language): every word comes from the core's language file
+  (`core/languages/en.json`, flat `"key": "text"` entries, `{name}` places, `.one`/`.other` for texts that depend on a
+  number; `core/src/language.rs`). English and Spanish are built in; the app follows the phone's language unless
+  Settings ▸ Language picks one. Export English saves the English file, complete for this version; a translation of it
+  is imported after checks (it reads as JSON, has `language.code`, isn't English; texts whose `{…}` places differ from
+  English's and keys the app doesn't have are left out and named), kept in the data folder's `languages/` across
+  updates, and can be removed; a text it lacks shows in English. An imported file with a built-in code ("es") takes
+  the built-in one's place until removed. Tests fail when `es.json` lacks a key, a `{place}` differs, or a key is used
+  in code but missing from `en.json` or listed there but unused.
 - **The in-app browser** (Browse, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
   unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
 - **Every full screen is a tab, in Edge for Android's look** (layout.md [97–107]): Downloads (always first, never

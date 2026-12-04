@@ -55,7 +55,7 @@ fn plain(text: &str) -> String {
 pub fn parse_vtt(text: &str) -> Result<(Vec<Cue>, Option<f64>), String> {
     let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
     if !text.trim_start().starts_with("WEBVTT") {
-        return Err("This isn't a WebVTT file".into());
+        return Err(crate::language::text("media.vtt.notVtt"));
     }
     let mut offset = None;
     let mut cues = Vec::new();

@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.alpha
@@ -248,7 +250,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave:
         .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); y += dy } }) {
         androidx.compose.material3.IconButton(onClick = onLeave,
             modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
-            Icon(Icons.Outlined.FullscreenExit, contentDescription = "Leave Full Screen", tint = androidx.compose.ui.graphics.Color.White)
+            Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
         }
     }
 }
@@ -314,11 +316,11 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
                 editing(it.isFocused)
                 // The whole address to edit, selected, while the field has the focus; the site's address otherwise.
                 if (it.isFocused) shownAddress(page.url).let { u -> field = TextFieldValue(if (u.isEmpty()) "" else page.url, TextRange(0, if (u.isEmpty()) 0 else page.url.length)) }
-            }.semantics { contentDescription = "Address" },
+            }.semantics { contentDescription = t("browse.address.description") },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     when {
-                        field.text.isEmpty() -> Text("Search or address", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+                        field.text.isEmpty() -> Text(t("browse.address.placeholder"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                                                      maxLines = 1, overflow = TextOverflow.Ellipsis)
                         !focused -> Text(field.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -326,10 +328,10 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
                 }
             },
         )
-        if (focused && field.text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear address", "Clear: empty the field", modifier = Modifier.size(36.dp)) {
+        if (focused && field.text.isNotEmpty()) TipButton(Icons.Outlined.Close, t("browse.address.clear.label"), t("browse.address.clear.tip"), modifier = Modifier.size(36.dp)) {
             field = TextFieldValue("")
         }
-        else if (page.url.startsWith("http")) TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again", modifier = Modifier.size(36.dp)) { page.reload() }
+        else if (page.url.startsWith("http")) TipButton(Icons.Outlined.Refresh, t("browse.address.reload.label"), t("browse.address.reload.tip"), modifier = Modifier.size(36.dp)) { page.reload() }
     }
 }
 
@@ -343,7 +345,7 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
     Row(
         Modifier.height(26.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(13.dp))
             .clickable(onClick = onClick).padding(horizontal = 7.dp).testTag("shield")
-            .semantics { contentDescription = "Ad blocker, $count blocked" },
+            .semantics { contentDescription = t("browse.shield.description", "count" to count) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -356,7 +358,7 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
 @Composable
 private fun FoundButton(page: Page, onFound: () -> Unit) {
     val n = foundCount(page)
-    val text = "Found on this page ($n)"
+    val text = t("browse.found.button", "n" to n)
     val modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).height(36.dp)
     if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp),
                                colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
@@ -386,27 +388,27 @@ private fun ShieldPanel(page: Page, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
                         Column {
-                            Text("Ad blocker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Secondary("uBlock Origin's filter lists")
+                            Text(t("browse.shield.title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Secondary(t("browse.shield.lists"))
                         }
                     }
                     Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${page.blocked}", fontSize = 40.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 16.dp))
                         Column {
-                            Text("blocked on this page", style = MaterialTheme.typography.bodyLarge)
-                            Secondary("ads, trackers, pop-ups")
+                            Text(t("browse.shield.blocked"), style = MaterialTheme.typography.bodyLarge)
+                            Secondary(t("browse.shield.kinds"))
                         }
                     }
                     HorizontalDivider()
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (host.isEmpty()) "Block ads" else "Block ads on $host", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(if (host.isEmpty()) t("browse.shield.block") else t("browse.shield.blockOn", "host" to host), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(on, { now ->
                             on = now
                             Browser.setBlocksAds(ctx, page.url, now, page.incognito)
                             page.reload()
                         }, modifier = Modifier.testTag("block-ads"), enabled = host.isNotEmpty())
                     }
-                    Text(if (page.incognito) "Off: this site loads its ads while incognito; not remembered." else "Off: this site loads its ads; remembered for this site only.", Modifier.padding(top = 8.dp),
+                    Text(if (page.incognito) t("browse.shield.offIncognito") else t("browse.shield.off"), Modifier.padding(top = 8.dp),
                          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -467,8 +469,8 @@ private fun IncognitoBars(on: Boolean) {
 /** Under the address row while incognito: what it means, and Leave, the one way out [52]. */
 @Composable
 private fun IncognitoStrip(onLeave: () -> Unit) {
-    ModeStrip(IncognitoIcon, "Incognito · not kept in History", Modifier.testTag("incognito-strip")) {
-        StripButton("Leave", onLeave)
+    ModeStrip(IncognitoIcon, t("browse.incognito.strip"), Modifier.testTag("incognito-strip")) {
+        StripButton(t("browse.incognito.leave"), onLeave)
     }
 }
 
@@ -500,12 +502,12 @@ private fun IncognitoWelcome() {
             Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text(t("browse.incognito.welcome"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
         for (line in listOf(
-            "Pages you open here don't go into History, and don't come back after a restart.",
-            "Leave deletes this session's cookies and site data: you're signed out of every site you used here.",
-            "Downloads still go to your list, and favorites you add are kept.",
+            t("browse.incognito.line1"),
+            t("browse.incognito.line2"),
+            t("browse.incognito.line3"),
         )) {
             Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
                  color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

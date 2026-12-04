@@ -275,20 +275,20 @@ pub fn serve(manager: &Manager, downloads: PathBuf) -> std::io::Result<()> {
 /// playlist's addresses are made whole against `base`, the address it came from, as the kept copy has none of its own.
 fn save_manifest(manager: &Manager, text: &str, base: Option<&str>) -> Result<String, String> {
     if text.len() > 4 * 1024 * 1024 {
-        return Err("That manifest is too big".into());
+        return Err(crate::language::text("browser.manifestTooBig"));
     }
     let (text, kind) = if text.contains("<MPD") {
         (text.to_string(), "mpd")
     } else if text.trim_start().starts_with("#EXTM3U") {
-        let base = base.and_then(|b| reqwest::Url::parse(b).ok()).ok_or("A playlist needs the address it came from")?;
+        let base = base.and_then(|b| reqwest::Url::parse(b).ok()).ok_or_else(|| crate::language::text("browser.playlistNeedsAddress"))?;
         let whole = absolute_playlist(text, &base);
         // Made whole, a playlist of short lines grows (each a full address): the copy has a limit of its own.
         if whole.len() > 16 * 1024 * 1024 {
-            return Err("That manifest is too big".into());
+            return Err(crate::language::text("browser.manifestTooBig"));
         }
         (whole, "m3u8")
     } else {
-        return Err("That isn't a DASH manifest or an HLS playlist".into());
+        return Err(crate::language::text("browser.notManifest"));
     };
     let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
     let name: String = digest.as_ref()[..12].iter().map(|b| format!("{b:02x}")).collect();
@@ -296,7 +296,7 @@ fn save_manifest(manager: &Manager, text: &str, base: Option<&str>) -> Result<St
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{name}.{kind}"));
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
-    reqwest::Url::from_file_path(&path).map(|u| u.to_string()).map_err(|_| "The manifest couldn't be kept".into())
+    reqwest::Url::from_file_path(&path).map(|u| u.to_string()).map_err(|_| crate::language::text("browser.manifestNotKept"))
 }
 
 /// An HLS playlist with each address in it (a line of its own, or a tag's `URI="…"`) made whole against `base`.
@@ -366,7 +366,7 @@ pub fn handle_browser(manager: &Manager, downloads: &Path, r: &Request) -> Answe
         "preview" => crate::cli::preview_with(r, manager.vault()),
         "open" => Answer { ok: true, ..Default::default() },
         "add" | "scan" | "feed" => handle(manager, downloads, r),
-        other => Answer::error(format!("The browser can't ask for “{other}”.")),
+        other => Answer::error(crate::language::text_with("browser.cantAsk", &[("command", other)])),
     }
 }
 
@@ -449,14 +449,14 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
     match r.command.as_str() {
         // A piece of a stream the browser fetches itself, or its end (§15).
         "feed" => {
-            let Some(id) = r.feed.as_deref() else { return Answer::error("Say which fed download the piece is for.") };
+            let Some(id) = r.feed.as_deref() else { return Answer::error(crate::language::text("browser.feedWhich")) };
             let result = if r.end {
                 crate::media::feed::end(id, r.failed.clone())
             } else {
                 use base64::Engine;
                 match base64::engine::general_purpose::STANDARD.decode(r.data.as_deref().unwrap_or("")) {
                     Ok(bytes) => crate::media::feed::put(id, r.track, r.init, &bytes),
-                    Err(_) => Err("The piece wasn't readable".into()),
+                    Err(_) => Err(crate::language::text("browser.pieceUnreadable")),
                 }
             };
             match result {
@@ -465,7 +465,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             }
         }
         "scan" => {
-            let [url] = r.urls.as_slice() else { return Answer::error("Give the address of one web page to scan.") };
+            let [url] = r.urls.as_slice() else { return Answer::error(crate::language::text("browser.scanOne")) };
             // From the browser extension: the page is read with the browser's cookies, and each frame it hands over
             // brings its own, so the files they name are checked as the browser would fetch them.
             browser_sign_ins(manager, &r);
@@ -480,7 +480,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 played: Vec::new(),
             };
             match manager.scan_page_given(url, given) {
-                Err(e) => Answer::error(format!("Can't scan {url}: {e}")),
+                Err(e) => Answer::error(crate::language::text_with("browser.cantScan", &[("url", url), ("error", &e.to_string())])),
                 Ok(scan) => Answer {
                     ok: true,
                     message: Some(scan.title),
@@ -534,28 +534,28 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 }
             }
             if r.urls.is_empty() {
-                return Answer::error("Give at least one link to download.");
+                return Answer::error(crate::language::text("browser.giveLink"));
             }
             let saved = |u: &reqwest::Url| u.scheme() == "file" && u.path().contains("/manifests/");
             let fed = |u: &str| crate::media::feed::is_feed_link(u);
             if let Some(bad) = r.urls.iter().find(|u| !fed(u) && !reqwest::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https") || saved(&u))) {
-                return Answer::error(format!("“{bad}” isn't an http or https link."));
+                return Answer::error(crate::language::text_with("browser.notHttp", &[("url", bad)]));
             }
             let folder = match &r.folder {
                 Some(f) => {
                     let f = PathBuf::from(f);
                     if !f.is_absolute() {
-                        return Answer::error(format!("Give the folder as a full path, not “{}”.", f.display()));
+                        return Answer::error(crate::language::text_with("browser.folderNotFull", &[("folder", &f.display().to_string())]));
                     }
                     if let Err(e) = std::fs::create_dir_all(&f) {
-                        return Answer::error(format!("Can't use the folder {}: {e}", f.display()));
+                        return Answer::error(crate::language::text_with("browser.cantUseFolder", &[("folder", &f.display().to_string()), ("error", &e.to_string())]));
                     }
                     f
                 }
                 None => {
                     let f = manager.settings().save_to.map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(|| downloads.to_path_buf());
                     if let Err(e) = std::fs::create_dir_all(&f) {
-                        return Answer::error(format!("Can't use the folder {}: {e}", f.display()));
+                        return Answer::error(crate::language::text_with("browser.cantUseFolder", &[("folder", &f.display().to_string()), ("error", &e.to_string())]));
                     }
                     f
                 }
@@ -565,7 +565,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 Some(parts) => {
                     let f = parts.iter().fold(folder, |f, p| f.join(p));
                     if let Err(e) = std::fs::create_dir_all(&f) {
-                        return Answer::error(format!("Can't use the folder {}: {e}", f.display()));
+                        return Answer::error(crate::language::text_with("browser.cantUseFolder", &[("folder", &f.display().to_string()), ("error", &e.to_string())]));
                     }
                     f
                 }
@@ -584,7 +584,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 for url in &r.urls {
                     // Checked as it will be downloaded: a playlist that wants the player's token gets it here too.
                     if let Err(e) = manager.probe_dressed(url, dress.as_ref()) {
-                        return Answer::error(format!("Herb's Download Manager can't download “{url}”: {e}"));
+                        return Answer::error(crate::language::text_with("browser.cantDownload", &[("url", url), ("error", &e.to_string())]));
                     }
                 }
             }
@@ -599,14 +599,14 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 && !r.stream
                 && let Some(url) = r.urls.iter().find(|u| !crate::media::download::is_stream_link(u))
             {
-                return Answer::error(format!("A section works for streamed video (.m3u8), and “{url}” isn't one"));
+                return Answer::error(crate::language::text_with("browser.sectionNeedsStream", &[("url", url)]));
             }
             // Sound only is taken from a stream's own sound track; a whole video file isn't split (yet).
             if r.sound_only
                 && !r.stream
                 && let Some(url) = r.urls.iter().find(|u| !crate::media::download::is_stream_link(u))
             {
-                return Answer::error(format!("Sound only works for streamed video (.m3u8, .mpd), and “{url}” isn't one"));
+                return Answer::error(crate::language::text_with("browser.soundNeedsStream", &[("url", url)]));
             }
             let links = r
                 .urls
@@ -619,9 +619,9 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                     // A name already in use: keep both, never replacing a file without asking.
                     Step::Ask(_) => session.answer(manager, Choice::KeepBoth, false),
                     Step::Done(summary) => {
-                        let text = summary.text().unwrap_or_else(|| "1 download added".into());
-                        let where_ = if r.queue { "waiting in the queue" } else { "started" };
-                        return Answer::message(format!("{text} ({where_}), saving to {}.", folder.display()));
+                        let text = summary.text().unwrap_or_else(|| crate::language::plural("add.summary.added", 1, &[]));
+                        let key = if r.queue { "browser.added.queued" } else { "browser.added.started" };
+                        return Answer::message(crate::language::text_with(key, &[("summary", &text), ("folder", &folder.display().to_string())]));
                     }
                 }
             }
@@ -770,18 +770,18 @@ fn stream_choice(settings: &crate::settings::Settings, r: &Request) -> Result<Op
     if r.from.is_some() || r.to.is_some() {
         let time = |t: &Option<String>, default: u32| match t.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             None => Ok(default),
-            Some(t) => crate::media::parse_time(t).ok_or(format!("“{t}” isn't a time: give hours, minutes and seconds, such as 1:02:30")),
+            Some(t) => crate::media::parse_time(t).ok_or_else(|| crate::language::text_with("browser.badTime", &[("time", t)])),
         };
         let (from, to) = (time(&r.from, 0)?, time(&r.to, u32::MAX)?);
         if from >= to {
-            return Err("The section's end must come after its start".into());
+            return Err(crate::language::text("browser.sectionOrder"));
         }
         choice.section = Some((from, to));
     }
     if let Some(q) = r.quality.as_deref().map(str::trim) {
         choice.quality = match q.trim_end_matches(['p', 'P']) {
             "" | "highest" | "best" => None,
-            n => Some(n.parse().ok().filter(|n| *n > 0).ok_or(format!("“{q}” isn't a quality: give highest, or lines such as 1080"))?),
+            n => Some(n.parse().ok().filter(|n| *n > 0).ok_or_else(|| crate::language::text_with("browser.badQuality", &[("quality", q)]))?),
         };
     }
     if let Some(subs) = r.subtitles.as_deref().map(str::trim) {

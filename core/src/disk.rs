@@ -52,16 +52,12 @@ pub fn space_problem(folder: &Path, size: u64) -> Option<String> {
     let v = volume_of(folder)?;
     let place = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string());
     if v.is_fat32() && size > FAT32_LIMIT {
-        return Some(format!(
-            "{place} is on a FAT32 drive, which can't hold files of 4 GB or more ({} here): choose a folder on another drive",
-            crate::format::bytes(size)
-        ));
+        return Some(crate::language::text_with("disk.fat32", &[("place", &place), ("size", &crate::format::bytes(size))]));
     }
     if size.saturating_add(MARGIN) > v.available {
-        return Some(format!(
-            "Not enough space in {place}: the file needs {} and {} is free",
-            crate::format::bytes(size),
-            crate::format::bytes(v.available)
+        return Some(crate::language::text_with(
+            "disk.notEnough",
+            &[("place", &place), ("size", &crate::format::bytes(size)), ("free", &crate::format::bytes(v.available))],
         ));
     }
     None
@@ -72,7 +68,7 @@ pub fn space_problem(folder: &Path, size: u64) -> Option<String> {
 pub fn nearly_full(folder: &Path) -> Option<String> {
     let v = volume_of(folder)?;
     (v.available < MARGIN).then(|| {
-        format!("The disk is nearly full ({} free): free some space, then Resume", crate::format::bytes(v.available))
+        crate::language::text_with("disk.nearlyFull", &[("free", &crate::format::bytes(v.available))])
     })
 }
 
