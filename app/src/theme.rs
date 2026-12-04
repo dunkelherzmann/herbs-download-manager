@@ -187,3 +187,57 @@ pub fn install(ctx: &egui::Context) {
 pub fn bold(text: impl Into<egui::RichText>) -> egui::RichText {
     text.into().variation("wght", 680.0)
 }
+
+/// Follows the desktop's light or dark on Linux. winit doesn't ask the desktop there (on Wayland a window's theme is
+/// only what the app sets), so egui knew no system theme and drew dark always. The portal's color-scheme says it,
+/// inside the Flatpak and out: 1 prefers dark; 0 (no preference) and 2 are light, as GNOME draws them. A change
+/// (SettingChanged) turns the window at once. The window opened again after a close brings its own context.
+#[cfg(target_os = "linux")]
+pub fn follow_desktop(ctx: &egui::Context) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, Once};
+    use zbus::zvariant::OwnedValue;
+
+    static DARK: AtomicBool = AtomicBool::new(false);
+    static LIVE: Mutex<Option<egui::Context>> = Mutex::new(None);
+    static STARTED: Once = Once::new();
+    const PORTAL: &str = "org.freedesktop.portal.Desktop";
+    const PATH: &str = "/org/freedesktop/portal/desktop";
+    const SETTINGS: &str = "org.freedesktop.portal.Settings";
+
+    fn scheme(value: &OwnedValue) -> Option<u32> {
+        // ReadOne answers the number; the older Read wraps it in one more variant.
+        u32::try_from(value).ok().or_else(|| match &**value {
+            zbus::zvariant::Value::Value(inner) => u32::try_from(&**inner).ok(),
+            _ => None,
+        })
+    }
+    fn set(dark: bool) {
+        DARK.store(dark, Ordering::SeqCst);
+        if let Some(ctx) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            ctx.options_mut(|o| o.fallback_theme = if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            ctx.request_repaint();
+        }
+    }
+
+    *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(ctx.clone());
+    STARTED.call_once(|| {
+        let Ok(bus) = zbus::blocking::Connection::session() else { return };
+        let read = |method: &str| -> Option<u32> {
+            let reply = bus.call_method(Some(PORTAL), PATH, Some(SETTINGS), method, &("org.freedesktop.appearance", "color-scheme")).ok()?;
+            scheme(&reply.body().deserialize::<OwnedValue>().ok()?)
+        };
+        DARK.store(read("ReadOne").or_else(|| read("Read")) == Some(1), Ordering::SeqCst);
+        std::thread::spawn(move || {
+            let Ok(proxy) = zbus::blocking::Proxy::new(&bus, PORTAL, PATH, SETTINGS) else { return };
+            let Ok(signals) = proxy.receive_signal("SettingChanged") else { return };
+            for signal in signals {
+                let Ok((space, key, value)) = signal.body().deserialize::<(String, String, OwnedValue)>() else { continue };
+                if space == "org.freedesktop.appearance" && key == "color-scheme" {
+                    set(scheme(&value) == Some(1));
+                }
+            }
+        });
+    });
+    set(DARK.load(Ordering::SeqCst));
+}

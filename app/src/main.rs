@@ -123,6 +123,8 @@ fn main() -> eframe::Result {
             options.clone(),
             Box::new(move |cc| {
                 hdm_app::theme::install(&cc.egui_ctx);
+                #[cfg(target_os = "linux")]
+                hdm_app::theme::follow_desktop(&cc.egui_ctx);
                 if app.0.borrow().is_some() {
                     hdm_app::desktop::wake_with(&cc.egui_ctx);
                     app.with(|a| a.window.reopened(&cc.egui_ctx));
