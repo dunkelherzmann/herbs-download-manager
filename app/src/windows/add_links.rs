@@ -268,23 +268,33 @@ impl AddLinks {
         checked.len() > 1 && (names.len() == 1 || (sizes.len() == 1 && checked.iter().all(|l| l.size.is_some())))
     }
 
-    /// The line under the list: how the ticked links will be added.
+    /// The line under the list: how the ticked links will be added, out of how many, and how many are offline
+    /// ("5 of 6 links checked: 3 downloads with mirrors; 1 offline").
     pub fn summary(&self) -> String {
         let checked = self.checked();
-        let n = checked.len();
-        let files: HashSet<String> = checked.iter().map(|l| format!("{}\u{0}{:?}", l.name.clone().unwrap_or_default(), l.size)).collect();
+        let (n, m) = (checked.len(), self.items.len());
         if self.as_mirrors {
-            fill(t::ONE_FROM_SOURCES, &[("n", &n.to_string())])
-        } else if n == 0 {
-            t::NONE_CHECKED.into()
+            return fill(t::ONE_FROM_SOURCES, &[("n", &n.to_string())]);
+        }
+        let files: HashSet<String> = checked.iter().map(|l| format!("{}\u{0}{:?}", l.name.clone().unwrap_or_default(), l.size)).collect();
+        let mut text = if n == 0 {
+            t::NONE_CHECKED.to_string()
+        } else if n < m {
+            fill(t::CHECKED_OF, &[("n", &n.to_string()), ("m", &m.to_string())])
         } else if n == 1 {
-            t::ONE_CHECKED.into()
-        } else if files.len() < n {
-            let template = if files.len() == 1 { t::CHECKED_WITH_MIRRORS_ONE } else { t::CHECKED_WITH_MIRRORS };
-            fill(template, &[("n", &n.to_string()), ("files", &files.len().to_string())])
+            t::ONE_CHECKED.to_string()
         } else {
             fill(t::CHECKED, &[("n", &n.to_string())])
+        };
+        if files.len() < n {
+            text += ": ";
+            text += &if files.len() == 1 { t::WITH_MIRRORS_ONE.to_string() } else { fill(t::WITH_MIRRORS, &[("files", &files.len().to_string())]) };
         }
+        let offline = self.items.iter().filter(|i| matches!(i.known, Known::Problem(_))).count();
+        if offline > 0 {
+            text += &fill(t::OFFLINE, &[("k", &offline.to_string())]);
+        }
+        text
     }
 
     fn submit(&mut self, start: bool) -> Option<Action> {
@@ -327,9 +337,17 @@ impl AddLinks {
         let shown: Vec<usize> = (0..self.items.len()).filter(|i| self.shown(&self.items[*i])).collect();
         let folder = crate::list::tilde(&self.folder, crate::list::home().as_deref());
         let mut clicked = None;
-        egui::Frame::new().stroke(egui::Stroke::new(1.0, palette.separator)).corner_radius(6).show(ui, |ui| {
+        let mut widths = Vec::new();
+        let mut header_band = egui::Rect::NOTHING;
+        // A margin inside the frame keeps the rows' stripes within its border.
+        egui::Frame::new().stroke(egui::Stroke::new(1.0, palette.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
             ui.set_height(list_height);
             ui.style_mut().interaction.selectable_labels = false;
+            // No lines down the list: each title gets a short one of its own, and one line runs under the titles.
+            let separator = ui.visuals().widgets.noninteractive.bg_stroke;
+            ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+            let (table_left, spacing) = (ui.cursor().left(), ui.spacing().item_spacing.x);
+            let full = ui.max_rect();
             TableBuilder::new(ui)
                 .id_salt("add links")
                 .striped(true)
@@ -347,16 +365,18 @@ impl AddLinks {
                     for (column, title) in [(LinkColumn::Name, t::COLUMN_NAME), (LinkColumn::Size, t::COLUMN_SIZE), (LinkColumn::Folder, t::COLUMN_FOLDER), (LinkColumn::Link, t::COLUMN_LINK)] {
                         let mut title_area = None;
                         header.col(|ui| {
+                            // The title row only: the column's own response reaches down over the list.
+                            title_area = Some(ui.interact(ui.max_rect(), ui.id().with(title), Sense::click()));
+                            ui.add_space(4.0);
                             ui.label(RichText::new(title).color(palette.secondary));
                             if let Some((c, ascending)) = self.sort
                                 && c == column
                             {
-                                ui.label(RichText::new(if ascending { "⌃" } else { "⌄" }).color(palette.secondary));
+                                widgets::sort_mark(ui, ascending, palette.secondary);
                             }
-                            // The title row only: the column's own response reaches down over the list.
-                            title_area = Some(ui.interact(ui.max_rect(), ui.id().with(title), Sense::click()));
                         });
                         let Some(cell) = title_area else { continue };
+                        header_band = header_band.union(cell.rect);
                         let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", &title.to_lowercase())]));
                         cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
                         if cell.clicked() {
@@ -365,6 +385,7 @@ impl AddLinks {
                     }
                 })
                 .body(|body| {
+                    widths = body.widths().to_vec();
                     body.rows(26.0, shown.len(), |mut row| {
                         let item = &mut self.items[shown[row.index()]];
                         let offline = matches!(item.known, Known::Problem(_));
@@ -393,6 +414,17 @@ impl AddLinks {
                         });
                     });
                 });
+            let mut x = table_left - spacing / 2.0;
+            for w in widths.iter().take(widths.len().saturating_sub(1)) {
+                x += w + spacing;
+                if x - table_left > 28.0 + spacing {
+                    ui.painter().line_segment([egui::pos2(x, header_band.top() + 6.0), egui::pos2(x, header_band.bottom() - 6.0)], separator);
+                }
+            }
+            if header_band.is_positive() {
+                let y = header_band.bottom();
+                ui.painter().line_segment([egui::pos2(full.left() - 4.0, y), egui::pos2(full.right() + 4.0, y)], separator);
+            }
         });
         if let Some(column) = clicked {
             self.sort_by(column);

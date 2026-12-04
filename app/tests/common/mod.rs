@@ -56,6 +56,8 @@ pub fn row(id: u64, name: &str, status: Status) -> Row {
 pub fn sample() -> Vec<Row> {
     let mut big = row(1, "ubuntu-24.04-desktop-amd64.iso", Status::Downloading);
     big.mirrors_text = "2 / 3".into();
+    big.allowed_connections = 8;
+    big.connections_text = "4 / 8".into();
     let mut bunny = row(2, "Big Buck Bunny.mp4", Status::Downloading);
     bunny.note = "for the demo".into();
     bunny.fraction = Some(0.12);
@@ -133,6 +135,9 @@ pub fn detail_of(row: Row, segments: Vec<hd_core::segments::Segment>, speed_limi
     } else {
         Vec::new()
     };
+    // The count above the list is the list's own length.
+    let mut row = row;
+    row.active_connections = connections.len() as u32;
     hd_core::manager::Detail { row, segments, connections, sources, speed_limit, checksum, verified: None }
 }
 

@@ -53,7 +53,7 @@ fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut
             let name = format!("download/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
             common::write_controls(&h, &name);
-            if !name.contains("hover") && !name.contains("mirrors") {
+            if !name.contains("hover") {
                 common::assert_no_overlaps(&h, &name);
             }
             results.extend(h.take_snapshot_results());
@@ -69,6 +69,20 @@ fn each_tab_is_pictured_in_light_and_dark() {
     both("info", Tab::Info, &mut results, |_| {});
     both("connections", Tab::Connections, &mut results, |_| {});
     both("mirrors", Tab::Mirrors, &mut results, |h| {
+        h.get_by_label("https://mirror.example.net/files/ubuntu-24.04-desktop-amd64.iso").click();
+        h.run_steps(2);
+    });
+    both("options_set", Tab::Options, &mut results, |h| {
+        h.get_by_label(t::LIMIT_TO).click();
+        h.run_steps(2);
+        h.get_by_label(t::CHECKSUM_VALUE).click();
+        h.run_steps(1);
+        h.get_by_label(t::CHECKSUM_VALUE).type_text(&"ab".repeat(32));
+        h.run_steps(2);
+        h.get_by_label(t::LIMIT_TO).focus();
+        h.run_steps(2);
+    });
+    both("mirrors_hover", Tab::Mirrors, &mut results, |h| {
         h.get_by_label("https://example.org/files/ubuntu-24.04-desktop-amd64.iso (main link)").click();
         h.run_steps(2);
         h.get_by_role_and_label(Role::Button, t::MAKE_MAIN).hover();
@@ -94,10 +108,12 @@ fn info_shows_the_size_in_bytes_and_not_yet_finished() {
 fn pause_resume_and_the_connection_buttons_reach_the_engine() {
     let fake = Fake::with(sample());
     let mut h = alone(&fake, 1, Tab::Connections, Theme::Light);
-    h.get_by_label("4 of 32 connections in use");
+    h.get_by_label("2 of 8 connections in use");
+    h.get_by_role_and_label(Role::Button, t::ADD_CONNECTION).click();
+    h.run_steps(2);
     h.get_by_role_and_label(Role::Button, t::REMOVE_CONNECTION).click();
     h.run_steps(2);
-    assert_eq!(fake.calls(), ["set_connections 1 31"]);
+    assert_eq!(fake.calls(), ["set_connections 1 9", "set_connections 1 7"]);
     // The paused download: Resume.
     let mut h = alone(&fake, 3, Tab::Info, Theme::Light);
     h.get_by_role_and_label(Role::Button, t::RESUME);

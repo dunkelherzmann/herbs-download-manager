@@ -142,7 +142,7 @@ impl DownloadWindow {
                 None if finished => "100%".into(),
                 None => String::new(),
             };
-            ui.label(RichText::new(percent).size(24.0).strong());
+            ui.label(theme::bold(RichText::new(percent).size(24.0)));
             let left = format::time_left_text(r.time_left);
             let numbers = [
                 format::size_text(r.downloaded, r.size, finished),
@@ -249,12 +249,17 @@ impl DownloadWindow {
             })
             .collect();
         let height = ui.available_height() - 40.0;
-        ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
-            text_table(ui, "connections", &[t::SOURCE, t::RANGE, t::DOWNLOADED, t::SPEED, t::STATE], &[0.3, 0.22, 0.16, 0.14, 0.18], &rows, None);
+        framed(ui, height, |ui| {
+            text_table(ui, "connections", &[t::SOURCE, t::RANGE, t::DOWNLOADED, t::SPEED, t::STATE], &[0.24, 0.24, 0.15, 0.13, 0.0], &rows);
             if rows.is_empty() {
-                widgets::dim(ui, t::NO_CONNECTIONS);
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(6.0);
+                    widgets::dim(ui, t::NO_CONNECTIONS);
+                });
             }
         });
+        ui.add_space(8.0);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let n = r.allowed_connections;
             let plus = ui.add_enabled(!finished && n < 32, Button::new("+").min_size(vec2(28.0, 24.0)));
@@ -283,26 +288,37 @@ impl DownloadWindow {
         let p = theme::of(ui);
         let mut clicked: Option<String> = None;
         let mut menu: Option<(&'static str, String)> = None;
-        ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
-            let width = ui.available_width();
+        let mut band = egui::Rect::NOTHING;
+        let mut drawn = Vec::new();
+        framed(ui, height, |ui| {
+            // The selection is a tint under the row's words, as in the list, so a ticked box keeps its look.
+            let v = ui.visuals_mut();
+            v.selection.bg_fill = v.selection.bg_fill.gamma_multiply(if v.dark_mode { 0.45 } else { 0.22 });
+            v.selection.stroke = egui::Stroke::new(1.0, v.text_color());
+            let width = ui.available_width() - ui.spacing().item_spacing.x * 6.0;
+            let left = ui.cursor().left();
             TableBuilder::new(ui)
                 .id_salt("mirrors")
                 .striped(true)
+                .auto_shrink(false)
                 .sense(Sense::click())
                 .column(Column::exact(26.0))
-                .column(Column::exact(width * 0.38))
+                .column(Column::exact(width * 0.35))
                 .column(Column::exact(width * 0.17))
-                .column(Column::exact(width * 0.13))
-                .column(Column::exact(width * 0.11))
+                .column(Column::exact(width * 0.15))
+                .column(Column::exact(width * 0.12))
                 .column(Column::remainder())
-                .header(22.0, |mut h| {
+                .header(24.0, |mut h| {
                     for title in ["", t::ADDRESS, t::STATE, t::CONNECTIONS, t::SPEED, t::SERVED] {
                         h.col(|ui| {
+                            band = band.union(ui.max_rect());
+                            ui.add_space(4.0);
                             ui.label(RichText::new(title).color(p.secondary));
                         });
                     }
                 })
                 .body(|mut body| {
+                    drawn = body.widths().to_vec();
                     for s in &d.sources {
                         let selected = self.selected_source.as_deref() == Some(&s.url);
                         body.row(24.0, |mut row| {
@@ -355,7 +371,9 @@ impl DownloadWindow {
                         });
                     }
                 });
+            title_lines(ui, left, &drawn, band, 2);
         });
+        ui.add_space(8.0);
         if let Some(url) = clicked {
             self.selected_source = Some(url);
         }
@@ -403,18 +421,28 @@ impl DownloadWindow {
 
     fn options(&mut self, ui: &mut Ui, d: &Detail) {
         let finished = d.row.status == Status::Finished;
+        let label_color = ui.visuals().text_color();
         egui::Grid::new("options").num_columns(2).spacing(vec2(10.0, 10.0)).show(ui, |ui| {
-            widgets::form_label_dim(ui, t::CONNECTIONS_LABEL, 110.0);
-            let mut n = d.row.allowed_connections;
-            let field = ui.add_enabled(!finished, egui::DragValue::new(&mut n).range(1..=32).speed(0.1));
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, !finished, t::CONNECTIONS));
-            if field.on_hover_text(t::CONNECTIONS_FIELD_HOVER).changed() {
+            widgets::form_label_in(ui, t::CONNECTIONS_LABEL, 110.0, label_color);
+            let before = d.row.allowed_connections.clamp(1, 32);
+            let mut n = before;
+            ui.add_enabled_ui(!finished, |ui| {
+                egui::ComboBox::from_id_salt("connections").icon(crate::widgets::chevron).selected_text(n.to_string()).width(70.0).show_ui(ui, |ui| {
+                    for each in 1..=32u32 {
+                        ui.selectable_value(&mut n, each, each.to_string());
+                    }
+                })
+                .response
+                .on_hover_text(t::CONNECTIONS_FIELD_HOVER)
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !finished, t::CONNECTIONS));
+            });
+            if n != before {
                 self.engine.set_connections(self.id, n);
                 self.read_at = None;
             }
             ui.end_row();
 
-            widgets::form_label_dim(ui, t::SPEED_LIMIT, 110.0);
+            widgets::form_label_in(ui, t::SPEED_LIMIT, 110.0, label_color);
             ui.add_enabled_ui(!finished, |ui| {
                 ui.horizontal(|ui| {
                     let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, t::LIMIT_TO)).on_hover_text(t::LIMIT_TO_HOVER).changed();
@@ -423,7 +451,7 @@ impl DownloadWindow {
                         changed |= widgets::field(ui, edit, t::LIMIT_FIELD).on_hover_text(t::LIMIT_FIELD_HOVER).changed();
                         let unit = if self.limit_mb { t::MB } else { t::KB };
                         let before = self.limit_mb;
-                        egui::ComboBox::from_id_salt("unit").selected_text(unit).width(70.0).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("unit").icon(crate::widgets::chevron).selected_text(unit).width(70.0).show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.limit_mb, false, t::KB);
                             ui.selectable_value(&mut self.limit_mb, true, t::MB);
                         })
@@ -439,11 +467,11 @@ impl DownloadWindow {
             });
             ui.end_row();
 
-            widgets::form_label_dim(ui, t::CHECKSUM, 110.0);
+            widgets::form_label_in(ui, t::CHECKSUM, 110.0, label_color);
             ui.horizontal(|ui| {
                 let before = self.algorithm;
                 let shown = self.algorithm.map(|a| a.name()).unwrap_or(t::NO_CHECKSUM);
-                egui::ComboBox::from_id_salt("algorithm").selected_text(shown).width(90.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("algorithm").icon(crate::widgets::chevron).selected_text(shown).width(90.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.algorithm, None, t::NO_CHECKSUM);
                     for a in Algorithm::ALL {
                         ui.selectable_value(&mut self.algorithm, Some(a), a.name());
@@ -508,7 +536,7 @@ fn segmented(ui: &mut Ui, tab: &mut Tab) {
             ui.spacing_mut().item_spacing.x = 2.0;
             for each in Tab::ALL {
                 let on = *tab == each;
-                let text = if on { RichText::new(each.title()).strong() } else { RichText::new(each.title()) };
+                let text = if on { theme::bold(RichText::new(each.title())) } else { RichText::new(each.title()) };
                 let chosen = if ui.visuals().dark_mode { p.capsule_on } else { p.content };
                 let button = Button::new(text).min_size(vec2(88.0, 22.0)).corner_radius(5).fill(if on { chosen } else { egui::Color32::TRANSPARENT });
                 let response = ui.add(button);
@@ -521,23 +549,58 @@ fn segmented(ui: &mut Ui, tab: &mut Tab) {
     });
 }
 
-/// A table of text cells with its titles, each cut short with the whole in its hover text.
-fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths: &[f32; N], rows: &[[String; N]], _selected: Option<usize>) {
+/// A list's frame, filling `height`, with no lines down the list inside it (each title gets its own, `title_lines`).
+fn framed(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
     let p = theme::of(ui);
-    let width = ui.available_width();
-    let mut table = TableBuilder::new(ui).id_salt(id).striped(true);
+    egui::Frame::new().stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
+        ui.set_min_size(vec2(ui.available_width(), height - 2.0));
+        ui.set_max_height(height - 2.0);
+        ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+        add(ui);
+    });
+}
+
+/// A short line between titles where the columns meet, and one under the title row across the list.
+fn title_lines(ui: &Ui, left: f32, widths: &[f32], band: egui::Rect, from: usize) {
+    let stroke = egui::Stroke::new(1.0, theme::of(ui).separator);
+    let spacing = ui.spacing().item_spacing.x;
+    let mut x = left - spacing / 2.0;
+    for (i, w) in widths.iter().take(widths.len().saturating_sub(1)).enumerate() {
+        x += w + spacing;
+        if i + 1 >= from {
+            ui.painter().line_segment([egui::pos2(x, band.top() + 5.0), egui::pos2(x, band.bottom() - 5.0)], stroke);
+        }
+    }
+    if band.is_positive() {
+        let full = ui.max_rect();
+        ui.painter().line_segment([egui::pos2(full.left() - 4.0, band.bottom()), egui::pos2(full.right() + 4.0, band.bottom())], stroke);
+    }
+}
+
+/// A table of text cells with its titles, each cut short with the whole in its hover text; the last column takes
+/// what the others leave.
+fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths: &[f32; N], rows: &[[String; N]]) {
+    let p = theme::of(ui);
+    let width = ui.available_width() - ui.spacing().item_spacing.x * N as f32;
+    let left = ui.cursor().left();
+    let mut band = egui::Rect::NOTHING;
+    let mut drawn = Vec::new();
+    let mut table = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false);
     for (i, w) in widths.iter().enumerate() {
         table = table.column(if i + 1 == N { Column::remainder() } else { Column::exact(width * w) });
     }
     table
-        .header(22.0, |mut h| {
+        .header(24.0, |mut h| {
             for title in titles {
                 h.col(|ui| {
+                    band = band.union(ui.max_rect());
+                    ui.add_space(4.0);
                     ui.label(RichText::new(*title).color(p.secondary));
                 });
             }
         })
         .body(|mut body| {
+            drawn = body.widths().to_vec();
             for cells in rows {
                 body.row(24.0, |mut row| {
                     for text in cells {
@@ -551,6 +614,7 @@ fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths:
                 });
             }
         });
+    title_lines(ui, left, &drawn, band, 1);
 }
 
 fn host(url: &str) -> String {

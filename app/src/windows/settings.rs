@@ -12,8 +12,11 @@ use super::Action;
 use crate::text::{fill, settings as t};
 use crate::{theme, widgets};
 
-pub const SIZE: egui::Vec2 = vec2(520.0, 690.0);
+/// As the mockup draws it, so every group shows without scrolling.
+pub const SIZE: egui::Vec2 = vec2(640.0, 860.0);
 const LABEL: f32 = 170.0;
+const SUMMARY_COLUMN: f32 = 220.0;
+const TICK_COLUMN: f32 = 150.0;
 
 const EXISTS: [(&str, WhenFileExists); 4] = [
     (t::EXISTS_ASK, WhenFileExists::Ask),
@@ -73,7 +76,7 @@ impl SettingsWindow {
         let mut action = None;
         let before = self.s.clone();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.spacing_mut().item_spacing.y = 6.0;
             self.downloads(ui);
             self.connections(ui);
             self.scheduler(ui);
@@ -93,7 +96,7 @@ impl SettingsWindow {
         row(ui, t::SAVE_TO, |ui| {
             let folder = self.s.save_to.clone().map(PathBuf::from).unwrap_or_else(crate::downloads_folder);
             let text = crate::list::tilde(&folder, crate::list::home().as_deref());
-            ui.add(egui::Label::new(text).truncate()).on_hover_text(t::SAVE_TO_HOVER);
+            // The buttons first, at the right; the folder takes what's left and is cut short, never drawn under them.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::button(ui, t::USE_DOWNLOADS).on_hover_text(t::USE_DOWNLOADS_HOVER).clicked() {
                     self.s.save_to = None;
@@ -103,6 +106,10 @@ impl SettingsWindow {
                 {
                     self.s.save_to = Some(dir.display().to_string());
                 }
+                ui.add_space(8.0);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(text).truncate()).on_hover_text(t::SAVE_TO_HOVER);
+                });
             });
         });
         row(ui, t::WHEN_EXISTS, |ui| {
@@ -161,9 +168,7 @@ impl SettingsWindow {
         let limits = self.manager.host_limits();
         let (summary, detail) = hd_core::hosts::describe(&limits);
         row(ui, t::SERVER_LIMITS, |ui| {
-            let color = theme::of(ui).secondary;
-            ui.add(egui::Label::new(RichText::new(&summary).color(color))).on_hover_text(&detail);
-            ui.add_space(12.0);
+            summary_cell(ui, &summary).on_hover_text(&detail);
             let forget = ui.add_enabled(!limits.is_empty(), egui::Button::new(t::FORGET).min_size(widgets::BUTTON_SIZE));
             if forget.on_hover_text(t::FORGET_HOVER).on_disabled_hover_text(format!("{}. {}", t::FORGET_HOVER, t::FORGET_WHY)).clicked() {
                 self.manager.forget_host_limits();
@@ -178,8 +183,13 @@ impl SettingsWindow {
             row(ui, "", |ui| {
                 let value = if start { self.s.schedule.start } else { self.s.schedule.stop };
                 let mut on = value.is_some();
-                let ticked = ui.add(widgets::Tick::new(&mut on, label)).on_hover_text(hover).changed();
-                ui.add_space(LABEL * 0.6 - ui.min_rect().width().min(LABEL * 0.6));
+                // Both ticks take the same width, so the two time fields line up.
+                let ticked = ui
+                    .allocate_ui_with_layout(vec2(TICK_COLUMN, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                        ui.set_min_width(TICK_COLUMN);
+                        ui.add(widgets::Tick::new(&mut on, label)).on_hover_text(hover).changed()
+                    })
+                    .inner;
                 let text = if start { &mut self.start_text } else { &mut self.stop_text };
                 let edited = ui
                     .add_enabled_ui(on, |ui| widgets::field(ui, egui::TextEdit::singleline(text).desired_width(52.0), name).on_hover_text(t::TIME_HOVER).changed())
@@ -263,9 +273,7 @@ impl SettingsWindow {
             fill(t::SIGNINS_SAVED, &[("n", &n.to_string()), ("how", how)])
         };
         row(ui, t::SIGNINS, |ui| {
-            let color = theme::of(ui).secondary;
-            ui.label(RichText::new(summary).color(color));
-            ui.add_space(12.0);
+            summary_cell(ui, &summary);
             if widgets::button(ui, t::MANAGE).on_hover_text(t::MANAGE_HOVER).clicked() {
                 action = Some(Action::SignIns);
             }
@@ -281,7 +289,7 @@ impl SettingsWindow {
                     }
                 }
                 let color = theme::of(ui).secondary;
-                ui.label(RichText::new(t::EXTENSION_HELP).small().color(color));
+                ui.label(RichText::new(t::EXTENSION_HELP).color(color));
                 if let Some(e) = &self.error {
                     ui.label(RichText::new(e).color(theme::of(ui).danger));
                 }
@@ -299,13 +307,26 @@ pub fn parse_time(text: &str) -> Option<u32> {
 }
 
 fn heading(ui: &mut Ui, text: &str) {
-    ui.add_space(6.0);
-    ui.label(theme::bold(RichText::new(text).size(11.0)));
+    ui.add_space(4.0);
+    let color = theme::of(ui).secondary;
+    ui.label(theme::bold(RichText::new(text).size(11.0).color(color)));
 }
 
-/// A setting's row: its label at the right of the label column, the control after it.
+/// A summary in the secondary colour, in a column of its own so the buttons after it line up (Forget, Manage…).
+fn summary_cell(ui: &mut Ui, text: &str) -> egui::Response {
+    let color = theme::of(ui).secondary;
+    ui.allocate_ui_with_layout(vec2(SUMMARY_COLUMN, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_width(SUMMARY_COLUMN);
+        ui.add(egui::Label::new(RichText::new(text).color(color)).truncate())
+    })
+    .inner
+}
+
+/// A setting's row: its label at the right of the label column, the control after it; every row as tall as a
+/// control, so the gaps are even.
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
+        ui.set_min_height(ui.spacing().interact_size.y);
         widgets::form_label(ui, label, LABEL);
         add(ui);
     });
@@ -315,7 +336,7 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
 fn combo(ui: &mut Ui, id: &str, name: &str, hover: &str, index: &mut usize, names: &[String], width: f32) -> bool {
     let before = *index;
     let shown = names.get(*index).cloned().unwrap_or_default();
-    egui::ComboBox::from_id_salt(id)
+    egui::ComboBox::from_id_salt(id).icon(crate::widgets::chevron)
         .selected_text(shown)
         .width(width)
         .show_ui(ui, |ui| {

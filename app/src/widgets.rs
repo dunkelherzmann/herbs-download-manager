@@ -34,6 +34,11 @@ pub fn form_label(ui: &mut Ui, text: &str, width: f32) {
 /// A form's label in the secondary colour, at the right of its column (the Download window's "Link:").
 pub fn form_label_dim(ui: &mut Ui, text: &str, width: f32) {
     let color = theme::of(ui).secondary;
+    form_label_in(ui, text, width, color);
+}
+
+/// A grid's label in a colour of its own, at the right of its column (the Download window's Options).
+pub fn form_label_in(ui: &mut Ui, text: &str, width: f32, color: Color32) {
     ui.allocate_ui_with_layout(vec2(width, 18.0), Layout::right_to_left(Align::Center), |ui| {
         ui.set_min_width(width);
         ui.label(RichText::new(text).color(color));
@@ -246,5 +251,21 @@ impl egui::Widget for Tick<'_> {
             }
         }
         response
+    }
+}
+
+/// A pop-up menu's mark: the Mac's small chevron, not egui's filled triangle (design/desktop/settings.png).
+pub fn chevron(ui: &Ui, rect: egui::Rect, visuals: &egui::style::WidgetVisuals, _open: bool) {
+    crate::icons::paint(ui.painter(), rect, 12.0, crate::icons::Icon::ChevronDown, visuals.fg_stroke.color);
+}
+
+/// A column title's sort mark, as Finder's: A to Z points up, Z to A down.
+pub fn sort_mark(ui: &mut Ui, ascending: bool, color: Color32) {
+    let (mark, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
+    if ascending {
+        let p = mark.center();
+        ui.painter().line(vec![p + vec2(-3.5, 2.0), p + vec2(0.0, -1.5), p + vec2(3.5, 2.0)], egui::Stroke::new(1.3, color));
+    } else {
+        crate::icons::paint(ui.painter(), mark, 10.0, crate::icons::Icon::ChevronDown, color);
     }
 }

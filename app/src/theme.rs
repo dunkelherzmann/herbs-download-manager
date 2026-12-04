@@ -174,6 +174,8 @@ pub fn install(ctx: &egui::Context) {
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.button_padding = egui::vec2(10.0, 4.0);
         style.spacing.interact_size.y = 26.0;
+        // Hover texts as narrow as the Mac's, so they open below their control and cover little.
+        style.spacing.tooltip_width = 300.0;
         // A list that scrolls shows so at rest, with a thin bar beside what is in it.
         style.spacing.scroll.floating_width = 4.0;
         style.spacing.scroll.floating_allocated_width = 8.0;

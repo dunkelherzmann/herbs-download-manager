@@ -132,7 +132,20 @@ pub fn tilde(path: &Path, home: Option<&Path>) -> String {
 }
 
 pub fn home() -> Option<std::path::PathBuf> {
+    if let Some(home) = HOME_HERE.with(|h| h.borrow().clone()) {
+        return Some(home);
+    }
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(Into::into)
+}
+
+thread_local! {
+    static HOME_HERE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The tests' home folder, for this thread only, so a picture reads "~/Downloads" on every computer.
+#[doc(hidden)]
+pub fn set_home_for_this_thread(home: Option<std::path::PathBuf>) {
+    HOME_HERE.with(|h| *h.borrow_mut() = home);
 }
 
 /// A column's text for a row (L1–L10).

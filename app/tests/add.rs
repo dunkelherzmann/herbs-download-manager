@@ -43,6 +43,8 @@ fn world(name: &str) -> World {
     let root = std::env::temp_dir().join(format!("hdm-app-add-{name}"));
     let _ = std::fs::remove_dir_all(&root);
     let downloads = root.join("Downloads");
+    // Paths under the scratch folder read as the user's own: "~/Downloads".
+    hdm_app::list::set_home_for_this_thread(Some(root.clone()));
     std::fs::create_dir_all(&downloads).unwrap();
     let manager = Manager::open(&root.join("data")).unwrap();
     manager.use_trash_folder(&root.join("Trash"));
@@ -195,7 +197,10 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
     let links = vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt"), w.server.url("/files/gone.zip")];
     let all_known = |o: &Open| matches!(&o.kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking));
     let _pictures = picture_alone("add_links", hdm_app::windows::add_links::SIZE, || {
-        Open::new(Kind::AddLinks(hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone())))
+        let mut a = hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone());
+        // Sorted by name, so the picture shows the title's mark.
+        a.sort_by(hd_core::links::LinkColumn::Name);
+        Open::new(Kind::AddLinks(a))
     }, all_known, hdm_app::text::add::CHECK_ALL);
 
     let mut h = main_window(&w);
@@ -206,7 +211,7 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
     let gone = a.items.iter().find(|i| i.url.ends_with("gone.zip")).unwrap();
     assert!(!gone.ticked, "an offline link is unticked");
     assert!(gone.size_text.contains("404"), "{}", gone.size_text);
-    assert_eq!(a.summary(), "2 links checked");
+    assert_eq!(a.summary(), "2 of 3 links checked; 1 offline");
     assert!(!a.can_be_mirrors(), "different files aren't mirrors");
     // The same links again: nothing new, a beep instead.
     h.state_mut().0.add_links(links.clone());

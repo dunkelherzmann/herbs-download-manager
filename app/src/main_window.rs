@@ -705,14 +705,7 @@ impl MainWindow {
                             ui.add_space(4.0);
                             ui.label(RichText::new(c.title()).color(palette.secondary));
                             if sort.column == *c {
-                                let (mark, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-                                // A to Z points up, Z to A down, as Finder's does.
-                                if sort.ascending {
-                                    let p = mark.center();
-                                    ui.painter().line(vec![p + vec2(-3.5, 2.0), p + vec2(0.0, -1.5), p + vec2(3.5, 2.0)], Stroke::new(1.3, palette.secondary));
-                                } else {
-                                    icons::paint(ui.painter(), mark, 10.0, Icon::ChevronDown, palette.secondary);
-                                }
+                                crate::widgets::sort_mark(ui, sort.ascending, palette.secondary);
                             }
                         });
                         let Some(cell) = title_area else { continue };

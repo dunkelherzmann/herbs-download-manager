@@ -228,7 +228,7 @@ impl NewDownload {
         });
         ui.add_space(gap);
         widgets::form_row(ui, t::CONNECTIONS, LABELS, |ui| {
-            egui::ComboBox::from_id_salt("connections")
+            egui::ComboBox::from_id_salt("connections").icon(crate::widgets::chevron)
                 .selected_text(self.connections.to_string())
                 .width(70.0)
                 .show_ui(ui, |ui| {
