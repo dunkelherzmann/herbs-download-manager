@@ -159,7 +159,7 @@ fn new_download_asks_the_server_and_download_adds_and_starts_it() {
         let mut nd = hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link.clone()));
         nd.mirrors = w.server.url("/mirror/report.pdf");
         Open::new(Kind::NewDownload(nd))
-    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.contains("already")), hdm_app::text::add::DOWNLOAD);
+    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.contains("the whole file is already")), hdm_app::text::add::DOWNLOAD);
 
     let mut h = main_window(&w);
     h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD).click();
