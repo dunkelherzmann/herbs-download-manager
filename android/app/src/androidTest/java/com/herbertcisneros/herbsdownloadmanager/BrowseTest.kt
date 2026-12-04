@@ -902,6 +902,7 @@ class BrowseTest : Base() {
         runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.onFailure { throw AssertionError("no formats: ${askButtons()}", it) }
         assertEquals(mapOf("mp4" to false, "mkv" to true, "aac" to true, "mp3" to true),
                      askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed })
+        picture("helper-formats-whole")
         tapAsk("mkv")
         runCatching { waitUntil(10) { askWhy().contains("whole file") } }.onFailure { throw AssertionError("no reason: '${askWhy()}'", it) }
         assertEquals("a dimmed format adds nothing", 0, model.rows.value.size)
@@ -1019,6 +1020,7 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
         // The sound alone needs no quality.
         rule.onAllNodes(hasTestTag("Quality to download") and hasAnyAncestor(card)).assertCountEquals(0)
+        picture("found-format-aac")
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
         finished(1, 300)
         val sound = File(model.rows.value.single().path!!)
