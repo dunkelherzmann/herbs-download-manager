@@ -79,3 +79,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   before judging its colours (a "light tray menu" bug was logged by mistake that way, 2026-11-17). To open the tray
   menu without the overflow flyout, post `WM_TRAY` (WM_APP + 21) with lparam WM_RBUTTONUP to the test copy's window.
 
+- **A Windows "could not execute process … (os error 32)" in `scripts/check.sh`** means another session's check is
+  using the shared check build folder; it is not a test failure. Run it again.
+- **Never move the worker checkouts to another branch** (`git reset` there) while a suite runs on them: wait for the
+  run's end, or use a second checkout.
+- **Testing a branch that isn't pushed** on Linux or Windows (`scripts/check.sh` tests only pushed branches): `git
+  bundle create FILE BASE..BRANCH`, `mctl push` it, fetch it into a ref that isn't a branch (`refs/egui/head`), reset
+  a throwaway worktree to it, and run cargo there.
