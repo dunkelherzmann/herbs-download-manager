@@ -441,10 +441,286 @@ mod tests {
         assert_eq!(size8(5), [1, 0, 0, 0, 0, 0, 0, 5]);
     }
 
+    use super::super::bits::Boxes;
+    use super::super::Sample;
+
+    /// An element as read back: its ID, and its body's place in the file.
+    #[derive(Debug, Clone, Copy)]
+    struct El {
+        id: u32,
+        at: usize,
+        body: usize,
+        end: usize,
+    }
+
+    fn vint(d: &[u8], at: usize, keep_marker: bool) -> (u64, usize) {
+        let len = d[at].leading_zeros() as usize + 1;
+        let mut v = if keep_marker { d[at] as u64 } else { (d[at] as u64) & (0xFFu64 >> len) };
+        for i in 1..len {
+            v = (v << 8) | d[at + i] as u64;
+        }
+        (v, len)
+    }
+
+    /// The elements in `d[from..to]`, one level.
+    fn children(d: &[u8], from: usize, to: usize) -> Vec<El> {
+        let mut out = Vec::new();
+        let mut at = from;
+        while at < to {
+            let (id, il) = vint(d, at, true);
+            let (size, sl) = vint(d, at + il, false);
+            let body = at + il + sl;
+            out.push(El { id: id as u32, at, body, end: body + size as usize });
+            at = body + size as usize;
+        }
+        assert_eq!(at, to, "the elements fill their parent exactly");
+        out
+    }
+
+    fn one(d: &[u8], parent: El, id: u32) -> El {
+        let found: Vec<El> = children(d, parent.body, parent.end).into_iter().filter(|e| e.id == id).collect();
+        assert_eq!(found.len(), 1, "one {id:x}");
+        found[0]
+    }
+
+    fn uint_of(d: &[u8], e: El) -> u64 {
+        d[e.body..e.end].iter().fold(0, |v, b| (v << 8) | *b as u64)
+    }
+
+    fn float_of(d: &[u8], e: El) -> f64 {
+        f64::from_be_bytes(d[e.body..e.end].try_into().unwrap())
+    }
+
+    fn spool(name: &str) -> (std::path::PathBuf, Spool) {
+        let dir = std::env::temp_dir().join(format!("hd-mkv-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = Spool::create(&dir.join("spool")).unwrap();
+        (dir, s)
+    }
+
+    fn avc_entry() -> Vec<u8> {
+        let mut b = Boxes::default();
+        b.begin(b"avc1").zeros(6).u16(1).zeros(16).u16(640).u16(360).u32(0x0048_0000).u32(0x0048_0000);
+        b.u32(0).u16(1).zeros(32).u16(0x18).u16(0xffff);
+        b.begin(b"avcC").bytes(&[1, 0x64, 0, 0x1f, 0xff, 0xe0, 0]).end();
+        b.end();
+        b.out
+    }
+
+    /// A sound sample entry `kind` at `rate` with `channels`, holding `child`'s box.
+    fn sound_entry(kind: &[u8; 4], channels: u16, rate: u32, child: Option<(&[u8; 4], &[u8])>) -> Vec<u8> {
+        let mut b = Boxes::default();
+        b.begin(kind).zeros(6).u16(1).zeros(8).u16(channels).u16(16).zeros(4).u32(rate << 16);
+        if let Some((k, body)) = child {
+            b.begin(k).bytes(body).end();
+        }
+        b.end();
+        b.out
+    }
+
+    const ESDS_AAC: [u8; 31] = [0, 0, 0, 0, 3, 25, 0, 0, 0, 4, 17, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x11, 0x90, 6, 1, 2];
+
+    fn track(kind: Kind, timescale: u32, entry: Vec<u8>, samples: Vec<Sample>) -> Track {
+        Track { kind, timescale, entry, width: 640, height: 360, language: "eng".into(), samples, edit: None }
+    }
+
+    /// A file's structure, read back: the segment's size, the seek head's targets, the tracks, every block's track,
+    /// time and key flag per cluster, and the cues.
+    #[test]
+    fn a_written_file_holds_what_players_read_it_by() {
+        let (dir, mut sp) = spool("layout");
+        // Video: 3 s at 30 fps (timescale 90,000), a key frame each second, B-frames' offsets on the others.
+        let mut video = Vec::new();
+        for i in 0..90i64 {
+            let at = sp.put(&[i as u8; 7]).unwrap();
+            video.push(Sample { dts: i * 3000, cts: if i % 30 == 0 { 0 } else { 6000 }, duration: 3000, sync: i % 30 == 0, offset: at, size: 7 });
+        }
+        // Sound: 48 kHz AAC, 1,024 per block, from 0.
+        let mut sound = Vec::new();
+        for i in 0..141i64 {
+            let at = sp.put(&[0xA0, i as u8]).unwrap();
+            sound.push(Sample { dts: i * 1024, cts: 0, duration: 1024, sync: true, offset: at, size: 2 });
+        }
+        // Subtitles (ms): "Hi" 0.5–2 s, nothing 2–2.5 s, "Yo" 2.5–3 s.
+        let mut text = Vec::new();
+        for (dts, words, dur) in [(0i64, "", 500u32), (500, "Hi", 1500), (2000, "", 500), (2500, "Yo", 500)] {
+            let mut b = (words.len() as u16).to_be_bytes().to_vec();
+            b.extend(words.as_bytes());
+            let at = sp.put(&b).unwrap();
+            text.push(Sample { dts, cts: 0, duration: dur, sync: true, offset: at, size: b.len() as u32 });
+        }
+        let tracks = vec![
+            track(Kind::Video, 90_000, avc_entry(), video),
+            track(Kind::Audio, 48_000, sound_entry(b"mp4a", 2, 48_000, Some((b"esds", &ESDS_AAC))), sound),
+            track(Kind::Text, 1000, b"\0\0\0\x08tx3g".to_vec(), text),
+        ];
+        let path = dir.join("out.mkv");
+        write(&path, &tracks, &mut sp).unwrap();
+        let d = std::fs::read(&path).unwrap();
+        let top = children(&d, 0, d.len());
+        assert_eq!(top.iter().map(|e| e.id).collect::<Vec<_>>(), [EBML, SEGMENT]);
+        let (ebml, seg) = (top[0], top[1]);
+        assert_eq!(&d[one(&d, ebml, 0x4282).body..one(&d, ebml, 0x4282).end], b"matroska");
+        assert_eq!(seg.end, d.len(), "the segment's size is the rest of the file");
+        let parts = children(&d, seg.body, seg.end);
+        let ids: Vec<u32> = parts.iter().map(|e| e.id).collect();
+        assert_eq!(ids[..3], [SEEK_HEAD, INFO, TRACKS]);
+        assert_eq!(*ids.last().unwrap(), CUES);
+        // Each seek points at its element, counted from the segment's body.
+        for seek in children(&d, parts[0].body, parts[0].end) {
+            let id = uint_of(&d, one(&d, seek, SEEK_ID)) as u32;
+            let pos = uint_of(&d, one(&d, seek, SEEK_POSITION)) as usize;
+            let target = parts.iter().find(|e| e.at == seg.body + pos).unwrap_or_else(|| panic!("seek {id:x} at {pos} points at nothing"));
+            assert_eq!(target.id, id);
+        }
+        let info = parts[1];
+        assert_eq!(uint_of(&d, one(&d, info, 0x2AD7B1)), 1_000_000);
+        // The longest track: the video's last frame shown at 3,033.3 ms (rounded) and lasting 33.3 (rounded).
+        assert_eq!(float_of(&d, one(&d, info, 0x4489)), 3033.0 + 33.0);
+        let entries = children(&d, parts[2].body, parts[2].end);
+        assert_eq!(entries.len(), 3);
+        let codec = |e: El| String::from_utf8(d[one(&d, e, 0x86).body..one(&d, e, 0x86).end].to_vec()).unwrap();
+        assert_eq!([codec(entries[0]), codec(entries[1]), codec(entries[2])], ["V_MPEG4/ISO/AVC", "A_AAC", "S_TEXT/UTF8"]);
+        assert_eq!(&d[one(&d, entries[0], 0x63A2).body..one(&d, entries[0], 0x63A2).end], &[1, 0x64, 0, 0x1f, 0xff, 0xe0, 0], "the avcC as it was");
+        assert_eq!(&d[one(&d, entries[1], 0x63A2).body..one(&d, entries[1], 0x63A2).end], &[0x11, 0x90], "the AAC configuration");
+        let picture = one(&d, entries[0], 0xE0);
+        assert_eq!((uint_of(&d, one(&d, picture, 0xB0)), uint_of(&d, one(&d, picture, 0xBA))), (640, 360));
+        let audio = one(&d, entries[1], 0xE1);
+        assert_eq!((float_of(&d, one(&d, audio, 0xB5)), uint_of(&d, one(&d, audio, 0x9F))), (48_000.0, 2));
+        assert_eq!(uint_of(&d, one(&d, entries[2], 0x83)), 0x11, "a subtitle track");
+        assert_eq!(&d[one(&d, entries[1], 0x22B59C).body..one(&d, entries[1], 0x22B59C).end], b"eng");
+
+        // Clusters: a new one at each key frame a second on; every block where its sample was, at its time.
+        let clusters: Vec<El> = parts.iter().copied().filter(|e| e.id == CLUSTER).collect();
+        assert_eq!(clusters.len(), 3, "one per key frame");
+        let mut blocks: Vec<(u8, i64, bool, Vec<u8>, Option<u64>)> = Vec::new();
+        let mut starts = Vec::new();
+        for c in &clusters {
+            let time = uint_of(&d, one(&d, *c, 0xE7)) as i64;
+            starts.push(time);
+            for e in children(&d, c.body, c.end) {
+                let (block, duration) = match e.id {
+                    SIMPLE_BLOCK => (e, None),
+                    BLOCK_GROUP => (one(&d, e, BLOCK), Some(uint_of(&d, one(&d, e, BLOCK_DURATION)))),
+                    _ => continue,
+                };
+                let b = &d[block.body..block.end];
+                let rel = i16::from_be_bytes([b[1], b[2]]) as i64;
+                blocks.push((b[0] & 0x7f, time + rel, b[3] & 0x80 != 0, b[4..].to_vec(), duration));
+            }
+        }
+        assert_eq!(starts, [0, 1000, 2000], "clusters start at the key frames' times");
+        let of = |t: u8| blocks.iter().filter(|b| b.0 == t).cloned().collect::<Vec<_>>();
+        let (v, a, s) = (of(1), of(2), of(3));
+        assert_eq!(v.len(), 90);
+        for (i, b) in v.iter().enumerate() {
+            let pts = (i as f64 * 3000.0 + if i % 30 == 0 { 0.0 } else { 6000.0 }) / 90.0;
+            assert_eq!(b.1, pts.round() as i64, "frame {i}'s time");
+            assert_eq!(b.2, i % 30 == 0, "frame {i}'s key flag");
+            assert_eq!(b.3, vec![i as u8; 7], "frame {i}'s bytes");
+        }
+        assert_eq!(a.len(), 141);
+        assert_eq!(a[3].1, (3.0 * 1024.0 / 48.0_f64).round() as i64);
+        assert!(a.iter().all(|b| b.2), "every sound block is a key");
+        assert_eq!(s.iter().map(|b| (b.1, String::from_utf8(b.3.clone()).unwrap(), b.4)).collect::<Vec<_>>(),
+                   [(500, "Hi".to_string(), Some(1500)), (2500, "Yo".to_string(), Some(500))], "the texts, without the empty ones, each for its time");
+        // Cues: each cluster's start, pointing at it.
+        let cues = parts.last().unwrap();
+        let points = children(&d, cues.body, cues.end);
+        assert_eq!(points.len(), 3);
+        for (p, c) in points.iter().zip(&clusters) {
+            let positions = one(&d, *p, 0xB7);
+            assert_eq!(uint_of(&d, one(&d, positions, 0xF7)), 1, "on the picture's track");
+            assert_eq!(seg.body + uint_of(&d, one(&d, positions, 0xF1)) as usize, c.at, "pointing at its cluster");
+            assert_eq!(uint_of(&d, one(&d, *p, 0xB3)), uint_of(&d, one(&d, *c, 0xE7)));
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Without key frames for a while, a cluster still ends every 5 s; a sound track that starts with a lead-in
+    /// (its edit list starting 2,048 in) moves every time later so none is below 0, the tracks keeping their distance.
+    #[test]
+    fn long_runs_split_and_a_lead_in_moves_the_timeline() {
+        let (dir, mut sp) = spool("split");
+        let mut sound = Vec::new();
+        for i in 0..600i64 {
+            let at = sp.put(&[1]).unwrap();
+            sound.push(Sample { dts: i * 1024, cts: 0, duration: 1024, sync: true, offset: at, size: 1 });
+        }
+        let mut t = track(Kind::Audio, 48_000, sound_entry(b"mp4a", 2, 48_000, Some((b"esds", &ESDS_AAC))), sound);
+        t.edit = Some((0.0, 2048));
+        let path = dir.join("out.mkv");
+        write(&path, &[t], &mut sp).unwrap();
+        let d = std::fs::read(&path).unwrap();
+        let seg = children(&d, 0, d.len())[1];
+        let parts = children(&d, seg.body, seg.end);
+        let clusters: Vec<El> = parts.iter().copied().filter(|e| e.id == CLUSTER).collect();
+        let starts: Vec<u64> = clusters.iter().map(|c| uint_of(&d, one(&d, *c, 0xE7))).collect();
+        // 600 blocks of 21.33 ms = 12.8 s: a new cluster at the first block 5 s or more after the last's start (the
+        // lead-in of 42.7 ms moves all).
+        assert_eq!(starts.len(), 3, "{starts:?}");
+        assert_eq!(starts[0], 0, "the first block (lead-in) at 0");
+        for w in starts.windows(2) {
+            assert!(w[1] >= w[0] + 5000 && w[1] < w[0] + 5022, "{starts:?}");
+        }
+        let first = children(&d, clusters[0].body, clusters[0].end).into_iter().filter(|e| e.id == SIMPLE_BLOCK).nth(2).unwrap();
+        let rel = i16::from_be_bytes([d[first.body + 1], d[first.body + 2]]);
+        assert_eq!(rel, 43, "the third block, where presentation starts, 42.7 ms after the lead-in's first");
+        // No cues without a picture: the seek head points at none.
+        assert!(parts.iter().all(|e| e.id != CUES));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn each_codec_has_its_matroska_name_and_private_data() {
+        let t = |entry: Vec<u8>, kind: Kind| track(kind, 48_000, entry, Vec::new());
+        let visual = |kind: &[u8; 4], child: Option<(&[u8; 4], &[u8])>| {
+            let mut b = Boxes::default();
+            b.begin(kind).zeros(78);
+            if let Some((k, body)) = child {
+                b.begin(k).bytes(body).end();
+            }
+            b.end();
+            b.out
+        };
+        let c = |entry: Vec<u8>, kind: Kind| codec(&t(entry, kind)).map(|c| (c.id, c.private, c.delay));
+        assert_eq!(c(visual(b"av01", Some((b"av1C", &[0x81, 1, 2]))), Kind::Video).unwrap(), ("V_AV1", Some(vec![0x81, 1, 2]), None));
+        assert_eq!(c(visual(b"vp09", None), Kind::Video).unwrap(), ("V_VP9", None, None));
+        assert_eq!(c(visual(b"vp08", None), Kind::Video).unwrap(), ("V_VP8", None, None));
+        assert_eq!(c(visual(b"hev1", Some((b"hvcC", &[1, 2]))), Kind::Video).unwrap(), ("V_MPEGH/ISO/HEVC", Some(vec![1, 2]), None));
+        assert_eq!(c(visual(b"avc3", Some((b"avcC", &[9]))), Kind::Video).unwrap(), ("V_MPEG4/ISO/AVC", Some(vec![9]), None));
+        assert!(c(visual(b"avc1", None), Kind::Video).is_err(), "H.264 without its configuration");
+        // Opus: dOps (version 0, 2 channels, pre-skip 312, 48 kHz, gain -3, family 0) as OpusHead.
+        let dops = [0, 2, 0x01, 0x38, 0, 0, 0xBB, 0x80, 0xFF, 0xFD, 0];
+        let head = [b"OpusHead".as_slice(), &[1, 2, 0x38, 0x01, 0x80, 0xBB, 0, 0, 0xFD, 0xFF, 0]].concat();
+        assert_eq!(c(sound_entry(b"Opus", 2, 48_000, Some((b"dOps", &dops))), Kind::Audio).unwrap(), ("A_OPUS", Some(head), Some(6_500_000)));
+        // FLAC: dfLa's blocks after "fLaC".
+        assert_eq!(c(sound_entry(b"fLaC", 2, 44_100, Some((b"dfLa", &[0, 0, 0, 0, 0x80, 0, 0, 1, 7]))), Kind::Audio).unwrap(),
+                   ("A_FLAC", Some(b"fLaC\x80\0\0\x01\x07".to_vec()), None));
+        assert_eq!(c(sound_entry(b"ac-3", 6, 48_000, None), Kind::Audio).unwrap(), ("A_AC3", None, None));
+        assert_eq!(c(sound_entry(b"ec-3", 6, 48_000, None), Kind::Audio).unwrap(), ("A_EAC3", None, None));
+        let mut mp3 = ESDS_AAC;
+        mp3[11] = 0x6B;
+        assert_eq!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).unwrap().0, "A_MPEG/L3");
+        mp3[11] = 0x69;
+        assert_eq!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).unwrap().0, "A_MPEG/L3");
+        mp3[11] = 0x20;
+        assert!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).is_err(), "MPEG-4 video in a sound entry");
+        assert!(matches!(codec(&t(visual(b"mp4v", None), Kind::Video)), Err(JoinError::Unsupported(_))));
+        assert_eq!(sound_format(&sound_entry(b"mp4a", 6, 44_100, None)), (44_100.0, 6));
+    }
+
     #[test]
     fn aac_config_from_esds() {
         // ES descriptor (ID 0, no flags) > decoder config (AAC) > specific info 0x12 0x10.
         let esds = [0, 0, 0, 0, 3, 25, 0, 0, 0, 4, 17, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x12, 0x10, 6, 1, 2];
         assert_eq!(esds_config(&esds), Some((0x40, vec![0x12, 0x10])));
+        // An ES descriptor with every optional field (stream dependence, a URL, OCR), and lengths in 4 bytes.
+        let full = [0, 0, 0, 0, 3, 0x80, 0x80, 0x80, 35, 0, 1, 0xE0, 0, 7, 3, b'a', b'b', b'c', 0, 9,
+                    4, 0x80, 0x80, 0x80, 17, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0x80, 0x80, 0x80, 2, 0x12, 0x08];
+        assert_eq!(esds_config(&full), Some((0x40, vec![0x12, 0x08])));
+        // An unknown descriptor before the decoder config is stepped over by its length.
+        let other = [0, 0, 0, 0, 7, 3, 1, 2, 3, 4, 13, 0x6B, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(esds_config(&other), Some((0x6B, Vec::new())));
     }
 }

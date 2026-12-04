@@ -248,6 +248,10 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     let m = Manager::open(&dir).unwrap();
     let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
 
+    // MKV is joined from a stream's pieces: a whole file is refused it, saying why (a stream isn't, below).
+    let whole = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "mkv": true}));
+    assert!(whole.error.as_deref().unwrap_or("").starts_with("MKV works for streamed video"), "{whole:?}");
+    assert!(m.rows().is_empty());
     let bare = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true}));
     assert!(bare.error.as_deref().unwrap().contains("can't download"), "{bare:?}");
     let added = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true, "cookies": "session=abc",
@@ -274,11 +278,11 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     for n in 0..3 {
         s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
     }
-    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4",
+    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4", "mkv": true,
                             "referer": "http://127.0.0.1/player", "headers": [["X-Token", "t1"]]}));
     assert!(stream.ok, "{stream:?}");
     let until = Instant::now() + Duration::from_secs(30);
-    while !m.rows().iter().any(|r| r.name == "player.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+    while !m.rows().iter().any(|r| r.name == "player.mkv" && matches!(r.status, hd_core::manager::Status::Finished)) {
         assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }

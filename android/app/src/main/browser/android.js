@@ -199,7 +199,8 @@
                          rect: { left: b.left + f.clientLeft, top: b.top + f.clientTop, right: b.left + f.clientLeft + f.clientWidth, bottom: b.top + f.clientTop + f.clientHeight } };
               }),
               // (And what the page sees: its width and the browser it was told it is.)
-              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent },
+              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent, scrollY,
+                      visualTop: window.visualViewport ? visualViewport.pageTop : null },
             };
           },
         }).catch((e) => [{ result: { top: true, error: String(e) } }]);

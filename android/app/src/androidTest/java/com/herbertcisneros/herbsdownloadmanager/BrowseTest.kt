@@ -575,7 +575,8 @@ class BrowseTest : Base() {
     private fun bringIntoView(css: () -> android.graphics.RectF?) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         var last: android.graphics.RectF? = null
-        for (round in 1..12) {
+        // Up to 30 swipes of 60% of the view: the Oregon guide's first Vimeo player is ~6,800 px down (12 weren't enough).
+        for (round in 1..30) {
             val r = css()
             val view = players().optJSONObject("view")
             if (r == null || view == null) { Thread.sleep(1000); continue }
@@ -918,21 +919,36 @@ class BrowseTest : Base() {
     /** A button of the helper's open long-press pop-up: its name (keep, drop, or a format), place (CSS px) and look. */
     private data class AskButton(val name: String, val rect: android.graphics.RectF, val dimmed: Boolean)
 
-    /** The helper's long-press pop-up, as hdm-probe reads it in whichever frame has it open. */
-    private fun askProbe(): org.json.JSONObject? {
+    /**
+     * The helper's long-press pop-up, as hdm-probe reads it in whichever frame has it open, and where that frame is in
+     * the page: a frame from another site (Vimeo's player) can't see where it is, so its place is its iframe's.
+     */
+    private fun askProbe(): Pair<org.json.JSONObject, android.graphics.PointF>? {
         val answer = kotlinx.coroutines.runBlocking {
             Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
         } as? org.json.JSONObject
         val frames = answer?.optJSONArray("frames") ?: return null
-        return (0 until frames.length()).mapNotNull { frames.optJSONObject(it)?.optJSONObject("ask") }.firstOrNull()
+        val frame = (0 until frames.length()).mapNotNull { frames.optJSONObject(it) }.firstOrNull { it.optJSONObject("ask") != null } ?: return null
+        val ask = frame.getJSONObject("ask")
+        if (frame.optJSONArray("corner") != null) return ask to android.graphics.PointF(0f, 0f)
+        val href = frame.optString("href")
+        val iframes = players().optJSONArray("iframes") ?: org.json.JSONArray()
+        val at = (0 until iframes.length()).map { iframes.getJSONObject(it) }
+            .firstOrNull { it.optBoolean("shown") && it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) } }
+            ?.let { rectOf(it.getJSONObject("rect")) } ?: throw AssertionError("no iframe for the pop-up's frame $href in $iframes")
+        return ask to android.graphics.PointF(at.left, at.top)
     }
 
     private fun askButtons(): List<AskButton> {
-        val buttons = askProbe()?.optJSONArray("buttons") ?: return emptyList()
-        return (0 until buttons.length()).map { buttons.getJSONObject(it) }.map { AskButton(it.optString("name"), rectOf(it.getJSONObject("rect")), it.optBoolean("dimmed")) }
+        val (ask, at) = askProbe() ?: return emptyList()
+        val buttons = ask.optJSONArray("buttons") ?: return emptyList()
+        return (0 until buttons.length()).map { buttons.getJSONObject(it) }.map {
+            val r = rectOf(it.getJSONObject("rect"))
+            AskButton(it.optString("name"), android.graphics.RectF(r.left + at.x, r.top + at.y, r.right + at.x, r.bottom + at.y), it.optBoolean("dimmed"))
+        }
     }
 
-    private fun askWhy(): String = askProbe()?.optString("why") ?: ""
+    private fun askWhy(): String = askProbe()?.first?.optString("why") ?: ""
 
     /** Taps the pop-up's button `name` with a real tap where it is on screen. */
     private fun tapAsk(name: String) {
@@ -1010,8 +1026,8 @@ class BrowseTest : Base() {
         vimeoStreamListed()
         val video = { videoAt({ it.optString("src").contains("player.vimeo.com") }) }
         runCatching { waitUntil(60) { video() != null } }.onFailure { throw AssertionError("no video placed: ${players()}", it) }
-        bringIntoView(video)
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        bringIntoView(video)
         var tries = ""
         for (attempt in 1..4) {
             val gecko = geckoOnScreen()
@@ -1031,7 +1047,9 @@ class BrowseTest : Base() {
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
         assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to true), formats)
         tapAsk("mkv")
-        val file = theDownload(300)
+        val file = runCatching { theDownload(300) }.getOrElse {
+            throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText} ${it.url.take(80)}" }}; button ${helperStates()}", it)
+        }
         assertTrue(file.name, file.name.endsWith(".mkv"))
         val tracks = tracksOf(file)
         assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 200.0..208.0 } && tracks.any { it.first.startsWith("audio/") && it.second in 200.0..208.0 })
