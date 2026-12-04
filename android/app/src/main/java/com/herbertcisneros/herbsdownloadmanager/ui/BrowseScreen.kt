@@ -10,6 +10,16 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.Badge
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import com.herbertcisneros.herbsdownloadmanager.AppModel
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -354,18 +364,55 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
     }
 }
 
-/** Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. */
+/**
+ * Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. A long press folds it to a
+ * 40 dp round button with the count in a badge, and unfolds it again (AppModel.foundFolded, the same in every tab);
+ * a tap opens the sheet either way.
+ */
 @Composable
 private fun FoundButton(page: Page, onFound: () -> Unit) {
+    val ctx = LocalContext.current
+    val model = AppModel.get(ctx)
+    val folded by model.foundFolded.collectAsState()
+    val haptics = LocalHapticFeedback.current
     val n = foundCount(page)
     val text = t("browse.found.button", "n" to n)
-    val modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).height(36.dp)
-    if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
-                               border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Text(text, fontSize = 13.5.sp, maxLines = 1)
-    } else Button(onClick = onFound, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp)) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    val none = n == 0
+    val shape = if (folded) CircleShape else RoundedCornerShape(18.dp)
+    val color = if (none) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary
+    val content = if (none) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onPrimary
+    Box(Modifier.padding(end = 12.dp, bottom = 8.dp)) {
+        Box(
+            Modifier.animateContentSize().height(if (folded) 40.dp else 36.dp).let { if (folded) it.width(40.dp) else it }
+                .clip(shape).background(color, shape)
+                .let { if (none) it.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else it }
+                .combinedClickable(
+                    // With nothing found a tap does nothing (dimmed, as before); a long press still folds and unfolds.
+                    onClick = { if (!none) onFound() },
+                    onLongClickLabel = t(if (folded) "browse.found.unfold" else "browse.found.fold"),
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        model.setFoundFolded(!folded)
+                    },
+                    role = Role.Button,
+                )
+                .testTag("found-button")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = text
+                    stateDescription = t(if (folded) "browse.found.folded" else "browse.found.unfolded")
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (folded) Icon(Icons.Outlined.Download, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
+            else Text(text, Modifier.padding(horizontal = 14.dp), color = content, fontSize = 13.5.sp,
+                      fontWeight = if (none) FontWeight.Normal else FontWeight.Bold, maxLines = 1)
+        }
+        // Folded, the count rides on the button's top right corner (nothing with none found).
+        if (folded && !none) Badge(
+            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).testTag("found-badge"),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) { Text(if (n > 99) "99+" else "$n", fontWeight = FontWeight.Bold) }
     }
 }
 

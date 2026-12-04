@@ -1275,6 +1275,8 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the site in sight decides it.
 - **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete All take items off this tab's
   list, with Undo, until Reload or another page.
+- **Found on this page folds** (layout.md [64]): a long press folds the floating button to a round one with the count
+  in a badge, and unfolds it again; a tap opens the sheet either way. One choice for every tab, kept across restarts.
 - **It acts as a browser** (layout.md [47–53]): the browser's ☰ has New Tab, New Incognito Tab, Favorites, History
   and Add to Favorites (Remove from Favorites on a saved page).
   - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
