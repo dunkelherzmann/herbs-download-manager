@@ -799,3 +799,51 @@ fn cancelling_the_login_leaves_the_download_failed_and_asks_no_more() {
     assert!(h.state().dialog().is_none());
     assert!(fake.calls().is_empty(), "Cancel changes nothing");
 }
+
+/// Keep on Top reaches the windows open over the main one: they open above other apps' windows while it's on, and go
+/// back to the normal level when it's turned off (egui applies a changed level to an open window).
+#[test]
+fn keep_on_top_reaches_the_windows_open_over_the_main_one() {
+    use hdm_app::windows::{Kind, Open};
+    let about = Open::new(Kind::About);
+    assert_eq!(about.builder(true).window_level, Some(egui::WindowLevel::AlwaysOnTop));
+    assert_eq!(about.builder(false).window_level, Some(egui::WindowLevel::Normal));
+    assert_eq!(about.builder(true).app_id.as_deref(), Some(hdm_app::app_id().as_str()), "the GNOME helper finds it by its app id");
+}
+
+/// Keep on Top on GNOME needs the app's helper: its three alerts (log out once; no GNOME; it failed), drawn as Linux
+/// draws them. Turned on at launch it says nothing unless it can't work; one that can't goes back off.
+#[test]
+fn keep_on_top_on_gnome_says_what_it_needs() {
+    use hdm_app::gnome_keep_on_top::Outcome;
+    let outcomes = [
+        ("keep_on_top_login_alert", Outcome::NeedsLogin, t::KEEP_ON_TOP_LOGIN),
+        ("keep_on_top_not_gnome_alert", Outcome::NotGnome, t::KEEP_ON_TOP_NOT_GNOME),
+        ("keep_on_top_failed_alert", Outcome::Failed("GNOME couldn't run the Keep on Top helper: TypeError: window.get_wm_class is not a function.".into()), t::KEEP_ON_TOP_FAILED),
+    ];
+    let mut pictures = SnapshotResults::new();
+    if System::CURRENT == System::Linux {
+        for (name, outcome, _) in &outcomes {
+            let outcome = outcome.clone();
+            pictures.extend(both(name, move |h| {
+                h.state_mut().0.run_command(Command::KeepOnTop);
+                h.run_steps(2);
+                h.state_mut().0.keep_on_top_went(outcome.clone());
+                h.run_steps(3);
+            }));
+        }
+    }
+    for (_, outcome, heading) in outcomes {
+        let mut h = harness(&Fake::with(sample()), Theme::Light);
+        h.state_mut().0.run_command(Command::KeepOnTop);
+        h.run_steps(2);
+        let off = outcome.turns_off();
+        h.state_mut().0.keep_on_top_went(outcome);
+        h.run_steps(3);
+        h.get_by_label(heading);
+        assert_eq!(h.state().layout.keep_on_top, !off, "{heading}: Keep on Top {}", if off { "goes back off" } else { "stays on" });
+        h.get_by_role_and_label(Role::Button, t::OK).click();
+        h.run_steps(2);
+        assert!(h.state().dialog().is_none());
+    }
+}

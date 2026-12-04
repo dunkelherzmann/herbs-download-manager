@@ -1,7 +1,7 @@
 // Keep on Top for Herb's Download Manager on GNOME (§3 T11). GNOME on Wayland lets no app keep its own windows
 // above others, so the app installs this helper and asks it over the session bus: SetAbove(app_id, on) keeps every
-// window of the app with that GTK application id above other windows, the ones it opens later too; IsAbove(app_id)
-// says whether they are. The app id
+// window of the app with that GTK application id (or, for the egui app, Wayland app id) above other windows, the ones
+// it opens later too; IsAbove(app_id) says whether they are. Version 2 knows Wayland app ids. The app id
 // tells a test copy (org.herbsdownloadmanager.app.Test…) from the user's own copy.
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -37,8 +37,10 @@ export default class KeepOnTop extends Extension {
         global.display.disconnect(this._created);
         Gio.bus_unown_name(this._name);
         this._object.unexport();
-        for (const [window, id] of this._watched)
-            window.disconnect(id);
+        for (const [window, ids] of this._watched) {
+            for (const id of ids)
+                window.disconnect(id);
+        }
         for (const window of this._windows()) {
             if (this._apps.has(this._appId(window)))
                 window.unmake_above();
@@ -49,7 +51,7 @@ export default class KeepOnTop extends Extension {
     }
 
     get Version() {
-        return 1;
+        return 2;
     }
 
     SetAbove(appId, on) {
@@ -73,8 +75,9 @@ export default class KeepOnTop extends Extension {
         return global.get_window_actors().map(actor => actor.get_meta_window()).filter(window => window);
     }
 
+    // A GTK window's application id, else its Wayland app id (the egui app's windows have no GTK id).
     _appId(window) {
-        return window.get_gtk_application_id() ?? '';
+        return window.get_gtk_application_id() ?? window.get_wm_class() ?? '';
     }
 
     _place(window) {
@@ -87,10 +90,14 @@ export default class KeepOnTop extends Extension {
 
     // A new window may get its application id just after it is made: place it then, and once it's shown.
     _watch(window) {
-        const id = window.connect('notify::gtk-application-id', () => this._apply(window));
-        this._watched.set(window, id);
+        const ids = [
+            window.connect('notify::gtk-application-id', () => this._apply(window)),
+            window.connect('notify::wm-class', () => this._apply(window)),
+        ];
+        this._watched.set(window, ids);
         window.connect('unmanaged', () => {
-            this._watched?.get(window) && window.disconnect(this._watched.get(window));
+            for (const id of this._watched?.get(window) ?? [])
+                window.disconnect(id);
             this._watched?.delete(window);
         });
         GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {

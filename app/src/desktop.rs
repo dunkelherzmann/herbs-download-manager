@@ -23,6 +23,12 @@ pub trait Desktop {
         let level = if on { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
     }
+    /// A window of the app's own just opened: it follows Keep on Top as the others do.
+    fn window_opened(&mut self, _on_top: bool) {}
+    /// How the last Keep on Top turned out, once, where the system needs a helper for it (GNOME); None meanwhile.
+    fn keep_on_top_outcome(&mut self) -> Option<crate::gnome_keep_on_top::Outcome> {
+        None
+    }
     /// Called when downloads start or stop running: the computer doesn't sleep on its own while they run (§10).
     fn keep_awake(&mut self, downloading: bool);
     /// A download just finished and Settings ▸ Show a notification (S9) is on.

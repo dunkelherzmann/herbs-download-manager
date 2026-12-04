@@ -82,6 +82,11 @@ impl Desktop for Native {
         Plain.keep_on_top(ctx, on);
         mac::float_over_full_screen(on);
     }
+    fn window_opened(&mut self, on_top: bool) {
+        if on_top {
+            mac::float_over_full_screen(true);
+        }
+    }
     fn keep_awake(&mut self, downloading: bool) {
         use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
         let info = NSProcessInfo::processInfo();
@@ -235,6 +240,19 @@ impl Desktop for Native {
     fn keep_awake(&mut self, downloading: bool) {
         self.linux.inhibit(downloading);
     }
+    /// X11 takes the window level; GNOME on Wayland needs the app's helper, asked on a thread of its own.
+    fn keep_on_top(&mut self, ctx: &egui::Context, on: bool) {
+        Plain.keep_on_top(ctx, on);
+        let (done, ctx) = (self.linux.on_top.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let outcome = crate::gnome_keep_on_top::apply(on);
+            *done.lock().unwrap() = Some(outcome);
+            ctx.request_repaint();
+        });
+    }
+    fn keep_on_top_outcome(&mut self) -> Option<crate::gnome_keep_on_top::Outcome> {
+        self.linux.on_top.lock().unwrap().take()
+    }
     fn finished(&mut self, row: &Row) {
         if notifies() {
             linux::notify(row);
@@ -260,6 +278,8 @@ mod linux {
         icon: Option<ksni::blocking::Handle<Icon>>,
         /// The desktop's promise not to suspend, and the connection that holds it (closing it lets go too).
         inhibited: Option<(Connection, OwnedObjectPath)>,
+        /// How the last Keep on Top went, set by its thread.
+        pub on_top: std::sync::Arc<Mutex<Option<crate::gnome_keep_on_top::Outcome>>>,
     }
 
     impl State {

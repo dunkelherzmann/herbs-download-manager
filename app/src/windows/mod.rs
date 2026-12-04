@@ -123,16 +123,21 @@ impl Open {
         self.overflow
     }
 
-    /// Draws it as its own window, above other apps' windows too while Keep on Top is on.
-    pub fn show(&mut self, ctx: &egui::Context, on_top: bool) -> Option<Action> {
-        let mut builder = ViewportBuilder::default()
+    /// Its own window: above other apps' windows while Keep on Top is on, and back to the normal level when it's
+    /// turned off (egui applies a changed level to a window already open).
+    pub fn builder(&self, on_top: bool) -> ViewportBuilder {
+        let level = if on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+        ViewportBuilder::default()
             .with_title(self.title())
             .with_inner_size(self.size())
             .with_min_inner_size(self.min_size())
-            .with_app_id(crate::APP_ID);
-        if on_top {
-            builder = builder.with_window_level(egui::WindowLevel::AlwaysOnTop);
-        }
+            .with_app_id(crate::app_id())
+            .with_window_level(level)
+    }
+
+    /// Draws it as its own window, above other apps' windows too while Keep on Top is on.
+    pub fn show(&mut self, ctx: &egui::Context, on_top: bool) -> Option<Action> {
+        let builder = self.builder(on_top);
         let id = self.id;
         ctx.show_viewport_immediate(id, builder, |ui, class| {
             let mut action = None;

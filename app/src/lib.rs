@@ -7,6 +7,7 @@ pub mod desktop;
 pub mod desktop_native;
 pub mod engine;
 pub mod features;
+pub mod gnome_keep_on_top;
 pub mod icons;
 pub mod list;
 pub mod main_window;
@@ -23,6 +24,20 @@ pub mod work;
 
 pub const APP_NAME: &str = "Herb\u{2019}s Download Manager";
 pub const APP_ID: &str = "org.herbsdownloadmanager.app";
+
+/// The app id its windows carry (Wayland's app id, X11's class): a test copy ($HD_DATA_DIR) has its own, so the GNOME
+/// Keep on Top helper never lifts the user's own copy for a test (as the GTK app did, linux/src/main.rs).
+pub fn app_id() -> String {
+    match std::env::var_os("HD_DATA_DIR") {
+        Some(dir) if !dir.is_empty() => {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            dir.hash(&mut h);
+            format!("{APP_ID}.Test{:016x}", h.finish())
+        }
+        _ => APP_ID.to_string(),
+    }
+}
 pub const VERSION: &str = env!("HDM_VERSION");
 /// The main window's size at its first start (the approved mockup's, design/desktop/main.svg).
 pub const FIRST_SIZE: [f32; 2] = [1200.0, 700.0];

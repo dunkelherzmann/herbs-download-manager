@@ -5,7 +5,7 @@ use hd_core::manager::{Manager, NewDownload};
 use hdm_app::main_window::MainWindow;
 use hdm_app::system::System;
 use hdm_app::text::{fill, main_window as t};
-use hdm_app::{APP_ID, APP_NAME, ICON_PNG};
+use hdm_app::{APP_NAME, ICON_PNG};
 
 /// Where the window keeps its layout in eframe's storage (`window.ron` in the data folder).
 const LAYOUT_KEY: &str = "main-window";
@@ -86,7 +86,7 @@ fn main() -> eframe::Result {
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(APP_NAME)
-        .with_app_id(APP_ID)
+        .with_app_id(hdm_app::app_id())
         .with_inner_size(hdm_app::FIRST_SIZE)
         .with_min_inner_size([760.0, 420.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {

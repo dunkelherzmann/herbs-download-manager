@@ -122,6 +122,10 @@ pub struct MainWindow {
     /// Quit was asked and answered: the window closes without asking again.
     quitting: bool,
     applied_on_top: Option<bool>,
+    /// Keep on Top was turned on at launch, not by the user: its outcome says nothing unless it failed.
+    on_top_quiet: bool,
+    /// How many windows were open over this one after the last frame, to tell when one opens.
+    windows_shown: usize,
     /// An Edit command for the search field, handed to it in the next frame, once it has the keys again.
     edit: Vec<egui::Event>,
     home: Option<PathBuf>,
@@ -174,6 +178,8 @@ impl MainWindow {
             undo_count: 0,
             quitting: false,
             applied_on_top: None,
+            on_top_quiet: false,
+            windows_shown: 0,
             edit: Vec::new(),
             home: list::home(),
             manager: None,
@@ -452,8 +458,13 @@ impl MainWindow {
             self.run(c, &ctx, &selected, &ids);
         }
         if self.applied_on_top != Some(self.layout.keep_on_top) {
+            // Remembered from the last launch, it turns on quietly (a login still pending says so when toggled).
+            self.on_top_quiet = self.applied_on_top.is_none();
             self.applied_on_top = Some(self.layout.keep_on_top);
             self.desktop.keep_on_top(&ctx, self.layout.keep_on_top);
+        }
+        if let Some(outcome) = self.desktop.keep_on_top_outcome() {
+            self.keep_on_top_went(outcome);
         }
         self.drops(ui);
     }
@@ -955,7 +966,7 @@ impl MainWindow {
                     // Beside the pointer, so the line where it will go stays in sight.
                     let size = galley.size() + vec2(16.0, 6.0);
                     let chip = egui::Rect::from_min_size(egui::pos2(p.x + 8.0, header_band.center().y - size.y / 2.0), size);
-                    let layer = ui.painter().clone().with_layer_id(egui::LayerId::new(egui::Order::Tooltip, ui.id().with("column drag")));
+                    let layer = ui.painter().clone().with_layer_id(egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("column drag")));
                     layer.rect(chip, 6.0, palette.capsule_on.gamma_multiply(0.92), Stroke::new(1.0, accent), egui::StrokeKind::Inside);
                     layer.galley(chip.center() - galley.size() / 2.0, galley, label_color);
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -1575,10 +1586,24 @@ impl MainWindow {
         }
     }
 
+    /// How Keep on Top went where it needs GNOME's helper: off again when it can't work here, and an alert when the
+    /// user needs to know (log out once; no GNOME; it failed).
+    pub fn keep_on_top_went(&mut self, outcome: crate::gnome_keep_on_top::Outcome) {
+        if outcome.turns_off() {
+            self.layout.keep_on_top = false;
+            self.applied_on_top = Some(false);
+        }
+        let quiet = std::mem::take(&mut self.on_top_quiet) && !outcome.turns_off();
+        if let Some((heading, body)) = crate::gnome_keep_on_top::message(&outcome).filter(|_| !quiet) {
+            self.dialog = Some(Dialog::Tell { heading, body });
+        }
+    }
+
     /// Draws the windows open over this one and does what they ask.
     fn show_windows(&mut self, ctx: &egui::Context) {
         let on_top = self.layout.keep_on_top;
         let mut actions = Vec::new();
+        let opened = self.windows.len() > self.windows_shown;
         for (i, open) in self.windows.iter_mut().enumerate() {
             if let Some(a) = open.show(ctx, on_top) {
                 actions.push((i, a));
@@ -1588,6 +1613,10 @@ impl MainWindow {
             {
                 beep();
             }
+        }
+        // A window just made follows Keep on Top as the others do (the Mac: over full-screen apps too).
+        if opened {
+            self.desktop.window_opened(on_top);
         }
         // The last first, so the places of the others stay right.
         for (i, action) in actions.into_iter().rev() {
@@ -1609,6 +1638,7 @@ impl MainWindow {
                 Action::AddLinks(links) => self.add_links(links),
             }
         }
+        self.windows_shown = self.windows.len();
     }
 
     fn run(&mut self, c: Command, ctx: &egui::Context, selected: &[Row], ids: &[u64]) {
