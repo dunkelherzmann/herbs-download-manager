@@ -44,7 +44,8 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 - **The macOS menu bar** keeps its app menu [25] through a little Mac-only code (muda or AppKit), since macOS always
   shows one; it holds nothing the ☰ menu doesn't.
 - **No native table** [6]: `egui_extras::TableBuilder` gives resizable, sortable columns and a header context menu;
-  it has no column dragging (see Gaps) and no type-to-select.
+  columns move by dragging their titles (our own header: an accent line at the drop place, a lifted chip); no
+  type-to-select.
 - **No native tab view** [18]: a segmented row of buttons.
 - **Several windows** (New Download, Add Links, Batch, each Download window, Settings, About) are egui
   viewports, each a real system window with its own title bar, so Keep on Top, ⌘W, Minimize and the Window menu act
@@ -241,7 +242,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 | Rename “x” | Cancel · *Rename* (the name before its extension selected) |
 | Add Mirror | Cancel · *Add* (one address per line) |
 | The clipboard has no links. / “x” has no links. / No links found in what was dropped / The links couldn't be saved. / The extension can't be written to the app's folder / an error ("A file named “x” is already there") | *OK* |
-| Linux: Log out and back in once to finish Keep on Top / Keep on Top needs GNOME / Keep on Top didn't turn on | *OK* (Log out where offered) |
+| Linux: Log out and back in once to finish Keep on Top / Keep on Top needs GNOME / Keep on Top didn't turn on | *OK* |
 
 ## About (`about`) [23] and the crash report (`crash-report`) [24]
 
@@ -268,7 +269,7 @@ for an agent · OK: close; the report stays in the folder. ☰ Help could later 
 
 | System | Option A | Option B |
 |---|---|---|
-| macOS | The system's title bar: three lights at the left, the name centred, 28 pt; the header row under it | One row about 52 pt: the lights, the name, the toolbar ending in ☰ (today's Mac) |
+| macOS | The system's title bar: three lights at the left, the name beside them as macOS 27 draws it, 28 pt; the header row under it | One row about 52 pt: the lights, the name, the toolbar ending in ☰ (today's Mac) |
 | Linux (GNOME) | The desktop's frame through winit: the name centred, round tiles (minimize, maximize, close) at the right as GNOME's layout sets | The app draws the row: the name at the left, the toolbar, then GNOME's round tiles where its layout puts them; moving and resizing from the edges by hand |
 | Windows 11 | The app's small icon and name at the left; minimize, maximize (a square), close at the right | The app's icon and name, the toolbar, then Windows' 46-wide minimize, maximize, close over Windows' own frame (shadow, corners, snapping kept); the snap menu over maximize built by hand |
 
@@ -342,7 +343,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Toolbar in the title bar (unified) | a row under the system's title bar (option A, his choice of 2026-12-04) [1] |
 | Sidebar: 5 filters, 7 groups each, counts, resize 190–360, collapse | sidebar [5], same |
 | List: 11 columns, sort, hide/show (header menu, View ▸ Columns), widths remembered | list [6], same |
-| List: drag a column to another place (AppKit) | **gap**: TableBuilder can't; see open questions |
+| List: drag a column to another place (AppKit) | same: our own header draws an accent line at the drop place and a lifted chip |
 | Double-click: open a finished file, else its Download window | same |
 | Name cell bar; hover texts on Name (link), Status, Location, Note | same [7] |
 | Empty "No downloads yet" / "No downloads match" | same, with a hint line [11] |
@@ -381,8 +382,6 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 
 ## Gaps and open points
 
-- **Column order by dragging** (AppKit lets you drag a column title today): `TableBuilder` can't. Options: a
-  custom header that reorders (our own code), or View ▸ Columns ▸ Move Left / Move Right. See the reply's questions.
 - **Stream options per link** (`hdm add --quality --sound --subtitles --from --to`): no place in the window today
   either, only Settings' defaults and the extension. Not dropped by this move; a gap `design.md` asks to name.
 - **Type-to-select** in the list (AppKit selects the row whose name you start typing): egui has none; to build.

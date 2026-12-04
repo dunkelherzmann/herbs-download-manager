@@ -120,9 +120,9 @@ mod gnome {
         if state == 3.0 || state == 4.0 {
             let why = info.get("error").and_then(|v| String::try_from(v.try_clone().ok()?).ok()).filter(|e| !e.is_empty());
             return Outcome::Failed(match why {
-                Some(e) => format!("GNOME couldn't run the Keep on Top helper: {e}."),
+                Some(e) => format!("GNOME couldn't start the Keep on Top helper, so Keep on Top stays off.\n\nGNOME's reason: {e}"),
                 None if state == 4.0 => "GNOME says the Keep on Top helper isn't made for this GNOME version.".into(),
-                None => "GNOME couldn't run the Keep on Top helper.".into(),
+                None => "GNOME couldn't start the Keep on Top helper, so Keep on Top stays off.".into(),
             });
         }
         let _ = bus.call_method(Some(SHELL), SHELL_PATH, Some(SHELL), "EnableExtension", &(UUID,));

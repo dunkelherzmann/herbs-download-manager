@@ -824,7 +824,7 @@ fn keep_on_top_on_gnome_says_what_it_needs() {
     let outcomes = [
         ("keep_on_top_login_alert", Outcome::NeedsLogin, t::KEEP_ON_TOP_LOGIN),
         ("keep_on_top_not_gnome_alert", Outcome::NotGnome, t::KEEP_ON_TOP_NOT_GNOME),
-        ("keep_on_top_failed_alert", Outcome::Failed("GNOME couldn't run the Keep on Top helper: TypeError: window.get_wm_class is not a function.".into()), t::KEEP_ON_TOP_FAILED),
+        ("keep_on_top_failed_alert", Outcome::Failed("GNOME couldn't start the Keep on Top helper, so Keep on Top stays off.\n\nGNOME's reason: TypeError: window.get_wm_class is not a function.".into()), t::KEEP_ON_TOP_FAILED),
     ];
     let mut pictures = SnapshotResults::new();
     if System::CURRENT == System::Linux {
