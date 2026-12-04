@@ -288,8 +288,8 @@ fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: St
 }
 
 /**
- * The note after an action ("“Blender 4.3” removed" with Undo) floating at the foot of a screen without a footer
- * (the browser, History, Favorites) [53]: a few seconds, longer with an Undo.
+ * The note after an action ("“Blender 4.3” removed" with Undo) floating at the foot of every screen
+ * (every tab, the browser and Found on this page) [53]: a few seconds, longer with an Undo.
  */
 @Composable
 fun NoteSnack(ui: Ui, modifier: Modifier = Modifier) {
@@ -297,8 +297,8 @@ fun NoteSnack(ui: Ui, modifier: Modifier = Modifier) {
     val note by ui.model.note.collectAsState()
     LaunchedEffect(note) {
         val n = note ?: return@LaunchedEffect
-        // A note lives its few seconds from when it was made (as the footer's, NoteBar), wherever it's shown: one
-        // left on a screen you went away from doesn't come back on the next.
+        // A note lives its few seconds from when it was made, wherever it shows: one left on a
+        // screen you went away from doesn't start again on the next (bugs.md 2026-12-02).
         val left = (if (n.action != null) 8000L else 4000L) - (System.nanoTime() - n.stamp) / 1_000_000
         val answer = if (left > 0) withTimeoutOrNull(left) { snack.showSnackbar(n.text, n.action, duration = SnackbarDuration.Indefinite) } else null
         ui.model.clearNote(n)
