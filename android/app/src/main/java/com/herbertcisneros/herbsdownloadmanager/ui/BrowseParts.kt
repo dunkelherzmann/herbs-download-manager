@@ -233,7 +233,7 @@ fun ModeStrips(page: Page, onLook: () -> Unit) {
     }
 }
 
-private fun languageName(code: String): String = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault()).ifEmpty { code }
+private fun languageName(code: String): String = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag(com.herbertcisneros.herbsdownloadmanager.Words.code)).ifEmpty { code }
 
 /**
  * Translate this page? [71]: From (the page's language, found by the engine) and To (the phone's), the note on the

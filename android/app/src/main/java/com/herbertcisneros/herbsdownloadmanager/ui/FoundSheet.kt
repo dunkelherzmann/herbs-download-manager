@@ -227,7 +227,7 @@ private fun Heading(text: String) =
 
 /** A found file's type badge: its extension (JPG, ZIP…), HLS for a stream, FILE when its name has none. */
 internal fun typeBadge(f: PageFile): String = if (f.stream) "HLS"
-    else Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(f.name)?.groupValues?.get(1)?.uppercase() ?: "FILE"
+    else Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(f.name)?.groupValues?.get(1)?.uppercase() ?: t("found.badge.file")
 
 /** A file a scan found, as the desktop list adds it (popup.js showFound). */
 private fun fileItem(f: PageFile) = JSONObject().put("url", f.url).put("name", f.name).put("size", f.size?.toLong() ?: 0)
@@ -271,7 +271,7 @@ private fun badgeOf(item: JSONObject, label: String): String = when (item.optStr
     "youtube" -> "YOUTUBE"
     "dash", "page-dash" -> "DASH"
     else -> Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.uppercase()
-        ?: when (item.optString("kind")) { "audio" -> "SOUND"; "video" -> "VIDEO"; else -> "FILE" }
+        ?: when (item.optString("kind")) { "audio" -> t("found.badge.sound"); "video" -> t("found.badge.video"); else -> t("found.badge.file") }
 }
 
 /** The card's facts (popup.js show), then its length once its preview knows it, then its server. */

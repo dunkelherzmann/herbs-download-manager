@@ -110,7 +110,7 @@ fun DetailScreen(ui: Ui, id: ULong) {
                 else -> Command(Icons.Outlined.PlayArrow, t("detail.resume"), row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
             }
             Command(Icons.Outlined.RestartAlt, t("detail.restart")) { ui.ask = Ask.Restart(listOf(id)) }
-            Command(Icons.Outlined.ContentCopy, t("common.copyLink")) {
+            Command(Icons.Outlined.ContentCopy, t("detail.copyLink")) {
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
                 model.showNote(t("detail.linkCopied"))
             }
@@ -165,7 +165,7 @@ private fun Field(label: String, value: String, trailing: @Composable (() -> Uni
 }
 
 private fun dateText(seconds: ULong?): String =
-    seconds?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.toLong() * 1000)) } ?: "—"
+    seconds?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, java.util.Locale.forLanguageTag(com.herbertcisneros.herbsdownloadmanager.Words.code)).format(Date(it.toLong() * 1000)) } ?: "—"
 
 @Composable
 private fun InfoTab(ui: Ui, d: DownloadDetail) {

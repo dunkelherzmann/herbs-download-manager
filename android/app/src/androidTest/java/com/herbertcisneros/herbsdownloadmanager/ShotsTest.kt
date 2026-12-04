@@ -133,6 +133,43 @@ class ShotsTest : Base() {
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
+    /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
+    @Test fun spanishPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val go = { screen: com.herbertcisneros.herbsdownloadmanager.ui.Screen ->
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(screen) }
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+        rule.waitForIdle()
+        shot("es-main-empty")
+        model.startQueue()
+        model.setSettings(model.settings.value.copy(speedLimit = 3_000_000uL))
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        val slow = addDirect("$L/slow.bin")
+        addDirect("$NR/test.bin")
+        addDirect("$M1/small.bin", start = false)
+        waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
+        Thread.sleep(2500)
+        shot("es-main")
+        rule.onNodeWithContentDescription(t("parts.mainMenu")).performClick()
+        shot("es-main-menu")
+        back()
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(slow))
+        Thread.sleep(1500)
+        shot("es-detail")
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
+        shot("es-settings")
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Language)
+        shot("es-language")
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+        Thread.sleep(800)
+        shot("language")
+        model.stopQueue()
+        model.pause(model.rows.value.map { it.id })
+    }
+
     @Test fun pictures() {
         assumeTrue(mode != null)
         // Light or dark set here, while this run has the emulator: other sessions' runs share its setting.

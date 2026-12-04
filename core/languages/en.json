@@ -984,5 +984,15 @@
   "notification.finishedText": "{size} · in {folder}",
   "share.sharedText": "a shared text",
   "share.downloading": "Downloading {name}",
-  "share.addedToQueue": "Added to the queue: {name}"
+  "share.addedToQueue": "Added to the queue: {name}",
+  "detail.copyLink": "Copy Link",
+  "trash.minutesAgo.one": "{n} minute ago",
+  "trash.minutesAgo.other": "{n} minutes ago",
+  "trash.hoursAgo.one": "{n} hour ago",
+  "trash.hoursAgo.other": "{n} hours ago",
+  "trash.daysAgo.one": "{n} day ago",
+  "trash.daysAgo.other": "{n} days ago",
+  "found.badge.file": "FILE",
+  "found.badge.sound": "SOUND",
+  "found.badge.video": "VIDEO"
 }

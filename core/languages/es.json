@@ -984,5 +984,15 @@
   "notification.finishedText": "{size} · en {folder}",
   "share.sharedText": "un texto compartido",
   "share.downloading": "Descargando {name}",
-  "share.addedToQueue": "Añadido a la cola: {name}"
+  "share.addedToQueue": "Añadido a la cola: {name}",
+  "detail.copyLink": "Copiar",
+  "trash.minutesAgo.one": "hace {n} minuto",
+  "trash.minutesAgo.other": "hace {n} minutos",
+  "trash.hoursAgo.one": "hace {n} hora",
+  "trash.hoursAgo.other": "hace {n} horas",
+  "trash.daysAgo.one": "hace {n} día",
+  "trash.daysAgo.other": "hace {n} días",
+  "found.badge.file": "ARCHIVO",
+  "found.badge.sound": "SONIDO",
+  "found.badge.video": "VIDEO"
 }

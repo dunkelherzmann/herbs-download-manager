@@ -4,7 +4,6 @@ import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Surface
-import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -80,8 +79,7 @@ fun TrashScreen(ui: Ui) {
                         Column {
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val at = item.deleted.toLong() * 1000
-                            val ago = if (System.currentTimeMillis() - at < 60_000) t("trash.justNow")
-                            else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                            val ago = agoText(at)
                             Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago))
                         }
                     }
@@ -126,5 +124,17 @@ fun NoteBar(ui: Ui) {
                 NoteText(n) { ui.model.clearNote(n); n.run?.invoke() }
             }
         }
+    }
+}
+
+/** "just now", "5 minutes ago", "2 hours ago", "3 days ago", then the date: in the app's language, not the phone's. */
+private fun agoText(at: Long): String {
+    val minutes = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        minutes < 1 -> t("trash.justNow")
+        minutes < 60 -> com.herbertcisneros.herbsdownloadmanager.tn("trash.minutesAgo", minutes)
+        minutes < 24 * 60 -> com.herbertcisneros.herbsdownloadmanager.tn("trash.hoursAgo", minutes / 60)
+        minutes < 7 * 24 * 60 -> com.herbertcisneros.herbsdownloadmanager.tn("trash.daysAgo", minutes / (24 * 60))
+        else -> java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag(com.herbertcisneros.herbsdownloadmanager.Words.code)).format(java.util.Date(at))
     }
 }
