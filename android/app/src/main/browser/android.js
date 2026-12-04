@@ -278,8 +278,9 @@
                   `touch ${b.hasAttribute("data-touch")}: ${["(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"].map((q) => `${q} ${matchMedia(q).matches}`)} ` +
                   `points ${navigator.maxTouchPoints}, top ${(() => { try { return window.top.matchMedia("(pointer: coarse)").matches; } catch (e) { return String(e).slice(0, 40); } })()})`;
               })(),
-              // The helper's long-press pop-up while it's open: each of its buttons (#keep, #drop, or its format) with its
-              // box in the top page's CSS pixels and whether it's dimmed, and the reason it shows, for tests to tap.
+              // The helper's pop-up while it's open: each of its buttons (#keep, #drop, #get, or its format) with its
+              // box in the top page's CSS pixels and whether it's dimmed, the reason it shows, and its Quality list's
+              // choices when it shows one, for tests to tap.
               ask: (() => {
                 const host = document.querySelector("herbs-dm-button");
                 const root = host && host.openOrClosedShadowRoot;
@@ -291,12 +292,14 @@
                     rect: { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy } };
                 });
                 const h = root.querySelector("#dm").getBoundingClientRect();
-                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "",
+                const quality = root.querySelector("#quality");
+                const qualities = quality && !quality.hidden ? [...quality.querySelectorAll("option")].map((o) => o.textContent) : [];
+                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "", qualities,
                   // The helper's own button, where it is now (it moves beside the pop-up in a small frame).
                   helper: { left: h.left + dx, top: h.top + dy, right: h.right + dx, bottom: h.bottom + dy } };
               })(),
               // A player's own context menu while it shows (Vimeo's: "View keyboard shortcuts"), for the test that a
-              // long press on the helper doesn't open it too.
+              // press on the helper doesn't open it too.
               menu: [...document.querySelectorAll('[class*="ContextMenu"]')]
                 .filter((m) => m.getClientRects().length && getComputedStyle(m).visibility !== "hidden" && getComputedStyle(m).opacity !== "0")
                 .map((m) => m.innerText.trim()).filter(Boolean).join(" | "),
