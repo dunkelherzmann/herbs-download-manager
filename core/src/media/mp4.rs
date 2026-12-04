@@ -208,8 +208,10 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
     // Sizes: one for all, or one each.
     let stsz = full(b"stsz")?;
     let (fixed, count) = (be32(stsz, 4)?, be32(stsz, 8)? as usize);
-    // Every sample takes at least a byte of the file, so a count beyond it is damage, not a long video.
-    if count as u64 > file_len {
+    // Every sample takes at least a byte of the file, and a table of sizes lists every one: a count beyond either is
+    // damage, not a long video (and would reserve gigabytes).
+    let listed = if fixed != 0 { file_len / fixed as u64 } else { (stsz.len().saturating_sub(12) / 4) as u64 };
+    if count as u64 > file_len.min(listed) {
         return None;
     }
     let size = |n: usize| if fixed != 0 { Some(fixed) } else { be32(stsz, 12 + 4 * n) };
@@ -240,7 +242,7 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
     }
     // Key frames by number (from 1); none listed means every sample is one.
     let sync: Option<std::collections::HashSet<u32>> =
-        full(b"stss").map(|stss| (0..be32(stss, 4).unwrap_or(0) as usize).filter_map(|e| be32(stss, 8 + 4 * e)).collect());
+        full(b"stss").map(|stss| (0..be32(stss, 4).unwrap_or(0) as usize).map_while(|e| be32(stss, 8 + 4 * e)).collect());
     // Chunks: where each starts, and how many samples each holds (runs from a first chunk on).
     let chunks: Vec<u64> = if let Some(stco) = full(b"stco") {
         (0..be32(stco, 4)? as usize).map(|c| be32(stco, 8 + 4 * c).map(u64::from)).collect::<Option<_>>()?
@@ -262,7 +264,7 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
                 break;
             }
             let size = size(n)?;
-            if offset + size as u64 > file_len {
+            if offset.checked_add(size as u64).is_none_or(|end| end > file_len) {
                 return None;
             }
             let duration = *durations.get(n)?;
@@ -298,7 +300,11 @@ fn read_elst(elst: &[u8], movie_timescale: u32) -> Option<(f64, i64, u64)> {
         if media_time == -1 {
             empty += duration;
         } else {
-            return Some((empty as f64 / movie_timescale as f64, media_time, duration));
+            // A later real edit (a spliced file) plays more than this one: then no length, so nothing is cut short.
+            let step = if version == 1 { 20 } else { 12 };
+            let later = |at: usize| if version == 1 { be64(elst, at + 8).map(|t| t as i64) } else { be32(elst, at + 4).map(|t| t as i32 as i64) };
+            let more = (at..elst.len()).step_by(step).map_while(later).any(|t| t != -1);
+            return Some((empty as f64 / movie_timescale as f64, media_time, if more { 0 } else { duration }));
         }
     }
     None
@@ -648,6 +654,45 @@ mod tests {
         let moof = mp4_box(b"moof", &[mp4_box(b"mfhd", &[0; 8]), mp4_box(b"traf", &traf)].concat());
         assert_eq!(moof.len(), moof_len);
         [moof, mp4_box(b"mdat", &vec![0; 10 * count as usize])].concat()
+    }
+
+    /// A sample table of two 10-byte samples in one chunk at `offset` (co64), the sizes listed one by one in an stsz
+    /// that says it lists `count`.
+    fn two_samples(count: u32, offset: u64) -> Vec<u8> {
+        let stsz = [&[0u8; 4][..], &0u32.to_be_bytes(), &count.to_be_bytes(), &10u32.to_be_bytes(), &10u32.to_be_bytes()].concat();
+        let stts = [&[0u8; 4][..], &1u32.to_be_bytes(), &2u32.to_be_bytes(), &1024u32.to_be_bytes()].concat();
+        let stsc = [&[0u8; 4][..], &1u32.to_be_bytes(), &1u32.to_be_bytes(), &2u32.to_be_bytes(), &1u32.to_be_bytes()].concat();
+        let co64 = [&[0u8; 4][..], &1u32.to_be_bytes(), &offset.to_be_bytes()].concat();
+        // stss saying it lists four thousand million key frames, with one there.
+        let stss = [&[0u8; 4][..], &u32::MAX.to_be_bytes(), &1u32.to_be_bytes()].concat();
+        [mp4_box(b"stsz", &stsz), mp4_box(b"stts", &stts), mp4_box(b"stsc", &stsc), mp4_box(b"co64", &co64), mp4_box(b"stss", &stss)].concat()
+    }
+
+    #[test]
+    fn a_sample_table_that_claims_more_than_it_holds_is_refused_without_reserving_it() {
+        let file_len = 100_000_000;
+        let good = sample_table(&two_samples(2, 100), Kind::Video, file_len).expect("two samples");
+        assert_eq!(good.iter().map(|s| (s.offset, s.size, s.sync)).collect::<Vec<_>>(), [(100, 10, true), (110, 10, false)]);
+        // Fifty million sizes said, two listed: damage, refused before any room is made for them.
+        assert!(sample_table(&two_samples(50_000_000, 100), Kind::Video, file_len).is_none());
+        // A chunk said to start near the end of all numbers: past the file, not wrapped round to its start.
+        assert!(sample_table(&two_samples(2, u64::MAX - 5), Kind::Video, file_len).is_none());
+        assert!(sample_table(&two_samples(2, file_len - 15), Kind::Video, file_len).is_none(), "the second sample runs past the end");
+    }
+
+    #[test]
+    fn an_edit_lists_length_is_kept_only_when_one_edit_plays() {
+        let elst = |edits: &[(u32, i32)]| {
+            let mut b = [&[0u8; 4][..], &(edits.len() as u32).to_be_bytes()].concat();
+            for &(duration, time) in edits {
+                b.extend([&duration.to_be_bytes()[..], &time.to_be_bytes(), &[0, 1, 0, 0]].concat());
+            }
+            b
+        };
+        assert_eq!(read_elst(&elst(&[(500, -1), (6000, 1024)]), 1000), Some((0.5, 1024, 6000)));
+        // Spliced: a second real edit plays after the first, so no length to cut the sound at.
+        assert_eq!(read_elst(&elst(&[(3000, 1024), (3000, 90_000)]), 1000), Some((0.0, 1024, 0)));
+        assert_eq!(read_elst(&elst(&[(3000, 1024), (500, -1)]), 1000), Some((0.0, 1024, 3000)), "an empty edit after it");
     }
 
     #[test]
