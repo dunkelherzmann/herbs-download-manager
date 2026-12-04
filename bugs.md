@@ -294,3 +294,8 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **`BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` failed once in a full app run** (*found in testing* 2026-12-05, the full `test-app.sh` run on #106, an About-dialog change). It waited 10 s for the helper's pop-up and got no reason (`AssertionError: why: ''`, a ComposeTimeoutException at BrowseTest.kt:1178); run alone right after on the same build, it passed. Flaky, on a real site; not looked into yet.
   - [ ] Android
+- [ ] **A made-up MP4 index can make saving a whole MP4 as MKV or its sound take gigabytes of memory** (*found in review* 2026-12-04, the Reviewer checking #102; since #102). `mp4::read_whole` trusted the sample count in `stsz`: a fixed size of 1 byte, a count near the file's length, one `stts` run and one `stsc` run with a huge samples-per-chunk made it build hundreds of millions of samples once a whole MP4 found on a page was saved as MKV or AAC (`save_whole_as`, after the download).
+  - [ ] Android
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
