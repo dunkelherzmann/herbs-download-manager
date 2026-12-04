@@ -180,7 +180,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
+                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this); keepKeyboardHeard(this) } },
                 update = { view ->
                     if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session); tellPlaceOnScreen(view) }
                 },
@@ -512,6 +512,15 @@ fun incognitoScheme(): ColorScheme {
         onPrimary = Color.White,
     )
 }
+
+/**
+ * Each GeckoView puts the listener that tells its page the keyboard's height on the window as it attaches, and a view
+ * leaving takes it off again when the view holds no listener of its own. A new tab's view attaches before the last
+ * tab's view leaves, so the page in sight stopped hearing the keyboard: one loaded while it was up kept that part of
+ * the view unpainted, black, after it went down (the drop-down's picture, prompts.png). A listener of ours that does
+ * nothing keeps a leaving view from taking the window's away.
+ */
+fun keepKeyboardHeard(view: GeckoView) = view.addWindowInsetsListener("hdm-keep") { _, insets -> insets }
 
 /** The address row, the strip and the bottom bar in the incognito tint while it's on. */
 @Composable

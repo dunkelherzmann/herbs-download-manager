@@ -1677,6 +1677,28 @@ class BrowseTest : Base() {
     }
 
     /**
+     * A page opened in a new tab while the keyboard is up is painted whole once the keyboard goes down: the part the
+     * keyboard covered stayed black (under the drop-down's choice box, prompts.png), since the last tab's view, leaving
+     * as the new one came, took the window's keyboard listener away and the page never heard the keyboard go.
+     */
+    @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
+        browse()
+        for (round in 1..3) {
+            if (round > 1) tile("New Tab")
+            runCatching { waitUntil(10) { keyboardShown() } }
+            val opened = Browser.shown!!
+            rule.runOnUiThread { opened.go(featuresUrl) }
+            waitUntil(60) { opened.title == "Browser features" && !opened.loading }
+            waitUntil(10) { !keyboardShown() }
+            Thread.sleep(3000) // the view grown back and painted
+            val v = geckoOnScreen()
+            val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val black = listOf(0.6, 0.75, 0.9).filter { f -> shot.getPixel(v.centerX(), v.top + (v.height() * f).toInt()) and 0xffffff == 0 }
+            assertTrue("round $round: the page's lower part is black at $black of the view's height", black.isEmpty())
+        }
+    }
+
+    /**
      * Reader View [70] leaves out a picture's caption with the picture: Wikipedia's article on Big Buck Bunny captions
      * its poster "Film poster", which stood alone under the title as the article's first line. Its strip has the Aa
      * pill, which opens the text settings with − and + (find-reader.png).

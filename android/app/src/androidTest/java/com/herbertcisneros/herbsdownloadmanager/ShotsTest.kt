@@ -831,6 +831,16 @@ class ShotsTest : Base() {
         rule.runOnUiThread { ui.openPage("https://de.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
         waitUntil(90) { B.shown?.url?.contains("de.wikipedia") == true && B.shown?.loading == false }
         runCatching { waitUntil(20) { B.shown?.pageLanguage?.startsWith("de") == true } }
+        // German off the phone (an earlier run downloaded it), so the strip shows its download.
+        var deleted = false
+        rule.runOnUiThread {
+            org.mozilla.geckoview.TranslationsController.RuntimeTranslation.manageLanguageModel(
+                org.mozilla.geckoview.TranslationsController.RuntimeTranslation.ModelManagementOptions.Builder().languageToManage("de")
+                    .operation(org.mozilla.geckoview.TranslationsController.RuntimeTranslation.DELETE)
+                    .operationLevel(org.mozilla.geckoview.TranslationsController.RuntimeTranslation.LANGUAGE).build()
+            ).accept({ deleted = true }, { deleted = true })
+        }
+        waitUntil(30) { deleted }
         menu()
         rule.onNodeWithTag("tile:Translate").performClick()
         waitFor("Translate this page?")
@@ -840,6 +850,7 @@ class ShotsTest : Base() {
         // third). A language already on the phone from an earlier run skips the download: the strip shows a moment.
         rule.onAllNodes(hasText("Translate") and hasClickAction()).onLast().performClick()
         waitUntil(10) { B.shown?.translation != null }
+        waitFor("Downloading German")
         shot("translate-downloading", wait = 300)
         waitUntil(240) { B.shown?.translation?.state != com.herbertcisneros.herbsdownloadmanager.browser.Translation.State.Working }
         waitFor("Show Original")

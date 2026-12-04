@@ -237,7 +237,10 @@ fun ModeStrips(page: Page, onLook: () -> Unit) {
     val tr = page.translation ?: return
     when (tr.state) {
         Translation.State.Working -> Column {
-            ModeStrip(Icons.Outlined.Translate, t("browse.translate.working", "language" to languageName(tr.from)), Modifier.testTag("translate-strip")) {
+            // While the language downloads (translate.png, second): its name and size; Gecko reports no progress to show.
+            val words = if (tr.downloadMb > 0) t("browse.translate.downloading", "language" to languageName(tr.from), "mb" to tr.downloadMb)
+                        else t("browse.translate.working", "language" to languageName(tr.from))
+            ModeStrip(Icons.Outlined.Translate, words, Modifier.testTag("translate-strip")) {
                 StripButton(t("common.cancel")) { page.showOriginal() }
             }
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -295,7 +298,7 @@ fun TranslateDialog(page: Page) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { page.askTranslate = false }) { Text(t("browse.translate.notNow")) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { page.askTranslate = false; page.translate(from, to) }, enabled = from.isNotEmpty() && from != to) { Text(t("browse.translate.go")) }
+                Button(onClick = { page.askTranslate = false; page.translate(from, to, mb ?: 0) }, enabled = from.isNotEmpty() && from != to) { Text(t("browse.translate.go")) }
             }
         }
     }

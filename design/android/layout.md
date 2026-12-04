@@ -511,7 +511,7 @@ Copilot, sign-in, rewards and news feed are left out.
   (free, no account); after that it translates on the phone", and **Not Now** · **Translate**. The size is the one
   Gecko reports for the pair (`checkPairDownloadSize`; German → English 22 MB on 2026-12-03, where earlier sources
   said about 32 MB); a pair without English goes through English and takes two, and the note gives their size.
-  While its language downloads, the strip says so with a bar and **Cancel**; then "Translated from German" with
+  While its language downloads, the strip says so with a bar and **Cancel** ("Downloading German · about 22 MB": GeckoView reports no progress, so the bar runs without a figure); then "Translated from German" with
   **Show Original**. The languages are kept; Delete Browsing Data can remove them. No offer pops up by itself.
 - **Save as PDF** and **Print** [72]: both open **Android's own print sheet** (the system's print service) with the page;
   Save as PDF picks its "Save as PDF" printer, so Android asks where to keep the file. Nothing of ours is drawn for it.

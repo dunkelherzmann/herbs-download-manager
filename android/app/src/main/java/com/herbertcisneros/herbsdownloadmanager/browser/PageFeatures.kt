@@ -83,7 +83,8 @@ class PermissionAsk(val host: String, val kind: String, val answer: (allow: Bool
 }
 
 /** Translating a page (layout.md [71]): from and to, and where it stands. */
-data class Translation(val from: String, val to: String, val state: State, val error: String? = null) {
+/** `downloadMb`: the size of the language still to download (0 when it's on the phone); Gecko reports no progress. */
+data class Translation(val from: String, val to: String, val state: State, val error: String? = null, val downloadMb: Long = 0) {
     enum class State { Working, Done, Failed }
 }
 
@@ -287,8 +288,8 @@ internal fun Page.installFeatures() {
 }
 
 /** Translate [71]: the page from `from` to `to`, downloading the language once. */
-fun Page.translate(from: String, to: String) {
-    translation = Translation(from, to, Translation.State.Working)
+fun Page.translate(from: String, to: String, downloadMb: Long = 0) {
+    translation = Translation(from, to, Translation.State.Working, downloadMb = downloadMb)
     val options = TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build()
     val pair = TranslationsController.SessionTranslation.TranslationPair(from, to)
     session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(state = Translation.State.Done) },

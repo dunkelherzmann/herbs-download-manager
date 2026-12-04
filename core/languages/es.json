@@ -603,6 +603,7 @@
   "browse.reader.larger.label": "Texto más grande",
   "browse.reader.larger.tip": "Texto más grande en la vista de lectura",
   "browse.translate.working": "Traduciendo del {language}…",
+  "browse.translate.downloading": "Descargando {language} · unos {mb} MB",
   "browse.translate.done": "Traducido del {language}",
   "browse.translate.failed": "No se pudo traducir: {reason}",
   "browse.translate.noReason": "sin motivo indicado",
