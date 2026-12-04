@@ -142,10 +142,12 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        // The format chosen (Part III, Format): MKV, or the sound alone (AAC or MP3, as the site sent it).
+        // The format chosen (Part III, Format): MKV, the sound alone as AAC (as the site sent it), or as MP3 (kept
+        // as it came when it is MP3, else converted by the app at the sound's own quality, Part I §15).
         when (format) {
             "mkv" -> message.put("mkv", true)
-            "aac", "mp3" -> message.put("soundOnly", true)
+            "aac" -> message.put("soundOnly", true)
+            "mp3" -> message.put("mp3", true)
         }
         if (!quality.isNullOrEmpty() && format !in setOf("aac", "mp3")) message.put("quality", quality)
         val answer = Gecko.ask(message, 120) as? JSONObject
@@ -436,8 +438,9 @@ private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
 
 /**
  * What a found video can be saved as, as the extension answers its helper's menu (background.js `formatsOf`): a
- * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (MP3 only when it is MP3); a whole MP4
- * file is downloaded, then written again as MKV or its sound (AAC); any other whole video file is saved as it comes.
+ * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (AAC only when it isn't MP3), or as an
+ * MP3 (converted by the app when the sound isn't MP3); a whole MP4 file is downloaded, then written again as MKV or its
+ * sound (AAC or MP3); any other whole video file is saved as it comes.
  * `null` for a sound or a picture: nothing to choose.
  */
 internal fun formatsOf(item: JSONObject): Map<String, String?>? {
@@ -451,7 +454,7 @@ internal fun formatsOf(item: JSONObject): Map<String, String?>? {
         "mp4" to null,
         "mkv" to no,
         "aac" to (no ?: if (mp3) t("extension.format.notAac") else null),
-        "mp3" to (no ?: if (mp3) null else t("extension.format.notMp3")),
+        "mp3" to no,
     )
 }
 

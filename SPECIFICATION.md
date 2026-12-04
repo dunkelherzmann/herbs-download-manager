@@ -1293,10 +1293,10 @@ Naming Rules.
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
   filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
 - **Format** (Herbert, 2026-12-04): a found video's card has a **Format** picker beside its Quality: **MP4 video**
-  (the default), **MKV video** (Matroska, Part I), **AAC sound** or **MP3 sound** (Sound only in Part I: the sound as
-  the site sent it, never re-encoded). A format the video can't have is dimmed, its reason under it: MP3 when the
-  sound is AAC ("Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC"), AAC when it is MP3, and
-  all but MP4 for a whole video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's
+  (the default), **MKV video** (Matroska, Part I), **AAC sound** (Sound only in Part I: the sound as the site sent
+  it, never re-encoded) or **MP3 sound** (Part I's MP3: kept as it came when it is MP3, else converted by the app at
+  the sound's own quality). A format the video can't have is dimmed, its reason under it: AAC when the sound is MP3,
+  and all but MP4 for a whole video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's
   saved as the site sent it"). A stream's sound codec comes from the master playlist's `CODECS` (`mp4a.40.34`,
   `mp4a.6B`, `mp4a.69` are MP3; YouTube's is AAC); unknown counts as AAC, as a whole MP4 file's sound does (Part I: it
   is written again once downloaded), and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound format the
