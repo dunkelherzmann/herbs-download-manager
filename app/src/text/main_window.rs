@@ -318,8 +318,8 @@ pub const ABOUT_OK_HOVER: &str = "Close this window (Esc)";
 pub const CRASH_REPORT: &str = "The crash report";
 pub const COPY_REPORT: &str = "Copy Report";
 pub const COPY_REPORT_HOVER: &str = "Copy Report: put the whole report on the clipboard, to paste for an agent";
-pub const SHOW_REPORT_HOVER: &str = "Show the report file";
-pub const CRASH_OK_HOVER: &str = "Close; the report stays in the folder";
+pub const SHOW_REPORT_HOVER: &str = "{show}: show the report file in its folder";
+pub const CRASH_OK_HOVER: &str = "OK: close this; the report stays in the folder";
 
 // The queue is done (§11.1).
 pub const QUEUE_DONE: &str = "The queue is done";

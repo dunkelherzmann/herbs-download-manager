@@ -277,12 +277,9 @@ pub fn chevron(ui: &Ui, rect: egui::Rect, visuals: &egui::style::WidgetVisuals, 
 /// A column title's sort mark, as Finder's: A to Z points up, Z to A down.
 pub fn sort_mark(ui: &mut Ui, ascending: bool, color: Color32) {
     let (mark, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
-    if ascending {
-        let p = mark.center();
-        ui.painter().line(vec![p + vec2(-3.5, 2.0), p + vec2(0.0, -1.5), p + vec2(3.5, 2.0)], egui::Stroke::new(1.3, color));
-    } else {
-        crate::icons::paint(ui.painter(), mark, 10.0, crate::icons::Icon::ChevronDown, color);
-    }
+    // The same chevron either way, turned round: up for A to Z, down for newest or Z to A.
+    let icon = if ascending { crate::icons::Icon::ChevronUp } else { crate::icons::Icon::ChevronDown };
+    crate::icons::paint(ui.painter(), mark, 10.0, icon, color);
 }
 
 /// A list's frame, filling `height`, with no lines down the list inside it (each title gets its own, `title_lines`).

@@ -32,6 +32,7 @@ pub enum Icon {
     Other,
     ChevronRight,
     ChevronDown,
+    ChevronUp,
 }
 
 impl Icon {
@@ -175,5 +176,6 @@ pub fn paint(painter: &Painter, rect: Rect, size: f32, icon: Icon, color: Color3
         }
         Icon::ChevronRight => line(&[(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)]),
         Icon::ChevronDown => line(&[(4.0, 6.0), (8.0, 10.0), (12.0, 6.0)]),
+        Icon::ChevronUp => line(&[(4.0, 10.0), (8.0, 6.0), (12.0, 10.0)]),
     }
 }

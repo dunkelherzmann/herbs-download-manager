@@ -4,7 +4,7 @@
 {"role": "Button", "label": "Delete", "x": 204.0, "y": 16.0, "w": 84.0, "h": 28.0},
 {"role": "Button", "label": "Lock", "x": 359.2, "y": 16.0, "w": 84.0, "h": 28.0},
 {"role": "Button", "label": "Change Administrator Password…", "x": 451.2, "y": 16.0, "w": 208.8, "h": 28.0},
-{"role": "Label", "label": "Unlock saved sign-ins with the Administrator Password, or lock them again", "x": 366.5, "y": 55.0, "w": 253.3, "h": 32.0},
+{"role": "Label", "label": "Lock saved sign-ins; the Administrator Password is asked for again", "x": 366.5, "y": 55.0, "w": 286.3, "h": 32.0},
 {"role": "Label", "label": "Site", "x": 29.0, "y": 67.0, "w": 21.6, "h": 16.0},
 {"role": "Label", "label": "User name", "x": 197.0, "y": 67.0, "w": 61.0, "h": 16.0},
 {"role": "Label", "label": "Password", "x": 335.0, "y": 67.0, "w": 54.7, "h": 16.0},

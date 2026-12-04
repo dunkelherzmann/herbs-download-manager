@@ -140,7 +140,8 @@ impl SignInsWindow {
                     self.administrator_password();
                 }
                 let lock = ui.add_enabled(protected, Button::new(if state == State::Unlocked { t::LOCK } else { t::UNLOCK }).min_size(widgets::BUTTON_SIZE));
-                if lock.on_hover_text(t::LOCK_HOVER).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::LOCK_HOVER), ("why", t::NO_PASSWORD_WHY)])).clicked() {
+                let hover = if state == State::Unlocked { t::LOCK_HOVER } else { t::UNLOCK_HOVER };
+                if lock.on_hover_text(hover).on_disabled_hover_text(fill(t::DIMMED, &[("hover", hover), ("why", t::NO_PASSWORD_WHY)])).clicked() {
                     self.lock_or_unlock();
                 }
             });
@@ -314,7 +315,7 @@ impl SignInsWindow {
                 }
             }
             Sheet::Setup(then) => {
-                let buttons = [(t::NOT_NOW, "", Style::Plain), (t::STORE_PLAIN, "", Style::Danger), (t::CREATE_PASSWORD, "", Style::Default)];
+                let buttons = [(t::NOT_NOW, "", Style::Plain), (t::STORE_PLAIN, "", Style::Plain), (t::CREATE_PASSWORD, "", Style::Default)];
                 match widgets::alert(ctx, t::SETUP_HEADING, t::SETUP_BODY, &buttons, 2, Some(0), |_| {}) {
                     Some(0) => next = None,
                     // The risky choice is never one click away.

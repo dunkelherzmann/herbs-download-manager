@@ -942,8 +942,8 @@ impl MainWindow {
             Dialog::Crash { shown, report, .. } => {
                 let body = fill(t::CRASHED_BODY, &[("path", shown)]);
                 let show = self.system.show_in_folder();
-                let show_hover = t::SHOW_REPORT_HOVER;
-                let buttons = [(show, show_hover, Style::Plain), (t::COPY_REPORT, t::COPY_REPORT_HOVER, Style::Plain), (t::OK, t::CRASH_OK_HOVER, Style::Default)];
+                let show_hover = fill(t::SHOW_REPORT_HOVER, &[("show", show)]);
+                let buttons = [(show, show_hover.as_str(), Style::Plain), (t::COPY_REPORT, t::COPY_REPORT_HOVER, Style::Plain), (t::OK, t::CRASH_OK_HOVER, Style::Default)];
                 let first: String = report.lines().take(40).collect::<Vec<_>>().join("\n");
                 crate::widgets::alert_sized(&ctx, t::CRASHED, &body, &buttons, 2, Some(2), 560.0, |ui| {
                     let p = theme::of(ui);
