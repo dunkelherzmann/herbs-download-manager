@@ -263,6 +263,13 @@ impl Manifest {
     pub fn best_audio(&self) -> Option<&Representation> {
         self.audio.iter().max_by_key(|r| r.bandwidth)
     }
+
+    /// The sound an MP3 is made from (§15.9): the best AAC-LC one (`mp4a.40.2`) when the manifest has one, so AC-3,
+    /// E-AC-3 or Opus at a higher rate isn't taken and refused; else the best.
+    pub fn audio_for_mp3(&self) -> Option<&Representation> {
+        let aac = |r: &&Representation| r.codecs.split(',').any(|c| c.trim().eq_ignore_ascii_case("mp4a.40.2"));
+        self.audio.iter().filter(aac).max_by_key(|r| r.bandwidth).or_else(|| self.best_audio())
+    }
 }
 
 /// A segment index (`sidx` box, starting at byte `at` of its file): each subsegment's byte range (inclusive).
@@ -315,6 +322,18 @@ mod tests {
         assert_eq!(iso_duration("PT1H2M3S"), Some(3723.0));
         assert_eq!(fill("chunk-$RepresentationID$-$Number%05d$.m4s", "0", 1, 7, 0), "chunk-0-00007.m4s");
         assert_eq!(fill("v/$Bandwidth$/$Time$.mp4$$", "x", 800, 1, 9000), "v/800/9000.mp4$");
+    }
+
+    #[test]
+    fn an_mp3_is_made_from_the_aac_lc_sound_when_the_manifest_has_one() {
+        let base = Url::parse("https://example.com/m.mpd").unwrap();
+        let rep = |id: &str, bandwidth: u32, codecs: &str| format!(r#"<Representation id="{id}" bandwidth="{bandwidth}" codecs="{codecs}" mimeType="audio/mp4"><BaseURL>https://cdn.example.com/{id}.mp4</BaseURL><SegmentBase indexRange="824-1623"><Initialization range="0-823"/></SegmentBase></Representation>"#);
+        let mpd = |reps: String| format!(r#"<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S"><Period id="0"><AdaptationSet contentType="audio">{reps}</AdaptationSet></Period></MPD>"#);
+        let m = parse(&mpd(rep("aac", 128_000, "mp4a.40.2") + &rep("ec3", 384_000, "ec-3") + &rep("he", 400_000, "mp4a.40.5")), &base).unwrap();
+        assert_eq!(m.best_audio().unwrap().id, "he", "as video's sound, the highest rate");
+        assert_eq!(m.audio_for_mp3().unwrap().id, "aac", "for an MP3, AAC-LC");
+        let m = parse(&mpd(rep("opus", 160_000, "opus")), &base).unwrap();
+        assert_eq!(m.audio_for_mp3().unwrap().id, "opus", "with no AAC-LC, the best (refused later with its reason)");
     }
 
     #[test]

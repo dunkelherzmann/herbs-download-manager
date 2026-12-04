@@ -148,7 +148,14 @@ pub fn finish(path: &Path) -> Result<PathBuf, String> {
         }
         return Ok(dest);
     }
-    let mp3 = encode(&decode(path)?)?;
+    let sound = match decode(path) {
+        Ok(sound) => sound,
+        Err(e) => {
+            keep_as_saved(path);
+            return Err(e);
+        }
+    };
+    let mp3 = encode(&sound)?;
     let mut part = dest.file_name().unwrap_or_default().to_os_string();
     part.push(".hdpart");
     let part = dest.with_file_name(part);
@@ -161,6 +168,17 @@ pub fn finish(path: &Path) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(path);
     }
     Ok(dest)
+}
+
+/// A refused sound named `.mp3` from the start (a stream's, §15.9) isn't an MP3: it gets the name sound only gives it
+/// (`.m4a`), so no player is handed an MP4 as an MP3. Any other name stays.
+fn keep_as_saved(path: &Path) {
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3")) {
+        return;
+    }
+    if let (Some(folder), Some(stem)) = (path.parent(), path.file_stem()) {
+        let _ = std::fs::rename(path, crate::transfer::unique_path(folder, &format!("{}.m4a", stem.to_string_lossy())));
+    }
 }
 
 #[cfg(test)]
@@ -204,6 +222,22 @@ mod tests {
         assert_eq!(decode(&sample("opus.webm")), Err(text("media.mp3.notDecodable")));
         // A codec in MP4 that isn't AAC (Apple Lossless, two channels): not taken for too many channels.
         assert_eq!(decode(&sample("alac.m4a")), Err(text("media.mp3.notDecodable")));
+    }
+
+    #[test]
+    fn a_refused_sound_named_mp3_is_kept_as_m4a() {
+        let dir = std::env::temp_dir().join(format!("hd-mp3-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(sample("surround.m4a"), dir.join("Show.mp3")).unwrap();
+        assert_eq!(finish(&dir.join("Show.mp3")), Err(text("media.mp3.tooManyChannels")));
+        assert!(!dir.join("Show.mp3").exists(), "no MP4 left under an .mp3 name");
+        assert_eq!(std::fs::read(dir.join("Show.m4a")).unwrap(), std::fs::read(sample("surround.m4a")).unwrap());
+        // Saved as .m4a (a whole file's sound), it stays so.
+        std::fs::copy(sample("opus.webm"), dir.join("Song.m4a")).unwrap();
+        assert!(finish(&dir.join("Song.m4a")).is_err());
+        assert!(dir.join("Song.m4a").exists() && !dir.join("Song.mp3").exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

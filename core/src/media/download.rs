@@ -349,7 +349,7 @@ enum Track {
 }
 
 /// A DASH manifest's best video and its best sound, as pieces like HLS's (an init section, then MP4 fragments).
-async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only: bool, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Track>, String> {
+async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only: bool, mp3: bool, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Track>, String> {
     let m = super::dash::parse(text, url)?;
     if m.live {
         return Err(crate::language::text("media.liveDash"));
@@ -357,9 +357,10 @@ async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only
     let mut tracks = Vec::new();
     // Sound only: just the sound's pieces (the picture's too only when the manifest has no separate sound, and it's
     // left out when they're joined).
-    let wanted = match (sound_only, m.best_audio()) {
+    let audio = if mp3 { m.audio_for_mp3() } else { m.best_audio() };
+    let wanted = match (sound_only, audio) {
         (true, Some(audio)) => vec![Some(audio)],
-        _ => vec![m.best_video(), m.best_audio()],
+        _ => vec![m.best_video(), audio],
     };
     for rep in wanted.into_iter().flatten() {
         tracks.push(Track::Listed(dash_pieces(client, rep, vault, dress).await?));
@@ -443,7 +444,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     // S15's subtitles: (language, where they are).
     let mut subtitle_sources: Vec<(String, SubtitleSource)> = Vec::new();
     if first.contains("<MPD") {
-        playlists = dash_tracks(client, &url, &first, sound_only, &req.vault, req.dress.as_ref()).await?;
+        playlists = dash_tracks(client, &url, &first, sound_only, req.choice.mp3, &req.vault, req.dress.as_ref()).await?;
         if let Ok(m) = super::dash::parse(&first, &url) {
             let languages: Vec<String> = m.subtitles.iter().map(|(l, _)| l.clone()).collect();
             for i in super::subtitles::pick(&languages, &req.choice.subtitles) {
@@ -453,6 +454,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     } else {
         match hls::parse(&first, &url)? {
             p @ Playlist::Master { .. } => {
+                let p = if req.choice.mp3 { p.for_mp3() } else { p };
                 let video = p.pick_variant(req.choice.quality).ok_or_else(|| crate::language::text("media.noQualityToDownload"))?.clone();
                 for r in p.subtitles_in(&video, &req.choice.subtitles) {
                     if let Some(list) = &r.url {
