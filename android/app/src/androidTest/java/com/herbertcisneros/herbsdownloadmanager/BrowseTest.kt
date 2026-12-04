@@ -1021,8 +1021,9 @@ class BrowseTest : Base() {
             rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performTouchInput { longClick() }
             Thread.sleep(500)
             picture("found-format-tip")
-            rule.onNode(hasText("Found on this page", substring = true)).performClick()
-            Thread.sleep(1000)
+            rule.onNode(hasText("Found on this page", substring = true) and !hasTestTag("found-button")).performClick()
+            runCatching { waitUntil(10) { !shown(hasText("Nothing is re-encoded", substring = true)) } }
+                .onFailure { throw AssertionError("the tooltip stays", it) }
         }
         rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
         rule.onNodeWithTag("format:mp3").assertIsNotEnabled()
@@ -1157,7 +1158,11 @@ class BrowseTest : Base() {
     @Test fun theHelpersPopUpSpeaksTheAppsLanguage() {
         try {
             // Picked once Browse is open (its button is found by its English name), before the page loads.
-            vimeoStreamListed { InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") } }
+            // background.js keeps the app's words a minute (appWords): the page loads once that has passed.
+            vimeoStreamListed {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+                Thread.sleep(61_000)
+            }
             openTheVimeoHelpersMenu()
             val texts = askButtons().associate { it.name to (it.text) }
             assertEquals(mapOf("mp4" to "Video MP4", "mkv" to "Video MKV", "aac" to "Sonido AAC", "mp3" to "Sonido MP3", "keep" to "Cancelar", "drop" to "Ocultar"), texts)
