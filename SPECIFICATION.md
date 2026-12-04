@@ -473,8 +473,8 @@ hand-written list alone until it's changed there.
 - **Manage…** lists the sign-ins (site, user name, a hidden password, cookies and referer, and how each is stored)
   with **Add…**, **Edit…** (or a double-click), **Delete** (after a confirmation whose default is Cancel), **Unlock…**
   or **Lock**, and **Create** or **Change Administrator Password…**. Changing it encrypts every sign-in again; leaving
-  the new password blank removes it, after a confirmation, and stores them as plain text. On Linux the list is a
-  group in Settings itself.
+  the new password blank removes it, after a confirmation, and stores them as plain text. It is the same window
+  on every system.
 
 ### 9.2 The system's proxy
 
