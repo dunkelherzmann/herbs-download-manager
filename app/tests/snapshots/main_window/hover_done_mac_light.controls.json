@@ -106,6 +106,6 @@
 {"role": "Label", "label": "4", "x": 908.0, "y": 408.0, "w": 8.2, "h": 16.0},
 {"role": "Label", "label": "1 of 1", "x": 1000.0, "y": 408.0, "w": 28.8, "h": 16.0},
 {"role": "Label", "label": "Today at 04:00", "x": 1064.0, "y": 408.0, "w": 86.1, "h": 16.0},
-{"role": "Label", "label": "0 selected · 2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 326.2, "h": 16.0},
-{"role": "TextRun", "label": "0 selected · 2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 326.2, "h": 16.0}
+{"role": "Label", "label": "2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 258.9, "h": 16.0},
+{"role": "TextRun", "label": "2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 258.9, "h": 16.0}
 ]

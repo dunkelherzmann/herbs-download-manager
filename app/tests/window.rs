@@ -99,7 +99,7 @@ fn the_filled_list_shows_every_download_with_the_footer_summing_up() {
     for name in ["ubuntu-24.04-desktop-amd64.iso", "photos-2026.zip", "podcast-ep12.mp3", "archive-part2.rar"] {
         row_named!(h, name);
     }
-    assert_eq!(h.state().footer_text(), "0 selected · 2 active · 18.2 MB/s · Queue stopped, 1 waiting");
+    assert_eq!(h.state().footer_text(), "2 active · 18.2 MB/s · Queue stopped, 1 waiting", "a part that would say 0 is left out");
     row_named!(h, "report.pdf").click();
     h.run_steps(2);
     row_named!(h, "README.md").click_modifiers(Modifiers::COMMAND);
@@ -490,8 +490,8 @@ fn add_mirror_takes_one_address_a_line_and_says_how_many_were_added() {
 fn crash_report() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join("hdm-app-window-crash");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("crash-001764841267000.txt");
-    std::fs::write(&path, "Herb's Download Manager 0.1.N\nmacos aarch64\n\nrange 0..4096 out of bounds for length 2048\nat core/src/segments.rs:412\n\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n").unwrap();
+    let path = dir.join("2026-12-03 09-41-07.txt");
+    std::fs::write(&path, "Herb's Download Manager 0.1.N (core 0.1.N), macOS, arm64\n2026-12-03 09:41:07\npanicked at core/src/segments.rs:412:9:\nrange 0..4096 out of bounds for length 2048\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n").unwrap();
     path
 }
 
@@ -505,7 +505,7 @@ fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
     h.state_mut().0.crashed(crash_report());
     h.run_steps(3);
     h.get_by_label(t::CRASHED);
-    h.get_by_label_contains("crashes/crash-001764841267000.txt");
+    h.get_by_label_contains("crashes/2026-12-03 09-41-07.txt");
     h.get_by_label(t::CRASH_REPORT);
     h.get_by_role_and_label(Role::Button, t::COPY_REPORT).click();
     h.step();

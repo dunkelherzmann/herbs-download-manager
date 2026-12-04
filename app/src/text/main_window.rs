@@ -262,7 +262,7 @@ pub const QUIT_BODY: &str = "They go on the next time you open Herb's Download M
 pub const PAUSE_AND_QUIT: &str = "Pause and Quit";
 pub const NOT_BUILT: &str = "Not built yet in the egui version.";
 pub const CRASHED: &str = "Herb's DM closed by mistake last time";
-pub const CRASHED_BODY: &str = "What happened is saved in {path}. It stays on this computer and is sent nowhere. Your downloads were kept.";
+pub const CRASHED_BODY: &str = "What happened is saved in {path} in the app's data folder. It stays on this computer and is sent nowhere. Your downloads were kept.";
 pub const ANOTHER_COPY: &str = "Herb's Download Manager is already open with this list ({folder}).";
 
 // The windows of later stages, named in their placeholder.

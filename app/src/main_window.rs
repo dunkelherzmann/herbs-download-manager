@@ -225,10 +225,12 @@ impl MainWindow {
     /// The footer's line: "1 selected · 2 active · 10.7 MB/s · Queue running, 1 waiting".
     pub fn footer_text(&self) -> String {
         let active: Vec<&Row> = self.rows.iter().filter(|r| r.status.is_running()).collect();
-        let mut parts = vec![
-            fill(t::SELECTED, &[("n", &self.selection.len().to_string())]),
-            fill(t::ACTIVE, &[("n", &active.len().to_string())]),
-        ];
+        // A part that would say 0 is left out (the Designer's rule), except active, which the line starts from.
+        let mut parts = Vec::new();
+        if !self.selection.is_empty() {
+            parts.push(fill(t::SELECTED, &[("n", &self.selection.len().to_string())]));
+        }
+        parts.push(fill(t::ACTIVE, &[("n", &active.len().to_string())]));
         let speed: u64 = active.iter().map(|r| r.speed).sum();
         if speed > 0 {
             parts.push(hd_core::format::speed_text(speed));

@@ -50,6 +50,12 @@ pub const FIELD_COOKIES: &str = "Cookies, such as session=abc123";
 pub const FIELD_COOKIES_HOVER: &str = "The Cookie header downloads from this site send, as name=value pairs separated by semicolons";
 pub const FIELD_REFERER: &str = "Referer, the page links come from";
 pub const FIELD_REFERER_HOVER: &str = "For sites that only allow downloads coming from one of their pages";
+/// The short labels left of the form's fields.
+pub const LABEL_SITE: &str = "Site:";
+pub const LABEL_USER: &str = "User name:";
+pub const LABEL_PASSWORD: &str = "Password:";
+pub const LABEL_COOKIES: &str = "Cookies:";
+pub const LABEL_REFERER: &str = "Referer:";
 pub const SAVE: &str = "Save";
 pub const CANCEL: &str = "Cancel";
 pub const OK: &str = "OK";

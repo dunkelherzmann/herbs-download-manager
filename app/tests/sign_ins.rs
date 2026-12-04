@@ -100,10 +100,14 @@ fn sign_ins_are_pictured_in_light_and_dark() {
         h.get_by_role_and_label(Role::Row, "example.com").click();
         h.run_steps(2);
     });
-    both("edit_alert", egui::vec2(680.0, 560.0), &mut results, |h| {
+    both("edit_alert", hdm_app::windows::sign_ins::SIZE, &mut results, |h| {
         h.get_by_role_and_label(Role::Row, "example.com").click();
         h.run_steps(1);
         h.get_by_role_and_label(Role::Button, t::EDIT).click();
+        h.run_steps(3);
+    });
+    both("add_alert", hdm_app::windows::sign_ins::SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Button, t::ADD).click();
         h.run_steps(3);
     });
 }

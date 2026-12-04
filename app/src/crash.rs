@@ -15,28 +15,57 @@ pub fn install(dir: PathBuf) {
 }
 
 fn write(dir: &Path, what: &str, place: &str, stack: &str) -> std::io::Result<PathBuf> {
-    let millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     std::fs::create_dir_all(dir)?;
-    let path = dir.join(format!("crash-{millis:015}.txt"));
-    std::fs::write(&path, format!("{} {}\n{} {}\n\n{what}\nat {place}\n\n{stack}\n", crate::APP_NAME, crate::VERSION, std::env::consts::OS, std::env::consts::ARCH))?;
+    let now = chrono::Local::now();
+    // Named by its date and time, as the notice shows it: "crashes/2026-12-03 09-41-07.txt".
+    let stamp = now.format("%Y-%m-%d %H-%M-%S").to_string();
+    let mut path = dir.join(format!("{stamp}.txt"));
+    for n in 2.. {
+        if !path.exists() {
+            break;
+        }
+        path = dir.join(format!("{stamp} ({n}).txt"));
+    }
+    let system = match std::env::consts::OS {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let text = format!(
+        "{} {} (core {}), {system}, {arch}\n{}\npanicked at {place}:\n{what}\n{stack}\n",
+        crate::APP_NAME,
+        crate::VERSION,
+        hd_core::version(),
+        now.format("%Y-%m-%d %H:%M:%S")
+    );
+    std::fs::write(&path, text)?;
     Ok(path)
 }
 
+/// The list of reports already shown, one name a line, beside them.
+const SHOWN: &str = "shown";
+
 /// The newest report not shown yet; it counts as shown from now on. The ten newest are kept.
 pub fn last(dir: &Path) -> Option<PathBuf> {
-    let mut all: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("crash-"))).collect();
-    all.sort();
+    let mut all: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")).collect();
+    all.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
     for old in all.iter().take(all.len().saturating_sub(10)) {
         let _ = std::fs::remove_file(old);
     }
-    let new: Vec<PathBuf> = all.into_iter().filter(|p| !p.to_string_lossy().ends_with("-shown.txt")).collect();
-    let mut shown = None;
-    for path in new {
-        let name = path.file_stem()?.to_string_lossy().into_owned();
-        let to = path.with_file_name(format!("{name}-shown.txt"));
-        shown = Some(if std::fs::rename(&path, &to).is_ok() { to } else { path });
-    }
-    shown
+    let all: Vec<PathBuf> = all.into_iter().rev().take(10).rev().collect();
+    let shown_file = dir.join(SHOWN);
+    let shown = std::fs::read_to_string(&shown_file).unwrap_or_default();
+    let names = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let new: Vec<&PathBuf> = all.iter().filter(|p| !shown.lines().any(|l| l == names(p))).collect();
+    let newest = (*new.last()?).clone();
+    let kept: Vec<String> = all.iter().map(names).collect();
+    let _ = std::fs::write(&shown_file, kept.join("\n") + "\n");
+    Some(newest)
 }
 
 #[cfg(test)]

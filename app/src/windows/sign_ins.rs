@@ -13,7 +13,10 @@ use crate::text::{fill, sign_ins as t};
 use crate::widgets::{self, Style};
 use crate::theme;
 
-pub const SIZE: egui::Vec2 = vec2(680.0, 340.0);
+/// Tall enough for the Add and Edit sheets over it, and the status line's two lines under the list.
+pub const SIZE: egui::Vec2 = vec2(680.0, 470.0);
+/// The width of the form's labels, right-aligned beside their fields.
+const FORM_LABEL: f32 = 76.0;
 
 /// What follows once a protection is chosen or the sign-ins are unlocked.
 #[derive(Clone, Debug, PartialEq)]
@@ -229,15 +232,20 @@ impl SignInsWindow {
                 let body = message.clone().unwrap_or_else(|| t::FORM_BODY.into());
                 let answer = widgets::alert(ctx, &heading, &body, &[(t::CANCEL, "", Style::Plain), (t::SAVE, "", Style::Default)], 1, Some(0), |ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
-                    for (value, name, hover, secret) in [
-                        (&mut site, t::FIELD_SITE, t::FIELD_SITE_HOVER, false),
-                        (&mut user, t::FIELD_USER, t::FIELD_USER_HOVER, false),
-                        (&mut password, t::FIELD_PASSWORD, t::FIELD_PASSWORD_HOVER, true),
-                        (&mut cookies, t::FIELD_COOKIES, t::FIELD_COOKIES_HOVER, false),
-                        (&mut referer, t::FIELD_REFERER, t::FIELD_REFERER_HOVER, false),
+                    // Each field keeps a label beside it: a placeholder alone is gone once the field has text.
+                    let color = ui.visuals().text_color();
+                    for (value, label, name, hover, secret) in [
+                        (&mut site, t::LABEL_SITE, t::FIELD_SITE, t::FIELD_SITE_HOVER, false),
+                        (&mut user, t::LABEL_USER, t::FIELD_USER, t::FIELD_USER_HOVER, false),
+                        (&mut password, t::LABEL_PASSWORD, t::FIELD_PASSWORD, t::FIELD_PASSWORD_HOVER, true),
+                        (&mut cookies, t::LABEL_COOKIES, t::FIELD_COOKIES, t::FIELD_COOKIES_HOVER, false),
+                        (&mut referer, t::LABEL_REFERER, t::FIELD_REFERER, t::FIELD_REFERER_HOVER, false),
                     ] {
-                        let edit = egui::TextEdit::singleline(value).hint_text(name).password(secret).desired_width(f32::INFINITY);
-                        widgets::field(ui, edit, name).on_hover_text(hover);
+                        ui.horizontal(|ui| {
+                            widgets::form_label_in(ui, label, FORM_LABEL, color);
+                            let edit = egui::TextEdit::singleline(value).hint_text(name).password(secret).desired_width(f32::INFINITY);
+                            widgets::field(ui, edit, name).on_hover_text(hover);
+                        });
                     }
                 });
                 next = Some(Sheet::Form { existing: existing.clone(), site: site.clone(), user: user.clone(), password: password.clone(), cookies: cookies.clone(), referer: referer.clone(), message });

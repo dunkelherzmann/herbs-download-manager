@@ -94,10 +94,10 @@
 {"role": "Button", "label": "Show or hide the file types under Finished", "x": 11.0, "y": 335.0, "w": 18.0, "h": 22.0},
 {"role": "Button", "label": "Unfinished, 5", "x": 8.0, "y": 361.0, "w": 183.0, "h": 26.0},
 {"role": "Button", "label": "Show or hide the file types under Unfinished", "x": 11.0, "y": 363.0, "w": 18.0, "h": 22.0},
-{"role": "Label", "label": "Undo: put the download back in the list (⌘Z)", "x": 493.0, "y": 642.0, "w": 249.7, "h": 16.0},
-{"role": "Button", "label": "Undo", "x": 486.1, "y": 669.0, "w": 31.2, "h": 26.0},
-{"role": "Label", "label": "0 selected · 2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 326.2, "h": 16.0},
-{"role": "TextRun", "label": "0 selected · 2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 326.2, "h": 16.0},
-{"role": "Label", "label": "· 1 removed from the list", "x": 346.2, "y": 674.0, "w": 131.9, "h": 16.0},
-{"role": "TextRun", "label": "· 1 removed from the list", "x": 346.2, "y": 674.0, "w": 131.9, "h": 16.0}
+{"role": "Label", "label": "Undo: put the download back in the list (⌘Z)", "x": 426.0, "y": 642.0, "w": 249.7, "h": 16.0},
+{"role": "Button", "label": "Undo", "x": 418.8, "y": 669.0, "w": 31.2, "h": 26.0},
+{"role": "Label", "label": "2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 258.9, "h": 16.0},
+{"role": "TextRun", "label": "2 active · 18.2 MB/s · Queue stopped, 1 waiting", "x": 12.0, "y": 674.0, "w": 258.9, "h": 16.0},
+{"role": "Label", "label": "· 1 removed from the list", "x": 278.9, "y": 674.0, "w": 131.9, "h": 16.0},
+{"role": "TextRun", "label": "· 1 removed from the list", "x": 278.9, "y": 674.0, "w": 131.9, "h": 16.0}
 ]

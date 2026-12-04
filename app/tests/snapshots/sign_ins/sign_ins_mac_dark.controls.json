@@ -24,7 +24,7 @@
 {"role": "Label", "label": "video.example.net", "x": 29.0, "y": 163.0, "w": 101.6, "h": 16.0},
 {"role": "Label", "label": "cookies", "x": 423.0, "y": 163.0, "w": 43.6, "h": 16.0},
 {"role": "Label", "label": "Encrypted", "x": 571.0, "y": 163.0, "w": 57.9, "h": 16.0},
-{"role": "Label", "label": "Unlocked until the app quits. Passwords and cookies are encrypted with the Administrator Password; sites and user names stay readable.", "x": 20.0, "y": 310.0, "w": 615.3, "h": 32.0},
-{"role": "TextRun", "label": "Unlocked until the app quits. Passwords and cookies are encrypted with the Administrator Password; sites and ", "x": 20.0, "y": 310.0, "w": 615.3, "h": 16.0},
-{"role": "TextRun", "label": "user names stay readable.", "x": 20.0, "y": 326.0, "w": 145.9, "h": 16.0}
+{"role": "Label", "label": "Unlocked until the app quits. Passwords and cookies are encrypted with the Administrator Password; sites and user names stay readable.", "x": 20.0, "y": 414.0, "w": 615.3, "h": 32.0},
+{"role": "TextRun", "label": "Unlocked until the app quits. Passwords and cookies are encrypted with the Administrator Password; sites and ", "x": 20.0, "y": 414.0, "w": 615.3, "h": 16.0},
+{"role": "TextRun", "label": "user names stay readable.", "x": 20.0, "y": 430.0, "w": 145.9, "h": 16.0}
 ]
