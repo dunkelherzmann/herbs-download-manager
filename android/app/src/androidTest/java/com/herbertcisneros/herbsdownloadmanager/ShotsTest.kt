@@ -179,8 +179,9 @@ class ShotsTest : Base() {
         rule.onNodeWithText(t("common.cancel")).performClick()
         rule.onNodeWithContentDescription(t("languages.remove.tip", "language" to "Deutsch")).performTouchInput { longClick() }
         shot("es-language-tip", wait = 300, controls = false)
-        rule.onAllNodesWithText(t("languages.title")).onFirst().performClick()
-        Thread.sleep(800)
+        // A tap elsewhere lets the tooltip go (it stays while the screen is untouched).
+        rule.onNodeWithText(t("languages.howTo")).performClick()
+        waitUntil { !shown(androidx.compose.ui.test.hasText(t("languages.remove.tip", "language" to "Deutsch"))) }
         importResults("es")
         InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
         Thread.sleep(800)
@@ -189,7 +190,8 @@ class ShotsTest : Base() {
         shot("language-remove")
         rule.onNodeWithText("Cancel").performClick()
         importResults("en")
-        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+        rule.onNodeWithText("Language").assertExists()
         shot("settings-language")
         model.stopQueue()
         model.pause(model.rows.value.map { it.id })

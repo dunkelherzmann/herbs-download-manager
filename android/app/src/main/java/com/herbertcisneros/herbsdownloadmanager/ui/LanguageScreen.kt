@@ -49,7 +49,7 @@ internal var languageMessage by mutableStateOf<String?>(null)
 /** A language's name in the page's own language ("inglés" in Spanish); its own name when Android doesn't know it. */
 private fun nameInPage(code: String, own: String): String =
     java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag(Words.code))
-        .takeIf { it.isNotEmpty() && it != code }?.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag(Words.code)) } ?: own
+        .takeIf { it.isNotEmpty() && it != code } ?: own
 
 /** The file name Export suggests. */
 const val ENGLISH_FILE_NAME = "Herb's DM - English.json"
@@ -72,7 +72,7 @@ fun LanguageScreen(ui: Ui) {
     val dataDir = ui.model.dataDir.path
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    val all = remember(version, Words.code) { languageList(dataDir) }
+    val all = remember(version, Words.code, languageMessage) { languageList(dataDir) }
     remember(version) { Words.picked(ctx) }
     val picked = Words.pickedCode
     var remove by remember { mutableStateOf<LanguageInfo?>(null) }
