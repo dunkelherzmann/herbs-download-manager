@@ -138,6 +138,26 @@
         answer({ ok: true });
         return;
       }
+      if (message.type === "hdm-youtube-reject") {
+        // YouTube's cookie page (consent.youtube.com), where a page out of sight may be sent instead of its video:
+        // answered "Reject all" (Google's form that sends set_eom=true), as on a page in sight. True when it was.
+        const results = await real.scripting.executeScript({
+          target: { tabId: message.tabId },
+          func: () => {
+            if (!/(^|\.)consent\.youtube\.com$/.test(location.hostname)) return false;
+            const forms = [...document.forms].filter((f) => /\/save/.test(f.action || ""));
+            const form = forms.find((f) => f.querySelector('input[name="set_eom"][value="true"]'))
+              || forms.find((f) => /reject|rechaz/i.test(f.textContent || ""));
+            if (!form) return false;
+            const button = form.querySelector('button, input[type="submit"]');
+            if (button) button.click();
+            else form.submit();
+            return true;
+          },
+        }).catch(() => null);
+        answer(!!(results && results[0] && results[0].result));
+        return;
+      }
       if (message.type === "hdm-player") {
         // Whether the page's videos really play (their time moves): a page out of sight may not (CLAUDE.md). With each
         // one's place in the top page and the page's size in CSS pixels (`view`), for a test that taps a video; `frames`

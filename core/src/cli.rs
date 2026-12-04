@@ -350,6 +350,10 @@ pub fn native(input: &mut impl Read, output: &mut impl Write, dir: &Path) -> i32
             }
             // The extension's list: a stream's first picture and length, made here with the browser's cookies.
             Ok(r) if r.command == "preview" => preview(&r),
+            // The extension's own texts in the app's language; English while the app isn't running.
+            Ok(r) if r.command == "words" => {
+                control::send(dir, &Request { command: "words".into(), ..Default::default() }).unwrap_or_else(|_| control::extension_words())
+            }
             // A piece of a stream the extension fetches itself (YouTube's, §15), or its end.
             Ok(r) if r.command == "feed" => {
                 let request = Request { command: "feed".into(), feed: r.feed, track: r.track, init: r.init, data: r.data, end: r.end, failed: r.failed, ..Default::default() };

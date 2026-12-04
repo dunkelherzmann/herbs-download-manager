@@ -752,6 +752,8 @@
   "found.selected": "{n} seleccionados",
   "found.addToQueue": "Añadir a la cola",
   "found.download": "Descargar",
+  "found.soundOnly": "Solo el sonido",
+  "found.videoAndSound": "Video y sonido",
   "found.kind.videoSound": "Video con sonido",
   "found.kind.file": "Archivo",
   "found.pictureOf": "Imagen de {name}",
@@ -994,5 +996,16 @@
   "trash.daysAgo.other": "hace {n} días",
   "found.badge.file": "ARCHIVO",
   "found.badge.sound": "SONIDO",
-  "found.badge.video": "VIDEO"
+  "found.badge.video": "VIDEO",
+  "extension.ask.label": "¿Ocultar aquí el botón de Herb's Download Manager?",
+  "extension.ask.cancel": "Cancelar",
+  "extension.ask.hide": "Ocultar",
+  "extension.button.video": "Descargar este video con Herb's Download Manager",
+  "extension.button.sound": "Descargar este sonido con Herb's Download Manager",
+  "extension.button.picture": "Descargar esta imagen con Herb's Download Manager",
+  "extension.button.file": "Descargar este archivo con Herb's Download Manager",
+  "extension.button.downloading": "Descargando con Herb's Download Manager",
+  "extension.button.noAnswer": "Herb's Download Manager no respondió.",
+  "extension.button.updated": "La extensión de Herb's Download Manager se actualizó: vuelve a cargar la página.",
+  "extension.button.restarted": "La extensión de Herb's Download Manager se reinició para cargar su nueva versión: inténtalo de nuevo."
 }

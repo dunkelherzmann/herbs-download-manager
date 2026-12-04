@@ -187,6 +187,9 @@ pub struct Answer {
     /// The app isn't running (the browser extension then offers to open it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_running: bool,
+    /// words (browser extension): its own texts (`extension.*`) in the app's language, English where it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// A stream's preview for the extension's list (§15).
@@ -365,9 +368,17 @@ pub fn handle_browser(manager: &Manager, downloads: &Path, r: &Request) -> Answe
     match r.command.as_str() {
         "preview" => crate::cli::preview_with(r, manager.vault()),
         "open" => Answer { ok: true, ..Default::default() },
+        "words" => extension_words(),
         "add" | "scan" | "feed" => handle(manager, downloads, r),
         other => Answer::error(crate::language::text_with("browser.cantAsk", &[("command", other)])),
     }
+}
+
+/// The browser extension's own texts in the language in use, so the helper's button and its long-press pop-up speak it
+/// (they were English on a phone set to Spanish, 2026-12-04).
+pub fn extension_words() -> Answer {
+    let words = crate::language::table().into_iter().filter(|(key, _)| key.starts_with("extension.")).collect();
+    Answer { ok: true, words: Some(words), ..Default::default() }
 }
 
 fn remember_browser_sign_ins(manager: &Manager, r: &Request) {
@@ -447,6 +458,8 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
     };
     let count = |n: usize| if n == 1 { "1 download".to_string() } else { format!("{n} downloads") };
     match r.command.as_str() {
+        // The browser extension's texts, in the app's language (hdm passes the extension's ask on).
+        "words" => extension_words(),
         // A piece of a stream the browser fetches itself, or its end (§15).
         "feed" => {
             let Some(id) = r.feed.as_deref() else { return Answer::error(crate::language::text("browser.feedWhich")) };

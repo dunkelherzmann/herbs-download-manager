@@ -769,3 +769,27 @@ test("with both copies in Edge, the older one steps aside, the unpacked one when
   assert.deepEqual(plain(await answer(UNPACKED)), { version: mine, on: true });
   assert.equal(await answer("someoneelse"), null);
 });
+
+test("the helper's texts come from the app in its language, English when it doesn't answer", async () => {
+  const asked = [];
+  const words = { "extension.ask.cancel": "Cancelar", "extension.ask.hide": "Ocultar" };
+  const b = load({ native: (m) => { asked.push(m.command); return m.command === "words" ? { ok: true, words } : { ok: true }; } });
+  assert.deepEqual(plain(await b.ask({ type: "words" })), { words }, "the app's Spanish, as it gave it");
+  await b.ask({ type: "words" });
+  assert.deepEqual(asked.filter((c) => c === "words"), ["words"], "asked once a minute at most, not for every page");
+  const quiet = load({ native: () => { throw new Error("no host"); } });
+  assert.deepEqual(plain(await quiet.ask({ type: "words" })), { words: {} }, "none (content.js keeps English) without the app");
+  // content.js shows them in the long-press pop-up and on the button: every text it shows has its key.
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "extension", "content.js"), "utf8");
+  const en = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "en.json"), "utf8"));
+  const es = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "es.json"), "utf8"));
+  const keys = [...src.matchAll(/"(extension\.[a-zA-Z.]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 11, "content.js names its keys in full");
+  for (const key of keys) {
+    assert.ok(en[key], `en.json has ${key}`);
+    assert.ok(es[key], `es.json has ${key}`);
+  }
+  for (const [key, text] of Object.entries(en).filter(([k]) => k.startsWith("extension."))) {
+    assert.ok(src.includes(JSON.stringify(text).slice(1, -1)), `content.js keeps ${key}'s English as its fallback`);
+  }
+});

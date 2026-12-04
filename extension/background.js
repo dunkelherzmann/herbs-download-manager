@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.44";
+const SCRIPT_VERSION = "1.45";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -887,11 +887,27 @@ function nameFor(item, title) {
   return `${page}.${extensionFor(item)}`;
 }
 
+// The extension's own texts in the app's language (the helper's button and its long-press pop-up), asked of the app
+// at most once a minute, as its language can change; none (English) when it doesn't answer.
+let wordsAsked = null;
+async function appWords() {
+  if (wordsAsked && Date.now() - wordsAsked.at < 60000) return wordsAsked.words;
+  let words = {};
+  try {
+    const answer = await api.runtime.sendNativeMessage(HOST, { command: "words" });
+    if (answer && answer.ok && answer.words) words = answer.words;
+  } catch {}
+  wordsAsked = { at: Date.now(), words };
+  return words;
+}
+
 // The popup's questions.
 api.runtime.onMessage.addListener((message, sender, reply) => {
   (async () => {
     if (message.type === "hello") {
       reply({ script: SCRIPT_VERSION, aside: await steppedAside() });
+    } else if (message.type === "words") {
+      reply({ words: await appWords() });
     } else if (message.type === "state") {
       const tab = await api.tabs.get(message.tabId).catch(() => null);
       const order = await orderSetting();
