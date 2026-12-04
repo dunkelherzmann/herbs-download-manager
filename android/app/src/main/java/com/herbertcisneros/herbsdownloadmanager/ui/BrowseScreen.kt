@@ -270,11 +270,6 @@ private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave:
 }
 
 /**
- * Pull to reload [85]: pulling the page down from its top (its own scroll at 0) by more than a fifth of the screen
- * reloads it. The touches still reach the page.
- */
-@android.annotation.SuppressLint("ClickableViewAccessibility")
-/**
  * GeckoView tells Gecko where its view is on the screen only from `gatherTransparentRegion`, which the window calls
  * for a SurfaceView's parents and Compose's host of an Android view never passes on: Gecko kept the view at the
  * screen's top, and the page's accessibility places (TalkBack's focus box, a tap at a reported place) were the status
@@ -294,6 +289,11 @@ private fun tellPlaceOnScreen(view: GeckoView) {
     if (view.isAttachedToWindow) view.gatherTransparentRegion(android.graphics.Region())
 }
 
+/**
+ * Pull to reload [85]: pulling the page down from its top (its own scroll at 0) by more than a fifth of the screen
+ * reloads it. The touches still reach the page.
+ */
+@android.annotation.SuppressLint("ClickableViewAccessibility")
 private fun pullToReload(view: GeckoView, page: Page) {
     var top = 0f
     var atTop = false
