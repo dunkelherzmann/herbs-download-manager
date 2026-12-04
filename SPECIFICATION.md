@@ -65,6 +65,17 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
 - Protocols: HTTP and HTTPS.
 - **The browser extension** (`extension/`) is shared too: the desktop's browsers run it (Part II §13), and the Android
   app runs it unchanged inside its own browser (Part III §13), so a fix to how it finds or names files reaches both.
+- **Languages** (`core/languages/`, `core/src/language.rs`): every text a host shows comes from one language file,
+  `en.json` (flat `"key": "text"` entries, `{name}` places, `.one`/`.other` keys for texts that depend on a number), so
+  all hosts share one list; the core's own texts (statuses, sizes, times, queue, scheduler, messages) come from it too,
+  in the language the host picks (English when it picks none). English and Spanish (`es.json`, neutral Spanish with
+  "tú") are built in; a text a language lacks shows in English. A translation of the exported English file is imported
+  after checks: it reads as JSON, has `language.code`, isn't English; texts whose `{…}` places differ from English's
+  and keys the app doesn't have are left out and named in the message ("312 of 340 texts translated; the rest show in
+  English"). It is kept in the data folder's `languages/` across updates and can be removed; one with a built-in
+  code ("es") takes that one's place until removed. Tests fail when `es.json` lacks a key or a `{place}` differs, and
+  when a key is used in code but missing from `en.json` or listed there but unused. Today the Android app and the core
+  use it; the desktop's texts join with the egui rewrite.
 
 ## 2. The download list
 
@@ -1196,6 +1207,10 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   queue is done (Q4: the app can't sleep or shut down the phone).
 - **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data and go on by themselves over Wi-Fi),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show Thumbnails, and the Browser group (§16).
+- **Settings ▸ Language** (first, above the groups): Follow the Phone (the phone's language when the app has it, else
+  English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
+  and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own
+  (its preferences); the whole app, its notifications and the core's texts change at once.
 - A web page's password fields go to Android's autofill service (the phone's password manager), never to Sign-ins;
   Sign-ins (§9.1) stay for downloads from servers that ask.
 - The system's proxy (§9.2) is the desktop's: the Android app sets no proxy of its own for the core.

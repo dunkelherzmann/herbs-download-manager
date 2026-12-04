@@ -91,7 +91,7 @@ impl Joiner {
             } else if packed(data).is_some() {
                 Source::Packed { streams: BTreeMap::new() }
             } else {
-                return Err(JoinError::Damaged("A piece is neither MPEG-TS, MP4 with an init section, nor AAC or MP3 sound".into()));
+                return Err(JoinError::Damaged(crate::language::text("media.join.unknownPiece")));
             };
         }
         let spool = &mut self.spool;
@@ -107,7 +107,7 @@ impl Joiner {
             }
             Source::Packed { streams } => {
                 let Some((stream_type, pts, body)) = packed(data) else {
-                    return Err(JoinError::Damaged("A piece of the sound is neither AAC nor MP3".into()));
+                    return Err(JoinError::Damaged(crate::language::text("media.join.unknownSound")));
                 };
                 if discontinuity {
                     streams.values_mut().for_each(Stream::restart_clock);
@@ -178,8 +178,8 @@ impl Joiner {
         let mut tracks: Vec<Track> = tracks.into_iter().map(|(t, _)| t).collect();
         if self.still {
             // The first picture that stands on its own (a key frame), shown for a moment.
-            let mut video = tracks.into_iter().find(|t| t.kind == Kind::Video).ok_or_else(|| JoinError::Damaged("This stream has no picture".into()))?;
-            let first = *video.samples.iter().find(|s| s.sync).ok_or_else(|| JoinError::Damaged("The piece has no whole picture".into()))?;
+            let mut video = tracks.into_iter().find(|t| t.kind == Kind::Video).ok_or_else(|| JoinError::Damaged(crate::language::text("media.noPicture")))?;
+            let first = *video.samples.iter().find(|s| s.sync).ok_or_else(|| JoinError::Damaged(crate::language::text("media.join.noWholePicture")))?;
             video.samples = vec![super::Sample { dts: 0, cts: 0, duration: video.timescale.max(1), ..first }];
             video.edit = None;
             tracks = vec![video];
@@ -307,5 +307,5 @@ pub fn decrypt_aes128(data: &[u8], key: &[u8; 16], iv: &[u8; 16]) -> Result<Vec<
     use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
     cbc::Decryptor::<aes::Aes128>::new(key.into(), iv.into())
         .decrypt_padded_vec_mut::<Pkcs7>(data)
-        .map_err(|_| JoinError::Damaged("A piece couldn't be decrypted with its key".into()))
+        .map_err(|_| JoinError::Damaged(crate::language::text("media.join.cantDecrypt")))
 }

@@ -85,6 +85,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     @Volatile private var closed = false
 
     init {
+        Words.use(ctx, dataDir.path)
         core.useAppTrash(File(dataDir, "Trash").path)
         refresh()
         poll = scope.launch {
@@ -172,7 +173,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
                     queueHeld = core.queueRunning()
                     core.pause(heldBack)
                     core.stopQueue()
-                    if (heldBack.isNotEmpty() || queueHeld) showNote("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)")
+                    if (heldBack.isNotEmpty() || queueHeld) showNote(t("model.waitingForWifi"))
                 }
             } else if (heldBack.isNotEmpty() || queueHeld) {
                 if (queueHeld) core.startQueue()
@@ -209,8 +210,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         val page = request?.pageFor(url)
         val r = if (page != null) core.addFromPage(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly, page)
         else core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
-        if (start && !go) showNote("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)")
-        else if (r.asMirror) showNote("Added as a mirror of “${core.rows().firstOrNull { it.id == r.id }?.name}”")
+        if (start && !go) showNote(t("model.waitingForWifi"))
+        else if (r.asMirror) showNote(t("model.addedAsMirror", "name" to core.rows().firstOrNull { it.id == r.id }?.name))
         refresh()
         return r
     }
@@ -293,9 +294,9 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         val kept = core.remove(ids, files)
         refresh()
         refreshTrash()
-        val text = if (kept.isEmpty()) "${ids.size} removed"
-        else "${ids.size} removed; ${kept.size} file${if (kept.size == 1) "" else "s"} couldn't go to the Trash"
-        showNote(text, "Undo") { undoDelete() }
+        val text = if (kept.isEmpty()) tn("model.removed", ids.size)
+        else tn("model.removedKept", kept.size, "removed" to ids.size)
+        showNote(text, t("common.undo")) { undoDelete() }
     }
 
     /** Move to Trash: the entries and their files go to the app's Trash (☰ ▸ Trash); "N moved to the Trash" with Undo. */
@@ -307,9 +308,9 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         val kept = core.remove(ids, true)
         refresh()
         refreshTrash()
-        val text = if (kept.isEmpty()) "${ids.size} moved to the Trash"
-        else "${ids.size} moved to the Trash; ${kept.size} file${if (kept.size == 1) "" else "s"} couldn't go"
-        showNote(text, "Undo") { undoDelete() }
+        val text = if (kept.isEmpty()) tn("model.trashed", ids.size)
+        else tn("model.trashedKept", kept.size, "moved" to ids.size)
+        showNote(text, t("common.undo")) { undoDelete() }
     }
 
     /**
@@ -329,7 +330,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         val left = kept.filter { runCatching { !java.io.File(it).delete() }.getOrDefault(true) && java.io.File(it).exists() }
         refresh()
         refreshTrash()
-        showNote(if (left.isEmpty()) "${ids.size} deleted" else "${ids.size} deleted; ${left.size} file${if (left.size == 1) "" else "s"} couldn't be")
+        showNote(if (left.isEmpty()) tn("model.deleted", ids.size) else tn("model.deletedKept", left.size, "deleted" to ids.size))
     }
 
     fun undoDelete() {
@@ -337,7 +338,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
             val n = withContext(Dispatchers.IO) { core.undoRemove() }
             refresh()
             refreshTrash()
-            showNote(if (n == 0u) "Nothing to undo" else "$n put back")
+            showNote(if (n == 0u) t("model.nothingToUndo") else tn("model.putBack", n.toLong()))
         }
     }
 
@@ -346,7 +347,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
             val problems = withContext(Dispatchers.IO) { core.restoreFromTrash(ids) }
             refresh()
             refreshTrash()
-            showNote(problems.firstOrNull() ?: "${ids.size} restored")
+            showNote(problems.firstOrNull() ?: tn("model.restored", ids.size))
         }
     }
 

@@ -74,10 +74,12 @@ class ShotsTest : Base() {
         File(dir, "$name-$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
     /** The screen as a picture, and beside it NAME-MODE.controls.json: each control's role, label, place and size. */
-    private fun shot(name: String, wait: Long = 700) {
+    private fun shot(name: String, wait: Long = 700, controls: Boolean = true) {
         rule.waitForIdle()
         Thread.sleep(wait)
         save(name, InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        // A tooltip's popup leaves no Compose hierarchy to list while it's up: its picture comes without the list.
+        if (!controls) return
         // A sheet or dialog's window can still be appearing: a few tries.
         val list = (1..10).firstNotNullOfOrNull { runCatching { controls() }.getOrElse { Thread.sleep(300); null } } ?: controls()
         File(dir, "$name-$mode.controls.json").writeText(list)
@@ -132,6 +134,83 @@ class ShotsTest : Base() {
     }
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
+
+    /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
+    @Test fun spanishPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val go = { screen: com.herbertcisneros.herbsdownloadmanager.ui.Screen ->
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(screen) }
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+        rule.waitForIdle()
+        shot("es-main-empty")
+        model.startQueue()
+        model.setSettings(model.settings.value.copy(speedLimit = 3_000_000uL))
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        val slow = addDirect("$L/slow.bin")
+        addDirect("$NR/test.bin")
+        addDirect("$M1/small.bin", start = false)
+        waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
+        Thread.sleep(2500)
+        shot("es-main")
+        rule.onNodeWithContentDescription(t("parts.mainMenu")).performClick()
+        shot("es-main-menu")
+        back()
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(slow))
+        Thread.sleep(1500)
+        shot("es-detail")
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
+        shot("es-settings")
+        rule.onNodeWithText(t("settings.subtitles")).performScrollTo()
+        shot("es-settings-2")
+        rule.onNodeWithText(t("settings.serverLimits")).performScrollTo()
+        shot("es-settings-3")
+        repeat(3) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
+        shot("es-settings-4")
+        // An imported language (a translator's German file with two texts) with its Remove button, and Remove's question.
+        com.herbertcisneros.herbsdownloadmanager.core.languageImport(model.dataDir.path,
+            org.json.JSONObject().put("language.code", "de").put("language.name", "Deutsch").put("languages.title", "Sprache").put("filter.paused", "Angehalten").toString())
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Language)
+        shot("es-language")
+        rule.onNodeWithContentDescription(t("languages.remove.tip", "language" to "Deutsch")).performClick()
+        shot("es-language-remove")
+        rule.onNodeWithText(t("common.cancel")).performClick()
+        rule.onNodeWithContentDescription(t("languages.remove.tip", "language" to "Deutsch")).performTouchInput { longClick() }
+        shot("es-language-tip", wait = 300, controls = false)
+        // A tap elsewhere lets the tooltip go (it stays while the screen is untouched).
+        rule.onNodeWithText(t("languages.howTo")).performClick()
+        waitUntil { !shown(androidx.compose.ui.test.hasText(t("languages.remove.tip", "language" to "Deutsch"))) }
+        importResults("es")
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+        Thread.sleep(800)
+        shot("language")
+        rule.onNodeWithContentDescription("Remove Deutsch").performClick()
+        shot("language-remove")
+        rule.onNodeWithText("Cancel").performClick()
+        importResults("en")
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+        rule.onNodeWithText("Language").assertExists()
+        shot("settings-language")
+        model.stopQueue()
+        model.pause(model.rows.value.map { it.id })
+    }
+
+    /** Import's result dialog, as an import of a German file says it: all texts, then some left out and named. */
+    private fun importResults(prefix: String) {
+        val dir = model.dataDir.path
+        val english = org.json.JSONObject(com.herbertcisneros.herbsdownloadmanager.core.englishLanguageFile())
+        val whole = org.json.JSONObject(english.toString()).put("language.code", "de").put("language.name", "Deutsch")
+        val part = org.json.JSONObject().put("language.code", "de").put("language.name", "Deutsch").put("languages.title", "Sprache")
+            .put("status.failed", "Fehler ({grund})").put("menu.oldCommand", "Alt")
+        for ((name, json) in listOf("all" to whole, "some" to part)) {
+            val text = com.herbertcisneros.herbsdownloadmanager.core.languageImport(dir, json.toString()).message
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.languageMessage = text }
+            shot("$prefix-import-$name".removePrefix("en-"))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.languageMessage = null }
+        }
+    }
 
     @Test fun pictures() {
         assumeTrue(mode != null)

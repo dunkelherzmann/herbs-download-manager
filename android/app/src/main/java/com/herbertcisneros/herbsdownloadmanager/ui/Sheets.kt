@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -129,26 +131,26 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         dropYouTube()
         page = false
         val url = link.trim()
-        if (findLinks(url).isEmpty()) { sizeLine = if (url.isEmpty()) "" else "Enter a web link (http, https or ftp)"; return@LaunchedEffect }
+        if (findLinks(url).isEmpty()) { sizeLine = if (url.isEmpty()) "" else t("sheets.enterLink"); return@LaunchedEffect }
         if (YouTube.isLink(url)) {
             // android-bugs.md: a pasted YouTube link listed the page's pictures. Its player is asked instead.
-            sizeLine = "Looking at the YouTube video…"
+            sizeLine = t("sheets.lookingYouTube")
             delay(500)
             when (val look = YouTube.look(ctx, url)) {
                 is YouTube.Look.Video -> {
                     youtube = look
                     val item = look.item
-                    if (!nameTyped) name = "${item.optString("title").ifEmpty { "YouTube video" }}.mp4"
+                    if (!nameTyped) name = "${item.optString("title").ifEmpty { t("sheets.youtubeVideo") }}.mp4"
                     size = item.optLong("size").toULong()
-                    sizeLine = listOf("YouTube video", item.optString("quality"), lengthText(item.optDouble("seconds")), bytesText(item.optLong("size").toULong()))
+                    sizeLine = listOf(t("sheets.youtubeVideo"), item.optString("quality"), lengthText(item.optDouble("seconds")), bytesText(item.optLong("size").toULong()))
                         .filter { it.isNotEmpty() }.joinToString(" · ")
                 }
-                YouTube.Look.Live -> sizeLine = "A live video: it can be downloaded once the broadcast has ended"
+                YouTube.Look.Live -> sizeLine = t("sheets.live")
                 is YouTube.Look.Problem -> sizeLine = look.text
             }
             return@LaunchedEffect
         }
-        sizeLine = "Checking…"
+        sizeLine = t("sheets.checking")
         delay(500)
         // A download a page started is checked as the page asked for it: its cookies and address for the link's site.
         val info = withContext(Dispatchers.IO) {
@@ -159,16 +161,16 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         val i = info.getOrNull() ?: return@LaunchedEffect
         if (i.page) {
             page = true
-            sizeLine = "A web page: Download lists the files and media on it"
+            sizeLine = t("sheets.webPage")
             return@LaunchedEffect
         }
         size = i.size
         if (!nameTyped) name = i.name
         val total = i.size?.let { bytesText(it) }
         var line = when {
-            total != null && i.resumable -> "$total, resumable"
-            total != null -> "$total, can't resume"
-            else -> "size unknown, can't resume"
+            total != null && i.resumable -> t("sheets.resumable", "total" to total)
+            total != null -> t("sheets.cantResume", "total" to total)
+            else -> t("sheets.sizeUnknown")
         }
         // Said now rather than when the download fails (free space).
         val space = i.size?.let { spaceProblem(folder, it) }
@@ -182,7 +184,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 val p = model.core.earlyProgress(token) ?: break
                 if (p.downloaded > 0u) {
                     val whole = p.size?.let { p.downloaded >= it } ?: false
-                    sizeLine = line + if (whole) " — already downloaded" else " — ${bytesText(p.downloaded)} downloaded already"
+                    sizeLine = line + " — " + if (whole) t("sheets.alreadyDownloaded") else t("sheets.downloadedAlready", "bytes" to bytesText(p.downloaded))
                 }
             }
         }
@@ -192,15 +194,15 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         uri ?: return@rememberLauncherForActivityResult
         val path = treeUriToPath(uri)
         when {
-            path == null -> problem = "Herb's DM can save only on the phone's own storage."
-            !canWriteIn(path) -> problem = "Android lets Herb's DM save in Download and Documents, and folders in them, but not in “${folderName(path)}”."
+            path == null -> problem = t("sheets.onlyPhoneStorage")
+            !canWriteIn(path) -> problem = t("sheets.folderNotAllowed", "folder" to folderName(path))
             else -> { folder = path; model.rememberFolder(path) }
         }
     }
 
     fun add(start: Boolean, plan: AddPlan? = null, keptName: String? = null) {
         val url = link.trim()
-        if (findLinks(url).isEmpty()) { sizeLine = "Enter a web link (http, https or ftp)"; return }
+        if (findLinks(url).isEmpty()) { sizeLine = t("sheets.enterLink"); return }
         youtube?.let { yt ->
             youtube = null
             val chosen = name.trim().ifEmpty { null }.takeIf { nameTyped }
@@ -208,7 +210,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             model.scope.launch(Dispatchers.Main) {
                 val answer = YouTube.add(yt, start, chosen)
                 model.refresh()
-                if (answer?.optBoolean("ok") != true) model.showNote(answer?.optString("error")?.ifEmpty { null } ?: "Herb's DM couldn't add the YouTube video")
+                if (answer?.optBoolean("ok") != true) model.showNote(answer?.optString("error")?.ifEmpty { null } ?: t("sheets.couldntAddYouTube"))
             }
             ui.onAdded?.invoke(name, start)
             return
@@ -237,13 +239,13 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
 
     ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)) {
-            Text("New Download", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (request.from != null) Secondary("From ${request.from}, with its cookies", Modifier.padding(top = 2.dp))
+            Text(t("sheets.title"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (request.from != null) Secondary(t("sheets.from", "from" to request.from), Modifier.padding(top = 2.dp))
             Spacer(Modifier.padding(4.dp))
             OutlinedTextField(
-                link, { link = it }, label = { Text("Link") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("link"),
+                link, { link = it }, label = { Text(t("sheets.link")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("link"),
                 trailingIcon = {
-                    TipButton(Icons.Outlined.ContentPaste, "Paste link", "Paste: put the clipboard's text in this field") {
+                    TipButton(Icons.Outlined.ContentPaste, t("sheets.pasteLink"), t("sheets.pasteTip")) {
                         findLinks(clipboardText(ctx)).firstOrNull()?.let { link = it }
                     }
                 },
@@ -251,62 +253,60 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             // Mirrors: its word over what it is (or how many), and a framed + Add.
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Mirrors", style = MaterialTheme.typography.bodyLarge)
+                    Text(t("sheets.mirrors"), style = MaterialTheme.typography.bodyLarge)
                     Secondary(
                         when (mirrors.size) {
-                            0 -> "none · other servers with the same file"
-                            1 -> "1 mirror"
-                            else -> "${mirrors.size} mirrors"
+                            0 -> t("sheets.mirrorsNone")
+                            else -> tn("sheets.mirrorsCount", mirrors.size)
                         },
                     )
                 }
-                OutlinedButton(onClick = { mirrors.add("") }) { Text("+ Add") }
+                OutlinedButton(onClick = { mirrors.add("") }) { Text(t("sheets.addMirror")) }
             }
             mirrors.forEachIndexed { i, m ->
                 OutlinedTextField(
-                    m, { mirrors[i] = it }, singleLine = true, label = { Text("Mirror") }, modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { TipButton(Icons.Outlined.Close, "Remove mirror", "Remove: take this mirror off the list") { mirrors.removeAt(i) } },
+                    m, { mirrors[i] = it }, singleLine = true, label = { Text(t("sheets.mirror")) }, modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { TipButton(Icons.Outlined.Close, t("sheets.removeMirror"), t("sheets.removeMirrorTip")) { mirrors.removeAt(i) } },
                 )
             }
-            OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
+            OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text(t("sheets.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
             // Save to: an outlined field showing the folder; its folder button opens Android's folder picker.
             OutlinedTextField(
-                folderName(folder), {}, readOnly = true, singleLine = true, label = { Text("Save to") },
+                folderName(folder), {}, readOnly = true, singleLine = true, label = { Text(t("sheets.saveTo")) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("saveTo"),
                 trailingIcon = {
-                    TipButton(Icons.Outlined.FolderOpen, "Choose folder", "Choose folder: pick where the file is saved") { pickFolder.launch(null) }
+                    TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) }
                 },
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("Connections", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text(t("sheets.connections"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Stepper(connections, onChange = { connections = it })
             }
             Secondary(sizeLine, Modifier.padding(vertical = 4.dp).testTag("size"))
             if (stream) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Stream: Only the sound", Modifier.weight(1f))
-                    Switch(soundOnly, { soundOnly = it }, Modifier.semanticsLabel("Stream: Only the sound"))
+                    Text(t("sheets.soundOnly"), Modifier.weight(1f))
+                    Switch(soundOnly, { soundOnly = it }, Modifier.semanticsLabel(t("sheets.soundOnly")))
                 }
             }
             HorizontalDivider(Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = { close() }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurface) }
-                OutlinedButton(onClick = { add(false) }) { Text("Add to Queue") }
-                Button(onClick = { add(true) }) { Text("Download") }
+                TextButton(onClick = { close() }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
+                OutlinedButton(onClick = { add(false) }) { Text(t("sheets.addToQueue")) }
+                Button(onClick = { add(true) }) { Text(t("sheets.download")) }
             }
         }
     }
 
     clash?.let { c ->
-        val what = if (c.plan.finished) "file" else "download"
         TopAlertDialog(
             onDismissRequest = { clash = null },
-            title = { Text("“${name.ifEmpty { c.plan.keptName }}” is already there") },
-            text = { Text("Skip the new link, replace the existing $what (it goes to the Trash), or keep both, the new one as “${c.plan.keptName}”.") },
-            confirmButton = { Button(onClick = { clash = null; add(c.start, c.plan, c.plan.keptName) }) { Text("Keep Both") } },
+            title = { Text(t("sheets.alreadyThere", "name" to name.ifEmpty { c.plan.keptName })) },
+            text = { Text(if (c.plan.finished) t("sheets.clashFile", "kept" to c.plan.keptName) else t("sheets.clashDownload", "kept" to c.plan.keptName)) },
+            confirmButton = { Button(onClick = { clash = null; add(c.start, c.plan, c.plan.keptName) }) { Text(t("sheets.keepBoth")) } },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { clash = null; close() }) { Text("Skip") }
+                    TextButton(onClick = { clash = null; close() }) { Text(t("sheets.skip")) }
                     TextButton(onClick = {
                         clash = null
                         scope.launch {
@@ -316,12 +316,12 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                             }
                             add(c.start, c.plan)
                         }
-                    }) { Text("Replace") }
+                    }) { Text(t("sheets.replace")) }
                 }
             },
         )
     }
-    problem?.let { p -> Question("Can't save there", p, "OK", onDismiss = { problem = null }) { problem = null } }
+    problem?.let { p -> Question(t("sheets.cantSaveThere"), p, t("common.ok"), onDismiss = { problem = null }) { problem = null } }
 }
 
 /** More, in selection mode: the rest of the context menu (spec §4.1), items that don't apply hidden or dimmed. */
@@ -336,7 +336,7 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         // Its first line says what the commands act on: the download's name, or how many.
         Secondary(
-            one?.name ?: "${rows.size} downloads",
+            one?.name ?: tn("sheets.downloads", rows.size),
             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("moreTitle"),
         )
         @Composable fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
@@ -346,23 +346,23 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
                 headlineContent = { Text(text, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) },
                 modifier = Modifier.then(if (enabled) Modifier.clickableRow { onClose(); action() } else Modifier),
             )
-        item("Open", finished) { one?.path?.let { openFile(ctx, it) } }
-        item("Rename…", finished) { ui.ask = Ask.Rename(one!!.id) }
-        item("Move To…", finished) { ui.ask = Ask.Move(one!!.id) }
-        item("Note…", one != null) { ui.ask = Ask.Note(one!!.id) }
+        item(t("common.open"), finished) { one?.path?.let { openFile(ctx, it) } }
+        item(t("sheets.rename"), finished) { ui.ask = Ask.Rename(one!!.id) }
+        item(t("sheets.moveTo"), finished) { ui.ask = Ask.Move(one!!.id) }
+        item(t("sheets.note"), one != null) { ui.ask = Ask.Note(one!!.id) }
         HorizontalDivider()
         // Add Mirror… on a finished download too (spec M3: used when it restarts); connections only while unfinished.
-        item("Add Mirror…", one != null) { ui.ask = Ask.AddMirror(one!!.id) }
+        item(t("sheets.addMirrorMore"), one != null) { ui.ask = Ask.AddMirror(one!!.id) }
         if (rows.none { it.status.isFinished }) {
-            item("Add Connection") { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections + 1u).coerceAtMost(32u)) }; ui.model.refresh() }
-            item("Remove Connection") { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections - 1u).coerceAtLeast(1u)) }; ui.model.refresh() }
+            item(t("sheets.addConnection")) { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections + 1u).coerceAtMost(32u)) }; ui.model.refresh() }
+            item(t("sheets.removeConnection")) { rows.forEach { ui.model.core.setConnections(it.id, (it.allowedConnections - 1u).coerceAtLeast(1u)) }; ui.model.refresh() }
         }
-        item("Restart") { ui.ask = Ask.Restart(ids) }
+        item(t("sheets.restart")) { ui.ask = Ask.Restart(ids) }
         HorizontalDivider()
-        item("Copy Link") {
+        item(t("common.copyLink")) {
             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Links", rows.joinToString("\n") { it.url }))
         }
-        item("Properties", one != null) { ui.go(Screen.Detail(one!!.id)) }
+        item(t("sheets.properties"), one != null) { ui.go(Screen.Detail(one!!.id)) }
         // The sheet ends at its last item, with only the gesture bar's room under it.
         Spacer(Modifier.navigationBarsPadding())
     }
@@ -377,8 +377,8 @@ fun Stepper(value: UInt, onChange: (UInt) -> Unit) {
         Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TipButton(Icons.Outlined.Remove, "Fewer connections", "Fewer connections: from 1 to 32", enabled = value > 1u) { onChange(value - 1u) }
+        TipButton(Icons.Outlined.Remove, t("sheets.fewerConnections"), t("sheets.fewerConnectionsTip"), enabled = value > 1u) { onChange(value - 1u) }
         Text("$value", Modifier.width(32.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        TipButton(Icons.Outlined.Add, "More connections", "More connections: from 1 to 32", enabled = value < 32u) { onChange(value + 1u) }
+        TipButton(Icons.Outlined.Add, t("sheets.moreConnections"), t("sheets.moreConnectionsTip"), enabled = value < 32u) { onChange(value + 1u) }
     }
 }

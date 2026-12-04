@@ -486,7 +486,7 @@ impl DownloadManager {
     pub fn browser_message(&self, json: String, downloads: String) -> String {
         let answer = match serde_json::from_str::<hd_core::control::Request>(&json) {
             Ok(r) => hd_core::control::handle_browser(&self.inner, std::path::Path::new(&downloads), &r),
-            Err(e) => hd_core::control::Answer { error: Some(format!("Not a request: {e}")), ..Default::default() },
+            Err(e) => hd_core::control::Answer { error: Some(hd_core::language::text_with("browser.notRequest", &[("error", &e.to_string())])), ..Default::default() },
         };
         serde_json::to_string(&answer).unwrap_or_else(|_| r#"{"ok":false}"#.into())
     }
@@ -687,7 +687,7 @@ impl DownloadManager {
                 .into_iter()
                 .map(|f| FoundLink {
                     stream: f.kind == hd_core::media::scan::Kind::Stream,
-                    kind: f.kind.word().into(),
+                    kind: hd_core::language::text(f.kind.key()),
                     url: f.url,
                     name: f.name,
                     size: f.size,
@@ -700,7 +700,7 @@ impl DownloadManager {
     /// Settings' stream quality, or a live one's playlist. `None` when it can't be downloaded.
     pub fn youtube_found(&self, line: String) -> Option<FoundLink> {
         let f = hd_core::media::youtube::found(&line, self.inner.settings().stream_choice().quality)?;
-        Some(FoundLink { stream: true, kind: if f.url.starts_with("hdm-feed:") { "YouTube video".into() } else { f.kind.word().into() }, url: f.url, name: f.name, size: f.size })
+        Some(FoundLink { stream: true, kind: if f.url.starts_with("hdm-feed:") { hd_core::language::text("media.youtubeVideo") } else { hd_core::language::text(f.kind.key()) }, url: f.url, name: f.name, size: f.size })
     }
 
     /// The Download window's view (§6), or nothing if the download was removed.
@@ -717,8 +717,8 @@ impl DownloadManager {
                     host: reqwest_host(&c.source),
                     // An open-ended stream (one connection, no Range) has no end: it fetches the rest of the file.
                     range_text: match (c.start, c.end) {
-                        (0, 0) if c.bytes > 0 || c.speed > 0 => "whole file".into(),
-                        (start, 0) if start > 0 => format!("from {}", format::bytes(start)),
+                        (0, 0) if c.bytes > 0 || c.speed > 0 => hd_core::language::text("connection.wholeFile"),
+                        (start, 0) if start > 0 => hd_core::language::text_with("connection.from", &[("start", &format::bytes(start))]),
                         (_, 0) => String::new(),
                         (0, end) => format!("0–{}", format::bytes(end)),
                         (start, end) => format!("{}–{}", format::bytes(start), format::bytes(end)),
@@ -734,6 +734,7 @@ impl DownloadManager {
                 .map(|s| SourceRow {
                     is_original: s.url == original,
                     status_text: s.status.text(),
+                    failed: matches!(s.status, hd_core::transfer::SourceStatus::Failed(_) | hd_core::transfer::SourceStatus::DifferentFile | hd_core::transfer::SourceStatus::FileChanged),
                     url: s.url,
                     enabled: s.enabled,
                     active: s.active as u32,
@@ -818,12 +819,12 @@ pub fn filter_matches(filter: Filter, status: DownloadStatus) -> bool {
 
 #[uniffi::export]
 pub fn filter_title(filter: Filter) -> String {
-    CoreFilter::from(filter).title().to_string()
+    hd_core::language::text(CoreFilter::from(filter).key())
 }
 
 #[uniffi::export]
 pub fn file_kind_title(kind: FileKind) -> String {
-    CoreKind::from(kind).title().to_string()
+    hd_core::language::text(CoreKind::from(kind).key())
 }
 
 /// "2.4 MB/s" for the footer's total speed.
@@ -861,7 +862,9 @@ pub fn played_is_playlist(seen: String) -> bool {
 /// pictures (a video site's thumbnails) don't stand for its video.
 #[uniffi::export]
 pub fn scan_needs_player(scan: PageScan) -> bool {
-    !scan.found.iter().any(|f| f.stream || f.kind == "Video" || f.kind == "Sound")
+    // The words are the ones `scan_page` made, in the language in use then (or English).
+    let (video, sound) = (hd_core::language::text("media.kind.video"), hd_core::language::text("media.kind.audio"));
+    !scan.found.iter().any(|f| f.stream || f.kind == "Video" || f.kind == "Sound" || f.kind == video || f.kind == sound)
 }
 
 /// The video a YouTube link names, when it names one (§15): the app opens it out of sight with `youtube_script` and
@@ -1026,6 +1029,8 @@ pub struct SourceRow {
     pub is_original: bool,
     pub enabled: bool,
     pub status_text: String,
+    /// It failed or turned out not to be the same file (shown in red).
+    pub failed: bool,
     pub active: u32,
     pub speed_text: String,
     pub bytes_text: String,
@@ -1397,4 +1402,71 @@ impl DownloadManager {
 #[uniffi::export]
 pub fn link_name(url: String) -> String {
     hd_core::manager::name_from_url(&url)
+}
+
+// --- Languages (the language file) -----------------------------------------------------------------------------------
+
+/// A language to pick in Settings ▸ Language.
+#[derive(uniffi::Record)]
+pub struct LanguageInfo {
+    pub code: String,
+    pub name: String,
+    /// Imported by the user (it can be removed); else built in.
+    pub imported: bool,
+    pub translated: u32,
+    pub total: u32,
+}
+
+/// What an import did: the language's code and the message to show.
+#[derive(uniffi::Record)]
+pub struct LanguageImport {
+    pub code: String,
+    pub message: String,
+}
+
+/// The languages to pick from: the built-in ones, then the imported ones in the data folder's `languages/`.
+#[uniffi::export]
+pub fn language_list(data_dir: String) -> Vec<LanguageInfo> {
+    hd_core::language::list(std::path::Path::new(&data_dir))
+        .into_iter()
+        .map(|l| LanguageInfo { code: l.code, name: l.name, imported: l.imported, translated: l.translated, total: l.total })
+        .collect()
+}
+
+/// The language to use: `picked` (None follows the system) if the app has it, else the first of the system's
+/// languages it has, else English.
+#[uniffi::export]
+pub fn language_choose(data_dir: String, picked: Option<String>, system: Vec<String>) -> String {
+    hd_core::language::choose(std::path::Path::new(&data_dir), picked.as_deref(), &system)
+}
+
+/// Makes `code` the language every text answers in.
+#[uniffi::export]
+pub fn language_set(data_dir: String, code: String) {
+    hd_core::language::set(std::path::Path::new(&data_dir), &code)
+}
+
+/// Every key and its text in the language in use (English where it has none).
+#[uniffi::export]
+pub fn language_table() -> std::collections::HashMap<String, String> {
+    hd_core::language::table().into_iter().collect()
+}
+
+/// The English language file, complete for this version, to export.
+#[uniffi::export]
+pub fn english_language_file() -> String {
+    hd_core::language::ENGLISH_FILE.to_string()
+}
+
+/// Checks a language file's text and keeps it in the data folder.
+#[uniffi::export]
+pub fn language_import(data_dir: String, json: String) -> Result<LanguageImport, CoreError> {
+    let report = hd_core::language::import(std::path::Path::new(&data_dir), &json).map_err(|text| CoreError::Message { text })?;
+    Ok(LanguageImport { message: hd_core::language::import_message(&report), code: report.code })
+}
+
+/// Takes an imported language away (a built-in one with its code comes back).
+#[uniffi::export]
+pub fn language_remove(data_dir: String, code: String) -> Result<(), CoreError> {
+    message(hd_core::language::remove(std::path::Path::new(&data_dir), &code))
 }

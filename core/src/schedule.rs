@@ -4,6 +4,8 @@
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
 
+use crate::language::{text, text_with};
+
 /// What happens once the queue has nothing left to download (Q4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -143,13 +145,31 @@ impl Schedule {
     pub fn next_text(&self, from: i64) -> Option<String> {
         let (t, event) = self.next_event(from)?;
         let when = Local.timestamp_opt(t, 0).earliest()?;
-        let verb = if event == Event::Start { "starts" } else { "stops" };
+        let time = when.format("%H:%M").to_string();
+        let start = event == Event::Start;
         Some(if when.date_naive() == local_date(from) {
-            format!("{verb} at {}", when.format("%H:%M"))
+            let key = if start { "schedule.next.startsAt" } else { "schedule.next.stopsAt" };
+            text_with(key, &[("time", &time)])
         } else {
-            format!("{verb} {} at {}", when.format("%a"), when.format("%H:%M"))
+            let day = day_name(when.weekday());
+            let key = if start { "schedule.next.startsOn" } else { "schedule.next.stopsOn" };
+            text_with(key, &[("day", &day), ("time", &time)])
         })
     }
+}
+
+/// A weekday's short name in the language in use.
+pub fn day_name(day: chrono::Weekday) -> String {
+    use chrono::Weekday::*;
+    text(match day {
+        Mon => "schedule.day.mon",
+        Tue => "schedule.day.tue",
+        Wed => "schedule.day.wed",
+        Thu => "schedule.day.thu",
+        Fri => "schedule.day.fri",
+        Sat => "schedule.day.sat",
+        Sun => "schedule.day.sun",
+    })
 }
 
 /// "01:30" → minutes after midnight.

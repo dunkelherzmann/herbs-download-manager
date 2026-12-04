@@ -197,7 +197,7 @@ impl std::fmt::Display for JoinError {
         match self {
             JoinError::Io(e) => write!(f, "{e}"),
             JoinError::Unsupported(what) | JoinError::Damaged(what) => write!(f, "{what}"),
-            JoinError::NoSound => write!(f, "This stream has no sound to save"),
+            JoinError::NoSound => write!(f, "{}", crate::language::text("media.noSoundToSave")),
         }
     }
 }

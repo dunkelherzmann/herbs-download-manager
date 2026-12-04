@@ -1,6 +1,8 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
 import androidx.compose.material3.Icon
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
@@ -64,7 +66,7 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
     var filter by remember { mutableStateOf("") }
     var mirrors by remember { mutableStateOf(false) }
     var soundOnly by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(if (s.page != null) "Looking through the page…" else null) }
+    var status by remember { mutableStateOf<String?>(if (s.page != null) t("addLinks.looking") else null) }
     val folder = remember { model.saveFolder() }
 
     LaunchedEffect(s) {
@@ -75,7 +77,7 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
             scan.getOrNull()?.let { page ->
                 found.clear()
                 found.addAll(page.found.map { f -> Found(f.url, f.name, f.stream).also { it.size = f.size } })
-                status = if (page.found.isEmpty()) "No files or media on this page" else null
+                status = if (page.found.isEmpty()) t("addLinks.noMedia") else null
             }
             return@LaunchedEffect
         }
@@ -95,34 +97,35 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
     val shown = found.filter { filter.isEmpty() || it.name.contains(filter, true) || it.url.contains(filter, true) }
     val checked = found.filter { it.checked }
     TabScaffold(
-        ui, "Add Links", s.from,
+        ui, t("addLinks.title"), s.from,
         foot = {
             run {
                 Column(Modifier.padding(16.dp, 8.dp)) {
                     val downloads = if (mirrors && checked.isNotEmpty()) 1 else checked.size
-                    val withMirror = if (mirrors && checked.size > 1) ", 1 with a mirror" else ""
-                    Text("${checked.size} link${if (checked.size == 1) "" else "s"} checked: $downloads download${if (downloads == 1) "" else "s"}$withMirror", style = MaterialTheme.typography.bodyMedium)
+                    val withMirror = if (mirrors && checked.size > 1) t("addLinks.withMirror") else ""
+                    Text(t("addLinks.checkedLine", "links" to tn("addLinks.linksChecked", checked.size), "downloads" to tn("addLinks.downloads", downloads),
+                            "mirror" to withMirror), style = MaterialTheme.typography.bodyMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        TextButton(onClick = { ui.back() }) { Text("Cancel") }
-                        OutlinedButton(onClick = { add(ui, checked, folder, mirrors, soundOnly, start = false) }, enabled = checked.isNotEmpty()) { Text("Add to Queue") }
-                        Button(onClick = { add(ui, checked, folder, mirrors, soundOnly, start = true) }, enabled = checked.isNotEmpty()) { Text("Download") }
+                        TextButton(onClick = { ui.back() }) { Text(t("common.cancel")) }
+                        OutlinedButton(onClick = { add(ui, checked, folder, mirrors, soundOnly, start = false) }, enabled = checked.isNotEmpty()) { Text(t("addLinks.addToQueue")) }
+                        Button(onClick = { add(ui, checked, folder, mirrors, soundOnly, start = true) }, enabled = checked.isNotEmpty()) { Text(t("addLinks.download")) }
                     }
                 }
             }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            OutlinedTextField(filter, { filter = it }, label = { Text("Filter") }, singleLine = true,
+            OutlinedTextField(filter, { filter = it }, label = { Text(t("addLinks.filter")) }, singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("filter"))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Secondary("${found.size} found · ${checked.size} checked", Modifier.weight(1f))
-                TextButton(onClick = { val all = shown.all { it.checked }; shown.forEach { it.checked = !all } }) { Text("Check All") }
+                Secondary(t("addLinks.counts", "found" to found.size, "checked" to checked.size), Modifier.weight(1f))
+                TextButton(onClick = { val all = shown.all { it.checked }; shown.forEach { it.checked = !all } }) { Text(t("addLinks.checkAll")) }
             }
             status?.let { Secondary(it, Modifier.padding(horizontal = 16.dp)) }
             LazyColumn(Modifier.weight(1f)) {
                 items(shown, key = { it.url }) { f ->
                     Row(Modifier.fillMaxWidth().clickable { f.checked = !f.checked }.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(f.checked, { f.checked = it }, Modifier.semanticsLabel("Download ${f.name}"))
+                        Checkbox(f.checked, { f.checked = it }, Modifier.semanticsLabel(t("addLinks.downloadName", "name" to f.name)))
                         Column {
                             Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val off = f.offline
@@ -133,8 +136,8 @@ fun AddLinksScreen(ui: Ui, s: Screen.AddLinks) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
                 // The switches follow the list, right under its last row.
-                if (checked.size > 1) item("mirrors") { SwitchLine("Treat as mirrors of one file", mirrors) { mirrors = it } }
-                if (checked.any { it.stream }) item("sound") { SwitchLine("Only the sound of streamed videos", soundOnly) { soundOnly = it } }
+                if (checked.size > 1) item("mirrors") { SwitchLine(t("addLinks.mirrors"), mirrors) { mirrors = it } }
+                if (checked.any { it.stream }) item("sound") { SwitchLine(t("addLinks.soundOnly"), soundOnly) { soundOnly = it } }
             }
         }
     }
@@ -157,6 +160,6 @@ private fun add(ui: Ui, links: List<Found>, folder: String, mirrors: Boolean, so
     } else {
         for (f in links) model.add(f.url, emptyList(), folder, null, f.size, c, start, null, f.stream, f.stream && soundOnly, null)
     }
-    model.showNote(if (links.size == 1 || mirrors) "1 download added" else "${links.size} downloads added")
+    model.showNote(tn("addLinks.added", if (links.size == 1 || mirrors) 1 else links.size))
     ui.back()
 }

@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+
 import android.content.Context
 import android.content.Intent
 import android.print.PrintAttributes
@@ -20,7 +22,7 @@ fun sharePage(ctx: Context, page: Page) {
 fun printPage(ctx: Context, page: Page, pdf: Boolean) {
     page.session.saveAsPdf().accept({ stream ->
         stream ?: return@accept
-        val name = page.title.ifEmpty { "Page" }
+        val name = page.title.ifEmpty { t("browse.tools.pageName") }
         val printer = ctx.getSystemService(PrintManager::class.java)
         printer.print(name, GeckoViewPrintDocumentAdapter(stream, ctx), PrintAttributes.Builder().build())
     }, { e -> android.util.Log.w("HDMBROWSE", "the page couldn't be made into a PDF (${if (pdf) "Save as PDF" else "Print"})", e) })

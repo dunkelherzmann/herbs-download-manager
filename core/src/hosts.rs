@@ -8,6 +8,8 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::{plural, text};
+
 const WEEK: u64 = 7 * 24 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,14 +100,13 @@ impl Default for Learned {
 /// Settings' line for the remembered limits ("2 servers limit connections") and its hover text, one server a line.
 pub fn describe(limits: &[(String, u32)]) -> (String, String) {
     let summary = match limits.len() {
-        0 => "No server has limited connections".to_string(),
-        1 => "1 server limits connections".to_string(),
-        n => format!("{n} servers limit connections"),
+        0 => text("hosts.none"),
+        n => plural("hosts.summary", n as u64, &[]),
     };
     let detail = if limits.is_empty() {
-        "Servers that turn away extra connections are remembered here for a week".to_string()
+        text("hosts.empty")
     } else {
-        limits.iter().map(|(h, n)| format!("{h}: {n} connection{}", if *n == 1 { "" } else { "s" })).collect::<Vec<_>>().join("\n")
+        limits.iter().map(|(h, n)| plural("hosts.connections", *n as u64, &[("host", h)])).collect::<Vec<_>>().join("\n")
     };
     (summary, detail)
 }

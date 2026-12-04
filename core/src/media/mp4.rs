@@ -54,7 +54,7 @@ pub struct FragmentedTrack {
 
 /// Reads an init section (`ftyp` + `moov`) into its tracks, with no samples yet.
 pub fn read_init(data: &[u8]) -> Result<Vec<FragmentedTrack>, JoinError> {
-    let bad = || JoinError::Damaged("The stream's init section can't be read".into());
+    let bad = || JoinError::Damaged(crate::language::text("media.mp4.initUnreadable"));
     let moov = child(data, b"moov").ok_or_else(bad)?;
     let movie_timescale = child(moov, b"mvhd").and_then(|m| if m[0] == 1 { be32(m, 20) } else { be32(m, 12) }).unwrap_or(1000).max(1);
     let mut tracks = Vec::new();
@@ -86,7 +86,7 @@ pub fn read_init(data: &[u8]) -> Result<Vec<FragmentedTrack>, JoinError> {
         let first = be32(entries, 0).ok_or_else(bad)? as usize;
         let entry = entries.get(..first).ok_or_else(bad)?.to_vec();
         if entry.get(4..8).is_some_and(|k| k == b"encv" || k == b"enca") {
-            return Err(JoinError::Unsupported("protected (DRM) video".into()));
+            return Err(JoinError::Unsupported(crate::language::text("media.unsupported.drmVideo")));
         }
         let defaults = trex.iter().find(|t| be32(t, 4) == Some(id));
         let edit = child(trak, b"edts").and_then(|e| child(e, b"elst")).and_then(|elst| read_elst(elst, movie_timescale));
@@ -137,7 +137,7 @@ fn read_elst(elst: &[u8], movie_timescale: u32) -> Option<(f64, i64)> {
 
 /// Reads one piece's fragments (`moof` + `mdat`, any number) into its tracks' samples.
 pub fn read_fragments(data: &[u8], tracks: &mut [FragmentedTrack], spool: &mut Spool) -> Result<(), JoinError> {
-    let bad = || JoinError::Damaged("A piece of the stream can't be read".into());
+    let bad = || JoinError::Damaged(crate::language::text("media.mp4.pieceUnreadable"));
     let mut i = 0;
     while i + 8 <= data.len() {
         let size = be32(data, i).ok_or_else(bad)? as usize;
@@ -161,7 +161,7 @@ pub fn read_fragments(data: &[u8], tracks: &mut [FragmentedTrack], spool: &mut S
 }
 
 fn read_traf(traf: &[u8], moof_start: usize, data: &[u8], tracks: &mut [FragmentedTrack], spool: &mut Spool) -> Result<(), JoinError> {
-    let bad = || JoinError::Damaged("A piece of the stream can't be read".into());
+    let bad = || JoinError::Damaged(crate::language::text("media.mp4.pieceUnreadable"));
     let tfhd = child(traf, b"tfhd").ok_or_else(bad)?;
     let flags = be32(tfhd, 0).ok_or_else(bad)? & 0x00ff_ffff;
     let id = be32(tfhd, 4).ok_or_else(bad)?;
@@ -292,7 +292,7 @@ fn media_start(t: &Track) -> i64 {
 pub fn write(path: &Path, tracks: &[Track], spool: &mut Spool) -> Result<(), JoinError> {
     let tracks: Vec<&Track> = tracks.iter().filter(|t| !t.samples.is_empty()).collect();
     if tracks.is_empty() {
-        return Err(JoinError::Damaged("The stream has nothing to save".into()));
+        return Err(JoinError::Damaged(crate::language::text("media.mp4.nothingToSave")));
     }
     let origin = tracks.iter().map(|t| start_of(t)).fold(f64::INFINITY, f64::min);
     // The order samples go into mdat: by decode time across tracks.

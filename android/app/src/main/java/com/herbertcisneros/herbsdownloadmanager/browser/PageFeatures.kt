@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import com.herbertcisneros.herbsdownloadmanager.AppModel
+import com.herbertcisneros.herbsdownloadmanager.t
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.Autocomplete
@@ -73,11 +74,11 @@ data class AppLink(val intent: Intent, val app: String?, val uri: String) {
 /** A site asking for a permission (layout.md [91]): what for, and the answer to give Gecko. */
 class PermissionAsk(val host: String, val kind: String, val answer: (allow: Boolean, remember: Boolean) -> Unit) {
     val words get() = when (kind) {
-        SitePermissions.LOCATION -> "your location"
-        SitePermissions.NOTIFICATIONS -> "notifications"
-        SitePermissions.CAMERA -> "your camera"
-        SitePermissions.MICROPHONE -> "your microphone"
-        else -> "your camera and microphone"
+        SitePermissions.LOCATION -> t("page.permission.location")
+        SitePermissions.NOTIFICATIONS -> t("page.permission.notifications")
+        SitePermissions.CAMERA -> t("page.permission.camera")
+        SitePermissions.MICROPHONE -> t("page.permission.microphone")
+        else -> t("page.permission.cameraMicrophone")
     }
 }
 
@@ -292,7 +293,7 @@ fun Page.translate(from: String, to: String) {
     val pair = TranslationsController.SessionTranslation.TranslationPair(from, to)
     session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(state = Translation.State.Done) },
         { e -> translation = translation?.copy(state = Translation.State.Failed, error = e?.message) })
-        ?: run { translation = translation?.copy(state = Translation.State.Failed, error = "This page can't be translated") }
+        ?: run { translation = translation?.copy(state = Translation.State.Failed, error = t("page.cantTranslate")) }
 }
 
 /** Show Original [71]. */

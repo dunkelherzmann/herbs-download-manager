@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.unit.sp
@@ -77,69 +79,70 @@ fun SettingsScreen(ui: Ui) {
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val path = uri?.let { treeUriToPath(it) } ?: return@rememberLauncherForActivityResult
         if (canWriteIn(path)) set { copy(saveTo = path) }
-        else problem = "Android lets Herb's DM save in Download and Documents, and folders in them, but not in “${folderName(path)}”."
+        else problem = t("settings.folderNotAllowed", "folder" to folderName(path))
     }
     val conn = connectionChoices().map { it.toString() }
     val qualities = streamQualityChoices()
     val languages = soundLanguageChoices()
 
-    TabScaffold(ui, "Settings") { pad ->
+    TabScaffold(ui, t("settings.title")) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
-            Group("Downloads")
-            Item("Save to", folderName(s.saveTo ?: model.downloadsDir.path)) { folder.launch(null) }
-            Item("Connections per download", "${s.connections}") {
-                pick = Pick("Connections per download", conn, conn.indexOf("${s.connections}")) { set { copy(connections = conn[it].toUInt()) } }
+            Item(t("settings.language"), languageSummary(ui.model.ctx, ui.model.dataDir.path)) { ui.go(Screen.Language) }
+            Group(t("settings.group.downloads"))
+            Item(t("settings.saveTo"), folderName(s.saveTo ?: model.downloadsDir.path)) { folder.launch(null) }
+            Item(t("settings.connections"), "${s.connections}") {
+                pick = Pick(t("settings.connections"), conn, conn.indexOf("${s.connections}")) { set { copy(connections = conn[it].toUInt()) } }
             }
-            Item("Connections per server", "${s.connectionsPerServer}") {
-                pick = Pick("Connections per server", conn, conn.indexOf("${s.connectionsPerServer}")) { set { copy(connectionsPerServer = conn[it].toUInt()) } }
+            Item(t("settings.connectionsPerServer"), "${s.connectionsPerServer}") {
+                pick = Pick(t("settings.connectionsPerServer"), conn, conn.indexOf("${s.connectionsPerServer}")) { set { copy(connectionsPerServer = conn[it].toUInt()) } }
             }
             val atOnce = (1..10).map { "$it" }
-            Item("Downloads at once", "${s.downloadsAtOnce}") {
-                pick = Pick("Downloads at once", atOnce, s.downloadsAtOnce.toInt() - 1) { set { copy(downloadsAtOnce = (it + 1).toUInt()) } }
+            Item(t("settings.atOnce"), "${s.downloadsAtOnce}") {
+                pick = Pick(t("settings.atOnce"), atOnce, s.downloadsAtOnce.toInt() - 1) { set { copy(downloadsAtOnce = (it + 1).toUInt()) } }
             }
-            Item("Speed limit, all downloads", s.speedLimit?.let { speedText(it) } ?: "None") { limit = true }
+            Item(t("settings.speedLimit"), s.speedLimit?.let { speedText(it) } ?: t("settings.none")) { limit = true }
             val retries = (0..10).map { "$it" }
-            Item("Retries per source", "${s.retries}") {
-                pick = Pick("Retries per source", retries, s.retries.toInt()) { set { copy(retries = it.toUInt()) } }
+            Item(t("settings.retries"), "${s.retries}") {
+                pick = Pick(t("settings.retries"), retries, s.retries.toInt()) { set { copy(retries = it.toUInt()) } }
             }
-            val exists = listOf(WhenFileExists.ASK to "Ask", WhenFileExists.KEEP_BOTH to "Keep Both", WhenFileExists.SKIP to "Skip", WhenFileExists.REPLACE to "Replace")
-            Item("When a file exists", exists.first { it.first == s.whenFileExists }.second) {
-                pick = Pick("When a file exists", exists.map { it.second }, exists.indexOfFirst { it.first == s.whenFileExists }) { set { copy(whenFileExists = exists[it].first) } }
+            val exists = listOf(WhenFileExists.ASK to t("settings.ask"), WhenFileExists.KEEP_BOTH to t("settings.keepBoth"), WhenFileExists.SKIP to t("settings.skip"), WhenFileExists.REPLACE to t("settings.replace"))
+            Item(t("settings.whenExists"), exists.first { it.first == s.whenFileExists }.second) {
+                pick = Pick(t("settings.whenExists"), exists.map { it.second }, exists.indexOfFirst { it.first == s.whenFileExists }) { set { copy(whenFileExists = exists[it].first) } }
             }
-            Group("Files")
-            Toggle("Look for checksum files", "Checks a download against a .sha256 or .md5 file beside it on the server", s.lookForChecksumFiles) { set { copy(lookForChecksumFiles = it) } }
-            Toggle("Keep the server's date", "A finished file keeps the date the server gives it", s.keepServerDate) { set { copy(keepServerDate = it) } }
-            Toggle("Show Thumbnails", "Pictures, video frames and album covers in the list", thumbnails) { model.setShowThumbnails(it) }
-            Group("Notifications")
-            Toggle("When a download finishes", "Shows “Finished” with Open", s.notifyWhenFinished) { set { copy(notifyWhenFinished = it) } }
-            Toggle("Check for a VPN", "Shows a note when no VPN is on", checkVpn) { model.setCheckVpn(it) }
-            Group("Streams")
-            val qNames = listOf("Highest") + qualities.map { "${it}p" }
-            Item("Video quality", s.streamQuality?.let { "${it}p" } ?: "Highest") {
-                pick = Pick("Video quality", qNames, s.streamQuality?.let { qualities.indexOf(it) + 1 } ?: 0) { set { copy(streamQuality = if (it == 0) null else qualities[it - 1]) } }
+            Group(t("settings.group.files"))
+            Toggle(t("settings.checksum"), t("settings.checksumLine"), s.lookForChecksumFiles) { set { copy(lookForChecksumFiles = it) } }
+            Toggle(t("settings.serverDate"), t("settings.serverDateLine"), s.keepServerDate) { set { copy(keepServerDate = it) } }
+            Toggle(t("settings.thumbnails"), t("settings.thumbnailsLine"), thumbnails) { model.setShowThumbnails(it) }
+            Group(t("settings.group.notifications"))
+            Toggle(t("settings.notifyFinished"), t("settings.notifyFinishedLine"), s.notifyWhenFinished) { set { copy(notifyWhenFinished = it) } }
+            Toggle(t("settings.vpn"), t("settings.vpnLine"), checkVpn) { model.setCheckVpn(it) }
+            Group(t("settings.group.streams"))
+            val qNames = listOf(t("settings.highest")) + qualities.map { "${it}p" }
+            Item(t("settings.videoQuality"), s.streamQuality?.let { "${it}p" } ?: t("settings.highest")) {
+                pick = Pick(t("settings.videoQuality"), qNames, s.streamQuality?.let { qualities.indexOf(it) + 1 } ?: 0) { set { copy(streamQuality = if (it == 0) null else qualities[it - 1]) } }
             }
-            val lNames = listOf("The stream's own") + languages.map { it.name }
-            Item("Sound language", s.soundLanguages.firstOrNull()?.let { c -> languages.firstOrNull { it.code == c }?.name ?: c } ?: "The stream's own") {
-                pick = Pick("Sound language", lNames, s.soundLanguages.firstOrNull()?.let { c -> languages.indexOfFirst { it.code == c } + 1 } ?: 0) {
+            val lNames = listOf(t("settings.ownStream")) + languages.map { it.name }
+            Item(t("settings.soundLanguage"), s.soundLanguages.firstOrNull()?.let { c -> languages.firstOrNull { it.code == c }?.name ?: c } ?: t("settings.ownStream")) {
+                pick = Pick(t("settings.soundLanguage"), lNames, s.soundLanguages.firstOrNull()?.let { c -> languages.indexOfFirst { it.code == c } + 1 } ?: 0) {
                     set { copy(soundLanguages = if (it == 0) emptyList() else listOf(languages[it - 1].code)) }
                 }
             }
-            val subNames = listOf("None", "All") + languages.map { it.name }
+            val subNames = listOf(t("settings.none"), t("settings.all")) + languages.map { it.name }
             val subNow = when (val f = s.subtitleLanguages.firstOrNull()) { null -> 0; "*" -> 1; else -> languages.indexOfFirst { it.code == f } + 2 }
-            Item("Subtitles", subNames.getOrElse(subNow) { "None" }) {
-                pick = Pick("Subtitles", subNames, subNow) {
+            Item(t("settings.subtitles"), subNames.getOrElse(subNow) { t("settings.none") }) {
+                pick = Pick(t("settings.subtitles"), subNames, subNow) {
                     set { copy(subtitleLanguages = when (it) { 0 -> emptyList(); 1 -> listOf("*"); else -> listOf(languages[it - 2].code) }) }
                 }
             }
-            Group("Scheduler")
-            Item("Start the queue at", s.scheduleStart?.let { clock(it) } ?: "Off") { time = "Start the queue at" to { v -> set { copy(scheduleStart = v) } } }
-            Item("Stop the queue at", s.scheduleStop?.let { clock(it) } ?: "Off") { time = "Stop the queue at" to { v -> set { copy(scheduleStop = v) } } }
-            Item("Days", dayText(s.scheduleDays)) { days = true }
-            Group("Sign-ins and servers")
-            Item("Sign-ins", "Saved user names, passwords and cookies") { ui.go(Screen.SignIns) }
-            Item("Server limits", hostLimitsText(model.core.hostLimits()).summary) { hosts = true }
-            Group("Network")
-            Toggle("Only on Wi-Fi", "On mobile data, downloads wait and go on by themselves over Wi-Fi", onlyWifi) { model.setOnlyWifi(it) }
+            Group(t("settings.group.scheduler"))
+            Item(t("settings.startQueue"), s.scheduleStart?.let { clock(it) } ?: t("settings.off")) { time = t("settings.startQueue") to { v -> set { copy(scheduleStart = v) } } }
+            Item(t("settings.stopQueue"), s.scheduleStop?.let { clock(it) } ?: t("settings.off")) { time = t("settings.stopQueue") to { v -> set { copy(scheduleStop = v) } } }
+            Item(t("settings.days"), dayText(s.scheduleDays)) { days = true }
+            Group(t("settings.group.signIns"))
+            Item(t("settings.signIns"), t("settings.signInsLine")) { ui.go(Screen.SignIns) }
+            Item(t("settings.serverLimits"), hostLimitsText(model.core.hostLimits()).summary) { hosts = true }
+            Group(t("settings.group.network"))
+            Toggle(t("settings.onlyWifi"), t("settings.onlyWifiLine"), onlyWifi) { model.setOnlyWifi(it) }
             BrowserGroup(ui)
         }
     }
@@ -152,61 +155,64 @@ fun SettingsScreen(ui: Ui) {
                     items(p.options.size) { i -> Choice(p.options[i], null, i == p.chosen) { p.apply(i); pick = null } }
                 }
             },
-            confirmButton = { TextButton(onClick = { pick = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { pick = null }) { Text(t("common.cancel")) } },
         )
     }
     if (limit) {
         var mb by remember { mutableStateOf(s.speedLimit?.let { (it / 1_000_000uL).toString() } ?: "") }
         TopAlertDialog(
-            onDismissRequest = { limit = false }, title = { Text("Speed limit, all downloads") },
+            onDismissRequest = { limit = false }, title = { Text(t("settings.speedLimit")) },
             text = {
-                OutlinedTextField(mb, { mb = it.filter(Char::isDigit) }, label = { Text("MB/s (blank for none)") }, singleLine = true,
+                OutlinedTextField(mb, { mb = it.filter(Char::isDigit) }, label = { Text(t("settings.speedLimitBlank")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             },
-            dismissButton = { TextButton(onClick = { limit = false }) { Text("Cancel") } },
-            confirmButton = { Button(onClick = { set { copy(speedLimit = mb.toULongOrNull()?.takeIf { it > 0u }?.let { it * 1_000_000uL }) }; limit = false }) { Text("Set") } },
+            dismissButton = { TextButton(onClick = { limit = false }) { Text(t("common.cancel")) } },
+            confirmButton = { Button(onClick = { set { copy(speedLimit = mb.toULongOrNull()?.takeIf { it > 0u }?.let { it * 1_000_000uL }) }; limit = false }) { Text(t("settings.set")) } },
         )
     }
     time?.let { (title, apply) ->
         val state = rememberTimePickerState()
         TopAlertDialog(
             onDismissRequest = { time = null }, title = { Text(title) }, text = { TimePicker(state) },
-            dismissButton = { Row { TextButton(onClick = { apply(null); time = null }) { Text("Off") }; TextButton(onClick = { time = null }) { Text("Cancel") } } },
-            confirmButton = { Button(onClick = { apply((state.hour * 60 + state.minute).toUInt()); time = null }) { Text("Set") } },
+            dismissButton = { Row { TextButton(onClick = { apply(null); time = null }) { Text(t("settings.off")) }; TextButton(onClick = { time = null }) { Text(t("common.cancel")) } } },
+            confirmButton = { Button(onClick = { apply((state.hour * 60 + state.minute).toUInt()); time = null }) { Text(t("settings.set")) } },
         )
     }
     if (days) {
         val on = remember { mutableStateListOf<Boolean>().apply { addAll(s.scheduleDays.ifEmpty { List(7) { true } }) } }
         TopAlertDialog(
-            onDismissRequest = { days = false }, title = { Text("Days") },
+            onDismissRequest = { days = false }, title = { Text(t("settings.days")) },
             text = {
                 Column {
-                    DAYS.forEachIndexed { i, d ->
+                    dayNames().forEachIndexed { i, d ->
                         Row(Modifier.fillMaxWidth().clickable { on[i] = !on[i] }, verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(on[i], { on[i] = it }, Modifier.semanticsLabel(d)); Text(d)
                         }
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { days = false }) { Text("Cancel") } },
-            confirmButton = { Button(onClick = { set { copy(scheduleDays = on.toList()) }; days = false }) { Text("Set") } },
+            dismissButton = { TextButton(onClick = { days = false }) { Text(t("common.cancel")) } },
+            confirmButton = { Button(onClick = { set { copy(scheduleDays = on.toList()) }; days = false }) { Text(t("settings.set")) } },
         )
     }
     if (hosts) {
-        val t = hostLimitsText(model.core.hostLimits())
-        Question("Server limits", t.detail.ifEmpty { t.summary }, "Forget", onDismiss = { hosts = false }) { model.core.forgetHostLimits(); hosts = false }
+        val limits = hostLimitsText(model.core.hostLimits())
+        Question(t("settings.serverLimits"), limits.detail.ifEmpty { limits.summary }, t("settings.forget"), onDismiss = { hosts = false }) { model.core.forgetHostLimits(); hosts = false }
     }
-    problem?.let { p -> Question("Can't save there", p, "OK", onDismiss = { problem = null }) { problem = null } }
+    problem?.let { p -> Question(t("settings.cantSaveThere"), p, t("common.ok"), onDismiss = { problem = null }) { problem = null } }
 }
 
-private val DAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+private fun dayNames() = listOf(
+    t("settings.day.monday"), t("settings.day.tuesday"), t("settings.day.wednesday"), t("settings.day.thursday"),
+    t("settings.day.friday"), t("settings.day.saturday"), t("settings.day.sunday"),
+)
 
 private fun clock(minutes: UInt) = "%d:%02d".format((minutes / 60u).toInt(), (minutes % 60u).toInt())
 
 private fun dayText(days: List<Boolean>): String = when {
-    days.isEmpty() || days.all { it } -> "Every day"
-    days.none { it } -> "No day"
-    else -> DAYS.filterIndexed { i, _ -> days.getOrElse(i) { false } }.joinToString { it.take(3) }
+    days.isEmpty() || days.all { it } -> t("settings.everyDay")
+    days.none { it } -> t("settings.noDay")
+    else -> dayNames().filterIndexed { i, _ -> days.getOrElse(i) { false } }.joinToString { it.take(3) }
 }
 
 @Composable
@@ -240,23 +246,23 @@ fun SignInsScreen(ui: Ui) {
     val locked = store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.LOCKED
     val hasPassword = locked || store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.UNLOCKED
     val subtitle = when {
-        locked -> "locked"
-        rows.isEmpty() -> "none yet"
-        else -> "${rows.size} saved" + if (rows.all { it.encrypted }) ", encrypted" else ""
+        locked -> t("settings.locked")
+        rows.isEmpty() -> t("settings.noneYet")
+        else -> if (rows.all { it.encrypted }) tn("settings.signIns.savedEncrypted", rows.size) else tn("settings.signIns.saved", rows.size)
     }
-    TabScaffold(ui, "Sign-ins", subtitle, foot = {
+    TabScaffold(ui, t("settings.signIns"), subtitle, foot = {
         CommandRow {
-            Command(Icons.Outlined.PersonAdd, "Add", !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
-            if (locked) Command(Icons.Outlined.LockOpen, "Unlock") { unlock = true }
-            else Command(Icons.Outlined.Lock, "Lock", hasPassword) { core.lockSignIns(); version++ }
-            Command(Icons.Outlined.Key, "Administrator Password") { password = true }
+            Command(Icons.Outlined.PersonAdd, t("settings.add"), !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
+            if (locked) Command(Icons.Outlined.LockOpen, t("settings.unlock")) { unlock = true }
+            else Command(Icons.Outlined.Lock, t("settings.lock"), hasPassword) { core.lockSignIns(); version++ }
+            Command(Icons.Outlined.Key, t("settings.adminPassword")) { password = true }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (locked) Secondary("Saved sign-ins are locked: Unlock with the Administrator Password to see or change them.", Modifier.padding(16.dp))
+            if (locked) Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp))
             else if (rows.isEmpty()) {
-                EmptyPlaces(Icons.Outlined.Key, "No sign-ins yet",
-                            "Add keeps a site's user name, password or cookies for its downloads; Browse can save the ones you sign in with.")
+                EmptyPlaces(Icons.Outlined.Key, t("settings.noSignIns"),
+                            t("settings.noSignInsLine"))
                 return@Column
             }
             LazyColumn {
@@ -264,10 +270,10 @@ fun SignInsScreen(ui: Ui) {
                     ListItem(
                         headlineContent = { Text(r.site) },
                         supportingContent = {
-                            val from = if (r.site in com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.fromBrowse(core.let { ui.model.ctx })) "saved from Browse" else "for downloads"
-                            Text(listOf(r.user, from, if (r.encrypted) "encrypted" else "plain text").filter { it.isNotEmpty() }.joinToString(" · "))
+                            val from = if (r.site in com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.fromBrowse(core.let { ui.model.ctx })) t("settings.savedFromBrowse") else t("settings.forDownloads")
+                            Text(listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }.joinToString(" · "))
                         },
-                        trailingContent = { TextButton(onClick = { delete = r.site }) { Text("Delete") } },
+                        trailingContent = { TextButton(onClick = { delete = r.site }) { Text(t("common.delete")) } },
                         modifier = Modifier.clickable(enabled = !locked) {
                             edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(r.site, r.user, r.password.orEmpty(), r.cookies.orEmpty(), r.referer)
                         },
@@ -282,12 +288,12 @@ fun SignInsScreen(ui: Ui) {
         }
     }
     delete?.let { site ->
-        Question("Delete the sign-in for $site?", "Its user name, password, cookies and referer are removed from the app. This can't be undone.", "Delete", safeFirst = true, onDismiss = { delete = null }) {
+        Question(t("settings.deleteSignIn.title", "site" to site), t("settings.deleteSignIn.text"), t("common.delete"), safeFirst = true, onDismiss = { delete = null }) {
             runCatching { core.deleteSignIn(site) }; delete = null; version++
         }
     }
-    if (unlock) PasswordForm("Unlock Saved Sign-ins", "Enter the Administrator Password.", listOf("Administrator Password"), "Unlock", { unlock = false }) { (p) ->
-        if (core.unlockSignIns(p)) { version++; null } else "The password is wrong."
+    if (unlock) PasswordForm(t("settings.unlockSignIns"), t("settings.enterAdminPassword"), listOf(t("settings.adminPassword")), t("settings.unlock"), { unlock = false }) { (p) ->
+        if (core.unlockSignIns(p)) { version++; null } else t("settings.wrongPassword")
     }
     if (password) AdminPasswordForm(core, hasPassword) { password = false; version++ }
 }
@@ -301,20 +307,20 @@ private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.Ne
     var referer by remember { mutableStateOf(initial.referer) }
     var problem by remember { mutableStateOf<String?>(null) }
     TopAlertDialog(
-        onDismissRequest = onDismiss, title = { Text(if (initial.site.isEmpty()) "Add Sign-in" else "Edit Sign-in") },
+        onDismissRequest = onDismiss, title = { Text(if (initial.site.isEmpty()) t("settings.signIn.add") else t("settings.signIn.edit")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(site, { site = it }, label = { Text("Site") }, singleLine = true)
-                OutlinedTextField(user, { user = it }, label = { Text("User name") }, singleLine = true)
-                OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(cookies, { cookies = it }, label = { Text("Cookies") })
-                OutlinedTextField(referer, { referer = it }, label = { Text("Referer") }, singleLine = true)
+                OutlinedTextField(site, { site = it }, label = { Text(t("settings.signIn.site")) }, singleLine = true)
+                OutlinedTextField(user, { user = it }, label = { Text(t("settings.signIn.user")) }, singleLine = true)
+                OutlinedTextField(pass, { pass = it }, label = { Text(t("settings.signIn.password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(cookies, { cookies = it }, label = { Text(t("settings.signIn.cookies")) })
+                OutlinedTextField(referer, { referer = it }, label = { Text(t("settings.signIn.referer")) }, singleLine = true)
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
         confirmButton = {
-            Button(onClick = { problem = save(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(site.trim(), user, pass, cookies, referer)); if (problem == null) onDismiss() }, enabled = site.isNotBlank()) { Text("Save") }
+            Button(onClick = { problem = save(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(site.trim(), user, pass, cookies, referer)); if (problem == null) onDismiss() }, enabled = site.isNotBlank()) { Text(t("common.save")) }
         },
     )
 }
@@ -335,7 +341,7 @@ private fun PasswordForm(title: String, text: String, labels: List<String>, acti
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
         confirmButton = { Button(onClick = { problem = apply(values.toList()); if (problem == null) onDismiss() }) { Text(action) } },
     )
 }
@@ -349,9 +355,9 @@ private fun AdminPasswordForm(core: com.herbertcisneros.herbsdownloadmanager.cor
     var removing by remember { mutableStateOf(false) }
     if (removing) {
         Question(
-            "Remove the Administrator Password?",
-            "Saved sign-ins, passwords and cookies included, will be stored as plain text: anyone or anything that can read your files could read them.",
-            "Remove Password", safeFirst = true, onDismiss = { removing = false; onDone() },
+            t("settings.removeAdmin.title"),
+            t("settings.removeAdmin.text"),
+            t("settings.removeAdmin.action"), safeFirst = true, onDismiss = { removing = false; onDone() },
         ) {
             runCatching { core.changeAdminPassword("") }
             removing = false
@@ -361,25 +367,25 @@ private fun AdminPasswordForm(core: com.herbertcisneros.herbsdownloadmanager.cor
     }
     if (modifying) {
         PasswordForm(
-            "Change Administrator Password",
-            "Saved sign-ins are encrypted again with the new password. Leave both new password fields blank to remove the Administrator Password.",
-            listOf("Current password", "New password (blank to remove)", "Confirm new password"), "Change Password", onDone,
+            t("settings.changeAdmin.title"),
+            t("settings.changeAdmin.text"),
+            listOf(t("settings.currentPassword"), t("settings.newPasswordBlank"), t("settings.confirmPassword")), t("settings.changeAdmin.action"), onDone,
         ) { (old, new, confirm) ->
             when {
-                new != confirm -> "The new passwords don't match."
-                !core.unlockSignIns(old) -> "The current password is wrong."
+                new != confirm -> t("settings.passwordsDontMatch")
+                !core.unlockSignIns(old) -> t("settings.currentPasswordWrong")
                 new.isEmpty() -> { removing = true; "" }
                 else -> try { core.changeAdminPassword(new); null } catch (e: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { e.text() }
             }
         }
     } else {
         PasswordForm(
-            "Create Administrator Password",
-            "Saved sign-ins will be encrypted with this password. It can't be recovered if you forget it.",
-            listOf("New password (at least 8 characters)", "Confirm new password"), "Create Password", onDone,
+            t("settings.createAdmin.title"),
+            t("settings.createAdmin.text"),
+            listOf(t("settings.newPassword8"), t("settings.confirmPassword")), t("settings.createAdmin.action"), onDone,
         ) { (new, confirm) ->
             when {
-                new != confirm -> "The new passwords don't match."
+                new != confirm -> t("settings.passwordsDontMatch")
                 else -> try { core.createAdminPassword(new); null } catch (e: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { e.text() }
             }
         }
@@ -400,37 +406,37 @@ private fun BrowserGroup(ui: Ui) {
     var pickEngine by remember { mutableStateOf(false) }
     var sizing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    Group("Browser")
-    Item("Search engine", engine) { pickEngine = true }
-    Item("Text size", if (size == 100) "As the phone's (100%)" else "$size%") { sizing = true }
+    Group(t("settings.group.browser"))
+    Item(t("settings.searchEngine"), engine) { pickEngine = true }
+    Item(t("settings.textSize"), if (size == 100) t("settings.textSizeDefault") else "$size%") { sizing = true }
     // Passwords on pages are the phone's password manager's (Android's autofill service), never the app's own.
-    Item("Passwords", "Filled and saved by the phone's password manager (Google, Bitwarden…)") { openAutofillSettings(ctx) }
+    Item(t("settings.passwords"), t("settings.passwordsLine")) { openAutofillSettings(ctx) }
     // Its value, as every row shows (settings-browser.png): how many sites have answers.
     val answered = remember { com.herbertcisneros.herbsdownloadmanager.browser.SitePermissions.all(ctx).size }
-    Item("Site permissions", if (answered == 0) "No site has asked yet" else "Answers for $answered site${if (answered == 1) "" else "s"}") { ui.go(Screen.SitePermissions) }
-    Toggle("HTTPS-Only Mode", "Tries every address over https; says so when a site has no secure version", https) { https = it; B.setHttpsOnly(ctx, it) }
-    Item("Delete Browsing Data…", "Cookies and site data, cached files, open tabs, site permissions, translation languages") { deleting = true }
+    Item(t("settings.sitePermissions"), if (answered == 0) t("settings.noSiteAsked") else tn("settings.answers", answered)) { ui.go(Screen.SitePermissions) }
+    Toggle(t("settings.httpsOnly"), t("settings.httpsOnlyLine"), https) { https = it; B.setHttpsOnly(ctx, it) }
+    Item(t("settings.deleteBrowsingData"), t("settings.deleteBrowsingDataLine")) { deleting = true }
 
     if (pickEngine) TopAlertDialog(
-        onDismissRequest = { pickEngine = false }, title = { Text("Search engine") },
+        onDismissRequest = { pickEngine = false }, title = { Text(t("settings.searchEngine")) },
         text = { Column { for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false } } },
-        confirmButton = { TextButton(onClick = { pickEngine = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { pickEngine = false }) { Text(t("common.cancel")) } },
     )
     if (sizing) {
         var now by remember { mutableStateOf(size.toFloat()) }
         TopAlertDialog(
-            onDismissRequest = { sizing = false }, title = { Text("Text size") },
+            onDismissRequest = { sizing = false }, title = { Text(t("settings.textSize")) },
             text = {
                 Column {
-                    Text("Pages in Browse read at this size.", fontSize = (16 * now / 100).sp)
+                    Text(t("settings.textSizeSample"), fontSize = (16 * now / 100).sp)
                     Text("${now.toInt()}%", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
                     androidx.compose.material3.Slider(now, { now = (it / 10).roundToInt() * 10f; B.setTextSize(ctx, now.toInt()) }, valueRange = 50f..200f,
                         modifier = Modifier.testTag("text-size"))
-                    Text("100% is the phone's own size.", style = MaterialTheme.typography.bodySmall)
+                    Text(t("settings.textSizeNote"), style = MaterialTheme.typography.bodySmall)
                 }
             },
-            dismissButton = { TextButton(onClick = { now = 100f; B.setTextSize(ctx, 100) }) { Text("As the Phone's") } },
-            confirmButton = { Button(onClick = { size = now.toInt(); B.setTextSize(ctx, size); sizing = false }) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { now = 100f; B.setTextSize(ctx, 100) }) { Text(t("settings.asThePhones")) } },
+            confirmButton = { Button(onClick = { size = now.toInt(); B.setTextSize(ctx, size); sizing = false }) { Text(t("common.done")) } },
         )
     }
     if (deleting) DeleteBrowsingData(ui) { deleting = false }
@@ -446,7 +452,7 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
     var languages by remember { mutableStateOf(false) }
     val open = ui.tabs.count { it.root is Screen.Web && (it.root as Screen.Web).incognito.not() }
     TopAlertDialog(
-        onDismissRequest = onDone, title = { Text("Delete browsing data?") },
+        onDismissRequest = onDone, title = { Text(t("settings.deleteBrowsing.title")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 @Composable fun box(on: Boolean, title: String, line: String, set: (Boolean) -> Unit) =
@@ -454,21 +460,21 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
                         androidx.compose.material3.Checkbox(on, set)
                         Column { Text(title); Secondary(line) }
                     }
-                box(cookies, "Cookies and site data", "Signs you out of most sites") { cookies = it }
-                box(cache, "Cached pictures and files", "Pages load them again") { cache = it }
-                box(tabs, "Open tabs", "$open page tab${if (open == 1) "" else "s"} (not incognito)") { tabs = it }
-                box(permissions, "Site permissions", "Sites ask again") { permissions = it }
-                box(languages, "Translation languages", "Downloaded again when needed") { languages = it }
-                Text("Favorites, sign-ins, History and downloads stay.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+                box(cookies, t("settings.cookiesAndSiteData"), t("settings.cookiesLine")) { cookies = it }
+                box(cache, t("settings.cachedFiles"), t("settings.cachedLine")) { cache = it }
+                box(tabs, t("settings.openTabsTitle"), tn("settings.openTabs", open)) { tabs = it }
+                box(permissions, t("settings.sitePermissions"), t("settings.permissionsLine")) { permissions = it }
+                box(languages, t("settings.translationLanguages"), t("settings.translationLine")) { languages = it }
+                Text(t("settings.dataStays"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
         },
         dismissButton = { TextButton(onClick = {
             com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.deleteData(ui.model.ctx, cookies, cache, permissions, languages)
             if (tabs) ui.closeAll(note = false, webOnly = true)
-            ui.model.showNote("Browsing data deleted")
+            ui.model.showNote(t("settings.dataDeleted"))
             onDone()
-        }, enabled = cookies || cache || tabs || permissions || languages) { Text("Delete") } },
-        confirmButton = { Button(onClick = onDone) { Text("Cancel") } },
+        }, enabled = cookies || cache || tabs || permissions || languages) { Text(t("common.delete")) } },
+        confirmButton = { Button(onClick = onDone) { Text(t("common.cancel")) } },
     )
 }
 
@@ -479,22 +485,22 @@ fun SitePermissionsScreen(ui: Ui) {
     val P = com.herbertcisneros.herbsdownloadmanager.browser.SitePermissions
     var version by remember { mutableStateOf(0) }
     val sites = remember(version) { P.all(ctx).toSortedMap() }
-    TabScaffold(ui, "Site permissions", if (sites.isEmpty()) "none yet" else "${sites.size} site${if (sites.size == 1) "" else "s"}") { pad ->
+    TabScaffold(ui, t("settings.sitePermissions"), if (sites.isEmpty()) t("settings.noneYet") else tn("settings.sites", sites.size)) { pad ->
         // (Outside the list: the empty state fills the page.)
         if (sites.isEmpty()) Box(Modifier.padding(pad).fillMaxSize()) {
-            EmptyPlaces(Icons.Outlined.Shield, "No site has asked yet",
-                        "A site that wants your location, camera, microphone or notifications asks first; the answers it keeps show here, and ✕ forgets one.")
+            EmptyPlaces(Icons.Outlined.Shield, t("settings.noSiteAsked"),
+                        t("settings.sitePermissionsEmpty"))
         }
         else LazyColumn(Modifier.padding(pad).fillMaxSize()) {
             items(sites.keys.toList(), key = { it }) { host ->
                 ListItem(
                     headlineContent = { Text(host) },
-                    supportingContent = { Text(sites[host].orEmpty().entries.joinToString(" · ") { (k, v) -> "$k ${if (v) "allowed" else "blocked"}" }) },
+                    supportingContent = { Text(sites[host].orEmpty().entries.joinToString(" · ") { (k, v) -> if (v) t("settings.permissionAllowed", "permission" to k) else t("settings.permissionBlocked", "permission" to k) }) },
                     trailingContent = {
-                        TipButton(Icons.Outlined.Close, "Forget $host's answers", "Forget: the site asks again next time (Undo brings it back)") {
+                        TipButton(Icons.Outlined.Close, t("settings.forgetAnswers", "host" to host), t("settings.forgetTip")) {
                             val saved = P.forget(ctx, host)
                             version++
-                            if (saved != null) ui.model.showNote("$host forgotten", "Undo") { P.restore(ctx, host, saved); version++ }
+                            if (saved != null) ui.model.showNote(t("settings.forgotten", "host" to host), t("common.undo")) { P.restore(ctx, host, saved); version++ }
                         }
                     },
                 )

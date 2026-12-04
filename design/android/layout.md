@@ -257,6 +257,7 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
 - **A tab** [99]: the title row "Settings", the list, and the button row alone at the bottom. Sign-ins and Site
   permissions open as pages inside it (Back returns to Settings).
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
+  - **Language** (2026-12-04, first, above the groups): its value is the language picked, or "Follow the Phone (Español)". It opens a page of the Settings tab: Follow the Phone, English, Español, then each imported language ("Imported · 312 of 340 texts translated, the rest in English", with a Remove button and its question), a line on how to translate, and the button row **Export English** (saves `Herb's DM - English.json`) · **Import**. The whole app (and the core's texts: statuses, sizes, messages) changes at once; an import's result shows in a dialog that names what it left out.
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
   - **Files:** Look for checksum files · Keep the server's date · Show Thumbnails
   - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note when no VPN is on") [46]

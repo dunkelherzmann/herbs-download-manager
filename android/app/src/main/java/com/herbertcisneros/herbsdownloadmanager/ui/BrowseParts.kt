@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 
@@ -132,19 +134,19 @@ fun FindBar(page: Page) {
                 modifier = Modifier.weight(1f).focusRequester(focus).testTag("find"),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) Text("Find in page", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (text.isEmpty()) Text(t("browse.find.placeholder"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         inner()
                     }
                 },
             )
             if (text.isNotEmpty() && r != null) {
-                Text(if (r.found) "${r.current} of ${r.total}" else "0 of 0", fontSize = 13.sp, modifier = Modifier.testTag("find-count"),
+                Text(if (r.found) t("browse.find.count", "current" to r.current, "total" to r.total) else t("browse.find.count", "current" to 0, "total" to 0), fontSize = 13.sp, modifier = Modifier.testTag("find-count"),
                      color = if (none) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        TipButton(Icons.Outlined.KeyboardArrowUp, "Previous result", "Previous Result: the one before on the page", enabled = text.isNotEmpty() && !none) { page.find(text, backwards = true) }
-        TipButton(Icons.Outlined.KeyboardArrowDown, "Next result", "Next Result: the one after on the page", enabled = text.isNotEmpty() && !none) { page.find(text) }
-        TipButton(Icons.Outlined.Close, "Close Find", "Close Find") { page.closeFind() }
+        TipButton(Icons.Outlined.KeyboardArrowUp, t("browse.find.previous.label"), t("browse.find.previous.tip"), enabled = text.isNotEmpty() && !none) { page.find(text, backwards = true) }
+        TipButton(Icons.Outlined.KeyboardArrowDown, t("browse.find.next.label"), t("browse.find.next.tip"), enabled = text.isNotEmpty() && !none) { page.find(text) }
+        TipButton(Icons.Outlined.Close, t("browse.find.close"), t("browse.find.close")) { page.closeFind() }
     }
 }
 
@@ -172,7 +174,7 @@ fun ReaderView(page: Page, look: Boolean, onLookDone: () -> Unit) {
     val body = remember(article.html) { AnnotatedString.fromHtml(readableHtml(article.html)) }
     Column(Modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp).testTag("reader")) {
         Text(article.title, color = fg, fontFamily = family, fontSize = (24 * settings.size / 100).sp, fontWeight = FontWeight.Bold, lineHeight = (30 * settings.size / 100).sp)
-        Text("${article.site} · ${article.minutes} min to read", color = fg.copy(alpha = 0.7f), fontFamily = family, fontSize = 13.sp,
+        Text(t("browse.reader.byline", "site" to article.site, "minutes" to article.minutes), color = fg.copy(alpha = 0.7f), fontFamily = family, fontSize = 13.sp,
              modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
         Text(body, color = fg, fontFamily = family, fontSize = (17 * settings.size / 100).sp, lineHeight = (26 * settings.size / 100).sp)
     }
@@ -184,18 +186,18 @@ fun ReaderView(page: Page, look: Boolean, onLookDone: () -> Unit) {
 private fun ReaderLookSheet(settings: ReaderLook, onDone: () -> Unit) {
     ModalBottomSheet(onDismissRequest = { settings.save(); onDone() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Reader View text", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Font", Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
-            Choice(listOf("Sans serif", "Serif"), if (settings.serif) 1 else 0) { settings.serif = it == 1; settings.save() }
-            Text("Text size", Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+            Text(t("browse.reader.textTitle"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(t("browse.reader.font"), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+            Choice(listOf(t("browse.reader.sansSerif"), t("browse.reader.serif")), if (settings.serif) 1 else 0) { settings.serif = it == 1; settings.save() }
+            Text(t("browse.reader.textSize"), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { settings.size = (settings.size - 10).coerceAtLeast(50); settings.save() }) { Text("−", fontSize = 20.sp) }
                 Text("${settings.size}%", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TextButton(onClick = { settings.size = (settings.size + 10).coerceAtMost(200); settings.save() }) { Text("+", fontSize = 20.sp) }
             }
-            Text("Colours", Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
-            val colors = listOf("Light", "Sepia", "Dark")
-            Choice(colors, colors.indexOf(settings.colors).coerceAtLeast(0)) { settings.colors = colors[it]; settings.save() }
+            Text(t("browse.reader.colours"), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+            val colors = listOf("Light", "Sepia", "Dark") // the saved ids; the words shown come from the language file
+            Choice(listOf(t("browse.reader.light"), t("browse.reader.sepia"), t("browse.reader.dark")), colors.indexOf(settings.colors).coerceAtLeast(0)) { settings.colors = colors[it]; settings.save() }
         }
     }
 }
@@ -210,28 +212,28 @@ private fun Choice(options: List<String>, chosen: Int, onChoose: (Int) -> Unit) 
 /** The strips over the address field for Reader View and translating [65, 70, 71]. */
 @Composable
 fun ModeStrips(page: Page, onLook: () -> Unit) {
-    if (page.reader != null) ModeStrip(Icons.AutoMirrored.Outlined.Article, "Reader View", Modifier.testTag("reader-strip")) {
-        TipButton(Icons.Outlined.TextFields, "Text settings", "Reader View text: font, size and colours", modifier = Modifier.size(36.dp), onClick = onLook)
-        StripButton("Close") { page.readerView(false) }
+    if (page.reader != null) ModeStrip(Icons.AutoMirrored.Outlined.Article, t("browse.reader.strip"), Modifier.testTag("reader-strip")) {
+        TipButton(Icons.Outlined.TextFields, t("browse.reader.settings.label"), t("browse.reader.settings.tip"), modifier = Modifier.size(36.dp), onClick = onLook)
+        StripButton(t("common.close")) { page.readerView(false) }
     }
-    val t = page.translation ?: return
-    when (t.state) {
+    val tr = page.translation ?: return
+    when (tr.state) {
         Translation.State.Working -> Column {
-            ModeStrip(Icons.Outlined.Translate, "Translating from ${languageName(t.from)}…", Modifier.testTag("translate-strip")) {
-                StripButton("Cancel") { page.showOriginal() }
+            ModeStrip(Icons.Outlined.Translate, t("browse.translate.working", "language" to languageName(tr.from)), Modifier.testTag("translate-strip")) {
+                StripButton(t("common.cancel")) { page.showOriginal() }
             }
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        Translation.State.Done -> ModeStrip(Icons.Outlined.Translate, "Translated from ${languageName(t.from)}", Modifier.testTag("translate-strip")) {
-            StripButton("Show Original") { page.showOriginal() }
+        Translation.State.Done -> ModeStrip(Icons.Outlined.Translate, t("browse.translate.done", "language" to languageName(tr.from)), Modifier.testTag("translate-strip")) {
+            StripButton(t("browse.translate.showOriginal")) { page.showOriginal() }
         }
-        Translation.State.Failed -> ModeStrip(Icons.Outlined.Translate, "Couldn't translate: ${t.error ?: "no reason given"}", Modifier.testTag("translate-strip")) {
-            StripButton("Close") { page.translation = null }
+        Translation.State.Failed -> ModeStrip(Icons.Outlined.Translate, t("browse.translate.failed", "reason" to (tr.error ?: t("browse.translate.noReason"))), Modifier.testTag("translate-strip")) {
+            StripButton(t("common.close")) { page.translation = null }
         }
     }
 }
 
-private fun languageName(code: String): String = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault()).ifEmpty { code }
+private fun languageName(code: String): String = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag(com.herbertcisneros.herbsdownloadmanager.Words.code)).ifEmpty { code }
 
 /**
  * Translate this page? [71]: From (the page's language, found by the engine) and To (the phone's), the note on the
@@ -258,24 +260,24 @@ fun TranslateDialog(page: Page) {
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = { page.askTranslate = false }, modifier = Modifier.testTag("translate")) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-            Text("Translate this page?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(t("browse.translate.title"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(16.dp))
-            LanguageField("From", from, if (from == page.pageLanguage) "the page's language" else null, languages) { from = it }
+            LanguageField("From", t("browse.translate.from"), from, if (from == page.pageLanguage) t("browse.translate.pageLanguage") else null, languages) { from = it }
             Spacer(Modifier.height(12.dp))
-            LanguageField("To", to, if (to == java.util.Locale.getDefault().language) "the phone's language" else null, languages) { to = it }
+            LanguageField("To", t("browse.translate.to"), to, if (to == java.util.Locale.getDefault().language) t("browse.translate.phoneLanguage") else null, languages) { to = it }
             val mb = size?.let { (it + 500_000) / 1_000_000 }
             Text(
                 when {
-                    from == to -> "The page is already in ${languageName(to)}: choose another language to translate into."
-                    mb == null || mb == 0L -> "Translating happens on the phone; a language not on it yet is downloaded once from Mozilla (free, no account)."
-                    else -> "${languageName(from)} needs a one-time download of about $mb MB from Mozilla (free, no account); after that it translates on the phone."
+                    from == to -> t("browse.translate.sameLanguage", "language" to languageName(to))
+                    mb == null || mb == 0L -> t("browse.translate.onPhone")
+                    else -> t("browse.translate.download", "language" to languageName(from), "mb" to mb)
                 },
                 Modifier.padding(top = 16.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { page.askTranslate = false }) { Text("Not Now") }
+                TextButton(onClick = { page.askTranslate = false }) { Text(t("browse.translate.notNow")) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { page.askTranslate = false; page.translate(from, to) }, enabled = from.isNotEmpty() && from != to) { Text("Translate") }
+                Button(onClick = { page.askTranslate = false; page.translate(from, to) }, enabled = from.isNotEmpty() && from != to) { Text(t("browse.translate.go")) }
             }
         }
     }
@@ -283,16 +285,16 @@ fun TranslateDialog(page: Page) {
 
 /** A language as an outlined field with its label and why it's chosen ("the page's language"); a tap lists the others. */
 @Composable
-private fun LanguageField(label: String, code: String, why: String?, languages: List<TranslationsController.Language>, onPick: (String) -> Unit) {
+private fun LanguageField(tag: String, label: String, code: String, why: String?, languages: List<TranslationsController.Language>, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val name = languages.firstOrNull { it.code == code }?.localizedDisplayName ?: languageName(code)
     Box {
         androidx.compose.material3.OutlinedTextField(
-            value = if (why == null) name else "$name ($why)", onValueChange = {}, readOnly = true, label = { Text(label) },
-            trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag(label),
+            value = if (why == null) name else t("browse.translate.withWhy", "name" to name, "why" to why), onValueChange = {}, readOnly = true, label = { Text(label) },
+            trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag(tag),
         )
         // Over the field, so a tap anywhere on it opens the list.
-        Box(Modifier.matchParentSize().clickable(enabled = languages.isNotEmpty()) { open = true }.semantics { contentDescription = "$label: $name" })
+        Box(Modifier.matchParentSize().clickable(enabled = languages.isNotEmpty()) { open = true }.semantics { contentDescription = t("browse.translate.fieldLabel", "label" to label, "name" to name) })
         androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
             languages.forEach { l -> androidx.compose.material3.DropdownMenuItem(text = { Text(l.localizedDisplayName ?: l.code) }, onClick = { open = false; onPick(l.code) }) }
         }
@@ -306,7 +308,7 @@ private fun LanguageField(label: String, code: String, why: String?, languages: 
 @Composable
 fun PagePrompts(ui: Ui, page: Page) {
     val p = page.prompt ?: return
-    val host = Uri.parse(page.url).host ?: "This page"
+    val host = Uri.parse(page.url).host ?: t("browse.prompt.thisPage")
     when (val q = p.prompt) {
         is PromptDelegate.AlertPrompt -> TextBox(p, host, q.message, confirm = false, page)
         is PromptDelegate.ButtonPrompt -> TextBox(p, host, q.message, confirm = true, page)
@@ -327,20 +329,20 @@ private fun TextBox(p: PagePrompt, host: String, message: String?, confirm: Bool
     val q = p.prompt
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
-        title = { Text(if (confirm) "$host asks" else "$host says") },
+        title = { Text(if (confirm) t("browse.prompt.asks", "host" to host) else t("browse.prompt.says", "host" to host)) },
         text = {
             Column {
                 Text(message.orEmpty())
                 if (page.dialogs >= 2) Row(Modifier.padding(top = 8.dp).clickable { quiet = !quiet }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(quiet, { quiet = it })
-                    Text("Don't let this page ask again")
+                    Text(t("browse.prompt.noMore"))
                 }
             }
         },
-        dismissButton = if (confirm) { { Button(onClick = { page.quiet = quiet; p.dismiss() }) { Text("Cancel") } } } else null,
+        dismissButton = if (confirm) { { Button(onClick = { page.quiet = quiet; p.dismiss() }) { Text(t("common.cancel")) } } } else null,
         confirmButton = {
             val ok = { page.quiet = quiet; p.answer(if (q is PromptDelegate.ButtonPrompt) q.confirm(PromptDelegate.ButtonPrompt.Type.POSITIVE) else q.dismiss()) }
-            if (confirm) TextButton(onClick = ok) { Text("OK") } else Button(onClick = ok) { Text("OK") }
+            if (confirm) TextButton(onClick = ok) { Text(t("common.ok")) } else Button(onClick = ok) { Text(t("common.ok")) }
         },
     )
 }
@@ -350,10 +352,10 @@ private fun TextAsk(p: PagePrompt, host: String, q: PromptDelegate.TextPrompt) {
     var text by remember { mutableStateOf(q.defaultValue.orEmpty()) }
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
-        title = { Text("$host asks") },
+        title = { Text(t("browse.prompt.asks", "host" to host)) },
         text = { Column { Text(q.message.orEmpty()); OutlinedTextField(text, { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) } },
-        dismissButton = { Button(onClick = { p.dismiss() }) { Text("Cancel") } },
-        confirmButton = { TextButton(onClick = { p.answer(q.confirm(text)) }) { Text("OK") } },
+        dismissButton = { Button(onClick = { p.dismiss() }) { Text(t("common.cancel")) } },
+        confirmButton = { TextButton(onClick = { p.answer(q.confirm(text)) }) { Text(t("common.ok")) } },
     )
 }
 
@@ -366,7 +368,7 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
         // A <select> comes with no label from Gecko: a plain "Choose" then (prompts.png titles it).
-        title = { Text(q.title?.takeIf { it.isNotEmpty() } ?: "Choose") },
+        title = { Text(q.title?.takeIf { it.isNotEmpty() } ?: t("browse.prompt.choose")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("choices")) {
                 for (c in flat) {
@@ -384,8 +386,8 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { p.dismiss() }) { Text("Cancel") } },
-        confirmButton = { if (multiple) Button(onClick = { p.answer(q.confirm(flat.filter { it.id in picked }.toTypedArray())) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = { p.dismiss() }) { Text(t("common.cancel")) } },
+        confirmButton = { if (multiple) Button(onClick = { p.answer(q.confirm(flat.filter { it.id in picked }.toTypedArray())) }) { Text(t("common.ok")) } },
     )
 }
 
@@ -400,25 +402,25 @@ private fun AuthAsk(ui: Ui, p: PagePrompt, host: String, q: PromptDelegate.AuthP
     var remember by remember { mutableStateOf(!incognito) }
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
-        title = { Text("Sign in to $host") },
+        title = { Text(t("browse.prompt.signInTo", "host" to host)) },
         text = {
             Column {
                 // In plain words (prompts.png); Gecko's own message repeats the address in technical terms.
-                Text("The site asks for a user name and password.", Modifier.padding(bottom = 8.dp))
-                OutlinedTextField(user, { user = it }, label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("auth-user"))
-                PasswordField(pass, { pass = it }, "Password", Modifier.padding(top = 8.dp).testTag("auth-password"))
+                Text(t("browse.prompt.siteAsks"), Modifier.padding(bottom = 8.dp))
+                OutlinedTextField(user, { user = it }, label = { Text(t("browse.prompt.userName")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("auth-user"))
+                PasswordField(pass, { pass = it }, t("browse.prompt.password"), Modifier.padding(top = 8.dp).testTag("auth-password"))
                 if (!incognito) Row(Modifier.padding(top = 8.dp).clickable { remember = !remember }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(remember, { remember = it })
-                    Text("Remember in Sign-ins")
+                    Text(t("browse.prompt.remember"))
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { p.dismiss() }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { p.dismiss() }) { Text(t("common.cancel")) } },
         confirmButton = {
             Button(onClick = {
                 if (remember && !incognito) saveSignIn(ui, host, user, pass)
                 p.answer(q.confirm(user, pass))
-            }, enabled = user.isNotEmpty()) { Text("Sign In") }
+            }, enabled = user.isNotEmpty()) { Text(t("browse.prompt.signIn")) }
         },
     )
 }
@@ -431,7 +433,7 @@ fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modif
         value, onValue, label = { Text(label) }, singleLine = true, modifier = modifier.fillMaxWidth(),
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
-            TipButton(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, "Show password", "Show Password: show what's typed") { shown = !shown }
+            TipButton(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, t("browse.prompt.showPassword.label"), t("browse.prompt.showPassword.tip")) { shown = !shown }
         },
     )
 }
@@ -485,14 +487,14 @@ private fun ColorAsk(p: PagePrompt, q: PromptDelegate.ColorPrompt) {
     val colors = (q.predefinedValues?.toList().orEmpty() + listOf("#000000", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa")).distinct()
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
-        title = { Text("Colour") },
+        title = { Text(t("browse.prompt.colour")) },
         text = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (c in colors.take(8)) Box(Modifier.size(32.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape)
                     .clickable { p.answer(q.confirm(c)) })
             }
         },
-        confirmButton = { TextButton(onClick = { p.dismiss() }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { p.dismiss() }) { Text(t("common.cancel")) } },
     )
 }
 
@@ -515,27 +517,28 @@ fun LongPressSheet(ui: Ui, page: Page) {
                 Text((if (picture) e.srcUri else e.linkUri).orEmpty(), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            @Composable fun item(text: String, action: () -> Unit) =
-                Text(text, Modifier.fillMaxWidth().clickable { close(); action() }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("menu:$text"), fontSize = 15.sp)
+            // The tag keeps the English name, whatever language is shown.
+            @Composable fun item(tag: String, text: String, action: () -> Unit) =
+                Text(text, Modifier.fillMaxWidth().clickable { close(); action() }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("menu:$tag"), fontSize = 15.sp)
             fun download(url: String) {
                 ui.newDownload = NewRequest(url, referer = page.url.substringBefore('#').ifEmpty { null }, userAgent = page.userAgent, from = Uri.parse(page.url).host)
             }
             if (picture) {
                 val src = e.srcUri!!
-                if (!page.incognito) item("Open in New Tab") { ui.openPage(src, newTab = true, behind = true) }
-                item("Download with Herb's DM") { download(src) }
-                item("Copy Picture") { copyPicture(ctx, ui, src) }
-                item("Copy Picture Address") { copy(ctx, src); ui.model.showNote("Picture address copied") }
-                item("Share Picture") { shareText(ctx, src) }
+                if (!page.incognito) item("Open in New Tab", t("browse.longPress.openNewTab")) { ui.openPage(src, newTab = true, behind = true) }
+                item("Download with Herb's DM", t("browse.longPress.download")) { download(src) }
+                item("Copy Picture", t("browse.longPress.copyPicture")) { copyPicture(ctx, ui, src) }
+                item("Copy Picture Address", t("browse.longPress.copyPictureAddress")) { copy(ctx, src); ui.model.showNote(t("browse.longPress.pictureAddressCopied")) }
+                item("Share Picture", t("browse.longPress.sharePicture")) { shareText(ctx, src) }
             }
             e.linkUri?.let { link ->
                 if (picture) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                if (!page.incognito) item("Open in New Tab") { ui.openPage(link, newTab = true, behind = true) }
-                item("Open in Incognito Tab") { ui.openPage(link, newTab = true, incognito = true, behind = true) }
-                item("Download with Herb's DM") { download(link) }
-                item("Copy Link") { copy(ctx, link); ui.model.showNote("Link copied") }
-                e.linkText?.takeIf { it.isNotBlank() }?.let { t -> item("Copy Link Text") { copy(ctx, t); ui.model.showNote("Link text copied") } }
-                item("Share Link") { shareText(ctx, link) }
+                if (!page.incognito) item("Open in New Tab", t("browse.longPress.openNewTab")) { ui.openPage(link, newTab = true, behind = true) }
+                item("Open in Incognito Tab", t("browse.longPress.openIncognito")) { ui.openPage(link, newTab = true, incognito = true, behind = true) }
+                item("Download with Herb's DM", t("browse.longPress.download")) { download(link) }
+                item("Copy Link", t("common.copyLink")) { copy(ctx, link); ui.model.showNote(t("browse.longPress.linkCopied")) }
+                e.linkText?.takeIf { it.isNotBlank() }?.let { lt -> item("Copy Link Text", t("browse.longPress.copyLinkText")) { copy(ctx, lt); ui.model.showNote(t("browse.longPress.linkTextCopied")) } }
+                item("Share Link", t("browse.longPress.shareLink")) { shareText(ctx, link) }
             }
         }
     }
@@ -559,7 +562,7 @@ private fun copyPicture(ctx: Context, ui: Ui, src: String) {
             val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(ctx.contentResolver, "Picture", uri))
         }.isSuccess
-        android.os.Handler(android.os.Looper.getMainLooper()).post { ui.model.showNote(if (ok) "Picture copied" else "The picture couldn't be copied") }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { ui.model.showNote(if (ok) t("browse.longPress.pictureCopied") else t("browse.longPress.pictureNotCopied")) }
     }.start()
 }
 
@@ -570,16 +573,16 @@ fun AppLinkAsk(ui: Ui, page: Page) {
     val ctx = LocalContext.current
     TopAlertDialog(
         onDismissRequest = { page.appLink = null },
-        title = { Text(if (link.app != null) "Open in ${link.app}?" else "Open in another app?") },
-        text = { Text("This link opens another app. You leave Herb's DM's browser.") },
+        title = { Text(if (link.app != null) t("browse.appLink.openIn", "app" to link.app) else t("browse.appLink.openInAnother")) },
+        text = { Text(t("browse.appLink.text")) },
         dismissButton = { TextButton(onClick = {
             page.appLink = null
             if (!link.open(ctx)) {
                 val fallback = AppLink.fallback(link.uri)
-                if (fallback != null) page.go(fallback) else ui.model.showNote("No app on this phone opens this link")
+                if (fallback != null) page.go(fallback) else ui.model.showNote(t("browse.appLink.noApp"))
             }
-        }) { Text("Open") } },
-        confirmButton = { Button(onClick = { page.appLink = null }) { Text("Cancel") } },
+        }) { Text(t("common.open")) } },
+        confirmButton = { Button(onClick = { page.appLink = null }) { Text(t("common.cancel")) } },
     )
 }
 
@@ -591,14 +594,14 @@ fun PermissionSheet(page: Page) {
     var remember by remember(ask) { mutableStateOf(true) }
     ModalBottomSheet(onDismissRequest = { ask.answer(false, false) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).testTag("permission")) {
-            Text("Allow ${ask.host} to use ${ask.words}?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(t("browse.permission.title", "host" to ask.host, "words" to ask.words), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (!page.incognito) Row(Modifier.fillMaxWidth().padding(top = 12.dp).clickable { remember = !remember }, verticalAlignment = Alignment.CenterVertically) {
-                Text("Remember for this site", Modifier.weight(1f))
+                Text(t("browse.permission.remember"), Modifier.weight(1f))
                 Switch(remember, { remember = it })
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = { ask.answer(true, remember) }) { Text("Allow") }
-                Button(onClick = { ask.answer(false, remember) }) { Text("Don't Allow") }
+                TextButton(onClick = { ask.answer(true, remember) }) { Text(t("browse.permission.allow")) }
+                Button(onClick = { ask.answer(false, remember) }) { Text(t("browse.permission.deny")) }
             }
         }
     }
@@ -611,11 +614,11 @@ fun NoSecurePage(page: Page) {
     val host = Uri.parse(url).host.orEmpty()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(32.dp).testTag("no-secure"), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(48.dp).padding(top = 8.dp))
-        Text("Secure site not available", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("$host has no secure (https) version. HTTPS-Only Mode is on in Settings.", Modifier.padding(top = 12.dp))
-        Text("Over plain http, what you send and see can be read or changed on the way.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { page.noSecure = null; if (page.canBack) page.session.goBack() }, Modifier.padding(top = 24.dp)) { Text("Go Back") }
-        TextButton(onClick = { page.continueInsecure() }) { Text("Continue to HTTP Site") }
+        Text(t("browse.noSecure.title"), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(t("browse.noSecure.text", "host" to host), Modifier.padding(top = 12.dp))
+        Text(t("browse.noSecure.warning"), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { page.noSecure = null; if (page.canBack) page.session.goBack() }, Modifier.padding(top = 24.dp)) { Text(t("browse.noSecure.back")) }
+        TextButton(onClick = { page.continueInsecure() }) { Text(t("browse.noSecure.continue")) }
     }
 }
 
@@ -632,11 +635,11 @@ fun NewTabPage(ui: Ui, page: Page) {
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 24.dp).testTag("new-tab")) {
         if (favorites.isNotEmpty()) {
-            Text("Favorites", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(t("browse.newTab.favorites"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             TileRow(favorites.take(4).map { it.name.ifEmpty { it.url } to it.url }, Icons.Outlined.StarOutline) { page.go(it) }
         }
         if (most.isNotEmpty()) {
-            Text("Most visited", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(t("browse.newTab.mostVisited"), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             TileRow(most.map { (Uri.parse(it.url).host ?: it.url) to it.url }, Icons.Outlined.History) { page.go(it) }
         }
     }
@@ -672,7 +675,7 @@ fun Suggestions(ui: Ui, text: String, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).testTag("suggestions")) {
         Row(Modifier.fillMaxWidth().clickable { onPick(text) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
-            Text("$text · Search with ${BrowserSettings.engine(ctx)}", Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t("browse.suggest.search", "text" to text, "engine" to BrowserSettings.engine(ctx)), Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         for ((icon, title, url) in fav + hist) Row(Modifier.fillMaxWidth().clickable { onPick(url) }.padding(horizontal = 16.dp, vertical = 8.dp),
                                                    verticalAlignment = Alignment.CenterVertically) {

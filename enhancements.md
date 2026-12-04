@@ -438,7 +438,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android: built 2026-12-04 (Settings ▸ Language, every screen, notification and core message; `core/languages/es.json`)
   - [ ] Browser extension
 - [ ] **An "as is" notice: the app comes without warranty, and any unlawful use is the user's responsibility, not the author's.** *Requested 2026-12-03 · Mac, Linux, Windows, Android, browser extension.* His words: "Add that the app is provided as is and that any unlawful use is the users responsability and not the creator's (find the right wording for this scope)".
   - **Wording, approved by Herbert (2026-12-03, "Approve wording"):**
@@ -460,7 +460,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android: built 2026-12-04. The core part is done for every platform: `core/src/language.rs`, `core/languages/en.json` (986 texts: Android's and the core's; the desktop's join with the egui rewrite), import checks, tests. Android: Settings ▸ Language with Export English, Import and Remove. Not yet: `hdm language` (desktop).
   - [ ] Browser extension
 - [x] **Keep the shared core, the desktop-only and the Android-only parts apart in the spec and the docs; each platform's caveats handled on their own.** *Requested 2026-12-04 · Mac, Linux, Windows, Android.* His words: the Android app and the desktop app "have a shared core but different requirements and specs, set by their unique platforms", with "a clear distinction between shared core functionality, desktop-only functionality and mobile-only functionality"; there will be some overlap, but each platform's specific caveats are handled independently. `SPECIFICATION.md` now reads Part I shared core (`core/`, `ffi/`, `extension/`), Part II desktop only, Part III Android only, with a table of which part each topic is in; section numbers stay the topics' IDs in every part. `design/android/layout.md`, `docs/agents/android.md` and `CLAUDE.md` say where each kind of rule goes; the 1:1 rule holds between the desktop systems only. Done in #92.
   - [x] Mac

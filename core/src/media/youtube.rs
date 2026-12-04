@@ -125,7 +125,8 @@ pub fn found(line: &str, lines: Option<u32>) -> Option<Found> {
     }
     let video = v.get("video")?;
     let id = video.get("id")?.as_str()?.to_string();
-    let title = video.get("title").and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()).unwrap_or("YouTube video");
+    let fallback = crate::language::text("media.youtubeVideo");
+    let title = video.get("title").and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()).unwrap_or(fallback.as_str());
     let clean: String = title.chars().take(150).map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
     let name = format!("{}.mp4", clean.trim());
     if video.get("live").and_then(|l| l.as_bool()).unwrap_or(false) {
@@ -158,9 +159,9 @@ pub fn size(line: &str, sound_only: bool, lines: u32) -> Option<u64> {
 pub fn why_not(line: Option<&str>) -> String {
     let video = line.and_then(|l| serde_json::from_str::<serde_json::Value>(l).ok()).and_then(|v| v.get("video").cloned());
     match video {
-        None => "YouTube video: its page didn't play it; try again, or download it from the browser".into(),
-        Some(v) if v.get("live").and_then(|l| l.as_bool()).unwrap_or(false) => "Live YouTube video: it can be downloaded once the broadcast has ended".into(),
-        Some(_) => "YouTube video: YouTube gives no MP4 picture and sound for it".into(),
+        None => crate::language::text("media.youtube.noPlay"),
+        Some(v) if v.get("live").and_then(|l| l.as_bool()).unwrap_or(false) => crate::language::text("media.youtube.live"),
+        Some(_) => crate::language::text("media.youtube.noMp4"),
     }
 }
 

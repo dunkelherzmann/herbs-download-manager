@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::language::{plural, text_with};
 use crate::manager::{Added, Clash, Manager, NewDownload, Plan};
 use crate::settings::WhenFileExists;
 
@@ -47,28 +48,32 @@ pub struct Question {
 
 impl Question {
     pub fn title(&self) -> String {
-        let place = match (self.clash.id, self.clash.finished) {
-            (None, _) => format!("in {}", self.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
-            (Some(_), true) => "in the list".into(),
-            (Some(_), false) => "in the list, not yet finished".into(),
-        };
-        format!("A different “{}” is already {place}.", self.name)
+        let name = self.name.as_str();
+        match (self.clash.id, self.clash.finished) {
+            (None, _) => {
+                let folder = self.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                text_with("add.title.folder", &[("name", name), ("folder", &folder)])
+            }
+            (Some(_), true) => text_with("add.title.list", &[("name", name)]),
+            (Some(_), false) => text_with("add.title.listUnfinished", &[("name", name)]),
+        }
     }
 
     pub fn body(&self) -> String {
         let sizes = match (self.clash.size, self.new_size) {
-            (Some(a), Some(b)) if a != b => {
-                format!(" The one there is {}; the new one is {}.", crate::format::bytes(a), crate::format::bytes(b))
-            }
-            (Some(a), Some(_)) => format!(" Both are {}, but they may differ.", crate::format::bytes(a)),
-            _ => String::new(),
+            (Some(a), Some(b)) if a != b => Some(text_with(
+                "add.body.sizesDiffer",
+                &[("old", &crate::format::bytes(a)), ("new", &crate::format::bytes(b))],
+            )),
+            (Some(a), Some(_)) => Some(text_with("add.body.sizesSame", &[("size", &crate::format::bytes(a))])),
+            _ => None,
         };
-        format!(
-            "Skip the new link, replace the existing {} (it goes to the {trash}), or keep both, the new one as “{}”.{sizes}",
-            if self.clash.finished || self.clash.id.is_none() { "file" } else { "download" },
-            self.clash.kept_name,
-            trash = crate::manager::TRASH
-        )
+        let key = if self.clash.finished || self.clash.id.is_none() { "add.body.file" } else { "add.body.download" };
+        let base = text_with(key, &[("trash", &crate::manager::trash_name()), ("kept", &self.clash.kept_name)]);
+        match sizes {
+            Some(sizes) => format!("{base} {sizes}"),
+            None => base,
+        }
     }
 }
 
@@ -91,21 +96,20 @@ impl Summary {
     /// The footer's line ("3 downloads added, 2 links added as mirrors"), or `None` for a single plain add.
     pub fn text(&self) -> Option<String> {
         let mut parts = Vec::new();
-        let plural = |n: usize, one: &str, many: String| if n == 1 { one.to_string() } else { many };
         if self.new > 0 {
-            parts.push(plural(self.new, "1 download added", format!("{} downloads added", self.new)));
+            parts.push(plural("add.summary.added", self.new as u64, &[]));
         }
         if self.mirrored > 0 {
-            parts.push(plural(self.mirrored, "1 link added as a mirror", format!("{} links added as mirrors", self.mirrored)));
+            parts.push(plural("add.summary.mirrors", self.mirrored as u64, &[]));
         }
         if self.kept > 0 {
-            parts.push(format!("{} kept under a new name", self.kept));
+            parts.push(plural("add.summary.kept", self.kept as u64, &[]));
         }
         if self.replaced > 0 {
-            parts.push(format!("{} replaced", self.replaced));
+            parts.push(plural("add.summary.replaced", self.replaced as u64, &[]));
         }
         if self.skipped > 0 {
-            parts.push(format!("{} skipped", self.skipped));
+            parts.push(plural("add.summary.skipped", self.skipped as u64, &[]));
         }
         (!parts.is_empty() && (self.links > 1 || self.mirrored > 0 || self.skipped > 0)).then(|| parts.join(", "))
     }
