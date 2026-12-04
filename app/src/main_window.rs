@@ -59,6 +59,11 @@ pub enum Dialog {
     /// A link's file name is in use (§5.6): Skip · Replace · Keep Both; `rest` is "Do the same for the rest".
     NameInUse { heading: String, body: String, more: bool, rest: bool },
     NotBuilt(Window),
+    /// Note…, Rename… and Add Mirror…: a field over the main window; `fresh` until its first frame (Rename then
+    /// selects the name before its extension).
+    Note { id: u64, name: String, text: String },
+    Rename { id: u64, name: String, text: String, fresh: bool },
+    AddMirror { id: u64, name: String, text: String },
     Tell { heading: String, body: String },
 }
 
@@ -855,6 +860,37 @@ impl MainWindow {
                 })
             }
             Dialog::NotBuilt(w) => alert(&ctx, w.title(), t::NOT_BUILT, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+            Dialog::Note { name, text, .. } => {
+                let heading = fill(t::NOTE_HEADING, &[("name", name)]);
+                alert(&ctx, &heading, t::NOTE_BODY, &[cancel, (t::SAVE, "", Style::Default)], 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(text).hint_text(t::NOTE_HINT).desired_width(f32::INFINITY);
+                    let r = crate::widgets::field(ui, edit, t::NOTE_FIELD).on_hover_text(t::NOTE_FIELD_HOVER);
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                })
+            }
+            Dialog::Rename { name, text, fresh, .. } => {
+                let heading = fill(t::RENAME_HEADING, &[("name", name)]);
+                let first = std::mem::take(fresh);
+                alert(&ctx, &heading, t::RENAME_BODY, &[cancel, (t::RENAME_BUTTON, "", Style::Default)], 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(text).desired_width(f32::INFINITY);
+                    let r = crate::widgets::field(ui, edit, t::RENAME_FIELD).on_hover_text(t::RENAME_FIELD_HOVER);
+                    if first {
+                        // The name before its extension selected, as in Finder.
+                        let stem = std::path::Path::new(text.as_str()).file_stem().map(|s| s.to_string_lossy().chars().count()).unwrap_or(0);
+                        if let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), r.id) {
+                            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(stem))));
+                            state.store(ui.ctx(), r.id);
+                        }
+                        r.request_focus();
+                    }
+                })
+            }
+            Dialog::AddMirror { text, .. } => alert(&ctx, t::MIRROR_HEADING, t::MIRROR_BODY, &[cancel, (t::MIRROR_ADD, "", Style::Default)], 1, Some(0), |ui| {
+                let edit = egui::TextEdit::multiline(text).desired_rows(3).desired_width(f32::INFINITY);
+                crate::widgets::field(ui, edit, t::MIRROR_FIELD).on_hover_text(t::MIRROR_FIELD_HOVER);
+            }),
             Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
         };
         let Some(answer) = answer else {
@@ -881,6 +917,30 @@ impl MainWindow {
                 _ => Removal::ListOnly,
             }),
             (Dialog::Restart { ids, .. }, _) => self.engine.restart(&ids),
+            (Dialog::Note { id, text, .. }, _) => self.engine.set_note(id, &text),
+            (Dialog::Rename { id, name, text, .. }, _) => {
+                if text.trim() != name
+                    && let Err(e) = self.engine.rename_file(id, &text)
+                {
+                    self.dialog = Some(Dialog::Tell { heading: fill(t::CANT_RENAME, &[("name", &name)]), body: e });
+                }
+            }
+            (Dialog::AddMirror { id, name, text }, _) => {
+                let links = hd_core::links::find(&text);
+                if links.is_empty() {
+                    self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
+                } else {
+                    let added = self.engine.add_mirrors(id, &links);
+                    let n = added.to_string();
+                    let text = match (added, links.len()) {
+                        (0, 1) => fill(t::MIRRORS_ALREADY_ONE, &[("name", &name)]),
+                        (0, _) => fill(t::MIRRORS_ALREADY, &[("name", &name)]),
+                        (1, _) => fill(t::MIRRORS_ADDED_ONE, &[("name", &name)]),
+                        _ => fill(t::MIRRORS_ADDED, &[("n", &n), ("name", &name)]),
+                    };
+                    self.notice = Some(Notice { text, at: Instant::now(), undo: false });
+                }
+            }
             (Dialog::PauseLost { all: true, .. }, _) => self.engine.pause_all(),
             (Dialog::PauseLost { ids, .. }, _) => self.engine.pause(&ids),
             (Dialog::Quit, _) => {
@@ -969,10 +1029,31 @@ impl MainWindow {
 
     fn open_window(&mut self, w: Window) {
         let first = self.selection.rows(&self.rows).first().map(|r| r.id);
+        let row = self.selection.rows(&self.rows).first().map(|r| (*r).clone());
         match (w, first) {
             (Window::Download, Some(id)) => return self.open_download(id, windows::download::Tab::Info),
             (Window::Properties, Some(id)) => return self.open_download(id, windows::download::Tab::Info),
             _ => {}
+        }
+        // Note…, Rename…, Add Mirror… ask over this window; Move To… is the system's folder picker.
+        if let Some(r) = row {
+            let (id, name) = (r.id, r.name.clone());
+            match w {
+                Window::Note => return self.dialog = Some(Dialog::Note { id, name, text: r.note.clone() }),
+                Window::Rename => return self.dialog = Some(Dialog::Rename { id, text: name.clone(), name, fresh: true }),
+                Window::AddMirror => return self.dialog = Some(Dialog::AddMirror { id, name, text: String::new() }),
+                Window::MoveTo => {
+                    let start = r.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()).unwrap_or_else(|| r.folder.clone());
+                    if let Some(dir) = crate::widgets::pick_folder(&fill(t::MOVE_TITLE, &[("name", &name)]), &start)
+                        && let Err(e) = self.engine.move_file(id, &dir.join(&name))
+                    {
+                        self.dialog = Some(Dialog::Tell { heading: fill(t::CANT_MOVE, &[("name", &name)]), body: e });
+                    }
+                    self.refreshed = None;
+                    return;
+                }
+                _ => {}
+            }
         }
         let Some(manager) = self.manager.clone() else {
             self.dialog = Some(Dialog::NotBuilt(w));

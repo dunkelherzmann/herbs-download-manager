@@ -394,3 +394,94 @@ fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
     assert!(matches!(h.state().dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::add::DROP_NO_LINKS));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// Opens a row's context menu and picks `item` (its words, keys aside).
+fn from_menu(h: &mut Harness<'_, App>, row: &str, item: &str) {
+    row_named!(h, row).click_secondary();
+    h.run_steps(4);
+    h.get_all_by_label_contains(item).find(|n| n.accesskit_node().role() == Role::Button).expect(item).click();
+    h.run_steps(3);
+}
+
+fn type_in(h: &mut Harness<'_, App>, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, field).focus();
+    h.run_steps(1);
+    h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field).type_text(text);
+    h.run_steps(2);
+}
+
+#[test]
+fn note_shows_the_old_note_and_save_sets_the_new_one() {
+    let _pictures = both("note_alert", |h| from_menu(h, "photos-2026.zip", t::NOTE));
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    from_menu(&mut h, "photos-2026.zip", t::NOTE);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Note { text, .. }) if text == "Anna's trip"));
+    type_in(&mut h, t::NOTE_FIELD, "Anna's trip, part 2");
+    h.get_by_role_and_label(Role::Button, t::SAVE).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    assert_eq!(fake.calls(), ["set_note 3 Anna's trip, part 2"]);
+}
+
+/// The sample list with report.pdf on disk, so Rename… and Move To… are offered.
+fn with_report_on_disk() -> Vec<hd_core::manager::Row> {
+    let folder = std::env::temp_dir().join("hdm-app-window-rename");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("report.pdf"), b"%PDF").unwrap();
+    let mut rows = sample();
+    let r = rows.iter_mut().find(|r| r.name == "report.pdf").unwrap();
+    r.folder = folder.clone();
+    r.path = Some(folder.join("report.pdf"));
+    rows
+}
+
+#[test]
+fn rename_selects_the_name_and_says_why_a_bad_one_fails() {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(with_report_on_disk()), theme);
+        from_menu(&mut h, "report.pdf", t::RENAME);
+        picture(&mut h, &format!("main_window/rename_alert_{}_{suffix}", common::SYSTEM), &mut results);
+    }
+    let fake = Fake::with(with_report_on_disk());
+    let mut h = harness(&fake, Theme::Light);
+    from_menu(&mut h, "report.pdf", t::RENAME);
+    h.get_by_label(&hdm_app::text::fill(t::RENAME_HEADING, &[("name", "report.pdf")]));
+    type_in(&mut h, t::RENAME_FIELD, "tax/2026.pdf");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Tell { body, .. }) if body == "That isn't a file name"), "nothing silently does nothing");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    from_menu(&mut h, "report.pdf", t::RENAME);
+    type_in(&mut h, t::RENAME_FIELD, "tax-2026.pdf");
+    h.get_by_role_and_label(Role::Button, t::RENAME_BUTTON).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["rename_file 6 tax/2026.pdf", "rename_file 6 tax-2026.pdf"]);
+    row_named!(h, "tax-2026.pdf");
+}
+
+#[test]
+fn add_mirror_takes_one_address_a_line_and_says_how_many_were_added() {
+    let _pictures = both("add_mirror_alert", |h| {
+        from_menu(h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR);
+        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).focus();
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).type_text("https://mirror.example.net/ubuntu-24.04-desktop-amd64.iso");
+        h.run_steps(2);
+    });
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    from_menu(&mut h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR);
+    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).focus();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).type_text("https://a.example/u.iso\nhttps://b.example/u.iso");
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::Button, t::MIRROR_ADD).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), [r#"add_mirrors 1 ["https://a.example/u.iso", "https://b.example/u.iso"]"#]);
+    assert_eq!(h.state().notice_text(), Some("Added 2 mirrors to “ubuntu-24.04-desktop-amd64.iso”"));
+}

@@ -44,6 +44,15 @@ pub trait Engine {
         false
     }
     fn remove_source(&self, _id: u64, _url: &str) {}
+    /// Note…: blank removes it.
+    fn set_note(&self, _id: u64, _note: &str) {}
+    /// Rename… and Move To… a finished download's file: its new path, or why it can't.
+    fn rename_file(&self, _id: u64, _name: &str) -> Result<PathBuf, String> {
+        Err("Not available".into())
+    }
+    fn move_file(&self, _id: u64, _target: &std::path::Path) -> Result<PathBuf, String> {
+        Err("Not available".into())
+    }
     fn set_source_enabled(&self, _id: u64, _url: &str, _on: bool) {}
 }
 
@@ -107,6 +116,15 @@ impl Engine for Manager {
     }
     fn make_main(&self, id: u64, url: &str) -> bool {
         Manager::make_main(self, id, url)
+    }
+    fn set_note(&self, id: u64, note: &str) {
+        Manager::set_note(self, id, note)
+    }
+    fn rename_file(&self, id: u64, name: &str) -> Result<PathBuf, String> {
+        Manager::rename_file(self, id, name)
+    }
+    fn move_file(&self, id: u64, target: &std::path::Path) -> Result<PathBuf, String> {
+        Manager::move_file(self, id, target)
     }
     fn remove_source(&self, id: u64, url: &str) {
         Manager::remove_source(self, id, url)

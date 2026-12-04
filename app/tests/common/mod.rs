@@ -229,6 +229,24 @@ impl Engine for Fake {
     fn set_connections(&self, id: u64, n: u32) {
         self.call(format!("set_connections {id} {n}"));
     }
+    fn set_note(&self, id: u64, note: &str) {
+        self.call(format!("set_note {id} {note}"));
+        let mut s = self.0.lock().unwrap();
+        if let Some(r) = s.rows.iter_mut().find(|r| r.id == id) {
+            r.note = note.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
+    }
+    fn rename_file(&self, id: u64, name: &str) -> Result<PathBuf, String> {
+        self.call(format!("rename_file {id} {name}"));
+        if name.contains('/') {
+            return Err("That isn't a file name".into());
+        }
+        let mut s = self.0.lock().unwrap();
+        let r = s.rows.iter_mut().find(|r| r.id == id).ok_or("gone")?;
+        r.name = name.into();
+        Ok(r.folder.join(name))
+    }
+
     fn segments(&self, id: u64) -> Vec<hd_core::segments::Segment> {
         self.0.lock().unwrap().segments.get(&id).cloned().unwrap_or_default()
     }
