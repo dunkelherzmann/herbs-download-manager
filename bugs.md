@@ -292,3 +292,5 @@ No bugs reported yet.
   - [x] Android
 - [ ] **`connections_change_while_running_and_are_remembered` failed once on GitHub's Windows runner** (*found in testing* 2026-12-04, Actions on #103, an Android-only change). After the change to 7 connections, the download's sources line didn't say "— 7 connections" within the test's 20 s (`core/tests/manager.rs:239`, `live` empty); it passed on the Windows machine in `scripts/check.sh` for the same commit. A wait that a slow runner outlasts, or a sources line left empty: not looked into yet.
   - [ ] Windows
+- [ ] **`BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` failed once in a full app run** (*found in testing* 2026-12-05, the full `test-app.sh` run on #106, an About-dialog change). It waited 10 s for the helper's pop-up and got no reason (`AssertionError: why: ''`, a ComposeTimeoutException at BrowseTest.kt:1178); run alone right after on the same build, it passed. Flaky, on a real site; not looked into yet.
+  - [ ] Android
