@@ -18,3 +18,4 @@ ffmpeg $Q -f lavfi -i sine=frequency=440:sample_rate=96000 -t 2 -c:a aac -b:a 64
 ffmpeg $Q $SINE -ac 2 -c:a aac_at -profile:a 4 -b:a 32k mp3/he-aac.m4a
 ffmpeg $Q $SINE -c:a libopus -b:a 48k mp3/opus.webm
 ffmpeg $Q $SINE -c:a libmp3lame -b:a 64k mp3/already.mp3
+ffmpeg $Q $SINE -ac 2 -c:a alac mp3/alac.m4a

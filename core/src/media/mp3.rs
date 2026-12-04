@@ -21,8 +21,6 @@ use symphonia::core::meta::MetadataOptions;
 
 use crate::language::{text, text_with};
 
-/// The highest sample rate an MP3 has: a sound above it is encoded at this rate.
-const MP3_MAX_RATE: u32 = 48_000;
 /// Samples per channel handed to LAME at a time.
 const CHUNK: usize = 1152 * 64;
 
@@ -99,16 +97,14 @@ pub fn decode(path: &Path) -> Result<Sound, String> {
     sound.filter(|s| !s.channels[0].is_empty()).ok_or_else(|| text("media.mp3.noSound"))
 }
 
-/// Encodes `sound` as an MP3 at LAME's VBR V0, at its own sample rate (48 kHz at most), with LAME's tag in front
+/// Encodes `sound` as an MP3 at LAME's VBR V0, at its own sample rate (LAME brings one above 48 kHz, MP3's highest,
+/// down to 48), with LAME's tag in front
 /// (its length, and the encoder's lead-in and padding, so players drop them and the sound lasts exactly as long).
 pub fn encode(sound: &Sound) -> Result<Vec<u8>, String> {
     let fail = |what: &dyn std::fmt::Debug| text_with("media.mp3.encoder", &[("error", &format!("{what:?}"))]);
     let mut b = Builder::new().ok_or_else(|| fail(&"no memory"))?;
     b.set_num_channels(sound.channels.len() as u8).map_err(|e| fail(&e))?;
     b.set_sample_rate(sound.rate).map_err(|e| fail(&e))?;
-    if sound.rate > MP3_MAX_RATE {
-        b.set_output_sample_rate(std::num::NonZeroU32::new(MP3_MAX_RATE)).map_err(|e| fail(&e))?;
-    }
     b.set_vbr_mode(VbrMode::Mtrh).map_err(|e| fail(&e))?;
     b.set_vbr_quality(Quality::Best).map_err(|e| fail(&e))?;
     b.set_quality(Quality::NearBest).map_err(|e| fail(&e))?;
@@ -206,6 +202,8 @@ mod tests {
         assert_eq!(decode(&sample("he-aac.m4a")), Err(text("media.mp3.heAac")));
         assert_eq!(decode(&sample("surround.m4a")), Err(text("media.mp3.tooManyChannels")));
         assert_eq!(decode(&sample("opus.webm")), Err(text("media.mp3.notDecodable")));
+        // A codec in MP4 that isn't AAC (Apple Lossless, two channels): not taken for too many channels.
+        assert_eq!(decode(&sample("alac.m4a")), Err(text("media.mp3.notDecodable")));
     }
 
     #[test]
