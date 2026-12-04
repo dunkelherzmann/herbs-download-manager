@@ -162,6 +162,10 @@ pub const CHOOSE_APP_HOVER: &str = "Pick the app that opens the file";
 pub const SHOW_IN_FINDER: &str = "Show in Finder";
 pub const SHOW_IN_FOLDER: &str = "Show in Folder";
 /// The status area's (Linux) and notification area's (Windows) icon menu (§2).
+// The Mac's app menu in the menu bar (the system always shows one): nothing the ☰ menu doesn't have.
+pub const APP_MENU: &str = "Herb's DM";
+pub const HIDE_OTHERS: &str = "Hide Others";
+pub const SHOW_ALL: &str = "Show All";
 pub const TRAY_SHOW: &str = "Show Herb's Download Manager";
 pub const TRAY_QUIT_LINUX: &str = "Quit Herb's DM";
 pub const TRAY_EXIT_WINDOWS: &str = "Exit";

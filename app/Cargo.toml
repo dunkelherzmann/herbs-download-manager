@@ -34,7 +34,7 @@ tokio = { version = "1.54.1", features = ["rt"] }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace", "NSMenu", "NSMenuItem", "NSEvent"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationTrigger", "block2"] }
 
 # The queue-done countdown's Sleep and Shut Down through systemd-logind, the portal's sleep inhibitor and the

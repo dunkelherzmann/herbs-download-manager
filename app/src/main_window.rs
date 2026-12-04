@@ -335,6 +335,14 @@ impl MainWindow {
         // A second launch or the status area's icon: Show brings the window back; Quit asks first while downloads run.
         match crate::desktop::take_asked() {
             Some(crate::desktop::Asked::Show) => self.desktop.show(&ctx),
+            Some(crate::desktop::Asked::About) => {
+                self.desktop.show(&ctx);
+                self.run_command(Command::About);
+            }
+            Some(crate::desktop::Asked::Settings) => {
+                self.desktop.show(&ctx);
+                self.run_command(Command::Settings);
+            }
             Some(crate::desktop::Asked::Quit) if self.engine.any_running() => {
                 self.dialog = Some(Dialog::Quit);
                 self.desktop.show(&ctx);

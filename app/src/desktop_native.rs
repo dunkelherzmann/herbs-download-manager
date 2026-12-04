@@ -46,7 +46,10 @@ impl Native {
         let _ = MANAGER.set(manager.clone());
         crate::desktop::wake_with(ctx);
         #[cfg(target_os = "macos")]
-        mac::on_dock_click();
+        {
+            mac::on_dock_click();
+            mac::app_menu();
+        }
         Native {
             #[cfg(target_os = "macos")]
             activity: None,
@@ -123,6 +126,64 @@ mod mac {
     use hd_core::manager::Row;
 
     const CATEGORY: &str = "finished";
+
+    define_class!(
+        /// The app menu's own items: they ask the window, as the Dock and a second launch do.
+        #[unsafe(super(NSObject))]
+        #[name = "HDMAppMenu"]
+        struct MenuTarget;
+
+        impl MenuTarget {
+            #[unsafe(method(hdmAbout:))]
+            fn about(&self, _: &AnyObject) {
+                crate::desktop::ask(crate::desktop::Asked::About);
+            }
+            #[unsafe(method(hdmSettings:))]
+            fn settings(&self, _: &AnyObject) {
+                crate::desktop::ask(crate::desktop::Asked::Settings);
+            }
+            #[unsafe(method(hdmQuit:))]
+            fn quit(&self, _: &AnyObject) {
+                crate::desktop::ask(crate::desktop::Asked::Quit);
+            }
+        }
+    );
+
+    /// The menu bar's app menu as the spec has it (winit's own says the program's file name and has no Settings):
+    /// Herb's DM ▸ About Herb's Download Manager · Settings… ⌘, · Hide Herb's DM ⌘H · Hide Others ⌥⌘H · Show All ·
+    /// Quit Herb's DM ⌘Q. Quit asks first while downloads run, as ☰'s does.
+    pub fn app_menu() {
+        use crate::text::main_window as t;
+        use objc2_app_kit::{NSEventModifierFlags, NSMenu, NSMenuItem};
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let target: Retained<MenuTarget> = unsafe { msg_send![MenuTarget::alloc(), init] };
+        let menu = NSMenu::initWithTitle(mtm.alloc(), &NSString::from_str(t::APP_MENU));
+        let add = |title: &str, action: Sel, key: &str, mods: NSEventModifierFlags, ours: bool| {
+            let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(mtm.alloc(), &NSString::from_str(title), Some(action), &NSString::from_str(key)) };
+            item.setKeyEquivalentModifierMask(mods);
+            if ours {
+                unsafe { item.setTarget(Some(&target)) };
+            }
+            menu.addItem(&item);
+        };
+        let cmd = NSEventModifierFlags::Command;
+        add(t::ABOUT, sel!(hdmAbout:), "", NSEventModifierFlags::empty(), true);
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(t::SETTINGS_MENU, sel!(hdmSettings:), ",", cmd, true);
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(t::HIDE, sel!(hide:), "h", cmd, false);
+        add(t::HIDE_OTHERS, sel!(hideOtherApplications:), "h", cmd | NSEventModifierFlags::Option, false);
+        add(t::SHOW_ALL, sel!(unhideAllApplications:), "", NSEventModifierFlags::empty(), false);
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(t::QUIT_MAC, sel!(hdmQuit:), "q", cmd, true);
+        let app_item = NSMenuItem::new(mtm);
+        app_item.setSubmenu(Some(&menu));
+        let bar = NSMenu::new(mtm);
+        bar.addItem(&app_item);
+        NSApplication::sharedApplication(mtm).setMainMenu(Some(&bar));
+        // The menu holds its items' target weakly: this one lives as long as the app.
+        std::mem::forget(target);
+    }
 
     /// winit's application delegate answers no Dock click: the app teaches it `applicationShouldHandleReopen:…`,
     /// which brings the window back as a second launch does.

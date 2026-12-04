@@ -56,8 +56,12 @@ impl Desktop for Plain {
 pub enum Asked {
     /// Bring the window back (a second launch, a click on the icon, Show in its menu).
     Show = 1,
-    /// Quit, asking first while downloads run (Quit in the icon's menu).
-    Quit = 2,
+    /// The Mac app menu's About Herb's Download Manager.
+    About = 2,
+    /// The Mac app menu's Settings….
+    Settings = 3,
+    /// Quit, asking first while downloads run (Quit in the icon's menu, the Mac app menu's Quit).
+    Quit = 4,
 }
 
 static ASKED: AtomicU8 = AtomicU8::new(0);
@@ -80,7 +84,9 @@ pub fn ask(what: Asked) {
 pub fn take_asked() -> Option<Asked> {
     match ASKED.swap(0, Ordering::SeqCst) {
         1 => Some(Asked::Show),
-        2 => Some(Asked::Quit),
+        2 => Some(Asked::About),
+        3 => Some(Asked::Settings),
+        4 => Some(Asked::Quit),
         _ => None,
     }
 }
