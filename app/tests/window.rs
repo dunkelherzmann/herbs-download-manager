@@ -210,6 +210,34 @@ fn the_main_menu_opens_with_its_submenus() {
 }
 
 #[test]
+fn every_submenu_of_the_main_menu_is_pictured() {
+    let mut pictures = SnapshotResults::new();
+    for menu in [t::FILE, t::EDIT, t::VIEW, t::WINDOW, t::HELP] {
+        pictures.extend(both(&format!("main_menu_{}", menu.to_lowercase()), |h| {
+            row_named!(h, "report.pdf").click();
+            h.run_steps(2);
+            h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+            h.run_steps(3);
+            h.get_by_label(menu).hover();
+            h.run_steps(4);
+        }));
+    }
+}
+
+#[test]
+fn open_with_in_the_context_menu_is_pictured() {
+    // A file that is there, so Open With offers its choice.
+    let mut rows = sample();
+    rows.iter_mut().find(|r| r.name == "report.pdf").unwrap().path = Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_PATH")));
+    let _pictures = both_with("context_menu_open_with", rows, |h| {
+        row_named!(h, "report.pdf").click_secondary();
+        h.run_steps(4);
+        h.get_by_label(t::OPEN_WITH).hover();
+        h.run_steps(4);
+    });
+}
+
+#[test]
 fn a_right_click_selects_the_row_and_opens_its_menu() {
     let _pictures = both("context_menu", |h| {
         row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click_secondary();
