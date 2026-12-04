@@ -118,6 +118,32 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("small.bin").assertIsDisplayed()
     }
 
+    /**
+     * bugs.md 2026-12-02: a note made on one screen gave its full 8 s again on the list or in the Trash (up to about
+     * 14 s). It lives its few seconds from when it was made, wherever it shows.
+     */
+    @Test fun aNoteLastsItsSecondsFromWhenItWasMadeOnTheNextScreen() {
+        fun noteFor5sThenGo(text: String, go: () -> Unit) {
+            val made = System.nanoTime()
+            rule.runOnIdle { model.showNote(text, "Undo") {} }
+            waitFor(text)
+            Thread.sleep(5000)
+            go()
+            waitGone(text, 10)
+            val lasted = (System.nanoTime() - made) / 1_000_000
+            assertTrue("“$text” lasted $lasted ms (8 s from when it was made)", lasted < 9500)
+        }
+        noteFor5sThenGo("Made on the list") {
+            rule.onNodeWithContentDescription("Main Menu").performClick()
+            rule.onNodeWithText("Trash").performClick()
+            waitFor("Trash")
+        }
+        noteFor5sThenGo("Made in the Trash") {
+            rule.onNodeWithContentDescription("Back").performClick()
+            waitFor("No downloads yet")
+        }
+    }
+
     @Test fun selectionDimsWhatDoesntApply() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }

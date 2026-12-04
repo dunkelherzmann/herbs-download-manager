@@ -2,8 +2,6 @@ package com.herbertcisneros.herbsdownloadmanager.ui
 
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -103,26 +100,6 @@ fun TrashScreen(ui: Ui) {
             if (all) model.emptyTrash() else model.deleteForever(ids)
             picked.clear()
             ask = null
-        }
-    }
-}
-
-/** The footer's note on screens without the queue footer ("1 restored", "2 removed" with Undo). */
-@Composable
-fun NoteBar(ui: Ui) {
-    val note by ui.model.note.collectAsState()
-    LaunchedEffect(note) {
-        val n = note ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(if (n.action != null) 8000 else 4000)
-        ui.model.clearNote(n)
-    }
-    // As the main screen's footer: the note with its Undo, never a note without the step it offers.
-    note?.let { n ->
-        // The footer in the header band's neutral grey (a tonal elevation would tint it with the accent).
-        Surface(color = bandColor()) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 12.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-                NoteText(n) { ui.model.clearNote(n); n.run?.invoke() }
-            }
         }
     }
 }

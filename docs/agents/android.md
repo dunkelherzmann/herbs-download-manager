@@ -89,6 +89,11 @@
   app's; the GeckoView sets its own `Autofill.Delegate` on the session and hands sign-in fields to Android's autofill
   service (the phone's password manager). Never set `session.autofillDelegate` ourselves: it would take them away.
   `BrowseTest.signInFieldsGoToThePhonesPasswordManagerNotTheApps` reads the fields' hints on GitHub's sign-in page.
+- **GeckoView's place on screen** (2026-12-04): GeckoView passes its place to Gecko only from `gatherTransparentRegion`,
+  which Compose's `AndroidView` host never calls, so Gecko thought the view began at the screen's top and every
+  accessibility place was a status bar too high. `BrowseScreen.kt`'s `keepPlaceOnScreen` calls it after each layout
+  of the window and on a session swap. A test reading a page's places through UiAutomator can trust them now
+  (`BrowseTest.thePagesAccessibilityPlacesAreWhereItShowsThem`).
 - **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
   `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
   button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).

@@ -176,8 +176,10 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page) } },
-                update = { view -> if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session) } },
+                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
+                update = { view ->
+                    if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session); tellPlaceOnScreen(view) }
+                },
                 onRelease = { it.releaseSession() },
                 modifier = Modifier.fillMaxSize().testTag("page"),
             )
@@ -265,6 +267,26 @@ private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave:
             Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
         }
     }
+}
+
+/**
+ * GeckoView tells Gecko where its view is on the screen only from `gatherTransparentRegion`, which the window calls
+ * for a SurfaceView's parents and Compose's host of an Android view never passes on: Gecko kept the view at the
+ * screen's top, and the page's accessibility places (TalkBack's focus box, a tap at a reported place) were the status
+ * bar's height too high (bugs.md 2026-12-03). It is told again after every layout of the window (the bars and the
+ * keyboard coming and going move the view) and when the view takes another tab's page.
+ */
+private fun keepPlaceOnScreen(view: GeckoView) {
+    val onLayout = android.view.ViewTreeObserver.OnGlobalLayoutListener { tellPlaceOnScreen(view) }
+    view.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: android.view.View) { v.viewTreeObserver.addOnGlobalLayoutListener(onLayout) }
+        override fun onViewDetachedFromWindow(v: android.view.View) { v.viewTreeObserver.removeOnGlobalLayoutListener(onLayout) }
+    })
+}
+
+/** GeckoView's own update of its place (its display's `onGlobalLayout`), reached through the one public call that makes it. */
+private fun tellPlaceOnScreen(view: GeckoView) {
+    if (view.isAttachedToWindow) view.gatherTransparentRegion(android.graphics.Region())
 }
 
 /**

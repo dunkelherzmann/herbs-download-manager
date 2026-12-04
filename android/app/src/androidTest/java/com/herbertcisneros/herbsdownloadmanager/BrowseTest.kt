@@ -1369,13 +1369,10 @@ class BrowseTest : Base() {
         var asked = 0L
         runCatching {
             waitUntil(180) {
-                // Gecko reports the page's accessibility bounds as if its view began at the screen's top; it begins
-                // under the status bar (bugs.md 2026-12-03), so the tap goes that much lower than reported.
+                // Tapped where the page's accessibility places it (they were a status bar too high, bugs.md 2026-12-03).
                 device.findObject(androidx.test.uiautomator.By.text("Continue without accepting"))?.let { button ->
-                    val reported = device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds?.top ?: 0
-                    val shift = geckoOnScreen().top - reported
                     val b = button.visibleBounds
-                    device.click(b.centerX(), b.centerY() + shift)
+                    device.click(b.centerX(), b.centerY())
                 }
                 val tab = page.tabId
                 if (tab != null && System.currentTimeMillis() - asked > 5000) {
@@ -1785,6 +1782,25 @@ class BrowseTest : Base() {
         }
         rule.onNodeWithText("Plucky Puffin").performClick()
         waitUntil(15) { page.title == "Picked plucky" }
+    }
+
+    /**
+     * bugs.md 2026-12-03: the page's accessibility places (TalkBack's focus box, a tap at a reported place) were as if
+     * its view began at the screen's top, while it begins under the status bar. The view's node is where the view is, and
+     * the link's text (its first line, at the top of the link that fills the page's top 40%) at the view's top.
+     */
+    @Test fun thePagesAccessibilityPlacesAreWhereItShowsThem() {
+        browse()
+        open(featuresUrl)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val view = geckoOnScreen()
+        assertTrue("the view begins under the status bar: $view", view.top > 0)
+        val reported = { device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds }
+        runCatching { waitUntil(15) { reported()?.top == view.top } }
+            .onFailure { throw AssertionError("the page's node at ${reported()}, its view at $view", it) }
+        val link = { device.findObject(androidx.test.uiautomator.By.text("Ubuntu's release page"))?.visibleBounds }
+        runCatching { waitUntil(15) { link()?.let { it.top in view.top..view.top + 20 && it.bottom < view.top + view.height() * 0.4 } == true } }
+            .onFailure { throw AssertionError("the link's node at ${link()}, the view at $view", it) }
     }
 
     /** A long press on a link [73]: its menu, whose Open in New Tab opens it behind, with Show. */
