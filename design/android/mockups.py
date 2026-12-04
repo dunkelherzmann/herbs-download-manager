@@ -3403,20 +3403,31 @@ def found_format(c):
 
 # The helper's pop-up is the page's own drawing (extension/content.js #ask): the same dark colours on a light page
 # and a dark one, as the button itself.
+WHOLE_WHY = "This video is one whole file: it's saved as the site sent it."
 ASK_BG, ASK_BTN, ASK_EDGE, ASK_TEXT, ASK_SOFT = "#1c1c1e", "#2c2c2e", "#a3a3a4", "#ffffff", "#c6c6c7"
 
 
-def helper_popup(p, X, cx, y, explained=False, beside=None, against=None):
-    """The helper's long press over a video (Android only) [110]: Download as, a 2 × 2 grid of formats (the one it
-    can't make dimmed [109]), a divider, Cancel and Hide. After a tap on the dimmed one, its reason takes the title's
-    place. Each row two equal columns as wide as the widest label, 10 px each side; returns its bottom."""
+def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, quality=None, picture=False, lim=None,
+                 dim=()):
+    """The helper's pop-up, opened by a tap or a click on its button [110] (Part I §13): over a video, Quality (a
+    stream's or YouTube's, when it offers more than one) and Download as, a 2 × 2 grid of formats (the one it can't
+    make dimmed [109], `dim`: a whole file other than MP4 can only be saved as it came); over a picture or a sound, a
+    plain Download; then a divider, Cancel and Hide. After a tap on a dimmed format, its reason takes Download as's
+    place. Each row two equal columns as wide as the widest label,
+    10 px each side; returns its box. `lim`: the room it has (left, right), the screen's 8 px in by default."""
     pad, gap, bh = 6, 6, 36
     col = max([tw(f, 13) for f in FORMATS] + [tw(s, 14) for s in ("Cancel", "Hide")]) + 20 + 4
     w = pad * 2 + col * 2 + gap
-    x = max(X + 8, min(cx - w / 2, X + PW - 8 - w))  # centred under the button, 8 px from the screen's edges (placeAsk)
+    lo, hi = lim or (X + 8, X + PW - 8)
+    x = max(lo, min(cx - w / 2, hi - w))  # centred under the button, 8 px from the screen's edges (placeAsk)
     inner = w - 2 * pad
-    lines = wrap(MP3_WHY, 12, inner) if explained else ["Download as"]
-    h = pad + 16 * len(lines) + gap + (bh + gap) * 2 + 1 + gap + bh + pad
+    lines = wrap(WHOLE_WHY, 12, inner) if explained else ["Download as"]
+    if picture:
+        h = pad + bh + gap + 1 + gap + bh + pad
+    else:
+        h = pad + 16 * len(lines) + gap + (bh + gap) * 2 + 1 + gap + bh + pad
+        if quality:
+            h += 16 + gap + bh + gap
     if beside:                                  # (button's left, its middle, frame's top and bottom): left of it
         bl, bm, ft, fb = beside
         x = bl - 6 - w
@@ -3426,34 +3437,51 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None):
         x = fl + 8
         y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
     p.r(x + 1, y + 2, w, h, "#000000", rx=8, op=0.35)
-    p.r(x, y, w, h, ASK_BG, rx=8)
+    p.r(x, y, w, h, ASK_BG, "#4a4a4c", rx=8)  # a thin light edge: it stands apart on a dark page too
     ty = y + pad
-    for ln in lines:
-        p.t(x + pad, ty + 12, ln, 12, ASK_SOFT, bold=True)
-        ty += 16
-    ty += gap
     marks = {}
-    for r in range(2):
-        for k in range(2):
-            f = FORMATS[r * 2 + k]
-            bx = x + pad + k * (col + gap)
-            dim = f == "MP3 sound"
-            p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6, op=0.45 if dim else None)
-            p.t(bx + col / 2, ty + bh / 2 + 5, f, 13, ASK_TEXT if not dim else "#8a8a8c", "middle", bold=True)
-            marks[f] = (bx, ty)
+    if picture:
+        # Nothing to choose: Download it as it is.
+        p.r(x + pad, ty, inner, bh, ASK_BTN, ASK_EDGE, rx=6)
+        p.t(x + w / 2, ty + bh / 2 + 5, "Download", 14, ASK_TEXT, "middle", bold=True)
+        marks["Download"] = (x + pad, ty)
         ty += bh + gap
+    else:
+        if quality:
+            # Quality: the page's own drop-down list (a <select>), the stream's choice as in Found on this page.
+            p.t(x + pad, ty + 12, "Quality", 12, ASK_SOFT, bold=True)
+            ty += 16 + gap
+            p.r(x + pad, ty, inner, bh, ASK_BTN, ASK_EDGE, rx=6)
+            p.t(x + pad + 10, ty + bh / 2 + 5, quality, 13, ASK_TEXT, bold=True, maxw=inner - 34)
+            p.path(f"M{x+w-pad-20},{ty+bh/2-3} l5,6 l5,-6", stroke=ASK_TEXT, sw=1.8)
+            marks["Quality"] = (x + pad, ty)
+            ty += bh + gap
+        for ln in lines:
+            p.t(x + pad, ty + 12, ln, 12, ASK_SOFT, bold=True)
+            ty += 16
+        ty += gap
+        for r in range(2):
+            for k in range(2):
+                f = FORMATS[r * 2 + k]
+                bx = x + pad + k * (col + gap)
+                off = f in dim
+                p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6, op=0.45 if off else None)
+                p.t(bx + col / 2, ty + bh / 2 + 5, f, 13, ASK_TEXT if not off else "#8a8a8c", "middle", bold=True)
+                marks[f] = (bx, ty)
+            ty += bh + gap
     p.l(x + pad, ty, x + w - pad, ty, "#5a5a5c", 1)
     ty += 1 + gap
     for k, s in enumerate(("Cancel", "Hide")):
         bx = x + pad + k * (col + gap)
         p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6)
         p.t(bx + col / 2, ty + bh / 2 + 5, s, 14, ASK_TEXT, "middle", bold=True)
-    return dict(x=x, y=y, w=w, h=h, mp3=marks["MP3 sound"])
+    return dict(x=x, y=y, w=w, h=h, mp3=marks.get("MP3 sound"), marks=marks)
 
 
 def helper_button(p, bx, by):
+    # Herb's DM's own icon (extension/icons/icon-32.png, the app's tile), 30 px in the 44 px button (content.js #dm).
     p.r(bx, by, 44, 44, "#1c1c1e", "#d8d8d8", rx=6, op=0.9)
-    small_icon(p, bx + 7, by + 7, 30, "#ffffff")
+    app_icon(p, bx + 22, by + 22, 30, shape="rsquare")
 
 
 def video_page(p, X, Y, button=True):
@@ -3474,30 +3502,51 @@ def video_page(p, X, Y, button=True):
     return bx, by
 
 
+def picture_page(p, X, Y):
+    """A page with a picture, and the helper's button on it."""
+    c = p.c
+    page_with_bar(p, X, Y)
+    vx, vy, vw, vh = X + 20, Y + SB + 234, PW - 40, 180
+    p.r(vx, vy - 8, vw, vh + 60, c["bg"])
+    p.r(vx, vy, vw, vh, "#7d8fa6", rx=8)
+    p.path(f"M{vx+30},{vy+vh-30} l70,-80 l50,50 l40,-35 l90,65 Z", "#5f7189")
+    p.circ(vx + 240, vy + 50, 18, "#c9d3e0")
+    bx, by = vx + vw / 2 + 48, vy + vh / 2 - 22
+    helper_button(p, bx, by)
+    return bx, by
+
+
 def helper_formats(c):
-    p = new_pic(c, 4)
+    p = new_pic(c, 5)
     Y = PY
     X = px(0)
-    phone(p, X, Y, cap(c, "Long press on the helper: Download as"))
+    q = "Auto quality"
+    phone(p, X, Y, cap(c, "A tap on the helper: Quality, Download as"))
     bx, by = video_page(p, X, Y)
-    o = helper_popup(p, X, bx + 22, by + 50)
+    o = helper_popup(p, X, bx + 22, by + 50, quality=q)
     p.badge(o["x"] + 2, o["y"] + 2, 110)
-    p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "A tap on MP3: why, in the title's place"))
+    phone(p, X, Y, cap(c, "A whole WebM file: a tap on MKV says why"))
     bx, by = video_page(p, X, Y)
-    o = helper_popup(p, X, bx + 22, by + 50, explained=True)
+    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "AAC sound", "MP3 sound"))
+    p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "A short framed player: beside the button"))
+    phone(p, X, Y, cap(c, "A picture: Download, Cancel, Hide"))
+    bx, by = picture_page(p, X, Y)
+    o = helper_popup(p, X, bx + 22, by + 50, picture=True)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "A short framed player, one quality: beside"))
     bx, by = video_page(p, X, Y)
     vy = Y + SB + 234
     o = helper_popup(p, X, bx + 22, by + 50, beside=(bx, by + 22, vy, vy + 180))
     p.badge(o["x"] + 2, o["y"] + 2, 110)
     gesture_bar(p, X, Y)
-    X = px(3)
+    X = px(4)
     phone(p, X, Y, cap(c, "Too small around it: the button moves beside"))
     video_page(p, X, Y, button=False)
     # A small frame of its own (MDN's output frame: 300 × 200, a 250 px video): no room above, below or beside.
