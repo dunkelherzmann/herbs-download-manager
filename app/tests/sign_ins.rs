@@ -73,9 +73,14 @@ fn sheet(h: &Harness<'_, Alone>) -> Option<Sheet> {
 }
 
 fn both(name: &str, size: egui::Vec2, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'_, Alone>)) {
+    both_with(name, size, results, three, setup);
+}
+
+/// As `both`, with the saved sign-ins `prepare` leaves.
+fn both_with(name: &str, size: egui::Vec2, results: &mut SnapshotResults, prepare: impl Fn(&Manager), setup: impl Fn(&mut Harness<'_, Alone>)) {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let m = manager(&format!("{name}-{suffix}"));
-        three(&m);
+        prepare(&m);
         let mut h = alone(&m, theme, size);
         setup(&mut h);
         #[cfg(target_os = "macos")]
@@ -227,4 +232,88 @@ fn lock_then_unlock_needs_the_administrator_password() {
     h.run_steps(2);
     assert_eq!(m.vault().state(), State::Unlocked);
     assert_eq!(sheet(&h), None);
+}
+
+/// Opens an alert as the window's own buttons would.
+fn ask(h: &mut Harness<'_, Alone>, sheet: Sheet) {
+    h.state_mut().0.sheet = Some(sheet);
+    h.run_steps(3);
+}
+
+#[test]
+fn every_state_and_alert_is_pictured_in_light_and_dark() {
+    use hdm_app::windows::sign_ins::{SIZE, Then};
+    let mut results = SnapshotResults::new();
+    both_with("empty", SIZE, &mut results, |_| {}, |_| {});
+    both_with("plain_text", SIZE, &mut results, |m| {
+        m.vault().use_plain_text().unwrap();
+        m.vault().save_sign_in(SignIn { site: "example.com".into(), user: "herb".into(), password: "secret1".into(), cookies: String::new(), referer: String::new() }).unwrap();
+    }, |_| {});
+    both_with("locked", SIZE, &mut results, |m| {
+        three(m);
+        m.vault().lock();
+    }, |_| {});
+    both_with("unlock_alert", SIZE, &mut results, |m| {
+        three(m);
+        m.vault().lock();
+    }, |h| {
+        h.get_by_role_and_label(Role::Button, t::UNLOCK).click();
+        h.run_steps(3);
+    });
+    both_with("create_password_alert", SIZE, &mut results, |_| {}, |h| {
+        ask(h, Sheet::Password { modifying: false, current: String::new(), new: String::new(), confirm: String::new(), message: None, then: Then::Nothing });
+    });
+    both("change_password_alert", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Button, t::CHANGE_PASSWORD).click();
+        h.run_steps(3);
+    });
+    both("remove_password_alert", SIZE, &mut results, |h| ask(h, Sheet::Remove(Then::Nothing)));
+    both_with("setup_alert", SIZE, &mut results, |_| {}, |h| {
+        h.get_by_role_and_label(Role::Button, t::ADD).click();
+        h.run_steps(3);
+    });
+    both_with("plain_alert", SIZE, &mut results, |_| {}, |h| ask(h, Sheet::Plain(Then::Nothing)));
+    both("delete_alert", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Row, "files.example.org").click();
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::Button, t::DELETE).click();
+        h.run_steps(3);
+    });
+    both("hover_add", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Button, t::ADD).hover();
+        h.run_steps(4);
+    });
+    both("hover_edit_dimmed", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Button, t::EDIT).hover();
+        h.run_steps(4);
+    });
+    both("hover_lock", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Button, t::LOCK).hover();
+        h.run_steps(4);
+    });
+    both("hover_password", SIZE, &mut results, |h| {
+        h.get_by_role_and_label(Role::Button, t::CHANGE_PASSWORD).hover();
+        h.run_steps(4);
+    });
+}
+
+#[test]
+fn the_site_title_turns_the_order_round_and_rows_stay_inside_the_frame() {
+    let m = manager("order");
+    three(&m);
+    let mut h = alone(&m, Theme::Light, hdm_app::windows::sign_ins::SIZE);
+    let right = hdm_app::windows::sign_ins::SIZE.x - 20.0;
+    for row in h.get_all_by_role(Role::Row) {
+        let edge = row.accesskit_node().bounding_box().unwrap().x1 as f32 / 2.0;
+        assert!(edge <= right + 0.5, "a row ends at {edge}, past the frame's {right}");
+    }
+    let tops = |h: &Harness<'_, Alone>| -> Vec<String> {
+        let mut rows: Vec<(f64, String)> = h.get_all_by_role(Role::Row).map(|r| (r.accesskit_node().bounding_box().unwrap().y0, r.accesskit_node().label().unwrap_or_default())).collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        rows.into_iter().map(|r| r.1).collect()
+    };
+    assert_eq!(tops(&h), ["example.com", "files.example.org", "video.example.net"]);
+    h.get_by_label(t::SITE).click();
+    h.run_steps(2);
+    assert_eq!(tops(&h), ["video.example.net", "files.example.org", "example.com"]);
 }

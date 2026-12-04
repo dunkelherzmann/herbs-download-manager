@@ -46,12 +46,14 @@ pub struct SignInsWindow {
     pub rows: Vec<Listed>,
     pub selected: Option<String>,
     pub sheet: Option<Sheet>,
+    /// The list's order by site, A to Z unless its title was clicked.
+    pub ascending: bool,
 }
 
 impl SignInsWindow {
     pub fn new(manager: Manager) -> SignInsWindow {
         let rows = manager.vault().list();
-        SignInsWindow { manager, rows, selected: None, sheet: None }
+        SignInsWindow { manager, rows, selected: None, sheet: None, ascending: true }
     }
 
     fn reload(&mut self) {
@@ -147,6 +149,7 @@ impl SignInsWindow {
         let p = theme::of(ui);
         let height = ui.available_height() - 56.0;
         let mut clicked: Option<(String, bool)> = None;
+        let mut sort_clicked = false;
         widgets::framed(ui, height, |ui| {
             let v = ui.visuals_mut();
             v.selection.bg_fill = v.selection.bg_fill.gamma_multiply(if v.dark_mode { 0.45 } else { 0.22 });
@@ -165,29 +168,49 @@ impl SignInsWindow {
                 .column(Column::initial(130.0).at_least(60.0).clip(true))
                 .column(Column::initial(80.0).at_least(60.0).clip(true))
                 .column(Column::initial(140.0).at_least(80.0).clip(true))
-                .column(Column::remainder().at_least(70.0).clip(true))
+                .column(Column::remainder().at_least(70.0).at_most(110.0).clip(true))
                 .header(26.0, |mut h| {
                     for title in [t::SITE, t::USER, t::PASSWORD, t::EXTRA, t::STORED] {
                         h.col(|ui| {
                             band = band.union(ui.max_rect());
                             ui.add_space(4.0);
-                            ui.label(RichText::new(title).color(p.secondary));
+                            if title == t::SITE {
+                                // The list is in the sites' order; clicking the title turns it round.
+                                let r = ui.label(RichText::new(title).color(p.secondary));
+                                widgets::sort_mark(ui, self.ascending, p.secondary);
+                                let whole = ui.interact(ui.max_rect(), ui.scope_id().with("sort-by-site"), Sense::click());
+                                if r.union(whole).on_hover_text(t::SORT_HOVER).clicked() {
+                                    sort_clicked = true;
+                                }
+                            } else {
+                                ui.label(RichText::new(title).color(p.secondary));
+                            }
                         });
                     }
                 })
                 .body(|body| {
                     drawn = body.widths().to_vec();
-                    body.rows(26.0, self.rows.len(), |mut row| {
-                        let r = &self.rows[row.index()];
+                    let count = self.rows.len();
+                    body.rows(26.0, count, |mut row| {
+                        let i = if self.ascending { row.index() } else { count - 1 - row.index() };
+                        let r = &self.rows[i];
                         row.set_selected(self.selected.as_deref() == Some(r.site.as_str()));
-                        for text in cells(r) {
+                        // The row as read aloud spans its cells exactly: egui_extras' own row response grows past
+                        // them in a left-to-right cell (each cell's minimum width is counted from after its text).
+                        let mut span = egui::Rect::NOTHING;
+                        let last = cells(r).len() - 1;
+                        for (c, text) in cells(r).into_iter().enumerate() {
                             row.col(|ui| {
+                                span = span.union(ui.max_rect());
                                 ui.add_space(4.0);
                                 ui.add(egui::Label::new(text).truncate());
+                                if c == last {
+                                    let node = ui.interact(span, ui.scope_id().with(("row", &r.site)), Sense::hover());
+                                    node.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, &r.site));
+                                }
                             });
                         }
                         let response = row.response();
-                        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, &r.site));
                         if response.clicked() {
                             clicked = Some((r.site.clone(), false));
                         }
@@ -199,6 +222,9 @@ impl SignInsWindow {
                 });
             widgets::title_lines(ui, left, &drawn, band, 1);
         });
+        if sort_clicked {
+            self.ascending = !self.ascending;
+        }
         if let Some((site, double)) = clicked {
             self.selected = Some(site.clone());
             if double {

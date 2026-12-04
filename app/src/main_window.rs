@@ -916,7 +916,7 @@ impl MainWindow {
                 let show_hover = t::SHOW_REPORT_HOVER;
                 let buttons = [(show, show_hover, Style::Plain), (t::COPY_REPORT, t::COPY_REPORT_HOVER, Style::Plain), (t::OK, t::CRASH_OK_HOVER, Style::Default)];
                 let first: String = report.lines().take(40).collect::<Vec<_>>().join("\n");
-                alert(&ctx, t::CRASHED, &body, &buttons, 2, Some(2), |ui| {
+                crate::widgets::alert_sized(&ctx, t::CRASHED, &body, &buttons, 2, Some(2), 560.0, |ui| {
                     let p = theme::of(ui);
                     egui::Frame::new().stroke(Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                         egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {

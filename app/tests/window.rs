@@ -497,10 +497,18 @@ fn crash_report() -> std::path::PathBuf {
 
 #[test]
 fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
-    let _pictures = both("crash_alert", |h| {
+    let mut pictures = both("crash_alert", |h| {
         h.state_mut().0.crashed(crash_report());
         h.run_steps(3);
     });
+    for (name, button) in [("hover_crash_show", t::SHOW_IN_FINDER), ("hover_crash_copy", t::COPY_REPORT), ("hover_crash_ok", t::OK)] {
+        pictures.extend(both(name, |h| {
+            h.state_mut().0.crashed(crash_report());
+            h.run_steps(3);
+            h.get_by_role_and_label(Role::Button, button).hover();
+            h.run_steps(4);
+        }));
+    }
     let mut h = harness(&Fake::with(sample()), Theme::Light);
     h.state_mut().0.crashed(crash_report());
     h.run_steps(3);

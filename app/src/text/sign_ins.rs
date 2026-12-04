@@ -24,6 +24,7 @@ pub const USER: &str = "User name";
 pub const PASSWORD: &str = "Password";
 pub const EXTRA: &str = "Cookies and referer";
 pub const STORED: &str = "Stored";
+pub const SORT_HOVER: &str = "Sort by site, A to Z or Z to A";
 pub const HIDDEN: &str = "••••••";
 pub const LOCKED: &str = "Locked";
 pub const COOKIES: &str = "cookies";

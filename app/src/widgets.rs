@@ -117,13 +117,28 @@ pub fn alert(
     cancel: Option<usize>,
     extra: impl FnOnce(&mut Ui),
 ) -> Option<usize> {
+    alert_sized(ctx, heading, body, buttons, default, cancel, 360.0, extra)
+}
+
+/// As `alert`, at least `min_width` wide (the crash notice's report reads best unwrapped).
+#[allow(clippy::too_many_arguments)]
+pub fn alert_sized(
+    ctx: &egui::Context,
+    heading: &str,
+    body: &str,
+    buttons: &[(&str, &str, Style)],
+    default: usize,
+    cancel: Option<usize>,
+    min_width: f32,
+    extra: impl FnOnce(&mut Ui),
+) -> Option<usize> {
     let id = egui::Id::unique("hdm-alert");
     let mut answer = None;
     let modal = egui::Modal::new(id)
         .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 40.0)))
         .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::symmetric(20, 18)))
         .show(ctx, |ui| {
-            // As wide as its buttons need, at least 360, before anything is centred on it.
+            // As wide as its buttons need, at least `min_width`, before anything is centred on it.
             let spacing = ui.spacing().item_spacing.x;
             let widths: Vec<f32> = buttons
                 .iter()
@@ -133,7 +148,7 @@ pub fn alert(
                 })
                 .collect();
             let total: f32 = widths.iter().sum::<f32>() + spacing * (buttons.len().saturating_sub(1)) as f32;
-            ui.set_width(total.max(360.0));
+            ui.set_width(total.max(min_width));
             ui.vertical_centered(|ui| {
                 if let Some(icon) = app_icon(ui.ctx()) {
                     ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(48.0, 48.0)));
