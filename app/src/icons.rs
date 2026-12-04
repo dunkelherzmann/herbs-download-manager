@@ -72,11 +72,27 @@ pub fn paint(painter: &Painter, rect: Rect, size: f32, icon: Icon, color: Color3
     let page = || line(&[(10.0, 1.5), (3.5, 1.5), (3.5, 14.5), (12.5, 14.5), (12.5, 4.0), (10.0, 1.5), (10.0, 4.0), (12.5, 4.0)]);
     match icon {
         Icon::NewDownload => {
-            // Two chain links, and a plus at the lower right.
-            painter.rect_stroke(rect_at(1.5, 5.5, 8.5, 10.0), 2.2 * s, stroke, egui::StrokeKind::Middle);
-            painter.rect_stroke(rect_at(5.5, 2.5, 12.5, 7.0), 2.2 * s, stroke, egui::StrokeKind::Middle);
-            line(&[(12.5, 9.5), (12.5, 15.0)]);
-            line(&[(9.8, 12.25), (15.2, 12.25)]);
+            // A chain link running from the lower left to the upper right, and apart from it a plus at the lower
+            // right (as the mockup's glyph).
+            let capsule = |c: (f32, f32)| {
+                let (u, n) = (vec2(1.0, -1.0).normalized(), vec2(1.0, 1.0).normalized());
+                let (half, r) = (1.8, 2.1);
+                let centre = vec2(c.0, c.1);
+                let mut pts = Vec::with_capacity(26);
+                for (end, from) in [(centre + u * half, n), (centre - u * half, -n)] {
+                    for i in 0..=12 {
+                        let a = i as f32 / 12.0 * std::f32::consts::PI;
+                        let v = from * a.cos() + (if from == n { u } else { -u }) * a.sin();
+                        let q = end + v * r;
+                        pts.push(p(q.x, q.y));
+                    }
+                }
+                painter.add(egui::Shape::closed_line(pts, stroke));
+            };
+            capsule((5.0, 9.0));
+            capsule((9.0, 5.0));
+            line(&[(12.8, 10.1), (12.8, 15.5)]);
+            line(&[(10.1, 12.8), (15.5, 12.8)]);
         }
         Icon::Resume => {
             painter.add(egui::Shape::convex_polygon(vec![p(4.0, 2.5), p(13.5, 8.0), p(4.0, 13.5)], color, Stroke::NONE));
