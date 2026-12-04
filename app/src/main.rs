@@ -1,6 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use std::path::PathBuf;
 
 use hd_core::manager::{Manager, NewDownload};
 use hdm_app::main_window::MainWindow;
@@ -31,14 +30,6 @@ impl eframe::App for App {
     }
 }
 
-/// S1 when unset: the Downloads folder ($HD_DOWNLOADS_DIR for a test copy).
-fn downloads_folder() -> PathBuf {
-    match std::env::var_os("HD_DOWNLOADS_DIR").filter(|d| !d.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => hdm_app::list::home().unwrap_or_default().join("Downloads"),
-    }
-}
-
 fn main() -> eframe::Result {
     if std::env::args().any(|arg| arg == "--self-check") {
         std::process::exit(if hdm_app::self_check() { 0 } else { 1 });
@@ -65,14 +56,14 @@ fn main() -> eframe::Result {
         manager.use_trash_folder(&data_dir.join("Trash"));
     }
     // hdm, the command line and MCP server, reaches the app through it (§12).
-    if let Err(e) = hd_core::control::serve(&manager, downloads_folder()) {
+    if let Err(e) = hd_core::control::serve(&manager, hdm_app::downloads_folder()) {
         eprintln!("hdm can't reach the app: {e}");
     }
     // Test hook, as the Mac and Linux apps have: `--add URL` (repeatable) adds and starts a download.
     let args: Vec<String> = std::env::args().collect();
     for pair in args.windows(2).filter(|p| p[0] == "--add") {
         let s = manager.settings();
-        let folder = s.save_to.clone().map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(downloads_folder);
+        let folder = hdm_app::save_folder(&manager);
         manager.add(NewDownload {
             url: pair[1].clone(),
             folder,
@@ -100,7 +91,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             hdm_app::theme::install(&cc.egui_ctx);
             let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
-            let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT).with_layout(&layout);
+            let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT).with_layout(&layout).with_manager(manager.clone());
             if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
                 window.tell(t::CRASHED.into(), fill(t::CRASHED_BODY, &[("path", &report.display().to_string())]));
             }

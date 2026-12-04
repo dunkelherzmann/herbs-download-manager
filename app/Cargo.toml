@@ -20,8 +20,11 @@ arboard = { version = "3.7", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # Opens a finished file with its app.
 open = "5.4"
+rfd = "0.18.0"
 
 [dev-dependencies]
+hd-mock = { path = "../tools/hd-mock" }
+tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
 egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot", "eframe"] }
 
 [target.'cfg(windows)'.build-dependencies]

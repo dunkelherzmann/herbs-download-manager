@@ -1,0 +1,264 @@
+//! The three ways to add (§5.1, §5.3, §5.5) against the real engine and a local server: New Download, Add Links and
+//! Batch Download, opened from the main window and drawn inside it, as the harness can't open windows. Pictures of
+//! each window alone, light and dark (compared on the Mac only).
+
+mod common;
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{Theme, vec2};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::{Harness, SnapshotResults};
+use hd_core::manager::Manager;
+use hd_mock::{MockFile, MockServer, pattern};
+use hdm_app::main_window::{Dialog, MainWindow};
+use hdm_app::system::System;
+use hdm_app::text::add as t;
+use hdm_app::windows::{Kind, Open};
+
+/// A local server with a few files, an engine on a scratch folder, and where its downloads go.
+struct World {
+    _rt: tokio::runtime::Runtime,
+    server: MockServer,
+    manager: Manager,
+    downloads: PathBuf,
+}
+
+fn world(name: &str) -> World {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let server = rt.block_on(MockServer::start()).unwrap();
+    server.put("/files/report.pdf", MockFile::new(pattern(1_000_000, 1)));
+    server.put("/mirror/report.pdf", MockFile::new(pattern(1_000_000, 1)));
+    server.put("/files/notes.txt", MockFile::new(pattern(20_000, 2)));
+    let root = std::env::temp_dir().join(format!("hdm-app-add-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let downloads = root.join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    let manager = Manager::open(&root.join("data")).unwrap();
+    manager.use_trash_folder(&root.join("Trash"));
+    let mut s = manager.settings();
+    s.save_to = Some(downloads.display().to_string());
+    manager.set_settings(s);
+    World { _rt: rt, server, manager, downloads }
+}
+
+struct App(MainWindow);
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.0.draw(ui);
+    }
+}
+
+fn main_window(w: &World) -> Harness<'static, App> {
+    let window = MainWindow::new(Box::new(w.manager.clone()), System::Mac).with_manager(w.manager.clone()).with_clipboard(|| None);
+    let builder = Harness::builder()
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
+    #[cfg(target_os = "macos")]
+    let builder = builder.wgpu();
+    let mut h = builder
+        .with_os(egui::os::OperatingSystem::Mac)
+        .with_step_dt(0.1)
+        .with_context_setup(|ctx| {
+            hdm_app::theme::install(ctx);
+            // The harness can't open windows: they're drawn inside the main one.
+            ctx.set_embed_viewports(true);
+        })
+        .build_eframe(|_| App(window));
+    h.run_steps(2);
+    h
+}
+
+/// Steps until `done` holds, in real time (the engine and the server run on their own threads).
+fn wait(h: &mut Harness<'_, App>, what: &str, done: impl Fn(&MainWindow) -> bool) {
+    let start = Instant::now();
+    h.run_steps(2);
+    while !done(&h.state().0) {
+        assert!(start.elapsed() < Duration::from_secs(20), "waited too long for {what}");
+        std::thread::sleep(Duration::from_millis(50));
+        h.step();
+    }
+}
+
+fn window_mut<'a>(h: &'a mut Harness<'_, App>) -> &'a mut Kind {
+    &mut h.state_mut().0.windows.last_mut().expect("a window is open").kind
+}
+
+fn rows_named(m: &Manager) -> Vec<String> {
+    m.rows().iter().map(|r| r.name.clone()).collect()
+}
+
+/// One window drawn alone, filling the picture.
+struct Alone(Open);
+
+impl eframe::App for Alone {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let fill = hdm_app::theme::of(ui).content;
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(20, 16))).show(ui, |ui| {
+            let _ = self.0.ui(ui);
+        });
+    }
+}
+
+fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: impl Fn(&Open) -> bool) -> SnapshotResults {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = Harness::builder()
+            .with_size(size)
+            .with_pixels_per_point(2.0)
+            .with_theme(theme)
+            .with_os(egui::os::OperatingSystem::Mac)
+            .with_step_dt(0.1)
+            .with_render_cursor(false)
+            .with_context_setup(hdm_app::theme::install);
+        #[cfg(target_os = "macos")]
+        {
+            h = h.wgpu();
+        }
+        let mut h = h.build_eframe(|_| Alone(make()));
+        let start = Instant::now();
+        while !settle(&h.state().0) && start.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(50));
+            h.step();
+        }
+        h.run_steps(3);
+        #[cfg(target_os = "macos")]
+        {
+            h.snapshot(&format!("add/{name}_{suffix}"));
+            results.extend(h.take_snapshot_results());
+        }
+    }
+    results
+}
+
+#[test]
+fn new_download_asks_the_server_and_download_adds_and_starts_it() {
+    let w = world("new");
+    let link = w.server.url("/files/report.pdf");
+    let _pictures = picture_alone("new_download", hdm_app::windows::new_download::SIZE, || {
+        let mut nd = hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link.clone()));
+        nd.mirrors = w.server.url("/mirror/report.pdf");
+        Open::new(Kind::NewDownload(nd))
+    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.contains("downloaded")));
+
+    let mut h = main_window(&w);
+    h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD).click();
+    h.run_steps(2);
+    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD]);
+    // The Link field has the keys when it opens.
+    h.event(egui::Event::Text(link.clone()));
+    wait(&mut h, "the server's answer", |m| matches!(&m.windows[0].kind, Kind::NewDownload(nd) if nd.name == "report.pdf"));
+    h.get_by_label(t::DOWNLOAD).click();
+    wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
+    assert_eq!(rows_named(&w.manager), vec!["report.pdf"]);
+    assert!(w.manager.wait_idle(Duration::from_secs(20)));
+    assert_eq!(std::fs::metadata(w.downloads.join("report.pdf")).unwrap().len(), 1_000_000);
+}
+
+#[test]
+fn new_download_cancel_adds_nothing_and_enter_without_a_link_says_so() {
+    let w = world("cancel");
+    let mut h = main_window(&w);
+    h.state_mut().0.windows.push(Open::new(Kind::NewDownload(hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), None))));
+    h.run_steps(2);
+    h.get_by_label(t::DOWNLOAD).click();
+    h.run_steps(2);
+    let Kind::NewDownload(nd) = window_mut(&mut h) else { panic!() };
+    assert_eq!(nd.size_text, t::ENTER_A_LINK, "nothing silently does nothing");
+    h.get_by_label(t::CANCEL).click();
+    h.run_steps(2);
+    assert!(h.state().0.windows.is_empty());
+    assert!(w.manager.rows().is_empty());
+}
+
+#[test]
+fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
+    let w = world("links");
+    let links = vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt"), w.server.url("/files/gone.zip")];
+    let all_known = |o: &Open| matches!(&o.kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking));
+    let _pictures = picture_alone("add_links", hdm_app::windows::add_links::SIZE, || {
+        Open::new(Kind::AddLinks(hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone())))
+    }, all_known);
+
+    let mut h = main_window(&w);
+    h.state_mut().0.add_links(links.clone());
+    wait(&mut h, "every link checked", |m| all_known(&m.windows[0]));
+    assert_eq!(h.state().0.window_titles(), vec!["Add 3 Links"]);
+    let Kind::AddLinks(a) = window_mut(&mut h) else { panic!() };
+    let gone = a.items.iter().find(|i| i.url.ends_with("gone.zip")).unwrap();
+    assert!(!gone.ticked, "an offline link is unticked");
+    assert!(gone.size_text.contains("404"), "{}", gone.size_text);
+    assert_eq!(a.summary(), "2 links checked");
+    assert!(!a.can_be_mirrors(), "different files aren't mirrors");
+    // The same links again: nothing new, a beep instead.
+    h.state_mut().0.add_links(links.clone());
+    h.run_steps(1);
+    h.get_by_label(t::ADD).click();
+    wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
+    let mut names = rows_named(&w.manager);
+    names.sort();
+    assert_eq!(names, vec!["notes.txt", "report.pdf"]);
+}
+
+#[test]
+fn two_links_to_one_file_can_be_added_as_one_download_with_a_mirror() {
+    let w = world("mirrors");
+    let mut h = main_window(&w);
+    h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf"), w.server.url("/mirror/report.pdf")]);
+    wait(&mut h, "both checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.can_be_mirrors() && a.items.iter().all(|i| i.size.is_some())));
+    h.get_by_label(t::AS_MIRRORS).click();
+    h.run_steps(1);
+    let Kind::AddLinks(a) = window_mut(&mut h) else { panic!() };
+    assert_eq!(a.summary(), "1 download from 2 sources");
+    h.get_by_label(t::ADD).click();
+    wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
+    let rows = w.manager.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].sources_known, 2);
+}
+
+#[test]
+fn batch_previews_its_links_and_continue_lists_them_in_add_links() {
+    let w = world("batch");
+    let _pictures = picture_alone("batch", hdm_app::windows::batch::SIZE, || {
+        let mut b = hdm_app::windows::batch::Batch::new();
+        b.pattern = "https://example.com/img^(###1-100).jpg".into();
+        Open::new(Kind::Batch(b))
+    }, |_| true);
+    let mut b = hdm_app::windows::batch::Batch::new();
+    b.pattern = "https://example.com/img^(###1-100).jpg".into();
+    assert_eq!(b.preview().unwrap(), "100 links\nFirst: https://example.com/img001.jpg\nLast:  https://example.com/img100.jpg");
+    b.pattern = "https://example.com/^(3-1".into();
+    assert!(b.preview().is_err(), "a mistake in the pattern is said");
+
+    let mut h = main_window(&w);
+    h.state_mut().0.windows.push(Open::new(Kind::Batch(hdm_app::windows::batch::Batch::new())));
+    h.run_steps(2);
+    h.event(egui::Event::Text(w.server.url("/files/^(a-c).bin")));
+    h.run_steps(2);
+    h.get_by_label(t::CONTINUE).click();
+    h.run_steps(2);
+    assert_eq!(h.state().0.window_titles(), vec!["Add 3 Links"]);
+}
+
+#[test]
+fn a_name_in_use_is_asked_about_and_keep_both_adds_it_under_a_new_name() {
+    let w = world("clash");
+    std::fs::write(w.downloads.join("notes.txt"), b"a different file").unwrap();
+    let mut h = main_window(&w);
+    let link = hd_core::addflow::PendingLink { url: w.server.url("/files/notes.txt"), ..Default::default() };
+    h.state_mut().0.add(vec![link], w.downloads.clone(), 4, true);
+    wait(&mut h, "the question", |m| matches!(m.dialog(), Some(Dialog::NameInUse { .. })));
+    let Some(Dialog::NameInUse { heading, .. }) = h.state().0.dialog().cloned() else { panic!() };
+    assert_eq!(heading, "A different “notes.txt” is already in Downloads.");
+    // Esc gives no answer: one of the three must be chosen.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(1);
+    assert!(h.state().0.dialog().is_some());
+    h.get_by_label(t::KEEP_BOTH).click();
+    wait(&mut h, "the add", |m| !m.adding());
+    assert!(w.manager.wait_idle(Duration::from_secs(20)));
+    assert_eq!(rows_named(&w.manager), vec!["notes 2.txt"]);
+    assert_eq!(std::fs::read(w.downloads.join("notes.txt")).unwrap(), b"a different file");
+}

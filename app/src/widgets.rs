@@ -1,0 +1,184 @@
+//! Controls the windows share: the filled default button, the red one, a form's labels and its folder row, and the
+//! row of buttons at the bottom right with Cancel first.
+
+use std::path::{Path, PathBuf};
+
+use egui::{Align, Button, Color32, Layout, Response, RichText, Ui, vec2};
+
+use crate::theme;
+
+pub const BUTTON_SIZE: egui::Vec2 = vec2(84.0, 28.0);
+
+/// The button Return presses: filled with the accent colour.
+pub fn default_button(ui: &mut Ui, label: &str) -> Response {
+    ui.add(Button::new(RichText::new(label).color(Color32::WHITE)).fill(ui.visuals().selection.bg_fill).min_size(BUTTON_SIZE))
+}
+
+/// A button that loses something: red.
+pub fn danger_button(ui: &mut Ui, label: &str) -> Response {
+    let fill = theme::of(ui).danger_fill;
+    ui.add(Button::new(RichText::new(label).color(Color32::WHITE)).fill(fill).min_size(BUTTON_SIZE))
+}
+
+pub fn button(ui: &mut Ui, label: &str) -> Response {
+    ui.add(Button::new(label).min_size(BUTTON_SIZE))
+}
+
+/// A form's label, at the right of its column ("Link:").
+pub fn form_label(ui: &mut Ui, text: &str, width: f32) {
+    ui.allocate_ui_with_layout(vec2(width, ui.spacing().interact_size.y), Layout::right_to_left(Align::Center), |ui| {
+        ui.label(text);
+    });
+}
+
+/// Secondary text: hints, a size line, a summary.
+pub fn dim(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let color = theme::of(ui).secondary;
+    ui.add(egui::Label::new(RichText::new(text.into()).color(color)).wrap())
+}
+
+/// The folder as ~/… and Choose…, which asks the system's folder picker; true when another folder was chosen.
+pub fn folder_row(ui: &mut Ui, folder: &mut PathBuf, hover: &str, choose_hover: &str, title: &str, choose: &str) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if button(ui, choose).on_hover_text(choose_hover).clicked()
+                && let Some(dir) = pick_folder(title, folder)
+            {
+                *folder = dir;
+                changed = true;
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let text = crate::list::tilde(folder, crate::list::home().as_deref());
+                ui.add(egui::Label::new(text).truncate()).on_hover_text(hover);
+            });
+        });
+    });
+    changed
+}
+
+/// The system's folder picker.
+pub fn pick_folder(title: &str, start: &Path) -> Option<PathBuf> {
+    rfd::FileDialog::new().set_title(title).set_directory(start).pick_folder()
+}
+
+/// Laid out from the right, so the first is at the left: Cancel first, the default last.
+pub fn bottom_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.with_layout(Layout::right_to_left(Align::Center), add);
+}
+
+/// How an alert's button looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    Plain,
+    /// Return presses it: filled with the accent.
+    Default,
+    /// It loses something: red words.
+    Danger,
+}
+
+/// The app's icon, as a texture made once.
+pub fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique("hdm app icon");
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    let icon = eframe::icon_data::from_png_bytes(crate::ICON_PNG).ok()?;
+    let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+    let texture = ctx.load_texture("hdm-icon", image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    Some(texture)
+}
+
+/// An alert near the top of its window (design/desktop/dialogs.png): the app's icon, the bold question, its
+/// explanation, `extra` (a field, a tick), then the buttons side by side and centred, the first at the left. Return
+/// presses `default`; Esc answers `cancel` when there is one. Returns the button pressed.
+#[allow(clippy::too_many_arguments)]
+pub fn alert(
+    ctx: &egui::Context,
+    heading: &str,
+    body: &str,
+    buttons: &[(&str, &str, Style)],
+    default: usize,
+    cancel: Option<usize>,
+    extra: impl FnOnce(&mut Ui),
+) -> Option<usize> {
+    let id = egui::Id::unique("hdm-alert");
+    let mut answer = None;
+    let modal = egui::Modal::new(id)
+        .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 40.0)))
+        .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::symmetric(20, 18)))
+        .show(ctx, |ui| {
+            ui.set_width(360.0);
+            ui.vertical_centered(|ui| {
+                if let Some(icon) = app_icon(ui.ctx()) {
+                    ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(48.0, 48.0)));
+                    ui.add_space(6.0);
+                }
+                ui.add(egui::Label::new(theme::bold(RichText::new(heading).size(14.5))).wrap());
+                if !body.is_empty() {
+                    ui.add_space(2.0);
+                    let color = theme::of(ui).secondary;
+                    ui.add(egui::Label::new(RichText::new(body).color(color)).wrap());
+                }
+                ui.add_space(8.0);
+                extra(ui);
+                ui.add_space(8.0);
+                // Centred: measured once, then laid out from the middle.
+                let spacing = ui.spacing().item_spacing.x;
+                let widths: Vec<f32> = buttons
+                    .iter()
+                    .map(|(label, _, _)| {
+                        let galley = ui.painter().layout_no_wrap(label.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE);
+                        (galley.size().x + 2.0 * ui.spacing().button_padding.x).max(BUTTON_SIZE.x)
+                    })
+                    .collect();
+                let total: f32 = widths.iter().sum::<f32>() + spacing * (buttons.len().saturating_sub(1)) as f32;
+                ui.horizontal(|ui| {
+                    ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
+                    for (i, (label, hover, style)) in buttons.iter().enumerate() {
+                        let r = match style {
+                            Style::Default => default_button(ui, label),
+                            Style::Danger => {
+                                let red = theme::of(ui).danger;
+                                ui.add(Button::new(RichText::new(*label).color(red)).min_size(BUTTON_SIZE))
+                            }
+                            Style::Plain => button(ui, label),
+                        };
+                        let r = if hover.is_empty() { r } else { r.on_hover_text(*hover) };
+                        if r.clicked() {
+                            answer = Some(i);
+                        }
+                    }
+                });
+            });
+            if answer.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                answer = Some(default);
+            }
+        });
+    if answer.is_none() && modal.should_close() {
+        answer = cancel;
+    }
+    answer
+}
+
+/// A text field with its border, and the accent ring while it has the keys (egui draws none in light mode).
+pub fn field(ui: &mut Ui, edit: egui::TextEdit<'_>, name: &str) -> Response {
+    let r = ui.add(edit.margin(vec2(6.0, 5.0)));
+    // Its accessible name, read out by VoiceOver, Orca and Narrator.
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name.trim_end_matches(':')));
+    let (color, width) = if r.has_focus() { (ui.visuals().selection.bg_fill, 2.0) } else { (theme::of(ui).separator, 1.0) };
+    ui.painter().rect_stroke(r.rect, 6.0, egui::Stroke::new(width, color), egui::StrokeKind::Inside);
+    r
+}
+
+/// One row of a form: its label at the right of a column `width` wide, then what `add` draws.
+pub fn form_row<R>(ui: &mut Ui, label: &str, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(vec2(width, ui.spacing().interact_size.y + 4.0), Layout::right_to_left(Align::Center), |ui| {
+            ui.label(label);
+        });
+        add(ui)
+    })
+    .inner
+}

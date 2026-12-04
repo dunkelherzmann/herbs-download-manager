@@ -168,3 +168,8 @@ pub fn install(ctx: &egui::Context) {
         style.spacing.scroll.dormant_handle_opacity = 0.35;
     });
 }
+
+/// Bold, from the variable font's weight axis (SF on the Mac, Inter elsewhere).
+pub fn bold(text: impl Into<egui::RichText>) -> egui::RichText {
+    text.into().variation("wght", 680.0)
+}

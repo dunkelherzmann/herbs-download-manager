@@ -17,6 +17,10 @@ use crate::list::{self, Column, Layout, Selection};
 use crate::system::System;
 use crate::text::{fill, main_window as t};
 use crate::theme;
+use crate::text::add as ta;
+use crate::windows::{self, Action, Kind, Open};
+use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
+use hd_core::manager::Manager;
 
 /// How often the list is read from the engine (about four times a second).
 const REFRESH: Duration = Duration::from_millis(250);
@@ -52,6 +56,8 @@ pub enum Dialog {
     /// Pausing loses what some downloads have (no source can resume them); `all` is Stop All.
     PauseLost { ids: Vec<u64>, heading: String, all: bool },
     Quit,
+    /// A link's file name is in use (§5.6): Skip · Replace · Keep Both; `rest` is "Do the same for the rest".
+    NameInUse { heading: String, body: String, more: bool, rest: bool },
     NotBuilt(Window),
     Tell { heading: String, body: String },
 }
@@ -79,6 +85,16 @@ pub struct MainWindow {
     /// An Edit command for the search field, handed to it in the next frame, once it has the keys again.
     edit: Vec<egui::Event>,
     home: Option<PathBuf>,
+    /// The engine itself, for the windows that add downloads (none in the tests of the list alone).
+    manager: Option<Manager>,
+    /// New Download, Add Links, Batch and the rest, each its own window.
+    pub windows: Vec<Open>,
+    /// Adds under way, in turn; the first may be waiting for an answer about a name in use.
+    adds: std::collections::VecDeque<AddSession>,
+    /// What ⌘V brought with no field to take it.
+    pasted: Option<String>,
+    /// Reads the clipboard's text (the tests give their own).
+    clipboard: Box<dyn Fn() -> Option<String>>,
 }
 
 impl MainWindow {
@@ -101,7 +117,29 @@ impl MainWindow {
             applied_on_top: None,
             edit: Vec::new(),
             home: list::home(),
+            manager: None,
+            windows: Vec::new(),
+            adds: Default::default(),
+            pasted: None,
+            clipboard: Box::new(clipboard_text),
         }
+    }
+
+    /// Where the clipboard's text comes from (the tests fix it).
+    pub fn with_clipboard(mut self, read: impl Fn() -> Option<String> + 'static) -> MainWindow {
+        self.clipboard = Box::new(read);
+        self
+    }
+
+    /// The engine the add windows use.
+    pub fn with_manager(mut self, manager: Manager) -> MainWindow {
+        self.manager = Some(manager);
+        self
+    }
+
+    /// The windows open over the main window, by title.
+    pub fn window_titles(&self) -> Vec<String> {
+        self.windows.iter().map(Open::title).collect()
     }
 
     /// The time the list's dates are written against (the tests fix it).
@@ -214,7 +252,9 @@ impl MainWindow {
             typing: self.typing,
             can_undo: self.undo_count > 0,
         };
-        if self.dialog.is_none() {
+        // Embedded windows (the tests) share the main window's keys: they're theirs while one is open.
+        let windows_have_keys = ctx.embed_viewports() && !self.windows.is_empty();
+        if self.dialog.is_none() && !windows_have_keys {
             self.keys(ui, &ids, popup_before, &mut command);
         }
 
@@ -246,6 +286,8 @@ impl MainWindow {
             }
         });
         self.dialogs(ui);
+        self.show_windows(&ctx);
+        self.step_adds();
 
         if let Some(c) = command
             && c.enabled(&facts)
@@ -267,6 +309,7 @@ impl MainWindow {
         let search_open = self.search.is_some();
         let mut step: Option<(bool, bool)> = None;
         let mut close_search = false;
+        let mut pasted_text = None;
         ui.input_mut(|i| {
             for c in Command::with_keys(system) {
                 if typing && matches!(c, Command::DeleteSelected | Command::Rename | Command::Redo) {
@@ -291,7 +334,9 @@ impl MainWindow {
             // ⌘V arrives as the clipboard's text: with no field to take it, its links are added (§5.2).
             let pasted = i.events.iter().position(|e| matches!(e, egui::Event::Paste(_)));
             if let Some(at) = pasted {
-                i.events.remove(at);
+                if let egui::Event::Paste(text) = i.events.remove(at) {
+                    pasted_text = Some(text);
+                }
                 *command = Some(Command::Paste);
             }
             if popup_open {
@@ -314,6 +359,9 @@ impl MainWindow {
         }
         if close_search {
             self.search = None;
+        }
+        if pasted_text.is_some() {
+            self.pasted = pasted_text;
         }
     }
 
@@ -490,8 +538,7 @@ impl MainWindow {
                 icons::paint(ui.painter(), glyph, 15.0, Icon::Search, palette.secondary);
                 let text = self.search.get_or_insert_with(String::new);
                 let field = egui::TextEdit::singleline(text).id(search_id()).hint_text(t::FIND_FIELD).desired_width(320.0);
-                let field = ui.add(field);
-                field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t::FIND_FIELD));
+                let field = crate::widgets::field(ui, field, t::FIND_FIELD);
                 let field = field.on_hover_text(t::FIND_FIELD_HOVER);
                 if std::mem::take(&mut self.focus_search) {
                     field.request_focus();
@@ -674,12 +721,13 @@ impl MainWindow {
     }
 
     fn dialogs(&mut self, ui: &mut Ui) {
-        let Some(dialog) = self.dialog.clone() else { return };
-        let system = self.system;
-        let trash = system.trash();
-        // The answer: None while open, Some(None) cancelled, Some(Some(i)) the button i (0 is Cancel).
-        let mut answer: Option<Option<usize>> = None;
-        let (heading, body, buttons, default, danger): (String, String, Vec<(String, String)>, usize, Option<usize>) = match &dialog {
+        use crate::widgets::{Style, alert};
+        let Some(mut dialog) = self.dialog.clone() else { return };
+        let trash = self.system.trash();
+        let cancel = (t::CANCEL, t::CANCEL_HOVER, Style::Plain);
+        let ctx = ui.ctx().clone();
+        // The answer: the button pressed; Cancel (or Esc) is button 0 where there is one.
+        let answer = match &mut dialog {
             Dialog::Delete { ids, heading, files_gone } => {
                 let body = if *files_gone {
                     t::DELETE_GONE_BODY.to_string()
@@ -688,73 +736,66 @@ impl MainWindow {
                 } else {
                     fill(t::DELETE_BODY_MANY, &[("trash", trash)])
                 };
-                let mut buttons = vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::REMOVE_FROM_LIST.into(), t::REMOVE_FROM_LIST_HOVER.into())];
-                if !files_gone {
-                    buttons.push((fill(t::MOVE_TO_TRASH_TOO, &[("trash", trash)]), fill(t::MOVE_TO_TRASH_TOO_HOVER, &[("trash", trash)])));
-                    buttons.push((t::DELETE_FOR_GOOD.into(), fill(t::DELETE_FOR_GOOD_HOVER, &[("trash", trash)])));
+                let (too, too_hover, erase_hover) = (
+                    fill(t::MOVE_TO_TRASH_TOO, &[("trash", trash)]),
+                    fill(t::MOVE_TO_TRASH_TOO_HOVER, &[("trash", trash)]),
+                    fill(t::DELETE_FOR_GOOD_HOVER, &[("trash", trash)]),
+                );
+                let mut buttons = vec![cancel, (t::REMOVE_FROM_LIST, t::REMOVE_FROM_LIST_HOVER, Style::Default)];
+                if !*files_gone {
+                    buttons.push((too.as_str(), too_hover.as_str(), Style::Plain));
+                    buttons.push((t::DELETE_FOR_GOOD, erase_hover.as_str(), Style::Danger));
                 }
-                (heading.clone(), body, buttons, 1, (!files_gone).then_some(3))
+                alert(&ctx, heading, &body, &buttons, 1, Some(0), |_| {})
             }
             Dialog::Restart { heading, .. } => {
-                (heading.clone(), t::RESTART_BODY.into(), vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::RESTART_BUTTON.into(), t::RESTART_HOVER.into())], 0, Some(1))
+                alert(&ctx, heading, t::RESTART_BODY, &[cancel, (t::RESTART_BUTTON, t::RESTART_HOVER, Style::Danger)], 0, Some(0), |_| {})
             }
             Dialog::PauseLost { heading, .. } => {
-                (heading.clone(), String::new(), vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::PAUSE_BUTTON.into(), t::PAUSE_HOVER.into())], 0, None)
+                alert(&ctx, heading, t::PAUSE_LOST_BODY, &[cancel, (t::PAUSE_BUTTON, t::PAUSE_HOVER, Style::Plain)], 0, Some(0), |_| {})
             }
-            Dialog::Quit => (t::QUIT_ASK.into(), t::QUIT_BODY.into(), vec![(t::CANCEL.into(), t::CANCEL_HOVER.into()), (t::PAUSE_AND_QUIT.into(), t::QUIT_HOVER.into())], 0, None),
-            Dialog::NotBuilt(w) => (w.title().into(), t::NOT_BUILT.into(), vec![(t::OK.into(), String::new())], 0, None),
-            Dialog::Tell { heading, body } => (heading.clone(), body.clone(), vec![(t::OK.into(), String::new())], 0, None),
-        };
-        let id = Id::unique("hdm-dialog");
-        let modal = egui::Modal::new(id)
-            .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 60.0)))
-            .frame(egui::Frame::popup(ui.style()).inner_margin(20))
-            .show(ui.ctx(), |ui| {
-                ui.set_width(540.0);
-                ui.label(RichText::new(&heading).strong().size(15.0));
-                if !body.is_empty() {
-                    ui.add_space(4.0);
-                    ui.label(&body);
-                }
-                ui.add_space(14.0);
-                ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
-                    // Laid out from the right: the last button first, so Cancel ends up at the left.
-                    for (i, (label, hover)) in buttons.iter().enumerate().rev() {
-                        let mut button = Button::new(label.as_str()).min_size(vec2(84.0, 28.0));
-                        if i == default {
-                            button = Button::new(RichText::new(label).color(Color32::WHITE)).fill(ui.visuals().selection.bg_fill).min_size(vec2(84.0, 28.0));
-                        } else if Some(i) == danger {
-                            let p = theme::of(ui);
-                            button = Button::new(RichText::new(label).color(Color32::WHITE)).fill(p.danger_fill).min_size(vec2(84.0, 28.0));
-                        }
-                        let r = ui.add(button);
-                        let r = if hover.is_empty() { r } else { r.on_hover_text(hover) };
-                        if r.clicked() {
-                            answer = Some(Some(i));
-                        }
+            Dialog::Quit => alert(&ctx, t::QUIT_ASK, t::QUIT_BODY, &[cancel, (t::PAUSE_AND_QUIT, t::QUIT_HOVER, Style::Plain)], 0, Some(0), |_| {}),
+            // As on the Mac, Esc gives no answer: one of the three must be chosen.
+            Dialog::NameInUse { heading, body, more, rest } => {
+                let replace_hover = fill(ta::REPLACE_HOVER, &[("trash", trash)]);
+                let buttons = [(ta::SKIP, ta::SKIP_HOVER, Style::Plain), (ta::REPLACE, replace_hover.as_str(), Style::Danger), (ta::KEEP_BOTH, ta::KEEP_BOTH_HOVER, Style::Default)];
+                let more = *more;
+                alert(&ctx, heading, body, &buttons, 2, None, |ui| {
+                    if more {
+                        ui.checkbox(rest, ta::SAME_FOR_REST);
                     }
-                });
-                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                    answer = Some(Some(default));
-                }
-            });
-        if answer.is_none() && modal.should_close() {
-            answer = Some(None);
-        }
-        let Some(answer) = answer else { return };
+                })
+            }
+            Dialog::NotBuilt(w) => alert(&ctx, w.title(), t::NOT_BUILT, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+            Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+        };
+        let Some(answer) = answer else {
+            // A tick changed while the question is up.
+            self.dialog = Some(dialog);
+            return;
+        };
         self.dialog = None;
-        let ok = matches!(dialog, Dialog::NotBuilt(_) | Dialog::Tell { .. });
         match (dialog, answer) {
-            (_, None) | (_, Some(0)) if !ok => {}
-            (Dialog::Delete { ids, .. }, Some(i)) => self.delete(&ids, match i {
+            (Dialog::NameInUse { rest, .. }, i) => {
+                let choice = match i {
+                    1 => Choice::Replace,
+                    2 => Choice::KeepBoth,
+                    _ => Choice::Skip,
+                };
+                if let (Some(manager), Some(session)) = (self.manager.clone(), self.adds.front_mut()) {
+                    session.answer(&manager, choice, rest);
+                }
+            }
+            (_, 0) => {}
+            (Dialog::Delete { ids, .. }, i) => self.delete(&ids, match i {
                 2 => Removal::Trash,
                 3 => Removal::Erase,
                 _ => Removal::ListOnly,
             }),
-            (Dialog::Restart { ids, .. }, Some(_)) => self.engine.restart(&ids),
-            (Dialog::PauseLost { all: true, .. }, Some(_)) => self.engine.pause_all(),
-            (Dialog::PauseLost { ids, .. }, Some(_)) => self.engine.pause(&ids),
-            (Dialog::Quit, Some(_)) => {
+            (Dialog::Restart { ids, .. }, _) => self.engine.restart(&ids),
+            (Dialog::PauseLost { all: true, .. }, _) => self.engine.pause_all(),
+            (Dialog::PauseLost { ids, .. }, _) => self.engine.pause(&ids),
+            (Dialog::Quit, _) => {
                 self.quitting = true;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
@@ -821,7 +862,144 @@ impl MainWindow {
     }
 
     fn open_window(&mut self, w: Window) {
-        self.dialog = Some(Dialog::NotBuilt(w));
+        let Some(manager) = self.manager.clone() else {
+            self.dialog = Some(Dialog::NotBuilt(w));
+            return;
+        };
+        let kind = match w {
+            // The clipboard's first link fills the Link field (§5.1 A1).
+            Window::NewDownload => Kind::NewDownload(windows::new_download::NewDownload::new(manager, (self.clipboard)().and_then(|t| hd_core::links::find(&t).into_iter().next()))),
+            Window::Batch => Kind::Batch(windows::batch::Batch::new()),
+            other => {
+                self.dialog = Some(Dialog::NotBuilt(other));
+                return;
+            }
+        };
+        self.windows.push(Open::new(kind));
+    }
+
+    /// Opens Add Links with the links, or adds them to the one already open (§5.3).
+    pub fn add_links(&mut self, links: Vec<String>) {
+        let Some(manager) = self.manager.clone() else { return };
+        if links.is_empty() {
+            self.note(ta::NO_LINKS.into());
+            return;
+        }
+        for open in &mut self.windows {
+            if let Kind::AddLinks(w) = &mut open.kind {
+                w.add(links);
+                return;
+            }
+        }
+        self.windows.push(Open::new(Kind::AddLinks(windows::add_links::AddLinks::new(manager, links))));
+    }
+
+    fn note(&mut self, text: String) {
+        self.notice = Some(Notice { text, at: Instant::now(), undo: false });
+    }
+
+    /// Links in text (the clipboard, ⌘V), or a message saying there are none.
+    fn links_from(&mut self, text: Option<String>) {
+        let links = hd_core::links::find(&text.unwrap_or_default());
+        if links.is_empty() {
+            self.dialog = Some(Dialog::Tell { heading: ta::CLIPBOARD_NO_LINKS.into(), body: ta::CLIPBOARD_NO_LINKS_BODY.into() });
+        } else {
+            self.add_links(links);
+        }
+    }
+
+    /// Import Links (§5.7): the links in one or more text files.
+    fn import(&mut self) {
+        let Some(files) = rfd::FileDialog::new().set_title(ta::IMPORT_TITLE).add_filter(ta::IMPORT_FILES, &["*"]).pick_files() else { return };
+        let mut text = String::new();
+        for f in &files {
+            if let Some(t) = hd_core::links::text_of_file(f) {
+                text.push('\n');
+                text.push_str(&t);
+            }
+        }
+        let links = hd_core::links::find(&text);
+        if links.is_empty() {
+            let heading = match files.as_slice() {
+                [one] => fill(ta::NO_LINKS_IN, &[("name", &one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())]),
+                _ => ta::NO_LINKS_IN_THESE.into(),
+            };
+            self.dialog = Some(Dialog::Tell { heading, body: ta::NO_LINKS_IN_BODY.into() });
+            return;
+        }
+        self.add_links(links);
+    }
+
+    /// Export Links (§5.8): these downloads (all with none) as a text file Import reads back.
+    fn export(&mut self, ids: &[u64]) {
+        let Some(manager) = self.manager.clone() else { return };
+        let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(ta::EXPORT_TITLE)
+            .set_file_name(fill(ta::EXPORT_NAME, &[("date", &date)]))
+            .save_file()
+        else {
+            return;
+        };
+        if let Err(e) = std::fs::write(&path, manager.links_tree(ids)) {
+            self.dialog = Some(Dialog::Tell { heading: ta::NOT_SAVED.into(), body: e.to_string() });
+        }
+    }
+
+    /// Adds these links, asking about names in use (§5.6), then sums up in the footer.
+    pub fn add(&mut self, links: Vec<PendingLink>, folder: PathBuf, connections: u32, start: bool) {
+        let Some(manager) = &self.manager else { return };
+        self.adds.push_back(AddSession::new(manager, links, &folder, connections, start));
+    }
+
+    /// Whether an add is still under way (the feature tests wait for it).
+    pub fn adding(&self) -> bool {
+        !self.adds.is_empty()
+    }
+
+    /// Moves the adds on until one needs an answer.
+    fn step_adds(&mut self) {
+        let Some(manager) = self.manager.clone() else { return };
+        while self.dialog.is_none() {
+            let Some(session) = self.adds.front_mut() else { break };
+            match session.step(&manager) {
+                Step::Done(summary) => {
+                    self.adds.pop_front();
+                    if let Some(text) = summary.text() {
+                        self.note(text);
+                    }
+                    self.refreshed = None;
+                }
+                Step::Ask(q) => {
+                    self.dialog = Some(Dialog::NameInUse { heading: q.title(), body: q.body(), more: q.more, rest: false });
+                }
+            }
+        }
+    }
+
+    /// Draws the windows open over this one and does what they ask.
+    fn show_windows(&mut self, ctx: &egui::Context) {
+        let on_top = self.layout.keep_on_top;
+        let mut actions = Vec::new();
+        for (i, open) in self.windows.iter_mut().enumerate() {
+            if let Some(a) = open.show(ctx, on_top) {
+                actions.push((i, a));
+            }
+            if let Kind::AddLinks(w) = &mut open.kind
+                && std::mem::take(&mut w.beep)
+            {
+                beep();
+            }
+        }
+        // The last first, so the places of the others stay right.
+        for (i, action) in actions.into_iter().rev() {
+            self.windows.remove(i);
+            match action {
+                Action::Close => {}
+                Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
+                Action::AddLinks(links) => self.add_links(links),
+            }
+        }
     }
 
     fn run(&mut self, c: Command, ctx: &egui::Context, selected: &[Row], ids: &[u64]) {
@@ -829,10 +1007,13 @@ impl MainWindow {
         let ids_of = |rows: &[Row]| rows.iter().map(|r| r.id).collect::<Vec<u64>>();
         match c {
             NewDownload => self.open_window(Window::NewDownload),
-            ImportLinks => self.open_window(Window::Import),
-            AddFromClipboard => self.open_window(Window::AddLinks),
+            ImportLinks => self.import(),
+            AddFromClipboard => {
+                let text = (self.clipboard)();
+                self.links_from(text);
+            }
             Batch => self.open_window(Window::Batch),
-            ExportLinks => self.open_window(Window::Export),
+            ExportLinks => self.export(&ids_of(selected)),
             CloseWindow => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Undo if self.typing => self.edit_field(ctx, key_event(Key::Z, Modifiers::COMMAND)),
             Undo => {
@@ -844,11 +1025,14 @@ impl MainWindow {
             Cut => self.edit_field(ctx, egui::Event::Cut),
             Copy => self.edit_field(ctx, egui::Event::Copy),
             Paste if self.typing => {
-                if let Some(text) = clipboard_text() {
+                if let Some(text) = (self.clipboard)() {
                     self.edit_field(ctx, egui::Event::Paste(text));
                 }
             }
-            Paste => self.open_window(Window::AddLinks),
+            Paste => {
+                let text = self.pasted.take().or_else(|| (self.clipboard)());
+                self.links_from(text);
+            }
             SelectAll if self.typing => {
                 if let Some(mut state) = egui::TextEdit::load_state(ctx, search_id()) {
                     let len = self.search.as_deref().map(|s| s.chars().count()).unwrap_or(0);
@@ -952,6 +1136,17 @@ impl MainWindow {
 
 fn key_event(key: Key, modifiers: Modifiers) -> egui::Event {
     egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+/// The system's alert sound: nothing was new to add, or nothing is ticked.
+fn beep() {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("/usr/bin/osascript").args(["-e", "beep"]).spawn();
+    #[cfg(not(target_os = "macos"))]
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(b"\x07");
+    }
 }
 
 fn clipboard_text() -> Option<String> {

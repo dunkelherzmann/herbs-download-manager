@@ -42,7 +42,7 @@ fn harness(fake: &Fake, theme: Theme) -> Harness<'static, App> {
 
 /// `step` seconds a frame: the harness gives each click its own frame, and a double-click needs them within 0.3 s.
 fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(fake.clone()), System::Mac)
+    let window = MainWindow::new(Box::new(fake.clone()), System::Mac).with_clipboard(|| None)
         .with_clock(noon)
         .with_home(Some("/Users/test".into()));
     let builder = Harness::builder()

@@ -10,6 +10,9 @@ pub mod main_window;
 pub mod system;
 pub mod text;
 pub mod theme;
+pub mod widgets;
+pub mod windows;
+pub mod work;
 
 pub const APP_NAME: &str = "Herb\u{2019}s Download Manager";
 pub const APP_ID: &str = "org.herbsdownloadmanager.app";
@@ -34,4 +37,17 @@ pub fn self_check() -> bool {
     let ok = !engine.is_empty() && !VERSION.is_empty();
     println!("{APP_NAME} {VERSION} self-check (engine {engine}): {}", if ok { "passed" } else { "FAILED" });
     ok
+}
+
+/// S1 unset: the Downloads folder ($HD_DOWNLOADS_DIR for a test copy).
+pub fn downloads_folder() -> std::path::PathBuf {
+    match std::env::var_os("HD_DOWNLOADS_DIR").filter(|d| !d.is_empty()) {
+        Some(dir) => std::path::PathBuf::from(dir),
+        None => list::home().unwrap_or_default().join("Downloads"),
+    }
+}
+
+/// Where new downloads go: Settings' folder while it's there, else the Downloads folder.
+pub fn save_folder(manager: &hd_core::manager::Manager) -> std::path::PathBuf {
+    manager.settings().save_to.map(std::path::PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(downloads_folder)
 }
