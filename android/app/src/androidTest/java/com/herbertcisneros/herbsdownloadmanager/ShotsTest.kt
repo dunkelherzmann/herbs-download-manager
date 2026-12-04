@@ -114,6 +114,9 @@ class ShotsTest : Base() {
                     text?.let { put("text", it) }
                     put("enabled", !c.contains(SemanticsProperties.Disabled))
                     c.getOrNull(SemanticsProperties.TestTag)?.let { put("tag", it) }
+                    // What TalkBack says of its state, and the name of its long-press action.
+                    c.getOrNull(SemanticsProperties.StateDescription)?.let { put("state", it) }
+                    c.getOrNull(SemanticsActions.OnLongClick)?.label?.let { put("longPress", it) }
                     put("x", Math.round(p.x / density)); put("y", Math.round(p.y / density))
                     put("width", Math.round(n.size.width / density)); put("height", Math.round(n.size.height / density))
                 })
@@ -531,6 +534,14 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("found-button").performTouchInput { longClick() }
         waitUntil { model.foundFolded.value }
         shot("found-folded", wait = 1000)
+        // Past 99 found the badge reads 99+ (GNU Coreutils' release list links to some 300 files).
+        rule.runOnUiThread { page.go("https://ftp.gnu.org/gnu/coreutils/") }
+        runCatching { waitUntil(240) { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) > 99 && !page.scanning && !page.loading } }.onFailure { throw AssertionError("found ${com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)} of ${page.files.size}", it) }
+        shot("found-folded-many", wait = 1000)
+        // With nothing found: outlined and dimmed, no badge (hd-mock's features page links to no file).
+        rule.runOnUiThread { page.go("$L/browse/features.html") }
+        waitUntil(60) { page.url.endsWith("features.html") && !page.loading && !page.scanning && com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) == 0 }
+        shot("found-folded-empty", wait = 1500)
         rule.onNodeWithTag("found-button").performTouchInput { longClick() }
         waitUntil { !model.foundFolded.value }
     }

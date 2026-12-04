@@ -5,6 +5,10 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
@@ -1404,6 +1408,8 @@ class BrowseTest : Base() {
         }
         // Unfolded (the default): its name, no badge; a tap opens the sheet.
         rule.onNode(named).assertExists()
+        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unfolded"))
+        assertEquals("Fold to a round button", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
         assertEquals(0, badge())
         tapOpensTheSheet()
         // A long press folds it: no name, the count in its badge, its label still names it for TalkBack.
@@ -1414,6 +1420,9 @@ class BrowseTest : Base() {
         val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)
         rule.onNode(hasText(if (n > 99) "99+" else "$n") and hasAnyAncestor(hasTestTag("found-badge")), useUnmergedTree = true).assertExists()
         rule.onNodeWithContentDescription("Found on this page", substring = true).assertExists()
+        // TalkBack: its state, and Unfold as its long-press action.
+        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Folded"))
+        assertEquals("Unfold to show its name", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
         tapOpensTheSheet()
         // Kept: a new window (turning the phone) shows it folded still.
         recreate()
