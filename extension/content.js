@@ -546,6 +546,18 @@
       return;
     }
     if (!target || button.classList.contains("busy")) return;
+    // A picture may have been found by the tap that opened a player over it (YouTube Music's Play button, on its
+    // search card's picture): a video or sound under the button now is what was meant (the helper saved the search
+    // card's picture, 2026-12-04).
+    if (target.kind === "image") {
+      const b = button.getBoundingClientRect();
+      const now = fileAt(b.left + b.width / 2, b.top + b.height / 2);
+      if (now && (now.kind === "video" || now.kind === "audio")) {
+        target = now;
+        button.title = label(target);
+        button.setAttribute("aria-label", label(target));
+      }
+    }
     const { el, src, kind } = target;
     const player = {
       // A video's or sound's address as it plays now (it may have changed since the pointer came).

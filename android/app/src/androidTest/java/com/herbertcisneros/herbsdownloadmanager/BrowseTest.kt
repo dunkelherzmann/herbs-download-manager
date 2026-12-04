@@ -719,6 +719,20 @@ class BrowseTest : Base() {
     }
 
     /**
+     * bugs.md 2026-12-04 (Herbert's phone): on YouTube Music the helper saved a picture, not the song. The tap on a search
+     * card's Play button lands on the card's picture, then the song's player opens over it, and the helper, tapped,
+     * took the card's picture still under the player. What is under the button when it's tapped counts: the video.
+     * On hd-mock (helper.html?opens-player): the same steps on a page of our own, with MDN's real clip and picture.
+     */
+    @Test fun theHelperTakesThePlayerATapOpenedOverAPicture() {
+        openHelper("opens-player")
+        tapTheHelper(css = ::topOfPage)
+        val file = theDownload()
+        assertEquals("flower.mp4", file.name)
+        assertEquals(flowerSize, file.length())
+    }
+
+    /**
      * android-bugs.md: videos playing on WhatsApp Web couldn't be downloaded. The page fetched an encrypted file and plays
      * its own decrypted copy from a blob: address: the page's copy is handed over and kept byte for byte.
      * On hd-mock (helper.html?blob): WhatsApp's encrypted files show only signed in.
