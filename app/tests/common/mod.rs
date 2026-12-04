@@ -9,6 +9,9 @@ use hd_core::format::FileKind;
 use hd_core::manager::{Row, Status};
 use hdm_app::engine::Engine;
 
+/// The system a picture was drawn on, in its file name: pictures differ by fonts and GPU.
+pub const SYSTEM: &str = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
+
 /// 4 Dec 2026 at 12:00 in the computer's time zone, so "Today at …" reads the same on every run.
 pub fn noon() -> i64 {
     use chrono::{Local, TimeZone};

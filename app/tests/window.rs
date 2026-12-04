@@ -79,7 +79,7 @@ fn both(name: &str, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = harness(&Fake::with(sample()), theme);
         setup(&mut h);
-        picture(&mut h, &format!("main_window/{name}_{suffix}"), &mut results);
+        picture(&mut h, &format!("main_window/{name}_{}_{suffix}", common::SYSTEM), &mut results);
     }
     results
 }
@@ -137,7 +137,7 @@ fn an_empty_list_says_how_to_add_a_download() {
         let mut h = harness(&Fake::with(Vec::new()), theme);
         h.get_by_label(t::NO_DOWNLOADS);
         assert!(h.get_by_role_and_label(Role::Button, t::DELETE).accesskit_node().is_disabled());
-        picture(&mut h, &format!("main_window/empty_{suffix}"), &mut results);
+        picture(&mut h, &format!("main_window/empty_{}_{suffix}", common::SYSTEM), &mut results);
     }
 }
 
