@@ -136,7 +136,15 @@ impl SignInsWindow {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let protected = matches!(state, State::Locked | State::Unlocked);
                 let admin = if protected { t::CHANGE_PASSWORD } else { t::CREATE_PASSWORD };
-                if widgets::button(ui, admin).on_hover_text(if protected { t::PASSWORD_HOVER } else { t::CREATE_HOVER }).clicked() {
+                // As wide as the longer label, so Lock/Unlock… stays put whichever label shows.
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                let longest = [t::CHANGE_PASSWORD, t::CREATE_PASSWORD]
+                    .map(|l| ui.fonts_mut(|f| f.layout_no_wrap(l.into(), font.clone(), egui::Color32::WHITE).size().x))
+                    .into_iter()
+                    .fold(0.0, f32::max);
+                let width = longest + 2.0 * ui.spacing().button_padding.x;
+                let size = egui::vec2(width.max(widgets::BUTTON_SIZE.x), widgets::BUTTON_SIZE.y);
+                if ui.add(Button::new(admin).min_size(size)).on_hover_text(if protected { t::PASSWORD_HOVER } else { t::CREATE_HOVER }).clicked() {
                     self.administrator_password();
                 }
                 let lock = ui.add_enabled(protected, Button::new(if state == State::Unlocked { t::LOCK } else { t::UNLOCK }).min_size(widgets::BUTTON_SIZE));
@@ -169,7 +177,7 @@ impl SignInsWindow {
                 .column(Column::initial(130.0).at_least(60.0).clip(true))
                 .column(Column::initial(80.0).at_least(60.0).clip(true))
                 .column(Column::initial(140.0).at_least(80.0).clip(true))
-                .column(Column::remainder().at_least(70.0).at_most(110.0).clip(true))
+                .column(Column::remainder().at_least(70.0).clip(true))
                 .header(26.0, |mut h| {
                     for title in [t::SITE, t::USER, t::PASSWORD, t::EXTRA, t::STORED] {
                         h.col(|ui| {
