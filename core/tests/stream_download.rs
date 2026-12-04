@@ -89,6 +89,25 @@ fn a_stream_link_downloads_its_pieces_and_joins_them() {
 }
 
 #[test]
+fn a_stream_chosen_as_mkv_is_joined_into_matroska() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    let dir = folder("mkv");
+    let m = Manager::open(&dir).unwrap();
+    let mkv = Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Rain.mp4".into()),
+                                 connections: 4, start: true, choice: mkv, ..NewDownload::default() });
+    let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
+    assert_eq!(row.name, "Rain.mkv", "named .mkv from the start");
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    let bytes = std::fs::read(dir.join("files/Rain.mkv")).unwrap();
+    assert_eq!(&bytes[..4], &[0x1a, 0x45, 0xdf, 0xa3], "a Matroska file");
+    assert!(!dir.join("files/Rain.mp4").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+#[test]
 fn a_paused_stream_continues_with_the_pieces_it_has() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();

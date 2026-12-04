@@ -231,7 +231,8 @@ pub async fn run(url: &str, folder: &Path, name: &str, choice: &super::StreamCho
         (s.lengths.clone(), s.has_init.clone())
     };
     let whole = id.starts_with(WHOLE);
-    let joined = tokio::task::spawn_blocking(move || if whole { keep_whole(&parts, &dest, &lengths) } else { join(&parts, &dest, &lengths, &has_init) }).await;
+    let mkv = choice.mkv;
+    let joined = tokio::task::spawn_blocking(move || if whole { keep_whole(&parts, &dest, &lengths) } else { join(&parts, &dest, &lengths, &has_init, mkv) }).await;
     match joined {
         Ok(Ok(path)) => Outcome::Finished(path),
         Ok(Err(e)) => Outcome::Failed(e),
@@ -249,8 +250,9 @@ fn keep_whole(parts: &Path, dest: &Path, lengths: &[Vec<u64>]) -> Result<PathBuf
     Ok(dest.to_path_buf())
 }
 
-/// Joins the stored tracks into `dest` (an `.m4a` when there's only sound), then removes the pieces.
-fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool]) -> Result<PathBuf, String> {
+/// Joins the stored tracks into `dest` (an `.m4a` when there's only sound; Matroska with `mkv`), then removes the
+/// pieces.
+fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv: bool) -> Result<PathBuf, String> {
     use std::io::Read;
     let hdpart = {
         let mut n = dest.file_name().unwrap_or_default().to_os_string();
@@ -265,6 +267,9 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool]) -> R
         }
         if tracks == [1] {
             joiner.sound_only();
+        }
+        if mkv {
+            joiner.mkv();
         }
         for &t in &tracks {
             let source = joiner.source();

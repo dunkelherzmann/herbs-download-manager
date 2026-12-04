@@ -53,14 +53,29 @@ fn join(test: &str, name: &str, playlist: &str) -> (common::Scratch, PathBuf) {
     (dir, file)
 }
 
+/// `join`, written as Matroska (`.mkv`) instead of MP4.
+fn join_mkv(test: &str, name: &str, playlist: &str) -> (common::Scratch, PathBuf) {
+    let (dir, file, written) = join_into(test, name, playlist, false, "joined.mkv");
+    assert_eq!(written, Written::Mkv);
+    (dir, file)
+}
+
 /// `join`, or with `sound_only` only the sound (from the separate sound playlist when there is one, as the download
 /// does): the folder, the file and what was written.
 fn join_as(test: &str, name: &str, playlist: &str, sound_only: bool) -> (common::Scratch, PathBuf, Written) {
+    join_into(test, name, playlist, sound_only, "joined.mp4")
+}
+
+/// `join_as` into the file `file` of the test's folder: an `.mkv` name asks for Matroska.
+fn join_into(test: &str, name: &str, playlist: &str, sound_only: bool, file: &str) -> (common::Scratch, PathBuf, Written) {
     let dir = scratch(test);
     let url = Url::from_file_path(fixtures().join(name).join(playlist)).unwrap();
     let mut joiner = Joiner::new(&dir.join("spool")).unwrap();
     if sound_only {
         joiner.sound_only();
+    }
+    if file.ends_with(".mkv") {
+        joiner.mkv();
     }
     let text = String::from_utf8(read(&url)).unwrap();
     match hls::parse(&text, &url).unwrap() {
@@ -76,7 +91,7 @@ fn join_as(test: &str, name: &str, playlist: &str, sound_only: bool) -> (common:
         }
         Playlist::Media { .. } => add_playlist(&mut joiner, &url),
     }
-    let out = dir.join("joined.mp4");
+    let out = dir.join(file);
     let written = joiner.finish(&out).unwrap();
     (dir, out, written)
 }
@@ -123,13 +138,18 @@ fn decoded(ffmpeg: &Path, input: &Path) -> Vec<Vec<(f64, String)>> {
 /// Ours against ffmpeg's reading of the original: the same frames in the same order, the same spacing in time.
 fn same_as_ffmpeg(name: &str, playlist: &str) {
     let (_dir, joined) = join(name, name, playlist);
+    compare_with_ffmpeg(name, playlist, &joined);
+}
+
+/// Ours (`joined`, MP4 or Matroska by its name) against ffmpeg's own join of the same stream into the same container.
+fn compare_with_ffmpeg(name: &str, playlist: &str, joined: &Path) {
     let Some(ffmpeg) = ffmpeg() else {
         eprintln!("no ffmpeg here: {name} joined but not compared");
         return;
     };
-    let ours = decoded(&ffmpeg, &joined);
+    let ours = decoded(&ffmpeg, joined);
     // ffmpeg's own join, copying without re-encoding: the alternative to ours.
-    let reference = joined.with_file_name("ffmpeg.mp4");
+    let reference = joined.with_file_name(format!("ffmpeg.{}", joined.extension().unwrap().to_string_lossy()));
     let made = Command::new(&ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-allowed_extensions", "ALL", "-protocol_whitelist", "file,crypto,data", "-i"])
         .arg(fixtures().join(name).join(playlist))
@@ -190,6 +210,45 @@ fn a_separate_sound_track_joins_the_video() {
 #[test]
 fn aes_128_encrypted_pieces() {
     same_as_ffmpeg("aes", "index.m3u8");
+}
+
+/// Matroska (Herbert's format choice, 2026-12-04): the same samples as the MP4, in an `.mkv`, held to ffmpeg's own
+/// `-c copy` into Matroska.
+fn mkv_same_as_ffmpeg(name: &str, playlist: &str) {
+    let (_dir, joined) = join_mkv(&format!("{name}-mkv"), name, playlist);
+    let bytes = std::fs::read(&joined).unwrap();
+    assert_eq!(&bytes[..4], &[0x1a, 0x45, 0xdf, 0xa3], "{name}: an EBML file");
+    compare_with_ffmpeg(name, playlist, &joined);
+}
+
+#[test]
+fn mkv_of_h264_and_aac_in_ts_pieces() {
+    mkv_same_as_ffmpeg("h264-ts", "index.m3u8");
+}
+
+#[test]
+fn mkv_of_h264_and_aac_in_mp4_fragments() {
+    mkv_same_as_ffmpeg("h264-fmp4", "index.m3u8");
+}
+
+#[test]
+fn mkv_of_hevc_in_ts_pieces() {
+    mkv_same_as_ffmpeg("hevc-ts", "index.m3u8");
+}
+
+#[test]
+fn mkv_of_mp3_sound_in_ts_pieces() {
+    mkv_same_as_ffmpeg("mp3-ts", "index.m3u8");
+}
+
+#[test]
+fn mkv_of_a_separate_sound_track() {
+    mkv_same_as_ffmpeg("split", "master.m3u8");
+}
+
+#[test]
+fn mkv_of_packed_audio() {
+    mkv_same_as_ffmpeg("packed", "master.m3u8");
 }
 
 #[test]
@@ -307,7 +366,18 @@ fn srt(ffmpeg: &Path, file: &Path, index: usize) -> String {
 
 #[test]
 fn subtitles_join_the_video_as_labelled_tracks() {
-    let dir = scratch("subs");
+    subtitles_in("joined.mp4", ["h264,und", "aac,und", "mov_text,deu", "mov_text,eng"]);
+}
+
+#[test]
+fn subtitles_join_an_mkv_as_labelled_tracks() {
+    // (ffprobe shows no language for Matroska's "und".)
+    subtitles_in("joined.mkv", ["h264", "aac", "subrip,deu", "subrip,eng"]);
+}
+
+/// The subtitles fixture joined into `file` (MP4 or Matroska by its name), its streams as ffprobe lists them.
+fn subtitles_in(file: &str, expected: [&str; 4]) {
+    let dir = scratch(&format!("subs-{file}"));
     let master = Url::from_file_path(fixtures().join("subs/master.m3u8")).unwrap();
     let mut joiner = Joiner::new(&dir.join("spool")).unwrap();
     let text = String::from_utf8(read(&master)).unwrap();
@@ -318,7 +388,10 @@ fn subtitles_join_the_video_as_labelled_tracks() {
     let subs = subtitles_of(&master, &["de", "en"]);
     assert_eq!(subs.iter().map(|s| s.language.as_str()).collect::<Vec<_>>(), ["de", "en"], "in S15's order; forced left out");
     joiner.subtitles(subs);
-    let out = dir.join("joined.mp4");
+    if file.ends_with(".mkv") {
+        joiner.mkv();
+    }
+    let out = dir.join(file);
     joiner.finish(&out).unwrap();
     let Some(ffmpeg) = ffmpeg() else {
         eprintln!("no ffmpeg here: subtitles joined but not compared");
@@ -327,7 +400,7 @@ fn subtitles_join_the_video_as_labelled_tracks() {
     let probe = Command::new(ffmpeg.with_file_name("ffprobe")).args(["-v", "error", "-show_entries", "stream=codec_name:stream_tags=language", "-of", "csv=p=0"])
         .arg(&out).output().unwrap();
     let streams = String::from_utf8_lossy(&probe.stdout).to_string();
-    assert_eq!(streams.lines().collect::<Vec<_>>(), ["h264,und", "aac,und", "mov_text,deu", "mov_text,eng"], "{streams}");
+    assert_eq!(streams.lines().collect::<Vec<_>>(), expected, "{streams}");
     // English carries X-TIMESTAMP-MAP (MPEGTS 133200 is the picture's first time): cue 0.5 s shows 0.5 s into the
     // picture, which starts 23 ms into the file, after the sound. (ffmpeg's own HLS reader isn't the reference here:
     // it drops the first WebVTT piece and mistimes the second.)

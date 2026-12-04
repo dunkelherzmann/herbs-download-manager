@@ -79,6 +79,8 @@ pub struct Request {
     pub subfolder: Option<String>,
     /// add, a stream: download only its sound (`.m4a`, or `.mp3`), never re-encoded.
     pub sound_only: bool,
+    /// add, a stream: save the picture and sound as Matroska (`.mkv`) instead of MP4, never re-encoded.
+    pub mkv: bool,
     /// add, from the browser extension: a DASH manifest a page carries in its data (Facebook's reels) instead of a
     /// link, or an HLS master playlist the browser read that refuses anyone else (`urls` then holds its address, for
     /// the addresses in it). Saved in the app's data folder and downloaded from there; `urls` may be empty for DASH.
@@ -614,6 +616,13 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             {
                 return Answer::error(crate::language::text_with("browser.sectionNeedsStream", &[("url", url)]));
             }
+            // Matroska is joined from a stream's pieces; a whole video file is saved as it came.
+            if r.mkv
+                && !r.stream
+                && let Some(url) = r.urls.iter().find(|u| !crate::media::download::is_stream_link(u))
+            {
+                return Answer::error(crate::language::text_with("browser.mkvNeedsStream", &[("url", url)]));
+            }
             // Sound only is taken from a stream's own sound track; a whole video file isn't split (yet).
             if r.sound_only
                 && !r.stream
@@ -775,11 +784,12 @@ pub fn open_app(dir: &Path, wait: Duration, background: bool) -> Result<(), Stri
 
 /// A stream's quality and sound track from an add request, over Settings' (S13, S14); `None` when it gives neither.
 fn stream_choice(settings: &crate::settings::Settings, r: &Request) -> Result<Option<crate::media::StreamChoice>, String> {
-    if r.quality.is_none() && r.sound.is_none() && r.subtitles.is_none() && !r.sound_only && r.from.is_none() && r.to.is_none() {
+    if r.quality.is_none() && r.sound.is_none() && r.subtitles.is_none() && !r.sound_only && !r.mkv && r.from.is_none() && r.to.is_none() {
         return Ok(None);
     }
     let mut choice = settings.stream_choice();
     choice.sound_only = r.sound_only;
+    choice.mkv = r.mkv && !r.sound_only;
     if r.from.is_some() || r.to.is_some() {
         let time = |t: &Option<String>, default: u32| match t.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             None => Ok(default),
@@ -835,6 +845,10 @@ mod tests {
         assert_eq!((c.quality, c.sound), (None, vec!["de".to_string()]));
         assert_eq!(choice(None, Some("")).unwrap().unwrap().sound, Vec::<String>::new(), "empty: the stream's own sound");
         assert!(choice(Some("big"), None).is_err());
+        let c = stream_choice(&settings, &Request { mkv: true, ..Default::default() }).unwrap().unwrap();
+        assert_eq!((c.quality, c.mkv), (Some(720), true), "MKV keeps Settings' quality");
+        let c = stream_choice(&settings, &Request { mkv: true, sound_only: true, ..Default::default() }).unwrap().unwrap();
+        assert!(c.sound_only && !c.mkv, "sound only is .m4a or .mp3, never Matroska");
         let c = stream_choice(&settings, &Request { sound_only: true, ..Default::default() }).unwrap().unwrap();
         assert_eq!((c.quality, c.sound_only), (Some(720), true), "sound only keeps Settings' quality and sound");
         // A section: from and to, either one alone.

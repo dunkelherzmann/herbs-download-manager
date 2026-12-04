@@ -188,7 +188,7 @@
               videos: (function all(root) {
                 return [...root.querySelectorAll("video"), ...[...root.querySelectorAll("*")].filter((el) => el.shadowRoot).flatMap((el) => all(el.shadowRoot))];
               })(document).map((v) => {
-                return { time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
+                return { time: v.currentTime, seconds: Number.isFinite(v.duration) ? v.duration : 0, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
                          rect: box(v.getBoundingClientRect()), placed, frame: window === window.top ? "" : location.href.slice(0, 200) };
               }),
               // The top page's frames, where each is in it: a test taps a video in a frame that couldn't place itself.
@@ -199,7 +199,8 @@
                          rect: { left: b.left + f.clientLeft, top: b.top + f.clientTop, right: b.left + f.clientLeft + f.clientWidth, bottom: b.top + f.clientTop + f.clientHeight } };
               }),
               // (And what the page sees: its width and the browser it was told it is.)
-              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent },
+              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent, scrollY,
+                      visualTop: window.visualViewport ? visualViewport.pageTop : null },
             };
           },
         }).catch((e) => [{ result: { top: true, error: String(e) } }]);
@@ -277,6 +278,28 @@
                   `touch ${b.hasAttribute("data-touch")}: ${["(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"].map((q) => `${q} ${matchMedia(q).matches}`)} ` +
                   `points ${navigator.maxTouchPoints}, top ${(() => { try { return window.top.matchMedia("(pointer: coarse)").matches; } catch (e) { return String(e).slice(0, 40); } })()})`;
               })(),
+              // The helper's long-press pop-up while it's open: each of its buttons (#keep, #drop, or its format) with its
+              // box in the top page's CSS pixels and whether it's dimmed, and the reason it shows, for tests to tap.
+              ask: (() => {
+                const host = document.querySelector("herbs-dm-button");
+                const root = host && host.openOrClosedShadowRoot;
+                const ask = root && root.querySelector("#ask.open");
+                if (!ask) return undefined;
+                const buttons = [...ask.querySelectorAll("button")].filter((b) => b.getClientRects().length).map((b) => {
+                  const r = b.getBoundingClientRect();
+                  return { name: b.dataset.format || b.id, text: b.textContent, dimmed: b.getAttribute("aria-disabled") === "true",
+                    rect: { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy } };
+                });
+                const h = root.querySelector("#dm").getBoundingClientRect();
+                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "",
+                  // The helper's own button, where it is now (it moves beside the pop-up in a small frame).
+                  helper: { left: h.left + dx, top: h.top + dy, right: h.right + dx, bottom: h.bottom + dy } };
+              })(),
+              // A player's own context menu while it shows (Vimeo's: "View keyboard shortcuts"), for the test that a
+              // long press on the helper doesn't open it too.
+              menu: [...document.querySelectorAll('[class*="ContextMenu"]')]
+                .filter((m) => m.getClientRects().length && getComputedStyle(m).visibility !== "hidden" && getComputedStyle(m).opacity !== "0")
+                .map((m) => m.innerText.trim()).filter(Boolean).join(" | "),
             };
           },
         }).catch((e) => [{ result: { error: String(e) } }]);

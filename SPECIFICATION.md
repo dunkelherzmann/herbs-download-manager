@@ -444,8 +444,10 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   (Facebook's stories) is found all the same. Its hover
   text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
   once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
-  the click. Right-clicking the button hides it at once (the browser's menu doesn't open); a long press opens a small
-  pop-up under it, Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
+  the click, nor a long press on it (a player's own menu, as Vimeo's, stays shut). Right-clicking the button hides it at
+  once (the browser's menu doesn't open); a long press opens a small pop-up under it (above it when there's no room
+  below, beside it in a frame too short for either; in a frame too small for that too, against the frame's side
+  with more room, the button moving beside it until it closes), Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
   through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
   with nothing to match the button
@@ -519,6 +521,12 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   "Rain (1h02m00s–1h10m00s).mp4". Without To, it runs to the end. `hdm add --from --to` does the same. A section
   past the stream's end fails saying how long the stream is ("The section starts after the stream ends (12h01m01s
   long)"); live streams and DASH manifests refuse a section for now, and a whole video file isn't split.
+- **Matroska (`.mkv`):** a stream added as MKV (Android's Format, `hdm`'s add request `mkv`) is joined into a
+  Matroska file instead of MP4: the same samples, never re-encoded (H.264, H.265, AV1, VP9, AAC, MP3, Opus, FLAC,
+  AC-3 and the subtitles as SRT text), each at the time it has in the MP4, a cluster from each key frame of the
+  picture, and cues so players seek at once. It's named `.mkv` from the start. Held to ffmpeg's own copy into
+  Matroska as the MP4 is (every decoded frame the same, at the same time). Sound only wins over MKV; a whole video
+  file isn't joined, so it stays as it came.
 - **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound Only**,
   `hdm add --sound-only`) downloads just its sound track and saves it as it came, never re-encoded: AAC as an `.m4a`
   file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
@@ -1247,8 +1255,17 @@ Naming Rules.
 ## 15. Streamed video and sound
 
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
-  filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo. A stream's picker ends
-  with **Only the sound** (Sound only in Part I; "Video and sound" before it when the stream has no sizes to choose).
+  filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
+- **Format** (Herbert, 2026-12-04): a found video's card has a **Format** picker beside its Quality: **MP4 video**
+  (the default), **MKV video** (Matroska, Part I), **AAC sound** or **MP3 sound** (Sound only in Part I: the sound as
+  the site sent it, never re-encoded). A format the video can't have is dimmed, its reason under it: MP3 when the
+  sound is AAC ("Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC"), AAC when it is MP3, and
+  all but MP4 for a whole video file ("This video is one whole file: it's saved as the site sent it"). The sound's codec comes from the master playlist's `CODECS` (`mp4a.40.34`, `mp4a.6B`, `mp4a.69` are MP3;
+  YouTube's is AAC); unknown counts as AAC, and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound
+  format the Quality picker goes. A sound or picture has no Format.
+- **The helper's long press** (the button on a page's video, Part I §13) opens a pop-up with **Download as**: the
+  same four formats (two rows, the dimmed ones tapped show their reason in the pop-up), then **Cancel** and **Hide**.
+  On a sound, a picture, or a computer, it's only Cancel and Hide.
 - **Pages out of sight** (YouTube's, for a link typed or shared into the app) are GeckoView pages kept out of sight,
   muted. One YouTube sends to its cookie page (consent.youtube.com) is answered there "Reject all", as on a page in
   sight, and goes on to its video.

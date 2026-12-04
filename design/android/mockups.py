@@ -3230,6 +3230,238 @@ def settings_browser_more(c):
     save(p, "settings-browser-more")
 
 
+# --------------------------------------------------------------------------------------------------------
+# Format (spec Part III §15, Herbert 2026-12-04): a found video saved as MP4 or MKV video, or as its sound only
+
+FORMATS = ["MP4 video", "MKV video", "AAC sound", "MP3 sound"]
+MP3_WHY = "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
+
+
+def picker(p, x, y, label, w=None, h=32):
+    """An outlined picker: its choice and ▾ [44, 108]; returns its width."""
+    c = p.c
+    w = w or tw(label, 13) + 44
+    p.r(x, y, w, h, stroke=c["line"], rx=8, sw=1.2)
+    p.t(x + 12, y + h / 2 + 5, label, 13)
+    p.g("down", x + w - 16, y + h / 2, c["text"], 0.7)
+    return w
+
+
+def format_sheet(p, X, Y, fmt="MP4 video", menu=False):
+    """Found on this page with a streamed video's card: Quality (left) and Format (right) on their own row, then
+    Add to Queue and Download; a sound format takes the Quality picker away [108]. The sound card has no Format."""
+    c = p.c
+    video_h, sound_h = 136, 100
+    files = [(True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · releases.example.org"),
+             (False, "SHA256SUMS", "1 KB · releases.example.org")]
+    sh = 64 + 30 + video_h + sound_h + 34 + 54 * len(files) + 60
+    top = Y + PH - INSET - sh
+    ys = sheet_top(p, X, top, "Found on this page (4)")
+    p.t(X + PW - 20, ys - 18, "Delete All", 14, c["acc"], "end", bold=True)
+    y = ys
+    p.t(X + 20, y + 16, "Played on this page", 13, c["acc"], bold=True)
+    y += 30
+
+    def head(y, badge_, name, facts, glyph):
+        p.r(X + 16, y, 64, 44, c["btn"], rx=6)
+        p.g(glyph, X + 48, y + 22, c["dim"], 0.8)
+        p.r(X + 90, y + 2, tw(badge_, 10) + 10, 16, c["chipsel"], rx=4)
+        p.t(X + 95, y + 14, badge_, 10, c["text"], bold=True)
+        p.t(X + 90 + tw(badge_, 10) + 16, y + 15, name, 14, maxw=PW - 160 - tw(badge_, 10))
+        p.t(X + 90, y + 36, facts, 12, c["dim"], maxw=PW - 136)
+        p.g("close", X + PW - 26, y + 10, c["dim"], 0.6)
+
+    def buttons(y):
+        button(p, X + PW - 16 - 96 - 6 - 110, y, "Add to Queue", "outlined", w=110, h=32)
+        button(p, X + PW - 16 - 96, y, "Download", "filled", w=96, h=32)
+
+    head(y, "HLS", "Ubuntu 24.04 release video", "Video stream · 1080p · 12 min · cdn.example.org", "play")
+    sound = fmt.endswith("sound")
+    if not sound:
+        picker(p, X + 16, y + 52, "1080p", w=86)
+    fw = tw("MKV video", 13) + 44          # one width for every choice: the picker doesn't jump as it changes
+    fx = X + PW - 16 - fw
+    picker(p, fx, y + 52, fmt, w=fw)
+    fy = y + 52
+    buttons(y + 92)
+    y += video_h
+    head(y, "MP3", "Release notes podcast", "48 min · 44 MB · media.example.org", "list")
+    buttons(y + 52)
+    y += sound_h
+    p.t(X + 20, y + 16, "Files on this page", 13, c["acc"], bold=True)
+    picker(p, X + PW - 128, y, "At least: any", w=112, h=26)
+    y += 34
+    for on, name, sub in files:
+        checkbox(p, X + 20, y + 10, on, "")
+        p.t(X + 56, y + 20, name, 14, maxw=PW - 100)
+        p.t(X + 56, y + 40, sub, 12, c["dim"], maxw=PW - 100)
+        p.g("close", X + PW - 26, y + 26, c["dim"], 0.6)
+        y += 54
+    p.l(X, y + 2, X + PW, y + 2, c["line"])
+    p.t(X + 20, y + 34, "1 selected", 14, bold=True)
+    button(p, X + PW - 16 - 96 - 6 - 110, y + 12, "Add to Queue", "outlined", w=110, h=36)
+    button(p, X + PW - 16 - 96, y + 12, "Download", "filled", w=96, h=36)
+    p.badge(X + PW - 14, ys - 52, 44)
+    p.badge(fx + fw - 2, fy - 4, 108)
+    if menu:   # the Format menu, dropping from its picker, right edges in line
+        mw = 248
+        mx, my = X + PW - 16 - mw, fy + 36
+        why = wrap(MP3_WHY, 12, mw - 32)
+        mh = 8 + 48 * 3 + 30 + 17 * len(why) + 12 + 8
+        mbg = c["bg"] if c["name"] == "light" else "#353535"
+        p.r(mx + 1, my + 3, mw, mh, "#000000", rx=6, op=0.18)
+        p.r(mx, my, mw, mh, mbg, c["line"], rx=6, sw=0.8)
+        iy = my + 8
+        for f in FORMATS[:3]:
+            if f == fmt:
+                p.r(mx, iy, mw, 48, c["chipsel"])
+                p.g("check", mx + mw - 26, iy + 24, c["text"], 0.8)
+            p.t(mx + 16, iy + 29, f, 14.5)
+            iy += 48
+        p.t(mx + 16, iy + 22, "MP3 sound", 14.5, c["off"])
+        for i, ln in enumerate(why):
+            p.t(mx + 16, iy + 42 + 17 * i, ln, 12, c["dim"])
+        p.badge(mx + mw - 4, iy + 10, 109)
+    return dict(top=top, fx=fx, fy=fy)
+
+
+def found_format(c):
+    p = new_pic(c, 3)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "A streamed video: Quality and Format"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    format_sheet(p, X, Y)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "Format's menu: MP3 dimmed, with why"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    format_sheet(p, X, Y, menu=True)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "AAC sound chosen: no Quality"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    format_sheet(p, X, Y, fmt="AAC sound")
+    gesture_bar(p, X, Y)
+    save(p, "found-format")
+
+
+# The helper's pop-up is the page's own drawing (extension/content.js #ask): the same dark colours on a light page
+# and a dark one, as the button itself.
+ASK_BG, ASK_BTN, ASK_EDGE, ASK_TEXT, ASK_SOFT = "#1c1c1e", "#2c2c2e", "#a3a3a4", "#ffffff", "#c6c6c7"
+
+
+def helper_popup(p, X, cx, y, explained=False, beside=None, against=None):
+    """The helper's long press over a video (Android only) [110]: Download as, a 2 × 2 grid of formats (the one it
+    can't make dimmed [109]), a divider, Cancel and Hide. After a tap on the dimmed one, its reason takes the title's
+    place. Each row two equal columns as wide as the widest label, 10 px each side; returns its bottom."""
+    pad, gap, bh = 6, 6, 36
+    col = max([tw(f, 13) for f in FORMATS] + [tw(s, 14) for s in ("Cancel", "Hide")]) + 20 + 4
+    w = pad * 2 + col * 2 + gap
+    x = max(X + 8, min(cx - w / 2, X + PW - 8 - w))  # centred under the button, 8 px from the screen's edges (placeAsk)
+    inner = w - 2 * pad
+    lines = wrap(MP3_WHY, 12, inner) if explained else ["Download as"]
+    h = pad + 16 * len(lines) + gap + (bh + gap) * 2 + 1 + gap + bh + pad
+    if beside:                                  # (button's left, its middle, frame's top and bottom): left of it
+        bl, bm, ft, fb = beside
+        x = bl - 6 - w
+        y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
+    if against:                                 # (frame's left, button's middle, frame's top and bottom): at its left
+        fl, bm, ft, fb = against
+        x = fl + 8
+        y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
+    p.r(x + 1, y + 2, w, h, "#000000", rx=8, op=0.35)
+    p.r(x, y, w, h, ASK_BG, rx=8)
+    ty = y + pad
+    for ln in lines:
+        p.t(x + pad, ty + 12, ln, 12, ASK_SOFT, bold=True)
+        ty += 16
+    ty += gap
+    marks = {}
+    for r in range(2):
+        for k in range(2):
+            f = FORMATS[r * 2 + k]
+            bx = x + pad + k * (col + gap)
+            dim = f == "MP3 sound"
+            p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6, op=0.45 if dim else None)
+            p.t(bx + col / 2, ty + bh / 2 + 5, f, 13, ASK_TEXT if not dim else "#8a8a8c", "middle", bold=True)
+            marks[f] = (bx, ty)
+        ty += bh + gap
+    p.l(x + pad, ty, x + w - pad, ty, "#5a5a5c", 1)
+    ty += 1 + gap
+    for k, s in enumerate(("Cancel", "Hide")):
+        bx = x + pad + k * (col + gap)
+        p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6)
+        p.t(bx + col / 2, ty + bh / 2 + 5, s, 14, ASK_TEXT, "middle", bold=True)
+    return dict(x=x, y=y, w=w, h=h, mp3=marks["MP3 sound"])
+
+
+def helper_button(p, bx, by):
+    p.r(bx, by, 44, 44, "#1c1c1e", "#d8d8d8", rx=6, op=0.9)
+    small_icon(p, bx + 7, by + 7, 30, "#ffffff")
+
+
+def video_page(p, X, Y, button=True):
+    """A page in the browser with a video the page plays, and the helper's button on it (Part I §13)."""
+    c = p.c
+    page_with_bar(p, X, Y)
+    vx, vy, vw, vh = X + 20, Y + SB + 234, PW - 40, 180
+    p.r(vx, vy - 8, vw, vh + 60, c["bg"])
+    p.r(vx, vy, vw, vh, "#202124", rx=8)
+    p.g("play", vx + vw / 2, vy + vh / 2, "#9a9a9a", 1.4)
+    p.r(vx + 12, vy + vh - 18, vw - 24, 4, "#5a5a5a", rx=2)
+    p.r(vx + 12, vy + vh - 18, 70, 4, "#d0d0d0", rx=2)
+    # The helper's button on a touch screen: 44 px, level with the video's middle, its near edge 48 px right of it
+    # (content.js place(), BESIDE; approved 2026-12-03, design/reviews.md).
+    bx, by = vx + vw / 2 + 48, vy + vh / 2 - 22
+    if button:
+        helper_button(p, bx, by)
+    return bx, by
+
+
+def helper_formats(c):
+    p = new_pic(c, 4)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Long press on the helper: Download as"))
+    bx, by = video_page(p, X, Y)
+    o = helper_popup(p, X, bx + 22, by + 50)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "A tap on MP3: why, in the title's place"))
+    bx, by = video_page(p, X, Y)
+    o = helper_popup(p, X, bx + 22, by + 50, explained=True)
+    p.badge(o["x"] + 2, o["y"] + 2, 109)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "A short framed player: beside the button"))
+    bx, by = video_page(p, X, Y)
+    vy = Y + SB + 234
+    o = helper_popup(p, X, bx + 22, by + 50, beside=(bx, by + 22, vy, vy + 180))
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "Too small around it: the button moves beside"))
+    video_page(p, X, Y, button=False)
+    # A small frame of its own (MDN's output frame: 300 × 200, a 250 px video): no room above, below or beside.
+    fx, fy, fw, fh = X + 30, vy - 8, 300, 200
+    p.r(X + 20, vy - 8, PW - 40, 240, c["bg"])
+    p.r(fx, fy, fw, fh, c["bg"], c["line"], rx=4)
+    p.r(fx + 12, fy + 30, 250, 140, "#6b5a4a", rx=2)
+    home = fx + 12 + 125 + 48
+    by = fy + 30 + 70 - 22
+    o = helper_popup(p, X, home + 22, by + 50, against=(fx, by + 22, fy, fy + fh))
+    helper_button(p, o["x"] + o["w"] + 6, by)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    save(p, "helper-formats")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for c in (LIGHT, DARK):
@@ -3251,6 +3483,8 @@ if __name__ == "__main__":
         trash(c)
         browser(c)
         browser_download(c)
+        found_format(c)
+        helper_formats(c)
         browser_menu(c)
         history(c)
         favorites(c)

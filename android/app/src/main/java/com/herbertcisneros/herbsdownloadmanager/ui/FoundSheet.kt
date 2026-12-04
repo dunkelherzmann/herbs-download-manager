@@ -1,6 +1,10 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.foundation.layout.widthIn
 import com.herbertcisneros.herbsdownloadmanager.t
 import androidx.compose.material.icons.outlined.Close
 import android.graphics.Bitmap
@@ -116,7 +120,7 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
 
     val starting = remember { mutableStateListOf<String>() }
 
-    fun add(item: JSONObject, start: Boolean, quality: String? = null) = scope.launch {
+    fun add(item: JSONObject, start: Boolean, quality: String? = null, format: String = "mp4") = scope.launch {
         // A tab whose page came back (Page.revive) has its tab id again a moment later; the extension names the file
         // by its tab, and adds an item it is handed without one.
         val tab = page.tabId ?: kotlinx.coroutines.withTimeoutOrNull(10_000) {
@@ -138,7 +142,12 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        if (quality == "sound") message.put("soundOnly", true) else if (!quality.isNullOrEmpty()) message.put("quality", quality)
+        // The format chosen (Part III, Format): MKV, or the sound alone (AAC or MP3, as the site sent it).
+        when (format) {
+            "mkv" -> message.put("mkv", true)
+            "aac", "mp3" -> message.put("soundOnly", true)
+        }
+        if (!quality.isNullOrEmpty() && format !in setOf("aac", "mp3")) message.put("quality", quality)
         val answer = Gecko.ask(message, 120) as? JSONObject
         val ok = answer?.optBoolean("ok") == true
         ui.model.refresh()
@@ -289,7 +298,7 @@ private fun factsOf(item: JSONObject, preview: Preview?): String {
 }
 
 @Composable
-private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String, Preview>, add: (JSONObject, Boolean, String?) -> Unit, onRemove: () -> Unit) {
+private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String, Preview>, add: (JSONObject, Boolean, String?, String) -> Unit, onRemove: () -> Unit) {
     val ctx = LocalContext.current
     val key = item.optString("url").ifEmpty { item.optString("manifest").take(200) }
     val label = labelOf(item, page)
@@ -304,11 +313,12 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         val size = q.optLong("size")
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
-    // A stream's sound alone (Part I, Sound only) as the picker's last choice (Herbert, 2026-12-04: no way to take only
-    // a YouTube video's sound); a stream with no sizes to choose gets "Video and sound" before it.
-    val all = if (kind !in STREAMED) choices
-              else choices.ifEmpty { listOf("" to t("found.videoAndSound")) } + ("sound" to t("found.soundOnly"))
-    var quality by remember(key) { mutableStateOf(all.firstOrNull()?.first) }
+    var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
+    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as AAC or MP3, never re-encoded; one it
+    // can't have is shown dimmed with the reason. A sound's file has nothing to choose.
+    val formats = remember(key, item.optString("audio")) { formatsOf(item) }
+    var format by remember(key) { mutableStateOf("mp4") }
+    val sound = format == "aac" || format == "mp3"
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("played:$label")) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
@@ -340,16 +350,29 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         }
         // The buttons at the same right edge on every card, at their full size; a stream's quality picker at the left
         // in the width left over (a long "2160p · 712.4 MB" squeezed Download into a column of letters).
+        // The pickers on their own row when there's a format to choose: with the buttons they don't fit a phone's width.
+        val qualityPicker = choices.size > 1 && !sound
+        if (formats != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (qualityPicker) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
+                        quality = choices[i].first
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                FormatPicker(format, formats) { format = it }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (all.size > 1) Picker(all.firstOrNull { it.first == quality }?.second ?: "", all.map { it.second }, "Quality to download") { i ->
-                    quality = all[i].first
+                if (formats == null && qualityPicker) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
+                    quality = choices[i].first
                 }
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { add(item, false, quality.takeIf { all.size > 1 }) }) { Text(t("found.addToQueue")) }
+            OutlinedButton(onClick = { add(item, false, quality.takeIf { qualityPicker }, format) }) { Text(t("found.addToQueue")) }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { add(item, true, quality.takeIf { all.size > 1 }) }) { Text(t("found.download")) }
+            Button(onClick = { add(item, true, quality.takeIf { qualityPicker }, format) }) { Text(t("found.download")) }
         }
     }
 }
@@ -408,6 +431,62 @@ private fun AtLeast(min: Long, onChoose: (Long) -> Unit) {
 }
 
 /** A chip that drops down a list of choices. */
+/** The formats MP4, MKV, AAC and MP3, each with the reason it can't be had (`null` when it can). */
+private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
+
+/**
+ * What a found video can be saved as, as the extension answers its helper's menu (background.js `formatsOf`): a
+ * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (MP3 only when it is MP3); a whole
+ * video file is saved as it comes. `null` for a sound or a picture: nothing to choose.
+ */
+internal fun formatsOf(item: JSONObject): Map<String, String?>? {
+    val kind = item.optString("kind")
+    if (kind != "video" && kind !in STREAMED && !item.optBoolean("stream")) return null
+    val stream = kind in STREAMED || item.optBoolean("stream")
+    val mp3 = item.optString("audio") == "mp3"
+    val no = if (stream) null else t("extension.format.wholeFile")
+    return mapOf(
+        "mp4" to null,
+        "mkv" to no,
+        "aac" to (no ?: if (mp3) t("extension.format.notAac") else null),
+        "mp3" to (no ?: if (mp3) null else t("extension.format.notMp3")),
+    )
+}
+
+/** The format picker: each format's name, and under a dimmed one why it can't be chosen. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun FormatPicker(format: String, formats: Map<String, String?>, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("found.formatTip")) } }, state = rememberTooltipState()) {
+            // One width for every format (the longest's), so the button doesn't resize as the choice changes.
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.widthIn(min = 150.dp).testTag("Format to download").semanticsLabel(t("found.formatLabel", "format" to t("extension.format.$format")))) {
+                Text(t("extension.format.$format"), maxLines = 1)
+                Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
+            }
+        }
+        DropdownMenu(open, { open = false }) {
+            FORMATS.forEach { f ->
+                val why = formats[f]
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(t("extension.format.$f"))
+                            if (why != null) Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { open = false; onPick(f) },
+                    enabled = why == null,
+                    // The chosen one ticked (design/android/found-format.svg).
+                    trailingIcon = if (f == format) { { Icon(Icons.Filled.Done, contentDescription = null) } } else null,
+                    modifier = Modifier.testTag("format:$f").widthIn(max = 300.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun Picker(text: String, options: List<String>, label: String, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }

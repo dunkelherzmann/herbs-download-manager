@@ -439,6 +439,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     // another version from this one's.
     let mut versions: Vec<String> = Vec::new();
     let sound_only = req.choice.sound_only;
+    let mkv = req.choice.mkv;
     // S15's subtitles: (language, where they are).
     let mut subtitle_sources: Vec<(String, SubtitleSource)> = Vec::new();
     if first.contains("<MPD") {
@@ -588,7 +589,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
         }
     }
     let (dest2, parts2) = (dest.clone(), parts.clone());
-    let joined = tokio::task::spawn_blocking(move || join_parts(&sources, &inits, &keys, &parts2, &dest2, sound_only, subtitles))
+    let joined = tokio::task::spawn_blocking(move || join_parts(&sources, &inits, &keys, &parts2, &dest2, sound_only, mkv, subtitles))
         .await
         .map_err(|e| crate::language::text_with("media.joinStopped", &[("error", &e.to_string())]))??;
     progress.size.store(std::fs::metadata(&joined).map(|m| m.len()).unwrap_or(0), Ordering::SeqCst);
@@ -791,6 +792,7 @@ fn join_parts(
     parts: &Path,
     dest: &Path,
     sound_only: bool,
+    mkv: bool,
     subtitles: Vec<super::subtitles::Subtitles>,
 ) -> Result<PathBuf, String> {
     let read = |file: &str| std::fs::read(parts.join(file)).map_err(|e| crate::language::text_with("media.pieceMissing", &[("error", &e.to_string())]));
@@ -812,6 +814,9 @@ fn join_parts(
         let mut joiner = Joiner::new(&parts.join("spool"))?;
         if sound_only {
             joiner.sound_only();
+        }
+        if mkv {
+            joiner.mkv();
         }
         joiner.subtitles(subtitles.clone());
         for (si, segments) in sources.iter().enumerate() {
