@@ -450,7 +450,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android: built 2026-12-04 (About: the short form and Licence, which shows the full notice and `LICENSE`; Spanish: "Se ofrece tal cual, sin garantía…")
   - [ ] Browser extension
 - [ ] **Translate the app with a language file: export the English one, translate its entries 1:1, import it back.** *Requested 2026-12-03 · Mac, Linux, Windows, Android, browser extension; the same entry is in every app's tracker.* His words: "For all apps, add the ability to export the english language file and change 1:1 the text entries to the desired language so that any person or AI agent can translate the app to any other language and then import that language file into the app".
   - **Where the words are today (2026-12-03):** written straight into each host's code, with no translation layer anywhere: the Mac's Swift (`macos/Sources`, about 340 texts, no `NSLocalizedString`), Linux's GTK (`linux/src`, about 350), Windows' Win32 (`windows/src`, about 410), Android's Compose (`android/app/src`, about 440 `Text("…")`; `res/values/strings.xml` holds only the app's name), the core's statuses, messages and `hdm`'s replies (`core/src`: `format.rs`, `manager.rs`, `cli.rs`), and the extension's popup and options (`extension/*.html`, about 30, and its scripts' messages, about 75).

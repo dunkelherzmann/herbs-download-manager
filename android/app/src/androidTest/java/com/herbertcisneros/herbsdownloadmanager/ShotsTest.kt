@@ -139,6 +139,24 @@ class ShotsTest : Base() {
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
+    /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
+    @Test fun aboutPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        for (lang in listOf("en", "es")) {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, lang) }
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription(t("parts.mainMenu")).performClick()
+            rule.onNodeWithText(t("menu.about")).inSight().performClick()
+            shot("$lang-about")
+            rule.onNodeWithText(t("about.licence")).inSight().performClick()
+            shot("$lang-licence")
+            rule.onNodeWithText(t("common.ok")).performClick()
+            rule.onNodeWithText(t("common.ok")).performClick()
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+    }
+
     @Test fun spanishPictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
@@ -387,6 +405,9 @@ class ShotsTest : Base() {
         menu()
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         shot("about")
+        rule.onNodeWithText("Licence").inSight().performClick()
+        shot("licence")
+        rule.onNodeWithText("OK").performClick()
         rule.onNodeWithText("OK").performClick()
         icons()
         filesApp()

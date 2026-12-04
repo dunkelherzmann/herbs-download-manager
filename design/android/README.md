@@ -52,7 +52,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `bar-tooltips.png` | Long-press tooltips of the button row's ‹ › Downloads ☰, and of ⟳ and the shield |
 | `browse-more.png` | HTTPS-Only Mode's “Secure site not available”, creating the Administrator Password at the first saved password, a link no app opens |
 | `share.png` | Herb's DM in Android's Sharesheet, and New Download opening over the browser |
-| `about.png` | About |
+| `about.png` | About, with the "as is" notice and its Licence link; Licence: the full notice and `LICENSE` |
 | `icon.png` | The adaptive app icon, its themed one-colour layer and the notification small icon |
 
 ## What was borrowed, and why
