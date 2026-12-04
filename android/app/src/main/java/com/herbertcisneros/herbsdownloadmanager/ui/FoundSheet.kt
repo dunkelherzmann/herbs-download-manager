@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
@@ -459,7 +460,8 @@ private fun FormatPicker(format: String, formats: Map<String, String?>, onPick: 
     var open by remember { mutableStateOf(false) }
     Box {
         TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("found.formatTip")) } }, state = rememberTooltipState()) {
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.testTag("Format to download").semanticsLabel(t("found.formatLabel", "format" to t("extension.format.$format")))) {
+            // One width for every format (the longest's), so the button doesn't resize as the choice changes.
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.widthIn(min = 150.dp).testTag("Format to download").semanticsLabel(t("found.formatLabel", "format" to t("extension.format.$format")))) {
                 Text(t("extension.format.$format"), maxLines = 1)
                 Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
             }
@@ -476,6 +478,8 @@ private fun FormatPicker(format: String, formats: Map<String, String?>, onPick: 
                     },
                     onClick = { open = false; onPick(f) },
                     enabled = why == null,
+                    // The chosen one ticked (design/android/found-format.svg).
+                    trailingIcon = if (f == format) { { Icon(Icons.Filled.Done, contentDescription = null) } } else null,
                     modifier = Modifier.testTag("format:$f").widthIn(max = 300.dp),
                 )
             }

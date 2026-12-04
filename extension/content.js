@@ -88,7 +88,7 @@
     #ask button { box-sizing: border-box; min-width: 72px; height: 36px; padding: 0 10px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.55);
       border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><div id="formats" hidden><div class="title">Download as</div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div><div class="why" role="status"></div></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
+  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
@@ -557,10 +557,14 @@
   function placeAsk() {
     const b = button.getBoundingClientRect();
     const a = ask.getBoundingClientRect();
-    const below = b.bottom + 6 + a.height <= innerHeight;
-    ask.style.left = `${Math.max(0, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - a.width))}px`;
+    // 8 px from the edges where there's room (design/android/helper-formats.svg).
+    const edge = (room, size) => Math.min(8, Math.max(0, (room - size) / 2));
+    const x = edge(innerWidth, a.width);
+    const y = edge(innerHeight, a.height);
+    const below = b.bottom + 6 + a.height <= innerHeight - y;
+    ask.style.left = `${Math.max(x, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - x - a.width))}px`;
     // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
-    ask.style.top = `${Math.max(0, Math.min(below ? b.bottom + 6 : b.top - 6 - a.height, innerHeight - a.height))}px`;
+    ask.style.top = `${Math.max(y, Math.min(below ? b.bottom + 6 : b.top - 6 - a.height, innerHeight - y - a.height))}px`;
   }
   for (const b of root.querySelectorAll("[data-format]")) {
     b.addEventListener("click", async (e) => {
