@@ -38,8 +38,6 @@ pub struct Native {
     activity: Option<objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>>,
     #[cfg(all(unix, not(target_os = "macos")))]
     linux: linux::State,
-    #[cfg(windows)]
-    windows: win::State,
 }
 
 impl Native {
@@ -54,8 +52,6 @@ impl Native {
             activity: None,
             #[cfg(all(unix, not(target_os = "macos")))]
             linux: Default::default(),
-            #[cfg(windows)]
-            windows: Default::default(),
         }
     }
 }
@@ -432,10 +428,6 @@ mod win {
     const WM_TRAY_GONE: u32 = WM_APP + 22;
     const SHOW: usize = 1;
     const EXIT: usize = 2;
-
-    /// Windows keeps its own state for all of these (the icon's thread, the thread's execution state).
-    #[derive(Default)]
-    pub struct State;
 
     /// The hidden window of the icon's thread, while the icon shows.
     static TRAY: AtomicIsize = AtomicIsize::new(0);
