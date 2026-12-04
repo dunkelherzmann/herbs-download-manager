@@ -3,6 +3,8 @@
 
 pub mod commands;
 pub mod crash;
+pub mod desktop;
+pub mod desktop_native;
 pub mod engine;
 pub mod features;
 pub mod icons;
@@ -40,6 +42,13 @@ pub fn self_check() -> bool {
     let ok = !engine.is_empty() && !VERSION.is_empty();
     println!("{APP_NAME} {VERSION} self-check (engine {engine}): {}", if ok { "passed" } else { "FAILED" });
     ok
+}
+
+/// `hdm`, the command line and browser bridge, beside the app's own program (the .app's MacOS folder, the Flatpak's
+/// bin, the Windows install folder).
+pub fn hdm_path() -> Option<std::path::PathBuf> {
+    let name = if cfg!(windows) { "hdm.exe" } else { "hdm" };
+    std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.exists())
 }
 
 /// S1 unset: the Downloads folder ($HD_DOWNLOADS_DIR for a test copy).

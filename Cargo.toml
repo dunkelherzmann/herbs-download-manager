@@ -9,6 +9,10 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
+# Super reaches egui outside the Mac (Ctrl+Super+S and Ctrl+Super+T on Linux): vendor/egui-winit/PATCH.md.
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit" }
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

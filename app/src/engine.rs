@@ -12,6 +12,10 @@ pub trait Engine {
     /// The footer's words for the queue (§11), none when there's nothing to say.
     fn queue_text(&self) -> Option<String>;
     fn any_running(&self) -> bool;
+    /// Settings ▸ Show a notification when a download finishes (S9).
+    fn notify_when_finished(&self) -> bool {
+        true
+    }
     /// The scheduler's "When the queue is done" (§11.1), once, when the queue has just finished.
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         None
@@ -81,6 +85,9 @@ impl Engine for Manager {
     }
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         Manager::take_queue_done(self)
+    }
+    fn notify_when_finished(&self) -> bool {
+        self.settings().notify_when_finished
     }
     fn resume(&self, ids: &[u64]) {
         Manager::resume(self, ids)

@@ -24,7 +24,7 @@ use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
 
 /// How often the list is read from the engine (about four times a second).
-const REFRESH: Duration = Duration::from_millis(250);
+pub const REFRESH: Duration = Duration::from_millis(250);
 /// How long a note stays in the footer.
 const NOTICE_FOR: Duration = Duration::from_secs(8);
 const ROW_HEIGHT: f32 = 34.0;
@@ -119,6 +119,12 @@ pub struct MainWindow {
     asked_login: std::collections::HashSet<u64>,
     /// `logic` already ran for the coming frame.
     logic_done: bool,
+    /// The system around the window: hiding, keeping awake, notifications.
+    desktop: Box<dyn crate::desktop::Desktop>,
+    /// Whether the computer is being kept awake, as last asked.
+    awake: Option<bool>,
+    /// A command asked for outside a frame (`run_command`), run in the next.
+    queued: Option<Command>,
 }
 
 impl MainWindow {
@@ -152,7 +158,21 @@ impl MainWindow {
             features: None,
             asked_login: Default::default(),
             logic_done: false,
+            desktop: Box::new(crate::desktop::Plain),
+            awake: None,
+            queued: None,
         }
+    }
+
+    /// The system around the window (main.rs gives each system's own; the tests a recorder).
+    pub fn with_desktop(mut self, desktop: impl crate::desktop::Desktop + 'static) -> MainWindow {
+        self.desktop = Box::new(desktop);
+        self
+    }
+
+    /// Runs `c` in the next frame, as its menu item would.
+    pub fn run_command(&mut self, c: Command) {
+        self.queued = Some(c);
     }
 
     /// Where the clipboard's text comes from (the tests fix it).
@@ -229,9 +249,23 @@ impl MainWindow {
 
     fn refresh(&mut self, ctx: &egui::Context) {
         if self.refreshed.is_none_or(|at| at.elapsed() >= REFRESH) {
-            self.rows = self.engine.rows();
+            let before = std::mem::replace(&mut self.rows, self.engine.rows());
             self.segments = self.rows.iter().filter(|r| list::shows_bar(r)).map(|r| (r.id, self.engine.segments(r.id))).collect();
+            let first = self.refreshed.is_none();
             self.refreshed = Some(Instant::now());
+            let downloading = self.rows.iter().any(|r| r.status.is_running());
+            if self.awake != Some(downloading) {
+                self.awake = Some(downloading);
+                self.desktop.keep_awake(downloading);
+            }
+            // A download that was in the list unfinished and now is finished (S9); none at the first read.
+            if !first && self.engine.notify_when_finished() {
+                for row in self.rows.iter().filter(|r| r.status == Status::Finished) {
+                    if before.iter().any(|b| b.id == row.id && b.status != Status::Finished) {
+                        self.desktop.finished(row);
+                    }
+                }
+            }
         }
         ctx.request_repaint_after(REFRESH);
     }
@@ -263,13 +297,25 @@ impl MainWindow {
         self.feature_steps(ctx);
         self.step_adds();
         let ctx = ctx.clone();
+        // A second launch or the status area's icon: Show brings the window back; Quit asks first while downloads run.
+        match crate::desktop::take_asked() {
+            Some(crate::desktop::Asked::Show) => self.desktop.show(&ctx),
+            Some(crate::desktop::Asked::Quit) if self.engine.any_running() => {
+                self.dialog = Some(Dialog::Quit);
+                self.desktop.show(&ctx);
+            }
+            Some(crate::desktop::Asked::Quit) => {
+                self.quitting = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            None => {}
+        }
         // The scheduler's "When the queue is done": a countdown with Cancel first, never over another question.
         if self.dialog.is_none()
             && let Some(action) = self.engine.take_queue_done()
         {
             self.dialog = Some(Dialog::QueueDone { action, until: (self.clock)() + crate::queue_done::SECONDS });
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            self.desktop.show(&ctx);
         }
 
         // A download that met a server wanting a login: asked once per failure, never during the feature tests (their
@@ -286,15 +332,14 @@ impl MainWindow {
             self.asked_login.insert(row.id);
             let user = self.engine.signed_in_user(&host);
             self.dialog = Some(Dialog::SignIn { again: user.is_some(), user: user.unwrap_or_default(), password: String::new(), host, name, more });
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            self.desktop.show(&ctx);
         }
     }
 
     pub fn draw(&mut self, ui: &mut Ui) {
-        // Hide: out of sight in the Dock (Mac), the taskbar (Linux) or the notification area (Windows).
+        // Hide: out of sight in the Dock (Mac), the status area (Linux) or the notification area (Windows).
         if std::mem::take(&mut self.hide) {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            self.desktop.hide(ui.ctx());
         }
         let ctx = ui.ctx().clone();
         // eframe runs `logic` before each frame; the tests' harness may not, so it runs here then.
@@ -316,16 +361,12 @@ impl MainWindow {
             let events = std::mem::take(&mut self.edit);
             ctx.input_mut(|i| i.events.extend(events));
         }
-        let mut command: Option<Command> = None;
+        let mut command: Option<Command> = self.queued.take();
 
-        // Closing the window asks first while downloads run, as Quit does (§10).
+        // Closing the window leaves the app running, so downloads carry on (§2); only Quit quits.
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
-            if self.engine.any_running() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.dialog = Some(Dialog::Quit);
-            } else {
-                self.quitting = true;
-            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.desktop.closed(&ctx);
         }
 
         let rows = self.rows.clone();
@@ -383,8 +424,7 @@ impl MainWindow {
         }
         if self.applied_on_top != Some(self.layout.keep_on_top) {
             self.applied_on_top = Some(self.layout.keep_on_top);
-            let level = if self.layout.keep_on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
-            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+            self.desktop.keep_on_top(&ctx, self.layout.keep_on_top);
         }
         self.drops(ui);
     }
@@ -1621,12 +1661,12 @@ fn clipboard_text() -> Option<String> {
 }
 
 /// Opens a file with its app.
-fn open_path(path: &std::path::Path) {
+pub fn open_path(path: &std::path::Path) {
     let _ = open::that_detached(path);
 }
 
 /// Shows a file in Finder, File Explorer or the desktop's file manager.
-fn reveal(path: &std::path::Path) {
+pub fn reveal(path: &std::path::Path) {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
     #[cfg(windows)]

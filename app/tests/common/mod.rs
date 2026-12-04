@@ -122,6 +122,8 @@ pub struct State {
     pub checksum: std::collections::HashMap<u64, hd_core::checksum::Checksum>,
     /// What the scheduler would do now that the queue is done, handed over once.
     pub queue_done: Option<hd_core::schedule::WhenDone>,
+    /// Settings ▸ Show a notification when a download finishes (S9) turned off.
+    pub quiet: bool,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -178,6 +180,9 @@ impl Engine for Fake {
     }
     fn queue_running(&self) -> bool {
         self.0.lock().unwrap().queue_running
+    }
+    fn notify_when_finished(&self) -> bool {
+        !self.0.lock().unwrap().quiet
     }
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         self.0.lock().unwrap().queue_done.take()

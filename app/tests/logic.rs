@@ -154,7 +154,7 @@ fn each_system_has_its_own_words_and_keys() {
     assert_eq!(Command::DeleteSelected.key_text(linux), "Delete");
     assert_eq!([Command::Rename.key_text(mac), Command::Rename.key_text(linux)], ["", "F2"]);
     assert_eq!([Command::Help.key_text(mac), Command::Help.key_text(windows)], ["⌘?", "F1"]);
-    assert_eq!([Command::KeepOnTop.key_text(mac), Command::KeepOnTop.key_text(linux), Command::KeepOnTop.key_text(windows)], ["⌃⌘T", "Ctrl+Shift+T", "Ctrl+Alt+T"]);
+    assert_eq!([Command::KeepOnTop.key_text(mac), Command::KeepOnTop.key_text(linux), Command::KeepOnTop.key_text(windows)], ["⌃⌘T", "Ctrl+Super+T", "Ctrl+Alt+T"]);
     assert_eq!([Command::Redo.key_text(mac), Command::Redo.key_text(linux), Command::Redo.key_text(windows)], ["⇧⌘Z", "Ctrl+Shift+Z", "Ctrl+Y"]);
     assert_eq!([Command::StopAll.key_text(mac), Command::StopAll.key_text(linux)], ["⌥⌘.", "Ctrl+Alt+."]);
     assert_eq!(Command::StartQueue.key_text(mac), "⇧⌘R");

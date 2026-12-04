@@ -22,6 +22,15 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 open = "5.4"
 rfd = "0.18.0"
 
+# The Mac's own parts (desktop_native.rs): hiding to the Dock, keeping awake, Keep on Top over full-screen apps, the
+# Download finished notification. Already built for winit, apart from UserNotifications.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace"] }
+objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationTrigger", "block2"] }
+
 # The queue-done countdown's Sleep and Shut Down through systemd-logind (already built for accesskit).
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }

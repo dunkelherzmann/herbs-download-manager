@@ -64,7 +64,7 @@ impl System {
             out + key
         } else {
             let mut parts: Vec<&str> = Vec::new();
-            for (on, name) in [(m.ctrl || m.command, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift")] {
+            for (on, name) in [(m.ctrl || m.command, "Ctrl"), (m.mac_cmd, "Super"), (m.alt, "Alt"), (m.shift, "Shift")] {
                 if on {
                     parts.push(name);
                 }
@@ -98,9 +98,9 @@ const fn key(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
 
 /// The keys of the main window's commands, as layout.md's menu table and "Words per system" give them.
 ///
-/// Two can't be the same as drawn: egui never sees the Super (Windows) key on Linux and Windows, so ⌃⌘S and ⌃⌘T
-/// are Ctrl+Shift+S and Ctrl+Shift+T on Linux (Ctrl+Alt+T is Ubuntu's terminal) and Ctrl+Alt+S and Ctrl+Alt+T on
-/// Windows (Ctrl+Alt+T as drawn).
+/// ⌃⌘S and ⌃⌘T are Ctrl+Super+S and Ctrl+Super+T on Linux (Ctrl+Alt+T is Ubuntu's terminal; egui sees Super there
+/// through the app's copy of egui-winit, vendor/egui-winit/PATCH.md) and Ctrl+Alt+S and Ctrl+Alt+T on Windows, where
+/// Windows keeps the Windows key's combinations for itself.
 pub mod keys {
     use super::*;
 
@@ -181,14 +181,14 @@ pub mod keys {
     pub fn sidebar(system: System) -> Option<KeyboardShortcut> {
         match system {
             System::Mac => key(with(Modifiers::MAC_CMD, Modifiers::CTRL), Key::S),
-            System::Linux => key(with(CMD, Modifiers::SHIFT), Key::S),
+            System::Linux => key(with(CMD, Modifiers::MAC_CMD), Key::S),
             System::Windows => key(with(CMD, Modifiers::ALT), Key::S),
         }
     }
     pub fn keep_on_top(system: System) -> Option<KeyboardShortcut> {
         match system {
             System::Mac => key(with(Modifiers::MAC_CMD, Modifiers::CTRL), Key::T),
-            System::Linux => key(with(CMD, Modifiers::SHIFT), Key::T),
+            System::Linux => key(with(CMD, Modifiers::MAC_CMD), Key::T),
             System::Windows => key(with(CMD, Modifiers::ALT), Key::T),
         }
     }
