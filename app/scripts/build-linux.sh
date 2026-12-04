@@ -3,7 +3,8 @@
 #   app/scripts/build-linux.sh --test-flatpak   builds and installs a test copy as org.herbsdownloadmanager.app.EguiTest,
 #                                               its list in ~/.cache/hdm-egui-flatpak-test (never his app or list)
 #   app/scripts/build-linux.sh --binary DIR     writes DIR/herbs-download-manager-<version>-linux-x86_64.tar.gz: the app
-#                                               and hdm, built in the GNOME 49 SDK, needing only glibc (2.41 or later)
+#                                               and hdm, built in the GNOME 49 SDK, needing only glibc
+#                                               (2.39 or later at 1bb07c2; it prints the version)
 # Needs org.flatpak.Builder, org.gnome.Sdk//49 and org.freedesktop.Sdk.Extension.rust-stable//25.08.
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
