@@ -680,6 +680,45 @@ mod tests {
         assert!(sample_table(&two_samples(2, file_len - 15), Kind::Video, file_len).is_none(), "the second sample runs past the end");
     }
 
+    /// A whole file by hand: its file type, its media in a box with a 64-bit size, and its index last, sized "to the
+    /// end" (0), with version-1 headers (64-bit times) for the movie, the track and its media.
+    fn whole_file(first: &[u8; 4]) -> Vec<u8> {
+        let v1 = |kind: &[u8; 4], body: &[u8]| mp4_box(kind, &[&[1u8, 0, 0, 0][..], body].concat());
+        let mvhd = v1(b"mvhd", &[&[0u8; 16][..], &600u32.to_be_bytes(), &[0u8; 88]].concat());
+        let tkhd = v1(b"tkhd", &[&[0u8; 16][..], &7u32.to_be_bytes(), &[0u8; 64], &(160u32 << 16).to_be_bytes(), &(90u32 << 16).to_be_bytes()].concat());
+        let eng: u16 = (((b'e' - 0x60) as u16) << 10) | (((b'n' - 0x60) as u16) << 5) | (b'g' - 0x60) as u16;
+        let mdhd = v1(b"mdhd", &[&[0u8; 16][..], &90_000u32.to_be_bytes(), &[0u8; 8], &eng.to_be_bytes(), &[0u8; 2]].concat());
+        let hdlr = mp4_box(b"hdlr", &[&[0u8; 8][..], b"vide", &[0u8; 13]].concat());
+        let stsd = mp4_box(b"stsd", &[&[0u8; 4][..], &1u32.to_be_bytes(), &16u32.to_be_bytes(), b"avc1", &[0u8; 8]].concat());
+        // The samples start after the file type (16) and the media box's 16-byte head.
+        let stbl = mp4_box(b"stbl", &[stsd, two_samples(2, 32)].concat());
+        let mdia = mp4_box(b"mdia", &[mdhd, hdlr, mp4_box(b"minf", &stbl)].concat());
+        let elst = mp4_box(b"elst", &[&[0u8; 4][..], &1u32.to_be_bytes(), &1200u32.to_be_bytes(), &0u32.to_be_bytes(), &[0, 1, 0, 0]].concat());
+        let trak = mp4_box(b"trak", &[tkhd, mp4_box(b"edts", &elst), mdia].concat());
+        let mut moov = mp4_box(b"moov", &[mvhd, trak].concat());
+        moov[..4].copy_from_slice(&0u32.to_be_bytes());
+        let mdat = [&1u32.to_be_bytes()[..], b"mdat", &36u64.to_be_bytes(), &[0u8; 20]].concat();
+        [mp4_box(first, b"isom\0\0\0\0"), mdat, moov].concat()
+    }
+
+    #[test]
+    fn a_whole_files_index_is_read_with_64_bit_sizes_and_times() {
+        let path = std::env::temp_dir().join(format!("hdm-whole-{}.mp4", std::process::id()));
+        std::fs::write(&path, whole_file(b"ftyp")).unwrap();
+        let tracks = read_whole(&mut std::fs::File::open(&path).unwrap()).expect("the file's index");
+        assert_eq!(tracks.len(), 1);
+        let t = &tracks[0];
+        assert_eq!((t.kind, t.timescale, t.width, t.height, t.language.as_str()), (Kind::Video, 90_000, 160, 90, "eng"));
+        assert_eq!(&t.entry[4..8], b"avc1");
+        assert_eq!(t.samples.iter().map(|s| (s.offset, s.size, s.dts)).collect::<Vec<_>>(), [(32, 10, 0), (42, 10, 1024)]);
+        // 1200 in the movie's 600ths of a second: two seconds, in the media's 90000ths.
+        assert_eq!((t.edit, t.shown), (Some((0.0, 0)), Some(180_000)));
+        // A file that doesn't start with a box named in letters isn't an MP4.
+        std::fs::write(&path, whole_file(b"\0\x01\x02\x03")).unwrap();
+        assert!(read_whole(&mut std::fs::File::open(&path).unwrap()).is_err());
+        std::fs::remove_file(&path).ok();
+    }
+
     #[test]
     fn an_edit_lists_length_is_kept_only_when_one_edit_plays() {
         let elst = |edits: &[(u32, i32)]| {
