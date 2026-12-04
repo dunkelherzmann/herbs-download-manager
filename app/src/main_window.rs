@@ -70,6 +70,8 @@ pub enum Dialog {
     Crash { path: PathBuf, shown: String, report: String },
     /// The queue is done (§11.1): a minute's countdown to `action`, at the clock's second `until`; Cancel or Now.
     QueueDone { action: WhenDone, until: i64 },
+    /// A server wants a login (§9.1); `again` when it refused the one given this session.
+    SignIn { host: String, user: String, password: String, again: bool },
 }
 
 pub struct MainWindow {
@@ -113,6 +115,10 @@ pub struct MainWindow {
     clipboard: Box<dyn Fn() -> Option<String>>,
     /// `--features`: the scenario's steps, run at the start of a frame.
     features: Option<crate::features::Bridge>,
+    /// Downloads already asked about a login, so a cancelled prompt isn't shown again until the download runs again.
+    asked_login: std::collections::HashSet<u64>,
+    /// `logic` already ran for the coming frame.
+    logic_done: bool,
 }
 
 impl MainWindow {
@@ -144,6 +150,8 @@ impl MainWindow {
             pasted: None,
             clipboard: Box::new(clipboard_text),
             features: None,
+            asked_login: Default::default(),
+            logic_done: false,
         }
     }
 
@@ -246,14 +254,51 @@ impl MainWindow {
         parts.join(t::SEPARATOR)
     }
 
+    /// What runs whether or not the window shows (eframe calls it while hidden too, when asked to repaint): the list
+    /// read again, the feature tests' steps, and the questions that bring the window back (the queue-done
+    /// countdown, a server's login).
+    pub fn logic(&mut self, ctx: &egui::Context) {
+        self.logic_done = true;
+        self.refresh(ctx);
+        self.feature_steps(ctx);
+        self.step_adds();
+        let ctx = ctx.clone();
+        // The scheduler's "When the queue is done": a countdown with Cancel first, never over another question.
+        if self.dialog.is_none()
+            && let Some(action) = self.engine.take_queue_done()
+        {
+            self.dialog = Some(Dialog::QueueDone { action, until: (self.clock)() + crate::queue_done::SECONDS });
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+
+        // A download that met a server wanting a login: asked once per failure, never during the feature tests (their
+        // scenario gives the login itself).
+        let waiting: std::collections::HashSet<u64> = self.rows.iter().filter(|r| r.needs_login.is_some()).map(|r| r.id).collect();
+        self.asked_login.retain(|id| waiting.contains(id));
+        if self.dialog.is_none()
+            && self.features.is_none()
+            && let Some(row) = self.rows.iter().find(|r| r.needs_login.is_some() && !self.asked_login.contains(&r.id))
+        {
+            let host = row.needs_login.clone().unwrap_or_default();
+            self.asked_login.insert(row.id);
+            let user = self.engine.signed_in_user(&host);
+            self.dialog = Some(Dialog::SignIn { again: user.is_some(), user: user.unwrap_or_default(), password: String::new(), host });
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+    }
+
     pub fn draw(&mut self, ui: &mut Ui) {
         // Hide: out of sight in the Dock (Mac), the taskbar (Linux) or the notification area (Windows).
         if std::mem::take(&mut self.hide) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
         let ctx = ui.ctx().clone();
-        self.refresh(&ctx);
-        self.feature_steps(&ctx);
+        // eframe runs `logic` before each frame; the tests' harness may not, so it runs here then.
+        if !std::mem::take(&mut self.logic_done) {
+            self.logic(&ctx);
+        }
         if self.notice.as_ref().is_some_and(|n| n.at.elapsed() >= NOTICE_FOR) {
             self.notice = None;
         }
@@ -270,15 +315,6 @@ impl MainWindow {
             ctx.input_mut(|i| i.events.extend(events));
         }
         let mut command: Option<Command> = None;
-
-        // The scheduler's "When the queue is done": a countdown with Cancel first, never over another question.
-        if self.dialog.is_none()
-            && let Some(action) = self.engine.take_queue_done()
-        {
-            self.dialog = Some(Dialog::QueueDone { action, until: (self.clock)() + crate::queue_done::SECONDS });
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
 
         // Closing the window asks first while downloads run, as Quit does (§10).
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
@@ -336,7 +372,6 @@ impl MainWindow {
         });
         self.dialogs(ui);
         self.show_windows(&ctx);
-        self.step_adds();
 
         if let Some(c) = command
             && c.enabled(&facts)
@@ -925,6 +960,21 @@ impl MainWindow {
                 let edit = egui::TextEdit::multiline(text).desired_rows(3).desired_width(f32::INFINITY);
                 crate::widgets::field(ui, edit, t::MIRROR_FIELD).on_hover_text(t::MIRROR_FIELD_HOVER);
             }),
+            Dialog::SignIn { host, user, password, again } => {
+                let heading = fill(t::SIGN_IN_HEADING, &[("host", host)]);
+                let body = if *again { t::SIGN_IN_AGAIN } else { t::SIGN_IN_BODY };
+                let first = user.is_empty();
+                alert(&ctx, &heading, body, &[cancel, (t::SIGN_IN, t::SIGN_IN_HOVER, Style::Default)], 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(user).hint_text(t::USER_NAME_FIELD).desired_width(f32::INFINITY);
+                    let u = crate::widgets::field(ui, edit, t::USER_NAME_FIELD).on_hover_text(t::USER_NAME_HOVER);
+                    let edit = egui::TextEdit::singleline(password).password(true).hint_text(t::PASSWORD_FIELD).desired_width(f32::INFINITY);
+                    let p = crate::widgets::field(ui, edit, t::PASSWORD_FIELD).on_hover_text(t::PASSWORD_HOVER);
+                    // The first empty field has the keys.
+                    if !u.has_focus() && !p.has_focus() && !u.lost_focus() && !p.lost_focus() {
+                        if first { u.request_focus() } else { p.request_focus() }
+                    }
+                })
+            }
             Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
             Dialog::QueueDone { action, until } => {
                 let left = (*until - (self.clock)()).max(0);
@@ -985,6 +1035,7 @@ impl MainWindow {
                 _ => Removal::ListOnly,
             }),
             (Dialog::Restart { ids, .. }, _) => self.engine.restart(&ids),
+            (Dialog::SignIn { host, user, password, .. }, _) => self.engine.sign_in(&host, user.trim(), &password),
             (Dialog::Note { id, text, .. }, _) => self.engine.set_note(id, &text),
             (Dialog::Rename { id, name, text, .. }, _) => {
                 if text.trim() != name
@@ -1269,13 +1320,6 @@ impl MainWindow {
                 }
                 Kind::About
             }
-            Window::SignIns => {
-                if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::SignIns(_))) {
-                    open.focus = true;
-                    return;
-                }
-                Kind::SignIns(windows::sign_ins::SignInsWindow::new(manager))
-            }
             other => {
                 self.dialog = Some(Dialog::NotBuilt(other));
                 return;
@@ -1409,7 +1453,6 @@ impl MainWindow {
                     self.pause(rows, false);
                 }
                 Action::Resume(id) => self.engine.resume(&[id]),
-                Action::SignIns => self.open_window(Window::SignIns),
                 Action::AddMirror(id) => {
                     self.selection.only(id);
                     self.open_window(Window::AddMirror);

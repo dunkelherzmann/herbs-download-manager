@@ -202,7 +202,6 @@ pub const TODAY_AT: &str = "Today at {time}";
 pub const YESTERDAY_AT: &str = "Yesterday at {time}";
 pub const DATE_AT: &str = "{date} at {time}";
 pub const NO_DOWNLOADS: &str = "No downloads yet";
-pub const WINDOW_SIGNINS: &str = "Sign-ins";
 pub const QUEUE_RUNNING: &str = "Queue running";
 pub const QUEUE_STOPPED: &str = "Queue stopped";
 /// Over the window while files are dragged in.
@@ -335,3 +334,14 @@ pub const SLEEP_NOW: &str = "Sleep Now";
 pub const SLEEP_NOW_HOVER: &str = "Put the computer to sleep now, without waiting";
 pub const SHUT_DOWN_NOW: &str = "Shut Down Now";
 pub const SHUT_DOWN_NOW_HOVER: &str = "Shut the computer down now, without waiting";
+
+// A server that wants a login (§9.1): asked when a download meets one, kept until the app quits, never saved.
+pub const SIGN_IN_HEADING: &str = "{host} asks for a user name and password";
+pub const SIGN_IN_BODY: &str = "Sign in to download the file. The app keeps this sign-in until it quits and never saves it.";
+pub const SIGN_IN_AGAIN: &str = "That user name and password weren't accepted. Sign in again.";
+pub const USER_NAME_FIELD: &str = "User name";
+pub const USER_NAME_HOVER: &str = "Your user name on this site";
+pub const PASSWORD_FIELD: &str = "Password";
+pub const PASSWORD_HOVER: &str = "Your password on this site";
+pub const SIGN_IN: &str = "Sign In";
+pub const SIGN_IN_HOVER: &str = "Start the download again with this user name and password";

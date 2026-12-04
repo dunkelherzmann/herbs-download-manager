@@ -58,6 +58,12 @@ pub trait Engine {
         Err("Not available".into())
     }
     fn set_source_enabled(&self, _id: u64, _url: &str, _on: bool) {}
+    /// A login a server asked for (§9.1): kept until the app quits, then the downloads waiting for it start again.
+    fn sign_in(&self, _host: &str, _user: &str, _password: &str) {}
+    /// The user name given this session for a host, when its server refused it.
+    fn signed_in_user(&self, _host: &str) -> Option<String> {
+        None
+    }
 }
 
 impl Engine for Manager {
@@ -138,5 +144,18 @@ impl Engine for Manager {
     }
     fn set_source_enabled(&self, id: u64, url: &str, on: bool) {
         Manager::set_source_enabled(self, id, url, on)
+    }
+    fn sign_in(&self, host: &str, user: &str, password: &str) {
+        let site = hd_core::vault::site_of(host);
+        let sign_in = hd_core::vault::SignIn { site: site.clone(), user: user.into(), password: password.into(), ..Default::default() };
+        self.vault().remember_for_session(sign_in);
+        let waiting = self.waiting_for_login(&site);
+        Manager::resume(self, &waiting);
+    }
+    fn signed_in_user(&self, host: &str) -> Option<String> {
+        match self.vault().for_host(host) {
+            hd_core::vault::Lookup::Found(s) => Some(s.user),
+            _ => None,
+        }
     }
 }

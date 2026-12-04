@@ -5,7 +5,7 @@ pub const DOWNLOADS: &str = "DOWNLOADS";
 pub const CONNECTIONS: &str = "CONNECTIONS";
 pub const SCHEDULER: &str = "SCHEDULER";
 pub const STREAMS: &str = "STREAMED VIDEO";
-pub const SIGNINS_BROWSER: &str = "SIGN-INS AND BROWSER";
+pub const BROWSER: &str = "BROWSER";
 
 pub const SAVE_TO: &str = "Save downloads to:";
 pub const SAVE_TO_HOVER: &str = "The folder new downloads are saved to";
@@ -79,13 +79,6 @@ pub const SUBTITLES_HOVER: &str = "Subtitles a streamed video's file keeps, as t
 pub const SUBTITLES_NONE: &str = "None";
 pub const SUBTITLES_ALL: &str = "All";
 
-pub const SIGNINS: &str = "Sign-ins:";
-pub const SIGNINS_NONE: &str = "None saved";
-pub const SIGNINS_SAVED: &str = "{n} saved, {how}";
-pub const SIGNINS_ENCRYPTED: &str = "encrypted";
-pub const SIGNINS_PLAIN: &str = "as plain text";
-pub const MANAGE: &str = "Manage…";
-pub const MANAGE_HOVER: &str = "See, add, change or delete saved sign-ins, and the Administrator Password that encrypts them";
 pub const EXTENSION: &str = "Browser extension:";
 pub const SHOW_EXTENSION: &str = "Show Extension Folder";
 pub const SHOW_EXTENSION_HOVER: &str = "Show the extension that hands Chrome's, Edge's, Brave's, Vivaldi's and Firefox's downloads to the app";

@@ -187,6 +187,9 @@ impl Engine for Fake {
     fn any_running(&self) -> bool {
         self.0.lock().unwrap().rows.iter().any(|r| r.status.is_running())
     }
+    fn sign_in(&self, host: &str, user: &str, password: &str) {
+        self.call(format!("sign_in {host} {user} {password}"));
+    }
     fn resume(&self, ids: &[u64]) {
         self.call(format!("resume {ids:?}"));
     }

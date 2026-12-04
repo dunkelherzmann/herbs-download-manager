@@ -10,13 +10,11 @@ use egui_kittest::{Harness, SnapshotResults};
 use hd_core::manager::Manager;
 use hd_core::settings::WhenFileExists;
 use hdm_app::text::settings as t;
-use hdm_app::windows::Action;
 use hdm_app::windows::settings::SettingsWindow;
 
-/// The window on its own, as its viewport draws it, keeping what it last asked of the main window.
+/// The window on its own, as its viewport draws it.
 struct Alone {
     window: SettingsWindow,
-    asked: Option<Action>,
 }
 
 impl eframe::App for Alone {
@@ -24,9 +22,7 @@ impl eframe::App for Alone {
         let fill = hdm_app::theme::of(ui).content;
         egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(20, 16)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            if let Some(a) = self.window.ui(ui) {
-                self.asked = Some(a);
-            }
+            self.window.ui(ui);
         });
     }
 }
@@ -55,7 +51,7 @@ fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
         .with_context_setup(hdm_app::theme::install);
     #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
-    let mut h = builder.build_eframe(|_| Alone { window, asked: None });
+    let mut h = builder.build_eframe(|_| Alone { window });
     h.run_steps(3);
     h
 }
@@ -94,14 +90,13 @@ fn settings_are_pictured_in_light_and_dark() {
 fn every_group_and_row_is_there_with_its_hover_text() {
     let m = manager("rows");
     let h = alone(&m, Theme::Light);
-    for heading in [t::DOWNLOADS, t::CONNECTIONS, t::SCHEDULER, t::STREAMS, t::SIGNINS_BROWSER] {
+    for heading in [t::DOWNLOADS, t::CONNECTIONS, t::SCHEDULER, t::STREAMS, t::BROWSER] {
         h.get_by_label(heading);
     }
-    for label in [t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER, t::AT_ONCE, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::ON, t::WHEN_DONE, t::QUALITY, t::SOUND, t::SUBTITLES, t::SIGNINS, t::EXTENSION] {
+    for label in [t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER, t::AT_ONCE, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::ON, t::WHEN_DONE, t::QUALITY, t::SOUND, t::SUBTITLES, t::EXTENSION] {
         h.get_by_label(label);
     }
     h.get_by_label("~/Downloads");
-    h.get_by_label(t::SIGNINS_NONE);
     for day in t::DAYS {
         h.get_by_label(day);
     }
@@ -170,11 +165,3 @@ fn forget_is_dimmed_with_no_server_limits() {
     h.get_by_label("No server has limited connections");
 }
 
-#[test]
-fn manage_asks_for_the_sign_ins_window() {
-    let m = manager("manage");
-    let mut h = alone(&m, Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::MANAGE).click();
-    h.run_steps(2);
-    assert!(matches!(h.state().asked, Some(Action::SignIns)));
-}

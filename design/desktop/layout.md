@@ -19,7 +19,7 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 | `main-drop` | Links dragged over the window |
 | `new-download`, `add-links`, `batch` | The three ways to add |
 | `download-info`, `-connections`, `-mirrors`, `-options` | A download's own window, one per tab |
-| `settings`, `sign-ins` | Settings and its Sign-ins window |
+| `settings`, `sign-ins` | Settings; Sign-ins (Android only since 2026-12-04) |
 | `dialogs` | The alerts and sheets, each as it sits near the top of its window |
 | `about`, `crash-report` | About; the crash report at the next start |
 | `titlebar-compare` | **Choose A or B**: the whole main window with each option on macOS, Linux and Windows, the costs under each |
@@ -46,7 +46,7 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 - **No native table** [6]: `egui_extras::TableBuilder` gives resizable, sortable columns and a header context menu;
   it has no column dragging (see Gaps) and no type-to-select.
 - **No native tab view** [18]: a segmented row of buttons.
-- **Several windows** (New Download, Add Links, Batch, each Download window, Settings, Sign-ins, About) are egui
+- **Several windows** (New Download, Add Links, Batch, each Download window, Settings, About) are egui
   viewports, each a real system window with its own title bar, so Keep on Top, ⌘W, Minimize and the Window menu act
   on them as today. Alerts are `egui::Modal`s near the top of their window.
 - **File and folder pickers** stay each system's own (the `rfd` crate): Import, Export, Choose…, Move To….
@@ -203,7 +203,7 @@ checked once every byte is in.
 
 Closing it never stops the download. Its tab and size are remembered.
 
-## Settings (`settings`) [19] and Sign-ins (`sign-ins`) [20]
+## Settings (`settings`) [19]
 
 Settings: one window, each change applied at once, no OK. Groups under small headings, in today's order within each:
 
@@ -214,15 +214,13 @@ Settings: one window, each change applied at once, no OK. Groups under small hea
   number, KB/s or MB/s) · Retries per source · Server limits ("2 servers limit connections", Forget).
 - **Scheduler**: Start the queue at · Stop the queue at · On (Mon … Sun) · When the queue is done.
 - **Streamed video**: Video stream quality · Sound language · Subtitles.
-- **Sign-ins and browser**: Sign-ins ("3 saved, encrypted", Manage…) · Browser extension (Show Extension Folder, with
-  how to load it under it).
+- **Browser**: Browser extension (Show Extension Folder, with how to load it under it).
 
 Every control keeps today's hover text (`SettingsWindowController.swift`), for example "Watch the clipboard: links
 copied in other apps open Add Links (what was copied before this was on is left alone)".
 
-Sign-ins: **Add… · Edit… · Delete** at the left, **Lock / Unlock… · Create / Change Administrator Password…** at the
-right; the list (Site, User name, Password hidden, Cookies and referer, Stored); the line on how they're kept.
-Double-click edits. Hover texts as today ("Add a site's user name, password, cookies or referer", …).
+No Sign-ins window on the Mac, Linux and Windows: nothing is saved (his decision of 2026-12-04, §9.1). A server that
+wants a login is asked for one in an alert, and it is kept until the app quits. The `sign-ins` mockup stays for Android.
 
 ## Alerts and sheets (`dialogs`) [21, 22]
 
@@ -238,14 +236,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 | Restart “x”? | *Cancel* · Restart (red) |
 | Downloads are running. Pause them and quit? | *Cancel* · Pause and Quit |
 | The queue is done (60 s countdown) [22] | *Cancel* · Quit Now / Sleep Now / Shut Down Now |
-| x asks for a user name and password | Cancel · *Sign In*; User name, Password, Remember for example.com |
-| Unlock Saved Sign-ins | Cancel · *Unlock*; the password |
-| Create an Administrator Password (first save) | Not Now · Store as Plain Text · *Create Administrator Password…* |
-| Store saved sign-ins as plain text? | *Cancel* · Store as Plain Text |
-| Create / Change Administrator Password | Cancel · *Create Password* / *Change Password* |
-| Remove the Administrator Password? | *Cancel* · Remove Password (red) |
-| Add a Sign-in / Edit the Sign-in for x | Cancel · *Save* |
-| Delete the sign-in for x? | *Cancel* · Delete (red) |
+| x asks for a user name and password | Cancel · *Sign In*; User name, Password (kept until the app quits, never saved) |
 | Note on “x” | Cancel · *Save* |
 | Rename “x” | Cancel · *Rename* (the name before its extension selected) |
 | Add Mirror | Cancel · *Add* (one address per line) |
@@ -321,7 +312,6 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Pause, Resume, queue, Stop All | the opposite button |
 | A mirror turned off, Make Main Link, Remove a mirror | turn it on; Make Main Link on the old link; Add Mirror… again |
 | Settings | change them back; Use Downloads resets the folder |
-| A sign-in deleted | none: asked first, Cancel the default (as today) |
 | Forget (server limits) | learned again by the next downloads |
 
 ## Command line and MCP: where the window offers each
@@ -373,9 +363,9 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Batch Download: help, pattern, preview, Cancel, Continue… | Batch [16] |
 | Download window: segments bar, numbers, Pause/Resume, Close, 4 tabs and every control in them, sources' right-click menu, ⌘C | Download window [17, 18] |
 | Properties ⌘I (Info tab), Show Download Window ⌘O | same |
-| Settings: S1–S16, Q1–Q4, Forget, Manage…, Show Extension Folder and its help | Settings [19], grouped |
-| L: Settings in groups; sign-ins as a Settings group | groups kept; sign-ins in the Mac's window [20] |
-| Sign-ins window and every alert in `SignIns.swift` | Sign-ins [20], dialogs |
+| Settings: S1–S16 (no S11), Q1–Q4, Forget, Show Extension Folder and its help | Settings [19], grouped |
+| L: Settings in groups; sign-ins as a Settings group | groups kept; no saved sign-ins on the desktop (§9.1) |
+| Sign-ins window and every alert in `SignIns.swift` | dropped on the desktop (§9.1); the login alert in dialogs |
 | Queue done countdown (Quit/Sleep/Shut Down Now) | dialogs [22] |
 | Quit with downloads running | dialogs [21] |
 | About panel | About window [23] |

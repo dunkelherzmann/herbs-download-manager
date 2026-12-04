@@ -4,6 +4,7 @@
 mod common;
 
 use common::{Fake, noon, sample};
+use hd_core::manager::Status;
 use egui::accesskit::Role;
 use egui::{Key, Modifiers, Theme, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -12,6 +13,7 @@ use hdm_app::commands::Window;
 use hdm_app::main_window::{Dialog, MainWindow};
 use hdm_app::system::System;
 use hdm_app::text::main_window as t;
+use hdm_app::text::fill;
 
 /// A download's row, found by its accessible name ("name, status").
 macro_rules! row_named {
@@ -78,9 +80,13 @@ fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) 
 
 /// The window set up by `setup`, pictured in light and dark.
 fn both(name: &str, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
+    both_with(name, sample(), setup)
+}
+
+fn both_with(name: &str, rows: Vec<hd_core::manager::Row>, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        let mut h = harness(&Fake::with(sample()), theme);
+        let mut h = harness(&Fake::with(rows.clone()), theme);
         setup(&mut h);
         picture(&mut h, &format!("main_window/{name}_{}_{suffix}", common::SYSTEM), &mut results);
     }
@@ -607,4 +613,46 @@ fn resume_with_nothing_selected_starts_the_waiting_downloads_as_start_queue_does
     h.get_by_role_and_label(Role::Button, t::RESUME).click();
     h.run_steps(2);
     assert_eq!(fake.calls(), ["start_queue"]);
+}
+
+/// The sample list with podcast-ep12.mp3 failed on a server that asks for a user name and password.
+fn with_login_wanted() -> Vec<hd_core::manager::Row> {
+    let mut rows = sample();
+    let podcast = rows.iter_mut().find(|r| r.name == "podcast-ep12.mp3").unwrap();
+    podcast.status = Status::Failed("The server asks for a user name and password".into());
+    podcast.status_text = "The server asks for a user name and password".into();
+    podcast.needs_login = Some("files.example.org".into());
+    rows
+}
+
+#[test]
+fn a_server_that_wants_a_login_is_asked_for_one_kept_until_the_app_quits() {
+    let _pictures = both_with("sign_in_alert", with_login_wanted(), |h| h.run_steps(3));
+    let fake = Fake::with(with_login_wanted());
+    let mut h = harness(&fake, Theme::Light);
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::SignIn { host, .. }) if host == "files.example.org"));
+    h.get_by_label(&fill(t::SIGN_IN_HEADING, &[("host", "files.example.org")]));
+    let buttons: Vec<f32> = [t::CANCEL, t::SIGN_IN].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
+    assert!(buttons[0] < buttons[1], "Cancel first: {buttons:?}");
+    type_in(&mut h, t::USER_NAME_FIELD, "herb");
+    type_in(&mut h, t::PASSWORD_FIELD, "secret");
+    h.get_by_role_and_label(Role::Button, t::SIGN_IN).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    assert_eq!(fake.calls(), ["sign_in files.example.org herb secret"]);
+    // Asked once per failure: the same download isn't asked about again while it waits.
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+}
+
+#[test]
+fn cancelling_the_login_leaves_the_download_failed_and_asks_no_more() {
+    let fake = Fake::with(with_login_wanted());
+    let mut h = harness(&fake, Theme::Light);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, t::CANCEL).click();
+    h.run_steps(5);
+    assert!(h.state().dialog().is_none());
+    assert!(fake.calls().is_empty(), "Cancel changes nothing");
 }

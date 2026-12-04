@@ -434,7 +434,6 @@ the file, that mirror becomes its link.
 | S8 | Look for checksum files | On | fetches `<file>.sha256` (and `.sha512`, `.sha1`, `.md5`) next to the link and verifies with it |
 | S9 | Show a notification when a download finishes | On | with **Open** and **Show in Finder** (Show in Folder) buttons; clicking it shows the file. On Windows a toast, named for the app under its own AppUserModelID; where Windows shows no toast, the notification area's balloon, whose click shows the file |
 | S10 | Server limits | | how many servers limit connections, with **Forget** (§7.4) |
-| S11 | Sign-ins | | how many are saved and how, with **Manage…** (§9.1) |
 | S12 | Keep the server's date for finished files | Off | the file gets the server's `Last-Modified` date instead of the time it finished |
 | S13 | Video stream quality | Highest | Highest, 2160p, 1440p, 1080p, 720p, 480p, 360p (§15) |
 | S14 | Sound language | The stream's own | the stream's own, or one of 24 languages, each named in its own language (§15) |
@@ -458,23 +457,30 @@ hand-written list alone until it's changed there.
 - A sign-in belongs to a site (`example.com`, which covers its subdomains too) and holds a user name and password,
   the cookies its links need and a referer, for servers that only allow downloads from one of their pages. Each
   request to that site's servers sends them; a redirect to another site drops them.
-- When a server answers that it wants a user name and password, the download fails with *The server asks for a user
-  name and password*, and the app asks for them: **User name**, **Password** and **Remember for example.com** (on),
-  with **Sign In** and **Cancel**. Signing in starts the download again. Left unremembered, the sign-in lasts until
-  the app quits. A sign-in that was refused is asked for again, with its user name filled in.
-- Sign-ins are kept in `sign-ins.json` in the app's data folder, never in the system's keychain, and only the user's
-  account can read the file. As in Herb's Terminal, an **Administrator Password** encrypts passwords and cookies
-  (AES-256-GCM, with a key derived from it with PBKDF2-HMAC-SHA256, 600,000 rounds and a random salt); only the salt,
-  the round count and an encrypted check value are stored. Sites and user names stay readable.
-- The first save explains this and offers **Create Administrator Password…**, **Store as Plain Text** (with a second
-  confirmation) or **Not Now**. The password needs at least 8 characters and can't be recovered.
-- Encrypted sign-ins are locked when the app starts. The first download that needs one asks for the Administrator
-  Password, once per session.
-- **Manage…** lists the sign-ins (site, user name, a hidden password, cookies and referer, and how each is stored)
-  with **Add…**, **Edit…** (or a double-click), **Delete** (after a confirmation whose default is Cancel), **Unlock…**
-  or **Lock**, and **Create** or **Change Administrator Password…**. Changing it encrypts every sign-in again; leaving
-  the new password blank removes it, after a confirmation, and stores them as plain text. It is the same window
-  on every system.
+- **On the Mac, Linux and Windows nothing is saved:** no list of sign-ins, no Administrator Password and nothing in
+  the system's keychain or password manager. Downloads from the browser bring the browser's cookies and page with
+  them (§13), for this session only.
+- When a server answers that it wants a user name and password (a web server's own login box, or FTP), the download
+  fails with *The server asks for a user name and password*, and the app asks for them over the main window:
+  "*host* asks for a user name and password", **User name**, **Password**, then **Cancel** and **Sign In** (the
+  default). Signing in starts the downloads waiting for that site again. The sign-in is kept in memory until the app
+  quits and never written to disk. One that was refused is asked for again, with its user name filled in. Cancel
+  leaves the download failed and isn't asked again until the download runs again. A link that needed the browser's
+  cookies, resumed after the app was restarted, fails the same way; starting it again from the browser brings fresh
+  ones.
+- **Android** has no browser extension, so it keeps saving sign-ins:
+  - Sign-ins are kept in `sign-ins.json` in the app's data folder, never in the system's keychain, and only the user's
+    account can read the file. As in Herb's Terminal, an **Administrator Password** encrypts passwords and cookies
+    (AES-256-GCM, with a key derived from it with PBKDF2-HMAC-SHA256, 600,000 rounds and a random salt); only the salt,
+    the round count and an encrypted check value are stored. Sites and user names stay readable.
+  - The first save explains this and offers **Create Administrator Password…**, **Store as Plain Text** (with a second
+    confirmation) or **Not Now**. The password needs at least 8 characters and can't be recovered.
+  - Encrypted sign-ins are locked when the app starts. The first download that needs one asks for the Administrator
+    Password, once per session.
+  - **Manage…** lists the sign-ins (site, user name, a hidden password, cookies and referer, and how each is stored)
+    with **Add…**, **Edit…** (or a double-click), **Delete** (after a confirmation whose default is Cancel), **Unlock…**
+    or **Lock**, and **Create** or **Change Administrator Password…**. Changing it encrypts every sign-in again; leaving
+    the new password blank removes it, after a confirmation, and stores them as plain text.
 
 ### 9.2 The system's proxy
 
@@ -697,7 +703,7 @@ downloads to the app. The browser keeps a download the app doesn't take.
   family that works is remembered for that host. This holds for a stream's playlists and pieces, and for every
   request of a file download.
 - The cookies and page arrive as a sign-in for the link's site for this session only (§9.1): they're never written
-  to disk, and they keep a saved sign-in's user name and password.
+  to disk.
 - The extension talks to `hdm` (§12) by native messaging, which passes on only `add`, `ping`, `open`, `scan`, `preview` and `feed` (a YouTube video's pieces, §15). At each launch the
   app registers `hdm` with the browsers it finds for the user: a host manifest named
   `org.herbsdownloadmanager.hdm.json` in each browser's `NativeMessagingHosts` folder on the Mac and Linux (Firefox's
@@ -1081,7 +1087,7 @@ Only** (under ▾, streams) adds just its sound (see Sound only above). A stream
     It hands the app the page as the browser shows it, after its scripts ran: every frame (embedded players
     included), each with the browser's cookies for it, the addresses the frames already fetched, and the browser's
     User-Agent. The app checks what they name with those cookies, the browser's User-Agent and the frame as referer.
-    Typed into the app, a page is read with the sign-ins saved for its site and a browser's User-Agent (sites send
+    Typed into the app, a page is read with the sign-in given this session for its site (on Android, the saved one) and a browser's User-Agent (sites send
     other programs a bare page without its player).
   - **Embedded players:** frames and players the page embeds (`<iframe>`, `<frame>`, `<embed>`, `<object>`, JSON-LD's
     `embedUrl`) and a page that only sends its visitor on (`<meta http-equiv="refresh">`) are read too, two levels

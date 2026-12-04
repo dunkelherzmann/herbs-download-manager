@@ -8,7 +8,6 @@ use hd_core::manager::Manager;
 use hd_core::schedule::WhenDone;
 use hd_core::settings::{Settings, WhenFileExists};
 
-use super::Action;
 use crate::text::{fill, settings as t};
 use crate::{theme, widgets};
 
@@ -72,8 +71,7 @@ impl SettingsWindow {
         self.manager.set_settings(self.s.clone());
     }
 
-    pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
-        let mut action = None;
+    pub fn ui(&mut self, ui: &mut Ui) {
         let before = self.s.clone();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
@@ -81,14 +79,11 @@ impl SettingsWindow {
             self.connections(ui);
             self.scheduler(ui);
             self.streams(ui);
-            if let Some(a) = self.signins(ui) {
-                action = Some(a);
-            }
+            self.browser(ui);
         });
         if self.s != before {
             self.save();
         }
-        action
     }
 
     fn downloads(&mut self, ui: &mut Ui) {
@@ -261,23 +256,8 @@ impl SettingsWindow {
         });
     }
 
-    fn signins(&mut self, ui: &mut Ui) -> Option<Action> {
-        let mut action = None;
-        heading(ui, t::SIGNINS_BROWSER);
-        let vault = self.manager.vault();
-        let n = vault.list().len();
-        let summary = if n == 0 {
-            t::SIGNINS_NONE.to_string()
-        } else {
-            let how = if matches!(vault.state(), hd_core::vault::State::Plain) { t::SIGNINS_PLAIN } else { t::SIGNINS_ENCRYPTED };
-            fill(t::SIGNINS_SAVED, &[("n", &n.to_string()), ("how", how)])
-        };
-        row(ui, t::SIGNINS, |ui| {
-            summary_cell(ui, &summary);
-            if widgets::button(ui, t::MANAGE).on_hover_text(t::MANAGE_HOVER).clicked() {
-                action = Some(Action::SignIns);
-            }
-        });
+    fn browser(&mut self, ui: &mut Ui) {
+        heading(ui, t::BROWSER);
         row(ui, t::EXTENSION, |ui| {
             ui.vertical(|ui| {
                 if ui.add(egui::Button::new(t::SHOW_EXTENSION).min_size(widgets::BUTTON_SIZE)).on_hover_text(t::SHOW_EXTENSION_HOVER).clicked() {
@@ -295,7 +275,6 @@ impl SettingsWindow {
                 }
             });
         });
-        action
     }
 }
 

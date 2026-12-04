@@ -16,6 +16,10 @@ struct App {
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.window.logic(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.window.draw(ui);
     }
@@ -44,7 +48,7 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     hdm_app::crash::install(data_dir.join("crashes"));
-    let manager = match Manager::open(&data_dir) {
+    let manager = match Manager::open_forgetting_sign_ins(&data_dir) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("Herb's Download Manager can't open its download list in {}: {e}", data_dir.display());

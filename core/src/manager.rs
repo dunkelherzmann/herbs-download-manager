@@ -347,6 +347,16 @@ impl Manager {
     }
 
     pub fn open_with(dir: &Path, tuning: Tuning) -> std::io::Result<Manager> {
+        Self::open_inner(dir, tuning, true)
+    }
+
+    /// Opens the list as the desktop app does: a sign-in asked for when a server wants one is kept in memory until
+    /// the app quits, and none is ever read from or written to disk (the browser hands over its own cookies).
+    pub fn open_forgetting_sign_ins(dir: &Path) -> std::io::Result<Manager> {
+        Self::open_inner(dir, Tuning::default(), false)
+    }
+
+    fn open_inner(dir: &Path, tuning: Tuning, saved_sign_ins: bool) -> std::io::Result<Manager> {
         std::fs::create_dir_all(dir.join("state"))?;
         let entries: Vec<Entry> = match std::fs::read(dir.join("downloads.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other)?,
@@ -394,7 +404,7 @@ impl Manager {
                 app_trash: Mutex::new(None),
                 last_removed: Mutex::new(Vec::new()),
                 learned: Arc::new(crate::hosts::Learned::open(Some(dir))),
-                vault: Arc::new(crate::vault::Vault::open(Some(dir))),
+                vault: Arc::new(crate::vault::Vault::open(saved_sign_ins.then_some(dir))),
                 early: Mutex::new(Vec::new()),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
             }),
