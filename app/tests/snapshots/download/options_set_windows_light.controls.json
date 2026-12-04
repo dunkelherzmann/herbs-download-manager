@@ -23,7 +23,7 @@
 {"role": "TextInput", "label": "Checksum value", "x": 256.9, "y": 222.8, "w": 390.1, "h": 26.5},
 {"role": "Label", "label": "Checksum:", "x": 71.5, "y": 227.5, "w": 71.5, "h": 16.5},
 {"role": "TextRun", "label": "Checksum:", "x": 71.5, "y": 227.5, "w": 71.4, "h": 16.5},
-{"role": "TextRun", "label": "abababababababababababababababababababababababababababababababab", "x": 262.9, "y": 227.8, "w": 511.2, "h": 16.5},
+{"role": "TextRun", "label": "ababababababababababababababababababababababa…", "x": 262.9, "y": 227.8, "w": 370.7, "h": 16.5},
 {"role": "Label", "label": "Checked once every byte is in, before the file gets its name", "x": 153.0, "y": 263.8, "w": 378.0, "h": 16.5},
 {"role": "TextRun", "label": "Checked once every byte is in, before the file gets its name", "x": 153.0, "y": 263.8, "w": 378.0, "h": 16.5}
 ]
