@@ -1013,7 +1013,11 @@ class BrowseTest : Base() {
         val href = frame.optString("href")
         val iframes = players().optJSONArray("iframes") ?: org.json.JSONArray()
         val at = (0 until iframes.length()).map { iframes.getJSONObject(it) }
-            .firstOrNull { it.optBoolean("shown") && it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) } }
+            .firstOrNull {
+                // A frame the page wrote itself (srcdoc, about:blank) has no address of its own: its shown iframe without one.
+                it.optBoolean("shown") && if (href.startsWith("about:")) it.optString("src").isEmpty()
+                else it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) }
+            }
             ?.let { rectOf(it.getJSONObject("rect")) } ?: throw AssertionError("no iframe for the pop-up's frame $href in $iframes")
         return ask to android.graphics.PointF(at.left, at.top)
     }
