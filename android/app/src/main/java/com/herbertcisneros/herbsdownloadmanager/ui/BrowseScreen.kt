@@ -334,7 +334,9 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
                     when {
                         field.text.isEmpty() -> Text(t("browse.address.placeholder"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                                                      maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        !focused -> Text(field.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // The field holds the same text: TalkBack reads it from there, once.
+                        !focused -> Text(field.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                         modifier = Modifier.clearAndSetSemantics {})
                     }
                     if (focused || field.text.isEmpty()) inner()
                 }

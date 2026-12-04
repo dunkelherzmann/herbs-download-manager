@@ -286,3 +286,5 @@ No bugs reported yet.
   - [x] Mac (#95: the shared extension and core; not tried by hand on the desktop)
   - [x] Linux (#95: the shared extension and core; not tried by hand on the desktop)
   - [x] Windows (#95: the shared extension and core; not tried by hand on the desktop)
+- [x] **Android: TalkBack reads the site's address twice in Browse's address field** (*found in review* 2026-12-04, the Reviewer checking #96; since 2026-12-02). Out of editing, the field draws the site's host over itself while the field holds the same text, and both went into the field's accessibility text ("commons.wikimedia.org commons.wikimedia.org" in ShotsTest's controls.json). The drawn copy is now left out of the accessibility tree. `BrowseTest.theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt` checks the field's text holds the host once (failed before, passes now); TalkBack's speech itself wasn't listened to on a device.
+  - [x] Android
