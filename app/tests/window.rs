@@ -614,7 +614,9 @@ fn the_countdown_names_the_computer_as_each_system_does() {
     use hdm_app::queue_done::sentence;
     assert_eq!(sentence(WhenDone::Sleep, System::Mac, 5), "Your Mac will go to sleep in 5 seconds.");
     assert_eq!(sentence(WhenDone::Sleep, System::Linux, 5), "The computer will go to sleep in 5 seconds.");
-    assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The computer will shut down in 9 seconds.");
+    assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The PC will shut down in 9 seconds.");
+    assert_eq!(sentence(WhenDone::Sleep, System::Windows, 9), "The PC will go to sleep in 9 seconds.");
+    assert_eq!(sentence(WhenDone::ShutDown, System::Linux, 9), "The computer will shut down in 9 seconds.");
 }
 
 #[test]

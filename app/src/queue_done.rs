@@ -17,8 +17,10 @@ pub fn sentence(action: WhenDone, system: System, seconds: i64) -> String {
     let text = match (action, system) {
         (WhenDone::Quit, _) => t::QUEUE_DONE_QUIT,
         (WhenDone::Sleep, System::Mac) => t::QUEUE_DONE_SLEEP_MAC,
+        (WhenDone::Sleep, System::Windows) => t::QUEUE_DONE_SLEEP_WINDOWS,
         (WhenDone::Sleep, _) => t::QUEUE_DONE_SLEEP,
         (WhenDone::ShutDown, System::Mac) => t::QUEUE_DONE_SHUT_DOWN_MAC,
+        (WhenDone::ShutDown, System::Windows) => t::QUEUE_DONE_SHUT_DOWN_WINDOWS,
         (WhenDone::ShutDown, _) => t::QUEUE_DONE_SHUT_DOWN,
         (WhenDone::Nothing, _) => return String::new(),
     };
