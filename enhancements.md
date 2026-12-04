@@ -448,3 +448,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac (egui rewrite, 6d3093e)
   - [ ] Linux
   - [ ] Windows
+- [ ] **Sign-ins kept by the system's own password manager; no Administrator Password and no vault of the app's own.** *Requested 2026-12-04 · Mac, Linux, Windows, Android.* His words: "no need for admin password or password vault for Herb's DM, let the OS-level password manager handle that functionality". Saved sign-ins go to the macOS keychain, the Secret Service (GNOME Keyring) on Linux, the Windows Credential Manager, and Android's Keystore; the Administrator Password, Lock/Unlock and Store as Plain Text leave the app. Herb's DM only: his other apps keep their own vault.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
