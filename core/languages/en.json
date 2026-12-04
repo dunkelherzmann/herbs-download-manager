@@ -1020,5 +1020,6 @@
   "extension.format.notMp3": "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC.",
   "extension.format.notAac": "Its sound is MP3: it's saved as MP3, as the site sent it.",
   "found.formatTip": "Save it as MP4 or MKV video, or only its sound, as AAC or MP3. Nothing is re-encoded.",
-  "found.formatLabel": "Format: {format}"
+  "found.formatLabel": "Format: {format}",
+  "extension.ask.formatsLabel": "Download this video as, or hide Herb's Download Manager's button here"
 }

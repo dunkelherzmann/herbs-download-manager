@@ -71,23 +71,24 @@
     #dm.ok img, #dm.bad img { display: none; } #dm.ok .ok, #dm.bad .bad { display: block; }
     #dm.busy img { opacity: 0.5; }
     #ask { position: fixed; z-index: 2147483647; display: none; gap: 6px; padding: 6px; border-radius: 8px;
-      background: rgba(28,28,30,0.92); box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
+      background: rgb(28,28,30); box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
     #ask.open { display: flex; flex-direction: column; }
     /* A short frame (a framed player, 200 px high on a phone) can't hold the whole pop-up: it scrolls rather than
        cutting off Cancel and Hide, and a reason shown takes the title's place. */
     #ask { max-height: calc(100vh - 8px); overflow-y: auto; box-sizing: border-box; }
     #ask > *, #formats > * { flex-shrink: 0; }
     #formats.explained .title { display: none; }
-    #ask .row { display: flex; gap: 6px; }
-    #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 156px; }
+    /* Two buttons a row, each as wide as the widest label (a Spanish one too) on one line; the texts wrap to that. */
+    #ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; width: 0; min-width: 100%; }
     #ask .why:empty, #formats[hidden] { display: none; }
     #formats { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.25); }
     #ask button[aria-disabled="true"] { opacity: 0.45; }
     #formats button { font-size: 13px; }
-    #ask button { box-sizing: border-box; width: 72px; height: 36px; padding: 0; border: 1px solid rgba(255,255,255,0.55); border-radius: 6px;
-      background: transparent; color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+    #ask button { box-sizing: border-box; min-width: 72px; height: 36px; padding: 0 10px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.55);
+      border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><div id="formats" hidden><div class="title">Download as</div><div class="row"><button type="button" data-format="mp4">MP4 video</button><button type="button" data-format="mkv">MKV video</button></div><div class="row"><button type="button" data-format="aac">AAC sound</button><button type="button" data-format="mp3">MP3 sound</button></div><div class="why" role="status"></div></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
+  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><div id="formats" hidden><div class="title">Download as</div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div><div class="why" role="status"></div></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
@@ -108,7 +109,7 @@
     root.querySelector("#keep").textContent = say("extension.ask.cancel", "Cancel");
     root.querySelector("#drop").textContent = say("extension.ask.hide", "Hide");
     root.querySelector("#formats .title").textContent = say("extension.format.title", "Download as");
-    for (const b of root.querySelectorAll("[data-format]")) b.textContent = say(...FORMAT_WORDS[b.dataset.format]);
+    for (const b of root.querySelectorAll("[data-format]")) b.textContent = b.title = say(...FORMAT_WORDS[b.dataset.format]);
   };
   api.runtime.sendMessage({ type: "words" }).then((answer) => {
     if (answer && answer.words) {
@@ -530,6 +531,7 @@
   async function offerFormats() {
     const asked = target;
     formats.hidden = true;
+    ask.setAttribute("aria-label", say("extension.ask.label", "Hide Herb's Download Manager's button here?"));
     why.textContent = "";
     formats.classList.remove("explained");
     formatsFor = null;
@@ -542,6 +544,7 @@
     formatsFor = asked;
     for (const b of root.querySelectorAll("[data-format]")) b.setAttribute("aria-disabled", String(!answer.formats[b.dataset.format]));
     formats.hidden = false;
+    ask.setAttribute("aria-label", say("extension.ask.formatsLabel", "Download this video as, or hide Herb's Download Manager's button here"));
     placeAsk();
   }
   function openAsk() {
