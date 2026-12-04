@@ -306,3 +306,17 @@ pub const MIRRORS_NONE: &str = "No links in what was typed";
 pub const MIRRORS_NONE_BODY: &str = "Type or paste web addresses (http, https or ftp), one per line.";
 pub const CANT_RENAME: &str = "“{name}” can't be renamed";
 pub const CANT_MOVE: &str = "“{name}” can't be moved";
+
+pub const ABOUT_NAME: &str = "Herb's Download Manager";
+pub const ABOUT_VERSION: &str = "Version {version} (core {core})";
+pub const ABOUT_WHAT: &str = "A download manager · Many connections · Mirrors · Streams";
+pub const ABOUT_BY: &str = "By dunkelherzmann";
+pub const ABOUT_LINK: &str = "github.com/dunkelherzmann/herbs-download-manager";
+pub const ABOUT_LINK_URL: &str = "https://github.com/dunkelherzmann/herbs-download-manager";
+pub const ABOUT_LINK_HOVER: &str = "Open the project's page in your browser";
+pub const ABOUT_OK_HOVER: &str = "Close this window (Esc)";
+pub const CRASH_REPORT: &str = "The crash report";
+pub const COPY_REPORT: &str = "Copy Report";
+pub const COPY_REPORT_HOVER: &str = "Copy Report: put the whole report on the clipboard, to paste for an agent";
+pub const SHOW_REPORT_HOVER: &str = "Show the report file";
+pub const CRASH_OK_HOVER: &str = "Close; the report stays in the folder";

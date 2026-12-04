@@ -222,3 +222,26 @@ pub mod keys {
         }
     }
 }
+
+/// Open With ▸ Choose an App…: the system's own way to pick the app that opens `path`.
+pub fn choose_app(path: &std::path::Path) {
+    #[cfg(target_os = "macos")]
+    {
+        // The Mac has no app chooser to call: pick one in Applications, then `open -a`.
+        if let Some(app) = rfd::FileDialog::new().set_title(crate::text::main_window::CHOOSE_APP.trim_end_matches('…')).set_directory("/Applications").add_filter("App", &["app"]).pick_file() {
+            let _ = std::process::Command::new("/usr/bin/open").arg("-a").arg(app).arg(path).spawn();
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("rundll32.exe").arg("shell32.dll,OpenAs_RunDLL").arg(path).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        // The desktop portal's chooser (works inside the Flatpak too).
+        let uri = format!("file://{}", path.display());
+        let _ = std::process::Command::new("gdbus")
+            .args(["call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop", "--method", "org.freedesktop.portal.OpenURI.OpenURI", "", &uri, "{'ask': <true>}"])
+            .spawn();
+    }
+}

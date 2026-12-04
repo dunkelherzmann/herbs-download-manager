@@ -93,7 +93,7 @@ fn main() -> eframe::Result {
             let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
             let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT).with_layout(&layout).with_manager(manager.clone());
             if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
-                window.tell(t::CRASHED.into(), fill(t::CRASHED_BODY, &[("path", &report.display().to_string())]));
+                window.crashed(report);
             }
             Ok(Box::new(App { window, manager }))
         }),

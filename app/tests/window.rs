@@ -485,3 +485,37 @@ fn add_mirror_takes_one_address_a_line_and_says_how_many_were_added() {
     assert_eq!(fake.calls(), [r#"add_mirrors 1 ["https://a.example/u.iso", "https://b.example/u.iso"]"#]);
     assert_eq!(h.state().notice_text(), Some("Added 2 mirrors to “ubuntu-24.04-desktop-amd64.iso”"));
 }
+
+/// A crash report as the panic hook writes it.
+fn crash_report() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join("hdm-app-window-crash");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("crash-001764841267000.txt");
+    std::fs::write(&path, "Herb's Download Manager 0.1.N\nmacos aarch64\n\nrange 0..4096 out of bounds for length 2048\nat core/src/segments.rs:412\n\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n").unwrap();
+    path
+}
+
+#[test]
+fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
+    let _pictures = both("crash_alert", |h| {
+        h.state_mut().0.crashed(crash_report());
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.state_mut().0.crashed(crash_report());
+    h.run_steps(3);
+    h.get_by_label(t::CRASHED);
+    h.get_by_label_contains("crashes/crash-001764841267000.txt");
+    h.get_by_label(t::CRASH_REPORT);
+    h.get_by_role_and_label(Role::Button, t::COPY_REPORT).click();
+    h.step();
+    let copied = h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if t.contains("Pool::take")));
+    assert!(copied, "Copy Report puts the whole report on the clipboard");
+    h.run_steps(1);
+    assert!(h.state().dialog().is_none());
+    h.state_mut().0.crashed(crash_report());
+    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().dialog().is_none(), "Esc is OK");
+}

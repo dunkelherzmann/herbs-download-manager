@@ -2,6 +2,7 @@
 //! viewport) with its own title bar, drawn by the main window in each of its frames. In the tests egui draws them
 //! inside the main window instead, where the harness can see them.
 
+pub mod about;
 pub mod add_links;
 pub mod batch;
 pub mod download;
@@ -46,6 +47,7 @@ pub enum Kind {
     Download(download::DownloadWindow),
     Settings(settings::SettingsWindow),
     SignIns(sign_ins::SignInsWindow),
+    About,
 }
 
 pub struct Open {
@@ -71,6 +73,7 @@ impl Open {
             Kind::Download(w) => w.title(),
             Kind::Settings(_) => crate::text::settings::TITLE.into(),
             Kind::SignIns(_) => crate::text::sign_ins::TITLE.into(),
+            Kind::About => crate::text::main_window::WINDOW_ABOUT.into(),
         }
     }
 
@@ -82,6 +85,7 @@ impl Open {
             Kind::Download(_) => download::SIZE,
             Kind::Settings(_) => settings::SIZE,
             Kind::SignIns(_) => sign_ins::SIZE,
+            Kind::About => about::SIZE,
         }
     }
 
@@ -93,6 +97,7 @@ impl Open {
             Kind::Download(_) => egui::vec2(560.0, 380.0),
             Kind::Settings(_) => egui::vec2(480.0, 360.0),
             Kind::SignIns(_) => egui::vec2(560.0, 260.0),
+            Kind::About => about::SIZE,
         }
     }
 
@@ -105,6 +110,7 @@ impl Open {
             Kind::Download(w) => w.ui(ui),
             Kind::Settings(w) => w.ui(ui),
             Kind::SignIns(w) => w.ui(ui),
+            Kind::About => about::ui(ui),
         }
     }
 

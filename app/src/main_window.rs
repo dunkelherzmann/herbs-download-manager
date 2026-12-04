@@ -65,6 +65,8 @@ pub enum Dialog {
     Rename { id: u64, name: String, text: String, fresh: bool },
     AddMirror { id: u64, name: String, text: String },
     Tell { heading: String, body: String },
+    /// At the first start after a crash: where its report is, its first lines, Show in Finder · Copy Report · OK.
+    Crash { path: PathBuf, shown: String, report: String },
 }
 
 pub struct MainWindow {
@@ -86,6 +88,8 @@ pub struct MainWindow {
     typing: bool,
     notice: Option<Notice>,
     dialog: Option<Dialog>,
+    /// Hide was chosen: the window goes out of sight in its next frame, the app keeps downloading.
+    hide: bool,
     /// How many downloads Undo would put back.
     undo_count: usize,
     /// Quit was asked and answered: the window closes without asking again.
@@ -123,6 +127,7 @@ impl MainWindow {
             typing: false,
             notice: None,
             dialog: None,
+            hide: false,
             undo_count: 0,
             quitting: false,
             applied_on_top: None,
@@ -180,6 +185,13 @@ impl MainWindow {
         self.dialog = Some(Dialog::Tell { heading, body });
     }
 
+    /// The crash notice for this report (main.rs, at the first start after a crash).
+    pub fn crashed(&mut self, path: PathBuf) {
+        let report = std::fs::read_to_string(&path).unwrap_or_default();
+        let shown = path.file_name().map(|n| format!("crashes/{}", n.to_string_lossy())).unwrap_or_default();
+        self.dialog = Some(Dialog::Crash { path, shown, report });
+    }
+
     pub fn dialog(&self) -> Option<&Dialog> {
         self.dialog.as_ref()
     }
@@ -227,6 +239,10 @@ impl MainWindow {
     }
 
     pub fn draw(&mut self, ui: &mut Ui) {
+        // Hide: out of sight in the Dock (Mac), the taskbar (Linux) or the notification area (Windows).
+        if std::mem::take(&mut self.hide) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
         let ctx = ui.ctx().clone();
         self.refresh(&ctx);
         if self.notice.as_ref().is_some_and(|n| n.at.elapsed() >= NOTICE_FOR) {
@@ -892,6 +908,25 @@ impl MainWindow {
                 crate::widgets::field(ui, edit, t::MIRROR_FIELD).on_hover_text(t::MIRROR_FIELD_HOVER);
             }),
             Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+            Dialog::Crash { shown, report, .. } => {
+                let body = fill(t::CRASHED_BODY, &[("path", shown)]);
+                let show = self.system.show_in_folder();
+                let show_hover = t::SHOW_REPORT_HOVER;
+                let buttons = [(show, show_hover, Style::Plain), (t::COPY_REPORT, t::COPY_REPORT_HOVER, Style::Plain), (t::OK, t::CRASH_OK_HOVER, Style::Default)];
+                let first: String = report.lines().take(40).collect::<Vec<_>>().join("\n");
+                alert(&ctx, t::CRASHED, &body, &buttons, 2, Some(2), |ui| {
+                    let p = theme::of(ui);
+                    egui::Frame::new().stroke(Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
+                            // A report reads from the left, as code does.
+                            ui.set_min_width(ui.available_width());
+                            ui.with_layout(EguiLayout::top_down(Align::Min), |ui| ui.add(egui::Label::new(RichText::new(&first).monospace().color(p.secondary)).wrap()))
+                                .inner
+                                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t::CRASH_REPORT));
+                        });
+                    });
+                })
+            }
         };
         let Some(answer) = answer else {
             // A tick changed while the question is up.
@@ -910,6 +945,8 @@ impl MainWindow {
                     session.answer(&manager, choice, rest);
                 }
             }
+            (Dialog::Crash { path, .. }, 0) => reveal(&path),
+            (Dialog::Crash { report, .. }, 1) => ui.ctx().copy_text(report),
             (_, 0) => {}
             (Dialog::Delete { ids, .. }, i) => self.delete(&ids, match i {
                 2 => Removal::Trash,
@@ -1042,6 +1079,12 @@ impl MainWindow {
                 Window::Note => return self.dialog = Some(Dialog::Note { id, name, text: r.note.clone() }),
                 Window::Rename => return self.dialog = Some(Dialog::Rename { id, text: name.clone(), name, fresh: true }),
                 Window::AddMirror => return self.dialog = Some(Dialog::AddMirror { id, name, text: String::new() }),
+                Window::OpenWith => {
+                    if let Some(path) = r.path.as_ref().filter(|p| p.exists()) {
+                        crate::system::choose_app(path);
+                    }
+                    return;
+                }
                 Window::MoveTo => {
                     let start = r.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()).unwrap_or_else(|| r.folder.clone());
                     if let Some(dir) = crate::widgets::pick_folder(&fill(t::MOVE_TITLE, &[("name", &name)]), &start)
@@ -1054,6 +1097,10 @@ impl MainWindow {
                 }
                 _ => {}
             }
+        }
+        if w == Window::Hide {
+            self.hide = true;
+            return;
         }
         let Some(manager) = self.manager.clone() else {
             self.dialog = Some(Dialog::NotBuilt(w));
@@ -1071,6 +1118,13 @@ impl MainWindow {
                 }
                 let data = manager.data_dir().to_path_buf();
                 Kind::Settings(windows::settings::SettingsWindow::new(manager, data))
+            }
+            Window::About => {
+                if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::About)) {
+                    open.focus = true;
+                    return;
+                }
+                Kind::About
             }
             Window::SignIns => {
                 if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::SignIns(_))) {
