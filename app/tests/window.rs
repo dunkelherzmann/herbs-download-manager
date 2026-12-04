@@ -103,7 +103,7 @@ fn the_filled_list_shows_every_download_with_the_footer_summing_up() {
     for name in ["ubuntu-24.04-desktop-amd64.iso", "photos-2026.zip", "podcast-ep12.mp3", "archive-part2.rar"] {
         row_named!(h, name);
     }
-    assert_eq!(h.state().footer_text(), "0 selected · 2 active · 18.2 MB/s");
+    assert_eq!(h.state().footer_text(), "0 selected · 2 active · 18.2 MB/s · Queue stopped, 1 waiting");
     row_named!(h, "report.pdf").click();
     h.run_steps(2);
     row_named!(h, "README.md").click_modifiers(Modifiers::COMMAND);

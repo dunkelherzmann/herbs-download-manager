@@ -27,11 +27,20 @@ struct World {
 
 fn world(name: &str) -> World {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let server = rt.block_on(MockServer::start()).unwrap();
+    // The tests that take pictures use a fixed port, so the links in them read the same on every run.
+    let port = match name {
+        "new" => Some(47811),
+        "links" => Some(47812),
+        _ => None,
+    };
+    let server = match port {
+        Some(p) => rt.block_on(MockServer::bind(&format!("127.0.0.1:{p}"))).unwrap(),
+        None => rt.block_on(MockServer::start()).unwrap(),
+    };
     server.put("/files/report.pdf", MockFile::new(pattern(1_000_000, 1)));
     server.put("/mirror/report.pdf", MockFile::new(pattern(1_000_000, 1)));
     server.put("/files/notes.txt", MockFile::new(pattern(20_000, 2)));
-    let root = std::env::temp_dir().join(format!("hdm-app-add-{name}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("hdm-app-add-{name}"));
     let _ = std::fs::remove_dir_all(&root);
     let downloads = root.join("Downloads");
     std::fs::create_dir_all(&downloads).unwrap();

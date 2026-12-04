@@ -279,10 +279,12 @@ impl MainWindow {
             if self.search.is_some() {
                 self.find_bar(ui, shown.len());
             }
+            // An empty list keeps its column titles, with what to do in the middle.
+            let area = ui.available_rect_before_wrap();
+            self.table(ui, &shown, &ids, &facts, &mut command);
             if shown.is_empty() {
-                self.empty(ui);
-            } else {
-                self.table(ui, &shown, &ids, &facts, &mut command);
+                let mut middle = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink2(vec2(40.0, 30.0))));
+                self.empty(&mut middle);
             }
         });
         self.dialogs(ui);
@@ -569,10 +571,14 @@ impl MainWindow {
             let (glyph, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
             icons::paint(ui.painter(), glyph, 36.0, Icon::Down, palette.secondary);
             ui.add_space(6.0);
-            ui.label(RichText::new(title).size(19.0).strong().color(palette.secondary));
+            ui.label(theme::bold(RichText::new(title).size(19.0).color(palette.secondary)));
             ui.add_space(4.0);
-            ui.set_max_width(560.0);
-            ui.label(RichText::new(hint).color(palette.secondary));
+            // Wrapped in lines no wider than about 480 points, centred.
+            let top = ui.cursor().top();
+            let rect = egui::Rect::from_center_size(egui::pos2(ui.max_rect().center().x, top + 24.0), vec2(480.0_f32.min(ui.available_width()), 48.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(EguiLayout::top_down(Align::Center)), |ui| {
+                ui.add(egui::Label::new(RichText::new(hint).color(palette.secondary)).wrap().halign(Align::Center));
+            });
         });
     }
 
@@ -595,8 +601,13 @@ impl MainWindow {
             v.selection.bg_fill = v.selection.bg_fill.gamma_multiply(if v.dark_mode { 0.45 } else { 0.22 });
             v.selection.stroke = Stroke::new(1.0, label_color);
             v.widgets.hovered.bg_fill = v.faint_bg_color;
+            // No lines down the list: each title gets a short one of its own (as the mockup draws them).
+            let separator = v.widgets.noninteractive.bg_stroke;
+            v.widgets.noninteractive.bg_stroke = Stroke::NONE;
             ui.style_mut().interaction.selectable_labels = false;
             let shown_key: String = columns.iter().map(|c| c.key()).collect::<Vec<_>>().join(",");
+            let mut header_band = egui::Rect::NOTHING;
+            let (table_left, spacing) = (ui.cursor().left(), ui.spacing().item_spacing.x);
             let mut table = TableBuilder::new(ui)
                 .id_salt(("download list", shown_key))
                 .striped(true)
@@ -629,6 +640,7 @@ impl MainWindow {
                                 }
                             }
                         });
+                        header_band = header_band.union(cell.rect);
                         let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", c.title())]));
                         cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, c.title()));
                         if cell.clicked() {
@@ -675,9 +687,16 @@ impl MainWindow {
                         response.context_menu(|ui| context_menu(ui, f, system, command));
                     });
                 });
+            // A short line after each title but the last, where the columns meet.
+            let mut x = table_left - spacing / 2.0;
+            for w in widths.iter().take(widths.len().saturating_sub(1)) {
+                x += w + spacing;
+                let (top, bottom) = (header_band.top() + 6.0, header_band.bottom() - 6.0);
+                ui.painter().line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], separator);
+            }
         });
-        // Each column keeps the width it was given; the last one fills what's left and keeps its own.
-        for (c, w) in columns.iter().zip(&widths).take(columns.len().saturating_sub(1)) {
+        // Each column keeps the width it was given; Name fills what's left.
+        for (c, w) in columns.iter().zip(&widths).filter(|(c, _)| **c != Column::Name) {
             self.layout.set_width(*c, w.round());
         }
         self.layout.sort = sort;
@@ -1271,15 +1290,10 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>
     })
     .on_hover_text(t::OPEN_WITH_HOVER);
     item(ui, Command::ShowInFolder, command);
-    if let [r] = rows
-        && r.status == Status::Finished
-    {
-        item(ui, Command::Rename, command);
-        item(ui, Command::MoveTo, command);
-    }
-    if rows.len() == 1 {
-        item(ui, Command::Note, command);
-    }
+    // Dimmed, their hover text saying why, when they don't apply (§4.1).
+    item(ui, Command::Rename, command);
+    item(ui, Command::MoveTo, command);
+    item(ui, Command::Note, command);
     ui.separator();
     item(ui, Command::Resume, command);
     item(ui, Command::Pause, command);

@@ -113,7 +113,13 @@ impl Engine for Fake {
     fn queue_text(&self) -> Option<String> {
         let s = self.0.lock().unwrap();
         let waiting = s.rows.iter().filter(|r| r.status == Status::Waiting).count();
-        s.queue_running.then(|| format!("Queue running, {waiting} waiting"))
+        // As the engine words it (Manager::queue_text).
+        match (s.queue_running, waiting) {
+            (true, 0) => Some("Queue running".into()),
+            (true, n) => Some(format!("Queue running, {n} waiting")),
+            (false, 0) => None,
+            (false, n) => Some(format!("Queue stopped, {n} waiting")),
+        }
     }
     fn any_running(&self) -> bool {
         self.0.lock().unwrap().rows.iter().any(|r| r.status.is_running())
