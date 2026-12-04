@@ -488,7 +488,8 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
 
 Sites stream video as HLS (an `.m3u8` playlist of pieces) or DASH (an `.mpd` manifest). The app downloads the
 pieces and joins them into one `.mp4` file with its own code in the shared core, never re-encoding anything: each
-picture and sound sample keeps the bytes the site sent, so the file has the site's quality.
+picture and sound sample keeps the bytes the site sent, so the file has the site's quality. The one exception is
+**MP3** when it's chosen and the sound isn't MP3 (below).
 
 - **HLS:** a master playlist's quality is chosen by S13, or for that stream in the extension's list or `hdm add
   --quality`: the best one (the most pixels, then H.264 or H.265 over VP9 or AV1, then the most bits a second; every
@@ -543,6 +544,24 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   taken if the master lists one (its codecs name no picture), else the chosen quality's pieces, whose picture is
   left out of the file. A stream with no sound fails with "This stream has no sound to save"; Dolby (AC-3) sound,
   which can't be kept on its own here, fails saying so. A whole video file isn't split: sound only is for streams.
+- **MP3:** the one case where the app re-encodes, and only when MP3 is chosen (Herbert, 2026-12-04: "same-quality as
+  source transcoder to download video/audio sources as .mp3"): Android's format choice **MP3 sound**, the
+  extension's **Sound as MP3**, `hdm add --mp3` and the add request's `mp3` (MCP `mp3`). It is sound only, named
+  `.mp3` from the start. Sound that already is MP3 is kept as it came, never re-encoded. Any other sound is saved
+  first as sound only would save it, then converted by the shared core while the row shows Finishing, and the
+  `.m4a` goes (`core/src/media/mp3.rs`). The sound is decoded with Symphonia (pure Rust), and LAME, built into the
+  app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
+  rate (48 kHz at most, MP3's highest) and channels, with LAME's tag in front. That tag gives the encoder's lead-in
+  and padding, so the MP3 plays exactly as long as the source. "The same quality as the source" is held by the
+  core's tests on real YouTube sound (`core/tests/mp3.rs`). The MP3 is at least 1.5 times the AAC's bitrate:
+  231 kb/s from YouTube's 128 kb/s AAC-LC. It is as close to the source as ffmpeg's own LAME V0 MP3 of it (36.4
+  dB against 36.5). Sound the app can't make as good as it came is refused with the reason, and the file stays as
+  it was saved:
+  - HE-AAC, because only its half-rate core decodes here;
+  - more than two channels, because an MP3 holds two;
+  - other codecs (Opus, Vorbis…).
+
+  Every other path still saves what the site sent, untouched.
 - **In the list:** a link whose address ends in `.m3u8` (added in any way: New Download, Add Links, `hdm add`, the
   browser extension) becomes a stream download, named after the playlist as `.mp4`: its own name, or the folder
   it's in when the playlist has a generic one (`index`, `master`, `playlist`, `chunklist`…), else the site's name.

@@ -1,0 +1,159 @@
+//! MP3 made from a sound that isn't MP3 (SPECIFICATION.md §15.9), on real YouTube sound (`tests/media/mp3`, made by
+//! `media/make-mp3.sh`). "Same quality as the source" is held two ways: the MP3's bitrate is at least 1.5 times the
+//! AAC source's, at the source's sample rate and length; and where ffmpeg is installed (this Mac's Homebrew one; the
+//! app never uses it), our MP3 is as close to the source as ffmpeg's own LAME V0 MP3 of it.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use hd_core::media::mp3;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+
+fn sample(name: &str) -> PathBuf {
+    hd_core::test_crate_dir().join("tests/media/mp3").join(name)
+}
+
+fn ffmpeg() -> Option<PathBuf> {
+    ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].iter().map(PathBuf::from).find(|p| p.exists())
+}
+
+/// An MP3 decoded with its LAME tag obeyed (the lead-in and padding dropped, as players do): rate, channels and the
+/// left channel's samples.
+fn played(path: &Path) -> (u32, usize, Vec<f32>) {
+    let source = MediaSourceStream::new(Box::new(std::fs::File::open(path).unwrap()), Default::default());
+    let mut format = symphonia::default::get_probe()
+        .probe(&Hint::new(), source, FormatOptions::default(), MetadataOptions::default())
+        .unwrap();
+    let track = format.default_track(TrackType::Audio).unwrap();
+    let id = track.id;
+    let mut decoder = symphonia::default::get_codecs().make_audio_decoder(track.codec_params.as_ref().unwrap().audio().unwrap(), &AudioDecoderOptions::default()).unwrap();
+    let (mut rate, mut channels, mut left, mut buf) = (0, 0, Vec::new(), Vec::new());
+    while let Some(p) = format.next_packet().unwrap() {
+        if p.track_id != id {
+            continue;
+        }
+        let b = decoder.decode(&p).unwrap();
+        (rate, channels) = (b.spec().rate(), b.spec().channels().count());
+        buf.resize(b.samples_interleaved(), 0f32);
+        b.copy_to_slice_interleaved(&mut buf);
+        left.extend(buf.iter().step_by(channels));
+    }
+    (rate, channels, left)
+}
+
+/// How close `ours` is to `source`, in dB (signal over the difference); `ours` may start up to 3000 samples late.
+fn snr(source: &[f32], ours: &[f32]) -> f64 {
+    let error = |lag: usize, n: usize| -> f64 { (0..n).map(|i| (source[i] - ours[i + lag]) as f64).map(|d| d * d).sum() };
+    let lag = (0..3000).min_by(|&a, &b| error(a, 4096).total_cmp(&error(b, 4096))).unwrap();
+    let n = source.len().min(ours.len() - lag);
+    let signal: f64 = source[..n].iter().map(|&v| (v as f64) * (v as f64)).sum();
+    10.0 * (signal / error(lag, n)).log10()
+}
+
+/// The source's left channel, decoded by ffmpeg (or, without it, by the app).
+fn source_samples(ffmpeg: Option<&Path>, path: &Path) -> Vec<f32> {
+    let Some(ffmpeg) = ffmpeg else { return mp3::decode(path).unwrap().channels.remove(0) };
+    let out = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-i"]).arg(path).args(["-f", "f32le", "-"]).output().unwrap();
+    assert!(out.status.success());
+    out.stdout.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).step_by(2).collect()
+}
+
+#[test]
+fn youtube_sound_becomes_an_mp3_as_good_as_ffmpeg_and_lame_make() {
+    let dir = common::Scratch::new("mp3-youtube");
+    let song = dir.join("Song.m4a");
+    std::fs::copy(sample("youtube.m4a"), &song).unwrap();
+    let made = mp3::finish(&song).unwrap();
+    assert_eq!(made, dir.join("Song.mp3"));
+    assert!(!song.exists(), "the AAC goes once its MP3 is there");
+    assert!(mp3::is_mp3(&made));
+
+    let source = mp3::decode(&sample("youtube.m4a")).unwrap();
+    let (rate, channels, ours) = played(&made);
+    assert_eq!((rate, channels), (44_100, 2), "the source's rate and channels");
+    assert_eq!(ours.len(), source.channels[0].len(), "exactly as long as the source: LAME's lead-in and padding are marked");
+    let seconds = ours.len() as f64 / 44_100.0;
+    let kbps = std::fs::metadata(&made).unwrap().len() as f64 * 8.0 / seconds / 1000.0;
+    assert!((192.0..=320.0).contains(&kbps), "{kbps:.0} kb/s: at least 1.5 times the source's 128, at most MP3's 320");
+
+    let ffmpeg = ffmpeg();
+    let reference = source_samples(ffmpeg.as_deref(), &sample("youtube.m4a"));
+    // Symphonia decodes YouTube's AAC as ffmpeg does, to within rounding.
+    assert!(snr(&reference, &source.channels[0]) > 100.0, "{:.1} dB", snr(&reference, &source.channels[0]));
+    let ours_snr = snr(&reference, &ours);
+    assert!(ours_snr > 25.0, "{ours_snr:.1} dB");
+    let Some(ffmpeg) = ffmpeg else {
+        eprintln!("no ffmpeg here: the MP3 checked, not held to ffmpeg's");
+        return;
+    };
+    let theirs = dir.join("ffmpeg.mp3");
+    let out = Command::new(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-i"])
+        .arg(sample("youtube.m4a"))
+        .args(["-c:a", "libmp3lame", "-q:a", "0"])
+        .arg(&theirs)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let (_, _, theirs_samples) = played(&theirs);
+    let theirs_snr = snr(&reference, &theirs_samples);
+    eprintln!("ours {ours_snr:.2} dB, ffmpeg+LAME V0 {theirs_snr:.2} dB");
+    assert!(ours_snr >= theirs_snr - 0.5, "ours {ours_snr:.2} dB, ffmpeg+LAME V0 {theirs_snr:.2} dB");
+    let their_kbps = std::fs::metadata(&theirs).unwrap().len() as f64 * 8.0 / seconds / 1000.0;
+    eprintln!("ours {kbps:.0} kb/s, ffmpeg+LAME V0 {their_kbps:.0} kb/s");
+    assert!(kbps >= their_kbps * 0.95, "ours {kbps:.0} kb/s, ffmpeg+LAME V0 {their_kbps:.0}");
+}
+
+#[test]
+fn mono_stays_mono_at_its_rate() {
+    let dir = common::Scratch::new("mp3-mono");
+    let file = dir.join("Voice.mp3");
+    // A stream is joined under its final name: MP4 sound in a file already called .mp3 is converted in place.
+    std::fs::copy(sample("mono.m4a"), &file).unwrap();
+    assert_eq!(mp3::finish(&file).unwrap(), file);
+    let (rate, channels, samples) = played(&file);
+    assert_eq!((rate, channels), (44_100, 1));
+    assert_eq!(samples.len(), mp3::decode(&sample("mono.m4a")).unwrap().channels[0].len());
+    assert!(!dir.join("Voice.mp3.hdpart").exists());
+}
+
+#[test]
+fn an_mp3_beside_it_is_never_replaced() {
+    let dir = common::Scratch::new("mp3-beside");
+    std::fs::write(dir.join("Song.mp3"), b"someone else's file").unwrap();
+    std::fs::write(dir.join("Tune.mp3"), b"another one").unwrap();
+    std::fs::copy(sample("mono.m4a"), dir.join("Song.m4a")).unwrap();
+    std::fs::copy(sample("already.mp3"), dir.join("Tune.m4a")).unwrap();
+    assert_eq!(mp3::finish(&dir.join("Song.m4a")).unwrap(), dir.join("Song (2).mp3"));
+    assert_eq!(mp3::finish(&dir.join("Tune.m4a")).unwrap(), dir.join("Tune (2).mp3"));
+    assert_eq!(std::fs::read(dir.join("Song.mp3")).unwrap(), b"someone else's file");
+    assert_eq!(std::fs::read(dir.join("Tune.mp3")).unwrap(), b"another one");
+}
+
+#[test]
+fn an_mp3_is_kept_as_it_came() {
+    let dir = common::Scratch::new("mp3-kept");
+    let file = dir.join("Tune.m4a");
+    std::fs::copy(sample("already.mp3"), &file).unwrap();
+    let kept = mp3::finish(&file).unwrap();
+    assert_eq!(kept, dir.join("Tune.mp3"));
+    assert_eq!(std::fs::read(&kept).unwrap(), std::fs::read(sample("already.mp3")).unwrap(), "not re-encoded");
+}
+
+#[test]
+fn a_refused_sound_stays_as_it_was_saved() {
+    let dir = common::Scratch::new("mp3-refused");
+    for name in ["he-aac.m4a", "surround.m4a", "opus.webm"] {
+        let file = dir.join(name);
+        std::fs::copy(sample(name), &file).unwrap();
+        assert!(mp3::finish(&file).is_err(), "{name}");
+        assert_eq!(std::fs::read(&file).unwrap(), std::fs::read(sample(name)).unwrap(), "{name} untouched");
+        assert!(!file.with_extension("mp3").exists() && !dir.join(format!("{}.mp3.hdpart", name.split('.').next().unwrap())).exists());
+    }
+}

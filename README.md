@@ -133,3 +133,6 @@ What has been reported and what's done is tracked in the open: [bugs.md](bugs.md
 ## Licence
 
 MIT: use it, change it, share it. See [LICENSE](LICENSE). By dunkelherzmann (github.com/dunkelherzmann).
+
+The app has LAME (LGPL) and Symphonia (MPL-2.0) built in, to make MP3s: see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

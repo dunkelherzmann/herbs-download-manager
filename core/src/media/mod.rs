@@ -11,6 +11,7 @@ pub mod feed;
 pub mod join;
 pub mod mkv;
 pub mod mp4;
+pub mod mp3;
 pub mod played;
 pub mod scan;
 pub mod scan_text;
@@ -35,6 +36,10 @@ pub struct StreamChoice {
     /// Only the sound track is downloaded and saved as it is (`.m4a`, or `.mp3`): the picture is left out.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sound_only: bool,
+    /// The sound is saved as MP3 (with `sound_only`): kept as it came when it is MP3, otherwise converted at the
+    /// source's quality (§15.9, `mp3.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mp3: bool,
     /// The picture and sound are saved as Matroska (`.mkv`) instead of MP4: the same samples, never re-encoded.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mkv: bool,
@@ -93,6 +98,14 @@ pub fn sound_only_name(name: &str) -> String {
         Some((stem, ext)) if ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("ts") => format!("{stem}.m4a"),
         Some(_) => name.to_string(),
         None => format!("{name}.m4a"),
+    }
+}
+
+/// A file name when its sound is saved as MP3 (§15.9): `.mp4`, `.m4a` or `.ts` becomes `.mp3`.
+pub fn mp3_name(name: &str) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if ["mp4", "m4a", "ts", "aac", "mp3"].iter().any(|e| ext.eq_ignore_ascii_case(e)) => format!("{stem}.mp3"),
+        _ => format!("{name}.mp3"),
     }
 }
 
