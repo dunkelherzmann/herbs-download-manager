@@ -264,3 +264,24 @@ test("Cancel, a second click on the button, a press elsewhere and Escape each cl
   fire("mousemove");
   assert.equal(parts.dm.classList.contains("shown"), false, "and it stays off that picture");
 });
+
+test("a pop-up taller than its frame (a framed player with qualities) drops its titles, so Cancel and Hide stay in sight", async () => {
+  const answers = (m) => (m.type === "page-formats"
+    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
+    : { ok: true });
+  const { parts, fire, click } = loadContent({ answers });
+  // The frame is 800 px high: a pop-up 900 px high doesn't fit, one 300 px high does.
+  let tall = true;
+  parts.ask.getBoundingClientRect = () => ({ ...RECT, height: tall && !parts.ask.classList.contains("compact") ? 900 : 300 });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  assert.ok(parts.ask.classList.contains("compact"), "too tall: compact");
+  const source = fs.readFileSync(path.join(__dirname, "..", "..", "extension", "content.js"), "utf8");
+  assert.ok(source.includes('<select id="pick" aria-label="Quality"'), "Quality's list keeps its name without its title");
+  click(parts.keep);
+  tall = false;
+  click(parts.dm);
+  await settle();
+  assert.equal(parts.ask.classList.contains("compact"), false, "room enough: its titles show");
+});

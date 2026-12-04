@@ -81,6 +81,9 @@
     #ask { max-height: calc(100vh - 8px); overflow-y: auto; box-sizing: border-box; }
     #ask > *, #formats > *, #quality > * { flex-shrink: 0; }
     #formats.explained .title { display: none; }
+    /* Still too tall for its frame (a framed player with qualities: Cancel and Hide were cut off, 2026-12-05), it
+       drops its two titles; Quality's list keeps its name in its hover text and for screen readers. */
+    #ask.compact .title { display: none; }
     /* Two buttons a row, each as wide as the widest label (a Spanish one too) on one line; the texts wrap to that. */
     #ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; width: 0; min-width: 100%; }
@@ -94,7 +97,7 @@
     #ask button { box-sizing: border-box; min-width: 72px; height: 36px; padding: 0 10px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.55);
       border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" title="Quality to download (Auto: as in Settings)"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
+  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" aria-label="Quality" title="Quality to download (Auto: as in Settings)"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
@@ -128,6 +131,7 @@
     root.querySelector("#formats .title").textContent = say("extension.format.title", "Download as");
     root.querySelector("#quality .title").textContent = say("extension.quality.title", "Quality");
     root.querySelector("#pick").title = say("extension.quality.tip", "Quality to download (Auto: as in Settings)");
+    root.querySelector("#pick").setAttribute("aria-label", say("extension.quality.title", "Quality"));
     for (const b of root.querySelectorAll("[data-format]")) {
       b.textContent = say(...FORMAT_WORDS[b.dataset.format]);
       b.title = say(...FORMAT_TIPS[b.dataset.format]);
@@ -633,8 +637,13 @@
     }
     if (!target || !ask.classList.contains("open")) return;
     const b = button.getBoundingClientRect();
-    const a = ask.getBoundingClientRect();
     const height = ANDROID && window === window.top ? Math.max(innerHeight - FOOT, b.bottom + 6) : innerHeight;
+    ask.classList.remove("compact");
+    let a = ask.getBoundingClientRect();
+    if (a.height > height - 16) {
+      ask.classList.add("compact");
+      a = ask.getBoundingClientRect();
+    }
     // 8 px from the edges where there's room (design/android/helper-formats.svg).
     const edge = (room, size) => Math.min(8, Math.max(0, (room - size) / 2));
     const x = edge(innerWidth, a.width);
