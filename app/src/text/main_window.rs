@@ -147,6 +147,11 @@ pub const OPEN_WITH: &str = "Open With";
 pub const OPEN_WITH_HOVER: &str = "Open the file with another app";
 pub const NO_FILE_YET: &str = "No File Yet";
 pub const CHOOSE_APP: &str = "Choose an App…";
+/// Windows' last Open With item, its own "Open with" window.
+pub const CHOOSE_ANOTHER_APP: &str = "Choose Another App…";
+pub const APP_DEFAULT: &str = "{app} (default)";
+pub const NO_APPS: &str = "No Apps";
+pub const OPEN_WITH_APP_HOVER: &str = "Open the file with {app}";
 pub const CHOOSE_APP_HOVER: &str = "Pick the app that opens the file";
 pub const SHOW_IN_FINDER: &str = "Show in Finder";
 pub const SHOW_IN_FOLDER: &str = "Show in Folder";

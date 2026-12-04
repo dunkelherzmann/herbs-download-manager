@@ -480,7 +480,22 @@ impl DownloadWindow {
                 .response
                 .on_hover_text(t::CHECKSUM_KIND_HOVER)
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::CHECKSUM_KIND));
-                let edit = egui::TextEdit::singleline(&mut self.checksum_text).hint_text(t::CHECKSUM_VALUE_HINT).desired_width(f32::INFINITY);
+                // A long value ends in "…" while the field doesn't have the keys, not cut through a letter.
+                let id = ui.make_persistent_id("checksum value");
+                let focused = ui.memory(|m| m.has_focus(id));
+                let (font, color) = (egui::TextStyle::Body.resolve(ui.style()), ui.visuals().text_color());
+                let mut layouter = move |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
+                    let mut job = egui::text::LayoutJob::simple_singleline(text.as_str().to_string(), font.clone(), color);
+                    if !focused {
+                        job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+                    }
+                    ui.fonts_mut(|f| f.layout_job(job))
+                };
+                let edit = egui::TextEdit::singleline(&mut self.checksum_text)
+                    .id(id)
+                    .hint_text(t::CHECKSUM_VALUE_HINT)
+                    .desired_width(f32::INFINITY)
+                    .layouter(&mut layouter);
                 let value = widgets::field(ui, edit, t::CHECKSUM_VALUE).on_hover_text(t::CHECKSUM_VALUE_HOVER);
                 if value.changed() {
                     self.apply_checksum(true);

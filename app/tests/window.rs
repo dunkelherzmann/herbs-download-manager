@@ -138,9 +138,16 @@ fn every_column_shown_at_first_fits_the_first_window_size() {
     // A title's own hit area runs past its column, so its edges are read from where each column starts.
     let lefts: Vec<f32> = shown.iter().map(|c| h.get_by_role_and_label(Role::Button, c.title()).rect().left()).collect();
     let last = shown.last().unwrap();
-    let end = lefts.last().unwrap() + hdm_app::list::Layout::default().width(*last);
+    let layout = &h.state().layout;
+    let end = lefts.last().unwrap() + layout.width(*last);
     assert!(end <= right, "{} ends at {end} past the window's {right}", last.title());
     assert!(lefts[1] - lefts[0] >= 180.0, "Name keeps room for a file's name: {}", lefts[1] - lefts[0]);
+    // Each column is wide enough for its title and its usual text in this system's font (the Designer's round 2).
+    for (c, pair) in shown.iter().zip(lefts.windows(2)) {
+        let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
+        let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(c.title().into(), font, egui::Color32::WHITE).size().x);
+        assert!(pair[1] - pair[0] >= words + 8.0, "{}'s title touches the next column ({} wide for {words})", c.title(), pair[1] - pair[0]);
+    }
 }
 
 #[test]
@@ -229,12 +236,25 @@ fn open_with_in_the_context_menu_is_pictured() {
     // A file that is there, so Open With offers its choice.
     let mut rows = sample();
     rows.iter_mut().find(|r| r.name == "report.pdf").unwrap().path = Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_PATH")));
+    // Each system's usual apps for a PDF, the same on every computer.
+    let seeded: &[(&str, bool)] = match System::CURRENT {
+        System::Mac => &[("Preview", true), ("Safari", false), ("Microsoft Edge", false)],
+        System::Linux => &[("Papers", true), ("Firefox", false), ("LibreOffice Draw", false)],
+        System::Windows => &[("Microsoft Edge", true), ("Adobe Acrobat", false), ("Word", false)],
+    };
+    hdm_app::open_with::seed_for_this_thread(Some(seeded.iter().map(|(n, d)| (n.to_string(), *d)).collect()));
     let _pictures = both_with("context_menu_open_with", rows, |h| {
         row_named!(h, "report.pdf").click_secondary();
         h.run_steps(4);
         h.get_by_label(t::OPEN_WITH).hover();
         h.run_steps(4);
+        // The default first and marked; Windows ends with its own chooser, the others with the apps alone.
+        let default = format!("{} (default)", seeded[0].0);
+        assert!(h.query_by_label(&default).is_some(), "no {default}");
+        assert_eq!(h.query_by_label(t::CHOOSE_ANOTHER_APP).is_some(), System::CURRENT == System::Windows);
+        assert!(h.query_by_label(t::CHOOSE_APP).is_none());
     });
+    hdm_app::open_with::seed_for_this_thread(None);
 }
 
 #[test]

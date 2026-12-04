@@ -23,8 +23,23 @@ use crate::windows::{self, Action, Kind, Open};
 use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
 
-/// A line of the list's text and its width on the Mac, whose text the columns' first widths are measured from.
-const COLUMN_SAMPLE: (&str, f32) = ("0 bytes / Unknown · Failed (404 Not Found) · Connections", 325.125);
+/// The widest text a column usually shows, measured for its first width on each system (none: its set width).
+fn column_samples(c: Column) -> &'static [&'static str] {
+    match c {
+        Column::Status => &["Failed (404 Not Found)", "Downloading 100%"],
+        Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
+        Column::Speed => &["88.8 MB/s"],
+        Column::TimeLeft => &["8 h 88 min"],
+        Column::Connections => &["32 / 32"],
+        Column::Mirrors => &["2 / 3", "1 of 1"],
+        Column::Added | Column::Finished => &["Yesterday at 88:88"],
+        Column::Name | Column::Note | Column::Location => &[],
+    }
+}
+/// Room in a column beside its text: the title's lead-in (4 pt) and a gap before the next column's line.
+const COLUMN_PAD: f32 = 12.0;
+/// Room for the sort mark beside a title.
+const SORT_MARK_ROOM: f32 = 16.0;
 /// The Name column's narrowest first width, when the other columns are widened to fit a system's text.
 const NAME_AT_LEAST: f32 = 184.0;
 
@@ -781,18 +796,24 @@ impl MainWindow {
 
     fn table(&mut self, ui: &mut Ui, shown: &[Row], ids: &[u64], f: &Facts, command: &mut Option<Command>) {
         let palette = theme::of(ui);
-        // The first widths come from the Mac's text: a system whose text runs wider gets columns as much wider.
+        // First widths fit each column's title and its usual text in this system's font, and no wider; Name takes
+        // the rest. If that leaves Name less than its least, the other columns give up room in proportion.
         if !std::mem::replace(&mut self.columns_fitted, true) {
-            let sample = ui.fonts_mut(|f| f.layout_no_wrap(COLUMN_SAMPLE.0.into(), egui::TextStyle::Body.resolve(ui.style()), Color32::WHITE).size().x);
-            // Name takes what the others leave; they grow no further than leaves it room for a file's name.
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let measure = |text: &str| ui.fonts_mut(|f| f.layout_no_wrap(text.into(), font.clone(), Color32::WHITE).size().x);
+            for c in Column::ALL.into_iter().filter(|c| !column_samples(*c).is_empty()) {
+                let mark = if self.layout.sort.column == c { SORT_MARK_ROOM } else { 0.0 };
+                let title = measure(c.title()) + COLUMN_PAD + mark;
+                let text = column_samples(c).iter().map(|s| measure(s) + COLUMN_PAD).fold(0.0, f32::max);
+                self.layout.set_width(c, title.max(text).ceil());
+            }
             let shown = self.layout.columns();
             let others: f32 = shown.iter().filter(|c| **c != Column::Name).map(|c| self.layout.width(*c)).sum();
             let spacing = ui.spacing().item_spacing.x * shown.len() as f32;
             let fits = (ui.available_width() - spacing - NAME_AT_LEAST) / others.max(1.0);
-            let ratio = (sample / COLUMN_SAMPLE.1).min(fits);
-            if ratio > 1.0 {
+            if fits < 1.0 {
                 for c in Column::ALL.into_iter().filter(|c| *c != Column::Name) {
-                    self.layout.set_width(c, (self.layout.width(c) * ratio).floor());
+                    self.layout.set_width(c, (self.layout.width(c) * fits).floor());
                 }
             }
         }
@@ -1633,6 +1654,11 @@ impl MainWindow {
                 }
             }
             OpenWith => self.open_window(Window::OpenWith),
+            OpenWithApp(n) => {
+                if let Some(path) = selected.first().and_then(|r| r.path.as_ref()) {
+                    crate::open_with::open(n as usize, path);
+                }
+            }
             ShowInFolder => {
                 if let Some(path) = selected.first().and_then(|r| r.path.as_ref()) {
                     reveal(path);
@@ -1821,10 +1847,25 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>
     let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
     item(ui, Command::Open, command);
     submenu(ui, t::OPEN_WITH, |ui| {
-        if Command::OpenWith.enabled(f) {
-            item(ui, Command::OpenWith, command);
-        } else {
+        let path = rows.first().and_then(|r| r.path.as_ref()).filter(|_| Command::OpenWith.enabled(f));
+        let Some(path) = path else {
             ui.add_enabled(false, Button::new(t::NO_FILE_YET));
+            return;
+        };
+        // The system's apps for the file, the default first and marked; then its own chooser where it has one.
+        let apps = crate::open_with::apps(path);
+        for (n, app) in apps.iter().enumerate() {
+            if ui.button(app.label()).on_hover_text(fill(t::OPEN_WITH_APP_HOVER, &[("app", &app.name)])).clicked() {
+                *command = Some(Command::OpenWithApp(n as u8));
+            }
+        }
+        if crate::open_with::has_chooser(&apps) {
+            if !apps.is_empty() {
+                ui.separator();
+            }
+            item(ui, Command::OpenWith, command);
+        } else if apps.is_empty() {
+            ui.add_enabled(false, Button::new(t::NO_APPS));
         }
     })
     .on_hover_text(t::OPEN_WITH_HOVER);
