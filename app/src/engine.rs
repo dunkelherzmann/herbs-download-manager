@@ -12,6 +12,10 @@ pub trait Engine {
     /// The footer's words for the queue (§11), none when there's nothing to say.
     fn queue_text(&self) -> Option<String>;
     fn any_running(&self) -> bool;
+    /// The scheduler's "When the queue is done" (§11.1), once, when the queue has just finished.
+    fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
+        None
+    }
     fn resume(&self, ids: &[u64]);
     fn pause(&self, ids: &[u64]);
     fn pause_all(&self);
@@ -68,6 +72,9 @@ impl Engine for Manager {
     }
     fn any_running(&self) -> bool {
         Manager::any_running(self)
+    }
+    fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
+        Manager::take_queue_done(self)
     }
     fn resume(&self, ids: &[u64]) {
         Manager::resume(self, ids)

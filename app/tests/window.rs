@@ -527,3 +527,74 @@ fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
     h.run_steps(2);
     assert!(h.state().dialog().is_none(), "Esc is OK");
 }
+
+/// The main window with the queue just done and a clock the test moves on.
+fn queue_done(action: hd_core::schedule::WhenDone, theme: Theme) -> (Harness<'static, App>, Fake, std::sync::Arc<std::sync::atomic::AtomicI64>) {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    let fake = Fake::with(sample());
+    fake.0.lock().unwrap().queue_done = Some(action);
+    let now = std::sync::Arc::new(AtomicI64::new(noon()));
+    let clock = now.clone();
+    let window = MainWindow::new(Box::new(fake.clone()), System::Mac).with_clipboard(|| None).with_clock(move || clock.load(Ordering::SeqCst)).with_home(Some("/Users/test".into()));
+    let builder = Harness::builder()
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
+        .with_pixels_per_point(2.0)
+        .with_theme(theme)
+        .with_os(egui::os::OperatingSystem::Mac)
+        .with_step_dt(0.25)
+        .with_render_cursor(false)
+        .with_context_setup(hdm_app::theme::install);
+    #[cfg(target_os = "macos")]
+    let builder = builder.wgpu();
+    let mut h = builder.build_eframe(|_| App(window));
+    h.run_steps(3);
+    (h, fake, now)
+}
+
+#[test]
+fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
+    use hd_core::schedule::WhenDone;
+    use std::sync::atomic::Ordering;
+    let mut pictures = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let (mut h, _, _) = queue_done(WhenDone::Sleep, theme);
+        picture(&mut h, &format!("main_window/queue_done_alert_{}_{suffix}", common::SYSTEM), &mut pictures);
+    }
+    let (mut h, fake, now) = queue_done(WhenDone::Quit, Theme::Light);
+    h.get_by_label(t::QUEUE_DONE);
+    h.get_by_label("Herb's Download Manager will quit in 60 seconds.");
+    now.fetch_add(18, Ordering::SeqCst);
+    h.run_steps(2);
+    h.get_by_label("Herb's Download Manager will quit in 42 seconds.");
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    assert!(h.state().dialog().is_none() && !h.state().quitting(), "Return is Cancel");
+    assert!(fake.0.lock().unwrap().queue_done.is_none(), "asked once");
+
+    let (mut h, _, _) = queue_done(WhenDone::Quit, Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::QUIT_NOW).click();
+    h.run_steps(2);
+    assert!(h.state().quitting(), "Quit Now quits");
+
+    let (mut h, _, now) = queue_done(WhenDone::Quit, Theme::Light);
+    now.fetch_add(60, Ordering::SeqCst);
+    h.run_steps(2);
+    assert!(h.state().quitting(), "at 0 the app quits");
+
+    let (mut h, _, _) = queue_done(WhenDone::ShutDown, Theme::Light);
+    h.get_by_label("Your Mac will shut down in 60 seconds.");
+    h.get_by_role_and_label(Role::Button, t::SHUT_DOWN_NOW);
+    assert!(h.state_mut().0.cancel_countdown(WhenDone::Sleep).is_err(), "it counts down to shutting down");
+    h.state_mut().0.cancel_countdown(WhenDone::ShutDown).unwrap();
+    h.run_steps(2);
+    assert!(h.state().dialog().is_none());
+}
+
+#[test]
+fn the_countdown_names_the_computer_as_each_system_does() {
+    use hd_core::schedule::WhenDone;
+    use hdm_app::queue_done::sentence;
+    assert_eq!(sentence(WhenDone::Sleep, System::Mac, 5), "Your Mac will go to sleep in 5 seconds.");
+    assert_eq!(sentence(WhenDone::Sleep, System::Linux, 5), "The computer will go to sleep in 5 seconds.");
+    assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The computer will shut down in 9 seconds.");
+}

@@ -9,6 +9,7 @@ use egui::{Align, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifier
 use egui_extras::{Column as TableColumn, TableBuilder};
 use hd_core::format::{FileKind, Filter};
 use hd_core::manager::{Row, Status};
+use hd_core::schedule::WhenDone;
 
 use crate::commands::{Command, Facts, Window, can_resume, on_disk};
 use crate::engine::Engine;
@@ -67,6 +68,8 @@ pub enum Dialog {
     Tell { heading: String, body: String },
     /// At the first start after a crash: where its report is, its first lines, Show in Finder · Copy Report · OK.
     Crash { path: PathBuf, shown: String, report: String },
+    /// The queue is done (§11.1): a minute's countdown to `action`, at the clock's second `until`; Cancel or Now.
+    QueueDone { action: WhenDone, until: i64 },
 }
 
 pub struct MainWindow {
@@ -263,6 +266,15 @@ impl MainWindow {
             ctx.input_mut(|i| i.events.extend(events));
         }
         let mut command: Option<Command> = None;
+
+        // The scheduler's "When the queue is done": a countdown with Cancel first, never over another question.
+        if self.dialog.is_none()
+            && let Some(action) = self.engine.take_queue_done()
+        {
+            self.dialog = Some(Dialog::QueueDone { action, until: (self.clock)() + crate::queue_done::SECONDS });
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
 
         // Closing the window asks first while downloads run, as Quit does (§10).
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
@@ -910,6 +922,19 @@ impl MainWindow {
                 crate::widgets::field(ui, edit, t::MIRROR_FIELD).on_hover_text(t::MIRROR_FIELD_HOVER);
             }),
             Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+            Dialog::QueueDone { action, until } => {
+                let left = (*until - (self.clock)()).max(0);
+                if left == 0 {
+                    Some(1)
+                } else {
+                    ctx.request_repaint_after(Duration::from_millis(250));
+                    let body = crate::queue_done::sentence(*action, self.system, left);
+                    let now = crate::queue_done::now_button(*action);
+                    let buttons = [(t::CANCEL, t::QUEUE_DONE_CANCEL_HOVER, Style::Default), (now, crate::queue_done::now_hover(*action), Style::Danger)];
+                    // Cancel is the default: Return pressed by chance never shuts the computer down.
+                    alert(&ctx, t::QUEUE_DONE, &body, &buttons, 0, Some(0), |_| {})
+                }
+            }
             Dialog::Crash { shown, report, .. } => {
                 let body = fill(t::CRASHED_BODY, &[("path", shown)]);
                 let show = self.system.show_in_folder();
@@ -986,9 +1011,31 @@ impl MainWindow {
                 self.quitting = true;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            (Dialog::QueueDone { action, .. }, 1) => self.when_done(ui.ctx(), action),
             _ => {}
         }
         self.refreshed = None;
+    }
+
+    /// The queue is done and the countdown ran out, or Now was pressed.
+    fn when_done(&mut self, ctx: &egui::Context, action: WhenDone) {
+        if action == WhenDone::Quit {
+            self.quitting = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            crate::queue_done::perform(action);
+        }
+    }
+
+    /// Feature tests: answers the countdown to `action` with Cancel.
+    pub fn cancel_countdown(&mut self, action: WhenDone) -> Result<(), String> {
+        match &self.dialog {
+            Some(Dialog::QueueDone { action: a, .. }) if *a == action => {
+                self.dialog = None;
+                Ok(())
+            }
+            _ => Err(format!("the app isn't counting down to {}", action.word())),
+        }
     }
 
     fn delete(&mut self, ids: &[u64], how: Removal) {

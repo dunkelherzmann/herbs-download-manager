@@ -7,6 +7,7 @@ pub mod engine;
 pub mod icons;
 pub mod list;
 pub mod main_window;
+pub mod queue_done;
 pub mod segments_bar;
 pub mod system;
 pub mod text;

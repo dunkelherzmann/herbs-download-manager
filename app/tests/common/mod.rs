@@ -111,6 +111,8 @@ pub struct State {
     pub segments: std::collections::HashMap<u64, Vec<hd_core::segments::Segment>>,
     pub speed_limit: std::collections::HashMap<u64, u64>,
     pub checksum: std::collections::HashMap<u64, hd_core::checksum::Checksum>,
+    /// What the scheduler would do now that the queue is done, handed over once.
+    pub queue_done: Option<hd_core::schedule::WhenDone>,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -167,6 +169,9 @@ impl Engine for Fake {
     }
     fn queue_running(&self) -> bool {
         self.0.lock().unwrap().queue_running
+    }
+    fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
+        self.0.lock().unwrap().queue_done.take()
     }
     fn queue_text(&self) -> Option<String> {
         let s = self.0.lock().unwrap();

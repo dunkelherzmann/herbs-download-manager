@@ -320,3 +320,18 @@ pub const COPY_REPORT: &str = "Copy Report";
 pub const COPY_REPORT_HOVER: &str = "Copy Report: put the whole report on the clipboard, to paste for an agent";
 pub const SHOW_REPORT_HOVER: &str = "Show the report file";
 pub const CRASH_OK_HOVER: &str = "Close; the report stays in the folder";
+
+// The queue is done (§11.1).
+pub const QUEUE_DONE: &str = "The queue is done";
+pub const QUEUE_DONE_QUIT: &str = "Herb's Download Manager will quit in {n} seconds.";
+pub const QUEUE_DONE_SLEEP_MAC: &str = "Your Mac will go to sleep in {n} seconds.";
+pub const QUEUE_DONE_SLEEP: &str = "The computer will go to sleep in {n} seconds.";
+pub const QUEUE_DONE_SHUT_DOWN_MAC: &str = "Your Mac will shut down in {n} seconds.";
+pub const QUEUE_DONE_SHUT_DOWN: &str = "The computer will shut down in {n} seconds.";
+pub const QUEUE_DONE_CANCEL_HOVER: &str = "Stay as you are: nothing quits, sleeps or shuts down";
+pub const QUIT_NOW: &str = "Quit Now";
+pub const QUIT_NOW_HOVER: &str = "Quit the app now, without waiting";
+pub const SLEEP_NOW: &str = "Sleep Now";
+pub const SLEEP_NOW_HOVER: &str = "Put the computer to sleep now, without waiting";
+pub const SHUT_DOWN_NOW: &str = "Shut Down Now";
+pub const SHUT_DOWN_NOW_HOVER: &str = "Shut the computer down now, without waiting";
