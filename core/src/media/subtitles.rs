@@ -199,6 +199,7 @@ pub fn track(subs: &Subtitles, start: f64, from: f64, to: f64, size: (u32, u32),
         language: three_letters(&subs.language),
         samples,
         edit: None,
+        shown: None,
     }))
 }
 

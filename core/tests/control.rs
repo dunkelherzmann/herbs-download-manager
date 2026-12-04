@@ -248,10 +248,6 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     let m = Manager::open(&dir).unwrap();
     let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
 
-    // MKV is joined from a stream's pieces: a whole file is refused it, saying why (a stream isn't, below).
-    let whole = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "mkv": true}));
-    assert!(whole.error.as_deref().unwrap_or("").starts_with("MKV works for streamed video"), "{whole:?}");
-    assert!(m.rows().is_empty());
     let bare = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true}));
     assert!(bare.error.as_deref().unwrap().contains("can't download"), "{bare:?}");
     let added = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true, "cookies": "session=abc",
@@ -286,6 +282,17 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
         assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }
+    // A whole MP4 file's sound (the format choice): downloaded, then saved as .m4a.
+    let whole = hd_core::test_crate_dir().join("tests/media/progressive/h264-aac.mp4");
+    s.put("/clip.mp4", MockFile::new(std::fs::read(whole).unwrap()));
+    let sound = ask(json!({"command": "add", "urls": [s.url("/clip.mp4")], "name": "clip.mp4", "sound_only": true}));
+    assert!(sound.ok, "{sound:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "clip.m4a" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "the whole file's sound never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!dir.join("files/clip.mp4").exists());
     let preview = ask(json!({"command": "preview", "urls": [s.url("/missing.m3u8")]}));
     assert!(!preview.ok && preview.error.is_some(), "a preview is made here and says why it failed: {preview:?}");
 

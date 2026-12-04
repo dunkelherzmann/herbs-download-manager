@@ -415,13 +415,39 @@ test("a streamed video can be saved as MP4, MKV or its sound, MP3 only when its 
   assert.deepEqual(plain((await c.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: true, aac: false, mp3: true });
 });
 
-test("a whole video file is saved as the site sent it: no other format", async () => {
+test("a whole MP4 file can be saved as MKV or its sound (AAC), the app writing it again once downloaded", async () => {
   const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
   const player = { src: "https://cdn.example.com/clip.mp4", kind: "video", seconds: 12 };
+  assert.deepEqual(plain((await b.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: true, aac: true, mp3: false });
+  assert.equal((await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE })).ok, true);
+  let add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.urls[0], add.stream, add.mkv, add.sound_only], [player.src, false, true, undefined]);
+  await b.ask({ type: "page-button", player, format: "aac" }, { tab: PAGE });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.sound_only, add.mkv], [true, undefined]);
+  // Its sound is AAC: MP3 would mean re-encoding it.
+  const refused = await b.ask({ type: "page-button", player, format: "mp3" }, { tab: PAGE });
+  assert.deepEqual([refused.ok, /AAC/.test(refused.error)], [false, true]);
+  // As the list adds it too (Found on this page): a file the page played, by its type when its address has none.
+  await b.respond({ url: "https://cdn.example.com/play?id=7", type: "media", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "90000000" }) });
+  const listed = (await b.get("itemsOf")(1)).find((i) => i.url === "https://cdn.example.com/play?id=7");
+  assert.deepEqual(plain(b.get("formatsOf")(listed)), { mp4: true, mkv: true, aac: true, mp3: false });
+  await b.ask({ type: "add", tabId: 1, item: listed, start: true, mkv: true });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.urls[0], add.mkv], [listed.url, true]);
+});
+
+test("any other whole video file is saved as the site sent it: no other format", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const player = { src: "https://cdn.example.com/clip.webm", kind: "video", seconds: 12 };
   assert.deepEqual(plain((await b.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: false, aac: false, mp3: false });
   const refused = await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE });
   assert.deepEqual([refused.ok, /whole file/.test(refused.error)], [false, true]);
   assert.equal(b.sent.filter((m) => m.command === "add").length, 0);
+  // Nor from the list: what it can't be is left out of the add.
+  await b.ask({ type: "add", tabId: 1, item: { url: player.src, kind: "video", size: 0, mime: "video/webm" }, start: true, mkv: true, soundOnly: true });
+  const add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.mkv, add.sound_only], [undefined, undefined]);
 });
 
 test("the page's button on a file the page holds itself (WhatsApp Web) has the page send its copy", async () => {

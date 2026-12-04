@@ -157,6 +157,9 @@ pub struct Track {
     /// The source's own edit list, for MP4 fragments: (seconds of nothing before it, the media time it starts at).
     /// `None`: it starts at its first sample's presentation time.
     pub edit: Option<(f64, i64)>,
+    /// A whole MP4 file's edit list: how much of the media it shows from where it starts, in the track's timescale
+    /// (a sound encoder's padding after the end is left out). `None`: to the last sample's end.
+    pub shown: Option<u64>,
 }
 
 /// Where samples' bytes wait while a stream is read, so a long video never has to fit in memory.
@@ -169,6 +172,13 @@ impl Spool {
     pub fn create(path: &Path) -> std::io::Result<Spool> {
         let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(path)?;
         Ok(Spool { file, len: 0 })
+    }
+
+    /// A file whose samples are read where they lie (a whole MP4, `mp4::read_whole`); nothing is added to it.
+    pub fn open(path: &Path) -> std::io::Result<Spool> {
+        let file = std::fs::File::open(path)?;
+        let len = file.metadata()?.len();
+        Ok(Spool { file, len })
     }
 
     /// Keeps `bytes`; returns their offset.

@@ -541,13 +541,22 @@ impl Manager {
             self.cancel_early(token);
         }
         let stream = new.stream || crate::media::download::is_stream_link(&new.url);
-        // A stream's name is known now (it's joined under it at the end); a file's comes from the server.
-        let choice = stream.then(|| new.choice.unwrap_or_else(|| self.settings().stream_choice()));
+        // A stream's name is known now (it's joined under it at the end); a file's comes from the server. A whole file
+        // keeps only a format chosen for it (MKV, or its sound), applied once it's downloaded (`save_whole_as`).
+        let choice = if stream {
+            Some(new.choice.unwrap_or_else(|| self.settings().stream_choice()))
+        } else {
+            new.choice.filter(|c| c.mkv || c.sound_only).map(|c| crate::media::StreamChoice {
+                sound_only: c.sound_only,
+                mkv: c.mkv && !c.sound_only,
+                ..Default::default()
+            })
+        };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
         // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined).
         let name = match &choice {
-            Some(c) if c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
-            Some(c) if c.mkv => name.map(|n| crate::media::mkv_name(&n)),
+            Some(c) if stream && c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
+            Some(c) if stream && c.mkv => name.map(|n| crate::media::mkv_name(&n)),
             _ => name,
         };
         // A section is named after the part it holds.
@@ -611,7 +620,7 @@ impl Manager {
     }
 
     fn start(&self, id: u64) {
-        let (req, running, stream) = {
+        let (req, running, stream, format) = {
             let mut slots = self.inner.slots.lock().unwrap();
             let mut early = self.inner.early.lock().unwrap();
             let Some(slot) = slots.iter_mut().chain(early.iter_mut()).find(|s| s.entry.id == id) else { return };
@@ -650,6 +659,8 @@ impl Manager {
                 choice: e.choice.clone().unwrap_or_default(),
                 dress: e.dress.clone(),
             });
+            // A whole file's format, applied once it's downloaded.
+            let format = e.choice.clone().filter(|c| !e.stream && (c.mkv || c.sound_only));
             let progress = Progress::new();
             // A stream counts the pieces already in its parts folder itself.
             progress.downloaded.store(if e.stream { 0 } else { e.downloaded }, Ordering::SeqCst);
@@ -665,7 +676,7 @@ impl Manager {
             slot.entry.status = Status::Connecting;
             slot.entry.needs_login = None;
             slot.running = Some(running.clone());
-            (req, running, stream)
+            (req, running, stream, format)
         };
         let this = Manager { _runtime: None, ..self.clone() };
         let tuning = self.inner.tuning.clone();
@@ -674,6 +685,23 @@ impl Manager {
             let outcome = match stream {
                 Some(s) => crate::media::download::download(&client, s, running.progress.clone(), running.control.clone()).await,
                 None => transfer::download(&client, req, tuning, running.progress.clone(), running.control.clone()).await,
+            };
+            // A whole file with a format chosen is saved so now. The new file isn't the one a checksum verified.
+            let outcome = match (outcome, format) {
+                (Outcome::Finished(path), Some(format)) => {
+                    let original = path.clone();
+                    let saved = tokio::task::spawn_blocking(move || crate::media::join::save_whole_as(&path, &format)).await;
+                    match saved {
+                        Ok(saved) => {
+                            if saved != original {
+                                *running.progress.verified.lock().unwrap() = None;
+                            }
+                            Outcome::Finished(saved)
+                        }
+                        Err(e) => Outcome::Failed(crate::language::text_with("media.joinStopped", &[("error", &e.to_string())])),
+                    }
+                }
+                (outcome, _) => outcome,
             };
             this.finished(id, &running, outcome);
         });

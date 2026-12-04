@@ -525,8 +525,16 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   Matroska file instead of MP4: the same samples, never re-encoded (H.264, H.265, AV1, VP9, AAC, MP3, Opus, FLAC,
   AC-3 and the subtitles as SRT text), each at the time it has in the MP4, a cluster from each key frame of the
   picture, and cues so players seek at once. It's named `.mkv` from the start. Held to ffmpeg's own copy into
-  Matroska as the MP4 is (every decoded frame the same, at the same time). Sound only wins over MKV; a whole video
-  file isn't joined, so it stays as it came.
+  Matroska as the MP4 is (every decoded frame the same, at the same time). Sound only wins over MKV. A sound
+  encoder's lead-in that the source's edit list starts after (AAC's priming) becomes the track's CodecDelay, and the
+  padding its edit list leaves out at the end the last block's DiscardPadding, so players drop both as ffmpeg's file
+  has them do.
+- **A whole MP4 file as MKV or its sound** (the format choice, Herbert 2026-12-04): a whole video file (progressive
+  MP4, its index first or last) added as MKV or Sound only is downloaded as it comes, under its own name, then written
+  again from its own samples, read where they lie in the file (never re-encoded, held to ffmpeg's `-c copy` as a
+  stream is): Matroska as `.mkv`, or its first sound track as `.m4a` (`.mp3` when it is MP3), the MP4 then removed. The
+  new name never replaces a file: one in use gets a number ("Rain (2).mkv"). A file that isn't an MP4 (WebM, MPEG-TS),
+  or one that can't be written so (a codec Matroska doesn't take, no sound), is kept as it came.
 - **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound Only**,
   `hdm add --sound-only`) downloads just its sound track and saves it as it came, never re-encoded: AAC as an `.m4a`
   file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
@@ -1260,9 +1268,11 @@ Naming Rules.
   (the default), **MKV video** (Matroska, Part I), **AAC sound** or **MP3 sound** (Sound only in Part I: the sound as
   the site sent it, never re-encoded). A format the video can't have is dimmed, its reason under it: MP3 when the
   sound is AAC ("Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC"), AAC when it is MP3, and
-  all but MP4 for a whole video file ("This video is one whole file: it's saved as the site sent it"). The sound's codec comes from the master playlist's `CODECS` (`mp4a.40.34`, `mp4a.6B`, `mp4a.69` are MP3;
-  YouTube's is AAC); unknown counts as AAC, and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound
-  format the Quality picker goes. A sound or picture has no Format.
+  all but MP4 for a whole video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's
+  saved as the site sent it"). A stream's sound codec comes from the master playlist's `CODECS` (`mp4a.40.34`,
+  `mp4a.6B`, `mp4a.69` are MP3; YouTube's is AAC); unknown counts as AAC, as a whole MP4 file's sound does (Part I: it
+  is written again once downloaded), and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound format the
+  Quality picker goes. A sound or picture has no Format.
 - **The helper's long press** (the button on a page's video, Part I §13) opens a pop-up with **Download as**: the
   same four formats (two rows, the dimmed ones tapped show their reason in the pop-up), then **Cancel** and **Hide**.
   On a sound, a picture, or a computer, it's only Cancel and Hide.

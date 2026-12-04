@@ -436,21 +436,48 @@ private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
 
 /**
  * What a found video can be saved as, as the extension answers its helper's menu (background.js `formatsOf`): a
- * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (MP3 only when it is MP3); a whole
- * video file is saved as it comes. `null` for a sound or a picture: nothing to choose.
+ * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (MP3 only when it is MP3); a whole MP4
+ * file is downloaded, then written again as MKV or its sound (AAC); any other whole video file is saved as it comes.
+ * `null` for a sound or a picture: nothing to choose.
  */
 internal fun formatsOf(item: JSONObject): Map<String, String?>? {
     val kind = item.optString("kind")
     if (kind != "video" && kind !in STREAMED && !item.optBoolean("stream")) return null
     val stream = kind in STREAMED || item.optBoolean("stream")
-    val mp3 = item.optString("audio") == "mp3"
-    val no = if (stream) null else t("extension.format.wholeFile")
+    val whole = !stream && wholeMp4(item)
+    val mp3 = stream && item.optString("audio") == "mp3"
+    val no = if (stream || whole) null else t("extension.format.wholeFile")
     return mapOf(
         "mp4" to null,
         "mkv" to no,
         "aac" to (no ?: if (mp3) t("extension.format.notAac") else null),
         "mp3" to (no ?: if (mp3) null else t("extension.format.notMp3")),
     )
+}
+
+/** Endings of a media file's name, as background.js's `MEDIA_EXT`. */
+private val MEDIA_EXT = Regex("""\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ogv|mp3|m4a|ogg|oga|opus|flac|wav)$""", RegexOption.IGNORE_CASE)
+
+/**
+ * A whole MP4 video file at its own address, as background.js's `wholeMp4`: its name's ending says MP4, or with none
+ * its type says nothing else (`extensionFor`). A page's own copy (`pageFile`) is saved as it is.
+ */
+internal fun wholeMp4(item: JSONObject): Boolean {
+    val url = item.optString("url")
+    if (item.optString("kind") != "video" || item.optBoolean("pageFile") || !url.matches(Regex("(?i)^https?:.*"))) return false
+    // The name from the address as written (a raw space made java.net.URI refuse it, and a .webm passed for MP4).
+    val path = url.substringBefore('#').substringBefore('?').substringAfter("://").substringAfter('/', "")
+    val last = runCatching { java.net.URLDecoder.decode(path.substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrDefault(path.substringAfterLast('/'))
+    val ext = if (MEDIA_EXT.containsMatchIn(last)) last.substringAfterLast('.').lowercase() else {
+        val mime = item.optString("mime")
+        when {
+            "webm" in mime -> "webm"
+            "ogg" in mime || "opus" in mime -> "ogg"
+            "quicktime" in mime -> "mov"
+            else -> "mp4"
+        }
+    }
+    return ext == "mp4" || ext == "m4v"
 }
 
 /** The format picker: each format's name, and under a dimmed one why it can't be chosen. */

@@ -107,6 +107,65 @@ fn a_stream_chosen_as_mkv_is_joined_into_matroska() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// A whole video file (progressive MP4) with a format chosen (Herbert's format choice, 2026-12-04): downloaded as it
+/// comes, then saved as Matroska or as its sound, exactly as `Joiner::whole` writes it, and the MP4 removed. A file
+/// that isn't an MP4 stays as it came.
+#[test]
+fn a_whole_mp4_file_chosen_as_mkv_or_its_sound_is_saved_so_once_downloaded() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "progressive", None);
+    serve(&s, "h264-ts", None);
+    let dir = folder("whole");
+    let files = dir.join("files");
+    let m = Manager::open(&dir).unwrap();
+    let directly = |file: &str, mkv: bool, out: &str| {
+        let mut j = Joiner::whole(&fixtures().join("progressive").join(file)).unwrap();
+        if mkv { j.mkv() } else { j.sound_only() }
+        j.finish(&dir.join(out)).unwrap();
+        std::fs::read(dir.join(out)).unwrap()
+    };
+    let add = |url: &str, name: &str, choice: hd_core::media::StreamChoice| {
+        let id = m.add(NewDownload { url: s.url(url), folder: files.clone(), name: Some(name.into()), connections: 4, start: true,
+                                     choice: Some(choice), ..NewDownload::default() });
+        wait_for(&m, id, "finished", |s| *s == Status::Finished);
+        m.rows().into_iter().find(|r| r.id == id).unwrap()
+    };
+    let mkv = hd_core::media::StreamChoice { mkv: true, ..Default::default() };
+    let sound = hd_core::media::StreamChoice { sound_only: true, ..Default::default() };
+
+    // Its index last, as a camera writes it: as Matroska.
+    let row = add("/progressive/moov-last.mp4", "Rain.mp4", mkv.clone());
+    assert_eq!(row.name, "Rain.mkv");
+    assert_eq!(row.path.as_deref(), Some(files.join("Rain.mkv").as_path()));
+    assert_eq!(std::fs::read(files.join("Rain.mkv")).unwrap(), directly("moov-last.mp4", true, "rain.mkv"));
+    assert_eq!(row.downloaded, std::fs::metadata(files.join("Rain.mkv")).unwrap().len(), "the saved file's own size");
+    assert!(!files.join("Rain.mp4").exists(), "the MP4 it came as is gone");
+
+    // Its sound: AAC as .m4a, MP3 as .mp3.
+    let row = add("/progressive/h264-aac.mp4", "Talk.mp4", sound.clone());
+    assert_eq!(row.name, "Talk.m4a");
+    assert_eq!(std::fs::read(files.join("Talk.m4a")).unwrap(), directly("h264-aac.mp4", false, "talk.m4a"));
+    let row = add("/progressive/h264-mp3.mp4", "Song.mp4", sound);
+    assert_eq!(row.name, "Song.mp3");
+    assert_eq!(std::fs::read(files.join("Song.mp3")).unwrap(), directly("h264-mp3.mp4", false, "song.mp3"));
+    assert!(!files.join("Song.mp4").exists() && !files.join("Song.m4a").exists());
+
+    // A name in use is never replaced: the new file gets another.
+    std::fs::write(files.join("Clip.mkv"), b"mine").unwrap();
+    let row = add("/progressive/h264-aac.mp4", "Clip.mp4", mkv.clone());
+    assert_ne!(row.name, "Clip.mkv");
+    assert!(row.name.ends_with(".mkv"), "{}", row.name);
+    assert_eq!(std::fs::read(files.join("Clip.mkv")).unwrap(), b"mine");
+    assert_eq!(std::fs::read(files.join(&row.name)).unwrap(), directly("h264-aac.mp4", true, "clip.mkv"));
+
+    // Not an MP4 (MPEG-TS): kept as it came, under its own name.
+    let row = add("/h264-ts/s0.ts", "piece.ts", mkv);
+    assert_eq!(row.name, "piece.ts");
+    assert_eq!(std::fs::read(files.join("piece.ts")).unwrap(), std::fs::read(fixtures().join("h264-ts/s0.ts")).unwrap());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn a_paused_stream_continues_with_the_pieces_it_has() {
     let rt = tokio::runtime::Runtime::new().unwrap();

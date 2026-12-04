@@ -77,9 +77,9 @@ pub struct Request {
     pub subtitles: Option<String>,
     /// add: a sub-folder of the folder (`Music/Live`), made if need be; its parts are made safe and can't leave it.
     pub subfolder: Option<String>,
-    /// add, a stream: download only its sound (`.m4a`, or `.mp3`), never re-encoded.
+    /// add, a stream or a whole MP4 file: only its sound (`.m4a`, or `.mp3`), never re-encoded.
     pub sound_only: bool,
-    /// add, a stream: save the picture and sound as Matroska (`.mkv`) instead of MP4, never re-encoded.
+    /// add, a stream or a whole MP4 file: the picture and sound as Matroska (`.mkv`) instead of MP4, never re-encoded.
     pub mkv: bool,
     /// add, from the browser extension: a DASH manifest a page carries in its data (Facebook's reels) instead of a
     /// link, or an HLS master playlist the browser read that refuses anyone else (`urls` then holds its address, for
@@ -616,20 +616,8 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             {
                 return Answer::error(crate::language::text_with("browser.sectionNeedsStream", &[("url", url)]));
             }
-            // Matroska is joined from a stream's pieces; a whole video file is saved as it came.
-            if r.mkv
-                && !r.stream
-                && let Some(url) = r.urls.iter().find(|u| !crate::media::download::is_stream_link(u))
-            {
-                return Answer::error(crate::language::text_with("browser.mkvNeedsStream", &[("url", url)]));
-            }
-            // Sound only is taken from a stream's own sound track; a whole video file isn't split (yet).
-            if r.sound_only
-                && !r.stream
-                && let Some(url) = r.urls.iter().find(|u| !crate::media::download::is_stream_link(u))
-            {
-                return Answer::error(crate::language::text_with("browser.soundNeedsStream", &[("url", url)]));
-            }
+            // MKV and sound only: a stream is joined so; a whole MP4 file is saved so once it's downloaded, and any other
+            // file is kept as it came (`media::join::save_whole_as`).
             let links = r
                 .urls
                 .iter()

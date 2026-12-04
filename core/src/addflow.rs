@@ -134,9 +134,12 @@ pub fn sound_only_choice(manager: &Manager) -> crate::media::StreamChoice {
     crate::media::StreamChoice { sound_only: true, ..manager.settings().stream_choice() }
 }
 
+/// The name a link is saved under, for finding a clash: a stream's sound alone is joined as `.m4a`; a whole file is
+/// downloaded under its own name (a format chosen for it is applied afterwards, under a free name).
 fn name_of(link: &PendingLink) -> String {
     let name = plain_name_of(link);
-    if link.choice.as_ref().is_some_and(|c| c.sound_only) { crate::media::sound_only_name(&name) } else { name }
+    let stream = link.stream || crate::media::download::is_stream_link(&link.url);
+    if stream && link.choice.as_ref().is_some_and(|c| c.sound_only) { crate::media::sound_only_name(&name) } else { name }
 }
 
 fn plain_name_of(link: &PendingLink) -> String {
