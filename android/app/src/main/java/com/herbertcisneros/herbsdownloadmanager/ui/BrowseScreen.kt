@@ -12,7 +12,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.material3.Badge
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -366,7 +368,7 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
 
 /**
  * Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. A long press folds it to a
- * 40 dp round button with the count in a badge, and unfolds it again (AppModel.foundFolded, the same in every tab);
+ * 40 dp round button (a list with a magnifier, not Downloads' arrow) with the count in a badge, and unfolds it again (AppModel.foundFolded, the same in every tab);
  * a tap opens the sheet either way.
  */
 @Composable
@@ -403,16 +405,17 @@ private fun FoundButton(page: Page, onFound: () -> Unit) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (folded) Icon(Icons.Outlined.Download, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
+            if (folded) Icon(Icons.AutoMirrored.Outlined.ManageSearch, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
             else Text(text, Modifier.padding(horizontal = 14.dp), color = content, fontSize = 13.5.sp,
                       fontWeight = if (none) FontWeight.Normal else FontWeight.Bold, maxLines = 1)
         }
         // Folded, the count rides on the button's top right corner (nothing with none found).
-        if (folded && !none) Badge(
-            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).testTag("found-badge"),
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ) { Text(if (n > 99) "99+" else "$n", fontWeight = FontWeight.Bold) }
+        // The button's own label already says the count: TalkBack doesn't stop on the badge again.
+        if (folded && !none) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).clearAndSetSemantics { semanticsTestTag = "found-badge" }) {
+            Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics {}, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

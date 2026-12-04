@@ -1418,7 +1418,12 @@ class BrowseTest : Base() {
         rule.waitForIdle()
         assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
         val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)
-        rule.onNode(hasText(if (n > 99) "99+" else "$n") and hasAnyAncestor(hasTestTag("found-badge")), useUnmergedTree = true).assertExists()
+        // The badge shows the count (its look: ShotsTest.foundFoldPictures), but TalkBack hears it once, in the label.
+        assertEquals(1, badge())
+        val badgeNode = rule.onNode(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNode()
+        fun spoken(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.contains(SemanticsProperties.Text) ||
+            n.config.contains(SemanticsProperties.ContentDescription) || n.children.any { spoken(it) }
+        assertTrue("the badge's count reaches TalkBack: ${badgeNode.children.map { it.config }}", !spoken(badgeNode))
         rule.onNodeWithContentDescription("Found on this page", substring = true).assertExists()
         // TalkBack: its state, and Unfold as its long-press action.
         rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Folded"))
