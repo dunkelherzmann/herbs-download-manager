@@ -136,7 +136,7 @@ impl SignInsWindow {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let protected = matches!(state, State::Locked | State::Unlocked);
                 let admin = if protected { t::CHANGE_PASSWORD } else { t::CREATE_PASSWORD };
-                if widgets::button(ui, admin).on_hover_text(t::PASSWORD_HOVER).clicked() {
+                if widgets::button(ui, admin).on_hover_text(if protected { t::PASSWORD_HOVER } else { t::CREATE_HOVER }).clicked() {
                     self.administrator_password();
                 }
                 let lock = ui.add_enabled(protected, Button::new(if state == State::Unlocked { t::LOCK } else { t::UNLOCK }).min_size(widgets::BUTTON_SIZE));
