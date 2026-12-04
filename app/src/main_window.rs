@@ -1472,8 +1472,6 @@ impl MainWindow {
                     self.focus_search = true;
                 }
             }
-            // With nothing selected, Resume starts what waits in the queue (oldest first).
-            Resume if selected.is_empty() => self.engine.start_queue(),
             // With nothing selected, Resume starts the waiting downloads as Start Queue does (T2).
             Resume if selected.is_empty() => self.engine.start_queue(),
             Resume => self.engine.resume(&ids_of(&selected.iter().filter(|r| can_resume(r)).cloned().collect::<Vec<_>>())),

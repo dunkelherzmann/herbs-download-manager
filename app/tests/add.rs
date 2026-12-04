@@ -27,10 +27,11 @@ struct World {
 
 fn world(name: &str) -> World {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    // The tests that take pictures use a fixed port, so the links in them read the same on every run.
+    // The tests that take pictures use a fixed port, so the links in them read the same on every run. Ports below
+    // 32768 are outside the range every system hands out on its own (Linux 32768–60999, Mac and Windows 49152 up).
     let port = match name {
-        "new" => Some(47811),
-        "links" => Some(47812),
+        "new" => Some(28311),
+        "links" => Some(28312),
         _ => None,
     };
     let server = match port {
