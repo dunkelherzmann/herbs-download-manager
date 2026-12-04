@@ -337,7 +337,8 @@ pub const SHUT_DOWN_NOW_HOVER: &str = "Shut the computer down now, without waiti
 
 // A server that wants a login (§9.1): asked when a download meets one, kept until the app quits, never saved.
 pub const SIGN_IN_HEADING: &str = "{host} asks for a user name and password";
-pub const SIGN_IN_BODY: &str = "Sign in to download the file. The app keeps this sign-in until it quits and never saves it.";
+pub const SIGN_IN_BODY: &str = "Sign in to download “{name}”. The app keeps this sign-in until it quits and never saves it.";
+pub const SIGN_IN_BODY_MORE: &str = "Sign in to download “{name}” and {more} more from this site. The app keeps this sign-in until it quits and never saves it.";
 pub const SIGN_IN_AGAIN: &str = "That user name and password weren't accepted. Sign in again.";
 pub const USER_NAME_FIELD: &str = "User name";
 pub const USER_NAME_HOVER: &str = "Your user name on this site";

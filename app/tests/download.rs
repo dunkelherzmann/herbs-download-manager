@@ -29,16 +29,15 @@ impl eframe::App for Alone {
 fn alone(fake: &Fake, id: u64, tab: Tab, theme: Theme) -> Harness<'static, Alone> {
     hdm_app::list::set_home_for_this_thread(Some("/Users/test".into()));
     let engine: std::rc::Rc<dyn hdm_app::engine::Engine> = std::rc::Rc::new(fake.clone());
-    let window = DownloadWindow::new(engine, System::Mac, id, tab).with_clock(noon);
+    let window = DownloadWindow::new(engine, System::CURRENT, id, tab).with_clock(noon);
     let builder = Harness::builder()
         .with_size(hdm_app::windows::download::SIZE)
         .with_pixels_per_point(2.0)
         .with_theme(theme)
-        .with_os(egui::os::OperatingSystem::Mac)
+        .with_os(common::OS)
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
     let mut h = builder.build_eframe(|_| Alone(window));
     h.run_steps(3);
@@ -49,7 +48,6 @@ fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = alone(&Fake::with(sample()), 1, tab, theme);
         setup(&mut h);
-        #[cfg(target_os = "macos")]
         {
             let name = format!("download/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
@@ -59,8 +57,6 @@ fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut
             }
             results.extend(h.take_snapshot_results());
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (&mut h, suffix, &results);
     }
 }
 
@@ -164,7 +160,7 @@ fn options_set_the_speed_limit_and_a_pasted_checksum_picks_its_kind() {
 #[test]
 fn a_double_click_on_an_unfinished_download_opens_its_window_once() {
     let fake = Fake::with(sample());
-    let window = MainWindow::new(Box::new(fake.clone()), System::Mac).with_clipboard(|| None).with_clock(noon).with_home(Some("/Users/test".into()));
+    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None).with_clock(noon).with_home(Some("/Users/test".into()));
     let mut h = Harness::builder().with_size(vec2(1200.0, 700.0)).with_step_dt(0.05).with_context_setup(hdm_app::theme::install).build_ui_state(|ui, w: &mut MainWindow| w.draw(ui), window);
     h.run_steps(2);
     for _ in 0..2 {

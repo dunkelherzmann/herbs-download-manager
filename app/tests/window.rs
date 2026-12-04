@@ -44,18 +44,17 @@ fn harness(fake: &Fake, theme: Theme) -> Harness<'static, App> {
 
 /// `step` seconds a frame: the harness gives each click its own frame, and a double-click needs them within 0.3 s.
 fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(fake.clone()), System::Mac).with_clipboard(|| None)
+    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None)
         .with_clock(noon)
         .with_home(Some("/Users/test".into()));
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
         .with_pixels_per_point(2.0)
         .with_theme(theme)
-        .with_os(egui::os::OperatingSystem::Mac)
+        .with_os(common::OS)
         .with_step_dt(step)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
     let mut h = builder.build_eframe(|_| App(window));
     h.run_steps(3);
@@ -65,7 +64,6 @@ fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, Ap
 /// Compares the window with its picture in tests/snapshots; a test's pictures are gathered in one `SnapshotResults`,
 /// which fails the test when it is dropped with a difference in it.
 fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) {
-    #[cfg(target_os = "macos")]
     {
         h.snapshot(name);
         common::write_controls(h, name);
@@ -74,8 +72,6 @@ fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) 
         }
         results.extend(h.take_snapshot_results());
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (h, name, results);
 }
 
 /// The window set up by `setup`, pictured in light and dark.
@@ -541,16 +537,15 @@ fn queue_done(action: hd_core::schedule::WhenDone, theme: Theme) -> (Harness<'st
     fake.0.lock().unwrap().queue_done = Some(action);
     let now = std::sync::Arc::new(AtomicI64::new(noon()));
     let clock = now.clone();
-    let window = MainWindow::new(Box::new(fake.clone()), System::Mac).with_clipboard(|| None).with_clock(move || clock.load(Ordering::SeqCst)).with_home(Some("/Users/test".into()));
+    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None).with_clock(move || clock.load(Ordering::SeqCst)).with_home(Some("/Users/test".into()));
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
         .with_pixels_per_point(2.0)
         .with_theme(theme)
-        .with_os(egui::os::OperatingSystem::Mac)
+        .with_os(common::OS)
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
     let mut h = builder.build_eframe(|_| App(window));
     h.run_steps(3);
@@ -600,7 +595,7 @@ fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
 fn the_countdown_names_the_computer_as_each_system_does() {
     use hd_core::schedule::WhenDone;
     use hdm_app::queue_done::sentence;
-    assert_eq!(sentence(WhenDone::Sleep, System::Mac, 5), "Your Mac will go to sleep in 5 seconds.");
+    assert_eq!(sentence(WhenDone::Sleep, System::CURRENT, 5), "Your Mac will go to sleep in 5 seconds.");
     assert_eq!(sentence(WhenDone::Sleep, System::Linux, 5), "The computer will go to sleep in 5 seconds.");
     assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The computer will shut down in 9 seconds.");
 }
@@ -627,12 +622,23 @@ fn with_login_wanted() -> Vec<hd_core::manager::Row> {
 
 #[test]
 fn a_server_that_wants_a_login_is_asked_for_one_kept_until_the_app_quits() {
-    let _pictures = both_with("sign_in_alert", with_login_wanted(), |h| h.run_steps(3));
+    let mut pictures = both_with("sign_in_alert", with_login_wanted(), |h| h.run_steps(3));
+    pictures.extend(both_with("hover_sign_in", with_login_wanted(), |h| {
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, t::SIGN_IN).hover();
+        h.run_steps(8);
+    }));
+    pictures.extend(both_with("hover_sign_in_password", with_login_wanted(), |h| {
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::TextInput, t::PASSWORD_FIELD).hover();
+        h.run_steps(8);
+    }));
     let fake = Fake::with(with_login_wanted());
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::SignIn { host, .. }) if host == "files.example.org"));
     h.get_by_label(&fill(t::SIGN_IN_HEADING, &[("host", "files.example.org")]));
+    h.get_by_label(&fill(t::SIGN_IN_BODY, &[("name", "podcast-ep12.mp3")]));
     let buttons: Vec<f32> = [t::CANCEL, t::SIGN_IN].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
     assert!(buttons[0] < buttons[1], "Cancel first: {buttons:?}");
     type_in(&mut h, t::USER_NAME_FIELD, "herb");

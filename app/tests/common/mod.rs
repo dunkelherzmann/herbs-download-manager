@@ -10,6 +10,15 @@ use hd_core::manager::{Row, Status};
 use hdm_app::engine::Engine;
 
 /// The system a picture was drawn on, in its file name: pictures differ by fonts and GPU.
+/// The system the tests draw the windows as: the one they run on, so each system's pictures show its own keys.
+pub const OS: egui::os::OperatingSystem = if cfg!(target_os = "macos") {
+    egui::os::OperatingSystem::Mac
+} else if cfg!(windows) {
+    egui::os::OperatingSystem::Windows
+} else {
+    egui::os::OperatingSystem::Nix
+};
+
 pub const SYSTEM: &str = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
 
 /// 4 Dec 2026 at 12:00 in the computer's time zone, so "Today at …" reads the same on every run.

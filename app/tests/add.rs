@@ -64,13 +64,12 @@ impl eframe::App for App {
 }
 
 fn main_window(w: &World) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(w.manager.clone()), System::Mac).with_manager(w.manager.clone()).with_clipboard(|| None);
+    let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None);
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
-    #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
     let mut h = builder
-        .with_os(egui::os::OperatingSystem::Mac)
+        .with_os(common::OS)
         .with_step_dt(0.1)
         .with_context_setup(|ctx| {
             hdm_app::theme::install(ctx);
@@ -121,14 +120,11 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
             .with_size(size)
             .with_pixels_per_point(2.0)
             .with_theme(theme)
-            .with_os(egui::os::OperatingSystem::Mac)
+            .with_os(common::OS)
             .with_step_dt(0.1)
             .with_render_cursor(false)
             .with_context_setup(hdm_app::theme::install);
-        #[cfg(target_os = "macos")]
-        {
-            h = h.wgpu();
-        }
+        h = h.wgpu();
         let mut h = h.build_eframe(|_| Alone(make()));
         let start = Instant::now();
         while !settle(&h.state().0) && start.elapsed() < Duration::from_secs(20) {
@@ -136,7 +132,6 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
             h.step();
         }
         h.run_steps(3);
-        #[cfg(target_os = "macos")]
         {
             h.snapshot(&format!("add/{name}_{}_{suffix}", common::SYSTEM));
             common::write_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));

@@ -71,7 +71,7 @@ pub enum Dialog {
     /// The queue is done (§11.1): a minute's countdown to `action`, at the clock's second `until`; Cancel or Now.
     QueueDone { action: WhenDone, until: i64 },
     /// A server wants a login (§9.1); `again` when it refused the one given this session.
-    SignIn { host: String, user: String, password: String, again: bool },
+    SignIn { host: String, name: String, more: usize, user: String, password: String, again: bool },
 }
 
 pub struct MainWindow {
@@ -281,9 +281,11 @@ impl MainWindow {
             && let Some(row) = self.rows.iter().find(|r| r.needs_login.is_some() && !self.asked_login.contains(&r.id))
         {
             let host = row.needs_login.clone().unwrap_or_default();
+            let name = row.name.clone();
+            let more = self.rows.iter().filter(|r| r.id != row.id && r.needs_login.as_deref() == Some(host.as_str())).count();
             self.asked_login.insert(row.id);
             let user = self.engine.signed_in_user(&host);
-            self.dialog = Some(Dialog::SignIn { again: user.is_some(), user: user.unwrap_or_default(), password: String::new(), host });
+            self.dialog = Some(Dialog::SignIn { again: user.is_some(), user: user.unwrap_or_default(), password: String::new(), host, name, more });
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
@@ -960,11 +962,15 @@ impl MainWindow {
                 let edit = egui::TextEdit::multiline(text).desired_rows(3).desired_width(f32::INFINITY);
                 crate::widgets::field(ui, edit, t::MIRROR_FIELD).on_hover_text(t::MIRROR_FIELD_HOVER);
             }),
-            Dialog::SignIn { host, user, password, again } => {
+            Dialog::SignIn { host, name, more, user, password, again } => {
                 let heading = fill(t::SIGN_IN_HEADING, &[("host", host)]);
-                let body = if *again { t::SIGN_IN_AGAIN } else { t::SIGN_IN_BODY };
+                let body = match (*again, *more) {
+                    (true, _) => t::SIGN_IN_AGAIN.to_string(),
+                    (false, 0) => fill(t::SIGN_IN_BODY, &[("name", name)]),
+                    (false, n) => fill(t::SIGN_IN_BODY_MORE, &[("name", name), ("more", &n.to_string())]),
+                };
                 let first = user.is_empty();
-                alert(&ctx, &heading, body, &[cancel, (t::SIGN_IN, t::SIGN_IN_HOVER, Style::Default)], 1, Some(0), |ui| {
+                alert(&ctx, &heading, &body, &[cancel, (t::SIGN_IN, t::SIGN_IN_HOVER, Style::Default)], 1, Some(0), |ui| {
                     let edit = egui::TextEdit::singleline(user).hint_text(t::USER_NAME_FIELD).desired_width(f32::INFINITY);
                     let u = crate::widgets::field(ui, edit, t::USER_NAME_FIELD).on_hover_text(t::USER_NAME_HOVER);
                     let edit = egui::TextEdit::singleline(password).password(true).hint_text(t::PASSWORD_FIELD).desired_width(f32::INFINITY);

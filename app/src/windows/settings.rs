@@ -12,7 +12,7 @@ use crate::text::{fill, settings as t};
 use crate::{theme, widgets};
 
 /// As the mockup draws it, so every group shows without scrolling.
-pub const SIZE: egui::Vec2 = vec2(640.0, 860.0);
+pub const SIZE: egui::Vec2 = vec2(640.0, 826.0);
 const LABEL: f32 = 170.0;
 const SUMMARY_COLUMN: f32 = 220.0;
 const TICK_COLUMN: f32 = 150.0;

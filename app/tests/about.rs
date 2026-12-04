@@ -27,11 +27,10 @@ fn alone(theme: Theme) -> Harness<'static, Alone> {
         .with_size(hdm_app::windows::about::SIZE)
         .with_pixels_per_point(2.0)
         .with_theme(theme)
-        .with_os(egui::os::OperatingSystem::Mac)
+        .with_os(common::OS)
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
     let mut h = builder.build_eframe(|_| Alone(None));
     h.run_steps(3);
@@ -46,7 +45,6 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
     hdm_app::windows::about::set_versions_for_this_thread("0.1.42", "0.1.42");
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = alone(theme);
-        #[cfg(target_os = "macos")]
         {
             let name = format!("about/about_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);

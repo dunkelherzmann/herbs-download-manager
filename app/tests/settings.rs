@@ -45,11 +45,10 @@ fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
         .with_size(hdm_app::windows::settings::SIZE)
         .with_pixels_per_point(2.0)
         .with_theme(theme)
-        .with_os(egui::os::OperatingSystem::Mac)
+        .with_os(common::OS)
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    #[cfg(target_os = "macos")]
     let builder = builder.wgpu();
     let mut h = builder.build_eframe(|_| Alone { window });
     h.run_steps(3);
@@ -61,7 +60,6 @@ fn both(name: &str, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'
         let m = manager(&format!("{name}-{suffix}"));
         let mut h = alone(&m, theme);
         setup(&mut h);
-        #[cfg(target_os = "macos")]
         {
             let name = format!("settings/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
@@ -71,8 +69,6 @@ fn both(name: &str, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'
             }
             results.extend(h.take_snapshot_results());
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (&mut h, suffix, &results);
     }
 }
 
