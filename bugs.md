@@ -328,10 +328,10 @@ No bugs reported yet.
 - [x] **Desktop: the third-party notices left out the Inter font** (*found in review* 2026-12-05). The Linux and Windows apps have Inter built in (`app/src/theme.rs`; SIL Open Font License 1.1), but `THIRD-PARTY-NOTICES.md` listed only LAME and Symphonia, and its introduction and the README's licence paragraph counted only the MP3 libraries. The notices now have an Inter section with the copyright line and the full licence, and both introductions mention it. The packages not carrying the file is the next entry. Fixed in #127.
   - [x] Linux
   - [x] Windows
-- [ ] **Desktop: the packages don't carry the third-party notices** (*found in review* 2026-12-05). The Linux and Windows packages copy only `LICENSE` (`app/packaging/linux/install.sh`, `app/scripts/build-linux.sh`, `app/scripts/package-windows.ps1`) and the Mac app's build copies neither, so a copy of the app comes without the notices for LAME or Inter, which their licences ask for. #121 puts the file into the Android app only and leaves the desktop packages as a follow-up.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: the packages don't carry the third-party notices** (*found in review* 2026-12-05). The Linux and Windows packages copy only `LICENSE` (`app/packaging/linux/install.sh`, `app/scripts/build-linux.sh`, `app/scripts/package-windows.ps1`) and the Mac app's build copies neither, so a copy of the app comes without the notices for LAME or Inter, which their licences ask for. #121 puts the file into the Android app only and leaves the desktop packages as a follow-up. Fixed in #121: every desktop package now carries `LICENSE` and `THIRD-PARTY-NOTICES.md`, the Inter entry included. Built and looked inside on 2026-12-05 at cbbad84, the file the same as the repository's: the Mac `.app` from the zip (`Contents/Resources`), a test Flatpak (`share/licenses`) and the Linux binary's archive, and the Windows zip and a test installer's installed folder.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Desktop: the third-party notices leave out egui's own fonts** (*found in review* 2026-12-05). eframe's default fonts are on, so every desktop build has Hack, Ubuntu Light and `egui-icons.ttf` (five glyphs of emoji-icon-font, MIT) built in from the `epaint_default_fonts` crate, whose `fonts` folder holds their licence texts, and `THIRD-PARTY-NOTICES.md` names none of them.
   - [ ] Mac
   - [ ] Linux
