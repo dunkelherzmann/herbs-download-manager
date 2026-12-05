@@ -285,3 +285,28 @@ test("a pop-up taller than its frame (a framed player with qualities) drops its 
   await settle();
   assert.equal(parts.ask.classList.contains("compact"), false, "room enough: its titles show");
 });
+
+test("a dimmed format's reason that still overflows a compact pop-up takes Quality's place; the quality picked still applies", async () => {
+  const answers = (m) => (m.type === "page-formats"
+    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: false }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
+    : m.check ? { ok: false, error: "Its sound is AAC" } : { ok: true });
+  const { sent, parts, fire, click } = loadContent({ answers });
+  // Compact fits until the reason shows; without Quality it fits again.
+  parts.ask.getBoundingClientRect = () => ({ ...RECT,
+    height: !parts.ask.classList.contains("compact") ? 900 : parts.formats.classList.contains("explained") && !parts.ask.classList.contains("terse") ? 900 : 300 });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  assert.ok(parts.ask.classList.contains("compact") && !parts.ask.classList.contains("terse"), "compact, Quality shown");
+  parts.pick.value = "720";
+  click(parts.mp3);
+  await settle();
+  await settle();
+  assert.equal(parts.why.textContent, "Its sound is AAC");
+  assert.ok(parts.ask.classList.contains("terse"), "the reason takes Quality's place");
+  assert.ok(fs.readFileSync(path.join(__dirname, "..", "..", "extension", "content.js"), "utf8").includes("#ask.terse #quality { display: none; }"));
+  click(parts.mkv);
+  await settle();
+  await settle();
+  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mkv", "720"]], "the quality picked before");
+});

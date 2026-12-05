@@ -1002,14 +1002,23 @@ class BrowseTest : Base() {
      * The helper's pop-up, as hdm-probe reads it in whichever frame has it open, and where that frame is in
      * the page: a frame from another site (Vimeo's player) can't see where it is, so its place is its iframe's.
      */
-    private fun askProbe(): Pair<org.json.JSONObject, android.graphics.PointF>? {
+    private fun askProbe(): Pair<org.json.JSONObject, android.graphics.PointF>? = askProbeFramed()?.let { (ask, at, _) -> ask to at }
+
+    /**
+     * The helper's open pop-up, what to add to its places to have the page's, and its frame's place in the page (its
+     * iframe's rect, or the frame's own corner and size when it can tell, its places then already the page's).
+     */
+    private fun askProbeFramed(): Triple<org.json.JSONObject, android.graphics.PointF, android.graphics.RectF>? {
         val answer = kotlinx.coroutines.runBlocking {
             Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
         } as? org.json.JSONObject
         val frames = answer?.optJSONArray("frames") ?: return null
         val frame = (0 until frames.length()).mapNotNull { frames.optJSONObject(it) }.firstOrNull { it.optJSONObject("ask") != null } ?: return null
         val ask = frame.getJSONObject("ask")
-        if (frame.optJSONArray("corner") != null) return ask to android.graphics.PointF(0f, 0f)
+        frame.optJSONArray("corner")?.let { c ->
+            // Its buttons' places are already the page's.
+            return Triple(ask, android.graphics.PointF(0f, 0f), android.graphics.RectF(c.getInt(0).toFloat(), c.getInt(1).toFloat(), (c.getInt(0) + c.getInt(2)).toFloat(), (c.getInt(1) + c.getInt(3)).toFloat()))
+        }
         val href = frame.optString("href")
         val iframes = players().optJSONArray("iframes") ?: org.json.JSONArray()
         val at = (0 until iframes.length()).map { iframes.getJSONObject(it) }
@@ -1019,7 +1028,7 @@ class BrowseTest : Base() {
                 else it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) }
             }
             ?.let { rectOf(it.getJSONObject("rect")) } ?: throw AssertionError("no iframe for the pop-up's frame $href in $iframes")
-        return ask to android.graphics.PointF(at.left, at.top)
+        return Triple(ask, android.graphics.PointF(at.left, at.top), at)
     }
 
     private fun askButtons(): List<AskButton> {
@@ -1310,7 +1319,18 @@ class BrowseTest : Base() {
             tries += "try $attempt: ${helperStates()}; "
         }
         assertTrue("the pop-up covers the helper's button: ${askButtons()}", !askCoversTheHelper())
+        assertCancelAndHideInSight()
         return tries
+    }
+
+    /**
+     * Cancel and Hide lie inside the open pop-up's frame, Quality and a reason shown or not (they were cut off in
+     * Vimeo's short framed player, 2026-12-05).
+     */
+    private fun assertCancelAndHideInSight() {
+        val frame = askProbeFramed()?.third ?: throw AssertionError("no pop-up open")
+        val out = askButtons().filter { (it.name == "keep" || it.name == "drop") && !(it.rect.top >= frame.top - 1 && it.rect.bottom <= frame.bottom + 1) }
+        assertTrue("Cancel or Hide outside the frame $frame: $out", out.isEmpty() && askButtons().count { it.name == "keep" || it.name == "drop" } == 2)
     }
 
     /** The text of Vimeo's own long-press menu in its player's frame while it shows ("" when it doesn't). */

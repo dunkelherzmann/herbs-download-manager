@@ -84,6 +84,9 @@
     /* Still too tall for its frame (a framed player with qualities: Cancel and Hide were cut off, 2026-12-05), it
        drops its two titles; Quality's list keeps its name in its hover text and for screen readers. */
     #ask.compact .title { display: none; }
+    /* And with a dimmed format's reason shown it still overflows (Vimeo's frame, 2026-12-05): the reason takes
+       Quality's place until the pop-up closes; the quality picked stays the one downloaded. */
+    #ask.terse #quality { display: none; }
     /* Two buttons a row, each as wide as the widest label (a Spanish one too) on one line; the texts wrap to that. */
     #ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; width: 0; min-width: 100%; }
@@ -638,10 +641,14 @@
     if (!target || !ask.classList.contains("open")) return;
     const b = button.getBoundingClientRect();
     const height = ANDROID && window === window.top ? Math.max(innerHeight - FOOT, b.bottom + 6) : innerHeight;
-    ask.classList.remove("compact");
+    ask.classList.remove("compact", "terse");
     let a = ask.getBoundingClientRect();
     if (a.height > height - 16) {
       ask.classList.add("compact");
+      a = ask.getBoundingClientRect();
+    }
+    if (a.height > height - 16 && formats.classList.contains("explained")) {
+      ask.classList.add("terse");
       a = ask.getBoundingClientRect();
     }
     // 8 px from the edges where there's room (design/android/helper-formats.svg).
