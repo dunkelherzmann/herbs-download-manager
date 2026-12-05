@@ -331,13 +331,16 @@ class MainScreenTest : Base() {
 
     /** A new window (the phone turned) keeps the place in a long list of sign-ins. */
     @Test fun aNewWindowKeepsThePlaceInTheSignIns() {
+        model.core.createAdminPassword("correct horse")
         for (n in 10..30) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("site$n.example.com", "someone", "secret", "", ""))
         go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
         waitFor("site10.example.com")
         rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("site30.example.com"))
         recreate()
-        waitFor("site30.example.com")
-        rule.onNodeWithText("site30.example.com").assertIsDisplayed()
+        // A row from the middle of the last screenful: a new list at the top doesn't reach it. (The very last row
+        // may come back a few pixels under the list's end.)
+        waitFor("site25.example.com")
+        rule.onNodeWithText("site25.example.com").assertIsDisplayed()
     }
 
     /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */

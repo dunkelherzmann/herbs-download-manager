@@ -485,3 +485,5 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one.
   - [ ] Android
+- [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
+  - [ ] Android
