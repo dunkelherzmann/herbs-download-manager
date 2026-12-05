@@ -336,14 +336,45 @@ pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
 mod tests {
     use super::*;
 
+    /// An empty folder of the calling test's own, in the system's temp folder.
     fn temp() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("hdm-lang-{}-{}", std::process::id(), rand_suffix()));
+        let dir = temp_path();
+        let _ = std::fs::remove_dir_all(&dir); // left by a failed run whose process id came round again
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    fn rand_suffix() -> u128 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+    /// Numbered, not timed: two threads can read the same time from the clock.
+    fn temp_path() -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!("hdm-lang-{}-{n}", std::process::id()))
+    }
+
+    /// Tests running side by side must never share a folder: one removes its own at its end, under the other's feet
+    /// (Windows then answers "Access is denied", PR #122's run). Many rounds of threads released together, as a
+    /// clash is rare in each.
+    #[test]
+    fn folders_asked_for_at_once_are_each_their_own() {
+        const ROUNDS: usize = 5000;
+        let start = std::sync::Barrier::new(8);
+        let paths: Vec<PathBuf> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    s.spawn(|| {
+                        (0..ROUNDS)
+                            .map(|_| {
+                                start.wait();
+                                temp_path()
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        let own: BTreeSet<&PathBuf> = paths.iter().collect();
+        assert_eq!(paths.len() - own.len(), 0, "folders given out twice");
     }
 
     #[test]
