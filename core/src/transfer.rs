@@ -2179,4 +2179,19 @@ mod tests {
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
+
+    #[tokio::test]
+    async fn a_dead_source_takes_no_share_and_a_tick_with_nothing_receiving_passes() {
+        let folder = std::env::temp_dir().join(format!("hd-transfer-idle-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let job = job(&folder, 32);
+        job.allowed.store(8, Ordering::SeqCst);
+        job.source(0).set_status(SourceStatus::Checking);
+        job.source(1).set_status(SourceStatus::FileChanged);
+        assert_eq!(job.share(&job.sources.read().unwrap()), 8);
+        job.conns.iter().for_each(|c| c.source.store(usize::MAX, Ordering::SeqCst));
+        job.tick();
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }
