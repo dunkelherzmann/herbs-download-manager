@@ -5,6 +5,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use hd_core::manager::{Added, Clash, Manager, NewDownload, Plan, Status};
+use hd_core::media::StreamChoice;
 use hd_mock::{MockFile, MockServer, pattern};
 
 const MIB: usize = 1024 * 1024;
@@ -448,6 +449,33 @@ fn a_link_to_a_file_already_in_the_list_becomes_its_mirror() {
     assert!(matches!(m.add_or_mirror(other_size), Added::New(_)), "sizes differ");
     let unknown = NewDownload { size: None, ..new(a.url("/z/f.bin"), &dir, false) };
     assert_eq!(m.add_or_mirror(unknown), Added::MirrorOf(late), "an unknown size matches by name, oldest first");
+}
+
+#[test]
+fn the_same_link_in_another_format_is_a_download_of_its_own() {
+    // The extension's "Download as" on a video already downloading (bugs.md 2026-12-05, a Facebook reel's MKV, AAC and
+    // MP3): each format makes its own file, so it's never folded into the running download as a mirror.
+    let dir = folder("formats");
+    let m = Manager::open(&dir).unwrap();
+    let stream = |choice: Option<StreamChoice>| NewDownload { stream: true, choice, ..new("https://example.com/v/master.m3u8".into(), &dir, false) };
+    let format = |mkv: bool, sound_only: bool, mp3: bool| Some(StreamChoice { mkv, sound_only, mp3, ..m.settings().stream_choice() });
+    let mp4 = m.add(stream(None));
+    let mkv = m.add_or_mirror(stream(format(true, false, false)));
+    let aac = m.add_or_mirror(stream(format(false, true, false)));
+    let mp3 = m.add_or_mirror(stream(format(false, false, true)));
+    for added in [mkv, aac, mp3] {
+        assert!(matches!(added, Added::New(_)), "another format is a new download, not a mirror: {added:?}");
+    }
+    let names: Vec<String> = m.rows().into_iter().map(|r| r.name).collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(["v.mp4", "v.mkv", "v.m4a", "v.mp3"].iter().all(|n| names.iter().any(|x| x == n)), "{names:?}");
+    // The same format again is still the same file: a mirror of it.
+    assert_eq!(m.add_or_mirror(stream(None)), Added::MirrorOf(mp4));
+    assert_eq!(m.add_or_mirror(stream(format(true, false, false))), Added::MirrorOf(mkv.id()));
+    // A whole MP4 file asked for as MKV is its own download too.
+    let file = m.add(new("https://example.com/w/clip.mp4".into(), &dir, false));
+    let as_mkv = m.add_or_mirror(NewDownload { choice: format(true, false, false), ..new("https://example.com/w/clip.mp4".into(), &dir, false) });
+    assert!(matches!(as_mkv, Added::New(n) if n != file), "{as_mkv:?}");
 }
 
 #[test]
