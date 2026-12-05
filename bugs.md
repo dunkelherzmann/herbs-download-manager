@@ -357,3 +357,8 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
+- [ ] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

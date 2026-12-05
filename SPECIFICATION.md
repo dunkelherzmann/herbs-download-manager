@@ -575,7 +575,7 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   core's tests on real YouTube sound (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
   (36.4 dB against 36.5). V0's bitrate follows the sound, as ffmpeg's does: 231 kb/s for a song from YouTube's 128
   kb/s AAC-LC, 97 kb/s for "Me at the zoo"'s plain speech. A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
-  example streams) gives its AAC-LC version for an MP3, even at a lower rate, and without one its MP3, else its HE-AAC. Sound the app can't make as good as it
+  example streams) gives its AAC-LC version for an MP3, even at a lower rate, and without one its HE-AAC. Sound the app can't make as good as it
   came is refused with the reason, and the file stays as it was saved (a stream's as `.m4a`, never an MP4 under an
   `.mp3` name):
   - more than two channels, because an MP3 holds two;
