@@ -1311,6 +1311,12 @@ impl Job {
         // drops, refuses or stalls gave before says nothing about a connection moved to it now.
         if !matches!(problem, Problem::Stopped | Problem::Moved | Problem::Slow) {
             source.each.store(0, Ordering::SeqCst);
+            // The finished source it was sent to for what that one gave turns it away or fails it: the others
+            // come first now, or one that goes on refusing would be asked again and again.
+            if self.conns[id].toward.load(Ordering::SeqCst) == src {
+                self.conns[id].toward.store(usize::MAX, Ordering::SeqCst);
+                *avoid = Some(src);
+            }
         }
         match problem {
             Problem::Stopped => false,
@@ -1838,13 +1844,13 @@ impl Job {
                     let let_down = on_the_figure && c.toward.load(Ordering::SeqCst) == src;
                     if let_down && delta > 0 && c.let_down.load(Ordering::SeqCst) {
                         c.toward.store(usize::MAX, Ordering::SeqCst);
-                        c.let_down.store(false, Ordering::SeqCst);
                         c.slow_ticks.store(0, Ordering::SeqCst);
                         self.forget_figures();
                         stale = true;
                     } else if self.can_take_over(src) {
-                        if let_down {
-                            c.let_down.store(true, Ordering::SeqCst);
+                        // Handed off against the connections receiving now, it starts over with the finished ones.
+                        if let_down || !on_the_figure {
+                            c.let_down.store(let_down, Ordering::SeqCst);
                         }
                         c.toward.store(if on_the_figure { from } else { usize::MAX }, Ordering::SeqCst);
                         c.handoff.store(true, Ordering::SeqCst);
@@ -1864,8 +1870,11 @@ impl Job {
         self.changed.notify_waiters();
     }
 
-    /// Forgets what each source's connections gave.
+    /// Forgets what each source's connections gave, and so which of them let a connection down.
     fn forget_figures(&self) {
+        for c in self.conns.iter() {
+            c.let_down.store(false, Ordering::SeqCst);
+        }
         for s in self.sources.read().unwrap().iter() {
             s.each.store(0, Ordering::SeqCst);
         }
@@ -2739,6 +2748,47 @@ mod tests {
         }
         assert!(job.conns[2].handoff.load(Ordering::SeqCst));
         assert_eq!(job.source(1).each.load(Ordering::SeqCst), 90_000);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_finished_source_that_turns_the_connection_away_is_not_gone_back_to_before_the_others() {
+        // Refused, dropped or stalled there: whatever the finished source had given no longer speaks for it.
+        let problems: [(&str, fn() -> Problem); 3] =
+            [("refused", || Problem::Refused), ("dropped", || Problem::Transient("reset".into())), ("stalled", || Problem::Stalled)];
+        for (label, problem) in problems {
+            let folder = scratch(&format!("away-{label}"));
+            let job = job(&folder, 32);
+            went_to_the_faster_finished_one(&job).await;
+            // It never got to receive there.
+            job.conns[2].source.store(usize::MAX, Ordering::SeqCst);
+            job.source(0).active.fetch_sub(1, Ordering::SeqCst);
+            // A refused connection then waits its turn.
+            let mut avoid = None;
+            let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 0, problem(), &mut avoid)).await;
+            *job.source(0).retry_at.lock().unwrap() = None;
+            job.hosts.lock().unwrap().clear();
+            let Pick::Use(next) = job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)) else { panic!("{label}") };
+            assert_eq!(next, 1, "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_handoff_against_live_connections_or_a_forgotten_figure_starts_the_count_over() {
+        let folder = scratch("over");
+        let job = job(&folder, 32);
+        let let_down = || job.conns[1].let_down.load(Ordering::SeqCst);
+        job.conns[1].let_down.store(true, Ordering::SeqCst);
+        for _ in 0..4 {
+            tick(&job, [100_000, 1_000, 100_000]);
+        }
+        assert!(job.conns[1].handoff.load(Ordering::SeqCst) && !let_down());
+        job.conns[1].let_down.store(true, Ordering::SeqCst);
+        job.forget_figures();
+        assert!(!let_down());
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
