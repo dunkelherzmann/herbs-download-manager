@@ -632,6 +632,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// A unit with too few bits gives no sound, and counts as one that couldn't be decoded.
+    #[test]
+    fn a_unit_with_too_few_bits_is_counted_as_undecoded() {
+        let (config, units) = units("youtube.m4a", 2);
+        let mut aac = Aac::new(&config).unwrap();
+        for unit in &units {
+            aac.decode(unit).unwrap();
+        }
+        assert_eq!((aac.units, aac.failed), (2, 0));
+        assert_eq!(aac.decode(&[]).map(|(_, _, samples)| samples.len()), Ok(0));
+        assert_eq!((aac.units, aac.failed), (3, 1));
+    }
+
     #[test]
     fn up_to_one_unit_in_20_may_be_damaged() {
         let mut aac = Aac::new(&units("youtube.m4a", 0).0).unwrap();
