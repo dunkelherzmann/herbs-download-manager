@@ -389,8 +389,8 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **The committed Linux control lists of the Keep on Top failure alert show the old message** (*found while cleaning up* 2026-12-05). `app/tests/snapshots/main_window/keep_on_top_failed_alert_linux_{dark,light}.controls.json` still read "GNOME couldn't run the Keep on Top helper"; a test run on Linux rewrites them with the current wording. They are written, not compared, so no test fails.
   - [ ] Linux
-- [ ] **Windows: `hdm.exe` carries no version details, so the Windows release run fails** (*found by the Adversary on #132* 2026-12-05). Only `app/build.rs` writes the Windows version resource; `hdm.exe` is built by `core`, whose build script writes none, so its product name and version are empty. `.github/workflows/release-windows.yml` checks all three files and throws on it (run 47522348090 on #132's branch, where the setup and the app carried the right version).
-  - [ ] Windows
+- [x] **Windows: `hdm.exe` carries no version details, so the Windows release run fails** (*found by the Adversary on #132* 2026-12-05). Only `app/build.rs` writes the Windows version resource; `hdm.exe` is built by `core`, whose build script writes none, so its product name and version are empty. `.github/workflows/release-windows.yml` checks all three files and throws on it (run 47522348090 on #132's branch, where the setup and the app carried the right version). `core/build.rs` now writes `hdm.exe`'s details (product name, version, command line description), linked into that program alone; `core/tests/hdm_details.rs` reads them back on Windows.
+  - [x] Windows
 - [x] **A slow mirror's other slow connections were never handed off** (*found in testing* 2026-12-05, looking into the slow-mirror test). Once the first slow connection marked its mirror Slow, only one source counted as usable, so the mirror's other slow connections were judged no more and kept their ranges at its speed unless they had fallen due in the same moment. They are now handed off too while another source can take them. A source that failed or changed is never brought back as Slow by a late slow answer. Fixed in #133.
   - [x] Mac
   - [x] Linux
