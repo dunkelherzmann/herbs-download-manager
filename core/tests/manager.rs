@@ -259,7 +259,9 @@ fn restart_discards_the_data_and_downloads_again() {
 #[test]
 fn connections_change_while_running_and_are_remembered() {
     let data = pattern(16 * MIB, 6);
-    let (_rt, s) = server(&data, Some(MIB as u64));
+    // 64 KiB/s a connection: 16 MiB outlasts the test's 20 s even on 7. At 1 MiB/s it finished within seconds, and on a
+    // slow runner the sources list was already empty when the test read it.
+    let (_rt, s) = server(&data, Some(64 * 1024));
     let dir = folder("connections");
     let m = Manager::open(&dir).unwrap();
     let id = m.add(new(s.url("/f.bin"), &dir, true));
@@ -989,11 +991,11 @@ fn cancel_discards_an_early_download_and_a_finished_one_is_adopted_as_finished()
 fn an_early_download_that_just_got_its_final_name_is_no_clash() {
     let data = pattern(MIB, 49);
     let (_rt, s) = server(&data, None);
-    s.update("/f.bin", |f| f.stall_after = Some(512 * 1024));
+    s.update("/f.bin", |f| f.stall_after = Some(256 * 1024));
     let dir = folder("early-renamed");
     let m = Manager::open(&dir).unwrap();
-    // One connection, so the download can't finish under the test: with more, the others fetched what the silent
-    // answer hadn't sent, and a slow runner found the file already whole.
+    // One connection, and each answer goes silent after a quarter of the file: with more connections, or half the file
+    // an answer, the rest could arrive under a slow test (the second time after the 20 s stall timeout) and finish it.
     m.set_settings(hd_core::settings::Settings { connections: 1, ..m.settings() });
     let files = dir.join("files");
     let token = m.start_early(&s.url("/f.bin"), &[], &files, Some("f.bin"));
