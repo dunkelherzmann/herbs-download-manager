@@ -303,8 +303,8 @@ No bugs reported yet.
   - [x] Android
 - [ ] **Android: ShotsTest's pictures of a loaded page wait in vain for hd-mock's page.html finds** (*found in review* 2026-12-04, session 31's picture run; it fails the same on 27031b0, before #103). After the new-tab pictures `ShotsTest.browsePictures` waits 60 s for page.html's finds (framed.mp4, at least 3 items, files) and fails in light and dark, so Browse's loaded-page pictures (the shield, Found on this page, a page's download) can't be taken; `browserPlacesPictures` waited the same way on its incognito page. BrowseTest's tests on the same page pass. `browserPlacesPictures` no longer needs the finds for its Tabs pictures; the cause isn't found yet.
   - [ ] Android
-- [ ] **Android: at the largest font size the Downloads tab's header and filter chips are cut off** (*found in review* 2026-12-05, session 33's pictures for #106). At the phone's font scale 2.0 the header's status line ("Nothing downloading · Que…") is cut off and runs under the filter chips, and the chips' labels are clipped at their top (seen behind About and Licence in its pictures). The pictures' controls.json gave the status line 18 dp, so the no-overlap check missed text its control clips. Needs pictures of Downloads at font scale 2.0.
-  - [ ] Android
+- [x] **Android: at the largest font size the Downloads tab's header and filter chips are cut off** (*found in review* 2026-12-05, session 33's pictures for #106). At the phone's font scale 2.0 the header's status line ("Nothing downloading · Que…") is cut off and runs under the filter chips, and the chips' labels are clipped at their top (seen behind About and Licence in its pictures). The pictures' controls.json gave the status line 18 dp, so the no-overlap check missed text its control clips. Needs pictures of Downloads at font scale 2.0. Fixed in #142: the title row grows past 52 dp when large text needs it and its line may take two; the search hint takes two lines instead of showing only "Search"; `MainScreenTest.atTheLargestTextTheHeaderAndChipsAreWhole` failed before and passes. (The chips grow by themselves: they were drawn over by the overflowing line.) The tab button's count is sized in dp, so it stays inside its square.
+  - [x] Android
 - [ ] **Android: the Designer's lows on browser screens this round didn't change** (*found in review* 2026-12-05, Designer round 5 of the mockup differences). Find in Page: the other matches are as strong as the current one (Gecko's magenta and green; find-reader.svg: pale yellow, current orange), Found on this page stays over the page while Find is open (the mockup has none), and ShotsTest's dark Find picture shows no match in sight (the Reviewer: the test types before the keyboard is up, so Gecko finds in the tall view; wait for the keyboard and the scroll). Delete browsing data?: the checkboxes sit 12 dp in from the text edge, its "stay" note comes after the choices (the mockup: under the title) and it shows no sizes (layout.md [95]: the cache's size, the kept languages'). The choice dialogs' Cancel is blue while Delete and Clear are in the main text colour. Every tab's title in Tabs is bold (tabs.svg: the current one only). Settings ▸ Browser has no picture with its whole group undimmed.
   - [ ] Android
 - [x] **Android mockups: regenerating drops the folded Found button from `browser.svg`** (*found in testing* 2026-12-05, session 38 landing #115). #98 added the folded Found button (its 5-found phone and the "none found" and "past 99" cards) to `design/android/browser.svg` and `browser-dark.svg` by hand, not in `mockups.py`, so running the generator took those panels out again. `mockups.py` now draws them (`found_fab`, the seventh phone of `browser()` and the cards beside it); regenerated, `browser.svg` renders pixel for pixel as committed, and `browser-dark.svg` differs only in its three orange number badges, which now use the dark theme's badge colour like every other dark picture (the hand edit had used the light one). Every other picture regenerates byte for byte. Fixed in #117.
@@ -418,6 +418,32 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
+  - [x] Android
+- [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
+  - [ ] Android
+- [ ] **Android: `MainScreenTest.deletingTheFileMovesItToTheTrashAndRestorePutsItBack` failed once with `CalledFromWrongThreadException`** (*found in testing* 2026-12-05, a 37-test run of the large-font branch). `AppModel.refresh` (its poll, on a background thread) ended in `View.requestLayout`; two runs of all 21 main screen tests right after passed. Not looked into yet.
+  - [ ] Android
+- [ ] **Android: two rare caption cases still show a line in Reader View** (*found in review* 2026-12-05, #139's Reviewer; low). The text of an `image-with-caption` block that has no caption class of its own, and a `carousel-caption` holding only a heading, stay after their picture is gone.
+  - [ ] Android
+- [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow; at large text History's Clear History button sits under its search field. The tab button's count is part of its icon and keeps the icon's size.
+  - [x] Android
+- [ ] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second.
+  - [ ] Android
+- [x] **Android: at the largest font size an empty screen's explanation ran behind the commands** (*found in review* 2026-12-05, the check of #142's pictures). Sign-ins on a narrow phone stopped at "para sus", the rest out of reach. Fixed in #142: empty screens scroll; `MainScreenTest.atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd` failed before and passes.
+  - [x] Android
+- [ ] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…".
+  - [ ] Android
+- [x] **Android: at the largest font size the search's result line cut the word searched** (*found in review* 2026-12-05, the Designer on #142's pictures). “1 de 2 descargas contienen “te…”. Fixed in #142: the line takes up to four lines at large text.
+  - [x] Android
+- [ ] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold.
+  - [ ] Android
+- [ ] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads “ninguna todavía” (should be “ninguno”); History's search result reads “1 de 1 página contienen” (“contiene”); the menu path breaks between ☰ and ▸.
+  - [ ] Android
+- [ ] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt).
+  - [ ] Android
+- [ ] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text.
+  - [ ] Android
 - [ ] **A failed machine check loses the window pictures it wrote** (*found in review* 2026-12-05, #140's Reviewer; low). `scripts/check-worker.sh` removes the worker's check folder even after a failure, and egui_kittest's `.new.png` and `.diff.png` go with it; only the log is kept. Copy them to `.build/check/failed/` before the removal when the run fails.
   - [ ] Linux
   - [ ] Windows
@@ -457,3 +483,7 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
+  - [ ] Android
+- [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
+  - [ ] Android

@@ -69,7 +69,7 @@ to facebook's top buttons".
   beside **Clear History…**; a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
   and Sign-ins; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
   Favorites and Site permissions have nothing there, only the row.
-- **The title row at the top** [102] (52 dp, the bar's colour, apart from the content as convention 12 asks), only on
+- **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line may take two; the bar's colour, apart from the content as convention 12 asks), only on
   tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
   "Trash" over "3 files · 4.1 GB"). No buttons in it; in selection mode it holds ✕ and "2 selected". A web page has
   no top bar (Edge).
@@ -91,13 +91,13 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Bottom button row | 48 dp tall (Facebook's row; Edge's is 52), five equal slots across the width |
 | Its icons | 24 dp Material Symbols (the drawn glyph about 18–20 dp, as Facebook's), one colour, no frame or box (☰ included); touch target the whole slot (72 × 48 dp), so Android's 48 dp minimum holds without drawing it |
 | Tab button | a 22 dp rounded square (5 dp corners, 1.9 dp line) with the count in 12 sp bold (10.5 sp for two digits) |
-| Address field, Search fields | 40 dp tall, fully rounded (20 dp), 8 dp from the screen's sides, 4 dp over the row; text 14 sp; leading icon 20 dp |
+| Address field, Search fields | 40 dp tall (a search field more when large text gives its hint two lines), fully rounded (20 dp), 8 dp from the screen's sides, 4 dp over the row; text 14 sp; leading icon 20 dp |
 | Shield chip in the address field | 26 dp tall, 44 dp wide, its count 11.5 sp bold |
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
 | Downloads' status line | the title row's second line (12.5 sp); Stop / Start Queue at the title row's right end, 14 dp from the edge, a 46 × 32 dp outlined pill with a 20 dp glyph |
-| Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
-| Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp: a 20 dp icon over an 11.5 sp word |
-| Title row | 52 dp; 20 sp bold, or 17 sp bold over 12.5 sp |
+| Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…; more at large text); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
+| Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, a name of several words on more lines where one has no room; when a word has no room in its share, the commands take a second line (six go three and three) |
+| Title row | 52 dp, more at large text; 20 sp bold, or 17 sp bold over 12.5 sp |
 | ☰ sheet | handle 32 × 4 dp, 12 dp from the top; grid tiles 44 × 36 dp (12 dp corners) with a 20 dp icon over an 11 sp name, 72 dp a grid row; text rows 40 dp, 15 sp |
 | Notes (Undo) | 44–48 dp, 8 dp over the bars; Found on this page goes up above a note, never under it |
 | List rows | downloads 76 dp, pages and tabs 64 dp; 15 sp over 12.5 sp |
@@ -370,7 +370,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
   - On the other screens ☰ is unchanged; Browse is the way into the browser, and these items are reached from there.
 - **History** [49], a full screen like Trash:
   - A tab [99]. **Title row:** "History" over "7 pages".
-  - **Over the button row:** **Search History** (a 40 dp field, as Search downloads) and **Clear History…** [50] beside it.
+  - **Over the button row:** **Search History** (a 40 dp field, as Search downloads) and **Clear History…** [50] beside it (under it at large text, so the field keeps its width).
   - **The list:** newest first, grouped by day under "Today", "Yesterday", then the weekday and date. Each row: the
     site's small icon, the page's title, then site · time. **Tap** opens the page in the browser. **✕** at the right
     end removes that page at once, with "“Blender 4.3” removed" and **Undo** [53].
