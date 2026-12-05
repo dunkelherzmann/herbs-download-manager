@@ -519,6 +519,19 @@ mod tests {
         assert_eq!(refused, Err(text_with("media.mp3.damaged", &[("error", "FDK AAC: OutputBufferTooSmall")])));
     }
 
+    /// A damaged unit FDK can conceal doesn't stop the conversion: it gives a whole block of stand-in sound.
+    #[test]
+    fn a_damaged_unit_gives_the_decoders_stand_in_sound() {
+        let (config, units) = units("youtube.m4a", 9);
+        let mut aac = Aac::new(&config).unwrap();
+        for unit in &units[..8] {
+            aac.decode(unit).unwrap();
+        }
+        // Cut to a third: FDK reports a parse error.
+        let damaged = &units[8][..units[8].len() / 3];
+        assert_eq!(aac.decode(damaged).map(|(_, channels, samples)| (channels, samples.len())), Ok((2, 2 * 1024)));
+    }
+
     #[test]
     fn only_a_block_with_samples_that_fit_is_taken() {
         let aac = Aac::new(&units("youtube.m4a", 0).0).unwrap();
