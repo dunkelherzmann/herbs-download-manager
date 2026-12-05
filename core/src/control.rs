@@ -254,6 +254,13 @@ pub fn default_data_dir() -> PathBuf {
     }
 }
 
+static SHOW: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// What a `show` request (a second launch) does in this copy: bring its window back. Set once, by an app with one.
+pub fn on_show(show: fn()) {
+    let _ = SHOW.set(show);
+}
+
 /// Starts listening for `hdm` and writes `control.json` to the list's data folder. `downloads` is the Downloads
 /// folder, used when Settings ▸ Save to (S1) is unset or gone.
 pub fn serve(manager: &Manager, downloads: PathBuf) -> std::io::Result<()> {
@@ -520,6 +527,14 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             }
             Answer { ok: true, message: Some(manager.links_tree(&r.ids).trim_end().to_string()), ..Default::default() }
         }
+        // A second launch of the app: the running copy brings its window back.
+        "show" => match SHOW.get() {
+            Some(show) => {
+                show();
+                Answer { ok: true, ..Default::default() }
+            }
+            None => Answer::error("This copy has no window to show."),
+        },
         "list" => {
             let filter = match r.filter.as_deref().unwrap_or("all") {
                 "all" => Filter::All,

@@ -614,3 +614,18 @@ fn a_naming_rules_subfolder_is_made_inside_the_save_folder() {
     assert_eq!(row.path.as_deref(), Some(dir.join("files/Music/Live/Band - Song.mp3").as_path()), "“..” can't leave the folder");
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+#[test]
+fn a_second_launch_asks_the_running_copy_to_show_its_window() {
+    static SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = folder("show");
+    let m = Manager::open(&dir).unwrap();
+    control::serve(&m, dir.join("files")).unwrap();
+    let show = Request { command: "show".into(), ..Default::default() };
+    assert!(!control::send(&dir, &show).unwrap().ok, "a copy with no window to show says so");
+    control::on_show(|| {
+        SHOWN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    assert!(control::send(&dir, &show).unwrap().ok);
+    assert_eq!(SHOWN.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

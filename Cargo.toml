@@ -1,13 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["core", "ffi", "tools/hd-mock", "tools/uniffi-bindgen"]
-# Each platform host is its own workspace, built only on its own machine.
-exclude = ["linux", "windows"]
+members = ["core", "ffi", "app", "tools/hd-mock", "tools/uniffi-bindgen"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+
+# Super reaches egui outside the Mac (Ctrl+Super+S and Ctrl+Super+T on Linux): vendor/egui-winit/PATCH.md.
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit" }
+egui = { path = "vendor/egui" }
 
 [profile.release]
 lto = "thin"

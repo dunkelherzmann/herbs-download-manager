@@ -140,11 +140,9 @@ impl Run<'_> {
                 self.host.command(&command, &ids, rest)
             }
             "sign-in" => {
-                let vault = self.manager.vault();
-                if vault.state() == crate::vault::State::NotChosen {
-                    vault.use_plain_text()?;
-                }
-                vault.save_sign_in(crate::vault::SignIn { site: arg(1)?, user: arg(2)?, password: arg(3)?, ..Default::default() })
+                // As the app's sign-in prompt does: kept until the app quits.
+                self.manager.vault().remember_for_session(crate::vault::SignIn { site: arg(1)?, user: arg(2)?, password: arg(3)?, ..Default::default() });
+                Ok(())
             }
             "setting" => {
                 let (key, value) = (arg(1)?, arg(2)?);

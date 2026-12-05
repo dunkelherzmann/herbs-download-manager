@@ -94,25 +94,24 @@ Every version builds from this repository with Rust (rustup).
 **macOS** (Apple silicon, the Xcode Command Line Tools):
 
 ```sh
-macos/scripts/build.sh --install   # builds dist/Herb's Download Manager.app and copies it to /Applications
-scripts/test.sh                    # Rust tests, then the app's self-check
-cargo run -p hd-mock               # local test server: a 64 MiB file and two mirrors
-scripts/check.sh                   # a pushed branch on the Mac, Linux and Windows machines (GitHub Actions checks pull requests too)
+app/scripts/build-mac.sh --install   # builds dist/Herb's Download Manager.app and copies it to /Applications
+scripts/test.sh                      # Rust tests, then the app's self-check and feature tests
+cargo run -p hd-mock                 # local test server: a 64 MiB file and two mirrors
+scripts/check.sh                     # a pushed branch on the Mac, Linux and Windows machines (GitHub Actions checks pull requests too)
 ```
 
 **Linux** (a Flatpak; needs `org.flatpak.Builder`, the GNOME 49 SDK and its Rust extension:
 `flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08`):
 
 ```sh
-sh linux/scripts/build.sh --install   # then: flatpak run org.herbsdownloadmanager.app
+sh app/scripts/build-linux.sh --install   # then: flatpak run org.herbsdownloadmanager.app
 ```
 
-**Windows** (the Visual Studio Build Tools): `build.ps1` puts the app and `hdm.exe` in `dist\` and on the Desktop,
-and `installer.ps1` turns them into the installer (it needs Inno Setup 6: `winget install JRSoftware.InnoSetup`).
+**Windows** (the Visual Studio Build Tools and Inno Setup 6: `winget install JRSoftware.InnoSetup`): puts the app and
+`hdm.exe` in `dist\`, with the portable zip and the installer.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File windows\scripts\build.ps1
-powershell -ExecutionPolicy Bypass -File windows\scripts\installer.ps1
+powershell -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1
 ```
 
 ## Privacy

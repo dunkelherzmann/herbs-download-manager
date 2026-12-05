@@ -6,8 +6,8 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 
 `tests/features.scenario` is run by each app through its own command code (`core/src/scenario.rs` has the language,
 and `DirectHost`, which runs it against the core alone in `cargo test`: a new `do` command needs it too):
-`macos/scripts/features.sh` (part of `scripts/test.sh`), `sh linux/scripts/features.sh` after `linux/scripts/build.sh
---install`, `powershell -ExecutionPolicy Bypass -File windows\scripts\features.ps1` after `windows\scripts\build.ps1`. A new feature gets
+`app/scripts/features.sh` on the Mac (part of `scripts/test.sh`) and on Linux, and `powershell -ExecutionPolicy Bypass
+-File app\scripts\features.ps1` on Windows. A new feature gets
 its steps there; each feature downloads into its own folder, and waits for its downloads to finish, because a link to a
 file another unfinished download fetches becomes its mirror. A host step refreshes the list before selecting rows: the list is
 refreshed only twice a second, and a command acts on the rows as the list last saw them (Resume once skipped a row it

@@ -188,6 +188,45 @@ fn deleting_a_running_download_stops_it_before_its_file_goes_to_the_trash() {
     assert!(std::fs::read_dir(dir.join("files")).unwrap().flatten().all(|e| e.path().extension().is_none_or(|x| x != "hdpart")));
 }
 
+// Delete Files for Good (his request, 2026-12-04): the files are erased, not sent to the Trash, a running download's
+// `.hdpart` too once it has stopped, and Undo brings nothing back.
+#[test]
+fn deleting_for_good_erases_the_files_and_leaves_nothing_to_undo() {
+    let data = pattern(4 * MIB, 7);
+    let (_rt, s) = server(&data, None);
+    let slow = pattern(8 * MIB, 8);
+    s.put("/slow.bin", { let mut f = MockFile::new(slow); f.rate = Some(256 * 1024); f });
+    let dir = folder("delete-for-good");
+    let m = Manager::open(&dir).unwrap();
+    m.use_trash_folder(&dir.join("Trash"));
+    let done = m.add(new(s.url("/f.bin"), &dir, true));
+    wait(&m, done, |s| *s == Status::Finished);
+    let finished = m.rows()[0].path.clone().unwrap();
+    // An earlier Remove from List, whose Undo a delete for good must not leave behind.
+    let listed = m.add(new(s.url("/f.bin"), &dir, true));
+    wait(&m, listed, |s| *s == Status::Finished);
+    let listed_file = m.rows()[0].path.clone().unwrap();
+    assert!(m.remove(&[listed], false).is_empty());
+    let running = m.add(new(s.url("/slow.bin"), &dir, true));
+    wait(&m, running, |s| *s == Status::Downloading);
+    let until = Instant::now() + Duration::from_secs(30);
+    while m.rows().iter().find(|r| r.id == running).unwrap().downloaded == 0 {
+        assert!(Instant::now() < until, "no data came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(m.remove_for_good(&[done, running]).is_empty(), "every file erased");
+    assert!(!finished.exists());
+    assert!(m.rows().is_empty());
+    let left: Vec<_> = std::fs::read_dir(dir.join("files")).unwrap().flatten().map(|e| e.path()).collect();
+    assert_eq!(left, vec![listed_file], "only the file removed from the list (not deleted) is left");
+    assert!(!dir.join("Trash").exists() || std::fs::read_dir(dir.join("Trash")).unwrap().next().is_none(), "nothing in the Trash");
+    for id in [done, running] {
+        assert!(!dir.join("state").join(format!("{id}.json")).exists(), "no progress file left for {id}");
+    }
+    assert_eq!(m.undo_remove(), 0, "nothing to bring back");
+    assert!(m.rows().is_empty());
+}
+
 #[test]
 fn restart_discards_the_data_and_downloads_again() {
     let data = pattern(4 * MIB, 5);

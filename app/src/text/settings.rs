@@ -1,0 +1,86 @@
+//! Settings' words (§ Settings, layout.md "Settings"), each control's hover text as the Mac and Linux apps have it.
+
+pub const TITLE: &str = "Settings";
+pub const DOWNLOADS: &str = "DOWNLOADS";
+pub const CONNECTIONS: &str = "CONNECTIONS";
+pub const SCHEDULER: &str = "SCHEDULER";
+pub const STREAMS: &str = "STREAMED VIDEO";
+pub const BROWSER: &str = "BROWSER";
+
+pub const SAVE_TO: &str = "Save downloads to:";
+pub const SAVE_TO_HOVER: &str = "The folder new downloads are saved to";
+pub const CHOOSE: &str = "Choose…";
+pub const CHOOSE_HOVER: &str = "Choose the folder new downloads are saved to";
+pub const USE_DOWNLOADS: &str = "Use Downloads";
+pub const USE_DOWNLOADS_HOVER: &str = "Save new downloads to your Downloads folder";
+pub const WHEN_EXISTS: &str = "When a file exists:";
+pub const WHEN_EXISTS_HOVER: &str = "What happens when a different file already has a new download's name";
+pub const EXISTS_ASK: &str = "Ask";
+pub const EXISTS_KEEP_BOTH: &str = "Keep both";
+pub const EXISTS_SKIP: &str = "Skip the new link";
+pub const EXISTS_REPLACE: &str = "Replace the existing file";
+pub const NOTIFY: &str = "Show a notification when a download finishes";
+pub const NOTIFY_HOVER: &str = "Show a notification each time a download finishes";
+pub const SERVER_DATE: &str = "Keep the server's date for finished files";
+pub const SERVER_DATE_HOVER: &str = "A finished file gets the date the server gives it (Last-Modified) instead of the time it finished downloading";
+pub const CHECKSUM_FILES: &str = "Look for checksum files next to the link";
+pub const CHECKSUM_FILES_HOVER: &str = "With no checksum set, check the file with the site's file.sha256 (or .sha512, .sha1, .md5)";
+pub const WATCH_CLIPBOARD: &str = "Watch the clipboard for links";
+pub const WATCH_CLIPBOARD_HOVER: &str = "Watch the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)";
+
+pub const PER_DOWNLOAD: &str = "Connections per download:";
+pub const PER_DOWNLOAD_HOVER: &str = "Connections a new download uses at most (1–32); New Download can choose another number";
+pub const PER_SERVER: &str = "Connections per server:";
+pub const PER_SERVER_HOVER: &str = "Connections a download opens to any one server (1–32), from its next start";
+pub const AT_ONCE: &str = "Downloads at once:";
+pub const AT_ONCE_HOVER: &str = "Downloads the queue runs at the same time (1–10)";
+pub const SPEED_LIMIT: &str = "Speed limit:";
+pub const LIMIT_TO: &str = "Limit to";
+pub const LIMIT_TO_HOVER: &str = "Limit the speed of all downloads together";
+pub const LIMIT_FIELD: &str = "Speed limit";
+pub const LIMIT_FIELD_HOVER: &str = "The most all downloads together may download each second";
+pub const LIMIT_UNIT: &str = "Speed limit unit";
+pub const LIMIT_UNIT_HOVER: &str = "Kilobytes or megabytes a second";
+pub const KB: &str = "KB/s";
+pub const MB: &str = "MB/s";
+pub const RETRIES: &str = "Retries per source:";
+pub const RETRIES_HOVER: &str = "Times a link or mirror is tried again after failing before it counts as failed (0–20)";
+pub const SERVER_LIMITS: &str = "Server limits:";
+pub const FORGET: &str = "Forget";
+pub const FORGET_HOVER: &str = "Forget every server's remembered limit; downloads learn them again";
+pub const FORGET_WHY: &str = "No server limits connections";
+
+pub const START_AT: &str = "Start the queue at";
+pub const START_HOVER: &str = "Start the queue at this time on the days chosen below";
+pub const STOP_AT: &str = "Stop the queue at";
+pub const STOP_HOVER: &str = "Stop the queue at this time; downloads still running pause and wait in the queue for the next start. A time before the start time is the next morning's";
+pub const START_TIME: &str = "Start time";
+pub const STOP_TIME: &str = "Stop time";
+pub const TIME_HOVER: &str = "Hours and minutes, as 07:30";
+pub const ON: &str = "On:";
+pub const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+pub const DAYS_FULL: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+pub const DAY_HOVER: &str = "Start the queue on {day}s";
+pub const WHEN_DONE: &str = "When the queue is done:";
+pub const WHEN_DONE_HOVER: &str = "Once the running queue has nothing left to download: quit the app, or put the computer to sleep or shut it down, after a minute's countdown you can cancel";
+pub const DONE_NOTHING: &str = "Do nothing";
+pub const DONE_QUIT: &str = "Quit";
+pub const DONE_SLEEP: &str = "Sleep";
+pub const DONE_SHUT_DOWN: &str = "Shut down";
+
+pub const QUALITY: &str = "Video stream quality:";
+pub const QUALITY_HOVER: &str = "The quality a streamed video is downloaded in: the best one up to this size, or the smallest when every one is bigger";
+pub const HIGHEST: &str = "Highest";
+pub const SOUND: &str = "Sound language:";
+pub const SOUND_HOVER: &str = "For a stream with sound in several languages: the one to download. When the stream doesn't have it, its own sound is taken";
+pub const STREAMS_OWN: &str = "The stream's own";
+pub const SUBTITLES: &str = "Subtitles:";
+pub const SUBTITLES_HOVER: &str = "Subtitles a streamed video's file keeps, as tracks a player can turn on: none, every language the stream has, or one language";
+pub const SUBTITLES_NONE: &str = "None";
+pub const SUBTITLES_ALL: &str = "All";
+
+pub const EXTENSION: &str = "Browser extension:";
+pub const SHOW_EXTENSION: &str = "Show Extension Folder";
+pub const SHOW_EXTENSION_HOVER: &str = "Show the extension that hands Chrome's, Edge's, Brave's, Vivaldi's and Firefox's downloads to the app";
+pub const EXTENSION_HELP: &str = "Chrome, Edge, Brave and Vivaldi load it unpacked;\nFirefox as a temporary add-on.";
+pub const EXTENSION_FAILED: &str = "The extension can't be written to the app's folder";

@@ -2,8 +2,8 @@
 # Puts the browser extension in the Downloads folder as "Herb's DM extension <version>" (Herbert, 2026-11-10: each new
 # version of the extension goes there with its version in the name), for Load Unpacked. A version already there is
 # left alone. On the Mac, each version's Edge Add-ons package goes there too, as "Herb's DM extension <version> - Edge
-# store.zip", ready to upload as the listing's update (Herbert, 2026-11-26). Run by macos/scripts/build.sh and
-# linux/scripts/build.sh when they install.
+# store.zip", ready to upload as the listing's update (Herbert, 2026-11-26). Run by app/scripts/build-mac.sh and
+# app/scripts/build-linux.sh when they install.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$ROOT/extension/manifest.json" | head -1)"

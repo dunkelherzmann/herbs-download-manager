@@ -3,6 +3,15 @@
 Read `~/.agents/library/herberts-preferences/SKILL.md` first (Herbert's global CLAUDE.md says so). `SPECIFICATION.md`
 is the product, `enhancements.md` and `bugs.md` the record of requests.
 
+## The desktop app
+
+Herb's DM on the Mac, Linux and Windows is the egui app in `app/`: the one desktop app, the original, and the only
+one maintained. The Swift, GTK and Win32 apps it replaced were a trial and were removed on 2026-12-05 (his words:
+"the egui version of the app should be the only version"); git history keeps them. Never call it a rewrite, port or
+branch in text, versions or names; its builds number 0.2.N (`VERSION` 0.2). Build it with `app/scripts/build-mac.sh
+[--install] [--zip]` on the Mac, `app/scripts/build-linux.sh --install` on Linux and `app\scripts\package-windows.ps1`
+on Windows; its packaging files (icons, the Flatpak manifest, the installer) are in `app/packaging/`.
+
 ## Android
 
 The Android app lives in `android/` (Jetpack Compose over UniFFI, the same `core/`, `ffi/` and `extension/`; joined
@@ -19,7 +28,7 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
   origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
   publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The two Windows
   files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them),
-  with `windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't
+  with `app/packaging/windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't
   code-signed: SignPath Foundation declined, and paid signing isn't wanted). On Linux, run a command in a build folder with `flatpak build build CMD`, not
   `flatpak-builder --run`: since fusermount3 3.18 on the Linux machine, `--run` fails with "Failure spawning rofiles-fuse"
   (2026-11-20; it also exits 1 even for `true`).
@@ -58,19 +67,16 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
 
 - Never quit, relaunch or click in Herbert's running copy. Run a test copy from `dist/` with `HD_DATA_DIR` (and
   `HD_DOWNLOADS_DIR`) set to a scratch folder: it keeps its own list and its own UI settings. Read windows by the
-  test copy's pid (`CGWindowListCopyWindowInfo`), or with computer-use when his copy isn't running. `build.sh
-  --install` leaves his running copy alone; the new build loads at his next launch.
+  test copy's pid (`CGWindowListCopyWindowInfo`), or with computer-use when his copy isn't running.
+  `app/scripts/build-mac.sh --install` leaves his running copy alone; the new build loads at his next launch.
+  A test copy's window looks like his app: he took one's test downloads ("Facebook mp3.mp3") for a bug (2026-12-05).
+  Name test downloads as tests ("TEST reel as AAC") and quit the test copy as soon as its check is done.
 - Keys in a Mac test copy: Master Control's `click`/`key` with `window` answer `focus_refused` for it (2026-11-27),
   though `lsappinfo front` shows its pid in front. Bring it forward with a real click at a point of a screenshot of its
   window (no `window`), press its buttons with `press`, and send keys with System Events (`key code N`) only after
-  checking `lsappinfo front` is the test copy's pid. Herbert said he yields the Mac for tests when asked with a
-  pop-up (`display dialog ... giving up after 5`); say when it's his again (`display notification`).
-- Code reached while `AppModel` is being made (its first `refresh()`, observers, anything `init` calls) must not read
-  `AppModel.shared`: the app traps at launch with "dispatch_once ... trying to lock recursively". Pass the model or its
-  manager in instead (hit twice: hdm's control server, the scheduler's countdown).
-- AppKit saves window frames, split views and table columns (`setFrameAutosaveName`, `autosaveName`) in the app's
-  standard defaults, which test copies share with his copy: name them through `TestCopy.autosave(_:)` so a test run
-  never changes his layout. A new list column needs a one-time move into place, since a saved layout puts it last.
+  checking `lsappinfo front` is the test copy's pid. Test on the Mac through Master Control without
+  needing him (his rule, 2026-12-04): its `take_over` asks only when he is using the Mac; never a `display dialog`
+  of your own, and read the result yourself (`screenshot`, `log stream`).
 - A web view the app runs out of sight (the page player, YouTube's page; WKWebView, WebKitGTK, WebView2) must sit in
   a shown but invisible window (off every screen, transparent, ignoring the mouse): outside one its video never
   really plays, YouTube gives only a cold token and refuses the stream after ~5 MB, and timers slow down. On the Mac
@@ -78,7 +84,7 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
 
 ## More notes (read when the step needs them)
 
-- Building, running or testing the Linux or Windows app (Flatpak, cargo in the SDK, `.ps1` through Master Control, Win32 traps,
+- Building, running or testing the app on Linux or Windows (Flatpak, cargo in the SDK, `.ps1` through Master Control,
   the installer, stopping a test copy): read `docs/agents/linux-windows.md` first.
 - Any change to `extension/` or a test in a browser (Node harness, popup preview, headless and signed-in Edge,
   embedded frames, Downloads copies): read `docs/agents/extension.md` first.

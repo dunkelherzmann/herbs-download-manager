@@ -322,6 +322,14 @@ struct Queue {
     quitting: bool,
 }
 
+/// What `remove` does with a download's files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Files {
+    Keep,
+    Trash,
+    Erase,
+}
+
 /// The download list. Cheap to clone; every clone is the same list.
 #[derive(Clone)]
 pub struct Manager {
@@ -353,6 +361,16 @@ impl Manager {
     }
 
     pub fn open_with(dir: &Path, tuning: Tuning) -> std::io::Result<Manager> {
+        Self::open_inner(dir, tuning, true)
+    }
+
+    /// Opens the list as the desktop app does: a sign-in asked for when a server wants one is kept in memory until
+    /// the app quits, and none is ever read from or written to disk (the browser hands over its own cookies).
+    pub fn open_forgetting_sign_ins(dir: &Path) -> std::io::Result<Manager> {
+        Self::open_inner(dir, Tuning::default(), false)
+    }
+
+    fn open_inner(dir: &Path, tuning: Tuning, saved_sign_ins: bool) -> std::io::Result<Manager> {
         std::fs::create_dir_all(dir.join("state"))?;
         let entries: Vec<Entry> = match std::fs::read(dir.join("downloads.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other)?,
@@ -400,7 +418,7 @@ impl Manager {
                 app_trash: Mutex::new(None),
                 last_removed: Mutex::new(Vec::new()),
                 learned: Arc::new(crate::hosts::Learned::open(Some(dir))),
-                vault: Arc::new(crate::vault::Vault::open(Some(dir))),
+                vault: Arc::new(crate::vault::Vault::open(saved_sign_ins.then_some(dir))),
                 early: Mutex::new(Vec::new()),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
             }),
@@ -930,6 +948,18 @@ impl Manager {
     /// `.hdpart` of an unfinished one) to the Trash, never erasing them. Returns the files that couldn't go to the
     /// Trash (a volume without one): they are left where they are.
     pub fn remove(&self, ids: &[u64], delete_files: bool) -> Vec<PathBuf> {
+        self.remove_with(ids, if delete_files { Files::Trash } else { Files::Keep })
+    }
+
+    /// Delete Files for Good (the desktop apps' Delete alert, 2026-12-04): removes these downloads and erases their
+    /// files (the finished file, or the `.hdpart` and a stream's pieces), never through any Trash, and leaves nothing
+    /// for Undo. Returns the files that couldn't be erased.
+    pub fn remove_for_good(&self, ids: &[u64]) -> Vec<PathBuf> {
+        self.remove_with(ids, Files::Erase)
+    }
+
+    fn remove_with(&self, ids: &[u64], what: Files) -> Vec<PathBuf> {
+        let delete_files = what != Files::Keep;
         let removed: Vec<Slot> = {
             let mut slots = self.inner.slots.lock().unwrap();
             let (gone, kept): (Vec<Slot>, Vec<Slot>) = slots.drain(..).partition(|s| ids.contains(&s.entry.id));
@@ -938,7 +968,7 @@ impl Manager {
         };
         let mut kept = Vec::new();
         let mut undo = Vec::new();
-        let app_trash = self.app_trash();
+        let app_trash = if what == Files::Erase { None } else { self.app_trash() };
         for r in removed.iter().filter_map(|s| s.running.as_ref()) {
             r.control.pause();
         }
@@ -966,6 +996,11 @@ impl Manager {
                 }
                 _ => Vec::new(),
             };
+            if what == Files::Erase {
+                let _ = std::fs::remove_file(self.state_file(entry.id));
+                kept.extend(files.into_iter().filter(|f| if f.is_dir() { std::fs::remove_dir_all(f).is_err() } else { std::fs::remove_file(f).is_err() }));
+                continue;
+            }
             match &app_trash {
                 // The app's own Trash keeps each download with its files, so Restore and Undo can put both back.
                 Some(trash) => {
@@ -973,11 +1008,17 @@ impl Manager {
                     undo.push(removed);
                     kept.extend(not_moved);
                 }
+                // The system's Trash (the desktop apps): Undo brings the entry back; its files, if they went, are put
+                // back from the Trash itself.
                 None => {
-                    let _ = std::fs::remove_file(self.state_file(entry.id));
+                    undo.push(self.keep_for_undo(&entry));
                     kept.extend(files.into_iter().filter(|f| self.trash(f).is_err()));
                 }
             }
+        }
+        if what == Files::Erase {
+            // Nothing of a delete for good comes back, and an older Delete's Undo would bring back the wrong thing.
+            self.inner.last_removed.lock().unwrap().clear();
         }
         self.remember_removed(undo);
         self.save();

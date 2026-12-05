@@ -77,7 +77,7 @@ fn manifest(host: &Path, firefox: bool) -> Vec<u8> {
     serde_json::to_vec_pretty(&m).unwrap_or_default()
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", windows)))]
 /// Edge's "External Extensions" file for the store extension (the Mac and Linux): Edge installs the extension from
 /// Edge Add-ons at its next start, turned off until the user turns it on.
 fn edge_external(edge_data: &Path) -> (PathBuf, Vec<u8>) {

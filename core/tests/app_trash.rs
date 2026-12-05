@@ -381,3 +381,30 @@ fn a_file_that_cant_be_moved_makes_no_item() {
     assert!(m.trash_file(&dir.join("files").join("gone.zip")).is_err());
     assert_eq!(std::fs::read_dir(dir.join("Trash")).unwrap().count(), 0, "no empty item left");
 }
+
+/// The desktop apps have no Trash of their own (files go to the system's), yet Remove from List can be undone there
+/// too (design/desktop/layout.md, "Ways back"): the entries come back; files that went to the system's Trash stay
+/// there, to be put back from it.
+#[test]
+fn undo_puts_entries_back_without_an_app_trash() {
+    let data = pattern(MIB, 12);
+    let (_rt, s) = server(&data, None);
+    let dir = folder("undo-desktop");
+    let m = Manager::open(&dir).unwrap();
+    m.use_trash_folder(&dir.join("system-trash"));
+    let a = idle(&m, &dir, "a.zip");
+    let b = idle(&m, &dir, "b.zip");
+    m.remove(&[a, b], false);
+    assert!(m.rows().is_empty());
+    assert_eq!(m.undo_remove(), 2);
+    assert_eq!(numbered(&m), [(a, "a.zip".into()), (b, "b.zip".into())]);
+    assert_eq!(m.undo_remove(), 0, "only once");
+
+    let id = m.add(new(s.url("/f.bin"), &dir));
+    wait(&m, id, |s| *s == Status::Finished);
+    let path = m.rows().into_iter().find(|r| r.id == id).unwrap().path.unwrap();
+    assert!(m.remove(&[id], true).is_empty());
+    assert!(!path.exists() && dir.join("system-trash").join("f.bin").exists(), "the file is in the system's Trash");
+    assert_eq!(m.undo_remove(), 1);
+    assert!(m.rows().iter().any(|r| r.id == id && r.name == "f.bin"), "its entry is back");
+}

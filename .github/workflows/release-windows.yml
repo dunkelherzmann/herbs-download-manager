@@ -51,25 +51,22 @@ jobs:
       run:
         shell: pwsh
     steps:
-      # All history and origin/main, for the version number (scripts/version.sh, windows/scripts/build.ps1).
+      # All history and origin/main, for the version number (scripts/version.sh, app/scripts/package-windows.ps1).
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Build the app and hdm.exe
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File windows\scripts\build.ps1 -NoDesktop
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $version = (Get-Content version.txt -Raw).Trim()
-          "VERSION=$version" >> $env:GITHUB_ENV
-      - name: Build the installer
+      # The app, hdm.exe and the installer (Inno Setup 6), in dist\.
+      - name: Build the app, hdm.exe and the installer
         run: |
           if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --no-progress -y
           }
-          powershell -NoProfile -ExecutionPolicy Bypass -File windows\scripts\installer.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content version.txt -Raw).Trim()
+          "VERSION=$version" >> $env:GITHUB_ENV
       # The zip holds a folder with both programs: hdm.exe must stay beside the app (the browser's native host).
       - name: Zip the app and check both files
         run: |
@@ -78,7 +75,7 @@ jobs:
           New-Item -ItemType Directory -Force release, stage\'Herbs Download Manager' | Out-Null
           Copy-Item dist\HerbsDownloadManager.exe, dist\hdm.exe stage\'Herbs Download Manager'
           Compress-Archive -Path stage\'Herbs Download Manager' -DestinationPath release\$zip
-          Copy-Item dist\$setup, windows\install-windows.ps1 release\
+          Copy-Item dist\$setup, app\packaging\windows\install-windows.ps1 release\
           $errors = $null
           [void][Management.Automation.Language.Parser]::ParseFile("$PWD\release\install-windows.ps1", [ref]$null, [ref]$errors)
           if ($errors) { throw "install-windows.ps1 doesn't parse: $errors" }
@@ -91,7 +88,7 @@ jobs:
             $name = "$($info.ProductName)".Trim()
             $version = "$($info.ProductVersion)".Trim()
             Write-Host "$f : $name $version"
-            if ($name -ne "Herb's Download Manager" -or $version -ne $env:VERSION) {
+            if ($name -notin @("Herb's Download Manager", "Herb$([char]0x2019)s Download Manager") -or $version -ne $env:VERSION) {
               throw "$f says $name $version, not Herb's Download Manager $env:VERSION"
             }
           }

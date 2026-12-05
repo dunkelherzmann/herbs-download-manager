@@ -1,0 +1,250 @@
+//! The app's colours for light and dark: macOS 27's Finder on the Mac, GNOME Files on Linux and File Explorer
+//! on Windows (sampled on the machines for Gallery Syncher). Only the colours: the layout and the shapes are
+//! the app's own, the same on every system.
+//!
+//! The dark values keep the steps between the parts of a Finder window as captured on macOS 27
+//! (sidebar a little darker than the content, bars a little lighter, controls lighter still), on
+//! the system's window colour. The light values are the system's colours for the light
+//! appearance; no light Finder window was looked at.
+
+use egui::{Color32, CornerRadius, Stroke};
+
+/// The colours the window is drawn with that egui's own style has no place for.
+#[derive(Clone, Copy)]
+pub struct Palette {
+    /// The list and the contact's panel.
+    pub content: Color32,
+    /// The panel of address books.
+    pub sidebar: Color32,
+    /// The toolbar and the status bar.
+    pub bar: Color32,
+    /// A button, and one under the pointer or pressed.
+    pub capsule: Color32,
+    pub capsule_on: Color32,
+    pub secondary: Color32,
+    pub separator: Color32,
+    pub danger: Color32,
+    /// The red behind white words, on a button that deletes: solid on every system.
+    pub danger_fill: Color32,
+    /// A finished part of a download (the segments bar's green).
+    pub success: Color32,
+}
+
+const fn grey(value: u8) -> Color32 {
+    Color32::from_gray(value)
+}
+
+pub fn palette(dark: bool) -> Palette {
+    #[cfg(target_os = "linux")]
+    return gnome(dark);
+    #[cfg(windows)]
+    return explorer(dark);
+    #[allow(unreachable_code)]
+    if dark {
+        Palette { content: grey(0x1e), sidebar: grey(0x1b), bar: grey(0x26), capsule: grey(0x38), capsule_on: grey(0x4c), secondary: grey(0x9a), separator: grey(0x39), danger: Color32::from_rgb(0xff, 0x42, 0x45), danger_fill: Color32::from_rgb(0xff, 0x42, 0x45), success: Color32::from_rgb(0x30, 0xd1, 0x58) }
+    } else {
+        Palette { content: grey(0xff), sidebar: grey(0xf3), bar: grey(0xf9), capsule: grey(0xec), capsule_on: grey(0xdc), secondary: grey(0x80), separator: grey(0xe6), danger: Color32::from_rgb(0xff, 0x38, 0x3c), danger_fill: Color32::from_rgb(0xff, 0x38, 0x3c), success: Color32::from_rgb(0x34, 0xc7, 0x59) }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn gnome(dark: bool) -> Palette {
+    let rgb = Color32::from_rgb;
+    if dark {
+        Palette { content: rgb(0x1d, 0x1d, 0x20), sidebar: rgb(0x2e, 0x2e, 0x32), bar: rgb(0x26, 0x26, 0x29), capsule: rgb(0x33, 0x33, 0x36), capsule_on: rgb(0x4c, 0x4c, 0x52), secondary: rgb(0x9f, 0x9f, 0xa1), separator: rgb(0x48, 0x48, 0x4c), danger: rgb(0xff, 0x93, 0x8c), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
+    } else {
+        Palette { content: grey(0xff), sidebar: rgb(0xeb, 0xeb, 0xed), bar: grey(0xf7), capsule: grey(0xec), capsule_on: grey(0xdf), secondary: rgb(0x80, 0x80, 0x84), separator: rgb(0xdb, 0xdb, 0xdc), danger: rgb(0xc0, 0x1c, 0x28), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
+    }
+}
+
+#[cfg(windows)]
+fn explorer(dark: bool) -> Palette {
+    if dark {
+        Palette { content: grey(0x19), sidebar: grey(0x19), bar: grey(0x1c), capsule: grey(0x2d), capsule_on: grey(0x38), secondary: grey(0x9d), separator: grey(0x2b), danger: Color32::from_rgb(0xff, 0x99, 0xa4), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x6c, 0xcb, 0x5f) }
+    } else {
+        Palette { content: grey(0xff), sidebar: grey(0xf9), bar: grey(0xf7), capsule: grey(0xf0), capsule_on: grey(0xe5), secondary: grey(0x76), separator: grey(0xe5), danger: Color32::from_rgb(0xc4, 0x2b, 0x1c), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x0f, 0x7b, 0x0f) }
+    }
+}
+
+/// The colours of egui's own parts for each system.
+struct Base {
+    label: Color32,
+    sheet: Color32,
+    field: Color32,
+    stripe: Color32,
+    link: Color32,
+    selection: Color32,
+    /// A tick box or radio button, visible on every row.
+    tick: Color32,
+}
+
+fn base(dark: bool) -> Base {
+    let rgb = Color32::from_rgb;
+    #[cfg(target_os = "linux")]
+    return if dark {
+        Base { label: grey(0xff), sheet: rgb(0x36, 0x36, 0x3a), field: rgb(0x2a, 0x2a, 0x2d), stripe: rgb(0x22, 0x22, 0x25), link: rgb(0x78, 0xae, 0xed), selection: rgb(0x00, 0x73, 0xe5), tick: grey(0x5c) }
+    } else {
+        Base { label: rgb(0x2f, 0x2f, 0x34), sheet: grey(0xff), field: grey(0xff), stripe: grey(0xf7), link: rgb(0x00, 0x62, 0xc4), selection: rgb(0x00, 0x73, 0xe5), tick: grey(0xc8) }
+    };
+    #[cfg(windows)]
+    return if dark {
+        Base { label: grey(0xff), sheet: grey(0x20), field: grey(0x2d), stripe: grey(0x1d), link: rgb(0x99, 0xeb, 0xff), selection: rgb(0x00, 0x5f, 0xb8), tick: grey(0x5c) }
+    } else {
+        Base { label: grey(0x1a), sheet: grey(0xf9), field: grey(0xff), stripe: grey(0xfa), link: rgb(0x00, 0x3e, 0x92), selection: rgb(0x00, 0x67, 0xc0), tick: grey(0xc8) }
+    };
+    #[allow(unreachable_code)]
+    if dark {
+        // The stripe is the system's second row colour: 5% white on dark, #f4f5f5 on light.
+        Base { label: grey(0xdd), sheet: grey(0x2a), field: grey(0x30), stripe: grey(0x29), link: rgb(0x41, 0x9c, 0xff), selection: rgb(0x00, 0x59, 0xd1), tick: grey(0x5c) }
+    } else {
+        Base { label: grey(0x26), sheet: grey(0xf6), field: grey(0xff), stripe: rgb(0xf4, 0xf5, 0xf5), link: rgb(0x00, 0x68, 0xda), selection: rgb(0x00, 0x64, 0xe1), tick: grey(0xc8) }
+    }
+}
+
+/// The system's accent colour (the selection's, before a list pales it for its rows).
+pub fn accent(dark: bool) -> Color32 {
+    base(dark).selection
+}
+
+/// A toggled glyph's colour: the accent, lighter in dark mode so it reads on a grey tile.
+pub fn accent_glyph(dark: bool) -> Color32 {
+    if dark { base(dark).link } else { base(dark).selection }
+}
+
+/// The palette for the appearance this part of the window is drawn in.
+pub fn of(ui: &egui::Ui) -> Palette {
+    palette(ui.visuals().dark_mode)
+}
+
+fn visuals(dark: bool) -> egui::Visuals {
+    let p = palette(dark);
+    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    let b = base(dark);
+    let label = b.label;
+    let radius = CornerRadius::same(6);
+    v.panel_fill = p.content;
+    v.window_fill = b.sheet;
+    v.extreme_bg_color = p.content;
+    v.text_edit_bg_color = Some(b.field);
+    v.faint_bg_color = b.stripe;
+    v.weak_text_color = Some(p.secondary);
+    v.hyperlink_color = b.link;
+    v.selection.bg_fill = b.selection;
+    v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+    v.window_corner_radius = CornerRadius::same(12);
+    v.menu_corner_radius = CornerRadius::same(8);
+    v.window_stroke = Stroke::new(1.0, p.separator);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.separator);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, label);
+    for (widget, fill) in [(&mut v.widgets.inactive, p.capsule), (&mut v.widgets.hovered, p.capsule_on), (&mut v.widgets.active, p.capsule_on), (&mut v.widgets.open, p.capsule_on)] {
+        // Tick boxes and radio buttons are filled with this one, buttons with the weak one.
+        widget.bg_fill = b.tick;
+        widget.weak_bg_fill = fill;
+        widget.bg_stroke = Stroke::NONE;
+        widget.fg_stroke = Stroke::new(1.0, label);
+        widget.corner_radius = radius;
+        widget.expansion = 0.0;
+    }
+    v.widgets.noninteractive.corner_radius = radius;
+    v
+}
+
+/// Gives the window its fonts, sizes, spacing and both sets of colours.
+pub fn install(ctx: &egui::Context) {
+    // The Mac's own font on the Mac; elsewhere Inter, which is close to it and travels inside the app,
+    // so the three versions look alike whatever fonts a machine has.
+    #[cfg(target_os = "macos")]
+    let font = std::fs::read("/System/Library/Fonts/SFNS.ttf").ok();
+    #[cfg(not(target_os = "macos"))]
+    let font = Some(include_bytes!("../assets/Inter-Variable.ttf").to_vec());
+    if let Some(bytes) = font {
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("system".into(), egui::FontData::from_owned(bytes).into());
+        fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "system".into());
+        ctx.set_fonts(fonts);
+    }
+    ctx.set_visuals_of(egui::Theme::Dark, visuals(true));
+    ctx.set_visuals_of(egui::Theme::Light, visuals(false));
+    ctx.all_styles_mut(|style| {
+        use egui::{FontFamily::Proportional, FontId, TextStyle};
+        style.text_styles.insert(TextStyle::Body, FontId::new(13.5, Proportional));
+        style.text_styles.insert(TextStyle::Button, FontId::new(13.5, Proportional));
+        style.text_styles.insert(TextStyle::Small, FontId::new(11.0, Proportional));
+        style.text_styles.insert(TextStyle::Heading, FontId::new(19.0, Proportional));
+        style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+        style.spacing.button_padding = egui::vec2(10.0, 4.0);
+        style.spacing.interact_size.y = 26.0;
+        // Hover texts as narrow as the Mac's, so they open below their control and cover little.
+        style.spacing.tooltip_width = 300.0;
+        // A list that scrolls shows so at rest, with a thin bar beside what is in it.
+        style.spacing.scroll.floating_width = 4.0;
+        style.spacing.scroll.floating_allocated_width = 8.0;
+        style.spacing.scroll.dormant_handle_opacity = 0.35;
+    });
+}
+
+/// Bold, from the variable font's weight axis (SF on the Mac, Inter elsewhere).
+pub fn bold(text: impl Into<egui::RichText>) -> egui::RichText {
+    text.into().variation("wght", 680.0)
+}
+
+/// Follows the desktop's light or dark on Linux. winit doesn't ask the desktop there (on Wayland a window's theme is
+/// only what the app sets), so egui knew no system theme and drew dark always. The portal's color-scheme says it,
+/// inside the Flatpak and out: 1 prefers dark; 0 (no preference) and 2 are light, as GNOME draws them. A change
+/// (SettingChanged) turns the window at once. The window opened again after a close brings its own context.
+#[cfg(target_os = "linux")]
+pub fn follow_desktop(ctx: &egui::Context) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, Once};
+    use zbus::zvariant::OwnedValue;
+
+    static DARK: AtomicBool = AtomicBool::new(false);
+    static LIVE: Mutex<Option<egui::Context>> = Mutex::new(None);
+    static STARTED: Once = Once::new();
+    const PORTAL: &str = "org.freedesktop.portal.Desktop";
+    const PATH: &str = "/org/freedesktop/portal/desktop";
+    const SETTINGS: &str = "org.freedesktop.portal.Settings";
+
+    fn scheme(value: &OwnedValue) -> Option<u32> {
+        // ReadOne answers the number; the older Read wraps it in one more variant.
+        u32::try_from(value).ok().or_else(|| match &**value {
+            zbus::zvariant::Value::Value(inner) => u32::try_from(&**inner).ok(),
+            _ => None,
+        })
+    }
+    // A window's frame reads the scheme when it's made; a change while it's open needs telling (`frames`).
+    fn set(dark: bool, frames: bool) {
+        DARK.store(dark, Ordering::SeqCst);
+        if let Some(ctx) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            ctx.options_mut(|o| o.fallback_theme = if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            if frames {
+                let theme = if dark { egui::SystemTheme::Dark } else { egui::SystemTheme::Light };
+                for id in ctx.input(|i| i.raw.viewports.keys().copied().collect::<Vec<_>>()) {
+                    ctx.send_viewport_cmd_to(id, egui::ViewportCommand::SetTheme(theme));
+                }
+            }
+            ctx.request_repaint();
+        }
+    }
+
+    *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(ctx.clone());
+    STARTED.call_once(|| {
+        let Ok(bus) = zbus::blocking::Connection::session() else { return };
+        let read = |method: &str| -> Option<u32> {
+            let reply = bus.call_method(Some(PORTAL), PATH, Some(SETTINGS), method, &("org.freedesktop.appearance", "color-scheme")).ok()?;
+            scheme(&reply.body().deserialize::<OwnedValue>().ok()?)
+        };
+        DARK.store(read("ReadOne").or_else(|| read("Read")) == Some(1), Ordering::SeqCst);
+        std::thread::spawn(move || {
+            let Ok(proxy) = zbus::blocking::Proxy::new(&bus, PORTAL, PATH, SETTINGS) else { return };
+            let Ok(signals) = proxy.receive_signal("SettingChanged") else { return };
+            for signal in signals {
+                let Ok((space, key, value)) = signal.body().deserialize::<(String, String, OwnedValue)>() else { continue };
+                if space == "org.freedesktop.appearance" && key == "color-scheme" {
+                    set(scheme(&value) == Some(1), true);
+                }
+            }
+        });
+    });
+    set(DARK.load(Ordering::SeqCst), false);
+}

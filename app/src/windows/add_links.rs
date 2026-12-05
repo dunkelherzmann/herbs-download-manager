@@ -1,0 +1,484 @@
+//! Add Links (§5.3, design/desktop/add-links.png): the links, each ticked, with its name, size, folder and link, as
+//! its server or page says; a filter, Check All and Uncheck All; "Treat as mirrors of one file", "Only the sound of
+//! streamed videos", Save to; the summary and Cancel · Add · Download. Links dropped on it or added later join the
+//! list.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use egui::{Align, Layout, RichText, Sense, Ui, vec2};
+use egui_extras::{Column, TableBuilder};
+use hd_core::addflow::PendingLink;
+use hd_core::format;
+use hd_core::links::{LinkColumn, LinkRow};
+use hd_core::manager::{Manager, Probe};
+use hd_core::media::scan::{Kind as Found, Scan};
+
+use super::Action;
+use crate::text::{add as t, fill};
+use crate::work::Job;
+use crate::{theme, widgets};
+
+pub const SIZE: egui::Vec2 = vec2(880.0, 420.0);
+/// How many links are asked about at once.
+const AT_ONCE: usize = 4;
+
+/// What is known of a link's file.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Known {
+    Checking,
+    Scanning,
+    File,
+    /// Offline, behind a sign-in, or a page with nothing on it: said so, and unticked.
+    Problem(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub url: String,
+    pub name: String,
+    pub size: Option<u64>,
+    /// The Size column's words ("1.9 GB", "Checking…", "stream, 1080p").
+    pub size_text: String,
+    pub ticked: bool,
+    pub known: Known,
+    /// A stream a page scan found: added as one (§15).
+    pub stream: bool,
+}
+
+enum Answer {
+    Probe(Result<Probe, String>),
+    Scan(Result<Scan, String>),
+}
+
+pub struct AddLinks {
+    manager: Manager,
+    pub items: Vec<Item>,
+    pub filter: String,
+    pub as_mirrors: bool,
+    pub sound_only: bool,
+    pub folder: PathBuf,
+    /// The column sorted by and whether A to Z; none until a title is clicked.
+    pub sort: Option<(LinkColumn, bool)>,
+    /// Links still to ask about, and the questions out.
+    queue: Vec<String>,
+    asking: Vec<(String, Job<Answer>)>,
+    /// A beep is due (nothing new was added, or nothing is ticked): the main window plays it.
+    pub beep: bool,
+}
+
+impl AddLinks {
+    pub fn new(manager: Manager, links: Vec<String>) -> AddLinks {
+        let mut w = AddLinks {
+            folder: crate::save_folder(&manager),
+            manager,
+            items: Vec::new(),
+            filter: String::new(),
+            as_mirrors: false,
+            sound_only: false,
+            sort: None,
+            queue: Vec::new(),
+            asking: Vec::new(),
+            beep: false,
+        };
+        w.add(links);
+        w
+    }
+
+    pub fn title(&self) -> String {
+        match self.items.len() {
+            1 => t::ADD_ONE_LINK.into(),
+            n => fill(t::ADD_LINKS, &[("n", &n.to_string())]),
+        }
+    }
+
+    /// Adds rows for links not listed yet; each is asked about in turn. Nothing new: a beep, as on the Mac.
+    pub fn add(&mut self, links: Vec<String>) {
+        let mut fresh: Vec<String> = Vec::new();
+        for url in links {
+            if !self.items.iter().any(|i| i.url == url) && !fresh.contains(&url) {
+                fresh.push(url);
+            }
+        }
+        if fresh.is_empty() {
+            self.beep = true;
+            return;
+        }
+        for url in &fresh {
+            let stream = hd_core::media::download::is_stream_link(url);
+            self.items.push(Item {
+                url: url.clone(),
+                name: name_of(url),
+                size: None,
+                size_text: t::CHECKING.into(),
+                ticked: true,
+                known: Known::Checking,
+                stream,
+            });
+        }
+        self.queue.extend(fresh);
+        self.resort();
+    }
+
+    /// Starts questions while fewer than four are out, and reads the answers in.
+    fn poll(&mut self, ctx: &egui::Context) {
+        while self.asking.len() < AT_ONCE && !self.queue.is_empty() {
+            let url = self.queue.remove(0);
+            let manager = self.manager.clone();
+            let u = url.clone();
+            self.asking.push((url, Job::spawn(ctx, move || Answer::Probe(manager.probe(&u)))));
+        }
+        let mut answers = Vec::new();
+        self.asking.retain(|(url, job)| match job.take() {
+            Some(a) => {
+                answers.push((url.clone(), a));
+                false
+            }
+            None => !job.lost(),
+        });
+        for (url, answer) in answers {
+            match answer {
+                // A web page: what's on it takes its place (§15).
+                Answer::Probe(Ok(p)) if p.page => {
+                    self.set_size_text(&url, t::SCANNING, Known::Scanning);
+                    let manager = self.manager.clone();
+                    let u = url.clone();
+                    self.asking.push((url, Job::spawn(ctx, move || Answer::Scan(manager.scan_page(&u)))));
+                }
+                Answer::Probe(result) => {
+                    for item in self.items.iter_mut().filter(|i| i.url == url) {
+                        match &result {
+                            Ok(p) => {
+                                item.name = p.name.clone();
+                                item.size = p.size;
+                                item.size_text = p.size.map(format::bytes).unwrap_or_else(|| t::UNKNOWN_SIZE.into());
+                                item.known = Known::File;
+                            }
+                            Err(e) => {
+                                item.size_text = format::offline_text(e);
+                                item.known = Known::Problem(item.size_text.clone());
+                                item.ticked = false;
+                            }
+                        }
+                    }
+                    self.resort();
+                }
+                Answer::Scan(scanned) => self.replace_page(&url, scanned),
+            }
+        }
+        if !self.asking.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
+    }
+
+    fn set_size_text(&mut self, url: &str, text: &str, known: Known) {
+        for item in self.items.iter_mut().filter(|i| i.url == url) {
+            item.size_text = text.into();
+            item.known = known.clone();
+        }
+    }
+
+    /// A page's row gives way to what was found on it, each ticked; with nothing found, or unread, it stays unticked
+    /// and says so.
+    fn replace_page(&mut self, url: &str, scanned: Result<Scan, String>) {
+        match scanned {
+            Ok(scan) if !scan.found.is_empty() => {
+                let Some(at) = self.items.iter().position(|i| i.url == url) else { return };
+                self.items.remove(at);
+                let mut rows = Vec::new();
+                for f in scan.found {
+                    if self.items.iter().any(|i| i.url == f.url) || rows.iter().any(|i: &Item| i.url == f.url) {
+                        continue;
+                    }
+                    let word = if f.url.starts_with("hdm-feed:") { t::YOUTUBE_VIDEO } else { f.kind.word() };
+                    let size_text = match f.size {
+                        Some(n) => fill(t::FOUND_SIZE, &[("size", &format::bytes(n)), ("kind", word)]),
+                        None => word.to_string(),
+                    };
+                    rows.push(Item {
+                        url: f.url,
+                        name: f.name,
+                        size: f.size,
+                        size_text,
+                        ticked: true,
+                        known: Known::File,
+                        stream: f.kind == Found::Stream,
+                    });
+                }
+                for (n, row) in rows.into_iter().enumerate() {
+                    self.items.insert(at + n, row);
+                }
+                self.resort();
+            }
+            result => {
+                let text = match result {
+                    Ok(_) => t::NOTHING_ON_PAGE.to_string(),
+                    Err(e) => fill(t::PAGE_ERROR, &[("error", &e)]),
+                };
+                for item in self.items.iter_mut().filter(|i| i.url == url) {
+                    item.ticked = false;
+                    item.size_text = text.clone();
+                    item.known = Known::Problem(text.clone());
+                }
+            }
+        }
+    }
+
+    /// A title was clicked: sort by its column, or reverse the order when it's the one sorted by already.
+    pub fn sort_by(&mut self, column: LinkColumn) {
+        let ascending = !matches!(self.sort, Some((c, true)) if c == column);
+        self.sort = Some((column, ascending));
+        self.resort();
+    }
+
+    fn resort(&mut self) {
+        let Some((column, ascending)) = self.sort else { return };
+        let folder = crate::list::tilde(&self.folder, crate::list::home().as_deref());
+        let rows: Vec<LinkRow> = self.items.iter().map(|i| LinkRow { name: &i.name, size: i.size, folder: &folder, url: &i.url }).collect();
+        let order = hd_core::links::sort_order(&rows, column, ascending);
+        let mut slots: Vec<Option<Item>> = self.items.drain(..).map(Some).collect();
+        self.items = order.into_iter().filter_map(|i| slots[i].take()).collect();
+    }
+
+    fn shown(&self, item: &Item) -> bool {
+        let needle = self.filter.to_lowercase();
+        needle.is_empty() || item.name.to_lowercase().contains(&needle) || item.url.to_lowercase().contains(&needle)
+    }
+
+    pub fn checked(&self) -> Vec<PendingLink> {
+        self.items
+            .iter()
+            .filter(|i| i.ticked)
+            .map(|i| PendingLink {
+                url: i.url.clone(),
+                name: Some(i.name.clone()),
+                size: i.size,
+                stream: i.stream,
+                choice: (i.stream && self.sound_only).then(|| hd_core::addflow::sound_only_choice(&self.manager)),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    /// "Treat as mirrors" is offered when the ticked links share a name, or all have the same known size.
+    pub fn can_be_mirrors(&self) -> bool {
+        let checked = self.checked();
+        let names: HashSet<&String> = checked.iter().filter_map(|l| l.name.as_ref()).collect();
+        let sizes: HashSet<u64> = checked.iter().filter_map(|l| l.size).collect();
+        checked.len() > 1 && (names.len() == 1 || (sizes.len() == 1 && checked.iter().all(|l| l.size.is_some())))
+    }
+
+    /// The line under the list: how the ticked links will be added, out of how many, and how many are offline
+    /// ("5 of 6 links checked: 3 downloads with mirrors; 1 offline").
+    pub fn summary(&self) -> String {
+        let checked = self.checked();
+        let (n, m) = (checked.len(), self.items.len());
+        if self.as_mirrors {
+            return fill(t::ONE_FROM_SOURCES, &[("n", &n.to_string())]);
+        }
+        let files: HashSet<String> = checked.iter().map(|l| format!("{}\u{0}{:?}", l.name.clone().unwrap_or_default(), l.size)).collect();
+        let mut text = if n == 0 {
+            t::NONE_CHECKED.to_string()
+        } else if n < m {
+            fill(t::CHECKED_OF, &[("n", &n.to_string()), ("m", &m.to_string())])
+        } else if n == 1 {
+            t::ONE_CHECKED.to_string()
+        } else {
+            fill(t::CHECKED, &[("n", &n.to_string())])
+        };
+        if files.len() < n {
+            text += ": ";
+            text += &if files.len() == 1 { t::WITH_MIRRORS_ONE.to_string() } else { fill(t::WITH_MIRRORS, &[("files", &files.len().to_string())]) };
+        }
+        let offline = self.items.iter().filter(|i| matches!(i.known, Known::Problem(_))).count();
+        if offline > 0 {
+            text += &fill(t::OFFLINE, &[("k", &offline.to_string())]);
+        }
+        text
+    }
+
+    fn submit(&mut self, start: bool) -> Option<Action> {
+        let mut links = self.checked();
+        if links.is_empty() {
+            self.beep = true;
+            return None;
+        }
+        if self.as_mirrors {
+            let first = links.remove(0);
+            links = vec![PendingLink {
+                mirrors: links.iter().map(|l| l.url.clone()).collect(),
+                size: first.size.or(links.iter().find_map(|l| l.size)),
+                ..first
+            }];
+        }
+        let connections = self.manager.settings().connections;
+        Some(Action::Add { links, folder: self.folder.clone(), connections, start })
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
+        self.poll(ui.ctx());
+        let mut action = None;
+        let palette = theme::of(ui);
+        ui.horizontal(|ui| {
+            widgets::field(ui, egui::TextEdit::singleline(&mut self.filter).hint_text(t::FILTER_HINT).desired_width(280.0), t::FILTER_HINT).on_hover_text(t::FILTER_HOVER);
+            if widgets::button(ui, t::CHECK_ALL).on_hover_text(t::CHECK_ALL_HOVER).clicked() {
+                let shown: Vec<bool> = self.items.iter().map(|i| self.shown(i)).collect();
+                self.items.iter_mut().zip(shown).filter(|(_, s)| *s).for_each(|(i, _)| i.ticked = true);
+            }
+            if widgets::button(ui, t::UNCHECK_ALL).on_hover_text(t::UNCHECK_ALL_HOVER).clicked() {
+                let shown: Vec<bool> = self.items.iter().map(|i| self.shown(i)).collect();
+                self.items.iter_mut().zip(shown).filter(|(_, s)| *s).for_each(|(i, _)| i.ticked = false);
+            }
+        });
+        ui.add_space(6.0);
+        // The bottom part first, so the list takes what's left.
+        let bottom = 3.0 * ui.spacing().interact_size.y + 40.0;
+        let list_height = (ui.available_height() - bottom).max(80.0);
+        let shown: Vec<usize> = (0..self.items.len()).filter(|i| self.shown(&self.items[*i])).collect();
+        let folder = crate::list::tilde(&self.folder, crate::list::home().as_deref());
+        let mut clicked = None;
+        let mut widths = Vec::new();
+        let mut header_band = egui::Rect::NOTHING;
+        // A margin inside the frame keeps the rows' stripes within its border.
+        egui::Frame::new().stroke(egui::Stroke::new(1.0, palette.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
+            ui.set_height(list_height);
+            ui.style_mut().interaction.selectable_labels = false;
+            // No lines down the list: each title gets a short one of its own, and one line runs under the titles.
+            let separator = ui.visuals().widgets.noninteractive.bg_stroke;
+            ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+            let (table_left, spacing) = (ui.cursor().left(), ui.spacing().item_spacing.x);
+            let full = ui.max_rect();
+            TableBuilder::new(ui)
+                .id_salt("add links")
+                .striped(true)
+                .resizable(true)
+                .auto_shrink(false)
+                .max_scroll_height(list_height - 30.0)
+                .cell_layout(Layout::left_to_right(Align::Center))
+                .column(Column::exact(28.0))
+                .column(Column::remainder().at_least(140.0).clip(true))
+                .column(Column::initial(150.0).at_least(60.0).clip(true))
+                .column(Column::initial(120.0).at_least(60.0).clip(true))
+                .column(Column::initial(260.0).at_least(80.0).clip(true))
+                .header(26.0, |mut header| {
+                    header.col(|_| {});
+                    for (column, title) in [(LinkColumn::Name, t::COLUMN_NAME), (LinkColumn::Size, t::COLUMN_SIZE), (LinkColumn::Folder, t::COLUMN_FOLDER), (LinkColumn::Link, t::COLUMN_LINK)] {
+                        let mut title_area = None;
+                        header.col(|ui| {
+                            // The title row only: the column's own response reaches down over the list.
+                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(title), Sense::click()));
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(title).color(palette.secondary));
+                            if let Some((c, ascending)) = self.sort
+                                && c == column
+                            {
+                                widgets::sort_mark(ui, ascending, palette.secondary);
+                            }
+                        });
+                        let Some(cell) = title_area else { continue };
+                        header_band = header_band.union(cell.rect);
+                        let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", &title.to_lowercase())]));
+                        cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+                        if cell.clicked() {
+                            clicked = Some(column);
+                        }
+                    }
+                })
+                .body(|body| {
+                    widths = body.widths().to_vec();
+                    body.rows(26.0, shown.len(), |mut row| {
+                        let item = &mut self.items[shown[row.index()]];
+                        let offline = matches!(item.known, Known::Problem(_));
+                        row.col(|ui| {
+                            let name = fill(t::TICK_NAME, &[("name", &item.name)]);
+                            let tick = ui.add(crate::widgets::Tick::new(&mut item.ticked, "")).on_hover_text(t::TICK_HOVER);
+                            tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, item.ticked, &name));
+                        });
+                        let dim = |text: &str| RichText::new(text).color(palette.secondary);
+                        row.col(|ui| {
+                            let text = if offline && !item.ticked { dim(&item.name) } else { RichText::new(&item.name) };
+                            ui.add(egui::Label::new(text).truncate()).on_hover_text(&item.name);
+                        });
+                        row.col(|ui| {
+                            let text = if offline { RichText::new(&item.size_text).color(palette.danger) } else { dim(&item.size_text) };
+                            let r = ui.add(egui::Label::new(text).truncate());
+                            if !item.size_text.is_empty() {
+                                r.on_hover_text(&item.size_text);
+                            }
+                        });
+                        row.col(|ui| {
+                            ui.add(egui::Label::new(dim(&folder)).truncate()).on_hover_text(&folder);
+                        });
+                        row.col(|ui| {
+                            ui.add(egui::Label::new(dim(&item.url)).truncate()).on_hover_text(&item.url);
+                        });
+                    });
+                });
+            let mut x = table_left - spacing / 2.0;
+            for w in widths.iter().take(widths.len().saturating_sub(1)) {
+                x += w + spacing;
+                if x - table_left > 28.0 + spacing {
+                    ui.painter().line_segment([egui::pos2(x, header_band.top() + 6.0), egui::pos2(x, header_band.bottom() - 6.0)], separator);
+                }
+            }
+            if header_band.is_positive() {
+                let y = header_band.bottom();
+                ui.painter().line_segment([egui::pos2(full.left() - 4.0, y), egui::pos2(full.right() + 4.0, y)], separator);
+            }
+        });
+        if let Some(column) = clicked {
+            self.sort_by(column);
+        }
+        ui.add_space(8.0);
+        let can_mirror = self.can_be_mirrors();
+        if !can_mirror {
+            self.as_mirrors = false;
+        }
+        let streams = self.checked().iter().any(|l| l.stream);
+        if !streams {
+            self.sound_only = false;
+        }
+        ui.horizontal(|ui| {
+            ui.add_enabled(can_mirror, crate::widgets::Tick::new(&mut self.as_mirrors, t::AS_MIRRORS))
+                .on_hover_text(t::AS_MIRRORS_HOVER)
+                .on_disabled_hover_text(t::AS_MIRRORS_HOVER);
+            ui.add_space(30.0);
+            ui.add_enabled(streams, crate::widgets::Tick::new(&mut self.sound_only, t::SOUND_OF_STREAMS))
+                .on_hover_text(t::SOUND_OF_STREAMS_HOVER)
+                .on_disabled_hover_text(t::SOUND_OF_STREAMS_HOVER);
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(t::SAVE_TO);
+            ui.allocate_ui(vec2(360.0, ui.spacing().interact_size.y), |ui| {
+                widgets::folder_row(ui, &mut self.folder, t::FOLDER_THEM_HOVER, t::CHOOSE_THEM_HOVER, t::CHOOSE_TITLE, t::CHOOSE);
+            });
+        });
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            widgets::bottom_row(ui, |ui| {
+                if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(crate::text::keyed(t::DOWNLOAD_THEM_HOVER)).clicked() {
+                    action = self.submit(true);
+                }
+                if widgets::button(ui, t::ADD).on_hover_text(t::ADD_THEM_HOVER).clicked() {
+                    action = self.submit(false);
+                }
+                if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
+                    action = Some(Action::Close);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    widgets::dim(ui, self.summary()).on_hover_text(t::SUMMARY_HOVER);
+                });
+            });
+        });
+        if action.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+            action = self.submit(true);
+        }
+        action
+    }
+}
+
+/// The last part of a link's path, until its server says the real name.
+fn name_of(url: &str) -> String {
+    url.trim_end_matches('/').rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(url).to_string()
+}

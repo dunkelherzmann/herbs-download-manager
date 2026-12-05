@@ -1,0 +1,74 @@
+#!/bin/sh
+# Builds the app for the Mac: dist/Herb's Download Manager.app, with hdm inside, ad-hoc signed. Run it as a test copy
+# (HD_DATA_DIR and HD_DOWNLOADS_DIR set) to try it.
+#   app/scripts/build-mac.sh [--install] [--zip]
+#   --install  copies it to /Applications (a running copy is left running; it uses the new build next launch)
+#   --zip      also writes dist/Herbs-Download-Manager-<version>-macOS.zip
+set -eu
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
+[ -x "$CARGO" ] || CARGO=cargo
+VERSION="$(sh "$ROOT/scripts/version.sh")"
+NUMBER="$(sh "$ROOT/scripts/version.sh" --number)"
+# The same version for the engine (About, hdm and the release check read it; core/build.rs).
+printf '%s\n' "$VERSION" > "$ROOT/version.txt"
+NAME="Herb's Download Manager"
+SHORT="Herb's DM"
+APP="$ROOT/dist/$NAME.app"
+TARGET=aarch64-apple-darwin
+INSTALL=0; ZIP=0
+for a in "$@"; do
+    case "$a" in
+        --install) INSTALL=1 ;;
+        --zip) ZIP=1 ;;
+        *) echo "usage: $0 [--install] [--zip]" >&2; exit 2 ;;
+    esac
+done
+cd "$ROOT"
+MACOSX_DEPLOYMENT_TARGET=15.0 "$CARGO" build --quiet --release --target "$TARGET" -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "target/$TARGET/release/herbs-download-manager" "$APP/Contents/MacOS/HerbsDownloadManager"
+cp "target/$TARGET/release/hdm" "$APP/Contents/MacOS/hdm"
+strip -x "$APP/Contents/MacOS/HerbsDownloadManager" "$APP/Contents/MacOS/hdm"
+cp app/packaging/mac/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>$SHORT</string>
+    <key>CFBundleDisplayName</key><string>$NAME</string>
+    <key>CFBundleIdentifier</key><string>com.herbertcisneros.HerbsDownloadManager</string>
+    <key>CFBundleExecutable</key><string>HerbsDownloadManager</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$NUMBER</string>
+    <key>CFBundleVersion</key><string>$NUMBER</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>The scheduler shuts down your Mac when the queue is done, if you choose that in Settings.</string>
+</dict>
+</plist>
+PLIST
+codesign --force --sign - --options runtime --timestamp=none "$APP/Contents/MacOS/hdm"
+codesign --force --sign - --options runtime --timestamp=none "$APP"
+codesign --verify --strict "$APP"
+printf 'Built %s (%s)\n' "$APP" "$VERSION"
+if [ "$ZIP" = 1 ]; then
+    (cd "$ROOT/dist" && ditto -c -k --keepParent "$NAME.app" "Herbs-Download-Manager-$VERSION-macOS.zip")
+    printf 'Zipped dist/Herbs-Download-Manager-%s-macOS.zip\n' "$VERSION"
+fi
+if [ "$INSTALL" = 1 ]; then
+    # Never quits Herbert's running copy: it keeps working from the old build (macOS keeps the replaced files open)
+    # and picks up the new one the next time he opens it.
+    rm -rf "/Applications/$NAME.app"
+    ditto "$APP" "/Applications/$NAME.app"
+    if pgrep -qf "/Applications/$NAME.app/Contents/MacOS/"; then
+        printf 'Installed /Applications/%s.app (the running copy uses it from its next launch)\n' "$NAME"
+    else
+        printf 'Installed /Applications/%s.app\n' "$NAME"
+    fi
+    sh "$ROOT/scripts/extension-to-downloads.sh"
+fi

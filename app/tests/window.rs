@@ -1,0 +1,854 @@
+//! The main window as it is drawn and used: pictures of it in light and dark (compared on the Mac only, where they
+//! were made: fonts and the GPU differ elsewhere), and what clicks and keys do to it and to the engine.
+
+mod common;
+
+use common::{Fake, noon, sample};
+use hd_core::manager::Status;
+use egui::accesskit::Role;
+use egui::{Key, Modifiers, Theme, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::{Harness, SnapshotResults};
+use hdm_app::commands::{Command, Window};
+use hdm_app::main_window::{Dialog, MainWindow};
+use hdm_app::system::System;
+use hdm_app::text::main_window as t;
+
+/// The system the windows are drawn as: the one the tests run on.
+const S: System = System::CURRENT;
+
+/// A menu item's accessible name: its words, then its key as this system writes it, if it has one.
+fn item(words: &str, c: Command) -> String {
+    match c.key_text(S) {
+        key if key.is_empty() => words.to_string(),
+        key => format!("{words} {key}"),
+    }
+}
+
+/// Delete's third answer, naming this system's bin.
+fn trash_too() -> String {
+    t::MOVE_TO_TRASH_TOO.replace("{trash}", S.trash())
+}
+use hdm_app::text::fill;
+
+/// A download's row, found by its accessible name ("name, status").
+macro_rules! row_named {
+    ($h:expr, $name:expr) => {
+        $h.get_by_label_contains(&format!("{}, ", $name))
+    };
+}
+
+/// The window as eframe runs it (main.rs), so it fills the picture edge to edge.
+struct App(MainWindow);
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.0.draw(ui);
+    }
+}
+
+impl std::ops::Deref for App {
+    type Target = MainWindow;
+    fn deref(&self) -> &MainWindow {
+        &self.0
+    }
+}
+
+fn harness(fake: &Fake, theme: Theme) -> Harness<'static, App> {
+    harness_stepping(fake, theme, 0.25)
+}
+
+/// `step` seconds a frame: the harness gives each click its own frame, and a double-click needs them within 0.3 s.
+fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, App> {
+    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None)
+        .with_clock(noon)
+        .with_home(Some("/Users/test".into()));
+    let builder = Harness::builder()
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
+        .with_pixels_per_point(2.0)
+        .with_theme(theme)
+        .with_os(common::OS)
+        .with_step_dt(step)
+        .with_render_cursor(false)
+        .with_context_setup(hdm_app::theme::install);
+    let builder = builder.wgpu();
+    let mut h = builder.build_eframe(|_| App(window));
+    h.run_steps(3);
+    h
+}
+
+/// Compares the window with its picture in tests/snapshots; a test's pictures are gathered in one `SnapshotResults`,
+/// which fails the test when it is dropped with a difference in it.
+fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) {
+    {
+        h.snapshot(name);
+        common::write_controls(h, name);
+        if !["menu", "hover", "alert", "drop"].iter().any(|w| name.contains(w)) {
+            common::assert_no_overlaps(h, name);
+        }
+        results.extend(h.take_snapshot_results());
+    }
+}
+
+/// The window set up by `setup`, pictured in light and dark.
+fn both(name: &str, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
+    both_with(name, sample(), setup)
+}
+
+fn both_with(name: &str, rows: Vec<hd_core::manager::Row>, setup: impl Fn(&mut Harness<'_, App>)) -> SnapshotResults {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(rows.clone()), theme);
+        setup(&mut h);
+        picture(&mut h, &format!("main_window/{name}_{}_{suffix}", common::SYSTEM), &mut results);
+    }
+    results
+}
+
+
+
+#[test]
+fn the_filled_list_shows_every_download_with_the_footer_summing_up() {
+    let _pictures = both("list", |h| {
+        row_named!(h, "Big Buck Bunny.mp4").click();
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    for name in ["ubuntu-24.04-desktop-amd64.iso", "photos-2026.zip", "podcast-ep12.mp3", "archive-part2.rar"] {
+        row_named!(h, name);
+    }
+    assert_eq!(h.state().footer_text(), "2 active · 18.2 MB/s · Queue stopped, 1 waiting", "a part that would say 0 is left out");
+    row_named!(h, "report.pdf").click();
+    h.run_steps(2);
+    row_named!(h, "README.md").click_modifiers(Modifiers::COMMAND);
+    h.run_steps(2);
+    assert!(h.state().is_selected(6) && h.state().is_selected(7), "⌘-click adds to the selection");
+    assert!(h.state().footer_text().starts_with("2 selected"));
+    // Pause is dimmed with only finished downloads selected; Resume, too.
+    assert!(h.get_by_role_and_label(Role::Button, t::PAUSE).accesskit_node().is_disabled());
+}
+
+/// Every column shown at first fits the window's first size whole, Name taking what's left (an old Linux bug: the
+/// last columns ran off the right edge).
+#[test]
+fn every_column_shown_at_first_fits_the_first_window_size() {
+    let h = harness(&Fake::with(sample()), Theme::Light);
+    let right = hdm_app::FIRST_SIZE[0];
+    let shown: Vec<_> = hdm_app::list::Column::ALL.into_iter().filter(|c| c.shown_at_first()).collect();
+    // A title's own hit area runs past its column, so its edges are read from where each column starts.
+    let lefts: Vec<f32> = shown.iter().map(|c| h.get_by_role_and_label(Role::Button, c.title()).rect().left()).collect();
+    let last = shown.last().unwrap();
+    let layout = &h.state().layout;
+    let end = lefts.last().unwrap() + layout.width(*last);
+    assert!(end <= right, "{} ends at {end} past the window's {right}", last.title());
+    assert!(lefts[1] - lefts[0] >= 150.0, "Name keeps room for a file's name: {}", lefts[1] - lefts[0]);
+    // Each column is wide enough for its title and its usual text in this system's font (the Designer's round 2).
+    for (c, pair) in shown.iter().zip(lefts.windows(2)) {
+        let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
+        let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(c.title().into(), font, egui::Color32::WHITE).size().x);
+        assert!(pair[1] - pair[0] >= words + 8.0, "{}'s title touches the next column ({} wide for {words})", c.title(), pair[1] - pair[0]);
+    }
+    // Status and Size show their usual longest text whole (the Designer's round 2: cut on the PC fonts).
+    for (c, text) in [(hdm_app::list::Column::Status, "Failed (404 Not Found)"), (hdm_app::list::Column::Size, "0 bytes / Unknown")] {
+        let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
+        let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.into(), font, egui::Color32::WHITE).size().x);
+        assert!(layout.width(c) >= words, "{} is {} wide for \"{text}\" ({words})", c.title(), layout.width(c));
+    }
+}
+
+/// A column title drags to another place (as AppKit's do): an accent line shows where it will go, and the order is
+/// remembered with the layout.
+#[test]
+fn a_column_title_drags_to_another_place() {
+    use hdm_app::list::Column;
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(sample()), theme);
+        let size = h.get_by_role_and_label(Role::Button, Column::Size.title()).rect().center();
+        let note = h.get_by_role_and_label(Role::Button, Column::Note.title()).rect();
+        h.drag_at(size);
+        h.run_steps(1);
+        for step in 1..=6 {
+            h.hover_at(size + (egui::pos2(note.left() + 6.0, size.y) - size) * (step as f32 / 6.0));
+            h.run_steps(1);
+        }
+        picture(&mut h, &format!("main_window/column_drag_{}_{suffix}", common::SYSTEM), &mut results);
+        h.drop_at(egui::pos2(note.left() + 6.0, size.y));
+        h.run_steps(3);
+        let columns = h.state().layout.columns();
+        assert_eq!(&columns[..3], &[Column::Name, Column::Size, Column::Note], "Size goes before Note");
+        assert_eq!(h.state().layout.sort, hdm_app::list::Sort::default(), "a drag doesn't sort");
+        // The titles follow the new order, and it's remembered.
+        let size_now = h.get_by_role_and_label(Role::Button, Column::Size.title()).rect().left();
+        let note_now = h.get_by_role_and_label(Role::Button, Column::Note.title()).rect().left();
+        assert!(size_now < note_now);
+        assert!(h.state().layout_text().find("column size").unwrap() < h.state().layout_text().find("column note").unwrap());
+    }
+}
+
+#[test]
+fn an_empty_list_says_how_to_add_a_download() {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(Vec::new()), theme);
+        h.get_by_label(t::NO_DOWNLOADS);
+        assert!(h.get_by_role_and_label(Role::Button, t::DELETE).accesskit_node().is_disabled());
+        picture(&mut h, &format!("main_window/empty_{}_{suffix}", common::SYSTEM), &mut results);
+    }
+}
+
+#[test]
+fn the_find_bar_narrows_the_list_as_you_type_and_esc_closes_it() {
+    let _pictures = both("find_bar", |h| {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        h.run_steps(3);
+        h.get_by_label(t::FIND_FIELD).type_text("bunny");
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    h.run_steps(3);
+    assert!(h.get_by_label(t::FIND_FIELD).is_focused(), "⌘F puts the keys in the field");
+    h.get_by_label(t::FIND_FIELD).type_text("anna");
+    h.run_steps(3);
+    h.get_by_label("1 of 8 shown");
+    assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().search_text(), None);
+    assert!(h.query_by_label(t::FIND_FIELD).is_none());
+    row_named!(h, "ubuntu-24.04-desktop-amd64.iso");
+}
+
+#[test]
+fn done_closes_the_find_bar_and_esc_in_an_open_menu_closes_only_the_menu() {
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::SEARCH).click();
+    h.run_steps(3);
+    assert_eq!(h.state().search_text(), Some(""));
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.run_steps(3);
+    h.get_by_label(t::TASKS);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label(t::TASKS).is_none(), "the menu closed");
+    assert_eq!(h.state().search_text(), Some(""), "the find bar stayed");
+    h.get_by_label(t::DONE).click();
+    h.run_steps(3);
+    assert_eq!(h.state().search_text(), None);
+}
+
+#[test]
+fn the_main_menu_opens_with_its_submenus() {
+    let _pictures = both("main_menu", |h| {
+        row_named!(h, "photos-2026.zip").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+        h.run_steps(3);
+        h.get_by_label(t::TASKS).hover();
+        h.run_steps(4);
+        h.get_all_by_label(t::DELETE).last().unwrap().hover();
+        h.run_steps(4);
+        delete_opens_beside_tasks(h);
+    });
+    // The smallest window still fits ☰ with Tasks ▸ Delete ▸ open (layout.md), Quit uncovered.
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.set_size(vec2(760.0, 420.0));
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.run_steps(3);
+    h.get_by_label(t::TASKS).hover();
+    h.run_steps(4);
+    h.get_all_by_label(t::DELETE).last().unwrap().hover();
+    h.run_steps(4);
+    delete_opens_beside_tasks(&h);
+    for item in [t::DELETE_SELECTED, t::DELETE_ALL] {
+        let r = h.get_by_label_contains(item).rect();
+        assert!(r.left() >= 0.0 && r.right() <= 760.0 && r.bottom() <= 420.0, "{item} at {r:?} leaves the 760×420 window");
+    }
+}
+
+/// Delete ▸ opens on the side Tasks ▸ opened on (the left, at the window's right edge), so it covers neither Tasks nor
+/// the ☰ menu's Quit.
+fn delete_opens_beside_tasks(h: &Harness<'_, App>) {
+    let entire = h.get_by_label(t::DELETE_ALL).rect();
+    // Tasks ▸'s own Delete ▸ item (the toolbar's Delete is higher up).
+    let tasks = h.get_all_by_label(t::DELETE).map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    assert!(entire.right() <= tasks.left(), "Delete ▸ ({entire:?}) opens over Tasks ▸ ({tasks:?})");
+    // Its accessible name ends with its key.
+    let quit = h.get_by_label_contains(System::CURRENT.quit()).rect();
+    assert!(!entire.intersects(quit), "Delete ▸ covers Quit");
+}
+
+#[test]
+fn every_submenu_of_the_main_menu_is_pictured() {
+    let mut pictures = SnapshotResults::new();
+    for menu in [t::FILE, t::EDIT, t::VIEW, t::WINDOW, t::HELP] {
+        pictures.extend(both(&format!("main_menu_{}", menu.to_lowercase()), |h| {
+            row_named!(h, "report.pdf").click();
+            h.run_steps(2);
+            h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+            h.run_steps(3);
+            h.get_by_label(menu).hover();
+            h.run_steps(4);
+        }));
+    }
+}
+
+#[test]
+fn open_with_in_the_context_menu_is_pictured() {
+    // A file that is there, so Open With offers its choice.
+    let mut rows = sample();
+    rows.iter_mut().find(|r| r.name == "report.pdf").unwrap().path = Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_PATH")));
+    // Each system's usual apps for a PDF, the same on every computer.
+    let seeded: &[(&str, bool)] = match System::CURRENT {
+        System::Mac => &[("Preview", true), ("Safari", false), ("Microsoft Edge", false)],
+        System::Linux => &[("Papers", true), ("Firefox", false), ("LibreOffice Draw", false)],
+        System::Windows => &[("Microsoft Edge", true), ("Adobe Acrobat", false), ("Word", false)],
+    };
+    hdm_app::open_with::seed_for_this_thread(Some(seeded.iter().map(|(n, d)| (n.to_string(), *d)).collect()));
+    let _pictures = both_with("context_menu_open_with", rows, |h| {
+        row_named!(h, "report.pdf").click_secondary();
+        h.run_steps(4);
+        h.get_by_label(t::OPEN_WITH).hover();
+        h.run_steps(4);
+        // The default first and marked; Windows ends with its own chooser, the others with the apps alone.
+        let default = format!("{} (default)", seeded[0].0);
+        assert!(h.query_by_label(&default).is_some(), "no {default}");
+        assert_eq!(h.query_by_label(t::CHOOSE_ANOTHER_APP).is_some(), System::CURRENT == System::Windows);
+        assert!(h.query_by_label(t::CHOOSE_APP).is_none());
+    });
+    hdm_app::open_with::seed_for_this_thread(None);
+}
+
+#[test]
+fn a_right_click_selects_the_row_and_opens_its_menu() {
+    let _pictures = both("context_menu", |h| {
+        row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click_secondary();
+        h.run_steps(4);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    row_named!(h, "report.pdf").click_secondary();
+    h.run_steps(4);
+    assert!(h.state().is_selected(6));
+    // A finished download can be renamed and moved; it has no Connections submenu.
+    h.get_by_label(&item("Rename…", Command::Rename));
+    h.get_by_label("Open");
+    assert!(h.get_by_label(&item(t::RESUME, Command::Resume)).accesskit_node().is_disabled(), "a finished download can't be resumed");
+    assert_eq!(h.get_all_by_label(t::CONNECTIONS).count(), 2, "only the column's title and its words");
+    h.get_by_label(&item(t::DELETE_ASK, Command::DeleteSelected)).click();
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Delete { ids, .. }) if ids == &vec![6]));
+}
+
+fn ask_to_delete(h: &mut Harness<'_, App>, name: &str) {
+    row_named!(h, name).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, t::DELETE).click();
+    h.run_steps(3);
+}
+
+#[test]
+fn delete_asks_with_cancel_first_and_four_answers() {
+    let _pictures = both("delete_alert", |h| ask_to_delete(h, "report.pdf"));
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "report.pdf");
+    h.get_by_label("Delete “report.pdf”?");
+    h.get_by_label_contains("can't be undone");
+    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, &trash_too(), t::DELETE_FOR_GOOD]
+        .into_iter()
+        .map(|label| h.get_by_role_and_label(Role::Button, label).rect().left())
+        .collect();
+    assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove from List, Move to Trash Too, Delete Files for Good: {buttons:?}");
+    h.get_by_label(t::CANCEL).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    assert!(fake.calls().is_empty(), "Cancel changes nothing");
+}
+
+#[test]
+fn remove_from_list_can_be_undone_from_the_footer() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "report.pdf");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["remove [6] files false"], "Return answers Remove from List");
+    assert!(h.query_by_label_contains("report.pdf, ").is_none());
+    assert_eq!(h.state().notice_text(), Some("1 removed from the list"));
+    h.get_by_label(t::UNDO_BUTTON).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls().last().unwrap(), "undo_remove");
+    row_named!(h, "report.pdf");
+    assert_eq!(h.state().notice_text(), Some("1 put back in the list"));
+}
+
+#[test]
+fn move_to_trash_too_moves_the_files_to_the_systems_bin() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "README.md");
+    h.get_by_label(&trash_too()).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["remove [7] files true"]);
+    h.get_by_label(t::UNDO_BUTTON);
+}
+
+#[test]
+fn delete_files_for_good_leaves_nothing_to_undo() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    // An earlier removal could be undone; erasing forgets it, as the engine does.
+    ask_to_delete(&mut h, "README.md");
+    h.get_by_label(t::REMOVE_FROM_LIST).click();
+    h.run_steps(3);
+    ask_to_delete(&mut h, "report.pdf");
+    h.get_by_label(t::DELETE_FOR_GOOD).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls().last().unwrap(), "remove_for_good [6]");
+    assert_eq!(h.state().notice_text(), Some("1 deleted for good"));
+    assert!(h.query_by_label(t::UNDO_BUTTON).is_none());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    assert!(!fake.calls().contains(&"undo_remove".to_string()), "⌘Z has nothing to put back");
+}
+
+#[test]
+fn windows_not_built_yet_say_so() {
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::SETTINGS).click();
+    h.run_steps(3);
+    assert_eq!(h.state().dialog(), Some(&Dialog::NotBuilt(Window::Settings)));
+    h.get_by_label(t::NOT_BUILT);
+    h.get_by_label(t::OK).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+}
+
+#[test]
+fn the_sidebar_filters_the_list_and_can_be_hidden() {
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_label("Finished, 3").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
+    row_named!(h, "report.pdf");
+    let key = hdm_app::system::keys::sidebar(S).unwrap();
+    h.key_press_modifiers(common::as_pressed(key.modifiers), key.logical_key);
+    h.run_steps(3);
+    assert!(!h.state().layout.sidebar_shown);
+    // Keep on Top's keys too, as a real keyboard sends them (Ctrl+Super+T on Linux matched nothing, 2026-12-04).
+    let key = hdm_app::system::keys::keep_on_top(S).unwrap();
+    h.key_press_modifiers(common::as_pressed(key.modifiers), key.logical_key);
+    h.run_steps(3);
+    assert!(h.state().layout.keep_on_top);
+    assert!(h.query_by_label("Finished, 3").is_none());
+    assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
+}
+
+#[test]
+fn every_control_explains_itself_on_hover() {
+    let mut results = both("hover_keep_on_top", |h| {
+        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).hover();
+        h.run_steps(4);
+    });
+    // Nothing selected: Pause is dimmed and its hover text says why.
+    results.extend(both("hover_dimmed", |h| {
+        h.get_by_role_and_label(Role::Button, t::PAUSE).hover();
+        h.run_steps(4);
+    }));
+    results.extend(both("hover_context_pause", |h| {
+        row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click_secondary();
+        h.run_steps(3);
+        h.get_by_label_contains(&format!("{} ", t::PAUSE)).hover();
+        h.run_steps(4);
+    }));
+    results.extend(both("hover_done", |h| {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        h.run_steps(3);
+        h.get_by_label(t::DONE).hover();
+        h.run_steps(4);
+    }));
+    results.extend(both("hover_undo", |h| {
+        ask_to_delete(h, "report.pdf");
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        h.get_by_label(t::UNDO_BUTTON).hover();
+        h.run_steps(4);
+    }));
+}
+
+#[test]
+fn keep_on_top_on_shows_the_pin_filled() {
+    let _pictures = both("keep_on_top_on", |h| {
+        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).click();
+        h.run_steps(3);
+    });
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).click();
+    h.run_steps(3);
+    assert!(h.state().layout.keep_on_top);
+    assert_eq!(h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+}
+
+#[test]
+fn removing_shows_the_undo_notice_in_the_footer() {
+    let _pictures = both("undo_notice", |h| {
+        ask_to_delete(h, "report.pdf");
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+    });
+}
+
+#[test]
+fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
+    let hover = |h: &mut Harness<'_, App>| {
+        h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
+        h.run_steps(2);
+    };
+    let _pictures = both("drop_overlay", hover);
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    hover(&mut h);
+    h.input_mut().hovered_files.clear();
+    // A dropped file without links says so.
+    let dir = std::env::temp_dir().join(format!("hdm-drop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("nothing.txt");
+    std::fs::write(&file, "no addresses in here").unwrap();
+    #[derive(Debug)]
+    struct Dropped(std::path::PathBuf);
+    impl egui::DroppedFile for Dropped {
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+        fn bytes(&self) -> Result<Vec<u8>, String> {
+            std::fs::read(&self.0).map_err(|e| e.to_string())
+        }
+    }
+    h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(file)));
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::add::DROP_NO_LINKS));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Opens a row's context menu and picks `item` (its words, keys aside).
+fn from_menu(h: &mut Harness<'_, App>, row: &str, item: &str) {
+    row_named!(h, row).click_secondary();
+    h.run_steps(4);
+    h.get_all_by_label_contains(item).find(|n| n.accesskit_node().role() == Role::Button).expect(item).click();
+    h.run_steps(3);
+}
+
+fn type_in(h: &mut Harness<'_, App>, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::TextInput, field).focus();
+    h.run_steps(1);
+    h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, field).type_text(text);
+    h.run_steps(2);
+}
+
+#[test]
+fn note_shows_the_old_note_and_save_sets_the_new_one() {
+    let _pictures = both("note_alert", |h| from_menu(h, "photos-2026.zip", t::NOTE));
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    from_menu(&mut h, "photos-2026.zip", t::NOTE);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Note { text, .. }) if text == "Anna's trip"));
+    type_in(&mut h, t::NOTE_FIELD, "Anna's trip, part 2");
+    h.get_by_role_and_label(Role::Button, t::SAVE).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    assert_eq!(fake.calls(), ["set_note 3 Anna's trip, part 2"]);
+}
+
+/// The sample list with report.pdf on disk, so Rename… and Move To… are offered.
+fn with_report_on_disk() -> Vec<hd_core::manager::Row> {
+    let folder = std::env::temp_dir().join("hdm-app-window-rename");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("report.pdf"), b"%PDF").unwrap();
+    let mut rows = sample();
+    let r = rows.iter_mut().find(|r| r.name == "report.pdf").unwrap();
+    r.folder = folder.clone();
+    r.path = Some(folder.join("report.pdf"));
+    rows
+}
+
+#[test]
+fn rename_selects_the_name_and_says_why_a_bad_one_fails() {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&Fake::with(with_report_on_disk()), theme);
+        from_menu(&mut h, "report.pdf", t::RENAME);
+        picture(&mut h, &format!("main_window/rename_alert_{}_{suffix}", common::SYSTEM), &mut results);
+    }
+    let fake = Fake::with(with_report_on_disk());
+    let mut h = harness(&fake, Theme::Light);
+    from_menu(&mut h, "report.pdf", t::RENAME);
+    h.get_by_label(&hdm_app::text::fill(t::RENAME_HEADING, &[("name", "report.pdf")]));
+    type_in(&mut h, t::RENAME_FIELD, "tax/2026.pdf");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::Tell { body, .. }) if body == "That isn't a file name"), "nothing silently does nothing");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    from_menu(&mut h, "report.pdf", t::RENAME);
+    type_in(&mut h, t::RENAME_FIELD, "tax-2026.pdf");
+    h.get_by_role_and_label(Role::Button, t::RENAME_BUTTON).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["rename_file 6 tax/2026.pdf", "rename_file 6 tax-2026.pdf"]);
+    row_named!(h, "tax-2026.pdf");
+}
+
+#[test]
+fn add_mirror_takes_one_address_a_line_and_says_how_many_were_added() {
+    let _pictures = both("add_mirror_alert", |h| {
+        from_menu(h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR);
+        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).focus();
+        h.run_steps(1);
+        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).type_text("https://mirror.example.net/ubuntu-24.04-desktop-amd64.iso");
+        h.run_steps(2);
+    });
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    from_menu(&mut h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR);
+    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).focus();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).type_text("https://a.example/u.iso\nhttps://b.example/u.iso");
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::Button, t::MIRROR_ADD).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), [r#"add_mirrors 1 ["https://a.example/u.iso", "https://b.example/u.iso"]"#]);
+    assert_eq!(h.state().notice_text(), Some("Added 2 mirrors to “ubuntu-24.04-desktop-amd64.iso”"));
+}
+
+/// A crash report as the panic hook writes it.
+fn crash_report() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join("hdm-app-window-crash");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("2026-12-03 09-41-07.txt");
+    // As crash.rs writes it on each system (fixed numbers, so the pictures stay put).
+    let system = match common::SYSTEM {
+        "mac" => "macOS 27.2, arm64",
+        "windows" => "Windows 10.0.26200, x86_64",
+        _ => "Linux 6.17.0-8-generic, x86_64",
+    };
+    std::fs::write(&path, format!("Herb's Download Manager 0.1.30 (core 0.1.30), {system}\n2026-12-03 09:41:07 +01:00\npanicked at core/src/segments.rs:412:9:\nrange 0..4096 out of bounds for length 2048\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n")).unwrap();
+    path
+}
+
+#[test]
+fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
+    let mut pictures = both("crash_alert", |h| {
+        h.state_mut().0.crashed(crash_report());
+        h.run_steps(3);
+    });
+    for (name, button) in [("hover_crash_show", S.show_in_folder()), ("hover_crash_copy", t::COPY_REPORT), ("hover_crash_ok", t::OK)] {
+        pictures.extend(both(name, |h| {
+            h.state_mut().0.crashed(crash_report());
+            h.run_steps(3);
+            h.get_by_role_and_label(Role::Button, button).hover();
+            h.run_steps(4);
+        }));
+    }
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.state_mut().0.crashed(crash_report());
+    h.run_steps(3);
+    h.get_by_label(t::CRASHED);
+    h.get_by_label_contains("crashes/2026-12-03 09-41-07.txt");
+    h.get_by_label(t::CRASH_REPORT);
+    h.get_by_role_and_label(Role::Button, t::COPY_REPORT).click();
+    h.step();
+    let copied = h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if t.contains("Pool::take")));
+    assert!(copied, "Copy Report puts the whole report on the clipboard");
+    h.run_steps(1);
+    assert!(h.state().dialog().is_none());
+    h.state_mut().0.crashed(crash_report());
+    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().dialog().is_none(), "Esc is OK");
+}
+
+/// The main window with the queue just done and a clock the test moves on.
+fn queue_done(action: hd_core::schedule::WhenDone, theme: Theme) -> (Harness<'static, App>, Fake, std::sync::Arc<std::sync::atomic::AtomicI64>) {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    let fake = Fake::with(sample());
+    fake.0.lock().unwrap().queue_done = Some(action);
+    let now = std::sync::Arc::new(AtomicI64::new(noon()));
+    let clock = now.clone();
+    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None).with_clock(move || clock.load(Ordering::SeqCst)).with_home(Some("/Users/test".into()));
+    let builder = Harness::builder()
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
+        .with_pixels_per_point(2.0)
+        .with_theme(theme)
+        .with_os(common::OS)
+        .with_step_dt(0.25)
+        .with_render_cursor(false)
+        .with_context_setup(hdm_app::theme::install);
+    let builder = builder.wgpu();
+    let mut h = builder.build_eframe(|_| App(window));
+    h.run_steps(3);
+    (h, fake, now)
+}
+
+#[test]
+fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
+    use hd_core::schedule::WhenDone;
+    use std::sync::atomic::Ordering;
+    let mut pictures = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let (mut h, _, _) = queue_done(WhenDone::Sleep, theme);
+        picture(&mut h, &format!("main_window/queue_done_alert_{}_{suffix}", common::SYSTEM), &mut pictures);
+    }
+    let (mut h, fake, now) = queue_done(WhenDone::Quit, Theme::Light);
+    h.get_by_label(t::QUEUE_DONE);
+    h.get_by_label("Herb's Download Manager will quit in 60 seconds.");
+    now.fetch_add(18, Ordering::SeqCst);
+    h.run_steps(2);
+    h.get_by_label("Herb's Download Manager will quit in 42 seconds.");
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    assert!(h.state().dialog().is_none() && !h.state().quitting(), "Return is Cancel");
+    assert!(fake.0.lock().unwrap().queue_done.is_none(), "asked once");
+
+    let (mut h, _, _) = queue_done(WhenDone::Quit, Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::QUIT_NOW).click();
+    h.run_steps(2);
+    assert!(h.state().quitting(), "Quit Now quits");
+
+    let (mut h, _, now) = queue_done(WhenDone::Quit, Theme::Light);
+    now.fetch_add(60, Ordering::SeqCst);
+    h.run_steps(2);
+    assert!(h.state().quitting(), "at 0 the app quits");
+
+    let (mut h, _, _) = queue_done(WhenDone::ShutDown, Theme::Light);
+    h.get_by_label(&hdm_app::queue_done::sentence(WhenDone::ShutDown, S, 60));
+    h.get_by_role_and_label(Role::Button, t::SHUT_DOWN_NOW);
+    assert!(h.state_mut().0.cancel_countdown(WhenDone::Sleep).is_err(), "it counts down to shutting down");
+    h.state_mut().0.cancel_countdown(WhenDone::ShutDown).unwrap();
+    h.run_steps(2);
+    assert!(h.state().dialog().is_none());
+}
+
+#[test]
+fn the_countdown_names_the_computer_as_each_system_does() {
+    use hd_core::schedule::WhenDone;
+    use hdm_app::queue_done::sentence;
+    assert_eq!(sentence(WhenDone::Sleep, System::Mac, 5), "Your Mac will go to sleep in 5 seconds.");
+    assert_eq!(sentence(WhenDone::Sleep, System::Linux, 5), "The computer will go to sleep in 5 seconds.");
+    assert_eq!(sentence(WhenDone::ShutDown, System::Windows, 9), "The PC will shut down in 9 seconds.");
+    assert_eq!(sentence(WhenDone::Sleep, System::Windows, 9), "The PC will go to sleep in 9 seconds.");
+    assert_eq!(sentence(WhenDone::ShutDown, System::Linux, 9), "The computer will shut down in 9 seconds.");
+}
+
+#[test]
+fn resume_with_nothing_selected_starts_the_waiting_downloads_as_start_queue_does() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    assert!(!h.get_by_role_and_label(Role::Button, t::RESUME).accesskit_node().is_disabled(), "one download waits");
+    h.get_by_role_and_label(Role::Button, t::RESUME).click();
+    h.run_steps(2);
+    assert_eq!(fake.calls(), ["start_queue"]);
+}
+
+/// The sample list with podcast-ep12.mp3 failed on a server that asks for a user name and password.
+fn with_login_wanted() -> Vec<hd_core::manager::Row> {
+    let mut rows = sample();
+    let podcast = rows.iter_mut().find(|r| r.name == "podcast-ep12.mp3").unwrap();
+    podcast.status = Status::Failed("The server asks for a user name and password".into());
+    podcast.status_text = "The server asks for a user name and password".into();
+    podcast.needs_login = Some("files.example.org".into());
+    rows
+}
+
+#[test]
+fn a_server_that_wants_a_login_is_asked_for_one_kept_until_the_app_quits() {
+    let mut pictures = both_with("sign_in_alert", with_login_wanted(), |h| h.run_steps(3));
+    pictures.extend(both_with("hover_sign_in", with_login_wanted(), |h| {
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, t::SIGN_IN).hover();
+        h.run_steps(8);
+    }));
+    pictures.extend(both_with("hover_sign_in_password", with_login_wanted(), |h| {
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::TextInput, t::PASSWORD_FIELD).hover();
+        h.run_steps(8);
+    }));
+    let fake = Fake::with(with_login_wanted());
+    let mut h = harness(&fake, Theme::Light);
+    h.run_steps(3);
+    assert!(matches!(h.state().dialog(), Some(Dialog::SignIn { host, .. }) if host == "files.example.org"));
+    h.get_by_label(&fill(t::SIGN_IN_HEADING, &[("host", "files.example.org")]));
+    h.get_by_label(&fill(t::SIGN_IN_BODY, &[("name", "podcast-ep12.mp3")]));
+    let buttons: Vec<f32> = [t::CANCEL, t::SIGN_IN].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
+    assert!(buttons[0] < buttons[1], "Cancel first: {buttons:?}");
+    type_in(&mut h, t::USER_NAME_FIELD, "herb");
+    type_in(&mut h, t::PASSWORD_FIELD, "secret");
+    h.get_by_role_and_label(Role::Button, t::SIGN_IN).click();
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+    assert_eq!(fake.calls(), ["sign_in files.example.org herb secret"]);
+    // Asked once per failure: the same download isn't asked about again while it waits.
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none());
+}
+
+#[test]
+fn cancelling_the_login_leaves_the_download_failed_and_asks_no_more() {
+    let fake = Fake::with(with_login_wanted());
+    let mut h = harness(&fake, Theme::Light);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, t::CANCEL).click();
+    h.run_steps(5);
+    assert!(h.state().dialog().is_none());
+    assert!(fake.calls().is_empty(), "Cancel changes nothing");
+}
+
+/// Keep on Top reaches the windows open over the main one: they open above other apps' windows while it's on, and go
+/// back to the normal level when it's turned off (egui applies a changed level to an open window).
+#[test]
+fn keep_on_top_reaches_the_windows_open_over_the_main_one() {
+    use hdm_app::windows::{Kind, Open};
+    let about = Open::new(Kind::About);
+    assert_eq!(about.builder(true).window_level, Some(egui::WindowLevel::AlwaysOnTop));
+    assert_eq!(about.builder(false).window_level, Some(egui::WindowLevel::Normal));
+    assert_eq!(about.builder(true).app_id.as_deref(), Some(hdm_app::app_id().as_str()), "the GNOME helper finds it by its app id");
+}
+
+/// Keep on Top on GNOME needs the app's helper: its three alerts (log out once; no GNOME; it failed), drawn as Linux
+/// draws them. Turned on at launch it says nothing unless it can't work; one that can't goes back off.
+#[test]
+fn keep_on_top_on_gnome_says_what_it_needs() {
+    use hdm_app::gnome_keep_on_top::Outcome;
+    let outcomes = [
+        ("keep_on_top_login_alert", Outcome::NeedsLogin, t::KEEP_ON_TOP_LOGIN),
+        ("keep_on_top_not_gnome_alert", Outcome::NotGnome, t::KEEP_ON_TOP_NOT_GNOME),
+        ("keep_on_top_failed_alert", Outcome::Failed("GNOME couldn't start the Keep on Top helper, so Keep on Top stays off.\n\nGNOME's reason: TypeError: window.get_wm_class is not a function.".into()), t::KEEP_ON_TOP_FAILED),
+    ];
+    let mut pictures = SnapshotResults::new();
+    if System::CURRENT == System::Linux {
+        for (name, outcome, _) in &outcomes {
+            let outcome = outcome.clone();
+            pictures.extend(both(name, move |h| {
+                h.state_mut().0.run_command(Command::KeepOnTop);
+                h.run_steps(2);
+                h.state_mut().0.keep_on_top_went(outcome.clone());
+                h.run_steps(3);
+            }));
+        }
+    }
+    for (_, outcome, heading) in outcomes {
+        let mut h = harness(&Fake::with(sample()), Theme::Light);
+        h.state_mut().0.run_command(Command::KeepOnTop);
+        h.run_steps(2);
+        let off = outcome.turns_off();
+        h.state_mut().0.keep_on_top_went(outcome);
+        h.run_steps(3);
+        h.get_by_label(heading);
+        assert_eq!(h.state().layout.keep_on_top, !off, "{heading}: Keep on Top {}", if off { "goes back off" } else { "stays on" });
+        h.get_by_role_and_label(Role::Button, t::OK).click();
+        h.run_steps(2);
+        assert!(h.state().dialog().is_none());
+    }
+}
