@@ -2794,6 +2794,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_slower_of_two_uneven_connections_is_still_sent_to_the_finished_source() {
+        let folder = scratch("uneven");
+        let job = job(&folder, 32);
+        spare(&job);
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(&job, [100_000, 40_000, 40_000]);
+        leave(&job, 0);
+        for _ in 0..4 {
+            tick(&job, [0, 20_000, 10_000]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst));
+        assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
     async fn a_refusal_where_it_was_sent_stops_that_source_coming_first() {
         let folder = scratch("sent");
         let job = job(&folder, 32);
