@@ -233,6 +233,13 @@ impl Variant {
     }
 }
 
+impl Variant {
+    /// Its codecs name AAC-LC (`mp4a.40.2`; not HE-AAC's `mp4a.40.5` or `mp4a.40.29`).
+    fn aac_lc(&self) -> bool {
+        self.codecs.as_deref().is_some_and(|c| c.split(',').any(|c| c.trim().eq_ignore_ascii_case("mp4a.40.2")))
+    }
+}
+
 impl Playlist {
     /// The best quality: the most pixels, then H.264 or H.265 over VP9 or AV1, then the most bits a second.
     pub fn best_variant(&self) -> Option<&Variant> {
@@ -258,6 +265,20 @@ impl Playlist {
                 .max_by_key(rank)
                 .or_else(|| pool.iter().copied().filter(|v| lines(v).is_some()).min_by_key(rank)),
             _ => pool.into_iter().max_by_key(rank),
+        }
+    }
+
+    /// The playlist an MP3 is made from (§15.9): only the variants whose sound is AAC-LC (`mp4a.40.2`), when it lists
+    /// any, so a stream that also offers AC-3 or E-AC-3 surround at a higher rate gives its AAC (Apple's own example
+    /// streams do). Otherwise the playlist as it is.
+    pub fn for_mp3(&self) -> Playlist {
+        match self {
+            Playlist::Master { variants, audio, subtitles } if variants.iter().any(Variant::aac_lc) => Playlist::Master {
+                variants: variants.iter().filter(|v| v.aac_lc()).cloned().collect(),
+                audio: audio.clone(),
+                subtitles: subtitles.clone(),
+            },
+            other => other.clone(),
         }
     }
 
@@ -443,6 +464,21 @@ mod tests {
         assert_eq!(name(&["en"]), "English", "en matches en-US");
         assert_eq!(name(&["fr", "DE"]), "Deutsch", "the first preferred language the stream has");
         assert_eq!(name(&["fr"]), "Original", "none of them: the stream's own");
+    }
+
+    #[test]
+    fn an_mp3_is_made_from_the_aac_lc_versions_when_the_stream_has_them() {
+        let base = Url::parse("https://example.com/m.m3u8").unwrap();
+        // As Apple's example stream: the same picture with AAC, AC-3 and E-AC-3 sound, AC-3's at the highest rate.
+        let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,mp4a.40.2\",AUDIO=\"aud1\"\naac.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=8200000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,ac-3\",AUDIO=\"aud2\"\nac3.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=8100000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,mp4a.40.29\"\nhe.m3u8\n";
+        let p = parse(text, &base).unwrap();
+        assert_eq!(p.best_variant().unwrap().url.as_str(), "https://example.com/ac3.m3u8", "as video, the highest rate");
+        let mp3 = p.for_mp3();
+        assert_eq!(mp3.best_variant().unwrap().url.as_str(), "https://example.com/aac.m3u8", "for an MP3, AAC-LC");
+        let only = parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64002a,ac-3\"\nac3.m3u8\n", &base).unwrap();
+        assert_eq!(only.for_mp3(), only, "with no AAC-LC, the playlist as it is");
     }
 
     #[test]

@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.47";
+const SCRIPT_VERSION = "1.48";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -1087,7 +1087,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 function formatsOf(item) {
   const stream = STREAMED.includes(item.kind) || item.stream === true;
   const whole = wholeMp4(item);
-  return { mp4: true, mkv: stream || whole, aac: whole || (stream && item.audio !== "mp3"), mp3: stream && item.audio === "mp3" };
+  return { mp4: true, mkv: stream || whole, aac: whole || (stream && item.audio !== "mp3"), mp3: stream || whole };
 }
 
 // A whole MP4 video file at its own address (not a stream, nor a copy the page holds): the app downloads it, then
@@ -1102,17 +1102,16 @@ async function formatRefusal(format, item) {
   const words = await appWords();
   const say = (key, english) => words[key] || english;
   if (!(STREAMED.includes(item.kind) || item.stream === true || wholeMp4(item))) return say("extension.format.wholeFile", "This video is one whole file: it's saved as the site sent it.");
-  if (format === "mp3") return say("extension.format.notMp3", "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC.");
   return say("extension.format.notAac", "Its sound is MP3: it's saved as MP3, as the site sent it.");
 }
 
 // A format choice as add options: `mkv`, `aac` or `mp3` (`mp4`, or none, is the default).
 function formatOptions(format) {
-  return { mkv: format === "mkv", soundOnly: format === "aac" || format === "mp3" };
+  return { mkv: format === "mkv", soundOnly: format === "aac", mp3: format === "mp3" };
 }
 
 // Adds a listed item to the app (from the list or the right-click menu): `message` carries start, quality, sound,
-// soundOnly and mkv.
+// soundOnly, mp3 and mkv.
 async function addItem(tab, item, message) {
   // A file the app found on the page comes with its name; what the tab played is named here, by the site's rule when
   // it has one, or as asked in the list.
@@ -1128,7 +1127,9 @@ async function addItem(tab, item, message) {
   if (message.sound !== undefined) options.sound = message.sound;
   // Only its sound, saved as it is (.m4a, or .mp3); a whole MP4 file's once it's downloaded.
   const formatted = options.stream || wholeMp4(item);
-  if (message.soundOnly && formatted) options.sound_only = true;
+  if (message.mp3 && formatted) options.mp3 = true;
+  // Its sound as an MP3: kept as it came when it is MP3, else converted by the app at its own quality (§15).
+  else if (message.soundOnly && formatted) options.sound_only = true;
   // Matroska instead of MP4: the same picture and sound (the format choice).
   else if (message.mkv && formatted) options.mkv = true;
   // Only a section of it (H:MM:SS), for a long stream.
@@ -1232,15 +1233,17 @@ async function feedApp(message) {
 async function addYouTube(tab, item, options, message) {
   if (!tab) return { ok: false, error: "The YouTube tab is gone." };
   const lines = /^\d+$/.test(message.quality || "") ? Number(message.quality) : 0;
-  const soundOnly = !!message.soundOnly;
+  // MP3: the page streams only the sound, and the app converts it (YouTube's sound is AAC).
+  const mp3 = !!message.mp3;
+  const soundOnly = !!message.soundOnly || mp3;
   const picture = soundOnly ? 0 : ((item.sizes || []).find(([l]) => !lines || l <= lines) || [0, 0])[1];
   const feed = `yt-${item.videoId}-${Date.now().toString(36)}`;
-  const name = soundOnly ? options.name.replace(/\.mp4$/i, ".m4a") : options.name;
+  const name = soundOnly ? options.name.replace(/\.mp4$/i, mp3 ? ".mp3" : ".m4a") : options.name;
   const mkv = !soundOnly && !!message.mkv;
   let answer;
   try {
     answer = await api.runtime.sendNativeMessage(HOST, { command: "add", feed, size: picture + (item.sound || 0), name, referer: item.url,
-      subfolder: options.subfolder, open: options.open, queue: false, mkv });
+      subfolder: options.subfolder, open: options.open, queue: false, mkv, ...(mp3 ? { mp3 } : {}) });
   } catch {
     return { ok: false, error: `${NAME} isn't set up for this browser, or isn't installed.` };
   }

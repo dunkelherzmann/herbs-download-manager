@@ -411,6 +411,49 @@ class BrowseTest : Base() {
     }
 
     /**
+     * enhancements.md 2026-12-04 (Herbert: "same-quality as source transcoder to download video/audio sources as
+     * .mp3"): a YouTube video and a YouTube Music song saved as MP3 from Found on this page. YouTube sends AAC-LC; the
+     * page streams only the sound and the app converts it on the phone at LAME V0 (Part I §15): an MP3 the phone
+     * plays, as long as the song, at the bitrate ffmpeg's own LAME V0 gives the same YouTube AAC (V0's bitrate follows
+     * the sound, not the source's 128 kb/s; measured on the Mac, 2026-12-05: 97 kb/s for "Me at the zoo" (0:19), 244
+     * kb/s for Kevin MacLeod's "Monkeys Spinning Monkeys" (CC BY 4.0, 2:05) on YouTube Music). Needs the internet.
+     */
+    private data class Mp3Case(val row: Int, val url: String, val seconds: Double, val kbps: Double)
+
+    @Test fun aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3() {
+        browse()
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        val seen = mutableSetOf<String>()
+        // (row, page, seconds, ffmpeg + LAME -q:a 0's kb/s on YouTube's own AAC of it)
+        for ((n, url, seconds, reference) in listOf(Mp3Case(1, "https://m.youtube.com/watch?v=jNQXAC9IVRw", 19.0, 97.2),
+                                                     Mp3Case(2, "https://music.youtube.com/watch?v=MdzF0rFOC9Y", 125.0, 244.0))) {
+            rule.runOnUiThread { page.go(url) }
+            waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 && it.optString("url").contains(url.substringAfter("v=")) } }
+            val title = page.items.first { it.optString("kind") == "youtube" && it.optString("url").contains(url.substringAfter("v=")) }.optString("title")
+            foundSheet()
+            val card = hasTestTag("played:$title")
+            runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
+                .onFailure { throw AssertionError("no format to pick for $title", it) }
+            rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+            rule.onNodeWithTag("format:mp3").assertIsEnabled().performClick()
+            inCard(title, "Download").performScrollTo().performClick()
+            runCatching { finished(n, 600) }.getOrElse {
+                throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText}" }}", it)
+            }
+            val file = File(model.rows.value.map { it.path!! }.first { it !in seen }.also { seen += it })
+            assertTrue(file.name, file.name.endsWith(".mp3"))
+            val head = file.inputStream().use { it.readNBytes(3) }
+            assertTrue("an MP3 at its start", head.contentEquals("ID3".toByteArray()) || (head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0))
+            val tracks = tracksOf(file)
+            val kbps = file.length() * 8 / tracks[0].second / 1000
+            android.util.Log.i("HDMTEST", "mp3 ${file.name} ${file.length()} bytes, $tracks, ${kbps.toInt()} kb/s")
+            assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && kotlin.math.abs(tracks[0].second - seconds) < 2.0)
+            assertTrue("$kbps kb/s against LAME V0's $reference", kotlin.math.abs(kbps - reference) < reference * 0.1)
+            assertTrue("no .m4a left beside it", file.parentFile!!.listFiles()!!.none { it.name.endsWith(".m4a") })
+        }
+    }
+
+    /**
      * android-bugs.md: a pasted YouTube link listed the page's pictures — New Download lists the video (its title and
      * size) from its player, and downloads it. Needs the internet.
      */
@@ -1042,8 +1085,9 @@ class BrowseTest : Base() {
 
     /**
      * enhancements.md 2026-12-04 (Herbert): a found video can be saved as MP4 or MKV, or only its sound as AAC or MP3,
-     * from Found on this page. The Vimeo guide's stream: its sound is AAC, so MP3 is dimmed with the reason; AAC gives
-     * an .m4a with only the sound, MKV a Matroska file the phone plays, picture and sound each 3:24 long.
+     * from Found on this page. The Vimeo guide's stream: its sound is AAC, and MP3 is offered all the same (the app
+     * converts it, Part I §15); AAC gives an .m4a with only the sound, MKV a Matroska file the phone plays, picture and
+     * sound each 3:24 long.
      */
     @Test fun foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac() {
         vimeoStreamListed()
@@ -1059,12 +1103,11 @@ class BrowseTest : Base() {
             Thread.sleep(500)
             picture("found-format-tip")
             rule.onNode(hasText("Found on this page", substring = true) and !hasTestTag("found-button")).performClick()
-            runCatching { waitUntil(10) { !shown(hasText("Nothing is re-encoded", substring = true)) } }
+            runCatching { waitUntil(10) { !shown(hasText("Only an MP3 made from other sound", substring = true)) } }
                 .onFailure { throw AssertionError("the tooltip stays", it) }
         }
         rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
-        rule.onNodeWithTag("format:mp3").assertIsNotEnabled()
-        rule.onNode(hasText("Its sound is AAC", substring = true)).assertExists()
+        rule.onNodeWithTag("format:mp3").assertIsEnabled()
         picture("found-format-menu")
         rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
         // The sound alone needs no quality.
@@ -1105,12 +1148,8 @@ class BrowseTest : Base() {
         val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
         val tries = openTheVimeoHelpersMenu()
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
-        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to true), formats)
+        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
         picture("helper-formats")
-        // A dimmed format says why when tapped, and the menu stays open.
-        tapAsk("mp3")
-        runCatching { waitUntil(10) { askWhy().contains("AAC") } }.onFailure { throw AssertionError("why: '${askWhy()}'", it) }
-        picture("helper-formats-why")
         tapAsk("mkv")
         val file = runCatching { theDownload(300) }.getOrElse {
             throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText} ${it.url.take(80)}" }}; button ${helperStates()}", it)
@@ -1154,7 +1193,7 @@ class BrowseTest : Base() {
     /**
      * enhancements.md 2026-12-04 (Herbert): a whole video file (progressive MP4, not a stream) can be saved as MKV or
      * its sound as AAC from Found on this page, as a stream can: downloaded, then written again, never re-encoded. Its
-     * sound is AAC, so MP3 is dimmed with the reason. W3Schools' Big Buck Bunny clip, 10 s.
+     * sound is AAC, and MP3 is offered too (converted by the app). W3Schools' Big Buck Bunny clip, 10 s.
      */
     @Test fun foundOnThisPageSavesAWholeMp4AsMkvOrItsSoundAsAac() {
         w3ClipListed()
@@ -1164,8 +1203,7 @@ class BrowseTest : Base() {
             .onFailure { throw AssertionError("no format to pick", it) }
         rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
         rule.onNodeWithTag("format:mkv").assertIsEnabled()
-        rule.onNodeWithTag("format:mp3").assertIsNotEnabled()
-        rule.onNode(hasText("Its sound is AAC", substring = true)).assertExists()
+        rule.onNodeWithTag("format:mp3").assertIsEnabled()
         rule.onNodeWithTag("format:mkv").performClick()
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
         finished(1, 180)
@@ -1188,8 +1226,8 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (Herbert): the helper's long-press menu on a whole MP4 file offers MKV and AAC too
-     * (MP3 dimmed, saying why); AAC saves its sound alone. W3Schools' clip, in the page itself.
+     * enhancements.md 2026-12-04 (Herbert): the helper's long-press menu on a whole MP4 file offers MKV, AAC and MP3
+     * too; MP3 takes its AAC sound out and converts it on the phone (Part I §15). W3Schools' clip, in the page itself.
      */
     @Test fun theHelpersLongPressMenuSavesAWholeMp4AsItsSound() {
         browse()
@@ -1197,16 +1235,15 @@ class BrowseTest : Base() {
         answerCookies("Decline")
         val tries = openTheHelpersMenu { videoAt(which = w3Clip) }
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
-        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to true), formats)
+        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
         tapAsk("mp3")
-        runCatching { waitUntil(10) { askWhy().contains("AAC") } }.onFailure { throw AssertionError("why: '${askWhy()}'", it) }
-        tapAsk("aac")
         val file = runCatching { theDownload(180) }.getOrElse {
             throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText}" }}; button ${helperStates()}", it)
         }
-        assertEquals("mov_bbb.m4a", file.name)
+        assertEquals("mov_bbb.mp3", file.name)
+        assertTrue("the MP4 and .m4a are gone", !File(file.parentFile, "mov_bbb.mp4").exists() && !File(file.parentFile, "mov_bbb.m4a").exists())
         val tracks = tracksOf(file)
-        assertTrue("$tracks", tracks.size == 1 && tracks[0].first.startsWith("audio/") && tracks[0].second in 9.5..10.5)
+        assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && tracks[0].second in 9.5..10.5)
     }
 
     /**
@@ -1282,9 +1319,6 @@ class BrowseTest : Base() {
             val texts = askButtons().associate { it.name to (it.text) }
             assertEquals(mapOf("mp4" to "Video MP4", "mkv" to "Video MKV", "aac" to "Sonido AAC", "mp3" to "Sonido MP3", "keep" to "Cancelar", "drop" to "Ocultar"), texts)
             picture("helper-formats-es")
-            tapAsk("mp3")
-            runCatching { waitUntil(10) { askWhy().contains("recodificarlo") } }.onFailure { throw AssertionError("why: '${askWhy()}'", it) }
-            picture("helper-formats-why-es")
             // Found on this page's Format picker in Spanish too: its tooltip, then its menu.
             if (shotsMode != null) {
                 tapAsk("keep")
@@ -1295,7 +1329,7 @@ class BrowseTest : Base() {
                 Thread.sleep(500)
                 picture("found-format-tip-es")
                 rule.onNode(hasText("Encontrado en esta página", substring = true) and !hasTestTag("found-button")).performClick()
-                runCatching { waitUntil(10) { !shown(hasText("Nada se recodifica", substring = true)) } }.onFailure { throw AssertionError("the tooltip stays", it) }
+                runCatching { waitUntil(10) { !shown(hasText("Solo un MP3 hecho de otro sonido", substring = true)) } }.onFailure { throw AssertionError("the tooltip stays", it) }
                 rule.onAllNodes(hasTestTag("Format to download")).onFirst().performClick()
                 Thread.sleep(500)
                 picture("found-format-menu-es")

@@ -430,7 +430,7 @@ function thumbnail(tab, item, streamed) {
 
 // One item as a card (§13): its picture with its length, a badge for its kind, its name, what it is (size, site) or
 // how adding it went; then ✏ (name it first), its quality and sound, and Download with ▾ for the other ways (Add to
-// Queue, Sound Only, Copy Address). × takes it off the list.
+// Queue, Sound Only, Sound as MP3, Copy Address). × takes it off the list.
 function row(tab, item, label, facts) {
   const li = document.createElement("li");
   li.className = "card";
@@ -646,7 +646,7 @@ function row(tab, item, label, facts) {
   const more = document.createElement("button");
   more.className = "more";
   more.append(icon("chevron"));
-  more.title = "More ways: Add to Queue, Sound Only, Copy Address";
+  more.title = "More ways: Add to Queue, Sound Only, Sound as MP3, Copy Address";
   more.setAttribute("aria-label", `More ways to add ${label}`);
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
@@ -670,6 +670,8 @@ function row(tab, item, label, facts) {
   // A streamed video's sound alone, as the site sends it (never re-encoded); a page's video with no sound gets none.
   if (streamed && !(item.kind === "page-dash" && item.sound === false)) {
     entry("Sound Only", "Download only its sound (.m4a, or .mp3), as the site sends it", () => add({ start: true, soundOnly: true }));
+    // Its sound as an MP3: kept as it came when it is MP3, else converted by the app at the sound's own quality.
+    entry("Sound as MP3", "Download only its sound as an MP3, converted by the app at the sound's own quality when it isn't MP3", () => add({ start: true, mp3: true }));
   }
   // A part of a long stream: from and to (HLS streams, whose pieces say their length).
   if (item.kind === "stream") entry("Download Section…", "Download only a part of it: from one time to another (hours, minutes, seconds)", () => section());

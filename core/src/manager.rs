@@ -546,15 +546,23 @@ impl Manager {
         let choice = if stream {
             Some(new.choice.unwrap_or_else(|| self.settings().stream_choice()))
         } else {
-            new.choice.filter(|c| c.mkv || c.sound_only).map(|c| crate::media::StreamChoice {
-                sound_only: c.sound_only,
-                mkv: c.mkv && !c.sound_only,
+            // MP3 takes the sound out first (an MP3 inside the MP4 is kept as it is), then converts it if need be.
+            new.choice.filter(|c| c.mkv || c.sound_only || c.mp3).map(|c| crate::media::StreamChoice {
+                sound_only: c.sound_only || c.mp3,
+                mp3: c.mp3,
+                mkv: c.mkv && !c.sound_only && !c.mp3,
                 ..Default::default()
             })
         };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
-        // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined).
+        // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined); MP3 chosen, as `.mp3`.
+        let choice = choice.map(|mut c| {
+            c.sound_only |= c.mp3;
+            c.mkv &= !c.sound_only;
+            c
+        });
         let name = match &choice {
+            Some(c) if stream && c.mp3 => name.map(|n| crate::media::mp3_name(&n)),
             Some(c) if stream && c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
             Some(c) if stream && c.mkv => name.map(|n| crate::media::mkv_name(&n)),
             _ => name,
@@ -682,6 +690,7 @@ impl Manager {
         let tuning = self.inner.tuning.clone();
         let client = self.client.clone();
         self.handle.spawn(async move {
+            let mut mp3 = stream.as_ref().is_some_and(|s| s.choice.mp3) || format.as_ref().is_some_and(|c| c.mp3);
             let outcome = match stream {
                 Some(s) => crate::media::download::download(&client, s, running.progress.clone(), running.control.clone()).await,
                 None => transfer::download(&client, req, tuning, running.progress.clone(), running.control.clone()).await,
@@ -695,6 +704,10 @@ impl Manager {
                         Ok(saved) => {
                             if saved != original {
                                 *running.progress.verified.lock().unwrap() = None;
+                            } else {
+                                // Not an MP4 (a FLAC, a page, a zip): kept as it came, as any other whole file, with
+                                // no sound taken out to make an MP3 of.
+                                mp3 = false;
                             }
                             Outcome::Finished(saved)
                         }
@@ -702,6 +715,19 @@ impl Manager {
                     }
                 }
                 (outcome, _) => outcome,
+            };
+            // MP3 chosen: the saved sound (a stream's, or a whole file's taken out above) becomes an MP3 while the row
+            // shows Finishing (§15).
+            let outcome = match outcome {
+                Outcome::Finished(path) if mp3 => {
+                    running.progress.finishing.store(true, Ordering::SeqCst);
+                    match tokio::task::spawn_blocking(move || crate::media::mp3::finish(&path)).await {
+                        Ok(Ok(path)) => Outcome::Finished(path),
+                        Ok(Err(e)) => Outcome::Failed(e),
+                        Err(e) => Outcome::Failed(crate::language::text_with("media.mp3.encoder", &[("error", &e.to_string())])),
+                    }
+                }
+                other => other,
             };
             this.finished(id, &running, outcome);
         });

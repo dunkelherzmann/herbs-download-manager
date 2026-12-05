@@ -91,6 +91,9 @@ the file keeps the original quality.
 - **Quality, sound and subtitles:** Settings sets the defaults (Highest, the stream's own sound, no subtitles); the
   browser extension lets you choose for each stream.
 - **Sound only** saves just the sound track (`.m4a`, or `.mp3`).
+- **Sound as MP3** saves just the sound as an MP3. Sound that is MP3 already is kept as it came; AAC sound (YouTube's,
+  YouTube Music's) is converted by the app at LAME's best VBR setting, which keeps the quality it came with. It's the
+  one time the app re-encodes anything.
 - **A section of a long video:** **Download Section…** in the extension asks From and To (hours, minutes and seconds)
   and downloads only that part, cut on the stream's own piece boundaries.
 - **Live streams** are recorded until you pause them. Protected (DRM) video can't be saved.
@@ -103,7 +106,7 @@ Open the app once before using it, so it can register itself with your browsers.
 
 - **Take downloads** (the switch at the top of its list) sends files the browser would download to the app.
 - Its list shows each video, stream, sound and file the page has, with a picture and its length. **Download** starts
-  it in the app; **▾** offers Add to Queue, Sound Only, Download Section… and Copy Address; **✏** names it first.
+  it in the app; **▾** offers Add to Queue, Sound Only, Sound as MP3, Download Section… and Copy Address; **✏** names it first.
 - The bar at the bottom has **Naming Rules** (how each site's videos are named and saved), **Select All** (then
   Download or Add to Queue for the ticked items), **Delete All** (clears the list), **Reload** (loads the page again
   and looks through it again), **Find Files on This Page**, the list's order and the side panel. **At least** beside
@@ -127,7 +130,7 @@ Manage…), never in the system's keychain.
 `hdm` controls the running app from a terminal or a script, and serves the same commands to AI assistants over MCP:
 
 ```sh
-hdm add LINK… [--folder FOLDER] [--queue] [--quality 1080] [--sound en] [--sound-only] [--from 0:12:00 --to 0:20:00]
+hdm add LINK… [--folder FOLDER] [--queue] [--quality 1080] [--sound en] [--sound-only | --mp3] [--from 0:12:00 --to 0:20:00]
 hdm list [--filter downloading] [--search TEXT] [--json]
 hdm pause ID…        hdm resume ID…        hdm remove ID… [--delete-files]
 hdm scan PAGE [--add]
