@@ -58,3 +58,9 @@ reinstall your build (theirs may have replaced it) and run again.
 - **Waiting on `scripts/check.sh` in the background**: the background task can say "completed" within seconds while
   check.sh keeps running. Wait on `.build/check/*.status` (Monitor, with `pgrep check.sh` as the end), not on the
   task's notice.
+- **A fix for one site covers its family**: when a fix is about how a site serves its media (Dailymotion's player,
+  its streams), apply and test it on every compatible site built the same way, not only the one reported (Herbert:
+  "all compatible sites were it applies").
+- **ffmpeg differs by version on MP4 edit lists**: Linux's 8.1 drops a sound's end padding when writing MKV and doesn't
+  cut it when reading MP4; the Mac's 9.1 does both. Compare a remux with ffmpeg's reading of the original, and allow
+  the last sound frame to be a prefix.

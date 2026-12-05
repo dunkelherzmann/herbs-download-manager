@@ -187,6 +187,15 @@ pub struct NewDownload {
 /// The first id of an early download.
 const EARLY_IDS: u64 = 1 << 48;
 
+/// How a download's file is saved, from its choice: only its sound, as MP3, as MKV, and the section it holds. A
+/// choice of none (Settings' own for a stream) saves it as it comes.
+fn output_of(choice: Option<&crate::media::StreamChoice>) -> (bool, bool, bool, Option<(u32, u32)>) {
+    choice.map_or((false, false, false, None), |c| {
+        let sound_only = c.sound_only || c.mp3;
+        (sound_only, c.mp3, c.mkv && !sound_only, c.section)
+    })
+}
+
 /// What `add_or_mirror` did with a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Added {
@@ -496,10 +505,18 @@ impl Manager {
     /// same file name, and the same size when both are known, or the very same link), clash with a different file
     /// of that name in the list or in the folder, or be a new download.
     pub fn plan_add(&self, url: &str, name: Option<&str>, folder: &Path, size: Option<u64>) -> Plan {
+        self.plan_add_as(url, name, folder, size, None)
+    }
+
+    /// `plan_add` for a link asked for in a format (MKV, its sound, MP3, a section): only a download saved the same
+    /// way can take it as a mirror, since another format is another file (the extension's "Download as" on a video
+    /// already downloading, bugs.md 2026-12-05).
+    fn plan_add_as(&self, url: &str, name: Option<&str>, folder: &Path, size: Option<u64>, choice: Option<&crate::media::StreamChoice>) -> Plan {
+        let format = output_of(choice);
         let wanted = name.map(str::to_string).unwrap_or_else(|| name_from_url(url));
         let slots = self.inner.slots.lock().unwrap();
         let name_of = |e: &Entry| e.name.clone().unwrap_or_else(|| name_from_url(&e.url));
-        let unfinished = |s: &&Slot| s.entry.status != Status::Finished;
+        let unfinished = |s: &&Slot| s.entry.status != Status::Finished && output_of(s.entry.choice.as_ref()) == format;
         let uses = |e: &Entry| transfer::same_link(&e.url, url) || e.mirrors.iter().any(|m| transfer::same_link(m, url));
         if let Some(s) = slots.iter().filter(unfinished).find(|s| uses(&s.entry)) {
             return Plan::Mirror(s.entry.id);
@@ -536,7 +553,7 @@ impl Manager {
         if crate::media::feed::is_feed_link(&new.url) {
             return Added::New(self.add(new));
         }
-        let plan = self.plan_add(&new.url, new.name.as_deref(), &new.folder, new.size);
+        let plan = self.plan_add_as(&new.url, new.name.as_deref(), &new.folder, new.size, new.choice.as_ref());
         let Plan::Mirror(id) = plan else { return Added::New(self.add(new)) };
         if let Some(token) = new.early {
             self.cancel_early(token);
