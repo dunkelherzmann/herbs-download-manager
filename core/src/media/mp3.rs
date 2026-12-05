@@ -1,19 +1,22 @@
 //! MP3 from a sound that isn't MP3 (SPECIFICATION.md §15.9): the one place the app re-encodes, and only when MP3 is
 //! chosen (Herbert, 2026-12-04: "same-quality as source transcoder to download video/audio sources as .mp3"). The
-//! saved sound (AAC-LC in MP4, as YouTube, YouTube Music and most streams send it) is decoded with Symphonia (pure
-//! Rust) and encoded with LAME, built into the app, at VBR V0 and the source's own sample rate: LAME's best VBR
-//! setting, about 1.8 times a 128 kb/s AAC source's bitrate. A sound that already is MP3 is kept as it came.
+//! saved sound (AAC in MP4 or ADTS: AAC-LC, as YouTube, YouTube Music and most streams send it, and HE-AAC v1 and v2,
+//! as Facebook's reels do) is read with Symphonia, decoded with Fraunhofer FDK AAC (its Rust version, built into the
+//! app from third-party/fdk-aac, 2026-12-05: "Yes, add it") and encoded with LAME, built into the app, at VBR V0 and
+//! the source's own sample rate: LAME's best VBR setting, about 1.8 times a 128 kb/s AAC source's bitrate. HE-AAC is
+//! decoded at its full rate, the upper half SBR carries rebuilt. A sound that already is MP3 is kept as it came.
 //!
-//! Sounds it can't make as good as they came are refused with the reason, and the file stays as it was saved: HE-AAC
-//! (Symphonia decodes only its half-rate core), more than two channels (MP3 holds two) and codecs it can't decode
-//! (Opus, Vorbis…).
+//! Sounds it can't make as good as they came are refused with the reason, and the file stays as it was saved: more
+//! than two channels (MP3 holds two), a rate or channel count that changes partway, and codecs it can't decode (Opus,
+//! Vorbis, Apple Lossless…).
 
 use std::io::Write;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use mp3lame_encoder::{Builder, DualPcm, FlushGap, MonoPcm, Quality, VbrMode};
-use symphonia::core::codecs::audio::AudioDecoderOptions;
-use symphonia::core::errors::Error;
+use fdk_aac::aac_dec::{AacDecoderError, AacDecoderInstance, LimiterMode, OutputInfo, Param, TransportType};
+use symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
@@ -55,8 +58,102 @@ pub fn decode(path: &Path) -> Result<Sound, String> {
     sound.ok_or_else(|| text("media.mp3.noSound"))
 }
 
+/// An AudioSpecificConfig for AAC-LC at `rate` with `channels` (a bare ADTS file's track has none): object type 2,
+/// the rate's index, the channel configuration. HE-AAC in ADTS is signalled in the sound itself, which FDK finds.
+fn lc_config(rate: u32, channels: usize) -> Option<[u8; 2]> {
+    const RATES: [u32; 13] = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350];
+    let index = RATES.iter().position(|&r| r == rate)? as u16;
+    let config = 2 << 11 | index << 7 | (channels as u16) << 3;
+    Some(config.to_be_bytes())
+}
+
+/// Fraunhofer FDK AAC's decoder (its Rust version, built into the app from third-party/fdk-aac), fed one access unit
+/// at a time. Its own delay is taken out: the samples it gives first are skipped and its filters are flushed at the
+/// end, so the sound starts where it did and is exactly as long. A panic inside it (a bound it checks, on a damaged
+/// file) is reported as damage and never takes the app down.
+struct Aac {
+    decoder: AacDecoderInstance,
+    out: Vec<f32>,
+    /// The decoder's delay in samples a channel, known with its first block.
+    delay: Option<usize>,
+    /// Samples a channel still to skip.
+    skip: usize,
+}
+
+/// A decoded block: its rate, its channel count and its samples, interleaved.
+type Block<'a> = (u32, usize, &'a [f32]);
+
+impl Aac {
+    /// At most 4,096 samples a channel (USAC with SBR), in up to 8 channels.
+    const ROOM: usize = 4096 * 8;
+
+    fn new(config: &[u8]) -> Result<Aac, String> {
+        let made = catch_unwind(AssertUnwindSafe(|| -> Result<AacDecoderInstance, AacDecoderError> {
+            let mut decoder = AacDecoderInstance::new(TransportType::Mp4Raw);
+            decoder.config_raw(config)?;
+            // The limiter guards whole-number samples against clipping; these are floats, and it would delay and
+            // change the sound.
+            decoder.set_param(Param::PcmLimiterEnable(LimiterMode::Off))?;
+            Ok(decoder)
+        }));
+        let Ok(Ok(decoder)) = made else { return Err(text("media.mp3.notDecodable")) };
+        Ok(Aac { decoder, out: vec![0f32; Aac::ROOM], delay: None, skip: 0 })
+    }
+
+    /// One access unit decoded; no samples while the decoder's delay is skipped. A damaged unit gives the decoder's
+    /// stand-in sound, as players do.
+    fn decode(&mut self, unit: &[u8]) -> Result<Block<'_>, String> {
+        let (decoder, out) = (&mut self.decoder, &mut self.out);
+        let decoded = catch_unwind(AssertUnwindSafe(|| -> Result<Option<OutputInfo>, AacDecoderError> {
+            decoder.fill(unit, unit.len())?;
+            match decoder.decode(out) {
+                Ok(i) => Ok(Some(i.output_info)),
+                Err((e, i)) if e.is_decode_error() => Ok(Some(i.output_info)),
+                Err((AacDecoderError::NotEnoughBits, _)) => Ok(None),
+                Err((e, _)) => Err(e),
+            }
+        }));
+        let info = match decoded {
+            Ok(Ok(info)) => info,
+            Ok(Err(e)) => return Err(text_with("media.mp3.damaged", &[("error", &format!("FDK AAC: {e:?}"))])),
+            Err(_) => return Err(text_with("media.mp3.damaged", &[("error", "FDK AAC stopped")])),
+        };
+        let Some((rate, channels, n)) = info.and_then(|i| self.shape(&i)) else { return Ok((0, 0, &[])) };
+        if self.delay.is_none() {
+            let delay = info.map_or(0, |i| i.output_delay as usize);
+            (self.delay, self.skip) = (Some(delay), delay);
+        }
+        let skipped = self.skip.min(n);
+        self.skip -= skipped;
+        Ok((rate, channels, &self.out[skipped * channels..n * channels]))
+    }
+
+    /// What the decoder still holds once the last unit is in: as many samples a channel as its delay.
+    fn flush(&mut self) -> Vec<f32> {
+        let mut held = Vec::new();
+        let mut owed = self.delay.unwrap_or(0).saturating_sub(self.skip);
+        while owed > 0 {
+            let (decoder, out) = (&mut self.decoder, &mut self.out);
+            let Ok(Ok(info)) = catch_unwind(AssertUnwindSafe(|| decoder.drain(out))) else { break };
+            let Some((_, channels, n)) = self.shape(&info) else { break };
+            let take = n.min(owed);
+            held.extend_from_slice(&self.out[..take * channels]);
+            owed -= take;
+        }
+        held
+    }
+
+    /// A block's rate, channel count and samples a channel, if it has any that fit.
+    fn shape(&self, info: &OutputInfo) -> Option<(u32, usize, usize)> {
+        let (channels, n) = (usize::from(info.num_channels), usize::from(info.frame_size));
+        (channels > 0 && n > 0 && n * channels <= self.out.len()).then_some((info.sampling_rate, channels, n))
+    }
+}
+
 /// Decodes the first sound track of `path` block by block, handing each block (its rate, and its samples channel by
 /// channel, from -1 to 1) to `each`. Refuses what can't be made as good as it came before the first block is handed.
+/// Symphonia reads the file (MP4, `.m4a` or bare ADTS) and Fraunhofer FDK AAC decodes its AAC, whatever the kind:
+/// AAC-LC, and HE-AAC v1 and v2 at their full rate (SBR's upper half, and PS's stereo, rebuilt).
 fn decode_with(path: &Path, mut each: impl FnMut(u32, &[Vec<f32>]) -> Result<(), String>) -> Result<(), String> {
     let file = std::fs::File::open(path).map_err(|e| text_with("media.mp3.cantRead", &[("error", &e.to_string())]))?;
     let source = MediaSourceStream::new(Box::new(file), Default::default());
@@ -66,57 +163,57 @@ fn decode_with(path: &Path, mut each: impl FnMut(u32, &[Vec<f32>]) -> Result<(),
     let track = format.default_track(TrackType::Audio).ok_or_else(|| text("media.mp3.noSound"))?;
     let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or_else(|| text("media.mp3.noSound"))?.clone();
     let id = track.id;
-    let mut decoder = symphonia::default::get_codecs().make_audio_decoder(&params, &AudioDecoderOptions::default()).map_err(|e| match e {
-        // Symphonia's AAC decoder refuses more than two channels as "too complex".
-        Error::Unsupported(_) if params.channels.as_ref().is_some_and(|c| c.count() > 2) => text("media.mp3.tooManyChannels"),
-        _ => text("media.mp3.notDecodable"),
-    })?;
+    if params.codec != CODEC_ID_AAC {
+        return Err(text("media.mp3.notDecodable"));
+    }
+    if params.channels.as_ref().is_some_and(|c| c.count() > 2) {
+        return Err(text("media.mp3.tooManyChannels"));
+    }
+    let config: Vec<u8> = match (&params.extra_data, params.sample_rate, &params.channels) {
+        (Some(c), _, _) => c.to_vec(),
+        (None, Some(rate), Some(channels)) => lc_config(rate, channels.count()).ok_or_else(|| text("media.mp3.notDecodable"))?.to_vec(),
+        _ => return Err(text("media.mp3.notDecodable")),
+    };
+    let mut aac = Aac::new(&config)?;
     let mut shape: Option<(u32, usize)> = None;
-    let mut interleaved = Vec::new();
     let mut block: Vec<Vec<f32>> = Vec::new();
     let mut any = false;
+    let mut hand = |rate: u32, count: usize, samples: &[f32], shape: &mut Option<(u32, usize)>| -> Result<(), String> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+        if count > 2 {
+            return Err(text("media.mp3.tooManyChannels"));
+        }
+        if *shape.get_or_insert((rate, count)) != (rate, count) {
+            return Err(text("media.mp3.changes"));
+        }
+        block.resize_with(count, Vec::new);
+        for channel in block.iter_mut() {
+            channel.clear();
+        }
+        for frame in samples.chunks_exact(count) {
+            for (c, v) in frame.iter().enumerate() {
+                block[c].push(*v);
+            }
+        }
+        any = true;
+        each(rate, &block)
+    };
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
             Err(e) => return Err(text_with("media.mp3.damaged", &[("error", &e.to_string())])),
         };
-        if packet.track_id != id {
+        if packet.track_id != id || packet.data.is_empty() {
             continue;
         }
-        let buf = match decoder.decode(&packet) {
-            Ok(b) => b,
-            // One bad block: left out, as players do.
-            Err(Error::DecodeError(_)) => continue,
-            Err(e) => return Err(text_with("media.mp3.damaged", &[("error", &e.to_string())])),
-        };
-        let (rate, count) = (buf.spec().rate(), buf.spec().channels().count());
-        if count > 2 {
-            return Err(text("media.mp3.tooManyChannels"));
-        }
-        // HE-AAC: the container says the full rate, but only the core at half of it decodes (no SBR in Symphonia).
-        // An MP3 of that would lose the upper half of the sound.
-        if params.sample_rate.is_some_and(|r| r > rate) {
-            return Err(text("media.mp3.heAac"));
-        }
-        if *shape.get_or_insert((rate, count)) != (rate, count) {
-            return Err(text("media.mp3.changes"));
-        }
-        interleaved.resize(buf.samples_interleaved(), 0f32);
-        buf.copy_to_slice_interleaved(&mut interleaved);
-        block.resize_with(count, Vec::new);
-        for channel in block.iter_mut() {
-            channel.clear();
-        }
-        for frame in interleaved.chunks_exact(count) {
-            for (c, v) in frame.iter().enumerate() {
-                block[c].push(*v);
-            }
-        }
-        if !block[0].is_empty() {
-            any = true;
-            each(rate, &block)?;
-        }
+        let (rate, count, samples) = aac.decode(&packet.data)?;
+        hand(rate, count, samples, &mut shape)?;
+    }
+    if let Some((rate, count)) = shape {
+        hand(rate, count, &aac.flush(), &mut shape)?;
     }
     if any { Ok(()) } else { Err(text("media.mp3.noSound")) }
 }
@@ -289,11 +386,82 @@ mod tests {
 
     #[test]
     fn what_cant_be_made_as_good_is_refused_with_its_reason() {
-        assert_eq!(decode(&sample("he-aac.m4a")), Err(text("media.mp3.heAac")));
         assert_eq!(decode(&sample("surround.m4a")), Err(text("media.mp3.tooManyChannels")));
         assert_eq!(decode(&sample("opus.webm")), Err(text("media.mp3.notDecodable")));
         // A codec in MP4 that isn't AAC (Apple Lossless, two channels): not taken for too many channels.
         assert_eq!(decode(&sample("alac.m4a")), Err(text("media.mp3.notDecodable")));
+    }
+
+    /// The share of `samples`' power above a quarter of `rate`: the upper half of the band, which a decode of HE-AAC's
+    /// core alone (at half the rate) can't hold. A plain DFT of 4,096 samples, Hann-windowed.
+    fn upper_share(samples: &[f32], rate: u32) -> f64 {
+        const N: usize = 4096;
+        let x: Vec<f64> = (0..N).map(|i| samples[i] as f64 * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / N as f64).cos())).collect();
+        let (mut upper, mut all) = (0f64, 0f64);
+        for k in 1..N / 2 {
+            let w = 2.0 * std::f64::consts::PI * k as f64 / N as f64;
+            let (re, im) = x.iter().enumerate().fold((0f64, 0f64), |(re, im), (i, v)| (re + v * (w * i as f64).cos(), im - v * (w * i as f64).sin()));
+            let power = re * re + im * im;
+            all += power;
+            if k as f64 * rate as f64 / N as f64 > rate as f64 / 4.0 {
+                upper += power;
+            }
+        }
+        upper / all
+    }
+
+    /// The first MP3 frame header's sample rate.
+    fn mp3_rate(mp3: &[u8]) -> u32 {
+        let at = mp3.windows(2).position(|w| w[0] == 0xFF && w[1] & 0xE0 == 0xE0).unwrap();
+        let (version, index) = (mp3[at + 1] >> 3 & 3, mp3[at + 2] >> 2 & 3);
+        let base = [44_100, 48_000, 32_000][index as usize];
+        match version { 3 => base, 2 => base / 2, _ => base / 4 }
+    }
+
+    #[test]
+    fn he_aac_is_decoded_at_its_full_rate() {
+        // SBR signalled backward-compatibly (object type 2 with a sync extension) and explicitly (object type 5 first,
+        // as Facebook's reels are), and HE-AAC v2 (SBR and PS): all at 44.1 kHz, two channels, the whole 2 s (and the
+        // encoder's lead-in, which the samples keep, as AAC-LC's are kept: whole blocks of 2,048).
+        for name in ["he-aac.m4a", "explicit-sbr.m4a", "he-aac-v2.m4a"] {
+            let s = decode(&sample(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!((s.rate, s.channels.len()), (44_100, 2), "{name}");
+            let n = s.channels[0].len();
+            assert!(n.is_multiple_of(2048) && (88_200..88_200 + 4 * 2048).contains(&n), "{name}: {n} samples");
+            let mp3 = encode(&s).unwrap();
+            assert_eq!(mp3_rate(&mp3), 44_100, "{name}");
+        }
+        // The upper half is there: their 12 kHz tone, above the 11 kHz a half-rate core can hold, comes through
+        // (rebuilt by SBR near 12 kHz, not exactly at it).
+        for name in ["explicit-sbr.m4a", "he-aac-v2.m4a"] {
+            let s = decode(&sample(name)).unwrap();
+            let share = upper_share(&s.channels[0][44_100..], s.rate);
+            eprintln!("{name}: {share:.3}");
+            assert!(share > 0.1, "{name}: {share:.3} of the sound above 11 kHz");
+        }
+    }
+
+    #[test]
+    fn bare_adts_is_decoded_too() {
+        // Its track has no AudioSpecificConfig: one is made from the rate and channels the ADTS headers give.
+        let s = decode(&sample("adts.aac")).unwrap();
+        assert_eq!((s.rate, s.channels.len()), (44_100, 2));
+        let whole = decode(&sample("youtube.m4a")).unwrap();
+        assert_eq!(s.channels[0][..44_100], whole.channels[0][..44_100], "the same sound as the MP4 it was cut from");
+        // HE-AAC's ADTS headers say only its 22.05 kHz core: FDK finds SBR in the sound and gives 44.1 kHz.
+        let he = decode(&sample("he-aac.aac")).unwrap();
+        assert_eq!((he.rate, he.channels.len()), (44_100, 2));
+        let explicit = decode(&sample("explicit-sbr.m4a")).unwrap();
+        // ffmpeg's copy to ADTS left out the MP4's last block (46 blocks of 2,048 samples where Symphonia reads 47).
+        assert_eq!((he.channels[0].len(), explicit.channels[0].len()), (46 * 2048, 47 * 2048));
+        let (a, b) = (&he.channels[0][..], &explicit.channels[0][..he.channels[0].len()]);
+        let signal: f64 = b.iter().map(|&v| (v as f64).powi(2)).sum();
+        let error: f64 = a.iter().zip(b).map(|(x, y)| ((x - y) as f64).powi(2)).sum();
+        let close = 10.0 * (signal / error).log10();
+        assert!(close > 60.0, "{close:.1} dB: the same sound");
+        assert_eq!(lc_config(44_100, 2), Some([0x12, 0x10]));
+        assert_eq!(lc_config(22_050, 1), Some([0x13, 0x88]));
+        assert_eq!(lc_config(44_000, 2), None);
     }
 
     #[test]

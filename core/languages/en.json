@@ -214,7 +214,6 @@
   "media.mp3.notDecodable": "This sound can't be made into an MP3: only AAC sound can (its own codec is kept as it was saved).",
   "media.mp3.noSound": "There's no sound in the file to make an MP3 from.",
   "media.mp3.tooManyChannels": "The sound has more than two channels, and an MP3 holds two: it's kept as it was saved.",
-  "media.mp3.heAac": "The sound is HE-AAC, which can't be made into an MP3 as good as it came: it's kept as it was saved.",
   "media.mp3.changes": "The sound changes its rate or channels partway, so it can't be made into one MP3.",
   "media.mp3.damaged": "The sound is damaged and can't be made into an MP3: {error}",
   "media.mp3.encoder": "The MP3 encoder stopped: {error}",

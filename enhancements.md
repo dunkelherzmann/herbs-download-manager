@@ -519,3 +519,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **MP3 from HE-AAC sound (Facebook reels), decoded with Fraunhofer FDK AAC built into the app.** *Requested 2026-12-05 · Mac, Linux, Windows, Android.* Asked whether to add Fraunhofer FDK AAC, bundled like LAME, so MP3 works for Facebook reels (their sound is HE-AAC, which the MP3 converter refused), his words: "Yes, add it".
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

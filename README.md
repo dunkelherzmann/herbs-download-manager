@@ -133,5 +133,6 @@ What has been reported and what's done is tracked in the open: [bugs.md](bugs.md
 
 MIT: use it, change it, share it. See [LICENSE](LICENSE). By dunkelherzmann (github.com/dunkelherzmann).
 
-The app also has parts under their own licences built in, among them LAME (LGPL) and Symphonia (MPL-2.0), to make
-MP3s, and in the Linux and Windows apps the Inter font (SIL OFL 1.1): see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The app also has parts under their own licences built in, among them Fraunhofer FDK AAC (its own licence), LAME
+(LGPL) and Symphonia (MPL-2.0), to make MP3s, and in the Linux and Windows apps the Inter font (SIL OFL 1.1): see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

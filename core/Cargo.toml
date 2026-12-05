@@ -29,9 +29,12 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "time", "sync", "ma
 # Import Links reads .docx and .odt (zip, deflate only) and .webloc and web archives (plists), §5.7.
 plist = { version = "1.10.4", default-features = false }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# MP3 when it's chosen and the sound isn't MP3 (§15.9): Symphonia decodes AAC-LC (pure Rust, MPL-2.0) and LAME
-# encodes, built from the source bundled in mp3lame-sys (LGPL; THIRD-PARTY-NOTICES.md).
+# MP3 when it's chosen and the sound isn't MP3 (§15.9): Symphonia reads the MP4 or ADTS file (pure Rust, MPL-2.0),
+# Fraunhofer FDK AAC decodes every kind of AAC, HE-AAC v1 and v2 too (built from its C source in third-party/fdk-aac,
+# as upstream has it; FDK AAC licence), and LAME encodes, built from the source bundled in mp3lame-sys (LGPL).
+# THIRD-PARTY-NOTICES.md has their licences.
 symphonia = { version = "0.6.1", default-features = false, features = ["aac", "isomp4"] }
+fdk-aac = { package = "aac", path = "../third-party/fdk-aac" }
 mp3lame-encoder = "0.3.0"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
