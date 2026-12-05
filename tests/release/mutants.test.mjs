@@ -73,8 +73,9 @@ exit $code
 `;
 
 // The real ps, but a process running a script named "big" is shown as 8 GB, and one named "late" once $WATCH/grown is
-// there: the watchdog sees oversized processes without any being made.
+// there: the watchdog sees oversized processes without any being made. The first listing after that fails.
 const ps = `#!/bin/sh
+case "$2" in *rss=*) [ -f "$WATCH/grown" ] && [ ! -f "$WATCH/failed" ] && { : >"$WATCH/failed"; exit 1; } ;; esac
 /bin/ps "$@" | awk -v spec="$2" -v watch="$WATCH" -v grown="$([ -f "$WATCH/grown" ] && echo 1)" '
     BEGIN { n = split(spec, column, ","); for (i = 1; i <= n; i++) if (column[i] == "rss=") rss = i }
     rss && watch != "" && (index($0, "/big") || (grown && index($0, "/late"))) { $rss = 8388608 }
@@ -181,6 +182,13 @@ test("a second run in the same worktree is refused and changes nothing", posix, 
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(r.log.filter((l) => l.startsWith("second ")), ["second exit 2"]);
     assert.deepEqual(r.log.filter((l) => l.startsWith("diff ")), ["diff 1", "diff 1", "diff 1"], r.log.join("\n"));
+});
+
+// Linux's ps cuts at COLUMNS even into a pipe (the Mac's does not).
+test("a second run is refused too where COLUMNS would cut the first one's command short", posix, () => {
+    const r = mutants(12, { branch: true, env: { SECOND: "1", COLUMNS: "20" } });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.log.filter((l) => l.startsWith("second ")), ["second exit 2"]);
 });
 
 test("a stopped single run leaves what it found in mutants.out", posix, () => {

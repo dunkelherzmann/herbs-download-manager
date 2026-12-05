@@ -59,10 +59,11 @@ cargo_run() {
     groups=" "
     while kill -0 "$run" 2>/dev/null; do
         orphaned && kill "$run" 2>/dev/null
-        seen="$(ps -axo pid=,ppid=,pgid=,rss=,command= | RUN="$run" GROUPS_SEEN="$groups" CAP="$cap" awk '
+        seen="$(ps -axwwo pid=,ppid=,pgid=,rss=,command= | RUN="$run" GROUPS_SEEN="$groups" CAP="$cap" awk '
             { parent[$1] = $2; group[$1] = $3; rss[$1] = $4; line[$1] = $0 }
             END {
                 run = ENVIRON["RUN"]
+                if (!(run in parent)) exit # a failed listing: keep the groups known so far
                 n = split(ENVIRON["GROUPS_SEEN"], g, " ")
                 for (i = 1; i <= n; i++) known[g[i]] = 1
                 for (p in parent) {
@@ -83,7 +84,6 @@ cargo_run() {
                     print p, rss[p], cmd
                 }
             }')"
-        groups=" "
         while read -r pid kb cmd; do
             case $pid in
                 groups) groups=" $kb $cmd " ;;
@@ -117,13 +117,13 @@ fi
 # Claimed before anything is written in $OUT: a second run must leave the first one's diff and results alone.
 # The pid counts only while it is still this script: after a force-killed run another program can get the number.
 owner="$(cat "$OUT/run.pid" 2>/dev/null)"
-if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && ps -p "$owner" -o command= | grep -q 'mutants\.sh'; then
+if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && ps -ww -p "$owner" -o command= | grep -q 'mutants\.sh'; then
     echo "mutants: a run is already going in this worktree (pid $owner); wait for it or stop it"
     exit 2
 fi
 echo $$ >"$OUT/run.pid"
 # A run killed with SIGKILL can't remove its snapshot (below): remove those whose run has gone and that nothing uses.
-in_use() { ps -axo command= | OLD="/${1##*/}/" awk 'index($0, ENVIRON["OLD"]) { found = 1 } END { exit !found }'; }
+in_use() { ps -axwwo command= | OLD="/${1##*/}/" awk 'index($0, ENVIRON["OLD"]) { found = 1 } END { exit !found }'; }
 for old in "${TMPDIR:-/tmp}"/hdm-mutants.*.*; do
     [ -d "$old" ] || continue
     owner="${old##*/hdm-mutants.}"
