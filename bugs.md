@@ -417,8 +417,10 @@ No bugs reported yet.
   - [x] Windows
 - [x] **Windows: two mirror tests fail now and then under load** (*found in testing* 2026-12-05, 80 runs each of the mirror tests, four copies at once). `a_mirror_removed_while_running_stops_serving_and_isnt_saved` ("nothing new asked of the removed mirror", `core/tests/mirrors.rs`) failed 8 times with main's engine and once with the endgame fix; `turning_a_source_off_moves_its_connections` once with main's. Not looked into yet. Test faults: under load the machine took seconds to act on a command, past the tests' fixed pause, and the bytes in flight counted; in every failing run (6 of 80 for the removed mirror) nothing new was asked of the source. A third, `a_source_that_dies_midway_leaves_its_ranges_to_the_others`, failed once when the download ended before the dead source had used its retries. The tests now wait until the source is dropped, count its requests, and run slowly enough. Fixed in #145.
   - [x] Windows
-- [ ] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170); not looked into yet.
-  - [ ] Mac
+- [x] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170). A fault in the app, on all three desktops: Add Links looked twice at each question in a frame (for the answer, then whether its thread was gone), and an answer arriving between the two was thrown away, so that link said "Checking…" for good. Reproduced with a 30 ms hold between the looks (the same timeout). `work::Job::look` now answers both in one look (`app/tests/work.rs`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost.
   - [ ] Mac
   - [ ] Linux
@@ -488,6 +490,10 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
@@ -515,7 +521,7 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Slow-mirror handoff: slow connections due at once all try the same finished source first** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). Several handed off in one tick towards two empty finished mirrors all open on the faster one, and the evening-out then moves some to the other: extra reconnects, or refusals if the first takes only a few.
+- [ ] **Slow-mirror handoff: slow connections due at once all try the same finished source first** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). Several handed off in one tick towards two empty finished mirrors all open on the faster one, and the evening-out then moves some to the other: extra reconnects, or refusals if the first takes only a few. New with #145: before it they spread over both.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
