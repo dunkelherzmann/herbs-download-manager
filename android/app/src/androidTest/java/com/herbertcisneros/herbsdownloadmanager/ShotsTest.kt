@@ -222,6 +222,62 @@ class ShotsTest : Base() {
         }
     }
 
+    /** The other screens large text changes, and the changed rows at the normal size beside them
+     *  (SHOTS_TEST=largeTextMorePictures). */
+    @Test fun largeTextMorePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        addDirect("$L/small.bin")
+        addDirect("$NR/test.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        val done = model.rows.value.first { it.status.isFinished }.id
+        fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+        fun ui() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        fun language(code: String?) {
+            onMain { Words.pick(ctx, model.dataDir.path, code) }
+            relaunch()
+            Thread.sleep(1000)
+        }
+        fun screen(name: String, s: com.herbertcisneros.herbsdownloadmanager.ui.Screen) {
+            onMain { ui().go(s) }
+            Thread.sleep(800)
+            shot(name)
+            rule.runOnUiThread { ui().back() }
+        }
+        val detail = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(done)
+        val history = com.herbertcisneros.herbsdownloadmanager.ui.Screen.History
+        val signIns = com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns
+        // The normal size.
+        shot("en-downloads-normal")
+        onMain { ui().selection.add(done) }
+        shot("en-downloads-normal-selected")
+        onMain { ui().selection.clear() }
+        screen("en-detail-normal", detail)
+        screen("en-history-normal", history)
+        // The largest text.
+        fontScale(2f) {
+            screen("en-detail-large", detail)
+            language("es")
+            screen("es-detail-large", detail)
+            screen("es-history-large-empty", history)
+            screen("es-signins-large", signIns)
+            model.places.visit("https://example.com/", "Example Domain")
+            screen("es-history-large", history)
+            narrowPhone {
+                screen("es-history-large-narrow", history)
+                screen("es-signins-large-narrow", signIns)
+            }
+            language(null)
+        }
+        // The Trash with a picked file at the normal size.
+        model.trashNow(listOf(done))
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+        waitFor("small.bin")
+        rule.onNodeWithText("small.bin").performClick()
+        shot("en-trash-normal-picked")
+    }
+
     /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
     @Test fun aboutPictures() {
         assumeTrue(mode != null)

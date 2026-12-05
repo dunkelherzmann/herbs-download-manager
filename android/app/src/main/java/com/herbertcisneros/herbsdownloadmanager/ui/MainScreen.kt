@@ -91,6 +91,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -250,8 +252,11 @@ fun FieldPill(
             modifier = Modifier.weight(1f).semantics { contentDescription = hint },
             decorationBox = { inner ->
                 Box(Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
-                    // Two lines where large text needs them: the pill grows.
-                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    // Two lines where large text needs them: the pill grows. Once text is typed the hint stays laid out,
+                    // unseen and unread, so the pill keeps its height.
+                    Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp,
+                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                         modifier = if (text.isEmpty()) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})
                     inner()
                 }
             },

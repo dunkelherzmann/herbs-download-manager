@@ -96,17 +96,27 @@ fun HistoryScreen(ui: Ui) {
 
     var typing by remember { mutableStateOf(false) }
     TabScaffold(ui, t("places.history.title"), pagesText(visits.size), typing = typing, foot = {
-        // Search History beside Clear History… over the button row [49, 50].
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        // Search History beside Clear History… over the button row [49, 50]. At large text the button takes a line of
+        // its own: beside it, the field was too narrow for its hint.
+        val field: @Composable (Modifier) -> Unit = { m ->
             FieldPill(search, { search = it }, t("places.history.search"), Icons.Outlined.Search, clearLabel = t("places.history.clearSearch.label"),
-                      clearTip = t("places.history.clearSearch.tip"), modifier = Modifier.weight(1f).testTag("search")
+                      clearTip = t("places.history.clearSearch.tip"), modifier = m.testTag("search")
                           .onFocusChanged { typing = it.isFocused },
                       enabled = visits.isNotEmpty())
+        }
+        val clear: @Composable () -> Unit = {
             OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(fieldButtonHeight()),
                            contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("places.history.clear"), fontWeight = FontWeight.Bold)
             }
+        }
+        val edge = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp)
+        if (largeText()) Column(edge, horizontalAlignment = Alignment.End) {
+            field(Modifier.fillMaxWidth())
+            clear()
+        } else Row(edge, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            field(Modifier.weight(1f))
+            clear()
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {

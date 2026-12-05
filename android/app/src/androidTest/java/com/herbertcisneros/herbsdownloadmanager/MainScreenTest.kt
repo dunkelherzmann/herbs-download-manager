@@ -119,6 +119,46 @@ class MainScreenTest : Base() {
         }
     }
 
+    private fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+    private fun go(screen: com.herbertcisneros.herbsdownloadmanager.ui.Screen) = onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(screen) }
+
+    /** At the normal text size a long second line (a page's address) stays one line: the title row stays 52 dp. */
+    @Test fun atTheNormalTextSizeALongSecondLineStaysOneLine() {
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.AddLinks(emptyList(), "https://example.com/" + "a-long-address/".repeat(8)))
+        rule.waitForIdle()
+        assertEquals(1, layoutOf(rule.onNodeWithTag("subtitle", useUnmergedTree = true)).lineCount)
+    }
+
+    /** At the largest text the search pill keeps its height as typing starts: its two-line hint held it taller. */
+    @Test fun atTheLargestTextTheSearchPillKeepsItsHeightWhileTyping() {
+        fontScale(2f) {
+            fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
+            val before = height()
+            rule.onNodeWithContentDescription("Search downloads").performTextInput("a")
+            rule.waitForIdle()
+            assertEquals(before, height(), 1f)
+        }
+    }
+
+    /** At the largest text, in Spanish, History's search hint and Sign-ins' commands are whole. */
+    @Test fun atTheLargestTextHistorysHintAndSignInsCommandsAreWholeInSpanish() {
+        fontScale(2f) {
+            try {
+                onMain { Words.pick(ctx, model.dataDir.path, "es") }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Buscar en el historial")
+                assertWhole(rule.onNodeWithText("Buscar en el historial", useUnmergedTree = true))
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("Contraseña de administrador")
+                val word = rule.onNodeWithText("Contraseña de administrador", useUnmergedTree = true)
+                assertWhole(word)
+                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Contraseña de administrador".length)
+            } finally {
+                onMain { Words.pick(ctx, model.dataDir.path, null) }
+            }
+        }
+    }
+
     /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */
     private fun assertCommandWord(word: String) {
         val node = rule.onNodeWithText(word, useUnmergedTree = true)

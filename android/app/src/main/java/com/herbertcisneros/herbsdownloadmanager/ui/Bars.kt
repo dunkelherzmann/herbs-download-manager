@@ -112,7 +112,7 @@ fun TitleRow(
                 else {
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     // Two lines at the largest text sizes, where one can't hold it: the row grows with them.
-                    Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (largeText()) 2 else 1, overflow = TextOverflow.Ellipsis,
                          lineHeight = 15.sp, modifier = Modifier.testTag("subtitle"))
                 }
             }

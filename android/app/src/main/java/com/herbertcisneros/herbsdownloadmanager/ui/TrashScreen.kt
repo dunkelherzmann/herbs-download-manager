@@ -77,7 +77,7 @@ fun TrashScreen(ui: Ui) {
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val at = item.deleted.toLong() * 1000
                             val ago = agoText(at)
-                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago))
+                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago), lines = if (largeText()) 2 else 1)
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

@@ -286,7 +286,7 @@ val StartQueueIcon: ImageVector by lazy {
 }
 
 /** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. The word is
- *  always as large as the phone's text asks, on two lines where it has two words. Not a TextButton: its 58 dp minimum
+ *  always as large as the phone's text asks, on more lines where it has more words. Not a TextButton: its 58 dp minimum
  *  width split six short commands onto two lines on narrow phones. */
 @Composable
 fun Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
@@ -299,7 +299,8 @@ fun Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: (
         // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
         Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(word, style = MaterialTheme.typography.labelLarge, fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
+            // No limit of lines: a long name on a narrow phone takes a third rather than lose its end.
+            Text(word, style = MaterialTheme.typography.labelLarge, fontSize = 11.5.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
         }
     }
 }
@@ -376,8 +377,12 @@ fun SegmentBar(segments: List<SegmentInfo>, size: ULong?, fraction: Double?, mod
 }
 
 @Composable
-fun Secondary(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
-    Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun Secondary(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, lines: Int = 1) =
+    Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** Whether the phone's text is larger than normal: where a line may take two, and a row may grow. */
+@Composable
+fun largeText(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.05f
 
 @Composable
 fun SmallIcon(icon: ImageVector, modifier: Modifier = Modifier) =
