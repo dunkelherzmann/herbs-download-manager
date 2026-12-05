@@ -139,6 +139,20 @@ class ShotsTest : Base() {
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
+    /** Until the page's finds stop coming (the same count for 3 s): light and dark pictures then show the same count. */
+    private fun foundSettled(page: com.herbertcisneros.herbsdownloadmanager.browser.Page) {
+        runCatching { waitUntil(60) { !page.loading && !page.scanning } }
+        var last = -1
+        var since = System.currentTimeMillis()
+        val end = since + 60_000
+        while (System.currentTimeMillis() < end) {
+            val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)
+            if (n != last) { last = n; since = System.currentTimeMillis() }
+            else if (System.currentTimeMillis() - since >= 3000 && !page.scanning) break
+            Thread.sleep(250)
+        }
+    }
+
     /** Whether the keyboard is up (the window's insets say so). */
     private fun keyboardShown(): Boolean {
         var up = false
@@ -820,11 +834,19 @@ class ShotsTest : Base() {
         menu()
         rule.onNodeWithTag("tile:Reader View").performClick()
         waitUntil(30) { B.shown?.reader != null }
+        foundSettled(B.shown!!)
         Thread.sleep(1000)
         shot("reader")
         rule.onNodeWithContentDescription("Text settings").performClick()
         waitFor("Reader View text")
         shot("reader-text")
+        // − and +'s tooltips (find-reader.svg), each let go by a tap on the sheet's title.
+        for ((name, label) in listOf("smaller" to "Smaller text", "larger" to "Larger text")) {
+            rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+            shot("reader-text-tip-$name", wait = 300, controls = false)
+            rule.onNodeWithText("Reader View text").performClick()
+            Thread.sleep(500)
+        }
         back()
         rule.runOnUiThread { B.shown?.readerView(false) }
         // Translate's question on a page in another language (translate.png): German into the phone's English.
@@ -851,10 +873,15 @@ class ShotsTest : Base() {
         rule.onAllNodes(hasText("Translate") and hasClickAction()).onLast().performClick()
         waitUntil(10) { B.shown?.translation != null }
         runCatching { waitFor("Downloading German", 15) }.onFailure { throw AssertionError("no download strip: ${B.shown?.translation}", it) }
+        // The bar is indeterminate and the test's clock stands still: moved on a little, or it draws nothing.
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(600)
         shot("translate-downloading", wait = 300)
+        rule.mainClock.autoAdvance = true
         waitUntil(240) { B.shown?.translation?.state != com.herbertcisneros.herbsdownloadmanager.browser.Translation.State.Working }
         waitFor("Show Original")
         Thread.sleep(2000) // the page's words replaced
+        foundSettled(B.shown!!)
         shot("translate-done")
         rule.onNode(hasText("Show Original") and hasClickAction()).performClick()
     }

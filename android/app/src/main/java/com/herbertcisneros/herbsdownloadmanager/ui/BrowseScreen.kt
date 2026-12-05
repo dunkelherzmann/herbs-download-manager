@@ -192,7 +192,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             )
             // Until an address is opened (a new session may report about:blank as its address).
             val blank = page.opened == 0 && !page.url.startsWith("http")
-            if (page.incognito && blank) IncognitoWelcome() else if (blank) NewTabPage(ui, page)
+            // While typing, the suggestions take the page and the tiles go (new-tab.svg, second).
+            if (page.incognito && blank) IncognitoWelcome() else if (blank && !(editing && typed.isNotBlank())) NewTabPage(ui, page)
             ReaderView(page, look) { look = false }
             NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -332,7 +333,8 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
     LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp).height(40.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            // While editing: white (the darkest in dark) with a blue outline (new-tab.svg).
+            .background(if (focused) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
             .let { if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else it }
             .padding(start = 7.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

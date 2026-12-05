@@ -324,6 +324,15 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
         session.loadUri(url)
     }
 
+    /** The label of the drop-down the page asks about (its <label>, aria-label or title), for its dialog's title. */
+    internal fun askSelectLabel(p: PagePrompt) {
+        val tab = tabId ?: return
+        scope.launch {
+            val a = Gecko.ask(JSONObject().put("type", "hdm-select-label").put("tabId", tab), 5) as? JSONObject
+            a?.optString("label")?.trim()?.takeIf { it.isNotEmpty() }?.let { p.label = it }
+        }
+    }
+
     /** Whether the page has an article for Reader View (Readability's own check, through android.js). */
     private fun checkReadable() {
         if (hidden || !url.startsWith("http")) return

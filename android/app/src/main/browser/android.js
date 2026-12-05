@@ -117,11 +117,35 @@
               // is its title and stays.
               const doc = document.cloneNode(true);
               for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption") el.remove();
+              // An infobox (Wikipedia's box beside the article: its title, a picture, label and value rows) left its
+              // title and rows as loose lines once its picture went: the box goes whole, as does any table built
+              // around a picture.
+              for (const el of doc.querySelectorAll(".infobox, table:has(img)")) el.remove();
               const a = new Readability(doc).parse();
               return a ? { title: a.title, siteName: a.siteName, content: a.content, length: a.length } : null;
             },
           });
           answer(r ? r.result : null);
+        } catch (e) {
+          answer({ error: String(e) });
+        }
+        return;
+      }
+      if (message.type === "hdm-select-label") {
+        // A drop-down's dialog takes the <select>'s label as its title (layout.md [77]): Gecko's prompt has none.
+        // The select being asked about has the focus, in whichever frame it is.
+        try {
+          const rs = await real.scripting.executeScript({
+            target: { tabId: message.tabId, allFrames: true },
+            func: () => {
+              const el = document.activeElement;
+              if (!el || el.localName !== "select") return null;
+              const by = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => document.getElementById(id)?.textContent).filter(Boolean).join(" ");
+              return by || el.getAttribute("aria-label") || (el.labels && el.labels[0] && el.labels[0].textContent) || el.title || null;
+            },
+          });
+          const hit = rs.find((r) => r && r.result);
+          answer({ label: hit ? hit.result.replace(/\s+/g, " ").trim() : null });
         } catch (e) {
           answer({ error: String(e) });
         }

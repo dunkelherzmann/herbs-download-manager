@@ -164,7 +164,8 @@ private fun TabRow(ui: Ui, tab: AppTab) {
     // An incognito tab in sight: a card in the violet tint, light words on it (tabs.png's incognito colours).
     if (current && (tab.root as? Screen.Web)?.incognito == true) MaterialTheme(colorScheme = incognitoScheme()) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.surface)
+            // The stripe in the card's light words, so it stands out of the violet.
+            TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
     else TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.primary)
@@ -183,16 +184,15 @@ private fun TabRowContent(ui: Ui, tab: AppTab, current: Boolean, card: Color, ba
     ) {
         Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) bar else Color.Transparent, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(10.dp))
-        // A page: its site's letter on a tile (tabs.png); other tabs their kind's icon.
-        val site = (tab.root as? Screen.Web)?.takeIf { !it.incognito }?.let { w ->
+        // On a grey tile (tabs.svg): a page its site's letter, incognito too; other tabs their kind's icon.
+        val site = (tab.root as? Screen.Web)?.let { w ->
             Uri.parse(Browser.pages[w.page]?.url ?: tab.savedUrl).host?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
         }
-        if (site != null) Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
-                              contentAlignment = Alignment.Center) {
-            Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            if (site != null) Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        else Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (site != null) 10.dp else 14.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

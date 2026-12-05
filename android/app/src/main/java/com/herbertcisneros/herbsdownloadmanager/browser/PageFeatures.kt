@@ -1,6 +1,8 @@
 package com.herbertcisneros.herbsdownloadmanager.browser
 
 import android.Manifest
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -21,6 +23,8 @@ import org.mozilla.geckoview.TranslationsController
 /** A question a page asks (layout.md [77–80, 89]), answered once: the Browse tab shows it while it's open. */
 class PagePrompt(val prompt: PromptDelegate.BasePrompt, private val result: GeckoResult<PromptResponse>, val page: Page) {
     private var done = false
+    /** A drop-down's label (Gecko gives a <select>'s prompt no title): asked of the page, null until it answers. */
+    var label by androidx.compose.runtime.mutableStateOf<String?>(null)
     fun answer(response: PromptResponse) {
         if (done) return
         done = true
@@ -262,7 +266,8 @@ internal fun Page.installFeatures() {
         override fun onButtonPrompt(session: GeckoSession, prompt: PromptDelegate.ButtonPrompt) = box(prompt)
         override fun onTextPrompt(session: GeckoSession, prompt: PromptDelegate.TextPrompt) = box(prompt)
         override fun onAuthPrompt(session: GeckoSession, prompt: PromptDelegate.AuthPrompt) = ask(prompt)
-        override fun onChoicePrompt(session: GeckoSession, prompt: PromptDelegate.ChoicePrompt) = ask(prompt)
+        override fun onChoicePrompt(session: GeckoSession, prompt: PromptDelegate.ChoicePrompt) =
+            ask(prompt).also { if (prompt.title.isNullOrEmpty()) page.prompt?.takeIf { it.prompt === prompt }?.let { askSelectLabel(it) } }
         override fun onDateTimePrompt(session: GeckoSession, prompt: PromptDelegate.DateTimePrompt) = ask(prompt)
         override fun onColorPrompt(session: GeckoSession, prompt: PromptDelegate.ColorPrompt) = ask(prompt)
         override fun onFilePrompt(session: GeckoSession, prompt: PromptDelegate.FilePrompt) = ask(prompt)

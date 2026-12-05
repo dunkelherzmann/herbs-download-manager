@@ -1717,6 +1717,8 @@ class BrowseTest : Base() {
         // The words Reader View shows (a picture's alt text goes with its tag).
         val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(html), " ")
         assertFalse("no caption of a dropped picture: ${shown.substringBefore("Film poster").takeLast(300)}", shown.contains("Film poster"))
+        // Nor the infobox's loose title and rows (find-reader.svg shows none).
+        assertFalse("no infobox rows: ${shown.substringBefore("Running time").takeLast(300)}", shown.contains("Running time"))
         assertFalse(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml("<figure><img src=a.png><figcaption>Film poster</figcaption></figure><p>Text</p>").contains("Film poster"))
         rule.onNodeWithTag("reader-strip").assertExists()
         rule.onNodeWithContentDescription("Text settings").performClick()
@@ -1725,6 +1727,11 @@ class BrowseTest : Base() {
         waitFor("110%")
         rule.onNodeWithContentDescription("Smaller text").performClick()
         waitFor("100%")
+        // Each colour choice is filled with its reading colours and picks them (find-reader.svg, third).
+        rule.onNodeWithTag("reader-colors:Sepia").performClick()
+        waitUntil { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("hdm", android.content.Context.MODE_PRIVATE).getString("readerColors", null) == "Sepia" }
+        rule.onNodeWithTag("reader-colors:Light").performClick()
     }
 
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
@@ -2008,7 +2015,10 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("address").assertExists()
     }
 
-    /** A page's drop-down list [77] opens as the app's own choice box; the choice reaches the page. */
+    /**
+     * A page's drop-down list [77] opens as the app's own choice box, titled with the list's own label (prompts.svg's
+     * "Version"; features.html's aria-label "Release"); the choice reaches the page.
+     */
     @Test fun aDropDownListOpensAsAChoiceAndThePageGetsIt() {
         browse()
         open(featuresUrl)
@@ -2018,8 +2028,32 @@ class BrowseTest : Base() {
         runCatching { waitUntil(15) { shown(hasText("Plucky Puffin")) } }.onFailure {
             throw AssertionError("no choice box after a tap at $x,$y in ${geckoOnScreen()}: page ${page.url} \"${page.title}\", prompt ${page.prompt}", it)
         }
+        runCatching { waitFor("Release", 10, substring = false) }.onFailure { throw AssertionError("the choice box isn't titled with the list's label: ${page.prompt?.label}", it) }
         rule.onNodeWithText("Plucky Puffin").performClick()
         waitUntil(15) { page.title == "Picked plucky" }
+    }
+
+    /**
+     * Typing in a new tab [84] (new-tab.svg, second): the tiles go, and the suggestions stand over the field nearest
+     * first: the search (the text, then "Search with Google"), then a Favorite, then History, each with its site and kind.
+     */
+    @Test fun typingSuggestsTheSearchNearestTheFieldThenFavoritesThenHistory() {
+        model.places.visit("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop")
+        model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
+        browse()
+        waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
+        waitUntil(10) { shown(hasTestTag("new-tab")) }
+        rule.onNodeWithTag("address").performTextInput("ubu")
+        waitFor("Search with Google", substring = false)
+        waitUntil(10) { !shown(hasTestTag("new-tab")) }
+        waitFor("releases.ubuntu.com · Favorite", substring = false)
+        waitFor("ubuntu.com · History", substring = false)
+        fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+        val search = top("suggestion:ubu")
+        val favorite = top("suggestion:https://releases.ubuntu.com/")
+        val history = top("suggestion:https://ubuntu.com/download/desktop")
+        assertTrue("nearest the field first: search $search, favorite $favorite, history $history", search > favorite && favorite > history)
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
     }
 
     /**

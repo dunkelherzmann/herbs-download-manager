@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -169,11 +170,7 @@ fun ReaderView(page: Page, look: Boolean, onLookDone: () -> Unit) {
     val article = page.reader ?: return
     val ctx = LocalContext.current
     val settings = remember { ReaderLook(ctx) }
-    val (bg, fg) = when (settings.colors) {
-        "Sepia" -> Color(0xFFF4ECD8) to Color(0xFF5B4636)
-        "Dark" -> Color(0xFF1C1B1F) to Color(0xFFE6E1E5)
-        else -> Color(0xFFFFFFFF) to Color(0xFF1C1B1F)
-    }
+    val (bg, fg) = readerColors(settings.colors, androidx.compose.foundation.isSystemInDarkTheme())
     val family = if (settings.serif) FontFamily.Serif else FontFamily.SansSerif
     val body = remember(article.html) { AnnotatedString.fromHtml(readableHtml(article.html)) }
     Column(Modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp).testTag("reader")) {
@@ -183,6 +180,13 @@ fun ReaderView(page: Page, look: Boolean, onLookDone: () -> Unit) {
         Text(body, color = fg, fontFamily = family, fontSize = (17 * settings.size / 100).sp, lineHeight = (26 * settings.size / 100).sp)
     }
     if (look) ReaderLookSheet(settings, onLookDone)
+}
+
+/** A reader page's background and text: Light follows the app's theme (dark in dark mode, find-reader-dark.svg). */
+private fun readerColors(colors: String, dark: Boolean): Pair<Color, Color> = when {
+    colors == "Sepia" -> Color(0xFFF4ECD8) to Color(0xFF5B4636)
+    colors == "Dark" || dark -> Color(0xFF1C1B22) to Color(0xFFEEEEEE)
+    else -> Color(0xFFFFFFFF) to Color(0xFF1C1B1F)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,7 +210,20 @@ private fun ReaderLookSheet(settings: ReaderLook, onDone: () -> Unit) {
             }
             Text(t("browse.reader.colours"), Modifier.padding(top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
             val colors = listOf("Light", "Sepia", "Dark") // the saved ids; the words shown come from the language file
-            Choice(listOf(t("browse.reader.light"), t("browse.reader.sepia"), t("browse.reader.dark")), colors.indexOf(settings.colors).coerceAtLeast(0)) { settings.colors = colors[it]; settings.save() }
+            // Each choice filled with its own reading colours (find-reader.svg, third).
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val words = listOf(t("browse.reader.light"), t("browse.reader.sepia"), t("browse.reader.dark"))
+                colors.forEachIndexed { i, id ->
+                    val (bg, fg) = readerColors(id, false)
+                    val on = settings.colors == id || (i == 0 && id !in colors)
+                    Box(
+                        Modifier.weight(1f).height(40.dp).background(bg, RoundedCornerShape(20.dp))
+                            .border(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+                            .selectable(on, role = Role.RadioButton) { settings.colors = id; settings.save() }.testTag("reader-colors:$id"),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(words[i], color = fg, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+                }
+            }
         }
     }
 }
@@ -388,8 +405,11 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
     val picked = remember(q) { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(flat.filter { it.selected }.map { it.id }) } }
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
-        // A <select> comes with no label from Gecko: a plain "Choose" then (prompts.png titles it).
-        title = { Text(q.title?.takeIf { it.isNotEmpty() } ?: t("browse.prompt.choose")) },
+        // A <select> comes with no label from Gecko: the page's own label for it (prompts.svg's "Version"), asked of
+        // the page, or a plain "Choose" when it has none.
+        title = { Text(q.title?.takeIf { it.isNotEmpty() } ?: p.label ?: t("browse.prompt.choose")) },
+        // It ends at Cancel's row (prompts.svg).
+        bottom = 16.dp,
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("choices")) {
                 for (c in flat) {
@@ -682,7 +702,10 @@ private fun TileRow(tiles: List<Pair<String, String>>, icon: ImageVector, onOpen
     }
 }
 
-/** Suggestions while typing [84]: the search first, then Favorites and History pages holding the text. */
+/**
+ * Suggestions while typing [84], nearest the field first (new-tab.svg, second): the search ("TEXT" over "Search with
+ * Google"), then Favorites, then History pages holding the text, each with its site and kind under its title.
+ */
 @Composable
 fun Suggestions(ui: Ui, text: String, onPick: (String) -> Unit) {
     if (text.isBlank()) return
@@ -690,25 +713,30 @@ fun Suggestions(ui: Ui, text: String, onPick: (String) -> Unit) {
     val places = ui.model.places
     val favorites by places.favorites.collectAsState()
     val history by places.history.collectAsState()
-    val fav = favorites.filter { it.name.contains(text, true) || it.url.contains(text, true) }.take(3).map { Triple(Icons.Outlined.StarOutline, it.name.ifEmpty { it.url }, it.url) }
-    val hist = history.filter { (it.title.contains(text, true) || it.url.contains(text, true)) && fav.none { f -> f.third == it.url } }
-        .distinctBy { it.url }.take(4).map { Triple(Icons.Outlined.History, it.title.ifEmpty { it.url }, it.url) }
+    fun site(url: String) = (Uri.parse(url).host ?: url.substringAfter("://")).removePrefix("www.")
+    val fav = favorites.filter { it.name.contains(text, true) || it.url.contains(text, true) }.take(3)
+        .map { Suggestion(Icons.Outlined.StarOutline, it.name.ifEmpty { it.url }, t("browse.suggest.kind", "site" to site(it.url), "kind" to t("browse.suggest.favorite")), it.url) }
+    val hist = history.filter { (it.title.contains(text, true) || it.url.contains(text, true)) && fav.none { f -> f.url == it.url } }
+        .distinctBy { it.url }.take(4)
+        .map { Suggestion(Icons.Outlined.History, it.title.ifEmpty { it.url }, t("browse.suggest.kind", "site" to site(it.url), "kind" to t("browse.suggest.history")), it.url) }
+    val search = Suggestion(Icons.Outlined.Search, text, t("browse.suggest.searchWith", "engine" to BrowserSettings.engine(ctx)), text)
+    // Drawn top down, so the nearest (the search) comes last, just above the field.
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).testTag("suggestions")) {
-        Row(Modifier.fillMaxWidth().clickable { onPick(text) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
-            Text(t("browse.suggest.search", "text" to text, "engine" to BrowserSettings.engine(ctx)), Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        for ((icon, title, url) in fav + hist) Row(Modifier.fillMaxWidth().clickable { onPick(url) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                                                   verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(20.dp))
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                Text(url.substringAfter("://"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (s in (listOf(search) + fav + hist).asReversed()) Row(
+            Modifier.fillMaxWidth().clickable { onPick(s.url) }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("suggestion:${s.url}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(s.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.padding(start = 16.dp)) {
+                Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                Text(s.second, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
+
+private class Suggestion(val icon: ImageVector, val title: String, val second: String, val url: String)
 
 /**
  * An article's HTML as Reader View's text shows it: pictures and embedded media left out (the text view would draw
