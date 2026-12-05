@@ -389,3 +389,5 @@ No bugs reported yet.
   - [ ] Linux
 - [ ] **Windows: `hdm.exe` carries no version details, so the Windows release run fails** (*found by the Adversary on #132* 2026-12-05). Only `app/build.rs` writes the Windows version resource; `hdm.exe` is built by `core`, whose build script writes none, so its product name and version are empty. `.github/workflows/release-windows.yml` checks all three files and throws on it (run 47522348090 on #132's branch, where the setup and the app carried the right version).
   - [ ] Windows
+- [x] **A re-run of `scripts/check.sh` loses the failed run's log** (*found in testing* 2026-12-05, master-control#67, whose first Windows panic was lost this way). Every run writes `.build/check/<machine>.log` afresh, so the log of a failed machine is gone once the check runs again. A failed machine's log is now also copied to `.build/check/failed/<machine>-<YYYYMMDD-HHMMSS>-<commit>.log` (`scripts/keep-failed-log.sh`, the newest ten a machine kept), and its failure line names that copy.
+  - [x] Mac

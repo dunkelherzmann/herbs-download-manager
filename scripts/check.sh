@@ -17,7 +17,9 @@
 #   and fails on any finding (a false positive goes in .gitleaksignore, with a comment); `cargo audit` checks Cargo.lock
 #   against the RustSec advisories and fails on a vulnerability (warnings such as unmaintained crates are only printed).
 # Prints one line for security and one per machine and exits non-zero if any failed. Logs go to
-# .build/check/<machine>.log and security.log.
+# .build/check/<machine>.log and security.log, which the next run overwrites; a failed one is also copied to
+# .build/check/failed/<machine>-<YYYYMMDD-HHMMSS>-<commit>.log (scripts/keep-failed-log.sh, the newest ten a machine),
+# and its failure line names that copy.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # The Linux and Windows machines, by their Master Control names (`mctl machines`): linux and windows, or others from the
@@ -113,7 +115,9 @@ for m in security mac linux windows; do
         echo "$m: passed ($COMMIT)"
     else
         failed=1
-        echo "$m: FAILED ($COMMIT), see $LOGS/$m.log"
+        # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
+        kept="$(sh "$ROOT/scripts/keep-failed-log.sh" "$LOGS/$m.log" "$m" "$COMMIT")" || kept="$LOGS/$m.log"
+        echo "$m: FAILED ($COMMIT), see $kept"
         grep -E "panicked|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
     fi
 done
