@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
@@ -169,6 +170,139 @@ class ShotsTest : Base() {
     }
 
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
+    /** Downloads at the phone's largest text, empty and with downloads, in English and Spanish, in selection mode and
+     *  Trash, and at the normal size beside them (SHOTS_TEST=largeTextPictures). */
+    @Test fun largeTextPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        shot("en-downloads-normal-empty")
+        fontScale(2f) {
+            shot("en-downloads-large-empty")
+            addDirect("$L/small.bin")
+            addDirect("$NR/test.bin", start = false)
+            waitUntil { model.rows.value.any { it.status.isFinished } }
+            shot("en-downloads-large")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            relaunch() // the list drawn anew in Spanish, as coming back from Settings ▸ Language does
+            shot("es-downloads-large")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+            // The rows' words come with the next reading of the list, and the screen draws them a frame later.
+            waitFor("Waiting")
+            Thread.sleep(1000)
+            val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { ui.selection.add(model.rows.value.first().id) }
+            shot("en-downloads-large-selected")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { ui.selection.clear() }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            relaunch()
+            val spanish = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { spanish.selection.add(model.rows.value.first().id) }
+            shot("es-downloads-large-selected")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { spanish.selection.clear(); Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            shot("en-trash-large")
+            // The Trash with a file in it, picked, so its commands are lit; in Spanish too.
+            model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
+            rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+            waitFor("small.bin")
+            rule.onNodeWithText("small.bin").performClick()
+            shot("en-trash-large-picked")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            relaunch()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            waitFor("small.bin")
+            rule.onNodeWithText("small.bin").performClick()
+            shot("es-trash-large-picked")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+            // The tab button with a two-digit count.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { repeat(9) { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.newTab() } }
+            shot("en-tabs-count-large")
+        }
+    }
+
+    /** The other screens large text changes, and the changed rows at the normal size beside them
+     *  (SHOTS_TEST=largeTextMorePictures). */
+    @Test fun largeTextMorePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        addDirect("$L/small.bin")
+        addDirect("$NR/test.bin", start = false)
+        waitUntil { model.rows.value.any { it.status.isFinished } }
+        val done = model.rows.value.first { it.status.isFinished }.id
+        fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+        fun ui() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        fun language(code: String?) {
+            onMain { Words.pick(ctx, model.dataDir.path, code) }
+            relaunch()
+            Thread.sleep(1000)
+        }
+        fun screen(name: String, s: com.herbertcisneros.herbsdownloadmanager.ui.Screen) {
+            onMain { ui().go(s) }
+            Thread.sleep(800)
+            shot(name)
+            rule.runOnUiThread { ui().back() }
+        }
+        val detail = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(done)
+        val history = com.herbertcisneros.herbsdownloadmanager.ui.Screen.History
+        val signIns = com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns
+        // The normal size.
+        shot("en-downloads-normal")
+        onMain { ui().selection.add(done) }
+        shot("en-downloads-normal-selected")
+        onMain { ui().selection.clear() }
+        screen("en-detail-normal", detail)
+        screen("en-history-normal-empty", history)
+        screen("en-favorites-normal-empty", com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
+        // The largest text.
+        fontScale(2f) {
+            screen("en-detail-large", detail)
+            language("es")
+            val downloadsHint = com.herbertcisneros.herbsdownloadmanager.t("main.searchDownloads")
+            rule.onNodeWithContentDescription(downloadsHint).performTextInput("test")
+            shot("es-downloads-large-typed")
+            rule.onNodeWithContentDescription(downloadsHint).performTextClearance()
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            rule.waitForIdle()
+            screen("es-detail-large", detail)
+            screen("es-history-large-empty", history)
+            screen("es-signins-large", signIns)
+            model.places.visit("https://example.com/", "Example Domain")
+            screen("es-history-large", history)
+            val favorites = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites
+            screen("es-favorites-large-empty", favorites)
+            // A word typed in each search field, beside the empty hints.
+            onMain { ui().go(history) }
+            rule.onNodeWithTag("search").performClick()
+            rule.onNodeWithContentDescription(com.herbertcisneros.herbsdownloadmanager.t("places.history.search")).performTextInput("exa")
+            shot("es-history-large-typed")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            rule.runOnUiThread { ui().back() }
+            rule.waitForIdle()
+            narrowPhone {
+                screen("es-history-large-narrow", history)
+                screen("es-signins-large-narrow", signIns)
+                screen("es-favorites-large-empty-narrow", favorites)
+                // Sign-ins scrolled to the end of its text.
+                onMain { ui().go(signIns) }
+                Thread.sleep(800)
+                repeat(3) { rule.onNodeWithTag("empty-text", useUnmergedTree = true).performTouchInput { swipeUp() }; rule.waitForIdle() }
+                shot("es-signins-large-narrow-end")
+                rule.runOnUiThread { ui().back() }
+            }
+            language(null)
+        }
+        // The Trash with a picked file at the normal size.
+        model.trashNow(listOf(done))
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+        waitFor("small.bin")
+        rule.onNodeWithText("small.bin").performClick()
+        shot("en-trash-normal-picked")
+    }
+
     /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
     @Test fun aboutPictures() {
         assumeTrue(mode != null)

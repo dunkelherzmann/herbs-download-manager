@@ -52,6 +52,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -96,17 +100,27 @@ fun HistoryScreen(ui: Ui) {
 
     var typing by remember { mutableStateOf(false) }
     TabScaffold(ui, t("places.history.title"), pagesText(visits.size), typing = typing, foot = {
-        // Search History beside Clear History… over the button row [49, 50].
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        // Search History beside Clear History… over the button row [49, 50]. At large text the button takes a line of
+        // its own: beside it, the field was too narrow for its hint.
+        val field: @Composable (Modifier) -> Unit = { m ->
             FieldPill(search, { search = it }, t("places.history.search"), Icons.Outlined.Search, clearLabel = t("places.history.clearSearch.label"),
-                      clearTip = t("places.history.clearSearch.tip"), modifier = Modifier.weight(1f).testTag("search")
+                      clearTip = t("places.history.clearSearch.tip"), modifier = m.testTag("search")
                           .onFocusChanged { typing = it.isFocused },
                       enabled = visits.isNotEmpty())
-            OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(40.dp),
+        }
+        val clear: @Composable () -> Unit = {
+            OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(fieldButtonHeight()),
                            contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("places.history.clear"), fontWeight = FontWeight.Bold)
             }
+        }
+        val edge = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp)
+        if (largeText()) Column(edge, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
+            field(Modifier.fillMaxWidth())
+            clear()
+        } else Row(edge, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            field(Modifier.weight(1f))
+            clear()
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -273,17 +287,22 @@ private fun SiteLetter(url: String) {
 
 /** An empty History or Favorites: a sign, what it is, and how it fills. */
 @Composable
-fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(0.6f))
+fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, above: Float = 0.6f, titleWeight: FontWeight? = FontWeight.Bold) {
+    // It scrolls where large text makes it taller than the screen's middle: its end sat behind the commands.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp, vertical = 8.dp),
+           horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(above))
         Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        // Centred over its text where large text wraps it too.
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = titleWeight, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("empty-text"))
         Spacer(Modifier.weight(1f))
+    }
     }
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,10 +91,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -166,7 +171,7 @@ fun MainScreen(ui: Ui) {
                     modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
                 )
                 // Browse, a globe and its word: the labelled way into the browser [41, 103].
-                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(40.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(fieldButtonHeight()), contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(t("main.browse"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -178,7 +183,8 @@ fun MainScreen(ui: Ui) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
             if (search.isNotEmpty()) {
-                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                          lines = if (largeText()) 4 else 1)
             }
             VpnNote(ui)
             when {
@@ -221,6 +227,10 @@ private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
     }
 }
 
+/** The height of a button beside a search field: 40 dp, or what its line of text needs at large sizes. */
+@Composable
+fun fieldButtonHeight(): androidx.compose.ui.unit.Dp = with(LocalDensity.current) { maxOf(40.dp, 20.sp.toDp() + 12.dp) }
+
 /**
  * A 40 dp rounded field over the bars (Search downloads, Search History) [32]: its leading icon, the hint as its label,
  * ✕ to empty it. It rides on the keyboard while typing.
@@ -230,9 +240,14 @@ fun FieldPill(
     text: String, onText: (String) -> Unit, hint: String, icon: ImageVector,
     clearLabel: String, clearTip: String, modifier: Modifier = Modifier, enabled: Boolean = true,
 ) {
+    // The height the hint gave the pill, which it keeps while typed text takes the hint's place: ✕ takes some of the
+    // width, so neither the hint kept unseen nor the line typed would measure the same.
+    var emptyHeight by remember { mutableIntStateOf(0) }
     Row(
-        modifier.height(40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = 2.dp),
+        modifier.heightIn(min = if (text.isEmpty()) 40.dp else maxOf(40.dp, with(LocalDensity.current) { emptyHeight.toDp() }))
+            .onSizeChanged { if (text.isEmpty()) emptyHeight = it.height }
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = if (text.isEmpty()) 12.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -243,8 +258,10 @@ fun FieldPill(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.weight(1f).semantics { contentDescription = hint },
             decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, maxLines = 1)
+                Box(Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+                    // Two lines where large text needs them: the pill grows.
+                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp,
+                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
             },
@@ -300,23 +317,9 @@ fun openVpnSettings(ctx: android.content.Context) {
 }
 
 @Composable
-private fun Empty() {
+private fun Empty() =
     // The block sits in the upper part of the list, nearer the header than the middle.
-    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(0.5f))
-        Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(t("main.noDownloads"), style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            t("main.emptyHint"),
-            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.weight(1f))
-    }
-}
+    EmptyPlaces(Icons.Outlined.Add, t("main.noDownloads"), t("main.emptyHint"), above = 0.5f, titleWeight = null)
 
 /**
  * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,

@@ -303,18 +303,19 @@ No bugs reported yet.
   - [x] Android
 - [ ] **Android: ShotsTest's pictures of a loaded page wait in vain for hd-mock's page.html finds** (*found in review* 2026-12-04, session 31's picture run; it fails the same on 27031b0, before #103). After the new-tab pictures `ShotsTest.browsePictures` waits 60 s for page.html's finds (framed.mp4, at least 3 items, files) and fails in light and dark, so Browse's loaded-page pictures (the shield, Found on this page, a page's download) can't be taken; `browserPlacesPictures` waited the same way on its incognito page. BrowseTest's tests on the same page pass. `browserPlacesPictures` no longer needs the finds for its Tabs pictures; the cause isn't found yet.
   - [ ] Android
-- [ ] **Android: at the largest font size the Downloads tab's header and filter chips are cut off** (*found in review* 2026-12-05, session 33's pictures for #106). At the phone's font scale 2.0 the header's status line ("Nothing downloading · Que…") is cut off and runs under the filter chips, and the chips' labels are clipped at their top (seen behind About and Licence in its pictures). The pictures' controls.json gave the status line 18 dp, so the no-overlap check missed text its control clips. Needs pictures of Downloads at font scale 2.0.
-  - [ ] Android
+- [x] **Android: at the largest font size the Downloads tab's header and filter chips are cut off** (*found in review* 2026-12-05, session 33's pictures for #106). At the phone's font scale 2.0 the header's status line ("Nothing downloading · Que…") is cut off and runs under the filter chips, and the chips' labels are clipped at their top (seen behind About and Licence in its pictures). The pictures' controls.json gave the status line 18 dp, so the no-overlap check missed text its control clips. Needs pictures of Downloads at font scale 2.0. Fixed in #142: the title row grows past 52 dp when large text needs it and its line may take two; the search hint takes two lines instead of showing only "Search"; `MainScreenTest.atTheLargestTextTheHeaderAndChipsAreWhole` failed before and passes. (The chips grow by themselves: they were drawn over by the overflowing line.) The tab button's count is sized in dp, so it stays inside its square.
+  - [x] Android
 - [ ] **Android: the Designer's lows on browser screens this round didn't change** (*found in review* 2026-12-05, Designer round 5 of the mockup differences). Find in Page: the other matches are as strong as the current one (Gecko's magenta and green; find-reader.svg: pale yellow, current orange), Found on this page stays over the page while Find is open (the mockup has none), and ShotsTest's dark Find picture shows no match in sight (the Reviewer: the test types before the keyboard is up, so Gecko finds in the tall view; wait for the keyboard and the scroll). Delete browsing data?: the checkboxes sit 12 dp in from the text edge, its "stay" note comes after the choices (the mockup: under the title) and it shows no sizes (layout.md [95]: the cache's size, the kept languages'). The choice dialogs' Cancel is blue while Delete and Clear are in the main text colour. Every tab's title in Tabs is bold (tabs.svg: the current one only). Settings ▸ Browser has no picture with its whole group undimmed.
   - [ ] Android
 - [x] **Android mockups: regenerating drops the folded Found button from `browser.svg`** (*found in testing* 2026-12-05, session 38 landing #115). #98 added the folded Found button (its 5-found phone and the "none found" and "past 99" cards) to `design/android/browser.svg` and `browser-dark.svg` by hand, not in `mockups.py`, so running the generator took those panels out again. `mockups.py` now draws them (`found_fab`, the seventh phone of `browser()` and the cards beside it); regenerated, `browser.svg` renders pixel for pixel as committed, and `browser-dark.svg` differs only in its three orange number badges, which now use the dark theme's badge colour like every other dark picture (the hand edit had used the light one). Every other picture regenerates byte for byte. Fixed in #117.
   - [x] Android
 - [x] **Android: Reader View still drops a short article inside a wrapper whose class names captions** (*found in review* 2026-12-05, the Reviewer's low on #118). Reader View removes every `figcaption` and every element whose class contains "caption" when it holds no `<p>` and at most 60 words (`android/app/src/main/browser/android.js`, `small`). A wrapper such as `<div class="article-with-captions">` or a "has-captions" body around a short article (60 words or fewer, written without `<p>`) passes that test and goes, taking the whole article with it, so Reader View shows nothing. #118 kept longer articles and ones with paragraphs; this short case is left. Fixed in #139: a wrapper whose class only says it has captions ("has", "with", "no", "captioned"), a page part (body, main, article, section) or one holding a heading stays; `BrowseTest.readerViewKeepsAShortArticleInAWrapperNamedForItsCaptions` (hd-mock's captioned-article.html) failed before and passes, with the two other Reader View tests.
   - [x] Android
-- [ ] **Desktop: the helper's MKV video, AAC sound and MP3 sound saved the video as MP4** (Herbert, 2026-12-05, a Facebook reel, facebook.com/reel/1679458410235436: "The new extension's download options aren't working on the desktop version", MKV, AAC and MP3 named). Two causes. (1) His Mac copy is the egui app, built on 2026-12-04 from the `egui-rewrite` branch, which was 151 commits behind main: it had none of the core's MKV (a420056) or MP3 (d361111) work, so it saved the reel as MP4 whatever was chosen (his list held two `Facebook.mp4` downloads of the reel's DASH manifest with no format in their choice). With main merged into the egui app, the same reel's manifest is saved as a real Matroska file (`Facebook mkv.mkv`, H.264 and AAC, checked with ffprobe). (2) A second format chosen while the first was still downloading was folded into it as a mirror ("1 link added as a mirror"), since it's the same link: AAC and MP3 never made a file of their own. Now a link becomes a mirror only of a download saved the same way (MKV, its sound, MP3, a section); `the_same_link_in_another_format_is_a_download_of_its_own` checks it (failed before, passes now).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: the helper's MKV video, AAC sound and MP3 sound saved the video as MP4** (Herbert, 2026-12-05, a Facebook reel, facebook.com/reel/1679458410235436: "The new extension's download options aren't working on the desktop version", MKV, AAC and MP3 named). Two causes. (1) His Mac copy is the egui app, built on 2026-12-04 from the `egui-rewrite` branch, which was 151 commits behind main: it had none of the core's MKV (a420056) or MP3 (d361111) work, so it saved the reel as MP4 whatever was chosen (his list held two `Facebook.mp4` downloads of the reel's DASH manifest with no format in their choice). With main merged into the egui app, the same reel's manifest is saved as a real Matroska file (`Facebook mkv.mkv`, H.264 and AAC, checked with ffprobe). (2) A second format chosen while the first was still downloading was folded into it as a mirror ("1 link added as a mirror"), since it's the same link: AAC and MP3 never made a file of their own. Now a link becomes a mirror only of a download saved the same way (MKV, its sound, MP3, a section); `the_same_link_in_another_format_is_a_download_of_its_own` checks it (failed before, passes now).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - Proven live on 2026-12-05 with 0.2.238 on each desktop: a test copy of the app and a headless Edge with the extension (1.49) on the reel, MKV, AAC and MP3 chosen back to back; each made a file of its own, checked with ffprobe (Matroska with H.264 and AAC; `.m4a` with AAC; `.mp3`). Signed out, the reel's page carries its manifest in its HTML rather than a data reply, so the test passed it to the extension as the page's own script does; on Windows the extension's messages went to the portable `hdm.exe` through a local stand-in, as Edge there only starts the registered one.
 - [ ] **Android: two Vimeo tests in BrowseTest fail now and then in a full run** (*found in testing* 2026-12-05, session 45's suite on f6e4be4). In the full run `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` timed out (120 s) and `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac` found Vimeo's streams not listed; both passed run alone right after. The cause (Vimeo's page, the full run's state) isn't found yet.
   - [ ] Android
 - [x] **A language test fails now and then on Windows with "Access is denied"** (*found in testing* 2026-12-05, session 3 on GitHub's Windows run of #122; main passed the same code). `an_import_keeps_good_texts_and_names_what_it_left_out` (`core/src/language.rs`): the tests named their scratch folders by process id and clock time, and two threads can read the same time (Windows 11: 2,870 of 40,000 names asked for in rounds of eight were given out twice), so one test could remove its folder while another still wrote in it. The folders are now numbered (#123). The app itself wasn't affected.
@@ -350,20 +351,20 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known. The crash hook now writes no report for a panic the decoder's caller catches (`mp3::catching`); the app's crash test checks it. Fixed in #141.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **MP3: an HE-AAC sound with a damaged first block was refused whole** (*found in review* 2026-12-05, #121 before it merged). The decoder gives no usable block for it; it is now left out and the rest converted. Fixed in #121.
   - [x] Mac
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC. Fixed in #141: it is saved as `.mp3`, and a stream with both gives it before HE-AAC. Saved so by a Mac test copy from a test stream; the core tests also pass on the Android emulator.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A mutation run never removes a snapshot in the old name form** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` named its copy of the tree `hdm-mutants.XXXXXX` before #128; the sweep of leftover copies only looks at names with a run's pid, so one left by a killed older run stays in the temporary folder for good. Snapshots in the old form now go once they are a day old, hold a copy of the tree and nothing uses them.
   - [x] Mac
 - [x] **A mutation run is refused when another process has taken the last run's pid** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` refuses to start while the pid in `.build/mutants/run.pid` is alive. After a force-killed run, any unrelated process that gets that pid keeps the worktree's runs refused. The pid now counts only while it is still `mutants.sh`.
@@ -426,8 +427,68 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
+  - [x] Android
+- [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
+  - [ ] Android
+- [ ] **Android: `MainScreenTest.deletingTheFileMovesItToTheTrashAndRestorePutsItBack` failed once with `CalledFromWrongThreadException`** (*found in testing* 2026-12-05, a 37-test run of the large-font branch). `AppModel.refresh` (its poll, on a background thread) ended in `View.requestLayout`; two runs of all 21 main screen tests right after passed. Not looked into yet.
+  - [ ] Android
+- [ ] **Android: two rare caption cases still show a line in Reader View** (*found in review* 2026-12-05, #139's Reviewer; low). The text of an `image-with-caption` block that has no caption class of its own, and a `carousel-caption` holding only a heading, stay after their picture is gone.
+  - [ ] Android
+- [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow; at large text History's Clear History button sits under its search field. The tab button's count is part of its icon and keeps the icon's size.
+  - [x] Android
+- [ ] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second.
+  - [ ] Android
+- [x] **Android: at the largest font size an empty screen's explanation ran behind the commands** (*found in review* 2026-12-05, the check of #142's pictures). Sign-ins on a narrow phone stopped at "para sus", the rest out of reach. Fixed in #142: empty screens scroll; `MainScreenTest.atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd` failed before and passes.
+  - [x] Android
+- [ ] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…".
+  - [ ] Android
+- [x] **Android: at the largest font size the search's result line cut the word searched** (*found in review* 2026-12-05, the Designer on #142's pictures). “1 de 2 descargas contienen “te…”. Fixed in #142: the line takes up to four lines at large text.
+  - [x] Android
+- [ ] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold.
+  - [ ] Android
+- [ ] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads “ninguna todavía” (should be “ninguno”); History's search result reads “1 de 1 página contienen” (“contiene”); the menu path breaks between ☰ and ▸.
+  - [ ] Android
+- [ ] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt).
+  - [ ] Android
+- [ ] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text.
+  - [ ] Android
 - [ ] **A failed machine check loses the window pictures it wrote** (*found in review* 2026-12-05, #140's Reviewer; low). `scripts/check-worker.sh` removes the worker's check folder even after a failure, and egui_kittest's `.new.png` and `.diff.png` go with it; only the log is kept. Copy them to `.build/check/failed/` before the removal when the run fails.
   - [ ] Linux
   - [ ] Windows
 - [ ] **A SIGTERM to `slot.py` alone leaves a check's `mc-exec` running** (*found in review* 2026-12-05, #140's Reviewer; low). The signal now reaches `scripts/check-worker.sh`, which dies without passing it on, so the orphan can write into `.build/check/<machine>.log` after the slot is free. Run `mc-exec` in the background and kill it on TERM, INT and HUP.
   - [ ] Mac
+- [x] **A stream could replace a file already there** (*found in review* 2026-12-05, and in the tests written for it). A stream's name was checked for a clash as it was asked for (`Rain.mp4`), then saved under the name of its format (`Rain.mkv`, `.m4a`, `.mp3`), and MP3 sound saved alone was renamed to `.mp3` only once joined: an earlier file of that name was replaced without a word, and two streams added under one name at once shared a folder of pieces. A stream now takes a numbered name when its name is a file's or an unfinished download's, and no join renames over a file. A fed stream of MP3 sound alone is also saved as `.mp3` (it kept `.m4a`), and MP3 declared as MPEG-4 object type 34 goes into Matroska as MP3, not as AAC. Fixed in #141.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)".
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [x] **A pause just as a download starts was lost** (*found in testing* 2026-12-05, a new stream test on the Android emulator). Pause or Quit right after a download was added, before its engine had begun, did nothing: the download ran on, and quitting gave up waiting for it. The engines now keep a pause that came first.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
+  - [ ] Android
+- [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
+  - [ ] Android

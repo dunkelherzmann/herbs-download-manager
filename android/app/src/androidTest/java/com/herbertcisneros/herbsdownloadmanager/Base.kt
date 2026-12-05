@@ -113,6 +113,28 @@ open class Base {
 
     fun waitUntil(seconds: Long = 30, what: () -> Boolean) = rule.waitUntil(seconds * 1000) { what() }
 
+    /** Runs `what` with the phone's text at `scale` (Settings ▸ Display ▸ Font size), put back to 1.0 after. */
+    fun fontScale(scale: Float, what: () -> Unit) {
+        fun set(s: Float) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put system font_scale $s").close()
+            waitUntil { kotlin.math.abs(ctx.resources.configuration.fontScale - s) < 0.05f }
+            Thread.sleep(2000)
+            rule.waitForIdle()
+        }
+        try { set(scale); what() } finally { set(1f) }
+    }
+
+    /** Runs `what` on a narrower phone (`dp` across, as a larger Display size gives), put back after. */
+    fun narrowPhone(dp: Int = 320, what: () -> Unit) {
+        fun set(args: String, dp: (Int) -> Boolean) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm density $args").close()
+            waitUntil { dp(ctx.resources.configuration.screenWidthDp) }
+            Thread.sleep(2000)
+            rule.waitForIdle()
+        }
+        try { set("${1080 * 160 / dp}") { it <= dp + 2 }; what() } finally { set("reset") { it > 400 } }
+    }
+
     /** Starts a selection with this download: a long press selects it and opens its menu, which Back closes. */
     fun selectRow(name: String) {
         rule.onNodeWithText(name).performTouchInput { longClick() }

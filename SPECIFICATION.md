@@ -582,7 +582,8 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   core's tests on real YouTube sound (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
   (36.4 dB against 36.5). V0's bitrate follows the sound, as ffmpeg's does: 231 kb/s for a song from YouTube's 128
   kb/s AAC-LC, 97 kb/s for "Me at the zoo"'s plain speech. A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
-  example streams) gives its AAC-LC version for an MP3, even at a lower rate, and without one its HE-AAC. Sound the app can't make as good as it
+  example streams) gives its AAC-LC version for an MP3, even at a lower rate; without one, the sound that already is MP3
+  (kept as it came, from MPEG-TS pieces, packed audio or MP4 segments alike), and without that its HE-AAC. Sound the app can't make as good as it
   came is refused with the reason, and the file stays as it was saved (a stream's as `.m4a`, never an MP4 under an
   `.mp3` name):
   - more than two channels, because an MP3 holds two;
@@ -596,7 +597,9 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   Its pieces download several at once (up to 6, within "Connections per download"), within the speed limits, each
   retried like a source (S6), into `<name>.hdparts` beside the file. The size shown is estimated from the pieces so
   far. Pause keeps the pieces already in, and Resume fetches only the rest; once every piece is in, the file is
-  joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too.
+  joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too. A stream is never
+  joined over a file: when the name it's saved under (in its format, or `.mp3` once its sound proves to be MP3) is a
+  file's already, or an unfinished download's, it takes a number ("Rain 2.mkv", "Tone (2).mp3").
 - **Live streams** (a playlist with no end) are recorded: the playlist is read again about once a piece's length,
   and new pieces are added as they come. A live stream that ends finishes like any other; **Pause** ends the
   recording and saves what was recorded.
