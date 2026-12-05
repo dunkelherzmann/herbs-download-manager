@@ -83,8 +83,11 @@ class PermissionAsk(val host: String, val kind: String, val answer: (allow: Bool
 }
 
 /** Translating a page (layout.md [71]): from and to, and where it stands. */
-/** `downloadMb`: the size of the language still to download (0 when it's on the phone); Gecko reports no progress. */
-data class Translation(val from: String, val to: String, val state: State, val error: String? = null, val downloadMb: Long = 0) {
+/** `downloadMb`: the size of the language still to download (0 when it's on the phone); Gecko reports no progress.
+ *  `asked`: translate() answered, which it does as soon as the request is set up (in ~0.1 s, before any download);
+ *  `ready`: Gecko's engine said it's ready, which it does once the language is loaded. Done takes both. */
+data class Translation(val from: String, val to: String, val state: State, val error: String? = null, val downloadMb: Long = 0,
+                       val asked: Boolean = false, val ready: Boolean = false) {
     enum class State { Working, Done, Failed }
 }
 
@@ -279,9 +282,10 @@ internal fun Page.installFeatures() {
         override fun onTranslationStateChange(session: GeckoSession, state: TranslationsController.SessionTranslation.TranslationState?) {
             state?.detectedLanguages?.docLangTag?.let { pageLanguage = it }
             val now = translation ?: return
-            // Done comes from translate()'s answer: the engine reads as ready while the language still downloads, and the
-            // strip said "Translated" before anything was (ShotsTest's translate-downloading picture).
-            if (state?.error != null) translation = now.copy(state = Translation.State.Failed, error = state.error)
+            when {
+                state?.error != null -> translation = now.copy(state = Translation.State.Failed, error = state.error)
+                state?.requestedTranslationPair != null && state.isEngineReady == true -> translation = now.copy(ready = true).settled()
+            }
         }
     }
 }
@@ -291,10 +295,14 @@ fun Page.translate(from: String, to: String, downloadMb: Long = 0) {
     translation = Translation(from, to, Translation.State.Working, downloadMb = downloadMb)
     val options = TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build()
     val pair = TranslationsController.SessionTranslation.TranslationPair(from, to)
-    session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(state = Translation.State.Done) },
+    session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(asked = true)?.settled() },
         { e -> translation = translation?.copy(state = Translation.State.Failed, error = e?.message) })
         ?: run { translation = translation?.copy(state = Translation.State.Failed, error = t("page.cantTranslate")) }
 }
+
+/** Done once translate() has answered and the engine is ready, in either order (ShotsTest's translate-downloading
+ *  picture caught "Translated" 0.1 s after the tap when the answer alone counted). */
+private fun Translation.settled() = if (state == Translation.State.Working && asked && ready) copy(state = Translation.State.Done) else this
 
 /** Show Original [71]. */
 fun Page.showOriginal() {

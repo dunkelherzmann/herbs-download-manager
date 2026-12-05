@@ -900,6 +900,8 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Add to Favorites").performClick()
         waitFor("Added to Favorites")
         shot("browser-favorite-added")
+        // The note's 8 seconds run on the test's clock, which stood still here (it stayed 15 s): the picture is taken, so it goes.
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         waitGone("Added to Favorites", 15)
         menu()
         waitFor("Remove from Favorites")
