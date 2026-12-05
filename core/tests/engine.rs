@@ -199,14 +199,16 @@ async fn a_file_that_changes_on_the_server_fails_the_download() {
     let progress = Progress::new();
     let control = transfer::control();
     let client = hd_core::http::client();
+    // Longer than the test waits: the only thing that can make it reconnect is the change itself, which cuts the
+    // silent response. (With a short stall timeout the reconnect raced the change, and on a busy machine got there
+    // first and finished the old file.)
+    let tuning = Tuning { stall_timeout: Duration::from_secs(60), ..fast() };
     let task = tokio::spawn({
         let progress = progress.clone();
         let control = control.clone();
-        async move { transfer::download(&client, req, fast(), progress, control).await }
+        async move { transfer::download(&client, req, tuning, progress, control).await }
     });
-    // Once its first bytes arrive (a response keeps the data it started with), the file changes, long before the
-    // reconnect, whose If-Range then no longer matches. (Waiting for 512 KiB first left only the stall timeout to do
-    // it in, which a busy machine missed.)
+    // Once its first bytes arrive, the file changes; the reconnect's If-Range then no longer matches.
     while progress.downloaded.load(Ordering::SeqCst) == 0 {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }

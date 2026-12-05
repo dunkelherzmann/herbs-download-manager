@@ -537,7 +537,13 @@ impl Manager {
             });
         }
         let path = folder.join(&wanted);
-        let early_file = self.inner.early.lock().unwrap().iter().any(|s| s.entry.dest.as_deref() == Some(path.as_path()));
+        // New Download's own early download isn't a clash: adopting takes its file. While it runs its entry has no
+        // destination yet, and its file already has the final name for a moment before the list hears it finished
+        // (Download pressed just then asked about a name in use), so its running name counts too.
+        let early_file = self.inner.early.lock().unwrap().iter().any(|s| {
+            s.entry.dest.as_deref() == Some(path.as_path())
+                || s.running.as_ref().is_some_and(|r| r.progress.name.lock().unwrap().as_ref().is_some_and(|n| s.entry.folder.join(n) == path))
+        });
         if path.exists() && !early_file {
             let size = std::fs::metadata(&path).ok().map(|m| m.len());
             return Plan::Clash(Clash { id: None, path: Some(path), size, finished: true, kept_name: kept() });

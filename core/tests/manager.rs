@@ -986,6 +986,29 @@ fn cancel_discards_an_early_download_and_a_finished_one_is_adopted_as_finished()
 }
 
 #[test]
+fn an_early_download_that_just_got_its_final_name_is_no_clash() {
+    let data = pattern(MIB, 49);
+    let (_rt, s) = server(&data, None);
+    s.update("/f.bin", |f| f.stall_after = Some(512 * 1024));
+    let dir = folder("early-renamed");
+    let m = Manager::open(&dir).unwrap();
+    let files = dir.join("files");
+    let token = m.start_early(&s.url("/f.bin"), &[], &files, Some("f.bin"));
+    let until = Instant::now() + Duration::from_secs(20);
+    while m.early_progress(token).unwrap().0 == 0 {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // What the engine leaves for a moment as the download ends: the file under its final name, the list not told yet.
+    std::fs::rename(files.join("f.bin.hdpart"), files.join("f.bin")).unwrap();
+    assert_eq!(m.plan_add(&s.url("/f.bin"), Some("f.bin"), &files, Some(MIB as u64)), Plan::New);
+    // Someone else's file under another name there still asks.
+    std::fs::write(files.join("other.bin"), b"x").unwrap();
+    assert!(matches!(m.plan_add(&s.url("/other.bin"), Some("other.bin"), &files, None), Plan::Clash(_)));
+    m.cancel_early(token);
+}
+
+#[test]
 fn a_note_is_kept_found_by_the_search_and_removed_when_blank() {
     let dir = folder("note");
     let m = Manager::open(&dir).unwrap();

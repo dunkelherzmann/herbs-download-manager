@@ -1568,6 +1568,21 @@ impl Job {
         }
     }
 
+    /// Whether another source could take over from a slow connection of `src`. Once `src` is marked Slow, only one
+    /// with room for another connection counts: otherwise the connection would just come back to `src`, again and
+    /// again.
+    fn can_take_over(&self, src: usize) -> bool {
+        let sources = self.sources.read().unwrap();
+        let marked = sources[src].status() == SourceStatus::Slow;
+        let on_host = |host: &str| sources.iter().filter(|s| s.host == host).map(|s| s.active.load(Ordering::SeqCst)).sum::<usize>();
+        sources.iter().enumerate().any(|(i, s)| {
+            i != src
+                && s.enabled.load(Ordering::SeqCst)
+                && s.status() == SourceStatus::Working
+                && (!marked || on_host(&s.host) < self.per_server)
+        })
+    }
+
     /// Runs every `tick`: handles commands, measures speeds, hands slow connections' ranges to faster sources.
     fn tick(self: &Arc<Self>) {
         // Every few seconds: stop before the disk is full (its file grows as it's written: holes take no space).
@@ -1669,24 +1684,16 @@ impl Job {
                 rates.push((id, src, delta));
             }
         }
-        let usable = self
-            .sources
-            .read()
-            .unwrap()
-            .iter()
-            .filter(|s| s.enabled.load(Ordering::SeqCst) && matches!(s.status(), SourceStatus::Working | SourceStatus::Idle))
-            .count();
-        if rates.len() >= 2 && usable >= 2 && !self.sequential {
+        // Whether another source can take over is asked per connection below, so a second slow connection of a source
+        // already marked Slow is handed off too (it kept its range at the slow source's speed otherwise).
+        if rates.len() >= 2 && !self.sequential {
             let average = rates.iter().map(|r| r.2).sum::<u64>() / rates.len() as u64;
             let needed = (self.tuning.slow_after.as_secs_f64() / secs).ceil() as u32;
             for (id, src, delta) in rates {
                 let c = &self.conns[id];
                 if delta * 4 < average {
                     let ticks = c.slow_ticks.fetch_add(1, Ordering::SeqCst) + 1;
-                    let elsewhere = self.sources.read().unwrap().iter().enumerate().any(|(i, s)| {
-                        i != src && s.enabled.load(Ordering::SeqCst) && s.status() == SourceStatus::Working
-                    });
-                    if ticks >= needed && elsewhere {
+                    if ticks >= needed && self.can_take_over(src) {
                         c.handoff.store(true, Ordering::SeqCst);
                     }
                 } else {
@@ -2024,4 +2031,77 @@ pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
         .map(|i| folder.join(format!("{stem} ({i}){ext}")))
         .find(|p| !taken(p))
         .expect("some numbered name is free")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A job over two sources with three connections receiving: 0 on the first, 1 and 2 on the second, driven tick
+    /// by tick by hand.
+    fn job(folder: &Path, per_server: u32) -> Arc<Job> {
+        let sources = ["http://fast.test/f.bin", "http://slow.test/f.bin"]
+            .map(|url| SavedSource { url: url.into(), validator: None, enabled: true, status: SourceStatus::Working });
+        let dest = folder.join("f.bin");
+        let file = File::create(part_path(&dest)).unwrap();
+        let tuning = Tuning { tick: Duration::from_millis(100), slow_after: Duration::from_millis(400), ..Tuning::default() };
+        let state = ResumeState {
+            url: sources[0].url.clone(),
+            dest,
+            size: Some(1 << 24),
+            resumable: true,
+            segments: Vec::new(),
+            sources: Vec::new(),
+            announced: None,
+            server_date: None,
+        };
+        let req = Request { connections_per_server: per_server, ..Request::default() };
+        let segs = Segments::new(1 << 24, tuning.min_split);
+        let job = Job::new(&crate::http::client(), &req, tuning, state, sources.to_vec(), file, segs, Progress::new(), &control(), false, 3);
+        for (id, src) in [(0, 0), (1, 1), (2, 1)] {
+            job.conns[id].source.store(src, Ordering::SeqCst);
+        }
+        job
+    }
+
+    fn tick(job: &Arc<Job>, received: [u64; 3]) {
+        for (id, n) in received.into_iter().enumerate() {
+            job.conns[id].received.fetch_add(n, Ordering::SeqCst);
+        }
+        job.tick();
+    }
+
+    /// Connections 1 and 2 are slow, 2 falling due a tick after 1; 1 is then handed off, which marks its source Slow
+    /// and takes it off the source. Returns whether 2 is handed off at the next tick.
+    fn second_slow_connection_flagged(label: &str, per_server: u32, on_fast: usize) -> bool {
+        let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let job = job(&folder, per_server);
+        job.source(0).active.store(on_fast, Ordering::SeqCst);
+        let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
+        // Connection 2 receives enough in the first tick not to count it as slow.
+        tick(&job, [100_000, 1_000, 100_000]);
+        for _ in 0..3 {
+            tick(&job, [100_000, 1_000, 1_000]);
+        }
+        assert!(flagged(1) && !flagged(2) && !flagged(0));
+        job.source(1).set_status(SourceStatus::Slow);
+        job.conns[1].source.store(usize::MAX, Ordering::SeqCst);
+        tick(&job, [100_000, 0, 1_000]);
+        assert!(!flagged(0));
+        let second = flagged(2);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+        second
+    }
+
+    #[tokio::test]
+    async fn a_second_slow_connection_is_handed_off_after_its_source_was_marked_slow() {
+        assert!(second_slow_connection_flagged("slow", 32, 2));
+    }
+
+    #[tokio::test]
+    async fn a_slow_source_keeps_its_connections_when_the_others_are_full() {
+        assert!(!second_slow_connection_flagged("full", 2, 2));
+    }
 }
