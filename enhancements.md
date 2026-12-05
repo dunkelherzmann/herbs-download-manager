@@ -519,8 +519,9 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **MP3 from HE-AAC sound (Facebook reels), decoded with Fraunhofer FDK AAC built into the app.** *Requested 2026-12-05 · Mac, Linux, Windows, Android.* Asked whether to add Fraunhofer FDK AAC, bundled like LAME, so MP3 works for Facebook reels (their sound is HE-AAC, which the MP3 converter refused), his words: "Yes, add it".
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **MP3 from HE-AAC sound (Facebook reels), decoded with Fraunhofer FDK AAC built into the app.** *Requested 2026-12-05 · Mac, Linux, Windows, Android.* Asked whether to add Fraunhofer FDK AAC, bundled like LAME, so MP3 works for Facebook reels (their sound is HE-AAC, which the MP3 converter refused), his words: "Yes, add it".
+  - **Shipped in #121 (2026-12-05):** HE-AAC v1 and v2 become MP3s at their full rate; the sound keeps its level, a mostly damaged one is refused and kept, and every package carries the third-party notices. Proved by the core's tests on HE-AAC samples on the Mac, Linux and Windows (`scripts/check.sh`) and on Android's emulator (`android/scripts/test-core.sh`), and by a Mac test copy saving Fraunhofer's HE-AAC DASH stream as a 48 kHz stereo MP3.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
