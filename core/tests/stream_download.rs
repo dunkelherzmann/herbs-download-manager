@@ -509,3 +509,108 @@ fn a_stream_whose_link_fails_comes_from_its_mirror() {
     assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().url, link);
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+/// A stream is never joined over a file already there, whether it has the name asked for in its format (MKV, from a
+/// name ending `.mp4`) or the one the sound turns out to need (MP3 sound saved alone: `.m4a` becomes `.mp3`).
+#[test]
+fn a_stream_never_replaces_a_file_under_the_name_it_ends_up_with() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    serve(&s, "mp3-fmp4", None);
+    let dir = folder("names");
+    let files = dir.join("files");
+    for name in ["Rain.mkv", "Tone.mp3"] {
+        std::fs::write(files.join(name), b"an earlier file").unwrap();
+    }
+    let m = Manager::open(&dir).unwrap();
+    let add = |url: &str, name: &str, choice: hd_core::media::StreamChoice| {
+        m.add(NewDownload { url: s.url(url), folder: files.clone(), name: Some(name.into()), connections: 4, start: true,
+                            choice: Some(choice), ..NewDownload::default() })
+    };
+    let mkv = || hd_core::media::StreamChoice { mkv: true, ..Default::default() };
+    let sound = hd_core::media::StreamChoice { sound_only: true, ..Default::default() };
+    let rain = add("/h264-ts/index.m3u8", "Rain.mp4", mkv());
+    let tone = add("/mp3-fmp4/index.m3u8", "Tone.mp4", sound);
+    wait_for(&m, rain, "finished", |s| *s == Status::Finished);
+    wait_for(&m, tone, "finished", |s| *s == Status::Finished);
+    for name in ["Rain.mkv", "Tone.mp3"] {
+        assert_eq!(std::fs::read(files.join(name)).unwrap(), b"an earlier file", "{name} is left alone");
+    }
+    let row = |id| m.rows().into_iter().find(|r| r.id == id).unwrap().name;
+    assert_eq!(row(rain), "Rain 2.mkv");
+    assert_eq!(row(tone), "Tone (2).mp3");
+    assert!(files.join("Rain 2.mkv").exists() && files.join("Tone (2).mp3").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// Two streams added under one name at once get a file and a folder of pieces each.
+#[test]
+fn two_streams_under_one_name_at_once_make_two_files() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", Some(40_000));
+    serve(&s, "mp3-ts", Some(40_000));
+    let dir = folder("twins");
+    let m = Manager::open(&dir).unwrap();
+    let add = |url: &str| {
+        m.add(NewDownload { url: s.url(url), folder: dir.join("files"), name: Some("Show.mp4".into()), connections: 4, start: true,
+                            choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
+    };
+    let (a, b) = (add("/h264-ts/index.m3u8"), add("/mp3-ts/index.m3u8"));
+    wait_for(&m, a, "finished", |s| *s == Status::Finished);
+    wait_for(&m, b, "finished", |s| *s == Status::Finished);
+    assert!(dir.join("files/Show.mkv").exists() && dir.join("files/Show 2.mkv").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// The same for a stream: its engine keeps a pause that came before it began.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_paused_before_it_begins_doesnt_run() {
+    let s = MockServer::start().await.unwrap();
+    serve(&s, "h264-ts", None);
+    let dir = folder("paused-before");
+    let control = hd_core::transfer::control();
+    control.pause();
+    let req = hd_core::media::download::StreamRequest { url: s.url("/h264-ts/index.m3u8"), mirrors: Vec::new(), folder: dir.join("files"),
+        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+    let outcome = hd_core::media::download::download(&hd_core::http::client(), req, hd_core::transfer::Progress::new(), control).await;
+    assert_eq!(outcome, hd_core::transfer::Outcome::Paused);
+    assert_eq!(s.stats("/h264-ts/index.m3u8").requests, 0);
+}
+
+/// A restarted stream still holds its name until it's joined again.
+#[test]
+fn a_restarted_streams_name_is_still_its_own() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", Some(20_000));
+    let dir = folder("restarted");
+    let m = Manager::open(&dir).unwrap();
+    let add = || {
+        m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Show.mp4".into()), connections: 1, start: true,
+                            choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
+    };
+    let first = add();
+    wait_for(&m, first, "running", |s| s.is_running());
+    m.pause(&[first]);
+    wait_for(&m, first, "paused", |s| *s == Status::Paused);
+    m.restart(&[first]);
+    let second = add();
+    let name = m.rows().into_iter().find(|r| r.id == second).unwrap().name;
+    assert_eq!(name, "Show 2.mkv");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// Only a stream takes its number as it's added: a whole file keeps the name it was asked under, for the download
+/// itself to settle.
+#[test]
+fn a_whole_file_added_under_a_name_in_use_keeps_it_until_it_downloads() {
+    let dir = folder("whole-name");
+    std::fs::write(dir.join("files/f.bin"), b"an earlier file").unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let id = m.add(NewDownload { url: "http://127.0.0.1:9/f.bin".into(), folder: dir.join("files"), name: Some("f.bin".into()), start: false,
+                                 ..NewDownload::default() });
+    assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().name, "f.bin");
+    assert!(m.quit(Duration::from_secs(5)));
+}
