@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.herbertcisneros.herbsdownloadmanager.core.Filter
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.assertTextEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
 /** The main screen (design/android/layout.md): list, chips, search, selection, Delete with Undo, the footer. */
@@ -36,6 +38,206 @@ class MainScreenTest : Base() {
         // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
         rule.onNodeWithContentDescription("Tabs, 1 open").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").assertIsNotEnabled()
+    }
+
+    /** At the phone's largest text (font scale 2.0) the header's two lines and the chips' labels are whole: the 52 dp
+     *  title row grows, so the status line isn't cut off or run under the chips. */
+    @Test fun atTheLargestTextTheHeaderAndChipsAreWhole() {
+        fontScale(2f) {
+            val title = rule.onNodeWithText("Downloads", useUnmergedTree = true)
+            val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
+            val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
+            // The search hint and Browse beside it: the pill grows to a second line instead of cutting the hint.
+            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browse", useUnmergedTree = true))) assertWhole(node)
+            val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
+            assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
+            val label = chip.fetchSemanticsNode().boundsInRoot
+            assertTrue("the chip's label is inside its chip: $label in $chips", label.top >= chips.top && label.bottom <= chips.bottom)
+        }
+    }
+
+    /** The selection's commands keep their words whole there too, at the size the user chose: the row grows taller (a
+     *  second line of commands) instead of making the words smaller or breaking one in two. */
+    @Test fun atTheLargestTextTheSelectionsCommandsAreWhole() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        fontScale(2f) {
+            val id = model.rows.value.single().id
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
+            waitFor("1 selected")
+            for (word in listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")) assertCommandWord(word)
+            // Spanish's longer words too.
+            try {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+                rule.waitForIdle()
+                for (word in listOf("Reanudar", "Pausar", "Papelera", "Eliminar", "Compartir", "Más")) assertCommandWord(word)
+            } finally {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+            }
+        }
+    }
+
+    /** At the normal text size nothing grew: the chips stay put when a selection starts, and the search row sits right on
+     *  the bottom bar's buttons (#142's Reviewer: the title row grew 4 dp in selection, the search row 8 dp). */
+    @Test fun atTheNormalTextSizeNoRowGrew() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        fun chipsTop() = rule.onNodeWithText("All 1").fetchSemanticsNode().boundsInRoot.top
+        val before = chipsTop()
+        val search = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot
+        val back = rule.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot
+        val dp = ctx.resources.displayMetrics.density
+        assertTrue("the search field ends at the button row: $search, $back", back.top - search.bottom < 1.5f * dp)
+        val id = model.rows.value.single().id
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
+        waitFor("1 selected")
+        assertEquals("the chips moved when the selection started", before, chipsTop(), 1f)
+    }
+
+    /** On a narrow phone at the normal text size the six commands stay on one line where their words fit. */
+    @Test fun onANarrowPhoneShortCommandsStayOnOneLine() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        narrowPhone {
+            val id = model.rows.value.single().id
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
+            waitFor("1 selected")
+            assertEquals(1, listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")
+                .map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }.distinct().size)
+        }
+    }
+
+    /** At the largest text the Trash's commands keep their icons on one line, though one word takes two. */
+    @Test fun atTheLargestTextTheTrashsCommandsLineUp() {
+        fontScale(2f) {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            waitFor("Restore")
+            val words = listOf("Restore", "Delete Forever", "Empty Trash")
+            words.forEach(::assertCommandWord)
+            // Each word starts under its icon, so one height for the words' tops is one height for the icons.
+            val tops = words.map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
+            assertTrue("the words start at one height: $tops", tops.max() - tops.min() < 1.5f)
+        }
+    }
+
+    private fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+    private fun go(screen: com.herbertcisneros.herbsdownloadmanager.ui.Screen) = onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(screen) }
+
+    /** At the normal text size a long second line (a page's address) stays one line: the title row stays 52 dp. */
+    @Test fun atTheNormalTextSizeALongSecondLineStaysOneLine() {
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.AddLinks(emptyList(), "https://example.com/" + "a-long-address/".repeat(8)))
+        rule.waitForIdle()
+        assertEquals(1, layoutOf(rule.onNodeWithTag("subtitle", useUnmergedTree = true)).lineCount)
+    }
+
+    /** At the largest text the search pill keeps its height as typing starts: its two-line hint held it taller. */
+    @Test fun atTheLargestTextTheSearchPillKeepsItsHeightWhileTyping() {
+        fontScale(2f) {
+            fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
+            val before = height()
+            rule.onNodeWithContentDescription("Search downloads").performTextInput("a")
+            rule.waitForIdle()
+            assertEquals(before, height(), 1f)
+        }
+    }
+
+    /** At the largest text the search's result line keeps the word searched: it was cut at one line (#142's Designer). */
+    @Test fun atTheLargestTextTheSearchsResultLineIsWhole() {
+        addDirect("$L/small.bin")
+        waitFor("small.bin")
+        fontScale(2f) {
+            narrowPhone {
+                rule.onNodeWithContentDescription("Search downloads").performTextInput("a long search word")
+                rule.waitForIdle()
+                assertWhole(rule.onNodeWithText("a long search word”", substring = true, useUnmergedTree = true))
+            }
+        }
+    }
+
+    /** On a narrow phone, in Spanish, History's search pill keeps its height as typing starts: ✕ takes some of its
+     *  width, and the unseen hint wrapped there (#142's Reviewer). */
+    @Test fun onANarrowPhoneHistorysSearchPillKeepsItsHeightWhileTyping() {
+        model.places.visit("https://example.com/", "Example Domain")
+        // Widths where the hint fits on one line in the empty field but not beside ✕.
+        for (dp in listOf(392, 384, 376)) narrowPhone(dp) {
+            try {
+                onMain { Words.pick(ctx, model.dataDir.path, "es") }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Buscar en el historial")
+                fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
+                val before = height()
+                rule.onNodeWithContentDescription("Buscar en el historial").performTextInput("e")
+                rule.waitForIdle()
+                assertEquals("at $dp dp", before, height(), 1f)
+            } finally {
+                onMain { Words.pick(ctx, model.dataDir.path, null) }
+                onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+            }
+        }
+    }
+
+    /** At the largest text on a narrow phone, an empty screen's explanation can be read to its end: it scrolls. */
+    @Test fun atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd() {
+        fontScale(2f) {
+            narrowPhone {
+                // Downloads' own empty screen, and Sign-ins' with a heading that wraps: centred, as its text.
+                rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo().let(::assertWhole)
+                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No downloads yet", useUnmergedTree = true)).layoutInput.style.textAlign)
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("No sign-ins yet")
+                val text = rule.onNodeWithTag("empty-text", useUnmergedTree = true)
+                text.performScrollTo()
+                assertWhole(text)
+                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No sign-ins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
+            }
+        }
+    }
+
+    /** At the largest text, in Spanish, History's search hint and Sign-ins' commands are whole. */
+    @Test fun atTheLargestTextHistorysHintAndSignInsCommandsAreWholeInSpanish() {
+        fontScale(2f) {
+            try {
+                onMain { Words.pick(ctx, model.dataDir.path, "es") }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Buscar en el historial")
+                assertWhole(rule.onNodeWithText("Buscar en el historial", useUnmergedTree = true))
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("Contraseña de administrador")
+                val word = rule.onNodeWithText("Contraseña de administrador", useUnmergedTree = true)
+                assertWhole(word)
+                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Contraseña de administrador".length)
+            } finally {
+                onMain { Words.pick(ctx, model.dataDir.path, null) }
+            }
+        }
+    }
+
+    /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */
+    private fun assertCommandWord(word: String) {
+        val node = rule.onNodeWithText(word, useUnmergedTree = true)
+        assertWhole(node)
+        val text = layoutOf(node)
+        assertEquals("\"$word\" is smaller than the user's text size", 2f, text.layoutInput.density.fontScale, 0.05f)
+        assertTrue("\"$word\" takes ${text.lineCount} lines", text.lineCount <= 2)
+        for (line in 0 until text.lineCount - 1) assertTrue("\"$word\" is broken inside a word", word[text.getLineEnd(line) - 1].isWhitespace() || word[text.getLineEnd(line)].isWhitespace())
+    }
+
+    private fun layoutOf(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        return layouts.single()
+    }
+
+    /** A text drawn whole: no line cut by its own box, and no part of the box clipped away by a parent's. */
+    private fun assertWhole(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        val n = node.fetchSemanticsNode()
+        val text = layoutOf(node)
+        val words = text.layoutInput.text.text
+        assertFalse("\"$words\" doesn't fit its height", text.didOverflowHeight)
+        // (didOverflowWidth says yes of whole words here: each line's own width is compared instead.)
+        assertTrue("\"$words\" doesn't fit its width", (0 until text.lineCount).all { text.getLineRight(it) - text.getLineLeft(it) <= n.size.width + 1 })
+        assertFalse("\"$words\" is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) })
+        assertTrue("\"$words\" is clipped: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1)
     }
 
     @Test fun aDownloadShowsInTheListAndFinishes() {

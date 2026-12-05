@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -90,7 +91,7 @@ fun TabScaffold(
     )
 }
 
-/** The title row [102]: 52 dp in the bar's colour, the tab's name (20 sp bold) or its name over one line (17 over 12.5 sp). */
+/** The title row [102]: 52 dp (more when large text needs it) in the bar's colour, the tab's name (20 sp bold) or its name over one line (17 over 12.5 sp). */
 @Composable
 fun TitleRow(
     title: String,
@@ -101,15 +102,17 @@ fun TitleRow(
 ) {
     Surface(color = color) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(start = if (start == null) 16.dp else 4.dp, end = 14.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 52.dp)
+                .padding(start = if (start == null) 16.dp else 4.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             start?.invoke()
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                 if (subtitle == null) Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                    Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    // Two lines at the largest text sizes, where one can't hold it: the row grows with them.
+                    Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (largeText()) 2 else 1, overflow = TextOverflow.Ellipsis,
                          lineHeight = 15.sp, modifier = Modifier.testTag("subtitle"))
                 }
             }
@@ -206,7 +209,9 @@ fun TabCount(count: Int) {
         Modifier.size(22.dp).border(1.9.dp, LocalContentColor.current, RoundedCornerShape(5.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = if (text.length > 1) 10.5.sp else 12.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
+        // Sized in dp: the count stays inside its square whatever the phone's text size.
+        val (size, line) = with(androidx.compose.ui.platform.LocalDensity.current) { (if (text.length > 1) 10.5.dp else 12.dp).toSp() to 12.dp.toSp() }
+        Text(text, fontSize = size, fontWeight = FontWeight.Bold, lineHeight = line)
     }
 }
 

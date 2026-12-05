@@ -72,8 +72,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -281,26 +285,56 @@ val StartQueueIcon: ImageVector by lazy {
     }.build()
 }
 
-/** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. */
+/** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. The word is
+ *  always as large as the phone's text asks; a name of several words takes more lines where one has no room. Not a TextButton: its 58 dp minimum
+ *  width split six short commands onto two lines on narrow phones. */
 @Composable
-fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+fun Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val colour = MaterialTheme.colorScheme.onSurface
+    Surface(
+        onClick = onClick, enabled = enabled, color = Color.Transparent, contentColor = if (enabled) colour else colour.copy(alpha = 0.38f),
+        // A tall command in a pill's round ends lost its word's first and last letters.
+        shape = RoundedCornerShape(12.dp), modifier = Modifier.semantics { role = Role.Button },
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
+        Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(word, fontSize = 11.5.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            // No limit of lines: a long name on a narrow phone takes a third rather than lose its end.
+            Text(word, style = MaterialTheme.typography.labelLarge, fontSize = 11.5.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
         }
     }
 }
 
+/** The commands side by side, each as wide as the next. Where large text leaves a word no room in its share, they take
+ *  a second line of the row (six go three and three), so no word is made smaller or broken in two. A line's commands
+ *  are as tall as its tallest, so their icons stay level when one word takes two lines. */
 @Composable
-fun CommandRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically, content = content)
+fun CommandRow(content: @Composable () -> Unit) =
+    Layout(content, Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { commands, constraints ->
+        val width = constraints.maxWidth
+        // The narrowest a command can be: its longest word.
+        val widest = commands.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
+        var across = commands.size.coerceAtLeast(1)
+        while (across > 1 && widest > width / across) across = (across + 1) / 2
+        val share = width / across
+        val lines = commands.chunked(across).map { line ->
+            val tall = line.maxOf { it.maxIntrinsicHeight(share) }
+            line.map { it.measure(Constraints(minWidth = share, maxWidth = share, minHeight = tall)) }
+        }
+        val heights = lines.map { line -> line.maxOf { it.height } }
+        val height = maxOf(heights.sum(), 58.dp.roundToPx())
+        layout(width, height) {
+            var y = (height - heights.sum()) / 2
+            lines.forEachIndexed { i, line ->
+                var x = (width - line.size * share) / 2
+                for (command in line) {
+                    command.placeRelative(x, y)
+                    x += share
+                }
+                y += heights[i]
+            }
+        }
+    }
 
 fun kindIcon(kind: FileKind): ImageVector = when (kind) {
     FileKind.COMPRESSED -> Icons.Outlined.FolderZip
@@ -343,8 +377,12 @@ fun SegmentBar(segments: List<SegmentInfo>, size: ULong?, fraction: Double?, mod
 }
 
 @Composable
-fun Secondary(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
-    Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun Secondary(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, lines: Int = 1) =
+    Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** Whether the phone's text is larger than normal: where a line may take two, and a row may grow. */
+@Composable
+fun largeText(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.05f
 
 @Composable
 fun SmallIcon(icon: ImageVector, modifier: Modifier = Modifier) =
