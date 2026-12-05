@@ -91,7 +91,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -238,9 +239,14 @@ fun FieldPill(
     text: String, onText: (String) -> Unit, hint: String, icon: ImageVector,
     clearLabel: String, clearTip: String, modifier: Modifier = Modifier, enabled: Boolean = true,
 ) {
+    // The height the hint gave the pill, which it keeps while typed text takes the hint's place: ✕ takes some of the
+    // width, so neither the hint kept unseen nor the line typed would measure the same.
+    var emptyHeight by remember { mutableIntStateOf(0) }
     Row(
-        modifier.heightIn(min = 40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = 2.dp),
+        modifier.heightIn(min = if (text.isEmpty()) 40.dp else maxOf(40.dp, with(LocalDensity.current) { emptyHeight.toDp() }))
+            .onSizeChanged { if (text.isEmpty()) emptyHeight = it.height }
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = if (text.isEmpty()) 12.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -252,11 +258,9 @@ fun FieldPill(
             modifier = Modifier.weight(1f).semantics { contentDescription = hint },
             decorationBox = { inner ->
                 Box(Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
-                    // Two lines where large text needs them: the pill grows. Once text is typed the hint stays laid out,
-                    // unseen and unread, so the pill keeps its height.
-                    Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp,
-                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                         modifier = if (text.isEmpty()) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})
+                    // Two lines where large text needs them: the pill grows.
+                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp,
+                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
             },

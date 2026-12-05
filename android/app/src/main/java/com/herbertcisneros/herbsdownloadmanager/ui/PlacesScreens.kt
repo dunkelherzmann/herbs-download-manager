@@ -52,6 +52,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -111,7 +115,7 @@ fun HistoryScreen(ui: Ui) {
             }
         }
         val edge = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp)
-        if (largeText()) Column(edge, horizontalAlignment = Alignment.End) {
+        if (largeText()) Column(edge, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
             field(Modifier.fillMaxWidth())
             clear()
         } else Row(edge, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -284,7 +288,10 @@ private fun SiteLetter(url: String) {
 /** An empty History or Favorites: a sign, what it is, and how it fills. */
 @Composable
 fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // It scrolls where large text makes it taller than the screen's middle: its end sat behind the commands.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp, vertical = 8.dp),
+           horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(0.6f))
         Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -292,8 +299,9 @@ fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: St
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("empty-text"))
         Spacer(Modifier.weight(1f))
+    }
     }
 }
 

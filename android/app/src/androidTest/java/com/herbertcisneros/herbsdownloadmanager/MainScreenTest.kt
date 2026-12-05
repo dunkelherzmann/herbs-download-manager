@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.herbertcisneros.herbsdownloadmanager.core.Filter
 import org.junit.Assert.assertEquals
@@ -137,6 +138,41 @@ class MainScreenTest : Base() {
             rule.onNodeWithContentDescription("Search downloads").performTextInput("a")
             rule.waitForIdle()
             assertEquals(before, height(), 1f)
+        }
+    }
+
+    /** On a narrow phone, in Spanish, History's search pill keeps its height as typing starts: ✕ takes some of its
+     *  width, and the unseen hint wrapped there (#142's Reviewer). */
+    @Test fun onANarrowPhoneHistorysSearchPillKeepsItsHeightWhileTyping() {
+        model.places.visit("https://example.com/", "Example Domain")
+        // Widths where the hint fits on one line in the empty field but not beside ✕.
+        for (dp in listOf(392, 384, 376)) narrowPhone(dp) {
+            try {
+                onMain { Words.pick(ctx, model.dataDir.path, "es") }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Buscar en el historial")
+                fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
+                val before = height()
+                rule.onNodeWithContentDescription("Buscar en el historial").performTextInput("e")
+                rule.waitForIdle()
+                assertEquals("at $dp dp", before, height(), 1f)
+            } finally {
+                onMain { Words.pick(ctx, model.dataDir.path, null) }
+                onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+            }
+        }
+    }
+
+    /** At the largest text on a narrow phone, an empty screen's explanation can be read to its end: it scrolls. */
+    @Test fun atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd() {
+        fontScale(2f) {
+            narrowPhone {
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("No sign-ins yet")
+                val text = rule.onNodeWithTag("empty-text", useUnmergedTree = true)
+                text.performScrollTo()
+                assertWhole(text)
+            }
         }
     }
 

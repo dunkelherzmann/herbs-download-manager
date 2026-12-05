@@ -286,7 +286,7 @@ val StartQueueIcon: ImageVector by lazy {
 }
 
 /** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. The word is
- *  always as large as the phone's text asks, on more lines where it has more words. Not a TextButton: its 58 dp minimum
+ *  always as large as the phone's text asks; a name of several words takes more lines where one has no room. Not a TextButton: its 58 dp minimum
  *  width split six short commands onto two lines on narrow phones. */
 @Composable
 fun Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {

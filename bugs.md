@@ -415,7 +415,7 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170); not looked into yet.
   - [ ] Mac
-- [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words keep the phone's text size (two lines where a command has two words) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
+- [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
   - [ ] Android
@@ -426,4 +426,8 @@ No bugs reported yet.
 - [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow; at large text History's Clear History button sits under its search field. The tab button's count is part of its icon and keeps the icon's size.
   - [x] Android
 - [ ] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second.
+  - [ ] Android
+- [x] **Android: at the largest font size an empty screen's explanation ran behind the commands** (*found in review* 2026-12-05, the check of #142's pictures). Sign-ins on a narrow phone stopped at "para sus", the rest out of reach. Fixed in #142: empty screens scroll; `MainScreenTest.atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd` failed before and passes.
+  - [x] Android
+- [ ] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…".
   - [ ] Android
