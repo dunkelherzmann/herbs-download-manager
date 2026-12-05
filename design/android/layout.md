@@ -1,5 +1,11 @@
 # Android layout (phone, portrait)
 
+This is the Android-only part of the specification in detail: `SPECIFICATION.md` Part I is the shared core both apps
+follow, Part III the Android app's own caveats, and this file its screens. The desktop's rules (the 1:1 look of the
+Mac, Linux and Windows versions, Keep on Top, the menus and shortcuts of Part II) don't bind it; where the phone
+needs a shared feature to work differently, the difference is written here and in Part III, never forced on the
+desktop. "spec §N" below is that topic's number, the same in every part of the spec.
+
 A rough mockup: arrangement and proportions only. The greys stand in for the final colours, which follow the
 phone's light or dark setting in the colours of Android's own Files app (taken from a real phone when it's built).
 The glyphs stand in for Material Symbols, one colour. Numbers in brackets are rows of `references.md`. Sizes are in the Sizes section below.
@@ -89,7 +95,7 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Shield chip in the address field | 26 dp tall, 44 dp wide, its count 11.5 sp bold |
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
 | Downloads' status line | the title row's second line (12.5 sp); Stop / Start Queue at the title row's right end, 14 dp from the edge, a 46 × 32 dp outlined pill with a 20 dp glyph |
-| Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…); Found on this page 36 dp floating; text 13.5–14 sp bold |
+| Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
 | Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp: a 20 dp icon over an 11.5 sp word |
 | Title row | 52 dp; 20 sp bold, or 17 sp bold over 12.5 sp |
 | ☰ sheet | handle 32 × 4 dp, 12 dp from the top; grid tiles 44 × 36 dp (12 dp corners) with a 20 dp icon over an 11 sp name, 72 dp a grid row; text rows 40 dp, 15 sp |
@@ -251,6 +257,7 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
 - **A tab** [99]: the title row "Settings", the list, and the button row alone at the bottom. Sign-ins and Site
   permissions open as pages inside it (Back returns to Settings).
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
+  - **Language** (2026-12-04, first, above the groups): its value is the language picked, or "Follow the Phone (Español)". It opens a page of the Settings tab: Follow the Phone, English, Español, then each imported language ("Imported · 312 of 340 texts translated, the rest in English", with a Remove button and its question), a line on how to translate, and the button row **Export English** (saves `Herb's DM - English.json`) · **Import**. The whole app (and the core's texts: statuses, sizes, messages) changes at once; an import's result shows in a dialog that names what it left out.
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
   - **Files:** Look for checksum files · Keep the server's date · Show Thumbnails
   - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note when no VPN is on") [46]
@@ -315,11 +322,12 @@ Words typed in the address field search with Google: Android tells apps no defau
   - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
   - **A strip** [65] over the field, only when the tab is in a mode: Incognito (with Leave), Reader View (with Aa and Close), translating or translated (with Cancel or Show Original).
   - **Found on this page (N)** [64], a filled button floating over the page's foot at the right, just above the bars; outlined and dimmed with (0). A note with Undo never covers it: the button rides up above the note while it shows (`browser-menu.png`, `long-press.png`, `incognito.png`).
+    **Folded** (Herbert, 2026-12-04: it took too much room over pages): a long press folds it to a 40 dp round button, filled, with a list-and-magnifier icon (not the Downloads slot's arrow) and the count in a small badge on its top right corner (99+ past 99; no badge, outlined and dimmed, with nothing found); another long press unfolds it, each with a short buzz. A tap opens the sheet folded or unfolded. The choice holds for every tab and is kept across restarts, so a page never needs folding again. No tooltip, since the long press is the fold; TalkBack reads its full name, whether it is folded, and Fold or Unfold as its long-press action.
 - **The page** fills the screen from the status bar down to the bars; nothing sits at the top.
 - **The shield** [43] shows how many items were blocked on this page (12). Tapping it opens a panel near the top: "Ad blocker", "uBlock Origin's filter lists", "12 blocked on this page" (ads, trackers, pop-ups), and a switch **Block ads on releases.example.org**, on by default. Off loads that site's ads and is remembered for that site only (uBlock Origin's own power switch works per site).
 - **Downloads and Found on this page** [42, 44, 64]: Downloads is the middle slot of the button row (it shows the Downloads tab; this tab stays open); Found on this page (5) floats above the bars, its count growing as the page loads or plays more. The shield's panel [43] opens above the bars, over the page's foot.
 - **Found on this page** [44] opens a bottom sheet that ends at its last line, the desktop extension's popup list:
-  - **Played on this page:** a card per video or sound the page played or streams: a picture, the kind's badge (HLS, MP4, MP3), the name, then facts (quality, length, size, server), a quality picker for streams, **Add to Queue** and **Download**.
+  - **Played on this page:** a card per video or sound the page played or streams: a picture, the kind's badge (HLS, MP4, MP3), the name, then facts (quality, length, size, server), a quality picker for streams, **Add to Queue** and **Download**. A video's card [108] (Herbert, 2026-12-04; `found-format.png`) puts its pickers on a row of their own, since with the two buttons they don't fit a phone's width: **Quality** at the left, **Format** at the right ("MP4 video ▾", one width for every choice, its right edge in line with Download's), then Add to Queue and Download on the next row. Format's menu drops from it: **MP4 video** (the default, ticked when chosen), **MKV video**, **AAC sound**, **MP3 sound**; one the video can't have is dimmed with its reason under it [109] (AAC when the sound is MP3, "Its sound is MP3: it's saved as MP3, as the site sent it."; all but MP4 for a whole video file other than MP4, "This video is one whole file: it's saved as the site sent it"; a whole MP4 file offers MKV, AAC and MP3 like a stream). MP3 is offered for AAC sound too: the app converts it at the sound's own quality (Part I §15). A sound format takes the Quality picker away (the sound has one quality); Format stays where it was. A sound's or a picture's card has no Format. Format's label "Format: MP4 video", its tooltip "Save it as MP4 or MKV video, or only its sound, as AAC or MP3. Only an MP3 made from other sound is re-encoded, at that sound's own quality."
   - **Files on this page:** a row per file the page links to or loaded, with a checkbox, a 40 dp thumbnail (a picture, a video's frame or a song's cover, fetched with the page's cookies; else the type's icon), the type's badge (PNG, ZIP, PDF…) before the name, size · server, and the **At least** size filter (2026-12-03, `found-files.png`).
   - With files ticked: "2 selected" · **Add to Queue** · **Download**.
   - **Clearing the list** [106] (Herbert, 2026-12-03: "No option to clear found on this page results like in the
@@ -332,6 +340,7 @@ Words typed in the address field search with Google: Android tells apps no defau
     reading (0) above the note; ✕ on one item leaves the sheet open, its count one less, with "Removed from the list" and **Undo**
     just above its selection bar (`browser.png`, fifth). Nothing
     already in the download list is touched.
+- **The helper's pop-up** [110] (Herbert, 2026-12-04: a tap opens it, no long press needed; `helper-formats.png`): the helper's button (the extension's, Part I §13; 44 px on a touch screen, level with the middle of the video, its near edge 48 px right of it, as approved 2026-12-03; Herb's DM's own icon in it) opens its pop-up with a tap (a long press does the same), under the button, centred on it and at least 8 px from the screen's edges, its foot clear of Found on this page (the last 56 px of the page's view in the top frame) (above the button when there's no room below; beside it, left or right, in a frame too short for either; in a frame too small for any of those but wide enough for both side by side (about 270 px, as MDN's output frame), against the frame's side with more room, the button moving beside it until the pop-up closes; in a frame narrower still, the pop-up covers the button until it closes), drawn by the page script in its own dark colours on a light or dark page (opaque, rgb 28,28,30, a thin light edge; buttons rgb 44,44,46 with a light edge). Over a video: **Quality** (a small grey title over a drop-down list, the phone's own list when tapped; only when the stream or YouTube video has more than one), **Download as** (a small grey title), a 2 × 2 grid **MP4 video · MKV video / AAC sound · MP3 sound**, a divider, then **Cancel · Hide**. Over a picture or a sound: **Download** across the pop-up, a divider, **Cancel · Hide**. Every row is two equal columns as wide as the widest label (10 px each side, a Spanish label too), so no label wraps. A tap on a format downloads the video that way, in the quality chosen (a sound format takes none), at once (the button turns green with ✓). A format it can't make is dimmed [109]; tapping it shows the reason in the title's place ("This video is one whole file: it's saved as the site sent it."), and the pop-up stays open. A pop-up taller than its frame (a framed player with Quality shown, 2026-12-05) drops its two titles, so Cancel and Hide stay in sight; if a reason then still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies). Cancel closes it, as a tap elsewhere does; Hide takes the button off that video until the page loads again. TalkBack reads it as a dialog; a dimmed button reads as unavailable, with its reason.
 - **A page starts a download** [45] (a tapped download link or a file the page sends): instead of saving it, the browser opens the **New Download sheet** over the page with the link, the name and the size filled in, and the line "From releases.example.org, with its cookies": the page's cookies, its address (the referrer) and the browser's User-Agent go with the download, as the extension sends them (background.js), so guarded links work.
 - **Back** goes back a page; from a tab's first page, as every tab's Back [100]. Going to another tab keeps this one as it was.
 
@@ -421,8 +430,9 @@ list and its own ad-blocker count.
   - **The list:** every tab in order, **Downloads first** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
     the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
     History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
-    [58]; "Download · 47%"; Settings' page in sight), and **✕** at the right end. The tab in sight is marked: a tinted
-    card with a bar at its left (TalkBack: "current tab"). **Tap** a row shows that tab.
+    [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the middle of the view: "Browser"; the tab keeps its place in
+    the list), and **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
+    "current tab"), in the violet tint in the Incognito section. **Tap** a row shows that tab.
   - Under the list, one line: "Tap a tab to show it. Downloads always stays; the others come back after a restart."
     (Incognito: "Leave closes every incognito tab and deletes their cookies.")
   - **Over the button row** [56]: **Close All** (outlined, at the left) and **+ New Tab** (filled, at the right); in the
@@ -492,15 +502,16 @@ Copilot, sign-in, rewards and news feed are left out.
   middle, brings them back and can be dragged up or down out of the page's way; Back does the same without leaving the
   page. Per tab; a page's own video full screen [81] works as before.
 - **Share** [69]: Android's Sharesheet with the page's title and address.
-- **Reader View** [70]: the page's article alone (title, site · minutes to read, text), and the strip "Reader View"
+- **Reader View** [70]: the page's article alone (title, site · minutes to read, text; pictures and their captions
+  left out, and an infobox with them), and the strip "Reader View"
   with **Aa** and **Close**. **Aa** opens a sheet: Font Sans serif | Serif, Text size − 100% +, Colours Light | Sepia
-  | Dark. Kept for every reader page. Close (or Back) shows the page again. Found on this page keeps working.
+  | Dark, each choice filled with its colours; Light follows the app's theme (a dark page in dark mode). Kept for every reader page. Close (or Back) shows the page again. Found on this page keeps working.
 - **Translate** [71]: ☰ ▸ Translate opens "Translate this page?" with **From** (the page's language, found by the
   engine) and **To** (the phone's language), the note "German needs a one-time download of about 22 MB from Mozilla
   (free, no account); after that it translates on the phone", and **Not Now** · **Translate**. The size is the one
   Gecko reports for the pair (`checkPairDownloadSize`; German → English 22 MB on 2026-12-03, where earlier sources
   said about 32 MB); a pair without English goes through English and takes two, and the note gives their size.
-  While its language downloads, the strip says so with a bar and **Cancel**; then "Translated from German" with
+  While its language downloads, the strip says so with a bar and **Cancel** ("Downloading German · about 22 MB": GeckoView reports no progress, so the bar runs without a figure); then "Translated from German" with
   **Show Original**. The languages are kept; Delete Browsing Data can remove them. No offer pops up by itself.
 - **Save as PDF** and **Print** [72]: both open **Android's own print sheet** (the system's print service) with the page;
   Save as PDF picks its "Save as PDF" printer, so Android asks where to keep the file. Nothing of ours is drawn for it.
@@ -515,7 +526,7 @@ Copilot, sign-in, rewards and news feed are left out.
   - Download with Herb's DM opens New Download over the page [45]. Open in New Tab opens it behind, with "New tab
     opened" and **Show** [76]; the tab button counts it.
 - **Page prompts** [77–82], each a dialog near the top over the dimmed page, or Android's own sheet:
-  - **Drop-down list** [77]: the list's options as a choice; tap one to pick it and close; Cancel. A list that allows
+  - **Drop-down list** [77]: titled with the list's own label ("Choose" when it has none), the list's options as a choice; tap one to pick it and close; Cancel. A list that allows
     several has checkboxes and OK. **Dates, times and colours** use Android's own pickers (Material's date and time
     pickers), nothing of ours.
   - **Alert and confirm boxes** [78]: "SITE asks" (or "says"), the page's text, **Don't let this page ask again** (after
@@ -533,8 +544,9 @@ Copilot, sign-in, rewards and news feed are left out.
 - **New tab page** [83]: Favorites (the first four, in their order) and Most visited (four from History, never from
   incognito tabs) as tiles with their names, the address field ready over the keyboard. Tap a tile to open it. An
   incognito tab shows its explanation instead.
-- **Suggestions while typing** [84]: rows just above the field, nearest first: "SEARCH TEXT · Search with Google", then
-  Favorites and History pages whose title or address holds the text, each marked by its icon (star, clock) and word.
+- **Suggestions while typing** [84]: in place of the tiles, rows just above the field, nearest first: the search (the
+  text over "Search with Google"), then Favorites and History pages whose title or address holds the text, each marked
+  by its icon (star, clock) and its site and word under its title ("releases.ubuntu.com · Favorite").
 - **Pull to reload** [85]: pulling the page down from its top shows a round reload sign; letting go reloads.
 - **Settings ▸ Browser** [86], a group at the end of Settings (`settings-browser.png`):
   - **Search engine** [87]: Google (as now) · DuckDuckGo · Bing · Startpage · Ecosia · Wikipedia; a choice that
@@ -585,8 +597,10 @@ A dialog near the top, over the list, ending at its OK button:
 - "A download manager · Many connections · Mirrors · Streams"
 - "By dunkelherzmann"
 - "Android version: a local build, not published."
-- "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The desktop repository is the app's public home; this Android fork is local only, with no page of its own, so About doesn't pretend it has one.
-- OK
+- "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The repository is the app's public home, and the Android version lives in it (`android/`) but isn't published, with no page of its own, so About doesn't pretend it has one.
+- The "as is" notice's short form, small and dim (approved by Herbert, 2026-12-03): "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse."
+- The link **Licence**, which shows Licence in About's place: the full notice in the app's language, then "The MIT licence" and the repository's `LICENSE` word for word in English (in the app, so it reads offline; its 80-column lines joined so the phone wraps them), scrolling; its OK (or Back) goes back to About.
+- OK; About scrolls when large text makes it taller than the screen.
 
 ## App icon (`icon.png`) [31, 39]
 
@@ -613,6 +627,8 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Found on this page, each item | ✕ | Remove NAME from this list | Remove from this list (the extension's words) |
 | Find in Page bar | ▲ / ▼ / ✕ | Previous result / Next result / Close Find | Previous Result / Next Result: the one before or after on the page · Close Find |
 | Reader View strip | Aa | Text settings | Reader View text: font, size and colours |
+| Reader View text | − | Smaller text | Smaller text in Reader View |
+| Reader View text | + | Larger text | Larger text in Reader View |
 | Address field (editing) | ✕ | Clear address | Clear: empty the field |
 | Sign-ins row | ✎ | Edit sign-in for SITE | Edit Sign-in: change or delete this sign-in |
 | Site permissions row | ✕ | Forget SITE's answers | Forget: the site asks again next time (Undo brings it back) |

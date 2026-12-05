@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -112,7 +114,7 @@ fun TipButton(icon: ImageVector, label: String, tip: String, enabled: Boolean = 
  * Where a tooltip goes: under its button (a header's buttons sit right under the status bar, where one above would be
  * drawn over the clock), and inside the screen with a 16 px margin, so both lines read whole at the right edge.
  */
-private object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
+internal object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: androidx.compose.ui.unit.IntRect,
         windowSize: androidx.compose.ui.unit.IntSize,
@@ -130,9 +132,9 @@ private object BelowInside : androidx.compose.ui.window.PopupPositionProvider {
 
 /** ☰ Main Menu, framed, at the right end of every full screen's header. */
 @Composable
-fun MenuButton(tip: String = "Main Menu: every command, from File, Tasks and Help to Trash, Settings and Quit", onClick: () -> Unit) {
+fun MenuButton(tip: String = t("parts.mainMenuTip"), onClick: () -> Unit) {
     TipButton(
-        Icons.Outlined.Menu, "Main Menu", tip,
+        Icons.Outlined.Menu, t("parts.mainMenu"), tip,
         // The header's actions end 4 dp in: with 12 more, ☰ ends 16 dp from the edge, as rows, + and the footer do.
         modifier = Modifier.padding(end = 12.dp), look = Look.Framed,
         onClick = onClick,
@@ -140,8 +142,8 @@ fun MenuButton(tip: String = "Main Menu: every command, from File, Tasks and Hel
 }
 
 @Composable
-fun BackButton(tip: String = "Back: return to the list", onClick: () -> Unit) =
-    TipButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tip, onClick = onClick)
+fun BackButton(tip: String = t("parts.backTip"), onClick: () -> Unit) =
+    TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("common.back"), tip, onClick = onClick)
 
 /** The header band's colour: a tint of its own, under the status bar too, so the header stands apart from the content. */
 @Composable
@@ -177,7 +179,7 @@ fun Band(
 @Composable
 fun Header(
     title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, onMenu: () -> Unit,
-    backTip: String = "Back: return to the list", actions: @Composable RowScope.() -> Unit = {},
+    backTip: String = t("parts.backTip"), actions: @Composable RowScope.() -> Unit = {},
 ) {
     Band(
         title = {
@@ -209,14 +211,18 @@ fun TopAlertDialog(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
+    /** Room under the buttons row. */
+    bottom: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             Modifier.fillMaxSize()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismissRequest)
                 .windowInsetsPadding(WindowInsets.statusBars)
+                // A dialog taller than the screen (Licence) ends above the gesture bar, never under it.
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding()
-                .padding(start = 24.dp, end = 24.dp, top = 72.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 24.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
             Surface(
@@ -225,7 +231,7 @@ fun TopAlertDialog(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp,
             ) {
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = bottom)) {
                     if (icon != null) Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { icon() }
                     if (title != null) {
                         ProvideTextStyle(MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)) {

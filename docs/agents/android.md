@@ -1,5 +1,11 @@
 # Android notes for agents
 
+- **Shared core, desktop-only, Android-only** (Herbert, 2026-12-04: the two apps share a core, not a spec). Behaviour
+  both apps have goes into `SPECIFICATION.md` Part I and into `core/`, `ffi/` or `extension/`, built once; what only
+  the phone does goes into Part III and `design/android/layout.md`; desktop-only rules are Part II. A shared feature
+  that needs to work differently on the phone gets its Android caveat in Part III (and the code behind
+  `cfg(target_os = "android")` or in `android/`), never by bending the desktop's design, and a desktop rule (the 1:1
+  look of Mac, Linux and Windows, Keep on Top, menus and shortcuts) never binds the phone.
 - **Toolchain on the Mac** (installed 2026-12-02): JDK 21 (`brew install openjdk@21`), the Android SDK in
   `~/Library/Android/sdk` (platform 36, build-tools 36, NDK 28.2.13676358, emulator, platform-tools, cmdline-tools),
   `cargo-ndk` (`cargo install cargo-ndk`; it isn't in Homebrew) and the Rust targets `aarch64-linux-android` and
@@ -9,6 +15,9 @@
 - **Compile before a test run**: `android/scripts/compile.sh` builds the app and its tests and prints only the
   Kotlin errors; run it before `test-app.sh`, whose compile error comes after the wait for the shared emulator. Thousands of "Unresolved reference" errors (`ComponentActivity`, `setContent`) mean a stale Gradle daemon,
   not the code: `./gradlew --stop` in `android/app`, then compile again (2026-12-03, a daemon from another worktree).
+  `--stop` stops every Gradle daemon on the Mac, other sessions' builds and test runs too: run it only when no other
+  session holds the emulator or Mac slot (`slot.py status`), or ask the Controller. A corrupt incremental cache ("Storage
+  corrupted ... lookups.tab", after a rebase) needs only `rm -rf android/app/build/kotlin` in your worktree (2026-12-05).
 - **Emulator**: `android/scripts/emulator.sh` starts the headless arm64 emulator `hdm-test` (Android 16, Pixel 8; no
   window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down.
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
@@ -16,7 +25,8 @@
   through `hd_core::test_crate_dir()` (`HD_CORE_DIR` on the device): never `env!("CARGO_MANIFEST_DIR")` in a test.
   `cargo-ndk` drops cargo's JSON output, so the script finds the test programs by name; `adb shell` inside a
   `while read` loop needs `</dev/null` or it eats the list.
-- **What the core does differently on Android**: no system Trash (`core/src/trash.rs` answers with an error; the app
+- **What the core does differently on Android** (Part III of the spec lists every caveat): HTTPS trusts Android's
+  own certificates (`core/src/http.rs`), no system Trash (`core/src/trash.rs` answers with an error; the app
   sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
   through the share sheet).
 - **UI stack**: Jetpack Compose over UniFFI; the mockups are in `design/android/`.
@@ -42,11 +52,18 @@
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
-- **The test emulator is shared by sessions**: `test-app.sh` takes turns through a lock, but anything a run leaves on
+- **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
+  (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
+  and `windows` the same way), but anything a run leaves on
   the phone is shared too. Set phone-wide state (light or dark: `cmd uimode`) inside the test, once the run holds the
   emulator, and put it back after; save pictures in a folder of the run's own (`shots.sh` passes `shotsDir`). Before
   this, another session's picture run switched the phone to light while ours waited, and our "dark" pictures came out
-  light (2026-12-02). A run can wait 15 minutes or more for the lock: start it in the background.
+  light (2026-12-02). A run can wait 15 minutes or more for its slot: start it in the background.
+- **A run that ran no test fails** (2026-12-05): `test-app.sh` exits 1 when the emulator refuses the install (any
+  `INSTALL_FAILED_*` in `build/test-app.log`, named in its last lines) or when the results hold 0 tests, whatever
+  Gradle's status: a downgrade refused under a newer build said "0 tests" and exited 0 (#107). An app left by a run
+  from a newer main (a higher version code) is uninstalled before the install, and the run says so; the run holds
+  the emulator, so it's only an earlier run's leftover. `tests/guard/test-app.test.mjs` proves it with stand-ins.
 - **The in-app browser** (Browse, `browser/` and `ui/BrowseScreen.kt`, `ui/FoundSheet.kt`): GeckoView 161 with uBlock
   Origin's signed `.xpi` (`android/scripts/fetch-ubo.sh` fetches it and checks its SHA-256; not in git) and the desktop
   extension (`extension/`) copied unchanged into the assets by Gradle's `browserAssets`, under a manifest made for
@@ -82,6 +99,11 @@
   app's; the GeckoView sets its own `Autofill.Delegate` on the session and hands sign-in fields to Android's autofill
   service (the phone's password manager). Never set `session.autofillDelegate` ourselves: it would take them away.
   `BrowseTest.signInFieldsGoToThePhonesPasswordManagerNotTheApps` reads the fields' hints on GitHub's sign-in page.
+- **GeckoView's place on screen** (2026-12-04): GeckoView passes its place to Gecko only from `gatherTransparentRegion`,
+  which Compose's `AndroidView` host never calls, so Gecko thought the view began at the screen's top and every
+  accessibility place was a status bar too high. `BrowseScreen.kt`'s `keepPlaceOnScreen` calls it after each layout
+  of the window and on a session swap. A test reading a page's places through UiAutomator can trust them now
+  (`BrowseTest.thePagesAccessibilityPlacesAreWhereItShowsThem`).
 - **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
   `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
   button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).
@@ -144,3 +166,17 @@
 - **Tapping a notification in a test**: use `Base.sendAndWaitResumed(pendingIntent)`, not `send()` then a Compose
   query. MainActivity is singleTask, so the tap pauses and resumes it, and a query while it's paused throws "No compose
   hierarchies found" or crashes the app in `measureAndLayout` (2026-12-02; catching the exception alone wasn't enough).
+- **Check a fix on the release build** (2026-12-04): Herbert's phone runs the release (minified) APK, and four fixes
+  that passed the debug tests on the emulator failed on his phone (the crash in Found on this page, Vimeo, YouTube,
+  YouTube Music). Before calling an Android fix done, install the release APK on the emulator and try it on the real
+  site the fix is for, not on a stand-in page.
+- **Compose test traps**: a `testTag` on a child of a `combinedClickable` row is found only with
+  `useUnmergedTree = true`. A Material tooltip left up makes `onAllNodes(isRoot())` fail with "No compose
+  hierarchies": tap elsewhere and wait for its text to go before the next picture. Material3's `Badge` keeps its count
+  `Text` for TalkBack even with `clearAndSetSemantics` on its modifier: wrap the Badge in a `Box` with
+  `clearAndSetSemantics`, clear the Text too, and assert the node has no Text or ContentDescription.
+- **Debug pictures in shared Download**: a reinstalled app can't overwrite pictures an earlier install left there, so
+  stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
+- **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
+  and the pid of a `sleep` that holds it), and tap buttons by their label (`uiautomator dump`, its bounds), never by
+  fixed coordinates.

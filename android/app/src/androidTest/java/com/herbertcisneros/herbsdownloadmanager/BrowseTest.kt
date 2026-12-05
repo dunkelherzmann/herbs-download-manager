@@ -5,10 +5,20 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -22,6 +32,7 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Gecko
 import com.herbertcisneros.herbsdownloadmanager.browser.Hidden
 import com.herbertcisneros.herbsdownloadmanager.browser.Page
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -176,12 +187,20 @@ class BrowseTest : Base() {
         browse()
         // No last page yet: a blank page with the address field ready.
         waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
+        // And the keyboard up to type on (new-tab.png [56]): the focus alone left it down.
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("a new tab's field has no keyboard", it) }
         rule.onNodeWithTag("address").performTextInput(vimeoGuide)
         rule.onNodeWithTag("address").performImeAction()
         waitUntil(60) { page.title.contains("Vimeo") }
         waitUntil(60) { !(Browser.shown?.loading ?: true) }
         // Out of editing the field shows the site (layout.md [63]).
         rule.onNodeWithTag("address").assertTextContains("digital.uoregon.edu")
+        // TalkBack reads the site once: the visible host is drawn over the field, which holds the same text, so the drawn
+        // copy stays out of the field's semantics (it read "digital.uoregon.edu digital.uoregon.edu", 2026-12-04).
+        val address = rule.onNodeWithTag("address").fetchSemanticsNode().config
+        val spoken = address.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } +
+            listOfNotNull(address.getOrElseNullable(SemanticsProperties.EditableText) { null }?.text)
+        assertEquals("the address field's text: $spoken", 1, spoken.count { it.contains("digital.uoregon.edu") })
         // A frame's address never takes the page's (Page.kt's onLocationChange guard). No test fails without that guard
         // now: GeckoView 161 reported no frame's address here, nor on hd-mock's page that once showed it (2026-12-03).
         Thread.sleep(5000)
@@ -395,6 +414,49 @@ class BrowseTest : Base() {
     }
 
     /**
+     * enhancements.md 2026-12-04 (Herbert: "same-quality as source transcoder to download video/audio sources as
+     * .mp3"): a YouTube video and a YouTube Music song saved as MP3 from Found on this page. YouTube sends AAC-LC; the
+     * page streams only the sound and the app converts it on the phone at LAME V0 (Part I §15): an MP3 the phone
+     * plays, as long as the song, at the bitrate ffmpeg's own LAME V0 gives the same YouTube AAC (V0's bitrate follows
+     * the sound, not the source's 128 kb/s; measured on the Mac, 2026-12-05: 97 kb/s for "Me at the zoo" (0:19), 244
+     * kb/s for Kevin MacLeod's "Monkeys Spinning Monkeys" (CC BY 4.0, 2:05) on YouTube Music). Needs the internet.
+     */
+    private data class Mp3Case(val row: Int, val url: String, val seconds: Double, val kbps: Double)
+
+    @Test fun aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3() {
+        browse()
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        val seen = mutableSetOf<String>()
+        // (row, page, seconds, ffmpeg + LAME -q:a 0's kb/s on YouTube's own AAC of it)
+        for ((n, url, seconds, reference) in listOf(Mp3Case(1, "https://m.youtube.com/watch?v=jNQXAC9IVRw", 19.0, 97.2),
+                                                     Mp3Case(2, "https://music.youtube.com/watch?v=MdzF0rFOC9Y", 125.0, 244.0))) {
+            rule.runOnUiThread { page.go(url) }
+            waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 && it.optString("url").contains(url.substringAfter("v=")) } }
+            val title = page.items.first { it.optString("kind") == "youtube" && it.optString("url").contains(url.substringAfter("v=")) }.optString("title")
+            foundSheet()
+            val card = hasTestTag("played:$title")
+            runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
+                .onFailure { throw AssertionError("no format to pick for $title", it) }
+            rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+            rule.onNodeWithTag("format:mp3").assertIsEnabled().performClick()
+            inCard(title, "Download").performScrollTo().performClick()
+            runCatching { finished(n, 600) }.getOrElse {
+                throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText}" }}", it)
+            }
+            val file = File(model.rows.value.map { it.path!! }.first { it !in seen }.also { seen += it })
+            assertTrue(file.name, file.name.endsWith(".mp3"))
+            val head = file.inputStream().use { it.readNBytes(3) }
+            assertTrue("an MP3 at its start", head.contentEquals("ID3".toByteArray()) || (head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0))
+            val tracks = tracksOf(file)
+            val kbps = file.length() * 8 / tracks[0].second / 1000
+            android.util.Log.i("HDMTEST", "mp3 ${file.name} ${file.length()} bytes, $tracks, ${kbps.toInt()} kb/s")
+            assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && kotlin.math.abs(tracks[0].second - seconds) < 2.0)
+            assertTrue("$kbps kb/s against LAME V0's $reference", kotlin.math.abs(kbps - reference) < reference * 0.1)
+            assertTrue("no .m4a left beside it", file.parentFile!!.listFiles()!!.none { it.name.endsWith(".m4a") })
+        }
+    }
+
+    /**
      * android-bugs.md: a pasted YouTube link listed the page's pictures — New Download lists the video (its title and
      * size) from its player, and downloads it. Needs the internet.
      */
@@ -408,6 +470,31 @@ class BrowseTest : Base() {
         rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
         finished(1, 300)
         assertTrue(File(model.rows.value.single().path!!).length() > 100_000)
+    }
+
+    /**
+     * bugs.md 2026-12-04 (Herbert's phone): YouTube Music didn't download. Its phone player is told to stream with plain
+     * requests (`useServerDrivenAbr: false`), so youtube.js never saw a stream; youtube.js now turns the switch on. A
+     * song played on music.youtube.com in Browse is listed and downloads from Found on this page. NCS's "Heroes Tonight"
+     * (copyright free): YouTube Music refuses videos that aren't music. Needs the internet.
+     */
+    @Test fun aSongPlayedOnYouTubeMusicDownloads() {
+        browse()
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        rule.runOnUiThread { page.go("https://music.youtube.com/watch?v=3nQNiWdeH2Q") }
+        waitUntil(90) { Browser.shown?.url.orEmpty().contains("3nQNiWdeH2Q") && page.tabId != null }
+        // A person taps Play; out of reach of a tap here, the app's own start does it.
+        val started = kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.startPlayer(page.tabId!!, mute = true, seconds = 60) }
+        runCatching { waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 } } }.onFailure {
+            val said = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-youtube").put("tabId", page.tabId!!), 10) }
+            throw AssertionError("not listed (player started $started); items ${page.items.map { i -> i.optString("kind") + " " + i.optLong("size") }}, says $said", it)
+        }
+        val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
+        foundSheet()
+        inCard(title, "Download").performClick()
+        finished(1, 600)
+        val row = model.rows.value.single()
+        assertTrue("${row.name} is whole", File(row.path!!).length() > 1_000_000 && File(row.path!!).length().toULong() == row.size)
     }
 
     /**
@@ -560,7 +647,8 @@ class BrowseTest : Base() {
     private fun bringIntoView(css: () -> android.graphics.RectF?) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         var last: android.graphics.RectF? = null
-        for (round in 1..12) {
+        // Up to 30 swipes of 60% of the view: the Oregon guide's first Vimeo player is ~6,800 px down (12 weren't enough).
+        for (round in 1..30) {
             val r = css()
             val view = players().optJSONObject("view")
             if (r == null || view == null) { Thread.sleep(1000); continue }
@@ -616,8 +704,9 @@ class BrowseTest : Base() {
     /**
      * Taps `css` (a video's place in the page, CSS pixels) halfway down and `across` its width with a real tap, which Gecko turns into the
      * mouse move content.js shows its helper button at, then taps that button where content.js puts it on a touch
-     * screen (right of the middle of what's on screen of the video, [helperAt]), until the app has the download (a tap made before the page's video was
-     * ready gets a red "!" and is tried again).
+     * screen (right of the middle of what's on screen of the video, [helperAt]), which opens its pop-up, and taps its
+     * first choice there (a picture's Download, a video's MP4 video: Herbert, 2026-12-04), until the app has the
+     * download (a tap made before the page's video was ready gets a red "!" and is tried again).
      */
     private fun tapTheHelper(across: Float = 0.5f, css: () -> android.graphics.RectF) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -633,7 +722,10 @@ class BrowseTest : Base() {
             Thread.sleep(700)
             val button = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
             device.click(x(button.x), y(button.y))
-            Thread.sleep(1000)
+            // The tap opens the pop-up; a video's formats come once background.js answers.
+            val choice = runCatching { waitUntil(10) { askButtons().any { it.name == "get" || it.name == "mp4" } } }
+                .map { askButtons().first { it.name == "get" || it.name == "mp4" }.name }.getOrNull()
+            if (choice != null) tapAsk(choice) else Thread.sleep(1000)
             // The button's state right after the tap (busy, ok, bad and why), which it keeps only a few seconds.
             val after: List<String> = try {
                 val answer = kotlinx.coroutines.runBlocking {
@@ -648,7 +740,7 @@ class BrowseTest : Base() {
                 }
             } catch (e: Exception) { listOf("probe failed: $e") }
             if (runCatching { waitUntil(15) { model.rows.value.isNotEmpty() } }.isSuccess) return
-            tries += "try $attempt: $r at ×$scale in $gecko, tapped ${x(button.x)},${y(button.y)}, then $after"
+            tries += "try $attempt: $r at ×$scale in $gecko, tapped ${x(button.x)},${y(button.y)}, chose $choice, then $after"
             // A download that came late is the one asked for: no second tap, which would add another.
             Thread.sleep(2000)
             if (model.rows.value.isNotEmpty()) return
@@ -713,6 +805,20 @@ class BrowseTest : Base() {
         // (Set just after the list is refreshed with the new row: waited for, not read at once.)
         runCatching { waitUntil(10) { model.addedBubble.value?.first?.startsWith("Downloading") == true } }
         assertTrue("${model.addedBubble.value}", model.addedBubble.value?.first?.startsWith("Downloading") == true)
+        val file = theDownload()
+        assertEquals("flower.mp4", file.name)
+        assertEquals(flowerSize, file.length())
+    }
+
+    /**
+     * bugs.md 2026-12-04 (Herbert's phone): on YouTube Music the helper saved a picture, not the song. The tap on a search
+     * card's Play button lands on the card's picture, then the song's player opens over it, and the helper, tapped,
+     * took the card's picture still under the player. What is under the button when it's tapped counts: the video.
+     * On hd-mock (helper.html?opens-player): the same steps on a page of our own, with MDN's real clip and picture.
+     */
+    @Test fun theHelperTakesThePlayerATapOpenedOverAPicture() {
+        openHelper("opens-player")
+        tapTheHelper(css = ::topOfPage)
         val file = theDownload()
         assertEquals("flower.mp4", file.name)
         assertEquals(flowerSize, file.length())
@@ -843,10 +949,11 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (Herbert): a long press on the helper's button asks, in a small pop-up under it
-     * (Cancel, Hide), and Hide takes the button off that video until the page loads again: tapped again, nothing.
+     * enhancements.md 2026-12-04 (Herbert): a tap on the helper's button opens its pop-up (formats, Cancel, Hide)
+     * and downloads nothing by itself; Hide takes the button off that video until the page loads again: tapped
+     * again, nothing.
      */
-    @Test fun aLongPressOnTheHelperOffersToHideIt() {
+    @Test fun aTapOnTheHelperOffersToHideIt() {
         browse()
         open(mdnVideo)
         val video = { videoAt() }
@@ -864,12 +971,23 @@ class BrowseTest : Base() {
         device.click(side[0], side[1])
         Thread.sleep(700)
         assertTrue("the button shows: ${helperStates()}", helperStates().any { it.startsWith("shown") })
-        // Held a second: the pop-up opens under the button (44 px), its Hide 72 px wide right of Cancel.
-        device.swipe(button[0], button[1], button[0], button[1], 200)
+        // Tapped: the pop-up opens by the button, and nothing is downloaded yet (Herbert, 2026-12-04: the menu is what a
+        // tap opens). MDN's clip is one whole file: it offers MP4 and dims the others, and a dimmed one, tapped, says
+        // why and adds nothing.
+        device.click(button[0], button[1])
         Thread.sleep(700)
         assertTrue("the pop-up opens: ${helperStates()}", helperStates().any { it.contains("(ask open") })
-        val hide = at(b.x + 39, b.y + 52)
-        device.click(hide[0], hide[1])
+        runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.onFailure { throw AssertionError("no formats: ${askButtons()}", it) }
+        assertEquals(mapOf("mp4" to false, "mkv" to true, "aac" to true, "mp3" to true),
+                     askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed })
+        // MDN's output frame is too small for the pop-up above, below or beside the button: the pop-up goes against
+        // its far side and the button moves beside it (the button was hidden under it, 2026-12-04).
+        assertTrue("the pop-up covers the helper's button: ${askButtons()} ${helperStates()}", !askCoversTheHelper())
+        picture("helper-formats-whole")
+        tapAsk("mkv")
+        runCatching { waitUntil(10) { askWhy().contains("whole file") } }.onFailure { throw AssertionError("no reason: '${askWhy()}'", it) }
+        assertEquals("a dimmed format adds nothing", 0, model.rows.value.size)
+        tapAsk("drop")
         Thread.sleep(700)
         // The button is gone from this video: a tap that would show it, then one where it was, add nothing.
         device.click(side[0], side[1])
@@ -878,6 +996,391 @@ class BrowseTest : Base() {
         device.click(button[0], button[1])
         Thread.sleep(8000)
         assertEquals("nothing downloaded", 0, model.rows.value.size)
+    }
+
+    /** A button of the helper's open pop-up: its name (keep, drop, or a format), place (CSS px) and look. */
+    private data class AskButton(val name: String, val rect: android.graphics.RectF, val dimmed: Boolean, val text: String = "")
+
+    /**
+     * The helper's pop-up, as hdm-probe reads it in whichever frame has it open, and where that frame is in
+     * the page: a frame from another site (Vimeo's player) can't see where it is, so its place is its iframe's.
+     */
+    private fun askProbe(): Pair<org.json.JSONObject, android.graphics.PointF>? = askProbeFramed()?.let { (ask, at, _) -> ask to at }
+
+    /**
+     * The helper's open pop-up, what to add to its places to have the page's, and its frame's place in the page (its
+     * iframe's rect, or the frame's own corner and size when it can tell, its places then already the page's).
+     */
+    private fun askProbeFramed(): Triple<org.json.JSONObject, android.graphics.PointF, android.graphics.RectF>? {
+        val answer = kotlinx.coroutines.runBlocking {
+            Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
+        } as? org.json.JSONObject
+        val frames = answer?.optJSONArray("frames") ?: return null
+        val frame = (0 until frames.length()).mapNotNull { frames.optJSONObject(it) }.firstOrNull { it.optJSONObject("ask") != null } ?: return null
+        val ask = frame.getJSONObject("ask")
+        frame.optJSONArray("corner")?.let { c ->
+            // Its buttons' places are already the page's.
+            return Triple(ask, android.graphics.PointF(0f, 0f), android.graphics.RectF(c.getInt(0).toFloat(), c.getInt(1).toFloat(), (c.getInt(0) + c.getInt(2)).toFloat(), (c.getInt(1) + c.getInt(3)).toFloat()))
+        }
+        val href = frame.optString("href")
+        val iframes = players().optJSONArray("iframes") ?: org.json.JSONArray()
+        val at = (0 until iframes.length()).map { iframes.getJSONObject(it) }
+            .firstOrNull {
+                // A frame the page wrote itself (srcdoc, about:blank) has no address of its own: its shown iframe without one.
+                it.optBoolean("shown") && if (href.startsWith("about:")) it.optString("src").isEmpty()
+                else it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) }
+            }
+            ?.let { rectOf(it.getJSONObject("rect")) } ?: throw AssertionError("no iframe for the pop-up's frame $href in $iframes")
+        return Triple(ask, android.graphics.PointF(at.left, at.top), at)
+    }
+
+    private fun askButtons(): List<AskButton> {
+        val (ask, at) = askProbe() ?: return emptyList()
+        val buttons = ask.optJSONArray("buttons") ?: return emptyList()
+        return (0 until buttons.length()).map { buttons.getJSONObject(it) }.map {
+            val r = rectOf(it.getJSONObject("rect"))
+            AskButton(it.optString("name"), android.graphics.RectF(r.left + at.x, r.top + at.y, r.right + at.x, r.bottom + at.y), it.optBoolean("dimmed"), it.optString("text"))
+        }
+    }
+
+    /**
+     * With `shots` (light or dark) and `shotsDir` (a run of the format tests by hand, as shots.sh passes them), the
+     * format tests picture their menus for the design check into Download/shotsDir; without them, nothing.
+     */
+    private val shotsMode = InstrumentationRegistry.getArguments().getString("shots")
+    private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+    @org.junit.Before fun shotsMode() {
+        if (shotsMode == null) return
+        shell("cmd uimode night ${if (shotsMode == "dark") "yes" else "no"}")
+        Thread.sleep(1500)
+    }
+    @org.junit.After fun lightAgain() {
+        if (shotsMode != null) shell("cmd uimode night no")
+    }
+    private fun picture(name: String) {
+        if (shotsMode == null) return
+        rule.waitForIdle()
+        Thread.sleep(700)
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+            InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots").apply { mkdirs() }
+        File(dir, "$name-$shotsMode.png").outputStream().use {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    private fun askWhy(): String = askProbe()?.first?.optString("why") ?: ""
+
+    /** The pop-up's Quality list, as it reads, when it shows one (empty when it doesn't). */
+    private fun askQualities(): List<String> {
+        val list = askProbe()?.first?.optJSONArray("qualities") ?: return emptyList()
+        return (0 until list.length()).map { list.getString(it) }
+    }
+
+    /** Whether any of the open pop-up's buttons overlaps the helper's own button, where it is now. */
+    private fun askCoversTheHelper(): Boolean {
+        val (ask, at) = askProbe() ?: throw AssertionError("no pop-up open")
+        val h = rectOf(ask.getJSONObject("helper"))
+        val helper = android.graphics.RectF(h.left + at.x, h.top + at.y, h.right + at.x, h.bottom + at.y)
+        // The pop-up's box keeps a gap from it too (the Spanish one met it, 2026-12-05).
+        val box = ask.optJSONObject("box")?.let { rectOf(it) }?.let { android.graphics.RectF(it.left + at.x, it.top + at.y, it.right + at.x, it.bottom + at.y) }
+        val near = android.graphics.RectF(helper.left - 3, helper.top - 3, helper.right + 3, helper.bottom + 3)
+        return askButtons().any { android.graphics.RectF.intersects(it.rect, helper) } || (box != null && android.graphics.RectF.intersects(box, near))
+    }
+
+    /** Taps the pop-up's button `name` with a real tap where it is on screen. */
+    private fun tapAsk(name: String) {
+        val b = askButtons().firstOrNull { it.name == name } ?: throw AssertionError("no $name in the pop-up: ${askButtons()}")
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val gecko = geckoOnScreen()
+        val scale = gecko.width() / players().getJSONObject("view").getDouble("width")
+        device.click((gecko.left + b.rect.centerX() * scale).toInt(), (gecko.top + b.rect.centerY() * scale).toInt())
+        Thread.sleep(700)
+    }
+
+    /** What the phone's own media reader finds in `file`: each track's kind (video/, audio/) and length in seconds. */
+    private fun tracksOf(file: File): List<Pair<String, Double>> {
+        val reader = android.media.MediaExtractor().apply { setDataSource(file.path) }
+        val tracks = (0 until reader.trackCount).map { reader.getTrackFormat(it) }
+        reader.release()
+        return tracks.map { it.getString(android.media.MediaFormat.KEY_MIME)!! to it.getLong(android.media.MediaFormat.KEY_DURATION) / 1_000_000.0 }
+    }
+
+    /** The Oregon guide's 3:24 Vimeo video (a stream with AAC sound), listed once its player was asked to play. */
+    private fun vimeoStreamListed(beforeOpen: () -> Unit = {}) {
+        browse()
+        beforeOpen()
+        open(vimeoGuide)
+        runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
+            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): a found video can be saved as MP4 or MKV, or only its sound as AAC or MP3,
+     * from Found on this page. The Vimeo guide's stream: its sound is AAC, and MP3 is offered all the same (the app
+     * converts it, Part I §15); AAC gives an .m4a with only the sound, MKV a Matroska file the phone plays, picture and
+     * sound each 3:24 long.
+     */
+    @Test fun foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac() {
+        vimeoStreamListed()
+        foundSheet()
+        val card = hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))
+        runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
+            .onFailure { throw AssertionError("no format to pick", it) }
+        if (shotsMode != null) {
+            // For the pictures: every card's preview drawn (each is read from the stream, a few seconds), and the
+            // Format picker's tooltip, shown by a long press; a tap elsewhere lets it go.
+            runCatching { waitUntil(60) { rule.onAllNodes(hasTestTag("picture")).fetchSemanticsNodes().size >= page.items.count { it.optString("kind") == "stream" } } }
+            rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performTouchInput { longClick() }
+            Thread.sleep(500)
+            picture("found-format-tip")
+            rule.onNode(hasText("Found on this page", substring = true) and !hasTestTag("found-button")).performClick()
+            runCatching { waitUntil(10) { !shown(hasText("Only an MP3 made from other sound", substring = true)) } }
+                .onFailure { throw AssertionError("the tooltip stays", it) }
+        }
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:mp3").assertIsEnabled()
+        picture("found-format-menu")
+        rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
+        // The sound alone needs no quality.
+        rule.onAllNodes(hasTestTag("Quality to download") and hasAnyAncestor(card)).assertCountEquals(0)
+        picture("found-format-aac")
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(1, 300)
+        val sound = File(model.rows.value.single().path!!)
+        assertTrue(sound.name, sound.name.endsWith(".m4a"))
+        val soundTracks = tracksOf(sound)
+        assertTrue("$soundTracks", soundTracks.size == 1 && soundTracks[0].first.startsWith("audio/") && soundTracks[0].second in 200.0..208.0)
+
+        foundSheet()
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:mkv").performClick()
+        picture("found-format-mkv")
+        rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        // The lowest quality, the quickest to download.
+        val qualities = page.items.first { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 }.optJSONArray("qualities")!!
+        val lowest = (0 until qualities.length()).minOf { qualities.getJSONObject(it).optInt("lines") }
+        rule.onNode(hasText("${lowest}p", substring = true) and hasClickAction()).performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(2, 300)
+        val video = File(model.rows.value.first { it.path != sound.path }.path!!)
+        assertTrue(video.name, video.name.endsWith(".mkv"))
+        assertEquals("Matroska", "1a45dfa3", video.inputStream().use { it.readNBytes(4) }.joinToString("") { "%02x".format(it) })
+        val tracks = tracksOf(video)
+        android.util.Log.i("HDMTEST", "mkv ${video.name} ${video.length()} bytes: $tracks")
+        assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 200.0..208.0 } && tracks.any { it.first.startsWith("audio/") && it.second in 200.0..208.0 })
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): the helper's pop-up on a streamed video offers its formats too, and its
+     * qualities when it has more than one (Auto quality first); MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
+     */
+    @Test fun theHelpersPopUpSavesAStreamAsMkv() {
+        vimeoStreamListed()
+        val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
+        val tries = openTheVimeoHelpersMenu()
+        val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
+        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
+        val qualities = askQualities()
+        assertTrue("qualities: $qualities", qualities.isEmpty() || (qualities.size > 2 && qualities[0] == "Auto quality" && qualities[1] == "Highest"))
+        picture("helper-formats")
+        tapAsk("mkv")
+        val file = runCatching { theDownload(300) }.getOrElse {
+            throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText} ${it.url.take(80)}" }}; button ${helperStates()}", it)
+        }
+        assertTrue(file.name, file.name.endsWith(".mkv"))
+        val tracks = tracksOf(file)
+        // Whole: video and sound as long as the player tapped (the page has several Vimeo guides, of 0:27 to 3:24).
+        val videos = players().optJSONArray("videos")!!
+        val seconds = (0 until videos.length()).map { videos.getJSONObject(it) }.first(vimeo).optDouble("seconds")
+        val picture = tracks.firstOrNull { it.first.startsWith("video/") }
+        val sound = tracks.firstOrNull { it.first.startsWith("audio/") }
+        assertTrue("$tracks, the player $seconds s", picture != null && sound != null && seconds > 5 &&
+            kotlin.math.abs(picture.second - seconds) < 1 && kotlin.math.abs(sound.second - seconds) < 1)
+        // The check that Vimeo's menu stayed shut can see it: a long press on the player itself opens it.
+        val gecko = geckoOnScreen()
+        val r = videoAt({ it.optString("src").contains("player.vimeo.com") }, vimeo)!!
+        val scale = gecko.width() / players().getJSONObject("view").getDouble("width")
+        val x = (gecko.left + (r.left + 0.2f * r.width()) * scale).toInt()
+        val y = (gecko.top + r.centerY() * scale).toInt()
+        androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).swipe(x, y, x, y, 200)
+        runCatching { waitUntil(10) { vimeoMenu().contains("keyboard shortcuts") } }.onFailure { throw AssertionError("Vimeo's menu unseen: '${vimeoMenu()}'", it) }
+    }
+
+    /** W3Schools' page on HTML video: its Big Buck Bunny clip, a whole MP4 file (H.264, two AAC tracks) in the page. */
+    private val w3Video = "https://www.w3schools.com/html/html5_video.asp"
+    private val w3Clip = { v: org.json.JSONObject -> v.optString("src").contains("mov_bbb.mp4") && v.optString("frame").isEmpty() }
+
+    /** W3Schools' clip, listed once the page has fetched it (played, muted, if its page doesn't fetch it by itself). */
+    private fun w3ClipListed() {
+        browse()
+        open(w3Video)
+        answerCookies("Decline")
+        val listed = { page.items.any { it.optString("url").endsWith("/mov_bbb.mp4") } }
+        if (runCatching { waitUntil(20) { listed() } }.isFailure) {
+            kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", page.tabId).put("mute", true), 10) }
+        }
+        runCatching { waitUntil(60) { listed() } }
+            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optString("url").take(80)}" }}", it) }
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): a whole video file (progressive MP4, not a stream) can be saved as MKV or
+     * its sound as AAC from Found on this page, as a stream can: downloaded, then written again, never re-encoded. Its
+     * sound is AAC, and MP3 is offered too (converted by the app). W3Schools' Big Buck Bunny clip, 10 s.
+     */
+    @Test fun foundOnThisPageSavesAWholeMp4AsMkvOrItsSoundAsAac() {
+        w3ClipListed()
+        foundSheet()
+        val card = hasTestTag("played:mov_bbb.mp4")
+        runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
+            .onFailure { throw AssertionError("no format to pick", it) }
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:mkv").assertIsEnabled()
+        rule.onNodeWithTag("format:mp3").assertIsEnabled()
+        rule.onNodeWithTag("format:mkv").performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(1, 180)
+        val video = File(model.rows.value.single().path!!)
+        assertEquals("mov_bbb.mkv", video.name)
+        assertEquals("Matroska", "1a45dfa3", video.inputStream().use { it.readNBytes(4) }.joinToString("") { "%02x".format(it) })
+        assertTrue("the MP4 it came as is gone", !File(video.parentFile, "mov_bbb.mp4").exists())
+        val tracks = tracksOf(video)
+        assertTrue("$tracks", tracks.any { it.first.startsWith("video/") && it.second in 9.5..10.5 } && tracks.count { it.first.startsWith("audio/") && it.second in 9.5..10.5 } == 2)
+
+        foundSheet()
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
+        finished(2, 180)
+        val sound = File(model.rows.value.first { it.path != video.path }.path!!)
+        assertEquals("mov_bbb.m4a", sound.name)
+        val soundTracks = tracksOf(sound)
+        assertTrue("$soundTracks", soundTracks.size == 1 && soundTracks[0].first.startsWith("audio/") && soundTracks[0].second in 9.5..10.5)
+    }
+
+    /**
+     * enhancements.md 2026-12-04 (Herbert): the helper's pop-up on a whole MP4 file offers MKV, AAC and MP3
+     * too; MP3 takes its AAC sound out and converts it on the phone (Part I §15). W3Schools' clip, in the page itself.
+     */
+    @Test fun theHelpersPopUpSavesAWholeMp4AsItsSound() {
+        browse()
+        open(w3Video)
+        answerCookies("Decline")
+        val tries = openTheHelpersMenu { videoAt(which = w3Clip) }
+        val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
+        assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
+        tapAsk("mp3")
+        val file = runCatching { theDownload(180) }.getOrElse {
+            throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText}" }}; button ${helperStates()}", it)
+        }
+        assertEquals("mov_bbb.mp3", file.name)
+        assertTrue("the MP4 and .m4a are gone", !File(file.parentFile, "mov_bbb.mp4").exists() && !File(file.parentFile, "mov_bbb.m4a").exists())
+        val tracks = tracksOf(file)
+        assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && tracks[0].second in 9.5..10.5)
+    }
+
+    /**
+     * Taps the helper's button on the Vimeo guide's framed player until its pop-up offers the formats (up to
+     * four tries: the player's controls may take the first tap), and checks the pop-up lies clear of the button: the
+     * frame is too short for it above or below, so it goes beside it (it was drawn over the button, 2026-12-04). Then,
+     * a moment later, that Vimeo's own menu ("View keyboard shortcuts") didn't open behind it. Returns what
+     * each failed try saw.
+     */
+    private fun openTheVimeoHelpersMenu(): String {
+        val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
+        val tries = openTheHelpersMenu { videoAt({ it.optString("src").contains("player.vimeo.com") }, vimeo) }
+        Thread.sleep(1500)
+        assertTrue("Vimeo's own menu opened too: ${vimeoMenu()}", vimeoMenu().isEmpty())
+        return tries
+    }
+
+    /**
+     * Taps the helper's button on the video at `video` (CSS pixels in the page) until its pop-up offers the
+     * formats, up to four tries, and checks the pop-up lies clear of the button. Returns what each failed try saw.
+     */
+    private fun openTheHelpersMenu(video: () -> android.graphics.RectF?): String {
+        runCatching { waitUntil(60) { video() != null } }.onFailure { throw AssertionError("no video placed: ${players()}", it) }
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        bringIntoView(video)
+        var tries = ""
+        var helper = android.graphics.PointF()
+        for (attempt in 1..4) {
+            val gecko = geckoOnScreen()
+            val view = players().getJSONObject("view")
+            val scale = gecko.width() / view.getDouble("width")
+            val r = video()!!
+            fun at(x: Float, y: Float) = intArrayOf((gecko.left + x * scale).toInt(), (gecko.top + y * scale).toInt())
+            val side = at(r.left + 0.2f * r.width(), r.centerY())
+            device.click(side[0], side[1])
+            Thread.sleep(700)
+            // Tapped only once the button shows: a tap on the bare player's middle may start or stop it.
+            if (helperStates().none { it.startsWith("shown") }) {
+                tries += "try $attempt: not shown ${helperStates()}; "
+                continue
+            }
+            helper = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
+            val button = at(helper.x, helper.y)
+            device.click(button[0], button[1])
+            if (runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.isSuccess) break
+            tries += "try $attempt: ${helperStates()}; "
+        }
+        assertTrue("the pop-up covers the helper's button: ${askButtons()}", !askCoversTheHelper())
+        assertCancelAndHideInSight()
+        return tries
+    }
+
+    /**
+     * Cancel and Hide lie inside the open pop-up's frame, Quality and a reason shown or not (they were cut off in
+     * Vimeo's short framed player, 2026-12-05).
+     */
+    private fun assertCancelAndHideInSight() {
+        val frame = askProbeFramed()?.third ?: throw AssertionError("no pop-up open")
+        val out = askButtons().filter { (it.name == "keep" || it.name == "drop") && !(it.rect.top >= frame.top - 1 && it.rect.bottom <= frame.bottom + 1) }
+        assertTrue("Cancel or Hide outside the frame $frame: $out", out.isEmpty() && askButtons().count { it.name == "keep" || it.name == "drop" } == 2)
+    }
+
+    /** The text of Vimeo's own long-press menu in its player's frame while it shows ("" when it doesn't). */
+    private fun vimeoMenu(): String {
+        val answer = kotlinx.coroutines.runBlocking {
+            Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
+        } as? org.json.JSONObject ?: return ""
+        val frames = answer.optJSONArray("frames") ?: return ""
+        return (0 until frames.length()).mapNotNull { frames.optJSONObject(it) }
+            .filter { it.optString("href").contains("player.vimeo.com") }
+            .map { it.optString("menu").trim() }.filter { it.isNotEmpty() }.joinToString(" | ")
+    }
+
+    /**
+     * The helper's pop-up speaks the app's language (Herbert, 2026-12-04: a phone in Spanish showed it in English):
+     * with the app in Spanish, the Vimeo guide's pop-up reads "Descargar como", "Video MKV", "Cancelar". The extension
+     * reads its words as the page loads, so the language is picked first. Pictured for the design check.
+     */
+    @Test fun theHelpersPopUpSpeaksTheAppsLanguage() {
+        try {
+            // Picked once Browse is open (its button is found by its English name), before the page loads.
+            vimeoStreamListed { InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") } }
+            openTheVimeoHelpersMenu()
+            val texts = askButtons().associate { it.name to (it.text) }
+            assertEquals(mapOf("mp4" to "Video MP4", "mkv" to "Video MKV", "aac" to "Sonido AAC", "mp3" to "Sonido MP3", "keep" to "Cancelar", "drop" to "Ocultar"), texts)
+            picture("helper-formats-es")
+            // Found on this page's Format picker in Spanish too: its tooltip, then its menu.
+            if (shotsMode != null) {
+                tapAsk("keep")
+                rule.onNodeWithTag("found-button").performClick()
+                runCatching { waitUntil(30) { shown(hasTestTag("Format to download")) } }.onFailure { throw AssertionError("no format to pick", it) }
+                runCatching { waitUntil(60) { rule.onAllNodes(hasTestTag("picture")).fetchSemanticsNodes().size >= page.items.count { it.optString("kind") == "stream" } } }
+                rule.onAllNodes(hasTestTag("Format to download")).onFirst().performScrollTo().performTouchInput { longClick() }
+                Thread.sleep(500)
+                picture("found-format-tip-es")
+                rule.onNode(hasText("Encontrado en esta página", substring = true) and !hasTestTag("found-button")).performClick()
+                runCatching { waitUntil(10) { !shown(hasText("Solo un MP3 hecho de otro sonido", substring = true)) } }.onFailure { throw AssertionError("the tooltip stays", it) }
+                rule.onAllNodes(hasTestTag("Format to download")).onFirst().performClick()
+                Thread.sleep(500)
+                picture("found-format-menu-es")
+            }
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+        }
     }
 
     /**
@@ -1052,13 +1555,10 @@ class BrowseTest : Base() {
         var asked = 0L
         runCatching {
             waitUntil(180) {
-                // Gecko reports the page's accessibility bounds as if its view began at the screen's top; it begins
-                // under the status bar (bugs.md 2026-12-03), so the tap goes that much lower than reported.
+                // Tapped where the page's accessibility places it (they were a status bar too high, bugs.md 2026-12-03).
                 device.findObject(androidx.test.uiautomator.By.text("Continue without accepting"))?.let { button ->
-                    val reported = device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds?.top ?: 0
-                    val shift = geckoOnScreen().top - reported
                     val b = button.visibleBounds
-                    device.click(b.centerX(), b.centerY() + shift)
+                    device.click(b.centerX(), b.centerY())
                 }
                 val tab = page.tabId
                 if (tab != null && System.currentTimeMillis() - asked > 5000) {
@@ -1146,6 +1646,7 @@ class BrowseTest : Base() {
         waitUntil(30) { first.title.isNotEmpty() }
         tile("New Tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("☰ ▸ New Tab's field has no keyboard", it) }
         open(vimeoGuide)
         waitUntil(30) { page.title.contains("Vimeo") }
         rule.onNodeWithContentDescription("Tabs, 3 open").assertExists()
@@ -1173,6 +1674,80 @@ class BrowseTest : Base() {
         rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
         undo()
         waitUntil { ui.tabs.size == 3 }
+    }
+
+    /**
+     * A page opened in a new tab while the keyboard is up is painted whole once the keyboard goes down: the part the
+     * keyboard covered stayed black (under the drop-down's choice box, prompts.png) while the page was drawn as a
+     * SurfaceView, in two rounds of five; drawn as a TextureView it is painted whole.
+     */
+    @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
+        browse()
+        for (round in 1..3) {
+            if (round > 1) tile("New Tab")
+            runCatching { waitUntil(10) { keyboardShown() } }
+            val opened = Browser.shown!!
+            rule.runOnUiThread { opened.go(featuresUrl) }
+            waitUntil(60) { opened.title == "Browser features" && !opened.loading }
+            waitUntil(10) { !keyboardShown() }
+            Thread.sleep(3000) // the view grown back and painted
+            val v = geckoOnScreen()
+            val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val black = listOf(0.6, 0.75, 0.9).filter { f -> shot.getPixel(v.centerX(), v.top + (v.height() * f).toInt()) and 0xffffff == 0 }
+            assertTrue("round $round: the page's lower part is black at $black of the view's height", black.isEmpty())
+        }
+    }
+
+    /**
+     * Reader View [70] leaves out a picture's caption with the picture: Wikipedia's article on Big Buck Bunny captions
+     * its poster "Film poster", which stood alone under the title as the article's first line. Its strip has the Aa
+     * pill, which opens the text settings with − and + (find-reader.png).
+     */
+    @Test fun readerViewLeavesOutTheCaptionsOfThePicturesItDrops() {
+        browse()
+        open("https://en.wikipedia.org/wiki/Big_Buck_Bunny") { it.contains("Big_Buck_Bunny") }
+        waitUntil(30) { page.readable }
+        // Its text size from 100% (the setting is kept for every reader page, across runs too).
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("hdm", android.content.Context.MODE_PRIVATE).edit().putInt("readerSize", 100).commit()
+        rule.runOnUiThread { page.readerView(true) }
+        waitUntil(30) { page.reader != null }
+        val html = page.reader!!.html
+        assertTrue("the article's text is there", html.contains("Blender", ignoreCase = true))
+        // The words Reader View shows (a picture's alt text goes with its tag).
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(html), " ")
+        assertFalse("no caption of a dropped picture: ${shown.substringBefore("Film poster").takeLast(300)}", shown.contains("Film poster"))
+        // Nor the infobox's loose title and rows (find-reader.svg shows none).
+        assertFalse("no infobox rows: ${shown.substringBefore("Running time").takeLast(300)}", shown.contains("Running time"))
+        assertFalse(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml("<figure><img src=a.png><figcaption>Film poster</figcaption></figure><p>Text</p>").contains("Film poster"))
+        rule.onNodeWithTag("reader-strip").assertExists()
+        rule.onNodeWithContentDescription("Text settings").performClick()
+        waitFor("Reader View text")
+        rule.onNodeWithContentDescription("Larger text").performClick()
+        waitFor("110%")
+        rule.onNodeWithContentDescription("Smaller text").performClick()
+        waitFor("100%")
+        // Each colour choice is filled with its reading colours and picks them (find-reader.svg, third).
+        rule.onNodeWithTag("reader-colors:Sepia").performClick()
+        waitUntil { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("hdm", android.content.Context.MODE_PRIVATE).getString("readerColors", null) == "Sepia" }
+        rule.onNodeWithTag("reader-colors:Light").performClick()
+    }
+
+    /**
+     * An article laid out in a table that holds pictures, inside a wrapper whose class names captions (paulgraham.com's
+     * desktop essays; phones get its table-free mobile page, so hd-mock's copy is the test) still opens in Reader View
+     * with its text: only an infobox, or a caption itself, goes (the Reviewer, #118: dropping every table with a
+     * picture left Reader View empty, and nothing happened).
+     */
+    @Test fun readerViewKeepsAnArticleLaidOutInATableWithPictures() {
+        browse()
+        open("$L/browse/table-article.html") { it.contains("table-article") }
+        waitUntil(30) { page.readable }
+        rule.runOnUiThread { page.readerView(true) }
+        runCatching { waitUntil(30) { page.reader != null } }.onFailure { throw AssertionError("no Reader View for a table-laid article", it) }
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(page.reader!!.html), " ")
+        assertTrue("the essay's text is there: ${shown.take(300)}", shown.contains("Part 1, on curiosity") && shown.contains("Part 12, on rest"))
     }
 
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
@@ -1383,6 +1958,59 @@ class BrowseTest : Base() {
         assertEquals(0, model.rows.value.size)
     }
 
+    /**
+     * Found on this page folds and unfolds (enhancements.md 2026-12-04): a long press folds it to a round button whose
+     * badge shows the count, a tap opens the sheet folded or unfolded, the fold is kept in a new window, and a second
+     * long press brings its name back.
+     */
+    @Test fun foundFoldsWithALongPressAndATapOpensItEitherWay() {
+        browse()
+        open(gnuHello)
+        runCatching { waitUntil(150) { page.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files ${page.files.map { it.name }}", it) }
+        val named = hasText("Found on this page", substring = true) and hasClickAction()
+        val badge = { rule.onAllNodes(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNodes().size }
+        fun tapOpensTheSheet() {
+            rule.onNodeWithTag("found-button").performClick()
+            waitFor("Delete All")
+            Espresso.pressBack()
+            waitUntil { !rule.exists("Delete All") }
+        }
+        // Unfolded (the default): its name, no badge; a tap opens the sheet.
+        rule.onNode(named).assertExists()
+        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unfolded"))
+        assertEquals("Fold to a round button", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        assertEquals(0, badge())
+        tapOpensTheSheet()
+        // A long press folds it: no name, the count in its badge, its label still names it for TalkBack.
+        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
+        waitUntil { model.foundFolded.value }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
+        val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)
+        // The badge shows the count (its look: ShotsTest.foundFoldPictures), but TalkBack hears it once, in the label.
+        assertEquals(1, badge())
+        val badgeNode = rule.onNode(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNode()
+        fun spoken(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.contains(SemanticsProperties.Text) ||
+            n.config.contains(SemanticsProperties.ContentDescription) || n.children.any { spoken(it) }
+        assertTrue("the badge's count reaches TalkBack: ${badgeNode.children.map { it.config }}", !spoken(badgeNode))
+        rule.onNodeWithContentDescription("Found on this page", substring = true).assertExists()
+        // TalkBack: its state, and Unfold as its long-press action.
+        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Folded"))
+        assertEquals("Unfold to show its name", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        tapOpensTheSheet()
+        // Kept: a new window (turning the phone) shows it folded still.
+        recreate()
+        waitUntil { badge() == 1 }
+        assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
+        // A second long press unfolds it.
+        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
+        waitUntil { !model.foundFolded.value }
+        rule.waitForIdle()
+        rule.onNode(named).assertExists()
+        assertEquals(0, badge())
+        tapOpensTheSheet()
+    }
+
     private val featuresUrl get() = "$L/browse/features.html"
 
     /** A point of the page's view, as fractions of its width and height, on the screen. */
@@ -1403,7 +2031,10 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("address").assertExists()
     }
 
-    /** A page's drop-down list [77] opens as the app's own choice box; the choice reaches the page. */
+    /**
+     * A page's drop-down list [77] opens as the app's own choice box, titled with the list's own label (prompts.svg's
+     * "Version"; features.html's aria-label "Release"); the choice reaches the page.
+     */
     @Test fun aDropDownListOpensAsAChoiceAndThePageGetsIt() {
         browse()
         open(featuresUrl)
@@ -1413,8 +2044,51 @@ class BrowseTest : Base() {
         runCatching { waitUntil(15) { shown(hasText("Plucky Puffin")) } }.onFailure {
             throw AssertionError("no choice box after a tap at $x,$y in ${geckoOnScreen()}: page ${page.url} \"${page.title}\", prompt ${page.prompt}", it)
         }
+        runCatching { waitFor("Release", 10, substring = false) }.onFailure { throw AssertionError("the choice box isn't titled with the list's label: ${page.prompt?.label}", it) }
         rule.onNodeWithText("Plucky Puffin").performClick()
         waitUntil(15) { page.title == "Picked plucky" }
+    }
+
+    /**
+     * Typing in a new tab [84] (new-tab.svg, second): the tiles go, and the suggestions stand over the field nearest
+     * first: the search (the text, then "Search with Google"), then a Favorite, then History, each with its site and kind.
+     */
+    @Test fun typingSuggestsTheSearchNearestTheFieldThenFavoritesThenHistory() {
+        model.places.visit("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop")
+        model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
+        browse()
+        waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
+        waitUntil(10) { shown(hasTestTag("new-tab")) }
+        rule.onNodeWithTag("address").performTextInput("ubu")
+        waitFor("Search with Google", substring = false)
+        waitUntil(10) { !shown(hasTestTag("new-tab")) }
+        waitFor("releases.ubuntu.com · Favorite", substring = false)
+        waitFor("ubuntu.com · History", substring = false)
+        fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+        val search = top("suggestion:ubu")
+        val favorite = top("suggestion:https://releases.ubuntu.com/")
+        val history = top("suggestion:https://ubuntu.com/download/desktop")
+        assertTrue("nearest the field first: search $search, favorite $favorite, history $history", search > favorite && favorite > history)
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+    }
+
+    /**
+     * bugs.md 2026-12-03: the page's accessibility places (TalkBack's focus box, a tap at a reported place) were as if
+     * its view began at the screen's top, while it begins under the status bar. The view's node is where the view is, and
+     * the link's text (its first line, at the top of the link that fills the page's top 40%) at the view's top.
+     */
+    @Test fun thePagesAccessibilityPlacesAreWhereItShowsThem() {
+        browse()
+        open(featuresUrl)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val view = geckoOnScreen()
+        assertTrue("the view begins under the status bar: $view", view.top > 0)
+        val reported = { device.findObject(androidx.test.uiautomator.By.clazz("android.webkit.WebView"))?.visibleBounds }
+        runCatching { waitUntil(15) { reported()?.top == view.top } }
+            .onFailure { throw AssertionError("the page's node at ${reported()}, its view at $view", it) }
+        val link = { device.findObject(androidx.test.uiautomator.By.text("Ubuntu's release page"))?.visibleBounds }
+        runCatching { waitUntil(15) { link()?.let { it.top in view.top..view.top + 20 && it.bottom < view.top + view.height() * 0.4 } == true } }
+            .onFailure { throw AssertionError("the link's node at ${link()}, the view at $view", it) }
     }
 
     /** A long press on a link [73]: its menu, whose Open in New Tab opens it behind, with Show. */

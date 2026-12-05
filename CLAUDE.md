@@ -12,7 +12,9 @@ rewrite or port in text, versions or names; its builds number 0.2.N (`VERSION` 0
 ## Android
 
 The Android app lives in `android/` (Jetpack Compose over UniFFI, the same `core/`, `ffi/` and `extension/`; joined
-from its local fork on 2026-12-03, `docs/fork-or-merge.md`). Android work: read `docs/agents/android.md` first. Its
+from its local fork on 2026-12-03, `docs/fork-or-merge.md`). The two share a core, not a spec: `SPECIFICATION.md` is
+Part I shared core (what both do, built once), Part II desktop only, Part III Android only, and each platform's caveats
+stay in its own part, never forced through the other's design (the 1:1 rule is between Mac, Linux and Windows). Android work: read `docs/agents/android.md` first. Its
 tests run on the Mac's emulator (`android/scripts/test-app.sh`, `test-core.sh`), not in `scripts/check.sh` or Actions;
 run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A merge that changes only `android/`,
 `design/android/` or docs needs no new desktop install.
@@ -32,6 +34,8 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
   `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and `cargo test --workspace` on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
+  Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),
+  and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
   Merge only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which
   returns tail's status (#89 merged with Linux and Windows failing, 2026-11-10).
   Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
@@ -42,7 +46,7 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
   After `gh pr merge`, confirm the PR says MERGED before removing its worktree or branch: a merge refused for a
   conflict, then the branch deleted, closed #100 unmerged and the installs built main without it (2026-11-10).
 - A branch kept local (not pushed, at his request) can't go through `scripts/check.sh`, which tests what's on GitHub: `git bundle create F origin/main..BRANCH`, `mctl push` it to each worker, there `git fetch F +BRANCH:refs/local/head` (a branch checked out in a worktree refuses the fetch) into a throwaway worktree, `git reset --hard refs/local/head`, and run cargo there (2026-12-03).
-- `scripts/mutants.sh` runs mutation testing (cargo-mutants) on `hd-core`'s code that the branch changes against `origin/main` (`-f FILE` for one file, `--all` for everything, which takes hours). It reports the mutants the tests missed in `.build/mutants/`; it doesn't block a merge. Run it before merging a change to `hd-core`'s logic and add tests for the missed mutants that matter. Run it in the background: `hd-core`'s tests take about 70 s per mutant, so a changed file takes about 10 minutes.
+- `scripts/mutants.sh` runs mutation testing (cargo-mutants) on `hd-core`'s code that the branch changes against `origin/main` (`-f FILE` for one file, `--all` for everything, which takes hours). It reports the mutants the tests missed in `.build/mutants/`; it doesn't block a merge. It runs one job and kills any of its build or test processes above 4 GB (`MUTANTS_JOBS`, `MUTANTS_MEM_GB`): five jobs beside the emulator took the Mac past 139 GB (2026-12-05); raise them only with the emulator idle. Run it before merging a change to `hd-core`'s logic and add tests for the missed mutants that matter. Run it in the background: `hd-core`'s tests take about 70 s per mutant, so a changed file takes about 10 minutes.
 - Other sessions often work in this same folder: do your own work in a worktree of your own from the start (`git
   worktree add ~/Projects/wt-hdm-<topic> -b <branch> origin/main`), and run `scripts/check.sh` there. In the shared
   checkout, another session switched the branch under a running task: a commit landed on local main and the check

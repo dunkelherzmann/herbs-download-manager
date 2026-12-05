@@ -48,17 +48,18 @@ fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
     val known = running.filter { it.size != null }
     val percent = if (known.isEmpty()) null else percentOf(known.sumOf { it.downloaded }, known.sumOf { it.size!! })
     val left = running.filter { it.timeLeft != null }.maxByOrNull { it.timeLeft!! }
-        ?.timeLeftText?.takeIf { it.isNotEmpty() }?.let { "$it left" }
+        ?.timeLeftText?.takeIf { it.isNotEmpty() }?.let { t("notification.timeLeft", "time" to it) }
     return when (running.size) {
-        0 -> queueText?.let { Shade(null, null, it, "", null, emptyList(), listOf("Stop Queue")) }
+        0 -> queueText?.let { Shade(null, null, it, "", null, emptyList(), listOf(t("notification.stopQueue"))) }
         1 -> running[0].let { r ->
             Shade(r.id, speedText(r.speed).ifEmpty { null }, r.name, listOfNotNull(r.sizeText, left).joinToString(" · "),
-                percent, emptyList(), listOf("Pause", "Stop All"))
+                percent, emptyList(), listOf(t("notification.pause"), t("notification.stopAll")))
         }
         else -> Shade(
-            null, queueText, "${running.size} downloading" + (percent?.let { " · $it%" } ?: ""),
+            null, queueText,
+            if (percent != null) t("notification.downloadingPercent", "n" to running.size, "percent" to percent) else t("notification.downloading", "n" to running.size),
             listOfNotNull(speedText(running.sumOf { it.speed }).ifEmpty { null }, left).joinToString(" · "), percent,
-            running.map { r -> ShadeLine(r.name, r.size?.let { percentOf(r.downloaded, it) }) }, listOf("Pause All", "Stop Queue"),
+            running.map { r -> ShadeLine(r.name, r.size?.let { percentOf(r.downloaded, it) }) }, listOf(t("notification.pauseAll"), t("notification.stopQueue")),
         )
     }
 }
@@ -194,17 +195,18 @@ object Background {
 
     private fun channels(ctx: Context) {
         val nm = nm(ctx)
-        if (nm.getNotificationChannel(PROGRESS_CHANNEL) == null) nm.createNotificationChannel(
-            NotificationChannel(PROGRESS_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Downloads in progress"
+        // Made again when the language changed since: creating an existing channel only updates its name and description.
+        if (nm.getNotificationChannel(PROGRESS_CHANNEL)?.name != t("notification.channel.progress")) nm.createNotificationChannel(
+            NotificationChannel(PROGRESS_CHANNEL, t("notification.channel.progress"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = t("notification.channel.progressDescription")
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)
             },
         )
-        if (nm.getNotificationChannel(FINISHED_CHANNEL) == null) nm.createNotificationChannel(
-            NotificationChannel(FINISHED_CHANNEL, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "Finished: name, with Open" },
+        if (nm.getNotificationChannel(FINISHED_CHANNEL)?.name != t("notification.channel.finished")) nm.createNotificationChannel(
+            NotificationChannel(FINISHED_CHANNEL, t("notification.channel.finished"), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = t("notification.channel.finishedDescription") },
         )
     }
 
@@ -292,7 +294,7 @@ object Background {
         val i = Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_PAUSE).putExtra(MainActivity.EXTRA_ID, id.toLong())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Action.Builder(null, "Pause", pi).build()
+        return Notification.Action.Builder(null, t("notification.pause"), pi).build()
     }
 
     /** The progress notification as things stand. */
@@ -312,11 +314,11 @@ object Background {
             .setGroup(PROGRESS_CHANNEL)
             .setContentIntent(tap(ctx, s.one))
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        for (t in s.buttons) b.addAction(
-            when (t) {
-                "Pause" -> if (resumable) button(ctx, t, PAUSE, s.one) else askToPause(ctx, s.one!!)
-                "Stop Queue" -> button(ctx, t, STOP_QUEUE)
-                else -> button(ctx, t, STOP_ALL) // Stop All, Pause All
+        for (title in s.buttons) b.addAction(
+            when (title) {
+                t("notification.pause") -> if (resumable) button(ctx, title, PAUSE, s.one) else askToPause(ctx, s.one!!)
+                t("notification.stopQueue") -> button(ctx, title, STOP_QUEUE)
+                else -> button(ctx, title, STOP_ALL) // Stop All, Pause All
             },
         )
         val runs = if (s.one != null && s.percent != null && Build.VERSION.SDK_INT >= 36) barRuns(segments, size ?: 0uL) else emptyList()
@@ -360,15 +362,15 @@ object Background {
             channels(ctx)
             val b = Notification.Builder(ctx, FINISHED_CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Finished: ${r.name}")
-                .setContentText("${bytesText(r.size ?: r.downloaded)} · in ${File(r.folder).name}")
+                .setContentTitle(t("notification.finished", "name" to r.name))
+                .setContentText(t("notification.finishedText", "size" to bytesText(r.size ?: r.downloaded), "folder" to File(r.folder).name))
                 .setAutoCancel(true)
                 .setGroup(FINISHED_CHANNEL)
                 .setContentIntent(tap(ctx, r.id))
             r.path?.let { path ->
                 val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                b.addAction(Notification.Action.Builder(null, "Open", open).build())
+                b.addAction(Notification.Action.Builder(null, t("common.open"), open).build())
             }
             nm(ctx).notify(FINISHED_TAG, r.id.toInt(), b.build())
         }

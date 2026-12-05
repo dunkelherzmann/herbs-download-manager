@@ -103,13 +103,14 @@ import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import com.herbertcisneros.herbsdownloadmanager.core.Filter
 import com.herbertcisneros.herbsdownloadmanager.core.filterMatches
-import com.herbertcisneros.herbsdownloadmanager.core.filterTitle
 import com.herbertcisneros.herbsdownloadmanager.core.speedText
 import com.herbertcisneros.herbsdownloadmanager.isFailed
 import com.herbertcisneros.herbsdownloadmanager.isFinished
 import com.herbertcisneros.herbsdownloadmanager.isPaused
 import com.herbertcisneros.herbsdownloadmanager.isRunning
 import com.herbertcisneros.herbsdownloadmanager.isWaiting
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -144,15 +145,15 @@ fun MainScreen(ui: Ui) {
 
     TabScaffold(
         ui,
-        title = if (selecting) "${ui.selection.size} selected" else "Downloads",
+        title = if (selecting) tn("main.selected", ui.selection.size) else t("main.downloads"),
         subtitle = if (selecting) null else status,
         titleColor = if (selecting) selectionColor() else bandColor(),
-        titleStart = if (selecting) { { TitleClose("Leave selection", "Leave selection: unselect every download") { ui.selection.clear() } } } else null,
+        titleStart = if (selecting) { { TitleClose(t("main.leaveSelection"), t("main.leaveSelectionTip")) { ui.selection.clear() } } } else null,
         titleEnd = {
             if (!selecting) QueueButton(running, model::startQueue, model::stopQueue)
             // Select All, or Deselect All once every download shown is selected.
-            else if (allShown) TipButton(Icons.Outlined.Deselect, "Deselect All", "Deselect All: unselect every download shown") { ui.selectAllShown() }
-            else TipButton(Icons.Outlined.SelectAll, "Select All", "Select All: select every download shown") { ui.selectAllShown() }
+            else if (allShown) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("main.deselectAllTip")) { ui.selectAllShown() }
+            else TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("main.selectAllTip")) { ui.selectAllShown() }
         },
         typing = searchFocused,
         foot = {
@@ -160,15 +161,15 @@ fun MainScreen(ui: Ui) {
             else Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                      verticalAlignment = Alignment.CenterVertically) {
                 FieldPill(
-                    search, { search = it }, "Search downloads", Icons.Outlined.Search,
-                    clearLabel = "Clear search", clearTip = "Clear search: empty the field and show every download",
+                    search, { search = it }, t("main.searchDownloads"), Icons.Outlined.Search,
+                    clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
                     modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
                 )
                 // Browse, a globe and its word: the labelled way into the browser [41, 103].
                 FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(40.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Browse", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(t("main.browse"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
         },
@@ -177,14 +178,14 @@ fun MainScreen(ui: Ui) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
             if (search.isNotEmpty()) {
-                Secondary("${matching.size} of ${rows.size} downloads hold “$search”", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             VpnNote(ui)
             when {
                 rows.isEmpty() -> Empty()
                 shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Nothing here", style = MaterialTheme.typography.titleMedium)
-                    Secondary(filterTitle(filter), Modifier.padding(top = 48.dp))
+                    Text(t("main.nothingHere"), style = MaterialTheme.typography.titleMedium)
+                    Secondary(filterName(filter), Modifier.padding(top = 48.dp))
                 }
                 // Nothing floats over the list any more: it ends just above the bars.
                 else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -201,8 +202,8 @@ fun MainScreen(ui: Ui) {
 /** Stop Queue (Start Queue while it's stopped) at the title row's right end: a 46 × 32 dp outlined pill. */
 @Composable
 private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
-    val (icon, label, tip) = if (running) Triple(Icons.Outlined.StopCircle, "Stop Queue", "Stop Queue: stop starting new items from the queue")
-    else Triple(StartQueueIcon, "Start Queue", "Start Queue: download waiting items one after another")
+    val (icon, label, tip) = if (running) Triple(Icons.Outlined.StopCircle, t("main.stopQueue"), t("main.stopQueueTip"))
+    else Triple(StartQueueIcon, t("main.startQueue"), t("main.startQueueTip"))
     // Drawn as the pill itself: an IconButton keeps a 48 dp box around anything smaller and frames that instead.
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     androidx.compose.material3.TooltipBox(
@@ -259,7 +260,7 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
         for (f in Filter.entries) {
             val n = rows.count { filterMatches(f, it.status) }
             FilterChip(
-                selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterTitle(f)} $n") },
+                selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterName(f)} $n") },
                 leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
             )
         }
@@ -280,12 +281,12 @@ private fun VpnNote(ui: Ui) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("No VPN is on. Downloads use your own connection.", style = MaterialTheme.typography.bodyMedium)
+                Text(t("main.noVpn"), style = MaterialTheme.typography.bodyMedium)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { openVpnSettings(ctx) }, modifier = Modifier.padding(start = 20.dp)) { Text("VPN Settings") }
+                TextButton(onClick = { openVpnSettings(ctx) }, modifier = Modifier.padding(start = 20.dp)) { Text(t("main.vpnSettings")) }
                 Spacer(Modifier.weight(1f))
-                TipButton(Icons.Outlined.Close, "Dismiss", "Dismiss: hide this note until the VPN changes again") { model.dismissVpnNote() }
+                TipButton(Icons.Outlined.Close, t("main.dismiss"), t("main.dismissTip")) { model.dismissVpnNote() }
             }
         }
     }
@@ -307,10 +308,10 @@ private fun Empty() {
             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("No downloads yet", style = MaterialTheme.typography.titleMedium)
+        Text(t("main.noDownloads"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Tap + to add a link, Browse to find files on a page, or share a link from another app",
+            t("main.emptyHint"),
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
@@ -377,7 +378,10 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
-            Secondary(rowLine(row), color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish).
+            Text(rowLine(row), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                 color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
         // 12 dp between the bar and the button. Selection mode acts through its own row of commands: the rows'
         // buttons step aside.
@@ -385,26 +389,26 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
         when {
             selecting -> {}
             row.status.isRunning ->
-                TipButton(Icons.Filled.Pause, "Pause ${row.name}", "Pause: stop this download, keeping what's downloaded", look = Look.Round) { ui.pause(listOf(row.id)) }
+                TipButton(Icons.Filled.Pause, t("main.pauseRow", "name" to row.name), t("main.pauseRowTip"), look = Look.Round) { ui.pause(listOf(row.id)) }
             // A waiting one starts now (the mockup's ▶ on a Waiting row).
             row.status.isPaused || row.status.isWaiting ->
-                TipButton(Icons.Filled.PlayArrow, "Resume ${row.name}", "Resume: continue this download", look = Look.Round) { ui.model.resume(listOf(row.id)) }
+                TipButton(Icons.Filled.PlayArrow, t("main.resumeRow", "name" to row.name), t("main.resumeRowTip"), look = Look.Round) { ui.model.resume(listOf(row.id)) }
             row.status.isFailed ->
-                TipButton(Icons.Outlined.Refresh, "Retry ${row.name}", "Retry: try this download again", look = Look.Round) { ui.model.resume(listOf(row.id)) }
+                TipButton(Icons.Outlined.Refresh, t("main.retryRow", "name" to row.name), t("main.retryRowTip"), look = Look.Round) { ui.model.resume(listOf(row.id)) }
             else -> Spacer(Modifier.width(48.dp))
         }
     }
     DropdownMenu(menu, { menu = false }, offset = DpOffset(56.dp, 0.dp), modifier = Modifier.testTag("row-menu")) {
-        DropdownMenuItem(text = { Text("Open File") }, enabled = fileThere, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
+        DropdownMenuItem(text = { Text(t("main.openFile")) }, enabled = fileThere, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
             onClick = { menu = false; openFile(ctx, row.path!!) })
-        DropdownMenuItem(text = { Text("Share File") }, enabled = fileThere, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+        DropdownMenuItem(text = { Text(t("main.shareFile")) }, enabled = fileThere, leadingIcon = { Icon(Icons.Outlined.Share, null) },
             onClick = { menu = false; shareFiles(ctx, listOf(row.path!!)) })
-        DropdownMenuItem(text = { Text("Share Link") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+        DropdownMenuItem(text = { Text(t("main.shareLink")) }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
             onClick = { menu = false; shareLink(ctx, row.url, row.name) })
         androidx.compose.material3.HorizontalDivider()
-        DropdownMenuItem(text = { Text("Move to Trash") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+        DropdownMenuItem(text = { Text(t("main.moveToTrash")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
             onClick = { menu = false; ui.selection.remove(row.id); ui.model.trash(listOf(row.id)) })
-        DropdownMenuItem(text = { Text("Delete…") }, leadingIcon = { Icon(Icons.Outlined.DeleteForever, null) },
+        DropdownMenuItem(text = { Text(t("main.deleteDots")) }, leadingIcon = { Icon(Icons.Outlined.DeleteForever, null) },
             onClick = { menu = false; ui.ask = Ask.Delete(listOf(row.id)) })
     }
     }
@@ -424,7 +428,7 @@ fun rowLine(row: DownloadRow): String {
 }
 
 /** "6 min left", or nothing when it isn't known. */
-fun timeLeft(row: DownloadRow): String? = row.timeLeftText.ifEmpty { null }?.let { "$it left" }
+fun timeLeft(row: DownloadRow): String? = row.timeLeftText.ifEmpty { null }?.let { t("main.timeLeft", "time" to it) }
 
 /** Selection mode's own row: Resume · Pause · Trash · Delete · Share · More, dimmed where they don't apply. */
 @Composable
@@ -433,14 +437,14 @@ private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
     var more by remember { mutableStateOf(false) }
     val ids = rows.map { it.id }
     CommandRow {
-        Command(Icons.Outlined.PlayArrow, "Resume", rows.any { it.status.isPaused || it.status.isFailed || it.status.isWaiting }) { ui.model.resume(ids) }
-        Command(Icons.Outlined.Pause, "Pause", rows.any { it.status.isRunning || it.status.isWaiting }) { ui.pause(ids) }
-        Command(Icons.Outlined.Delete, "Trash") { ui.selection.removeAll(ids); ui.model.trash(ids) }
-        Command(Icons.Outlined.DeleteForever, "Delete") { ui.ask = Ask.Delete(ids) }
-        Command(Icons.Outlined.Share, "Share", rows.isNotEmpty() && rows.all { it.status.isFinished && it.path != null }) {
+        Command(Icons.Outlined.PlayArrow, t("main.resume"), rows.any { it.status.isPaused || it.status.isFailed || it.status.isWaiting }) { ui.model.resume(ids) }
+        Command(Icons.Outlined.Pause, t("main.pause"), rows.any { it.status.isRunning || it.status.isWaiting }) { ui.pause(ids) }
+        Command(Icons.Outlined.Delete, t("main.trash")) { ui.selection.removeAll(ids); ui.model.trash(ids) }
+        Command(Icons.Outlined.DeleteForever, t("common.delete")) { ui.ask = Ask.Delete(ids) }
+        Command(Icons.Outlined.Share, t("common.share"), rows.isNotEmpty() && rows.all { it.status.isFinished && it.path != null }) {
             shareFiles(ctx, rows.mapNotNull { it.path })
         }
-        Command(Icons.Outlined.MoreHoriz, "More") { more = true }
+        Command(Icons.Outlined.MoreHoriz, t("common.more")) { more = true }
     }
     if (more) MoreSheet(ui, rows) { more = false }
 }
@@ -452,12 +456,21 @@ private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
 fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queueText: String?): String {
     val parts = buildList {
         if (active > 0) {
-            add("$active active")
+            add(t("main.active", "n" to active))
             add(speed)
         } else if (waiting == 0) {
-            add("Nothing downloading")
+            add(t("main.nothingDownloading"))
         }
-        add(queueText ?: if (running) "Queue running" + (if (waiting > 0) ", $waiting waiting" else "") else "Queue stopped")
+        add(queueText ?: if (running) (if (waiting > 0) t("main.queueRunningWaiting", "waiting" to waiting) else t("main.queueRunning")) else t("main.queueStopped"))
     }
     return parts.filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** A filter's name in the app's language (read from the table, so a change of language redraws it). */
+fun filterName(f: com.herbertcisneros.herbsdownloadmanager.core.Filter): String = when (f) {
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.ALL -> t("filter.all")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.DOWNLOADING -> t("filter.downloading")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.PAUSED -> t("filter.paused")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.FINISHED -> t("filter.finished")
+    com.herbertcisneros.herbsdownloadmanager.core.Filter.UNFINISHED -> t("filter.unfinished")
 }

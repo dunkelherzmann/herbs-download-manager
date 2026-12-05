@@ -119,10 +119,10 @@ fn refusal_hint(reason: &str, urls: &[Url]) -> String {
         let Some((exp, tied)) = link_token(url) else { continue };
         if let Some(exp) = exp.filter(|&e| e <= now) {
             let at = chrono::TimeZone::timestamp_opt(&chrono::Local, exp, 0).earliest().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
-            return format!(". The stream's link expired at {at}: open its page again and add it anew");
+            return format!(". {}", crate::language::text_with("media.hint.expired", &[("time", &at)]));
         }
         if tied {
-            return ". The site ties the stream's link to the network address of the browser that found it (both IPv4 and IPv6 were tried): add it again from the browser extension on this computer".into();
+            return format!(". {}", crate::language::text("media.hint.tied"));
         }
     }
     String::new()
@@ -222,22 +222,22 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
             }
         }
     }
-    let reason = first_failure.unwrap_or_else(|| "No source to download from".into());
-    Outcome::Failed(if sources.len() > 1 { format!("All sources failed: {reason}") } else { reason })
+    let reason = first_failure.unwrap_or_else(|| crate::language::text("error.noSource"));
+    Outcome::Failed(if sources.len() > 1 { crate::language::text_with("error.allSourcesFailed", &[("reason", &reason)]) } else { reason })
 }
 
 async fn text(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, String> {
     // A manifest the browser extension found in a page, saved by the app (§15).
     if url.scheme() == "file" {
-        let path = url.to_file_path().map_err(|_| "Not a valid link".to_string())?;
-        return std::fs::read_to_string(&path).map_err(|e| format!("Can't read {}: {e}", path.display()));
+        let path = url.to_file_path().map_err(|_| crate::language::text("error.notValidLink"))?;
+        return std::fs::read_to_string(&path).map_err(|e| crate::language::text_with("error.cantReadPath", &[("file", &path.display().to_string()), ("error", &e.to_string())]));
     }
     let response = crate::http::send_matching(client, url, |c| transfer::signed_as(c.get(url.clone()), url, vault, dress))
         .await
         .map_err(|e| transfer::error_text(&e))?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err(transfer::LOGIN_NEEDED.into());
+        return Err(transfer::login_needed());
     }
     if !status.is_success() {
         return Err(format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_string());
@@ -256,14 +256,14 @@ pub struct Preview {
 /// Makes a stream's preview: the smallest picture's first piece, fetched with the sign-ins in `vault` (the
 /// browser's cookies), reduced to its first whole picture. Nothing is saved.
 pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::Vault) -> Result<Preview, String> {
-    let url = Url::parse(url).map_err(|_| "Not a valid link".to_string())?;
+    let url = Url::parse(url).map_err(|_| crate::language::text("error.notValidLink"))?;
     let first = text(client, &url, vault, None).await?;
     let (pieces, seconds): (Vec<Segment>, Option<f64>) = if first.contains("<MPD") {
         let m = super::dash::parse(&first, &url)?;
-        let rep = m.video.iter().min_by_key(|r| (r.width as u64 * r.height as u64, r.bandwidth)).ok_or("This stream has no picture")?;
+        let rep = m.video.iter().min_by_key(|r| (r.width as u64 * r.height as u64, r.bandwidth)).ok_or_else(|| crate::language::text("media.noPicture"))?;
         if let super::dash::Addressing::Base { index: None, .. } = rep.addressing {
             // One whole file per quality with no index: its first picture isn't reachable without fetching it all.
-            return Err("This stream can't be previewed".into());
+            return Err(crate::language::text("media.noPreview"));
         }
         (dash_pieces(client, rep, vault, None).await?, m.duration.filter(|_| !m.live))
     } else {
@@ -276,7 +276,7 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
                     .copied()
                     .min_by_key(|v| (v.resolution.map(|(w, h)| w as u64 * h as u64).unwrap_or(0), v.bandwidth))
                     .or_else(|| p.pick_variant(None))
-                    .ok_or("The stream lists no quality")?;
+                    .ok_or_else(|| crate::language::text("media.noQuality"))?;
                 smallest.url.clone()
             }
             Playlist::Media { .. } => url.clone(),
@@ -285,7 +285,7 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
         let seconds = ended.then(|| segments.iter().map(|s| s.duration).sum::<f64>()).filter(|s| *s > 0.0);
         (segments, seconds)
     };
-    let piece = pieces.into_iter().next().ok_or("The stream has no pieces yet")?;
+    let piece = pieces.into_iter().next().ok_or_else(|| crate::language::text("media.noPieces"))?;
     // A name of its own: Android's app makes several previews at once in one process.
     let own = format!("hdm-preview-{}-{}-{}", std::process::id(), preview_number(), piece.sequence);
     let mut joiner = Joiner::new(&std::env::temp_dir().join(&own))
@@ -298,7 +298,7 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
     }
     let mut data = fetch_bytes(client, &piece.url, piece.range, vault, None).await?;
     if let Key::Aes128 { url: key_url, iv } = &piece.key {
-        let key: [u8; 16] = fetch_bytes(client, key_url, None, vault, None).await?.as_slice().try_into().map_err(|_| "The stream's key isn't 16 bytes")?;
+        let key: [u8; 16] = fetch_bytes(client, key_url, None, vault, None).await?.as_slice().try_into().map_err(|_| crate::language::text("media.keyLength"))?;
         data = decrypt_aes128(&data, &key, &iv.unwrap_or_else(|| hls::sequence_iv(piece.sequence))).map_err(|e| e.to_string())?;
     }
     joiner.piece(source, &data, false).map_err(|e| e.to_string())?;
@@ -328,7 +328,7 @@ async fn fetch_subtitles(client: &reqwest::Client, language: &str, source: &Subt
         SubtitleSource::File(u) => vec![u.clone()],
         SubtitleSource::Hls(list) => match hls::parse(&text(client, list, vault, dress).await?, list)? {
             Playlist::Media { segments, .. } => segments.into_iter().map(|s| s.url).collect(),
-            Playlist::Master { .. } => return Err("A subtitle playlist lists other playlists".into()),
+            Playlist::Master { .. } => return Err(crate::language::text("media.subtitlePlaylists")),
         },
     };
     let mut subs = super::subtitles::Subtitles { language: language.to_string(), cues: Vec::new(), offset: None };
@@ -349,23 +349,24 @@ enum Track {
 }
 
 /// A DASH manifest's best video and its best sound, as pieces like HLS's (an init section, then MP4 fragments).
-async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only: bool, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Track>, String> {
+async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only: bool, mp3: bool, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Track>, String> {
     let m = super::dash::parse(text, url)?;
     if m.live {
-        return Err("This is a live DASH stream: recording those isn't supported yet".into());
+        return Err(crate::language::text("media.liveDash"));
     }
     let mut tracks = Vec::new();
     // Sound only: just the sound's pieces (the picture's too only when the manifest has no separate sound, and it's
     // left out when they're joined).
-    let wanted = match (sound_only, m.best_audio()) {
+    let audio = if mp3 { m.audio_for_mp3() } else { m.best_audio() };
+    let wanted = match (sound_only, audio) {
         (true, Some(audio)) => vec![Some(audio)],
-        _ => vec![m.best_video(), m.best_audio()],
+        _ => vec![m.best_video(), audio],
     };
     for rep in wanted.into_iter().flatten() {
         tracks.push(Track::Listed(dash_pieces(client, rep, vault, dress).await?));
     }
     if tracks.is_empty() {
-        return Err("This stream is protected (DRM): it can't be saved".into());
+        return Err(crate::language::text("media.drm"));
     }
     Ok(tracks)
 }
@@ -392,7 +393,7 @@ async fn dash_pieces(client: &reqwest::Client, rep: &super::dash::Representation
         }
         Addressing::Base { url, init, index: Some((first, last)) } => {
             let bytes = fetch_bytes(client, url, Some((last - first + 1, *first)), vault, dress).await?;
-            let subsegments = super::dash::sidx_ranges(&bytes, *first).ok_or("The video's index can't be read")?;
+            let subsegments = super::dash::sidx_ranges(&bytes, *first).ok_or_else(|| crate::language::text("media.indexUnreadable"))?;
             let init = init.unwrap_or((0, first.saturating_sub(1)));
             let map = Some((url.clone(), Some(hls_range(init))));
             Ok(subsegments.into_iter().enumerate().map(|(n, r)| piece(url.clone(), Some(r), map.clone(), n)).collect())
@@ -410,11 +411,11 @@ async fn media_playlist(client: &reqwest::Client, url: &Url, vault: &crate::vaul
     match hls::parse(&text(client, url, vault, dress).await?, url)? {
         Playlist::Media { segments, ended } => {
             if segments.iter().any(|s| matches!(s.key, Key::Protected(_))) {
-                return Err("This stream is protected (DRM): it can't be saved".into());
+                return Err(crate::language::text("media.drm"));
             }
             Ok((segments, ended))
         }
-        Playlist::Master { .. } => Err("The stream's playlist lists other playlists only".into()),
+        Playlist::Master { .. } => Err(crate::language::text("media.playlistsOnly")),
     }
 }
 
@@ -430,7 +431,7 @@ async fn wait(seconds: f64, stop: &tokio::sync::watch::Receiver<u8>) {
 }
 
 async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progress>, stop: &tokio::sync::watch::Receiver<u8>) -> Result<Outcome, String> {
-    let url = Url::parse(&req.url).map_err(|_| "Not a valid link".to_string())?;
+    let url = Url::parse(&req.url).map_err(|_| crate::language::text("error.notValidLink"))?;
     // The tracks: HLS playlists (the chosen quality and its sound, read again each round, for live streams), or a DASH manifest's best video and its
     // sound, whose pieces are known at once.
     let first = text(client, &url, &req.vault, req.dress.as_ref()).await?;
@@ -439,10 +440,11 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     // another version from this one's.
     let mut versions: Vec<String> = Vec::new();
     let sound_only = req.choice.sound_only;
+    let mkv = req.choice.mkv;
     // S15's subtitles: (language, where they are).
     let mut subtitle_sources: Vec<(String, SubtitleSource)> = Vec::new();
     if first.contains("<MPD") {
-        playlists = dash_tracks(client, &url, &first, sound_only, &req.vault, req.dress.as_ref()).await?;
+        playlists = dash_tracks(client, &url, &first, sound_only, req.choice.mp3, &req.vault, req.dress.as_ref()).await?;
         if let Ok(m) = super::dash::parse(&first, &url) {
             let languages: Vec<String> = m.subtitles.iter().map(|(l, _)| l.clone()).collect();
             for i in super::subtitles::pick(&languages, &req.choice.subtitles) {
@@ -452,7 +454,8 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     } else {
         match hls::parse(&first, &url)? {
             p @ Playlist::Master { .. } => {
-                let video = p.pick_variant(req.choice.quality).ok_or("The stream lists no quality to download")?.clone();
+                let p = if req.choice.mp3 { p.for_mp3() } else { p };
+                let video = p.pick_variant(req.choice.quality).ok_or_else(|| crate::language::text("media.noQualityToDownload"))?.clone();
                 for r in p.subtitles_in(&video, &req.choice.subtitles) {
                     if let Some(list) = &r.url {
                         subtitle_sources.push((r.language.clone().unwrap_or_default(), SubtitleSource::Hls(list.clone())));
@@ -490,7 +493,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     }
     let dest = req.folder.join(&req.name);
     let parts = parts_folder(&dest);
-    std::fs::create_dir_all(&parts).map_err(|e| format!("Can't make {}: {e}", parts.display()))?;
+    std::fs::create_dir_all(&parts).map_err(|e| crate::language::text_with("error.cantMakePath", &[("path", &parts.display().to_string()), ("error", &e.to_string())]))?;
     // A DASH track, or a lone playlist, is known by where its pieces come from (without the query, which changes).
     for track in &playlists[versions.len()..] {
         let url = match track {
@@ -519,13 +522,13 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
             // no fixed start, and a DASH manifest's pieces aren't timed here yet.
             let segments = match req.choice.section {
                 None => segments,
-                Some(_) if !done => return Err("A section can't be taken from a live stream".into()),
-                Some(_) if matches!(track, Track::Listed(_)) => return Err("A section can be downloaded from HLS streams only, for now".into()),
+                Some(_) if !done => return Err(crate::language::text("media.sectionLive")),
+                Some(_) if matches!(track, Track::Listed(_)) => return Err(crate::language::text("media.sectionHlsOnly")),
                 Some(section) => {
                     let total: f64 = segments.iter().map(|s| s.duration).sum();
                     let kept = super::pieces_in_section(segments, |s| s.duration, section);
                     if kept.is_empty() {
-                        return Err(format!("The section starts after the stream ends ({} long)", super::clock(total.round() as u32)));
+                        return Err(crate::language::text_with("media.sectionAfterEnd", &[("length", &super::clock(total.round() as u32))]));
                     }
                     kept
                 }
@@ -554,7 +557,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
         recording |= !ended;
         for (key_url, key) in keys.iter_mut().filter(|(_, k)| k.is_none()) {
             let bytes = fetch_bytes(client, key_url, None, &req.vault, req.dress.as_ref()).await?;
-            *key = Some(bytes.as_slice().try_into().map_err(|_| "The stream's key isn't 16 bytes".to_string())?);
+            *key = Some(bytes.as_slice().try_into().map_err(|_| crate::language::text("media.keyLength"))?);
         }
         let total: usize = sources.iter().map(Vec::len).sum::<usize>() + inits.len();
         match fetch_all(client, req, progress, stop, &parts, wanted, total, recording).await {
@@ -588,9 +591,9 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
         }
     }
     let (dest2, parts2) = (dest.clone(), parts.clone());
-    let joined = tokio::task::spawn_blocking(move || join_parts(&sources, &inits, &keys, &parts2, &dest2, sound_only, subtitles))
+    let joined = tokio::task::spawn_blocking(move || join_parts(&sources, &inits, &keys, &parts2, &dest2, sound_only, mkv, subtitles))
         .await
-        .map_err(|e| format!("Joining the pieces stopped: {e}"))??;
+        .map_err(|e| crate::language::text_with("media.joinStopped", &[("error", &e.to_string())]))??;
     progress.size.store(std::fs::metadata(&joined).map(|m| m.len()).unwrap_or(0), Ordering::SeqCst);
     let _ = std::fs::remove_dir_all(&parts);
     Ok(Outcome::Finished(joined))
@@ -730,7 +733,7 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
             };
             let mut response = tokio::time::timeout(Duration::from_secs(30), crate::http::send_matching(client, &piece.url, build))
                 .await
-                .map_err(|_| (true, "The server didn't answer".to_string()))?
+                .map_err(|_| (true, crate::language::text("error.noAnswer")))?
                 .map_err(|e| (true, transfer::error_text(&e)))?;
             let status = response.status();
             if !status.is_success() {
@@ -744,7 +747,7 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
                 }
                 let chunk = tokio::time::timeout(Duration::from_secs(30), response.chunk())
                     .await
-                    .map_err(|_| (true, "The server stopped sending".to_string()))?
+                    .map_err(|_| (true, crate::language::text("media.stoppedSending")))?
                     .map_err(|e| (true, transfer::error_text(&e)))?;
                 let Some(chunk) = chunk else { break };
                 body.extend_from_slice(&chunk);
@@ -764,7 +767,7 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
                 let written = std::fs::write(&tmp, &body).and_then(|_| std::fs::rename(&tmp, parts.join(&piece.file)));
                 return match written {
                     Ok(()) => Fetch::Done,
-                    Err(e) => Fetch::Failed(format!("Can't save a piece in {}: {e}", parts.display())),
+                    Err(e) => Fetch::Failed(crate::language::text_with("media.cantSavePiece", &[("folder", &parts.display().to_string()), ("error", &e.to_string())])),
                 };
             }
             Err((retry, reason)) => {
@@ -774,7 +777,8 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
                 }
                 tries += 1;
                 if !retry || tries > req.retries {
-                    return Fetch::Failed(format!("A piece of the stream failed: {reason}{}", refusal_hint(&reason, &std::iter::once(piece.url.clone()).chain(Url::parse(&req.url).ok()).collect::<Vec<_>>())));
+                    let hint = refusal_hint(&reason, &std::iter::once(piece.url.clone()).chain(Url::parse(&req.url).ok()).collect::<Vec<_>>());
+                    return Fetch::Failed(crate::language::text_with("media.pieceFailed", &[("reason", &reason), ("hint", &hint)]));
                 }
                 tokio::time::sleep(Duration::from_secs((1u64 << tries.min(4)).min(10))).await;
             }
@@ -790,13 +794,14 @@ fn join_parts(
     parts: &Path,
     dest: &Path,
     sound_only: bool,
+    mkv: bool,
     subtitles: Vec<super::subtitles::Subtitles>,
 ) -> Result<PathBuf, String> {
-    let read = |file: &str| std::fs::read(parts.join(file)).map_err(|e| format!("A piece is missing: {e}"));
+    let read = |file: &str| std::fs::read(parts.join(file)).map_err(|e| crate::language::text_with("media.pieceMissing", &[("error", &e.to_string())]));
     let decrypted = |s: &Segment, data: Vec<u8>| -> Result<Vec<u8>, String> {
         match &s.key {
             Key::Aes128 { url, iv } => {
-                let key = keys.get(url).copied().flatten().ok_or("The stream's key is missing")?;
+                let key = keys.get(url).copied().flatten().ok_or_else(|| crate::language::text("media.keyMissing"))?;
                 decrypt_aes128(&data, &key, &iv.unwrap_or_else(|| hls::sequence_iv(s.sequence))).map_err(|e| e.to_string())
             }
             _ => Ok(data),
@@ -812,6 +817,9 @@ fn join_parts(
         if sound_only {
             joiner.sound_only();
         }
+        if mkv {
+            joiner.mkv();
+        }
         joiner.subtitles(subtitles.clone());
         for (si, segments) in sources.iter().enumerate() {
             let source = joiner.source();
@@ -820,7 +828,7 @@ fn join_parts(
                 if let Some((u, r)) = &s.map
                     && current_map != Some((u.clone(), *r))
                 {
-                    let file = inits.get(&(si, u.clone(), *r)).ok_or_else(|| JoinError::Damaged("An init section is missing".into()))?;
+                    let file = inits.get(&(si, u.clone(), *r)).ok_or_else(|| JoinError::Damaged(crate::language::text("media.initMissing")))?;
                     joiner.init(source, &read(file).map_err(JoinError::Damaged)?)?;
                     current_map = Some((u.clone(), *r));
                 }
@@ -834,12 +842,12 @@ fn join_parts(
         Ok(written) => {
             // MP3 sound is saved as it came, under its own extension.
             let dest = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
-            std::fs::rename(&hdpart, &dest).map_err(|e| format!("Can't name the file {}: {e}", dest.display()))?;
+            std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             Ok(dest)
         }
         Err(JoinError::Unsupported(what)) if sound_only => {
             let _ = std::fs::remove_file(&hdpart);
-            Err(format!("The sound can't be saved on its own: {what}"))
+            Err(crate::language::text_with("media.soundAlone", &[("what", &what)]))
         }
         Err(JoinError::Unsupported(what)) => {
             // MP4 can't hold it: the video playlist's pieces, decrypted, one after the other, as MPEG-TS.
@@ -849,12 +857,12 @@ fn join_parts(
             for s in &sources[0] {
                 out.extend(decrypted(s, read(&piece_file(0, s.sequence))?)?);
             }
-            std::fs::write(&ts, out).map_err(|e| format!("Can't save {}: {e} ({what})", ts.display()))?;
+            std::fs::write(&ts, out).map_err(|e| crate::language::text_with("media.cantSaveTs", &[("file", &ts.display().to_string()), ("error", &e.to_string()), ("what", &what)]))?;
             Ok(ts)
         }
         Err(e) => {
             let _ = std::fs::remove_file(&hdpart);
-            Err(format!("The pieces couldn't be joined: {e}"))
+            Err(crate::language::text_with("media.piecesNotJoined", &[("error", &e.to_string())]))
         }
     }
 }

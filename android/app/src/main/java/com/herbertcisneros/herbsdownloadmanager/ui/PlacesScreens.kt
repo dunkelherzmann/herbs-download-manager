@@ -65,6 +65,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.herbertcisneros.herbsdownloadmanager.Words
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import com.herbertcisneros.herbsdownloadmanager.browser.Browser
 import com.herbertcisneros.herbsdownloadmanager.browser.Favorite
 import com.herbertcisneros.herbsdownloadmanager.browser.Places
@@ -75,7 +78,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private const val BACK_TO_BROWSER = "Back: return to the browser"
+private val BACK_TO_BROWSER get() = t("places.backToBrowser")
 
 /**
  * History (layout.md [49, 50]): the pages visited in the browser, newest first, by day; Search; ✕ takes one out with
@@ -92,23 +95,23 @@ fun HistoryScreen(ui: Ui) {
     val shown = if (searching) visits.filter { it.title.contains(search, true) || it.url.contains(search, true) } else visits
 
     var typing by remember { mutableStateOf(false) }
-    TabScaffold(ui, "History", pagesText(visits.size), typing = typing, foot = {
+    TabScaffold(ui, t("places.history.title"), pagesText(visits.size), typing = typing, foot = {
         // Search History beside Clear History… over the button row [49, 50].
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            FieldPill(search, { search = it }, "Search History", Icons.Outlined.Search, clearLabel = "Clear search",
-                      clearTip = "Clear search: empty the field and show every page", modifier = Modifier.weight(1f).testTag("search")
+            FieldPill(search, { search = it }, t("places.history.search"), Icons.Outlined.Search, clearLabel = t("places.history.clearSearch.label"),
+                      clearTip = t("places.history.clearSearch.tip"), modifier = Modifier.weight(1f).testTag("search")
                           .onFocusChanged { typing = it.isFocused },
                       enabled = visits.isNotEmpty())
             OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(40.dp),
                            contentPadding = PaddingValues(horizontal = 14.dp)) {
-                Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Clear History…", fontWeight = FontWeight.Bold)
+                Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("places.history.clear"), fontWeight = FontWeight.Bold)
             }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (visits.isEmpty()) {
-                EmptyPlaces(Icons.Outlined.History, "No pages yet", "Pages you visit show here, newest first. Incognito pages don't.")
+                EmptyPlaces(Icons.Outlined.History, t("places.history.empty.title"), t("places.history.empty.text"))
                 return@Column
             }
             val ctx = LocalContext.current
@@ -123,15 +126,15 @@ fun HistoryScreen(ui: Ui) {
                         val name = v.title.ifBlank { Places.siteOf(v.url) }
                         PlaceRow(v.url, name, "${Places.siteOf(v.url)} · ${android.text.format.DateFormat.getTimeFormat(ctx).format(Date(v.at))}",
                                  onOpen = { openInBrowser(ui, v.url) }) {
-                            TipButton(Icons.Outlined.Close, "Remove $name from History", "Remove from History: take this page out (Undo brings it back)") {
+                            TipButton(Icons.Outlined.Close, t("places.history.remove.label", "name" to name), t("places.history.remove.tip")) {
                                 val gone = places.removeVisit(v.url) ?: return@TipButton
-                                ui.model.showNote("“$name” removed", "Undo") { places.restoreVisit(gone) }
+                                ui.model.showNote(t("places.removed", "name" to name), t("common.undo")) { places.restoreVisit(gone) }
                             }
                         }
                     }
                 }
                 if (searching) item(key = "count") {
-                    Text("${shown.size} of ${pagesText(visits.size, "none")} hold “$search”", Modifier.fillMaxWidth().padding(16.dp),
+                    Text(t("places.history.holding", "shown" to shown.size, "total" to pagesText(visits.size, t("places.none")), "search" to search), Modifier.fillMaxWidth().padding(16.dp),
                          style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic,
                          color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
@@ -145,14 +148,14 @@ fun HistoryScreen(ui: Ui) {
 @Composable
 private fun ClearHistoryQuestion(places: Places, onDismiss: () -> Unit) {
     val now = remember { System.currentTimeMillis() }
-    val ranges = listOf("Last hour" to now - 3_600_000L, "Today" to startOfDay(now), "Everything" to 0L)
+    val ranges = listOf(t("places.clear.lastHour") to now - 3_600_000L, t("places.clear.today") to startOfDay(now), t("places.clear.everything") to 0L)
     var since by remember { mutableLongStateOf(ranges[0].second) }
     TopAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Clear History?") },
+        title = { Text(t("places.clear.title")) },
         text = {
             Column {
-                Text("Takes visited pages out of History. Favorites, downloads and sign-ins stay.")
+                Text(t("places.clear.text"))
                 Column(Modifier.padding(top = 8.dp).selectableGroup()) {
                     for ((title, from) in ranges) Choice(title, pagesText(places.countSince(from)), since == from) { since = from }
                 }
@@ -166,9 +169,9 @@ private fun ClearHistoryQuestion(places: Places, onDismiss: () -> Unit) {
                 if (last != null && places.history.value.any { it.url == last && it.at >= since }) Browser.forgetLastPage(ctx)
                 places.clearSince(since)
                 onDismiss()
-            }, enabled = places.countSince(since) > 0) { Text("Clear") }
+            }, enabled = places.countSince(since) > 0) { Text(t("places.clear.go")) }
         },
-        confirmButton = { Button(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = onDismiss) { Text(t("common.cancel")) } },
     )
 }
 
@@ -181,20 +184,20 @@ fun FavoritesScreen(ui: Ui) {
     val places = ui.model.places
     val favorites by places.favorites.collectAsState()
     var editing by remember { mutableStateOf<Favorite?>(null) }
-    TabScaffold(ui, "Favorites", pagesText(favorites.size)) { pad ->
+    TabScaffold(ui, t("places.favorites.title"), pagesText(favorites.size)) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (favorites.isEmpty()) {
-                EmptyPlaces(Icons.Outlined.StarOutline, "No favorites yet", "While browsing, choose ☰ ▸ Add to Favorites to keep the page here.")
+                EmptyPlaces(Icons.Outlined.StarOutline, t("places.favorites.empty.title"), t("places.favorites.empty.text"))
                 return@Column
             }
             LazyColumn(Modifier.fillMaxSize().testTag("favorites"), contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp)) {
                 items(favorites, key = { it.url }) { f ->
                     PlaceRow(f.url, f.name, shortAddress(f.url), onOpen = { openInBrowser(ui, f.url) }) {
-                        TipButton(Icons.Outlined.Edit, "Edit ${f.name}", "Edit Favorite: rename this favorite or remove it") { editing = f }
+                        TipButton(Icons.Outlined.Edit, t("places.favorites.edit.label", "name" to f.name), t("places.favorites.edit.tip")) { editing = f }
                     }
                 }
                 item(key = "hint") {
-                    Text("While browsing, ☰ ▸ Add to Favorites keeps the page you're on here.", Modifier.padding(16.dp),
+                    Text(t("places.favorites.hint"), Modifier.padding(16.dp),
                          style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -214,17 +217,17 @@ private fun EditFavorite(ui: Ui, f: Favorite, onDismiss: () -> Unit) {
     var hadFocus by remember { mutableStateOf(false) }
     TopAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Favorite") },
+        title = { Text(t("places.edit.title")) },
         text = {
             Column {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
+                OutlinedTextField(name, { name = it }, label = { Text(t("places.edit.name")) }, singleLine = true,
                                   modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("favorite-name")
                                       .onFocusChanged { if (it.isFocused) hadFocus = true }
                                       // Focused once it's laid out in the dialog's window (a request before that is lost).
                                       .onGloballyPositioned { if (!hadFocus) { focus.requestFocus(); keyboard?.show() } })
                 Text(shortAddress(f.url), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
                      maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Secondary("The address of the page it opens")
+                Secondary(t("places.edit.address"))
             }
         },
         // Remove apart at the left, in the text's colour; Cancel · Save at the right.
@@ -232,12 +235,12 @@ private fun EditFavorite(ui: Ui, f: Favorite, onDismiss: () -> Unit) {
             TextButton(onClick = {
                 onDismiss()
                 val (at, gone) = places.removeFavorite(f.url) ?: return@TextButton
-                ui.model.showNote("“${gone.name}” removed", "Undo") { places.restoreFavorite(at, gone) }
-            }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Remove") }
+                ui.model.showNote(t("places.removed", "name" to gone.name), t("common.undo")) { places.restoreFavorite(at, gone) }
+            }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text(t("common.remove")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
         confirmButton = {
-            Button(onClick = { places.renameFavorite(f.url, name.text.trim()); onDismiss() }, enabled = name.text.isNotBlank()) { Text("Save") }
+            Button(onClick = { places.renameFavorite(f.url, name.text.trim()); onDismiss() }, enabled = name.text.isNotBlank()) { Text(t("common.save")) }
         },
     )
 }
@@ -285,8 +288,8 @@ fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: St
 }
 
 /**
- * The note after an action ("“Blender 4.3” removed" with Undo) floating at the foot of a screen without a footer
- * (the browser, History, Favorites) [53]: a few seconds, longer with an Undo.
+ * The note after an action ("“Blender 4.3” removed" with Undo) floating at the foot of every screen
+ * (every tab, the browser and Found on this page) [53]: a few seconds, longer with an Undo.
  */
 @Composable
 fun NoteSnack(ui: Ui, modifier: Modifier = Modifier) {
@@ -294,8 +297,8 @@ fun NoteSnack(ui: Ui, modifier: Modifier = Modifier) {
     val note by ui.model.note.collectAsState()
     LaunchedEffect(note) {
         val n = note ?: return@LaunchedEffect
-        // A note lives its few seconds from when it was made (as the footer's, NoteBar), wherever it's shown: one
-        // left on a screen you went away from doesn't come back on the next.
+        // A note lives its few seconds from when it was made, wherever it shows: one left on a
+        // screen you went away from doesn't start again on the next (bugs.md 2026-12-02).
         val left = (if (n.action != null) 8000L else 4000L) - (System.nanoTime() - n.stamp) / 1_000_000
         val answer = if (left > 0) withTimeoutOrNull(left) { snack.showSnackbar(n.text, n.action, duration = SnackbarDuration.Indefinite) } else null
         ui.model.clearNote(n)
@@ -311,11 +314,7 @@ private fun openInBrowser(ui: Ui, url: String) {
 }
 
 /** "7 pages", "1 page", or `none` for none ("none yet" in a header). */
-fun pagesText(n: Int, none: String = "none yet") = when (n) {
-    0 -> none
-    1 -> "1 page"
-    else -> "$n pages"
-}
+fun pagesText(n: Int, none: String = t("places.noneYet")) = if (n == 0) none else tn("places.pages", n)
 
 /** An address as Favorites shows it: without its scheme, "www." or a closing slash. */
 private fun shortAddress(url: String) = url.substringAfter("://").removePrefix("www.").removeSuffix("/")
@@ -331,8 +330,8 @@ private fun dayTitle(day: Long, now: Long): String {
     val yesterday = Calendar.getInstance().apply { timeInMillis = today; add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
     val sameYear = Calendar.getInstance().apply { timeInMillis = day }.get(Calendar.YEAR) == Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.YEAR)
     return when (day) {
-        today -> "Today"
-        yesterday -> "Yesterday"
-        else -> SimpleDateFormat(if (sameYear) "EEEE, MMMM d" else "EEEE, MMMM d, yyyy", Locale.getDefault()).format(Date(day))
+        today -> t("places.today")
+        yesterday -> t("places.yesterday")
+        else -> SimpleDateFormat(if (sameYear) t("places.dayFormat") else t("places.dayYearFormat"), Locale.forLanguageTag(Words.code)).format(Date(day))
     }
 }

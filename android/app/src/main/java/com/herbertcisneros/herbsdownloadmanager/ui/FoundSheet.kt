@@ -1,6 +1,11 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.foundation.layout.widthIn
+import com.herbertcisneros.herbsdownloadmanager.t
 import androidx.compose.material.icons.outlined.Close
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -75,12 +80,13 @@ import java.io.File
 import java.net.URL
 
 /** The desktop list's kinds (popup.js KIND). */
-private val KIND = mapOf("stream" to "Video stream", "dash" to "Video stream", "page-dash" to "Video", "youtube" to "YouTube video",
-                         "video" to "Video", "audio" to "Sound")
+private val KIND get() = mapOf("stream" to t("found.kind.videoStream"), "dash" to t("found.kind.videoStream"),
+                                "page-dash" to t("found.kind.video"), "youtube" to t("found.kind.youtube"),
+                                "video" to t("found.kind.video"), "audio" to t("found.kind.sound"))
 private val STREAMED = setOf("stream", "dash", "page-dash", "youtube")
 
 /** "At least" (popup.html): the smallest file Files on this page shows. */
-private val AT_LEAST = listOf(0L to "any", 102_400L to "100 KB", 1_000_000L to "1 MB", 10_000_000L to "10 MB", 50_000_000L to "50 MB",
+private val AT_LEAST get() = listOf(0L to t("found.any"), 102_400L to "100 KB", 1_000_000L to "1 MB", 10_000_000L to "10 MB", 50_000_000L to "50 MB",
                               100_000_000L to "100 MB", 500_000_000L to "500 MB", 1_000_000_000L to "1 GB")
 
 /** A listed item's picture and length, made as the page would ask for it (its cookies, the page as Referer). */
@@ -114,7 +120,7 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
 
     val starting = remember { mutableStateListOf<String>() }
 
-    fun add(item: JSONObject, start: Boolean, quality: String? = null) = scope.launch {
+    fun add(item: JSONObject, start: Boolean, quality: String? = null, format: String = "mp4") = scope.launch {
         // A tab whose page came back (Page.revive) has its tab id again a moment later; the extension names the file
         // by its tab, and adds an item it is handed without one.
         val tab = page.tabId ?: kotlinx.coroutines.withTimeoutOrNull(10_000) {
@@ -128,20 +134,27 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             val key = item.optString("url")
             if (key in starting) return@launch
             starting.add(key)
-            ui.model.showNote("Starting YouTube's player")
+            ui.model.showNote(t("found.startingPlayer"))
             val playing = try { YouTube.startPlayer(tab, mute = false) } finally { starting.remove(key) }
             if (!playing) {
-                ui.model.showNote("YouTube's player didn't start: play the video, then download it")
+                ui.model.showNote(t("found.playerFailed"))
                 return@launch
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        if (quality != null) message.put("quality", quality)
+        // The format chosen (Part III, Format): MKV, the sound alone as AAC (as the site sent it), or as MP3 (kept
+        // as it came when it is MP3, else converted by the app at the sound's own quality, Part I §15).
+        when (format) {
+            "mkv" -> message.put("mkv", true)
+            "aac" -> message.put("soundOnly", true)
+            "mp3" -> message.put("mp3", true)
+        }
+        if (!quality.isNullOrEmpty() && format !in setOf("aac", "mp3")) message.put("quality", quality)
         val answer = Gecko.ask(message, 120) as? JSONObject
         val ok = answer?.optBoolean("ok") == true
         ui.model.refresh()
         // (An add says so itself, with a tick of the phone: Gecko.added.)
-        if (!ok) ui.model.showNote(answer?.optString("error")?.ifEmpty { null } ?: "Herb's DM couldn't add it")
+        if (!ok) ui.model.showNote(answer?.optString("error")?.ifEmpty { null } ?: t("found.addFailed"))
     }
 
     // Over the page, below the address row (layout.md [44]): at most 80% of the screen, its list scrolling.
@@ -150,25 +163,25 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().heightIn(max = most)) {
             // The title and Delete All stay at the top while the list scrolls under them.
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Found on this page (${foundCount(page)})", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(t("found.title", "n" to foundCount(page)), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     // Delete All [106]: every item off this tab's list until Reload or another page, with Undo.
-                    TipText("Delete All", "Delete All: take every item off this list (they stay off until Reload or another page)",
+                    TipText(t("found.deleteAll"), t("found.deleteAllTip"),
                             enabled = items.isNotEmpty() || files.isNotEmpty()) {
                         val gone = items.map { Page.foundKey(it) } + files.map { it.url }
                         page.removed.addAll(gone)
                         picked.clear()
                         onClose()
-                        ui.model.showNote("Found list emptied", "Undo") { page.removed.removeAll(gone.toSet()) }
+                        ui.model.showNote(t("found.emptied"), t("common.undo")) { page.removed.removeAll(gone.toSet()) }
                     }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 if (items.isNotEmpty()) {
-                    Heading("Played on this page")
+                    Heading(t("found.played"))
                     items.forEach { item -> PlayedCard(page, item, previews, ::add) { remove(Page.foundKey(item)) } }
                 }
                 if (files.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Files on this page", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
+                        Text(t("found.files"), Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
                              style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         AtLeast(page.minSize) { size ->
                             page.minSize = size
@@ -177,13 +190,13 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
                             scope.launch { Gecko.ask(JSONObject().put("type", "set-min-size").put("minSize", size), 10) }
                         }
                     }
-                    if (shown.isEmpty()) Secondary("No files of ${AT_LEAST.first { it.first == page.minSize }.second} or more on this page.")
+                    if (shown.isEmpty()) Secondary(t("found.noFiles", "size" to AT_LEAST.first { it.first == page.minSize }.second))
                     shown.forEach { f -> FileRow(page, f, f.url in picked, onRemove = { remove(f.url) }) { on -> if (on) picked.add(f.url) else picked.remove(f.url) } }
                 }
                 when {
                     items.isNotEmpty() || files.isNotEmpty() -> {}
-                    page.scanning -> Secondary("Looking through the page…", Modifier.padding(vertical = 16.dp))
-                    else -> Text("Nothing found on this page yet. A video shows here once it plays.", Modifier.padding(vertical = 16.dp),
+                    page.scanning -> Secondary(t("found.looking"), Modifier.padding(vertical = 16.dp))
+                    else -> Text(t("found.nothing"), Modifier.padding(vertical = 16.dp),
                                  style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.padding(6.dp))
@@ -191,9 +204,9 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             undo?.let { key ->
                 Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Removed from the list", Modifier.weight(1f), color = MaterialTheme.colorScheme.inverseOnSurface)
+                        Text(t("found.removed"), Modifier.weight(1f), color = MaterialTheme.colorScheme.inverseOnSurface)
                         androidx.compose.material3.TextButton(onClick = { page.removed.remove(key); undo = null }) {
-                            Text("Undo", color = MaterialTheme.colorScheme.inversePrimary)
+                            Text(t("common.undo"), color = MaterialTheme.colorScheme.inversePrimary)
                         }
                     }
                 }
@@ -202,13 +215,13 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("found.selected", "n" to picked.size), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     fun addPicked(start: Boolean) {
                         page.files.filter { it.url in picked }.forEach { add(fileItem(it), start) }
                         picked.clear()
                     }
-                    OutlinedButton(onClick = { addPicked(false) }, modifier = Modifier.testTag("queue-selected")) { Text("Add to Queue") }
-                    Button(onClick = { addPicked(true) }, modifier = Modifier.testTag("download-selected")) { Text("Download") }
+                    OutlinedButton(onClick = { addPicked(false) }, modifier = Modifier.testTag("queue-selected")) { Text(t("found.addToQueue")) }
+                    Button(onClick = { addPicked(true) }, modifier = Modifier.testTag("download-selected")) { Text(t("found.download")) }
                 }
             }
             // The bubble after Download, and a note when it failed, show here too: the sheet covers the browser's.
@@ -225,7 +238,7 @@ private fun Heading(text: String) =
 
 /** A found file's type badge: its extension (JPG, ZIP…), HLS for a stream, FILE when its name has none. */
 internal fun typeBadge(f: PageFile): String = if (f.stream) "HLS"
-    else Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(f.name)?.groupValues?.get(1)?.uppercase() ?: "FILE"
+    else Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(f.name)?.groupValues?.get(1)?.uppercase() ?: t("found.badge.file")
 
 /** A file a scan found, as the desktop list adds it (popup.js showFound). */
 private fun fileItem(f: PageFile) = JSONObject().put("url", f.url).put("name", f.name).put("size", f.size?.toLong() ?: 0)
@@ -269,7 +282,7 @@ private fun badgeOf(item: JSONObject, label: String): String = when (item.optStr
     "youtube" -> "YOUTUBE"
     "dash", "page-dash" -> "DASH"
     else -> Regex("\\.([a-z0-9]{2,5})$", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.uppercase()
-        ?: when (item.optString("kind")) { "audio" -> "SOUND"; "video" -> "VIDEO"; else -> "FILE" }
+        ?: when (item.optString("kind")) { "audio" -> t("found.badge.sound"); "video" -> t("found.badge.video"); else -> t("found.badge.file") }
 }
 
 /** The card's facts (popup.js show), then its length once its preview knows it, then its server. */
@@ -279,15 +292,15 @@ private fun factsOf(item: JSONObject, preview: Preview?): String {
     val best = if (qualities.length() > 0) "${qualities.getJSONObject(0).optInt("lines")}p" else ""
     val seconds = item.optDouble("seconds").takeIf { !it.isNaN() && it > 0 } ?: preview?.seconds
     val facts = when (kind) {
-        "page-dash" -> listOf(if (item.optBoolean("sound")) "Video with sound" else "Video", item.optString("quality"), lengthText(seconds))
+        "page-dash" -> listOf(if (item.optBoolean("sound")) t("found.kind.videoSound") else t("found.kind.video"), item.optString("quality"), lengthText(seconds))
         "youtube" -> listOf(KIND["youtube"], item.optString("author"), lengthText(seconds))
-        else -> listOf(KIND[kind] ?: "File", best, lengthText(seconds), sizeText(item.optLong("size")))
+        else -> listOf(KIND[kind] ?: t("found.kind.file"), best, lengthText(seconds), sizeText(item.optLong("size")))
     }
     return (facts + hostOf(item.optString("url"))).filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
 @Composable
-private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String, Preview>, add: (JSONObject, Boolean, String?) -> Unit, onRemove: () -> Unit) {
+private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String, Preview>, add: (JSONObject, Boolean, String?, String) -> Unit, onRemove: () -> Unit) {
     val ctx = LocalContext.current
     val key = item.optString("url").ifEmpty { item.optString("manifest").take(200) }
     val label = labelOf(item, page)
@@ -303,6 +316,11 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
     var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
+    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as AAC or MP3, never re-encoded; one it
+    // can't have is shown dimmed with the reason. A sound's file has nothing to choose.
+    val formats = remember(key, item.optString("audio")) { formatsOf(item) }
+    var format by remember(key) { mutableStateOf("mp4") }
+    val sound = format == "aac" || format == "mp3"
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("played:$label")) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
@@ -311,7 +329,7 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
             ) {
                 val picture = preview?.picture
                 if (picture != null) {
-                    Image(picture.asImageBitmap(), contentDescription = "Picture of $label", contentScale = ContentScale.Crop,
+                    Image(picture.asImageBitmap(), contentDescription = t("found.pictureOf", "name" to label), contentScale = ContentScale.Crop,
                           modifier = Modifier.matchParentSize().testTag("picture"))
                 } else {
                     Icon(if (kind == "audio") Icons.AutoMirrored.Outlined.PlaylistPlay else Icons.Outlined.PlayArrow, contentDescription = null,
@@ -330,20 +348,33 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
                 }
                 Secondary(factsOf(item, preview), Modifier.padding(top = 4.dp))
             }
-            TipButton(Icons.Outlined.Close, "Remove $label from this list", "Remove from this list", modifier = Modifier.size(36.dp), onClick = onRemove)
+            TipButton(Icons.Outlined.Close, t("found.removeLabel", "name" to label), t("found.removeTip"), modifier = Modifier.size(36.dp), onClick = onRemove)
         }
         // The buttons at the same right edge on every card, at their full size; a stream's quality picker at the left
         // in the width left over (a long "2160p · 712.4 MB" squeezed Download into a column of letters).
+        // The pickers on their own row when there's a format to choose: with the buttons they don't fit a phone's width.
+        val qualityPicker = choices.size > 1 && !sound
+        if (formats != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (qualityPicker) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
+                        quality = choices[i].first
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                FormatPicker(format, formats) { format = it }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (choices.size > 1) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
+                if (formats == null && qualityPicker) Picker(choices.firstOrNull { it.first == quality }?.second ?: "", choices.map { it.second }, "Quality to download") { i ->
                     quality = choices[i].first
                 }
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { add(item, false, quality.takeIf { choices.size > 1 }) }) { Text("Add to Queue") }
+            OutlinedButton(onClick = { add(item, false, quality.takeIf { qualityPicker }, format) }) { Text(t("found.addToQueue")) }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { add(item, true, quality.takeIf { choices.size > 1 }) }) { Text("Download") }
+            Button(onClick = { add(item, true, quality.takeIf { qualityPicker }, format) }) { Text(t("found.download")) }
         }
     }
 }
@@ -366,7 +397,7 @@ private fun FileRow(page: Page, f: PageFile, checked: Boolean, onRemove: () -> U
         Checkbox(checked, onCheck)
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             val now = picture
-            if (now != null) Image(now.asImageBitmap(), contentDescription = "Picture of ${f.name}", contentScale = ContentScale.Crop,
+            if (now != null) Image(now.asImageBitmap(), contentDescription = t("found.pictureOf", "name" to f.name), contentScale = ContentScale.Crop,
                                    modifier = Modifier.matchParentSize().testTag("file-picture"))
             else Icon(kindIcon(kind), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         }
@@ -381,7 +412,7 @@ private fun FileRow(page: Page, f: PageFile, checked: Boolean, onRemove: () -> U
             }
             Secondary(listOf(f.size?.let { sizeText(it.toLong()) }.orEmpty(), hostOf(f.url)).filter { it.isNotEmpty() }.joinToString(" · "))
         }
-        TipButton(Icons.Outlined.Close, "Remove ${f.name} from this list", "Remove from this list", modifier = Modifier.size(36.dp), onClick = onRemove)
+        TipButton(Icons.Outlined.Close, t("found.removeLabel", "name" to f.name), t("found.removeTip"), modifier = Modifier.size(36.dp), onClick = onRemove)
     }
 }
 
@@ -397,11 +428,95 @@ private fun TipText(text: String, tip: String, enabled: Boolean, onClick: () -> 
 
 @Composable
 private fun AtLeast(min: Long, onChoose: (Long) -> Unit) {
-    val current = AT_LEAST.firstOrNull { it.first == min }?.second ?: "any"
-    Picker("At least: $current", AT_LEAST.map { it.second }, "Smallest file to show") { i -> onChoose(AT_LEAST[i].first) }
+    val current = AT_LEAST.firstOrNull { it.first == min }?.second ?: t("found.any")
+    Picker(t("found.atLeast", "size" to current), AT_LEAST.map { it.second }, "Smallest file to show") { i -> onChoose(AT_LEAST[i].first) }
 }
 
 /** A chip that drops down a list of choices. */
+/** The formats MP4, MKV, AAC and MP3, each with the reason it can't be had (`null` when it can). */
+private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
+
+/**
+ * What a found video can be saved as, as the extension answers its helper's menu (background.js `formatsOf`): a
+ * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (AAC only when it isn't MP3), or as an
+ * MP3 (converted by the app when the sound isn't MP3); a whole MP4 file is downloaded, then written again as MKV or its
+ * sound (AAC or MP3); any other whole video file is saved as it comes.
+ * `null` for a sound or a picture: nothing to choose.
+ */
+internal fun formatsOf(item: JSONObject): Map<String, String?>? {
+    val kind = item.optString("kind")
+    if (kind != "video" && kind !in STREAMED && !item.optBoolean("stream")) return null
+    val stream = kind in STREAMED || item.optBoolean("stream")
+    val whole = !stream && wholeMp4(item)
+    val mp3 = stream && item.optString("audio") == "mp3"
+    val no = if (stream || whole) null else t("extension.format.wholeFile")
+    return mapOf(
+        "mp4" to null,
+        "mkv" to no,
+        "aac" to (no ?: if (mp3) t("extension.format.notAac") else null),
+        "mp3" to no,
+    )
+}
+
+/** Endings of a media file's name, as background.js's `MEDIA_EXT`. */
+private val MEDIA_EXT = Regex("""\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ogv|mp3|m4a|ogg|oga|opus|flac|wav)$""", RegexOption.IGNORE_CASE)
+
+/**
+ * A whole MP4 video file at its own address, as background.js's `wholeMp4`: its name's ending says MP4, or with none
+ * its type says nothing else (`extensionFor`). A page's own copy (`pageFile`) is saved as it is.
+ */
+internal fun wholeMp4(item: JSONObject): Boolean {
+    val url = item.optString("url")
+    if (item.optString("kind") != "video" || item.optBoolean("pageFile") || !url.matches(Regex("(?i)^https?:.*"))) return false
+    // The name from the address as written (a raw space made java.net.URI refuse it, and a .webm passed for MP4).
+    val path = url.substringBefore('#').substringBefore('?').substringAfter("://").substringAfter('/', "")
+    val last = runCatching { java.net.URLDecoder.decode(path.substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrDefault(path.substringAfterLast('/'))
+    val ext = if (MEDIA_EXT.containsMatchIn(last)) last.substringAfterLast('.').lowercase() else {
+        val mime = item.optString("mime")
+        when {
+            "webm" in mime -> "webm"
+            "ogg" in mime || "opus" in mime -> "ogg"
+            "quicktime" in mime -> "mov"
+            else -> "mp4"
+        }
+    }
+    return ext == "mp4" || ext == "m4v"
+}
+
+/** The format picker: each format's name, and under a dimmed one why it can't be chosen. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun FormatPicker(format: String, formats: Map<String, String?>, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("found.formatTip")) } }, state = rememberTooltipState()) {
+            // One width for every format (the longest's), so the button doesn't resize as the choice changes.
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.widthIn(min = 150.dp).testTag("Format to download").semanticsLabel(t("found.formatLabel", "format" to t("extension.format.$format")))) {
+                Text(t("extension.format.$format"), maxLines = 1)
+                Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
+            }
+        }
+        DropdownMenu(open, { open = false }) {
+            FORMATS.forEach { f ->
+                val why = formats[f]
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(t("extension.format.$f"))
+                            if (why != null) Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { open = false; onPick(f) },
+                    enabled = why == null,
+                    // The chosen one ticked (design/android/found-format.svg).
+                    trailingIcon = if (f == format) { { Icon(Icons.Filled.Done, contentDescription = null) } } else null,
+                    modifier = Modifier.testTag("format:$f").widthIn(max = 300.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun Picker(text: String, options: List<String>, label: String, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }

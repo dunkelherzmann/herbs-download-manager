@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -133,15 +135,15 @@ fun ButtonRow(
     Row(Modifier.fillMaxWidth().height(48.dp).testTag("button-row"), verticalAlignment = Alignment.CenterVertically) {
         val back = onBack ?: if (downloads) ui::backFromDownloads else ui::back
         val canBack = if (onBack != null) backEnabled else !downloads || ui.cameFrom?.let { c -> ui.tabs.any { it.id == c } } == true
-        Slot(Icons.AutoMirrored.Outlined.ArrowBack, "Back", "Back: the page before; from the first, the tab that opened this one", canBack, onClick = back)
-        Slot(Icons.AutoMirrored.Outlined.ArrowForward, "Forward", "Forward: the page after", forwardEnabled && onForward != null) { onForward?.invoke() }
-        if (downloads) Slot(Icons.Outlined.Add, "New Download", "New Download: add a link to download", filled = true) { ui.newDownload = NewRequest() }
-        else Slot(Icons.Outlined.MoveToInbox, "Downloads", "Downloads: the Downloads tab; this tab stays open") { ui.home() }
+        Slot(Icons.AutoMirrored.Outlined.ArrowBack, t("common.back"), t("bars.backTip"), canBack, onClick = back)
+        Slot(Icons.AutoMirrored.Outlined.ArrowForward, t("bars.forward"), t("bars.forwardTip"), forwardEnabled && onForward != null) { onForward?.invoke() }
+        if (downloads) Slot(Icons.Outlined.Add, t("bars.newDownload"), t("bars.newDownloadTip"), filled = true) { ui.newDownload = NewRequest() }
+        else Slot(Icons.Outlined.MoveToInbox, t("bars.downloads"), t("bars.downloadsTip")) { ui.home() }
         val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito != true }
-        val label = if (incognito) "Tabs, $count incognito open" else "Tabs, $count open"
-        Slot(null, label, "Tabs: $count open; see, switch and close tabs", pressed = ui.showTabs, tag = "tabs-button",
+        val label = if (incognito) tn("bars.tabsIncognito", count) else tn("bars.tabsOpen", count)
+        Slot(null, label, tn("bars.tabsTip", count), pressed = ui.showTabs, tag = "tabs-button",
              content = { TabCount(count) }) { ui.showTabs = !ui.showTabs }
-        Slot(Icons.Outlined.Menu, "Main Menu", "Main Menu: new tabs, Favorites, History, this page's tools, then every command, to Quit") { ui.menu = true }
+        Slot(Icons.Outlined.Menu, t("bars.mainMenu"), t("bars.mainMenuTip")) { ui.menu = true }
     }
 }
 

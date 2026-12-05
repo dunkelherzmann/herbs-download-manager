@@ -236,6 +236,10 @@ class Pic:
             self.l(cx, cy - 9 * k, cx, cy + 3 * k, col, 2, "round")
             self.path(f"M{cx-5*k},{cy-2*k} L{cx},{cy+3*k} L{cx+5*k},{cy-2*k}", stroke=col, sw=2)
             self.path(f"M{cx-9*k},{cy+3*k} L{cx-9*k},{cy+8*k} L{cx+9*k},{cy+8*k} L{cx+9*k},{cy+3*k}", stroke=col, sw=2)
+        elif kind == "upload":   # Export: an arrow going up out of a tray
+            self.l(cx, cy - 9 * k, cx, cy + 3 * k, col, 2, "round")
+            self.path(f"M{cx-5*k},{cy-4*k} L{cx},{cy-9*k} L{cx+5*k},{cy-4*k}", stroke=col, sw=2)
+            self.path(f"M{cx-9*k},{cy+3*k} L{cx-9*k},{cy+8*k} L{cx+9*k},{cy+8*k} L{cx+9*k},{cy+3*k}", stroke=col, sw=2)
         elif kind == "favs":  # Favorites (the list): a star over lines
             pts = []
             for i in range(10):
@@ -1221,7 +1225,7 @@ def settings(c):
     p = new_pic(c, 3)
     Y = PY
     groups = [
-        [("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
+        [("Language", "Follow the Phone (English)"), ("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
          ("Connections per server", "32"), ("Downloads at once", "3"), ("Speed limit, all downloads", "Off"),
          ("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", None),
          ("Look for checksum files", "sw1"), ("Keep the server's date", "sw0")],
@@ -1269,10 +1273,47 @@ def settings(c):
             y += 53
         plain_tab(p, X, Y, "Settings")
         if i == 0:
-            p.badge(X + PW - 14, Y + SB + TITLE + 18, 24)
+            p.badge(X + PW - 14, Y + SB + TITLE + 18 + 53, 24)  # on Downloads, under Language
             p.badge(X + 110, Y + SB + 14, 99)
         gesture_bar(p, X, Y)
     save(p, "settings")
+
+
+LANGS = [("Follow the Phone", "The phone's language when the app has it: English now", False, False),
+         ("English", "Built in", True, False), ("Español", "Built in", False, False),
+         ("Deutsch", "Imported · 2 of 996 texts translated, the rest in English", False, True)]
+
+
+def language(c):
+    """Settings ▸ Language, a page of the Settings tab (layout.md, Settings, Language; built 2026-12-04)."""
+    p = new_pic(c, 1)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Settings ▸ Language"))
+    y = Y + SB + TITLE + 8
+    for lab, sub, on, imported in LANGS:
+        maxw = PW - 72 - (44 if imported else 0)
+        lines = wrap(sub, 12.5, maxw)
+        h = 34 + 18 * len(lines) + 12
+        p.circ(X + 30, y + 24, 10, stroke=c["acc"] if on else c["dim"], sw=2)
+        if on:
+            p.circ(X + 30, y + 24, 5.5, c["acc"])
+        p.t(X + 56, y + 29, lab, 15)
+        for i, ln in enumerate(lines):
+            p.t(X + 56, y + 48 + 18 * i, ln, 12.5, c["dim"])
+        if imported:   # Remove, which asks first
+            p.g("trash", X + PW - 30, y + h / 2, c["text"], 0.9)
+        y += h + 6
+    y += 8
+    for i, ln in enumerate(wrap("To translate the app: Export English saves every text the app shows in a .json file. "
+                                "Change only the texts to your language, 1:1, keeping each key and every {…} place, set "
+                                "\"language.code\" and \"language.name\", then Import it here.", 12.5, PW - 32)):
+        p.t(X + 16, y + 16 + 18 * i, ln, 12.5, c["dim"])
+    status_bar(p, X, Y)
+    title_row(p, X, Y, "Language", sub="English")
+    action_bottom(p, X, Y, [("upload", "Export English", False), ("dl", "Import", False)])
+    gesture_bar(p, X, Y)
+    save(p, "language")
 
 
 def browser_page(p, X, Y, notif=False):
@@ -1462,7 +1503,7 @@ def trash(c):
 
 
 def about(c):
-    p = new_pic(c, 1)
+    p = new_pic(c, 2)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "☰ ▸ About Herb's Download Manager"))
     downloads_tab(p, X, Y, badges=False)
@@ -1474,7 +1515,12 @@ def about(c):
              None, ("By dunkelherzmann", 13, "dim", False), None,
              ("Android version: a local build, not published.", 12, "dim", False),
              ("The app's home (the desktop version):", 12, "dim", False),
-             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False)]
+             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False), None,
+             # The "as is" notice's short form (enhancements.md), then Licence: the full notice and LICENSE.
+             ("Provided as is, without warranty. You're responsible", 11.5, "dim", False),
+             ("for what you download and for using it lawfully;", 11.5, "dim", False),
+             ("the author isn't responsible for misuse.", 11.5, "dim", False),
+             ("Licence", 12, "acc", False)]
     h = 24 + 80 + 16 + sum(10 if ln is None else 22 for ln in lines) + 16 + 40 + 20
     p.r(dx, dy, dw, h, c["sheet"], rx=24)
     app_icon(p, X + PW / 2, dy + 24 + 40, 80)
@@ -1490,6 +1536,53 @@ def about(c):
     button(p, dx + dw - 24 - 72, y, "OK", "filled", w=72)
     p.badge(dx + dw - 6, dy + 6, 30)
     p.badge(X + PW / 2 + 46, dy + 30, 31)
+    gesture_bar(p, X, Y)
+    # Licence: the full notice in the app's language, then LICENSE word for word (English), scrolling; OK goes back.
+    X = px(1)
+    phone(p, X, Y, cap(c, "About ▸ Licence: the full notice and LICENSE"))
+    downloads_tab(p, X, Y, badges=False)
+    scrim(p, X, Y)
+    dx, dy, dw = X + 24, Y + SB + HDR + 20, PW - 48
+    body = [
+            ("Herb's Download Manager is free software,", 'dim'),
+            ('provided as is, without warranty of any', 'dim'),
+            ('kind (MIT licence). You alone are', 'dim'),
+            ('responsible for what you download with it', 'dim'),
+            ('and how you use it: download only what you', 'dim'),
+            ('have the right to, and follow the law and', 'dim'),
+            ('the terms of the sites you use. The author', 'dim'),
+            ('is not responsible for any unlawful use.', 'dim'),
+            None,
+            ('The MIT licence', 'bold'),
+            None,
+            ('MIT License', 'small'),
+            None,
+            ('Copyright (c) 2026 Herbert Cisneros', 'small'),
+            None,
+            ('Permission is hereby granted, free of charge, to', 'small'),
+            ('any person obtaining a copy of this software and', 'small'),
+            ('associated documentation files (the "Software"),', 'small'),
+            ('to deal in the Software without restriction,', 'small'),
+            ('including without limitation the rights to use,', 'small'),
+            ('copy, modify, merge, publish, distribute…', 'small'),
+    ]
+    h = 24 + 30 + sum(8 if ln is None else 20 for ln in body) + 16 + 40 + 20
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    y = dy + 24
+    p.t(dx + 24, y + 20, "Licence", 18, bold=True)
+    y += 34
+    for ln in body:
+        if ln is None:
+            y += 8
+            continue
+        s, kind = ln
+        if kind == "bold":
+            p.t(dx + 24, y + 15, s, 13.5, bold=True, maxw=dw - 48)
+        else:
+            p.t(dx + 24, y + 15, s, 13 if kind == "dim" else 11.5, c["dim"], maxw=dw - 48)
+        y += 20
+    y += 16
+    button(p, dx + dw - 24 - 72, y, "OK", "filled", w=72)
     gesture_bar(p, X, Y)
     save(p, "about")
 
@@ -2408,8 +2501,28 @@ def found_sheet(p, X, Y, badges=True, removed=False, room=0):
     return dict(top=top, ys=ys, x=xs, foot=foot)
 
 
+def found_fab(p, cx, cy, n):
+    """Found on this page folded (long press) into a round button: the find glyph with the count in a chip, past 99
+    read as 99+; with none found, outlined and dimmed with no chip."""
+    c = p.c
+    if n:
+        p.circ(cx, cy, 20, c["acc"])
+    else:
+        p.circ(cx, cy, 19.4, c["bg"], c["line"], 1.2)
+    p.o.append(f'<g transform="translate({cx - 11.4},{cy - 11.4}) scale(0.95)" fill="none" '
+               f'stroke="{"#ffffff" if n else c["off"]}" stroke-width="2.4" stroke-linecap="round">'
+               '<line x1="3" y1="7" x2="9" y2="7"/><line x1="3" y1="12" x2="8" y2="12"/>'
+               '<line x1="3" y1="17" x2="11" y2="17"/><circle cx="15.5" cy="11.5" r="4"/>'
+               '<line x1="18.5" y1="14.5" x2="21.5" y2="17.5"/></g>')
+    if n:
+        s = str(n) if n < 100 else "99+"
+        w = 16 + 6.5 * (len(s) - 1)
+        p.r(cx + 14 - w / 2, cy - 22, w, 16, c["chipsel"], c["bg"], rx=8, sw=1.5)
+        p.t(cx + 14, cy - 10.2, s, 10.5, c["text"], "middle", bold=True)
+
+
 def browser(c):
-    p = new_pic(c, 6)
+    p = Pic(px(6) + PW + 30 + 220, PH + 90, c)   # seven phones and the folded button's other counts beside them
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "A page's tab: the bars at the bottom, as Edge"))
@@ -2477,6 +2590,31 @@ def browser(c):
                                           "off until Reload or another page)"])
     p.badge(X + PW - 14, f["ys"] - 40, 106)
     gesture_bar(p, X, Y)
+    X = px(6)
+    phone(p, X, Y, cap(c, "Found folded (long press): 5 found"))
+    page(p, X, Y)
+    o = edge_bar(p, X, Y, found=None)
+    fx, fy = X + PW - 32, o["top"] - 30
+    found_fab(p, fx, fy, 5)
+    p.badge(fx - 40, fy, 64)
+    gesture_bar(p, X, Y)
+    # Beside the phones (drawn over the page around them): the folded button's other counts, on a bit of page.
+    o, p.o = p.o, p.late
+    x0 = X + PW + 50
+    for y, n, what, how in ((250, 0, "none found", "outlined, dimmed, no badge"),
+                            (470, 120, "past 99", "the badge reads 99+")):
+        p.r(x0, y, 190, 120, c["bg"], c["line"], rx=14)
+        p.r(x0 + 14, y + 18, 96, 10, c["line"], rx=4, op=0.6)
+        p.r(x0 + 14, y + 38, 70, 10, c["line"], rx=4, op=0.6)
+        p.path(f"M{x0},{y + 86} H{x0 + 190} V{y + 106} A14 14 0 0 1 {x0 + 176},{y + 120} H{x0 + 14} "
+               f"A14 14 0 0 1 {x0},{y + 106} Z", c["hdr"])
+        p.l(x0, y + 86, x0 + 190, y + 86, c["line"], 0.8)
+        found_fab(p, x0 + 158, y + 56, n)
+        p.badge(x0 + 118, y + 56, 64)
+        p.t(x0 + 95, y + 142, what, 13, c["dim"], "middle")
+        p.t(x0 + 95, y + 160, how, 12, c["dim"], "middle")
+    p.t(x0 + 95, Y + PH + 40, cap(c, "Folded: other counts"), 15, c["dim"], "middle")
+    p.o = o
     save(p, "browser")
 
 
@@ -3189,6 +3327,305 @@ def settings_browser_more(c):
     save(p, "settings-browser-more")
 
 
+# --------------------------------------------------------------------------------------------------------
+# Format (spec Part III §15, Herbert 2026-12-04): a found video saved as MP4 or MKV video, or as its sound only
+
+FORMATS = ["MP4 video", "MKV video", "AAC sound", "MP3 sound"]
+MP3_WHY = "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
+
+
+def picker(p, x, y, label, w=None, h=32):
+    """An outlined picker: its choice and ▾ [44, 108]; returns its width."""
+    c = p.c
+    w = w or tw(label, 13) + 44
+    p.r(x, y, w, h, stroke=c["line"], rx=8, sw=1.2)
+    p.t(x + 12, y + h / 2 + 5, label, 13)
+    p.g("down", x + w - 16, y + h / 2, c["text"], 0.7)
+    return w
+
+
+def format_sheet(p, X, Y, fmt="MP4 video", menu=False):
+    """Found on this page with a streamed video's card: Quality (left) and Format (right) on their own row, then
+    Add to Queue and Download; a sound format takes the Quality picker away [108]. The sound card has no Format."""
+    c = p.c
+    video_h, sound_h = 136, 100
+    files = [(True, "ubuntu-24.04.2-desktop-amd64.iso", "4.0 GB · releases.example.org"),
+             (False, "SHA256SUMS", "1 KB · releases.example.org")]
+    sh = 64 + 30 + video_h + sound_h + 34 + 54 * len(files) + 60
+    top = Y + PH - INSET - sh
+    ys = sheet_top(p, X, top, "Found on this page (4)")
+    p.t(X + PW - 20, ys - 18, "Delete All", 14, c["acc"], "end", bold=True)
+    y = ys
+    p.t(X + 20, y + 16, "Played on this page", 13, c["acc"], bold=True)
+    y += 30
+
+    def head(y, badge_, name, facts, glyph):
+        p.r(X + 16, y, 64, 44, c["btn"], rx=6)
+        p.g(glyph, X + 48, y + 22, c["dim"], 0.8)
+        p.r(X + 90, y + 2, tw(badge_, 10) + 10, 16, c["chipsel"], rx=4)
+        p.t(X + 95, y + 14, badge_, 10, c["text"], bold=True)
+        p.t(X + 90 + tw(badge_, 10) + 16, y + 15, name, 14, maxw=PW - 160 - tw(badge_, 10))
+        p.t(X + 90, y + 36, facts, 12, c["dim"], maxw=PW - 136)
+        p.g("close", X + PW - 26, y + 10, c["dim"], 0.6)
+
+    def buttons(y):
+        button(p, X + PW - 16 - 96 - 6 - 110, y, "Add to Queue", "outlined", w=110, h=32)
+        button(p, X + PW - 16 - 96, y, "Download", "filled", w=96, h=32)
+
+    head(y, "HLS", "Ubuntu 24.04 release video", "Video stream · 1080p · 12 min · cdn.example.org", "play")
+    sound = fmt.endswith("sound")
+    if not sound:
+        picker(p, X + 16, y + 52, "1080p", w=86)
+    fw = tw("MKV video", 13) + 44          # one width for every choice: the picker doesn't jump as it changes
+    fx = X + PW - 16 - fw
+    picker(p, fx, y + 52, fmt, w=fw)
+    fy = y + 52
+    buttons(y + 92)
+    y += video_h
+    head(y, "MP3", "Release notes podcast", "48 min · 44 MB · media.example.org", "list")
+    buttons(y + 52)
+    y += sound_h
+    p.t(X + 20, y + 16, "Files on this page", 13, c["acc"], bold=True)
+    picker(p, X + PW - 128, y, "At least: any", w=112, h=26)
+    y += 34
+    for on, name, sub in files:
+        checkbox(p, X + 20, y + 10, on, "")
+        p.t(X + 56, y + 20, name, 14, maxw=PW - 100)
+        p.t(X + 56, y + 40, sub, 12, c["dim"], maxw=PW - 100)
+        p.g("close", X + PW - 26, y + 26, c["dim"], 0.6)
+        y += 54
+    p.l(X, y + 2, X + PW, y + 2, c["line"])
+    p.t(X + 20, y + 34, "1 selected", 14, bold=True)
+    button(p, X + PW - 16 - 96 - 6 - 110, y + 12, "Add to Queue", "outlined", w=110, h=36)
+    button(p, X + PW - 16 - 96, y + 12, "Download", "filled", w=96, h=36)
+    p.badge(X + PW - 14, ys - 52, 44)
+    p.badge(fx + fw - 2, fy - 4, 108)
+    if menu:   # the Format menu, dropping from its picker, right edges in line
+        mw = 248
+        mx, my = X + PW - 16 - mw, fy + 36
+        why = wrap(MP3_WHY, 12, mw - 32)
+        mh = 8 + 48 * 3 + 30 + 17 * len(why) + 12 + 8
+        mbg = c["bg"] if c["name"] == "light" else "#353535"
+        p.r(mx + 1, my + 3, mw, mh, "#000000", rx=6, op=0.18)
+        p.r(mx, my, mw, mh, mbg, c["line"], rx=6, sw=0.8)
+        iy = my + 8
+        for f in FORMATS[:3]:
+            if f == fmt:
+                p.r(mx, iy, mw, 48, c["chipsel"])
+                p.g("check", mx + mw - 26, iy + 24, c["text"], 0.8)
+            p.t(mx + 16, iy + 29, f, 14.5)
+            iy += 48
+        p.t(mx + 16, iy + 22, "MP3 sound", 14.5, c["off"])
+        for i, ln in enumerate(why):
+            p.t(mx + 16, iy + 42 + 17 * i, ln, 12, c["dim"])
+        p.badge(mx + mw - 4, iy + 10, 109)
+    return dict(top=top, fx=fx, fy=fy)
+
+
+def found_format(c):
+    p = new_pic(c, 3)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "A streamed video: Quality and Format"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    format_sheet(p, X, Y)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "Format's menu: MP3 dimmed, with why"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    format_sheet(p, X, Y, menu=True)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "AAC sound chosen: no Quality"))
+    page_with_bar(p, X, Y)
+    scrim(p, X, Y)
+    format_sheet(p, X, Y, fmt="AAC sound")
+    gesture_bar(p, X, Y)
+    save(p, "found-format")
+
+
+# The helper's pop-up is the page's own drawing (extension/content.js #ask): the same dark colours on a light page
+# and a dark one, as the button itself.
+WHOLE_WHY = "This video is one whole file: it's saved as the site sent it."
+ASK_BG, ASK_BTN, ASK_EDGE, ASK_TEXT, ASK_SOFT = "#1c1c1e", "#2c2c2e", "#a3a3a4", "#ffffff", "#c6c6c7"
+
+
+def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, quality=None, picture=False, lim=None,
+                 dim=(), titles=True):
+    """The helper's pop-up, opened by a tap or a click on its button [110] (Part I §13): over a video, Quality (a
+    stream's or YouTube's, when it offers more than one) and Download as, a 2 × 2 grid of formats (the one it can't
+    make dimmed [109], `dim`: a whole file other than MP4 can only be saved as it came); over a picture or a sound, a
+    plain Download; then a divider, Cancel and Hide. After a tap on a dimmed format, its reason takes Download as's
+    place. Each row two equal columns as wide as the widest label,
+    10 px each side; returns its box. `lim`: the room it has (left, right), the screen's 8 px in by default.
+    `titles=False`: a pop-up taller than its frame drops "Quality" and "Download as" (content.js #ask.compact)."""
+    pad, gap, bh = 6, 6, 36
+    col = max([tw(f, 13) for f in FORMATS] + [tw(s, 14) for s in ("Cancel", "Hide")]) + 20 + 4
+    w = pad * 2 + col * 2 + gap
+    lo, hi = lim or (X + 8, X + PW - 8)
+    x = max(lo, min(cx - w / 2, hi - w))  # centred under the button, 8 px from the screen's edges (placeAsk)
+    inner = w - 2 * pad
+    lines = wrap(WHOLE_WHY, 12, inner) if explained else ["Download as"] if titles else []
+    if picture:
+        h = pad + bh + gap + 1 + gap + bh + pad
+    else:
+        h = pad + (16 * len(lines) + gap if lines else 0) + (bh + gap) * 2 + 1 + gap + bh + pad
+        if quality:
+            h += (16 + gap if titles else 0) + bh + gap
+    if beside:                                  # (button's left, its middle, frame's top and bottom): left of it
+        bl, bm, ft, fb = beside
+        x = bl - 6 - w
+        y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
+    if against:                                 # (frame's left, button's middle, frame's top and bottom): at its left
+        fl, bm, ft, fb = against
+        x = fl + 8
+        y = max(ft + 8, min(bm - h / 2, fb - 8 - h))
+    p.r(x + 1, y + 2, w, h, "#000000", rx=8, op=0.35)
+    p.r(x, y, w, h, ASK_BG, "#4a4a4c", rx=8)  # a thin light edge: it stands apart on a dark page too
+    ty = y + pad
+    marks = {}
+    if picture:
+        # Nothing to choose: Download it as it is.
+        p.r(x + pad, ty, inner, bh, ASK_BTN, ASK_EDGE, rx=6)
+        p.t(x + w / 2, ty + bh / 2 + 5, "Download", 14, ASK_TEXT, "middle", bold=True)
+        marks["Download"] = (x + pad, ty)
+        ty += bh + gap
+    else:
+        if quality:
+            # Quality: the page's own drop-down list (a <select>), the stream's choice as in Found on this page.
+            if titles:
+                p.t(x + pad, ty + 12, "Quality", 12, ASK_SOFT, bold=True)
+                ty += 16 + gap
+            p.r(x + pad, ty, inner, bh, ASK_BTN, ASK_EDGE, rx=6)
+            p.t(x + pad + 10, ty + bh / 2 + 5, quality, 13, ASK_TEXT, bold=True, maxw=inner - 34)
+            p.path(f"M{x+w-pad-20},{ty+bh/2-3} l5,6 l5,-6", stroke=ASK_TEXT, sw=1.8)
+            marks["Quality"] = (x + pad, ty)
+            ty += bh + gap
+        for ln in lines:
+            p.t(x + pad, ty + 12, ln, 12, ASK_SOFT, bold=True)
+            ty += 16
+        if lines:
+            ty += gap
+        for r in range(2):
+            for k in range(2):
+                f = FORMATS[r * 2 + k]
+                bx = x + pad + k * (col + gap)
+                off = f in dim
+                p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6, op=0.45 if off else None)
+                p.t(bx + col / 2, ty + bh / 2 + 5, f, 13, ASK_TEXT if not off else "#8a8a8c", "middle", bold=True)
+                marks[f] = (bx, ty)
+            ty += bh + gap
+    p.l(x + pad, ty, x + w - pad, ty, "#5a5a5c", 1)
+    ty += 1 + gap
+    for k, s in enumerate(("Cancel", "Hide")):
+        bx = x + pad + k * (col + gap)
+        p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6)
+        p.t(bx + col / 2, ty + bh / 2 + 5, s, 14, ASK_TEXT, "middle", bold=True)
+    return dict(x=x, y=y, w=w, h=h, mp3=marks.get("MP3 sound"), marks=marks)
+
+
+def helper_button(p, bx, by):
+    # Herb's DM's own icon (extension/icons/icon-32.png, the app's tile), 30 px in the 44 px button (content.js #dm).
+    p.r(bx, by, 44, 44, "#1c1c1e", "#d8d8d8", rx=6, op=0.9)
+    app_icon(p, bx + 22, by + 22, 30, shape="rsquare")
+
+
+def video_page(p, X, Y, button=True):
+    """A page in the browser with a video the page plays, and the helper's button on it (Part I §13)."""
+    c = p.c
+    page_with_bar(p, X, Y)
+    vx, vy, vw, vh = X + 20, Y + SB + 234, PW - 40, 180
+    p.r(vx, vy - 8, vw, vh + 60, c["bg"])
+    p.r(vx, vy, vw, vh, "#202124", rx=8)
+    p.g("play", vx + vw / 2, vy + vh / 2, "#9a9a9a", 1.4)
+    p.r(vx + 12, vy + vh - 18, vw - 24, 4, "#5a5a5a", rx=2)
+    p.r(vx + 12, vy + vh - 18, 70, 4, "#d0d0d0", rx=2)
+    # The helper's button on a touch screen: 44 px, level with the video's middle, its near edge 48 px right of it
+    # (content.js place(), BESIDE; approved 2026-12-03, design/reviews.md).
+    bx, by = vx + vw / 2 + 48, vy + vh / 2 - 22
+    if button:
+        helper_button(p, bx, by)
+    return bx, by
+
+
+def picture_page(p, X, Y):
+    """A page with a picture, and the helper's button on it."""
+    c = p.c
+    page_with_bar(p, X, Y)
+    vx, vy, vw, vh = X + 20, Y + SB + 234, PW - 40, 180
+    p.r(vx, vy - 8, vw, vh + 60, c["bg"])
+    p.r(vx, vy, vw, vh, "#7d8fa6", rx=8)
+    p.path(f"M{vx+30},{vy+vh-30} l70,-80 l50,50 l40,-35 l90,65 Z", "#5f7189")
+    p.circ(vx + 240, vy + 50, 18, "#c9d3e0")
+    bx, by = vx + vw / 2 + 48, vy + vh / 2 - 22
+    helper_button(p, bx, by)
+    return bx, by
+
+
+def helper_formats(c):
+    p = new_pic(c, 6)
+    Y = PY
+    X = px(0)
+    q = "Auto quality"
+    phone(p, X, Y, cap(c, "A tap on the helper: Quality, Download as"))
+    bx, by = video_page(p, X, Y)
+    o = helper_popup(p, X, bx + 22, by + 50, quality=q)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "A whole WebM file: a tap on MKV says why"))
+    bx, by = video_page(p, X, Y)
+    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "AAC sound", "MP3 sound"))
+    p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
+    p.badge(o["x"] + 2, o["y"] + 2, 109)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "A picture: Download, Cancel, Hide"))
+    bx, by = picture_page(p, X, Y)
+    o = helper_popup(p, X, bx + 22, by + 50, picture=True)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "A short framed player, one quality: beside"))
+    bx, by = video_page(p, X, Y)
+    vy = Y + SB + 234
+    o = helper_popup(p, X, bx + 22, by + 50, beside=(bx, by + 22, vy, vy + 180))
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(4)
+    phone(p, X, Y, cap(c, "Too small around it: the button moves beside"))
+    video_page(p, X, Y, button=False)
+    # A small frame of its own (MDN's output frame: 300 × 200, a 250 px video): no room above, below or beside.
+    fx, fy, fw, fh = X + 30, vy - 8, 300, 200
+    p.r(X + 20, vy - 8, PW - 40, 240, c["bg"])
+    p.r(fx, fy, fw, fh, c["bg"], c["line"], rx=4)
+    p.r(fx + 12, fy + 30, 250, 140, "#6b5a4a", rx=2)
+    home = fx + 12 + 125 + 48
+    by = fy + 30 + 70 - 22
+    o = helper_popup(p, X, home + 22, by + 50, against=(fx, by + 22, fy, fy + fh))
+    helper_button(p, o["x"] + o["w"] + 6, by)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(5)
+    phone(p, X, Y, cap(c, "A short framed player with Quality shown: the titles drop"))
+    bx, by = video_page(p, X, Y)
+    # A framed player about 200 px high (Vimeo's frame on a page): Quality, the formats, Cancel and Hide fit in it
+    # only without the two titles (content.js #ask.compact), so its pop-up drops them and stays inside the frame.
+    fy, fh = vy - 10, 200
+    p.r(X + 20, fy, PW - 40, fh, "#202124", rx=8)
+    p.g("play", X + PW / 2, fy + fh / 2, "#9a9a9a", 1.4)
+    p.r(X + 32, fy + fh - 18, PW - 64, 4, "#5a5a5a", rx=2)
+    p.r(X + 32, fy + fh - 18, 70, 4, "#d0d0d0", rx=2)
+    by = fy + fh / 2 - 22
+    helper_button(p, bx, by)
+    o = helper_popup(p, X, bx + 22, by + 50, beside=(bx, by + 22, fy, fy + fh), quality=q, titles=False)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    save(p, "helper-formats")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for c in (LIGHT, DARK):
@@ -3204,11 +3641,14 @@ if __name__ == "__main__":
         detail(c)
         detail_info(c)
         settings(c)
+        language(c)
         share(c)
         notification(c)
         trash(c)
         browser(c)
         browser_download(c)
+        found_format(c)
+        helper_formats(c)
         browser_menu(c)
         history(c)
         favorites(c)

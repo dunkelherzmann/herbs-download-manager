@@ -14,6 +14,7 @@ import com.herbertcisneros.herbsdownloadmanager.AppModel
 import com.herbertcisneros.herbsdownloadmanager.isFinished
 import com.herbertcisneros.herbsdownloadmanager.isFailed
 import com.herbertcisneros.herbsdownloadmanager.isPaused
+import com.herbertcisneros.herbsdownloadmanager.t
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,7 +53,7 @@ object YouTube {
     /** Opens the link out of sight, starts its player and waits for it to say what it plays (up to 90 s). */
     suspend fun look(ctx: Context, url: String): Look {
         Gecko.start(ctx)
-        withTimeoutOrNull(60_000) { Gecko.ready.first { it } } ?: return Look.Problem("The browser didn't start")
+        withTimeoutOrNull(60_000) { Gecko.ready.first { it } } ?: return Look.Problem(t("youtube.browserNoStart"))
         consentAsked()
         val page = Hidden.open(ctx, pageOf(url))
         val found = withTimeoutOrNull(90_000) {
@@ -60,6 +61,13 @@ object YouTube {
             val tab = page.tabId!!
             Gecko.ask(JSONObject().put("type", "hdm-mute").put("tabId", tab), 10)
             while (true) {
+                // YouTube may send a page out of sight to its cookie page instead (2026-12-04, with the cookie set):
+                // answered there, after which it goes on to the video.
+                if (Uri.parse(page.url).host.equals("consent.youtube.com", true)) {
+                    Gecko.ask(JSONObject().put("type", "hdm-youtube-reject").put("tabId", tab), 10)
+                    delay(2_000)
+                    continue
+                }
                 val video = Gecko.ask(JSONObject().put("type", "hdm-youtube").put("tabId", tab), 10) as? JSONObject
                 if (video != null && video.optBoolean("live")) return@withTimeoutOrNull Look.Live
                 page.refreshItems()
@@ -67,14 +75,14 @@ object YouTube {
                 if (item != null) {
                     // youtube.js downloads with the player's own stream, so the player must really play first.
                     return@withTimeoutOrNull if (startPlayer(tab, mute = true)) Look.Video(page, item)
-                    else Look.Problem("YouTube's player didn't start for this link")
+                    else Look.Problem(t("youtube.playerNoStart"))
                 }
                 delay(500)
             }
             @Suppress("UNREACHABLE_CODE") null
         }
         if (found !is Look.Video) Hidden.close(page)
-        return found ?: Look.Problem("YouTube didn't say what this link plays")
+        return found ?: Look.Problem(t("youtube.noAnswer"))
     }
 
     /**

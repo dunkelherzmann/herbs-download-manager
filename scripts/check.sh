@@ -66,6 +66,13 @@ if ! git -C "$ROOT" diff --quiet "$BASE" HEAD -- extension/; then
         exit 1
     fi
 fi
+# Heavy runs take their machine's slot first (slot.py in Herbert's setup): one at a time per machine, first come first
+# served, so parallel sessions queue here and not on messages. Without slot.py, runs go straight ahead.
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+in_slot() {
+    res=$1 gb=$2; shift 2
+    if [ -f "$SLOT" ]; then python3 "$SLOT" run "$res" --gb "$gb" --who "check.sh $BRANCH" -- "$@"; else "$@"; fi
+}
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
 (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
@@ -79,7 +86,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # The worktree stays after the run, so cargo's exit code is the command's. Branches are checked once or twice and
 # then merged, so each run first removes check folders over a day old (any branch's): they were piling up, one a
 # branch (2026-11-11). A day leaves alone the checks other sessions are running now.
-(mc-exec "$LINUX_MACHINE" "cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
+(in_slot linux 0 mc-exec "$LINUX_MACHINE" "cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo test --workspace 2>&1 \
@@ -87,7 +94,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
 
 # Master Control runs Windows commands in cmd. Rust goes in with rustup, into %USERPROFILE%\.cargo\bin.
-(mc-exec "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
+(in_slot windows 0 mc-exec "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
@@ -95,7 +102,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     && cargo clippy --workspace --all-targets 2>&1" \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 
-(cd "$ROOT" && macos/scripts/build.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1) >"$LOGS/mac.log" 2>&1
+(cd "$ROOT" && in_slot mac 6 sh -c 'macos/scripts/build.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
 echo $? >"$LOGS/mac.status"
 wait
 

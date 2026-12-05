@@ -22,7 +22,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // The same tabs and pages when Android makes the window anew (turning the phone, a theme change).
-        ui = Ui.forMain(AppModel.get(this)) { finish() }
+        val model = AppModel.get(this)
+        // A change of the phone's language makes the window anew: follow it unless Settings ▸ Language picked one.
+        Words.use(this, model.dataDir.path)
+        ui = Ui.forMain(model) { finish() }
         ui.askPermissions = askPermissions
         // Once: a window made anew (turning the phone) gets its first intent again, and the tabs are kept.
         if (savedInstanceState == null) handle(intent)
@@ -43,7 +46,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         when (intent?.action) {
-            ACTION_LINKS -> openLinks(ui, intent.getStringArrayListExtra(EXTRA_LINKS).orEmpty(), intent.getStringExtra(EXTRA_FROM) ?: "a shared text")
+            ACTION_LINKS -> openLinks(ui, intent.getStringArrayListExtra(EXTRA_LINKS).orEmpty(), intent.getStringExtra(EXTRA_FROM) ?: t("share.sharedText"))
             ACTION_DOWNLOAD, ACTION_PAUSE -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1)
                 ui.home()

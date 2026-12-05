@@ -274,14 +274,25 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     for n in 0..3 {
         s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
     }
-    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4",
+    let stream = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "player.mp4", "mkv": true,
                             "referer": "http://127.0.0.1/player", "headers": [["X-Token", "t1"]]}));
     assert!(stream.ok, "{stream:?}");
     let until = Instant::now() + Duration::from_secs(30);
-    while !m.rows().iter().any(|r| r.name == "player.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+    while !m.rows().iter().any(|r| r.name == "player.mkv" && matches!(r.status, hd_core::manager::Status::Finished)) {
         assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }
+    // A whole MP4 file's sound (the format choice): downloaded, then saved as .m4a.
+    let whole = hd_core::test_crate_dir().join("tests/media/progressive/h264-aac.mp4");
+    s.put("/clip.mp4", MockFile::new(std::fs::read(whole).unwrap()));
+    let sound = ask(json!({"command": "add", "urls": [s.url("/clip.mp4")], "name": "clip.mp4", "sound_only": true}));
+    assert!(sound.ok, "{sound:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "clip.m4a" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "the whole file's sound never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!dir.join("files/clip.mp4").exists());
     let preview = ask(json!({"command": "preview", "urls": [s.url("/missing.m3u8")]}));
     assert!(!preview.ok && preview.error.is_some(), "a preview is made here and says why it failed: {preview:?}");
 

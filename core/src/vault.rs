@@ -17,6 +17,8 @@ use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 
+use crate::language::{text, text_with};
+
 const ROUNDS: u32 = 600_000;
 const CHECK: &[u8] = b"Herb's Download Manager sign-ins";
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -253,7 +255,7 @@ impl Vault {
             std::io::Write::write_all(&mut options.open(&tmp)?, &bytes)?;
             std::fs::rename(&tmp, file)
         };
-        write().map_err(|e| format!("Can't save the sign-ins: {e}"))
+        write().map_err(|e| text_with("vault.cantSave", &[("error", &e.to_string())]))
     }
 
     pub fn state(&self) -> State {
@@ -269,11 +271,11 @@ impl Vault {
     /// Creates the Administrator Password (first use, or after plain text): every sign-in is encrypted with it.
     pub fn create_password(&self, password: &str) -> Result<(), String> {
         if password.chars().count() < 8 {
-            return Err("The Administrator Password needs at least 8 characters".into());
+            return Err(text("vault.passwordShort"));
         }
         let mut inner = self.inner.lock().unwrap();
         if matches!(inner.store.protection, Protection::Encrypted { .. }) {
-            return Err("There already is an Administrator Password".into());
+            return Err(text("vault.passwordExists"));
         }
         let old = Inner { store: inner.store.clone(), key: None, session: HashMap::new() };
         self.set_key(&mut inner, &old, Some(password));
@@ -284,10 +286,10 @@ impl Vault {
     pub fn change_password(&self, password: &str) -> Result<(), String> {
         let mut inner = self.inner.lock().unwrap();
         if inner.key.is_none() {
-            return Err("Unlock the sign-ins first".into());
+            return Err(text("vault.unlockFirst"));
         }
         if !password.is_empty() && password.chars().count() < 8 {
-            return Err("The Administrator Password needs at least 8 characters".into());
+            return Err(text("vault.passwordShort"));
         }
         let old = Inner { store: inner.store.clone(), key: inner.key, session: HashMap::new() };
         self.set_key(&mut inner, &old, (!password.is_empty()).then_some(password));
@@ -320,7 +322,7 @@ impl Vault {
                 self.save(&inner)
             }
             Protection::Plain => Ok(()),
-            Protection::Encrypted { .. } => Err("Remove the Administrator Password instead".into()),
+            Protection::Encrypted { .. } => Err(text("vault.removeInstead")),
         }
     }
 
@@ -367,12 +369,12 @@ impl Vault {
     pub fn save_sign_in(&self, sign_in: SignIn) -> Result<(), String> {
         let site = site_of(&sign_in.site);
         if site.is_empty() {
-            return Err("Type the site, such as example.com".into());
+            return Err(text("vault.typeSite"));
         }
         let mut inner = self.inner.lock().unwrap();
         match inner.store.protection {
-            Protection::NotChosen => return Err("Choose how to protect sign-ins first".into()),
-            Protection::Encrypted { .. } if inner.key.is_none() => return Err("Unlock the sign-ins first".into()),
+            Protection::NotChosen => return Err(text("vault.chooseProtection")),
+            Protection::Encrypted { .. } if inner.key.is_none() => return Err(text("vault.unlockFirst")),
             _ => {}
         }
         let secret = inner.encode(&Secrets { password: sign_in.password.clone(), cookies: sign_in.cookies.clone() });

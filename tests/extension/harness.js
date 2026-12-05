@@ -35,7 +35,7 @@ function area() {
   };
 }
 
-function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), native = () => ({ ok: true }), script = () => "", cookies = [], tabMessage = () => undefined, id, otherCopy } = {}) {
+function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), native = () => ({ ok: true }), script = () => "", cookies = [], tabMessage = () => undefined, id, otherCopy, userAgent = "" } = {}) {
   // What the tab's content script answered: `tabMessage(tabId, message)`, each message kept in `toTabs`.
   const toTabs = [];
   const sent = [];
@@ -114,7 +114,7 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
   };
   const context = vm.createContext({
     chrome, console, URL, URLSearchParams, AbortSignal, Uint8Array, TextEncoder, TextDecoder, setTimeout, clearTimeout, structuredClone,
-    navigator: { clipboard: { writeText: async () => {} } },
+    navigator: { userAgent, clipboard: { writeText: async () => {} } },
     fetch: fakeFetch,
     importScripts: (...files) => files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(EXT, f), "utf8"), context, { filename: f })),
   });

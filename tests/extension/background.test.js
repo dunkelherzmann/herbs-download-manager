@@ -374,6 +374,85 @@ test("the page's button on a streamed video takes the tab's stream", async () =>
   assert.deepEqual([add.urls[0], add.stream], ["https://cdn.example.com/v/index.m3u8", true]);
 });
 
+test("the page's button on one of several streamed players takes the stream as long as it", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const short = { url: "https://cdn.example.com/a/playlist.m3u8", kind: "stream", seconds: 27, hidden: false, seen: 1 };
+  const long = { url: "https://cdn.example.com/b/playlist.m3u8", kind: "stream", seconds: 204, hidden: false, seen: 2 };
+  await b.get("setItems")(1, [short, long]);
+  await b.ask({ type: "page-button", player: { src: "blob:https://player.vimeo.com/9", kind: "video", seconds: 204.42 } }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], long.url);
+  await b.ask({ type: "page-button", player: { src: "blob:https://player.vimeo.com/8", kind: "video", seconds: 27.3 } }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], short.url);
+});
+
+// Android's format choice (Herbert, 2026-12-04): MP4 or MKV, or the sound alone as AAC or MP3, never re-encoded.
+test("a streamed video can be saved as MP4, MKV or its sound, MP3 only when its sound is MP3", async () => {
+  const aac = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nlo.m3u8\n";
+  const mp3 = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.34\"\nlo.m3u8\n";
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }), fetch: (url) => ({ body: url.endsWith("aac.m3u8") ? aac : url.endsWith("mp3.m3u8") ? mp3 : VOD }) });
+  await b.respond({ url: "https://cdn.example.com/v/aac.m3u8" });
+  const player = { src: "blob:https://www.example.com/3", kind: "video", seconds: 95 };
+  const formats = await b.ask({ type: "page-formats", player }, { tab: PAGE });
+  assert.deepEqual(plain(formats.formats), { mp4: true, mkv: true, aac: true, mp3: true });
+  // MKV: the stream joined into Matroska.
+  assert.equal((await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE })).ok, true);
+  let add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.stream, add.mkv, add.sound_only], [true, true, undefined]);
+  // AAC: its sound alone.
+  await b.ask({ type: "page-button", player, format: "aac" }, { tab: PAGE });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.sound_only, add.mkv], [true, undefined]);
+  // MP3 of AAC sound: the app converts it at the sound's own quality (§15), asked for as `mp3`.
+  await b.ask({ type: "page-button", player, format: "mp3" }, { tab: PAGE });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.stream, add.mp3, add.sound_only, add.mkv], [true, true, undefined, undefined]);
+  // Only asking why adds nothing.
+  const adds = b.sent.filter((m) => m.command === "add").length;
+  await b.ask({ type: "page-button", player, format: "mp4", check: true }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").length, adds);
+
+  // MP3 sound: MP3 offered, AAC not.
+  const c = load({ tabs: [PAGE], native: () => ({ ok: true }), fetch: (url) => ({ body: url.endsWith("mp3.m3u8") ? mp3 : VOD }) });
+  await c.respond({ url: "https://cdn.example.com/v/mp3.m3u8" });
+  assert.deepEqual(plain((await c.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: true, aac: false, mp3: true });
+});
+
+test("a whole MP4 file can be saved as MKV or its sound (AAC or MP3), the app writing it again once downloaded", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const player = { src: "https://cdn.example.com/clip.mp4", kind: "video", seconds: 12 };
+  assert.deepEqual(plain((await b.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: true, aac: true, mp3: true });
+  assert.equal((await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE })).ok, true);
+  let add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.urls[0], add.stream, add.mkv, add.sound_only], [player.src, false, true, undefined]);
+  await b.ask({ type: "page-button", player, format: "aac" }, { tab: PAGE });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.sound_only, add.mkv], [true, undefined]);
+  // MP3: its sound taken out, then converted by the app when it isn't MP3.
+  await b.ask({ type: "page-button", player, format: "mp3" }, { tab: PAGE });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.urls[0], add.stream, add.mp3], [player.src, false, true]);
+  // As the list adds it too (Found on this page): a file the page played, by its type when its address has none.
+  await b.respond({ url: "https://cdn.example.com/play?id=7", type: "media", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "90000000" }) });
+  const listed = (await b.get("itemsOf")(1)).find((i) => i.url === "https://cdn.example.com/play?id=7");
+  assert.deepEqual(plain(b.get("formatsOf")(listed)), { mp4: true, mkv: true, aac: true, mp3: true });
+  await b.ask({ type: "add", tabId: 1, item: listed, start: true, mkv: true });
+  add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.urls[0], add.mkv], [listed.url, true]);
+});
+
+test("any other whole video file is saved as the site sent it: no other format", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const player = { src: "https://cdn.example.com/clip.webm", kind: "video", seconds: 12 };
+  assert.deepEqual(plain((await b.ask({ type: "page-formats", player }, { tab: PAGE })).formats), { mp4: true, mkv: false, aac: false, mp3: false });
+  const refused = await b.ask({ type: "page-button", player, format: "mkv" }, { tab: PAGE });
+  assert.deepEqual([refused.ok, /whole file/.test(refused.error)], [false, true]);
+  assert.equal(b.sent.filter((m) => m.command === "add").length, 0);
+  // Nor from the list: what it can't be is left out of the add.
+  await b.ask({ type: "add", tabId: 1, item: { url: player.src, kind: "video", size: 0, mime: "video/webm" }, start: true, mkv: true, soundOnly: true, mp3: true });
+  const add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.mkv, add.sound_only, add.mp3], [undefined, undefined, undefined]);
+});
+
 test("the page's button on a file the page holds itself (WhatsApp Web) has the page send its copy", async () => {
   const WHATSAPP = { id: 1, url: "https://web.whatsapp.com/", title: "WhatsApp" };
   const b = load({ tabs: [WHATSAPP], native: () => ({ ok: true }), tabMessage: () => ({ ok: true }) });
@@ -670,6 +749,11 @@ test("adding a YouTube video makes a fed download of its size, then starts the p
   await b.get("addItem")(tab, item, { start: true, soundOnly: true });
   const sound = b.sent.filter((m) => m.command === "add")[1];
   assert.deepEqual(plain([sound.size, sound.name]), [12e6, "A Talk.m4a"]);
+  // As MP3: the page streams only the sound, and the app makes it an MP3 (§15).
+  await b.get("addItem")(tab, item, { start: true, mp3: true });
+  const song = b.sent.filter((m) => m.command === "add")[2];
+  assert.deepEqual(plain([song.size, song.name, song.mp3, song.mkv]), [12e6, "A Talk.mp3", true, false]);
+  assert.deepEqual(plain(b.toTabs.filter((m) => m.type === "yt-download").pop().options), { soundOnly: true });
 });
 
 test("a YouTube video's pieces go on to the app, asked again while its download isn't running yet", async () => {
@@ -768,4 +852,62 @@ test("with both copies in Edge, the older one steps aside, the unpacked one when
   const answer = (from) => new Promise((reply) => { if (!s.chrome.runtime.onMessageExternal.fire({ type: "hdm-copy" }, { id: from }, reply)[0]) reply(null); });
   assert.deepEqual(plain(await answer(UNPACKED)), { version: mine, on: true });
   assert.equal(await answer("someoneelse"), null);
+});
+
+test("the helper's texts come from the app in its language, English when it doesn't answer", async () => {
+  const asked = [];
+  const words = { "extension.ask.cancel": "Cancelar", "extension.ask.hide": "Ocultar" };
+  const b = load({ native: (m) => { asked.push(m.command); return m.command === "words" ? { ok: true, words } : { ok: true }; } });
+  assert.deepEqual(plain(await b.ask({ type: "words" })), { words }, "the app's Spanish, as it gave it");
+  await b.ask({ type: "words" });
+  assert.deepEqual(asked.filter((c) => c === "words"), ["words"], "asked once a minute at most, not for every page");
+  // On Android the app answers in the same process, so it's asked every time: a language just changed shows at once,
+  // never the last one's buttons beside the new one's reason (the pop-up mixed Spanish and English, 2026-12-04).
+  const phoneAsked = [];
+  const phone = load({ userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0",
+    native: (m) => { phoneAsked.push(m.command); return { ok: true, words }; } });
+  await phone.ask({ type: "words" });
+  await phone.ask({ type: "words" });
+  assert.deepEqual(phoneAsked.filter((c) => c === "words"), ["words", "words"], "on Android, asked each time");
+  const quiet = load({ native: () => { throw new Error("no host"); } });
+  assert.deepEqual(plain(await quiet.ask({ type: "words" })), { words: {} }, "none (content.js keeps English) without the app");
+  // content.js shows them in the long-press pop-up and on the button, background.js in its answers to them: every
+  // text either shows has its key.
+  const read = (file) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "extension", file), "utf8");
+  const src = read("content.js") + read("background.js");
+  const en = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "en.json"), "utf8"));
+  const es = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "es.json"), "utf8"));
+  const keys = [...src.matchAll(/"(extension\.[a-zA-Z.]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 11, "content.js names its keys in full");
+  for (const key of keys) {
+    assert.ok(en[key], `en.json has ${key}`);
+    assert.ok(es[key], `es.json has ${key}`);
+  }
+  for (const [key, text] of Object.entries(en).filter(([k]) => k.startsWith("extension."))) {
+    assert.ok(src.includes(JSON.stringify(text).slice(1, -1)), `content.js or background.js keeps ${key}'s English as its fallback`);
+  }
+});
+
+
+// The button's pop-up (Herbert, 2026-12-04): a stream's qualities offered beside its formats, the chosen one handed on.
+test("the page's button offers a stream's qualities and downloads the one chosen", async () => {
+  const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4200000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\"\nhi.m3u8\n"
+    + "#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=\"avc1.4d401f,mp4a.40.2\"\nmid.m3u8\n";
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }), fetch: (url) => ({ body: url.endsWith("master.m3u8") ? master : VOD }) });
+  await b.respond({ url: "https://cdn.example.com/v/master.m3u8" });
+  const player = { src: "blob:https://www.example.com/3", kind: "video", seconds: 95 };
+  const offer = await b.ask({ type: "page-formats", player }, { tab: PAGE });
+  assert.deepEqual(plain(offer.qualities), [{ lines: 1080, size: 0, bandwidth: 4200000 }, { lines: 720, size: 0, bandwidth: 2500000 }]);
+  assert.equal(offer.youtube, false);
+  await b.ask({ type: "page-button", player, format: "mkv", quality: "720" }, { tab: PAGE });
+  let add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.quality, add.mkv], ["720", true]);
+  // Highest, and Auto (nothing: the quality Settings asks for); anything else is left out.
+  await b.ask({ type: "page-button", player, format: "mp4", quality: "highest" }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().quality, "highest");
+  for (const quality of ["", "720p; rm -rf", undefined]) {
+    await b.ask({ type: "page-button", player, format: "mp4", quality }, { tab: PAGE });
+    add = b.sent.filter((m) => m.command === "add").pop();
+    assert.equal(add.quality, undefined, `quality ${JSON.stringify(quality)}`);
+  }
 });

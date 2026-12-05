@@ -86,6 +86,8 @@ impl Settings {
             quality: self.stream_quality,
             sound: self.sound_languages.clone(),
             sound_only: false,
+            mp3: false,
+            mkv: false,
             subtitles: self.subtitle_languages.clone(),
             section: None,
         }

@@ -106,7 +106,8 @@ impl reqwest::dns::Resolve for OneFamily {
         Box::pin(async move {
             let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.filter(|a| Family::of(&a.ip()) == family).collect();
             if addrs.is_empty() {
-                return Err(format!("{host} has no {} address", if family == Family::V4 { "IPv4" } else { "IPv6" }).into());
+                let version = if family == Family::V4 { "IPv4" } else { "IPv6" };
+                return Err(crate::language::text_with("error.noAddress", &[("host", &host), ("version", version)]).into());
             }
             Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
         })

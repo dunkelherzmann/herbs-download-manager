@@ -14,6 +14,6 @@ pub fn to_system_trash(path: &Path) -> std::io::Result<()> {
 pub fn to_system_trash(path: &Path) -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
-        format!("{} wasn't moved: Android has no Trash, and the app's Trash folder isn't set", path.display()),
+        crate::language::text_with("trash.error.androidNone", &[("file", &path.display().to_string())]),
     ))
 }

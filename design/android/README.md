@@ -32,6 +32,8 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `trash.png` | Herb's DM's own Trash as a tab, and Empty Trash's question |
 | `browser.png` | Browse in Edge's arrangement: the page, the address field over ‹ › Downloads [tabs] ☰ at the bottom, Found on this page floating above; the ad blocker's panel; Found on this page's sheet with ✕ on each item and Delete All; the list emptied, with Undo; the sheet after one ✕, with Undo; Delete All's tooltip |
 | `browser-download.png` | A page starts a download: New Download over the page |
+| `found-format.png` | A streamed video's card in Found on this page: Quality and Format, Format's menu with MP3 dimmed and why, and AAC sound chosen (no Quality) |
+| `helper-formats.png` | The helper's pop-up on a tap (Herb's DM icon in the button): Quality and Download as over a stream; a whole WebM file, a tap on the dimmed MKV saying why; a picture's plain Download; Cancel and Hide; a short framed player and a too-small one (the pop-up beside, the button moving) |
 | `browser-menu.png` | Browse's ☰ as a sheet: a grid of labelled icons (New Tab … Print), then the app's menu; the note after Add to Favorites; a saved page with Desktop Site on; ☰ on a blank tab |
 | `history.png` | History as a tab by day, Search in it, Clear History's question, and History with nothing in it |
 | `favorites.png` | Favorites, Edit Favorite, the empty list, and the note after Remove |
@@ -50,7 +52,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `bar-tooltips.png` | Long-press tooltips of the button row's ‹ › Downloads ☰, and of ⟳ and the shield |
 | `browse-more.png` | HTTPS-Only Mode's “Secure site not available”, creating the Administrator Password at the first saved password, a link no app opens |
 | `share.png` | Herb's DM in Android's Sharesheet, and New Download opening over the browser |
-| `about.png` | About |
+| `about.png` | About, with the "as is" notice and its Licence link; Licence: the full notice and `LICENSE` |
 | `icon.png` | The adaptive app icon, its themed one-colour layer and the notification small icon |
 
 ## What was borrowed, and why

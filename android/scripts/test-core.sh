@@ -19,6 +19,15 @@ for name in hd_core $(cd core/tests && /bin/ls *.rs | sed 's/\.rs$//'); do
   echo "$exe" >> .build/android-tests.txt
 done
 dev=/data/local/tmp/hdm
+# One run at a time on the emulator, as test-app.sh: another session's run of this script would share (and remove) $dev.
+lock="$HOME/Library/Caches/hdm-test-emulator.lock"
+until mkdir "$lock" 2>/dev/null; do
+  if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi
+  sleep 5
+done
+echo $$ > "$lock/pid"
+trap 'rm -rf "$lock"' EXIT
+trap 'exit 143' TERM INT
 adb shell "rm -rf $dev && mkdir -p $dev/bin $dev/tmp $dev/repo/core/tests $dev/repo/tests"
 adb push -q core/tests/media "$dev/repo/core/tests/"
 adb push -q extension "$dev/repo/"

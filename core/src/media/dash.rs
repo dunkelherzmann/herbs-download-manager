@@ -131,16 +131,16 @@ fn inherited<'a>(nodes: &[Option<roxmltree::Node<'a, 'a>>], name: &str) -> Optio
 
 /// Reads a manifest fetched from `base` (relative addresses are resolved against it).
 pub fn parse(text: &str, base: &Url) -> Result<Manifest, String> {
-    let doc = roxmltree::Document::parse(text).map_err(|_| "The DASH manifest can't be read".to_string())?;
+    let doc = roxmltree::Document::parse(text).map_err(|_| crate::language::text("media.dash.unreadable"))?;
     let mpd = doc.root_element();
     if mpd.tag_name().name() != "MPD" {
-        return Err("This isn't a DASH manifest".into());
+        return Err(crate::language::text("media.dash.notManifest"));
     }
     let mut m = Manifest { live: mpd.attribute("type") == Some("dynamic"), ..Default::default() };
     m.duration = mpd.attribute("mediaPresentationDuration").and_then(iso_duration);
     let mpd_base = base_of(mpd, base);
     // The first period: a presentation of several (adverts between parts) is read as its main one.
-    let Some(period) = child(mpd, "Period") else { return Err("The DASH manifest has no content".into()) };
+    let Some(period) = child(mpd, "Period") else { return Err(crate::language::text("media.dash.noContent")) };
     let period_base = base_of(period, &mpd_base);
     let period_seconds = period.attribute("duration").and_then(iso_duration).or(m.duration);
     for set in children(period, "AdaptationSet") {
@@ -184,7 +184,7 @@ pub fn parse(text: &str, base: &Url) -> Result<Manifest, String> {
                 let attr = |name: &str| inherited(&templates, name);
                 let timescale: u64 = attr("timescale").and_then(|v| v.parse().ok()).unwrap_or(1);
                 let start: u64 = attr("startNumber").and_then(|v| v.parse().ok()).unwrap_or(1);
-                let media = attr("media").ok_or("A DASH template has no address pattern")?;
+                let media = attr("media").ok_or_else(|| crate::language::text("media.dash.noPattern"))?;
                 let init = attr("initialization").and_then(|i| rep_base.join(&fill(i, &id, bandwidth, 0, 0)).ok()).map(|u| (u, None));
                 let mut pieces = Vec::new();
                 if let Some(timeline) = templates.iter().flatten().find_map(|n| child(*n, "SegmentTimeline")) {
@@ -195,7 +195,7 @@ pub fn parse(text: &str, base: &Url) -> Result<Manifest, String> {
                         if let Some(t) = s.attribute("t").and_then(|v| v.parse().ok()) {
                             time = t;
                         }
-                        let d: u64 = s.attribute("d").and_then(|v| v.parse().ok()).filter(|&d| d > 0).ok_or("A DASH timeline entry has no length")?;
+                        let d: u64 = s.attribute("d").and_then(|v| v.parse().ok()).filter(|&d| d > 0).ok_or_else(|| crate::language::text("media.dash.noLength"))?;
                         let r: i64 = s.attribute("r").and_then(|v| v.parse().ok()).unwrap_or(0);
                         // r = -1: repeat until the next entry, or the end of the period.
                         let repeats = if r >= 0 {
@@ -211,8 +211,8 @@ pub fn parse(text: &str, base: &Url) -> Result<Manifest, String> {
                         }
                     }
                 } else {
-                    let d: u64 = attr("duration").and_then(|v| v.parse().ok()).filter(|&d| d > 0).ok_or("A DASH template has neither a timeline nor a piece length")?;
-                    let seconds = period_seconds.ok_or("The DASH manifest doesn't say how long it is")?;
+                    let d: u64 = attr("duration").and_then(|v| v.parse().ok()).filter(|&d| d > 0).ok_or_else(|| crate::language::text("media.dash.noTimeline"))?;
+                    let seconds = period_seconds.ok_or_else(|| crate::language::text("media.dash.noDuration"))?;
                     let count = ((seconds * timescale as f64) / d as f64).ceil() as u64;
                     for k in 0..count {
                         pieces.push((rep_base.join(&fill(media, &id, bandwidth, start + k, k * d)).map_err(|e| e.to_string())?, None));
@@ -248,7 +248,7 @@ pub fn parse(text: &str, base: &Url) -> Result<Manifest, String> {
         }
     }
     if m.video.is_empty() && m.audio.is_empty() {
-        return Err(if m.protected { "This stream is protected (DRM): it can't be saved".into() } else { "The DASH manifest lists nothing to download".into() });
+        return Err(if m.protected { crate::language::text("media.drm") } else { crate::language::text("media.dash.nothing") });
     }
     Ok(m)
 }
@@ -262,6 +262,13 @@ impl Manifest {
     /// The best sound: the most bits a second.
     pub fn best_audio(&self) -> Option<&Representation> {
         self.audio.iter().max_by_key(|r| r.bandwidth)
+    }
+
+    /// The sound an MP3 is made from (§15.9): the best AAC-LC one (`mp4a.40.2`) when the manifest has one, so AC-3,
+    /// E-AC-3 or Opus at a higher rate isn't taken and refused; else the best.
+    pub fn audio_for_mp3(&self) -> Option<&Representation> {
+        let aac = |r: &&Representation| r.codecs.split(',').any(|c| c.trim().eq_ignore_ascii_case("mp4a.40.2"));
+        self.audio.iter().filter(aac).max_by_key(|r| r.bandwidth).or_else(|| self.best_audio())
     }
 }
 
@@ -315,6 +322,18 @@ mod tests {
         assert_eq!(iso_duration("PT1H2M3S"), Some(3723.0));
         assert_eq!(fill("chunk-$RepresentationID$-$Number%05d$.m4s", "0", 1, 7, 0), "chunk-0-00007.m4s");
         assert_eq!(fill("v/$Bandwidth$/$Time$.mp4$$", "x", 800, 1, 9000), "v/800/9000.mp4$");
+    }
+
+    #[test]
+    fn an_mp3_is_made_from_the_aac_lc_sound_when_the_manifest_has_one() {
+        let base = Url::parse("https://example.com/m.mpd").unwrap();
+        let rep = |id: &str, bandwidth: u32, codecs: &str| format!(r#"<Representation id="{id}" bandwidth="{bandwidth}" codecs="{codecs}" mimeType="audio/mp4"><BaseURL>https://cdn.example.com/{id}.mp4</BaseURL><SegmentBase indexRange="824-1623"><Initialization range="0-823"/></SegmentBase></Representation>"#);
+        let mpd = |reps: String| format!(r#"<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S"><Period id="0"><AdaptationSet contentType="audio">{reps}</AdaptationSet></Period></MPD>"#);
+        let m = parse(&mpd(rep("aac", 128_000, "mp4a.40.2") + &rep("ec3", 384_000, "ec-3") + &rep("he", 400_000, "mp4a.40.5")), &base).unwrap();
+        assert_eq!(m.best_audio().unwrap().id, "he", "as video's sound, the highest rate");
+        assert_eq!(m.audio_for_mp3().unwrap().id, "aac", "for an MP3, AAC-LC");
+        let m = parse(&mpd(rep("opus", 160_000, "opus")), &base).unwrap();
+        assert_eq!(m.audio_for_mp3().unwrap().id, "opus", "with no AAC-LC, the best (refused later with its reason)");
     }
 
     #[test]

@@ -112,11 +112,43 @@
             args: [!!message.check],
             func: (check) => {
               if (check) return { readable: isProbablyReaderable(document) };
-              const a = new Readability(document.cloneNode(true)).parse();
+              // Reader View shows no pictures (readableHtml drops them), so their captions go too: a lone "Film poster"
+              // under the title read as the article's first line (Wikipedia's infobox-caption). A table's <caption>
+              // is its title and stays.
+              const doc = document.cloneNode(true);
+              // Only a caption itself: an element holding paragraphs or many words is a wrapper (a body or article
+              // classed "has-captions"), and removing it would leave Reader View with nothing (the Reviewer, #118).
+              const small = (el) => !el.querySelector("p") && el.textContent.trim().split(/\s+/).length <= 60;
+              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption" && small(el)) el.remove();
+              // An infobox (Wikipedia's box beside the article: its title, a picture, label and value rows) left its
+              // title and rows as loose lines once its picture went: the box goes whole. Only `.infobox`: an older
+              // site's layout table around the whole article holds pictures too (paulgraham.com).
+              for (const el of doc.querySelectorAll(".infobox")) el.remove();
+              const a = new Readability(doc).parse();
               return a ? { title: a.title, siteName: a.siteName, content: a.content, length: a.length } : null;
             },
           });
           answer(r ? r.result : null);
+        } catch (e) {
+          answer({ error: String(e) });
+        }
+        return;
+      }
+      if (message.type === "hdm-select-label") {
+        // A drop-down's dialog takes the <select>'s label as its title (layout.md [77]): Gecko's prompt has none.
+        // The select being asked about has the focus, in whichever frame it is.
+        try {
+          const rs = await real.scripting.executeScript({
+            target: { tabId: message.tabId, allFrames: true },
+            func: () => {
+              const el = document.activeElement;
+              if (!el || el.localName !== "select") return null;
+              const by = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => document.getElementById(id)?.textContent).filter(Boolean).join(" ");
+              return by || el.getAttribute("aria-label") || (el.labels && el.labels[0] && el.labels[0].textContent) || el.title || null;
+            },
+          });
+          const hit = rs.find((r) => r && r.result);
+          answer({ label: hit ? hit.result.replace(/\s+/g, " ").trim() : null });
         } catch (e) {
           answer({ error: String(e) });
         }
@@ -136,6 +168,26 @@
                                    secure: true, path: "/", expirationDate: Math.floor(Date.now() / 1000) + 365 * 86400 }).catch(() => {});
         }
         answer({ ok: true });
+        return;
+      }
+      if (message.type === "hdm-youtube-reject") {
+        // YouTube's cookie page (consent.youtube.com), where a page out of sight may be sent instead of its video:
+        // answered "Reject all" (Google's form that sends set_eom=true), as on a page in sight. True when it was.
+        const results = await real.scripting.executeScript({
+          target: { tabId: message.tabId },
+          func: () => {
+            if (!/(^|\.)consent\.youtube\.com$/.test(location.hostname)) return false;
+            const forms = [...document.forms].filter((f) => /\/save/.test(f.action || ""));
+            const form = forms.find((f) => f.querySelector('input[name="set_eom"][value="true"]'))
+              || forms.find((f) => /reject|rechaz/i.test(f.textContent || ""));
+            if (!form) return false;
+            const button = form.querySelector('button, input[type="submit"]');
+            if (button) button.click();
+            else form.submit();
+            return true;
+          },
+        }).catch(() => null);
+        answer(!!(results && results[0] && results[0].result));
         return;
       }
       if (message.type === "hdm-player") {
@@ -168,7 +220,7 @@
               videos: (function all(root) {
                 return [...root.querySelectorAll("video"), ...[...root.querySelectorAll("*")].filter((el) => el.shadowRoot).flatMap((el) => all(el.shadowRoot))];
               })(document).map((v) => {
-                return { time: v.currentTime, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
+                return { time: v.currentTime, seconds: Number.isFinite(v.duration) ? v.duration : 0, paused: v.paused, muted: v.muted, ready: v.readyState, src: String(v.currentSrc || "").slice(0, 60),
                          rect: box(v.getBoundingClientRect()), placed, frame: window === window.top ? "" : location.href.slice(0, 200) };
               }),
               // The top page's frames, where each is in it: a test taps a video in a frame that couldn't place itself.
@@ -179,7 +231,8 @@
                          rect: { left: b.left + f.clientLeft, top: b.top + f.clientTop, right: b.left + f.clientLeft + f.clientWidth, bottom: b.top + f.clientTop + f.clientHeight } };
               }),
               // (And what the page sees: its width and the browser it was told it is.)
-              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent },
+              view: { width: innerWidth, height: innerHeight, ua: navigator.userAgent, scrollY,
+                      visualTop: window.visualViewport ? visualViewport.pageTop : null },
             };
           },
         }).catch((e) => [{ result: { top: true, error: String(e) } }]);
@@ -257,6 +310,33 @@
                   `touch ${b.hasAttribute("data-touch")}: ${["(pointer: coarse)", "(any-pointer: coarse)", "(hover: none)"].map((q) => `${q} ${matchMedia(q).matches}`)} ` +
                   `points ${navigator.maxTouchPoints}, top ${(() => { try { return window.top.matchMedia("(pointer: coarse)").matches; } catch (e) { return String(e).slice(0, 40); } })()})`;
               })(),
+              // The helper's pop-up while it's open: each of its buttons (#keep, #drop, #get, or its format) with its
+              // box in the top page's CSS pixels and whether it's dimmed, the reason it shows, and its Quality list's
+              // choices when it shows one, for tests to tap.
+              ask: (() => {
+                const host = document.querySelector("herbs-dm-button");
+                const root = host && host.openOrClosedShadowRoot;
+                const ask = root && root.querySelector("#ask.open");
+                if (!ask) return undefined;
+                const buttons = [...ask.querySelectorAll("button")].filter((b) => b.getClientRects().length).map((b) => {
+                  const r = b.getBoundingClientRect();
+                  return { name: b.dataset.format || b.id, text: b.textContent, dimmed: b.getAttribute("aria-disabled") === "true",
+                    rect: { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy } };
+                });
+                const h = root.querySelector("#dm").getBoundingClientRect();
+                const quality = root.querySelector("#quality");
+                const qualities = quality && !quality.hidden ? [...quality.querySelectorAll("option")].map((o) => o.textContent) : [];
+                return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "", qualities,
+                  // The helper's own button, where it is now (it moves beside the pop-up in a small frame).
+                  helper: { left: h.left + dx, top: h.top + dy, right: h.right + dx, bottom: h.bottom + dy },
+                  // The pop-up's own box, for the gap between it and the button.
+                  box: (() => { const a = ask.getBoundingClientRect(); return { left: a.left + dx, top: a.top + dy, right: a.right + dx, bottom: a.bottom + dy }; })() };
+              })(),
+              // A player's own context menu while it shows (Vimeo's: "View keyboard shortcuts"), for the test that a
+              // press on the helper doesn't open it too.
+              menu: [...document.querySelectorAll('[class*="ContextMenu"]')]
+                .filter((m) => m.getClientRects().length && getComputedStyle(m).visibility !== "hidden" && getComputedStyle(m).opacity !== "0")
+                .map((m) => m.innerText.trim()).filter(Boolean).join(" | "),
             };
           },
         }).catch((e) => [{ result: { error: String(e) } }]);

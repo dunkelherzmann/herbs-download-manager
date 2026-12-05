@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::mkv;
 use super::mp4::{self, FragmentedTrack};
 use super::ts::{Codec, Demuxer, Pes, Stream};
 use super::{JoinError, Kind, Spool, Track};
@@ -16,6 +17,8 @@ enum Source {
     /// Packed audio: each piece one run of sound frames, its time in the ID3 tag in front.
     Packed { streams: BTreeMap<u16, Stream> },
     Fragments { tracks: Vec<FragmentedTrack> },
+    /// A whole MP4 file's tracks, their samples where they lie in it (the spool is the file).
+    Whole { tracks: Vec<Track> },
 }
 
 pub struct Joiner {
@@ -23,6 +26,8 @@ pub struct Joiner {
     sources: Vec<Source>,
     /// Only the sound is kept (the picture's tracks are left out of the file).
     sound_only: bool,
+    /// Written as Matroska (`.mkv`) instead of MP4.
+    mkv: bool,
     /// Only the first whole picture is kept: a still for a preview.
     still: bool,
     /// Subtitles written as their own tracks beside the picture and sound.
@@ -33,6 +38,8 @@ pub struct Joiner {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Written {
     Mp4,
+    /// Matroska: the same samples as the MP4 would hold.
+    Mkv,
     /// Sound only, in MPEG audio (MP3): its frames one after the other, as the stream had them.
     Mp3,
 }
@@ -44,12 +51,24 @@ const JUMP_SECONDS: f64 = 10.0;
 impl Joiner {
     /// The pieces' bytes wait in `spool_path` until `finish`.
     pub fn new(spool_path: &Path) -> Result<Joiner, JoinError> {
-        Ok(Joiner { spool: Spool::create(spool_path)?, sources: Vec::new(), sound_only: false, still: false, subtitles: Vec::new() })
+        Ok(Joiner { spool: Spool::create(spool_path)?, sources: Vec::new(), sound_only: false, mkv: false, still: false, subtitles: Vec::new() })
+    }
+
+    /// A whole MP4 file (progressive, not a stream's pieces), read where it lies to be written again as Matroska or
+    /// as its sound alone (the format choice): nothing is re-encoded. `Err` when it isn't an MP4 whose index is whole.
+    pub fn whole(path: &Path) -> Result<Joiner, JoinError> {
+        let tracks = mp4::read_whole(&mut std::fs::File::open(path)?)?;
+        Ok(Joiner { spool: Spool::open(path)?, sources: vec![Source::Whole { tracks }], sound_only: false, mkv: false, still: false, subtitles: Vec::new() })
     }
 
     /// Keeps only the sound: the file is an `.m4a` (or `.mp3`), with no picture.
     pub fn sound_only(&mut self) {
         self.sound_only = true;
+    }
+
+    /// Writes Matroska (`.mkv`) instead of MP4: the same samples, never re-encoded. Sound only stays `.m4a` or `.mp3`.
+    pub fn mkv(&mut self) {
+        self.mkv = true;
     }
 
     /// Subtitles to add as tracks, each labelled with its language (left out with sound only or a still).
@@ -91,12 +110,14 @@ impl Joiner {
             } else if packed(data).is_some() {
                 Source::Packed { streams: BTreeMap::new() }
             } else {
-                return Err(JoinError::Damaged("A piece is neither MPEG-TS, MP4 with an init section, nor AAC or MP3 sound".into()));
+                return Err(JoinError::Damaged(crate::language::text("media.join.unknownPiece")));
             };
         }
         let spool = &mut self.spool;
         match &mut self.sources[source] {
             Source::Unknown => unreachable!(),
+            // A whole file has no pieces to follow it.
+            Source::Whole { .. } => return Err(JoinError::Damaged(crate::language::text("media.join.unknownPiece"))),
             Source::Fragments { tracks } => {
                 let before: Vec<usize> = tracks.iter().map(|t| t.track.samples.len()).collect();
                 mp4::read_fragments(data, tracks, spool)?;
@@ -107,7 +128,7 @@ impl Joiner {
             }
             Source::Packed { streams } => {
                 let Some((stream_type, pts, body)) = packed(data) else {
-                    return Err(JoinError::Damaged("A piece of the sound is neither AAC nor MP3".into()));
+                    return Err(JoinError::Damaged(crate::language::text("media.join.unknownSound")));
                 };
                 if discontinuity {
                     streams.values_mut().for_each(Stream::restart_clock);
@@ -147,6 +168,12 @@ impl Joiner {
                 Source::Fragments { tracks: t } => {
                     tracks.extend(t.into_iter().map(|t| (t.track, false)).filter(|(t, _)| !t.samples.is_empty() && wanted(t.kind)))
                 }
+                Source::Whole { tracks: t } => {
+                    tracks.extend(t.into_iter().filter(|t| wanted(t.kind)).map(|t| {
+                        let mp3 = mkv::is_mp3(&t.entry);
+                        (t, mp3)
+                    }))
+                }
                 Source::Ts { streams, .. } | Source::Packed { streams } => {
                     for s in streams.into_values().filter(|s| wanted(s.kind())) {
                         let mp3 = s.codec == Codec::Mpeg;
@@ -178,8 +205,8 @@ impl Joiner {
         let mut tracks: Vec<Track> = tracks.into_iter().map(|(t, _)| t).collect();
         if self.still {
             // The first picture that stands on its own (a key frame), shown for a moment.
-            let mut video = tracks.into_iter().find(|t| t.kind == Kind::Video).ok_or_else(|| JoinError::Damaged("This stream has no picture".into()))?;
-            let first = *video.samples.iter().find(|s| s.sync).ok_or_else(|| JoinError::Damaged("The piece has no whole picture".into()))?;
+            let mut video = tracks.into_iter().find(|t| t.kind == Kind::Video).ok_or_else(|| JoinError::Damaged(crate::language::text("media.noPicture")))?;
+            let first = *video.samples.iter().find(|s| s.sync).ok_or_else(|| JoinError::Damaged(crate::language::text("media.join.noWholePicture")))?;
             video.samples = vec![super::Sample { dts: 0, cts: 0, duration: video.timescale.max(1), ..first }];
             video.edit = None;
             tracks = vec![video];
@@ -206,9 +233,55 @@ impl Joiner {
                 }
             }
         }
+        if self.mkv && !self.sound_only && !self.still {
+            mkv::write(path, &tracks, &mut self.spool)?;
+            return Ok(Written::Mkv);
+        }
         mp4::write(path, &tracks, &mut self.spool)?;
         Ok(Written::Mp4)
     }
+}
+
+/// A whole video file just downloaded, saved in the format chosen for it (`choice.mkv`, `choice.sound_only`): written
+/// beside it under the name the format gives (`.mkv`; `.m4a`, or `.mp3` for MP3 sound), never over another file, and
+/// the file it came as removed. Returns where it is now: `file` itself, kept as it came, when it isn't an MP4 or
+/// can't be written so (a codec Matroska doesn't take, no sound), since nothing is lost that way.
+pub fn save_whole_as(file: &Path, choice: &super::StreamChoice) -> std::path::PathBuf {
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name().map(|n| n.to_string_lossy().into_owned())) else {
+        return file.to_path_buf();
+    };
+    if !(choice.mkv || choice.sound_only) {
+        return file.to_path_buf();
+    }
+    let wanted = if choice.sound_only { super::sound_only_name(&name) } else { super::mkv_name(&name) };
+    let wanted = crate::names::fit(folder, &wanted);
+    let saving = crate::transfer::unique_path(folder, &format!("{wanted}.hdjoin"));
+    let attempt = || -> Result<Written, JoinError> {
+        let mut joiner = Joiner::whole(file)?;
+        if choice.sound_only {
+            joiner.sound_only();
+        } else {
+            joiner.mkv();
+        }
+        joiner.finish(&saving)
+    };
+    let written = match attempt() {
+        Ok(w) => w,
+        Err(_) => {
+            let _ = std::fs::remove_file(&saving);
+            return file.to_path_buf();
+        }
+    };
+    // MP3 sound is kept as it came, under its own extension; the name is fitted again for it.
+    let wanted = if written == Written::Mp3 { Path::new(&wanted).with_extension("mp3").to_string_lossy().into_owned() } else { wanted };
+    // A name in use gets a number ("Rain (2).mkv"): nothing is replaced.
+    let dest = crate::transfer::unique_path(folder, &wanted);
+    if std::fs::rename(&saving, &dest).is_err() {
+        let _ = std::fs::remove_file(&saving);
+        return file.to_path_buf();
+    }
+    let _ = std::fs::remove_file(file);
+    dest
 }
 
 /// Timestamps that went back or jumped ahead: the piece just read (each stream's samples from `before` on) follows
@@ -307,5 +380,5 @@ pub fn decrypt_aes128(data: &[u8], key: &[u8; 16], iv: &[u8; 16]) -> Result<Vec<
     use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
     cbc::Decryptor::<aes::Aes128>::new(key.into(), iv.into())
         .decrypt_padded_vec_mut::<Pkcs7>(data)
-        .map_err(|_| JoinError::Damaged("A piece couldn't be decrypted with its key".into()))
+        .map_err(|_| JoinError::Damaged(crate::language::text("media.join.cantDecrypt")))
 }

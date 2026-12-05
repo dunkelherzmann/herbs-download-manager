@@ -89,6 +89,98 @@ fn a_stream_link_downloads_its_pieces_and_joins_them() {
 }
 
 #[test]
+fn a_stream_chosen_as_mkv_is_joined_into_matroska() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    let dir = folder("mkv");
+    let m = Manager::open(&dir).unwrap();
+    let mkv = Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Rain.mp4".into()),
+                                 connections: 4, start: true, choice: mkv, ..NewDownload::default() });
+    let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
+    assert_eq!(row.name, "Rain.mkv", "named .mkv from the start");
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    let bytes = std::fs::read(dir.join("files/Rain.mkv")).unwrap();
+    assert_eq!(&bytes[..4], &[0x1a, 0x45, 0xdf, 0xa3], "a Matroska file");
+    assert!(!dir.join("files/Rain.mp4").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// A whole video file (progressive MP4) with a format chosen (Herbert's format choice, 2026-12-04): downloaded as it
+/// comes, then saved as Matroska or as its sound, exactly as `Joiner::whole` writes it, and the MP4 removed. A file
+/// that isn't an MP4 stays as it came.
+#[test]
+fn a_whole_mp4_file_chosen_as_mkv_or_its_sound_is_saved_so_once_downloaded() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "progressive", None);
+    serve(&s, "h264-ts", None);
+    let dir = folder("whole");
+    let files = dir.join("files");
+    let m = Manager::open(&dir).unwrap();
+    let directly = |file: &str, mkv: bool, out: &str| {
+        let mut j = Joiner::whole(&fixtures().join("progressive").join(file)).unwrap();
+        if mkv { j.mkv() } else { j.sound_only() }
+        j.finish(&dir.join(out)).unwrap();
+        std::fs::read(dir.join(out)).unwrap()
+    };
+    let add = |url: &str, name: &str, choice: hd_core::media::StreamChoice| {
+        let id = m.add(NewDownload { url: s.url(url), folder: files.clone(), name: Some(name.into()), connections: 4, start: true,
+                                     choice: Some(choice), ..NewDownload::default() });
+        wait_for(&m, id, "finished", |s| *s == Status::Finished);
+        m.rows().into_iter().find(|r| r.id == id).unwrap()
+    };
+    let mkv = hd_core::media::StreamChoice { mkv: true, ..Default::default() };
+    let sound = hd_core::media::StreamChoice { sound_only: true, ..Default::default() };
+
+    // Its index last, as a camera writes it: as Matroska.
+    let row = add("/progressive/moov-last.mp4", "Rain.mp4", mkv.clone());
+    assert_eq!(row.name, "Rain.mkv");
+    assert_eq!(row.path.as_deref(), Some(files.join("Rain.mkv").as_path()));
+    assert_eq!(std::fs::read(files.join("Rain.mkv")).unwrap(), directly("moov-last.mp4", true, "rain.mkv"));
+    assert_eq!(row.downloaded, std::fs::metadata(files.join("Rain.mkv")).unwrap().len(), "the saved file's own size");
+    assert!(!files.join("Rain.mp4").exists(), "the MP4 it came as is gone");
+
+    // Its sound: AAC as .m4a, MP3 as .mp3.
+    let row = add("/progressive/h264-aac.mp4", "Talk.mp4", sound.clone());
+    assert_eq!(row.name, "Talk.m4a");
+    assert_eq!(std::fs::read(files.join("Talk.m4a")).unwrap(), directly("h264-aac.mp4", false, "talk.m4a"));
+    let row = add("/progressive/h264-mp3.mp4", "Song.mp4", sound);
+    assert_eq!(row.name, "Song.mp3");
+    assert_eq!(std::fs::read(files.join("Song.mp3")).unwrap(), directly("h264-mp3.mp4", false, "song.mp3"));
+    assert!(!files.join("Song.mp4").exists() && !files.join("Song.m4a").exists());
+
+    // MP3 chosen (§15): AAC sound taken out, then converted; MP3 sound kept as it came. The MP4 and .m4a go.
+    let mp3 = hd_core::media::StreamChoice { mp3: true, ..Default::default() };
+    let row = add("/progressive/h264-aac.mp4", "Speech.mp4", mp3.clone());
+    assert_eq!(row.name, "Speech.mp3");
+    assert!(hd_core::media::mp3::is_mp3(&files.join("Speech.mp3")));
+    assert!(!files.join("Speech.mp4").exists() && !files.join("Speech.m4a").exists());
+    let row = add("/progressive/h264-mp3.mp4", "Tune.mp4", mp3);
+    assert_eq!(row.name, "Tune.mp3");
+    assert_eq!(std::fs::read(files.join("Tune.mp3")).unwrap(), directly("h264-mp3.mp4", false, "tune.mp3"), "not re-encoded");
+
+    // A name in use is never replaced: the new file gets another.
+    std::fs::write(files.join("Clip.mkv"), b"mine").unwrap();
+    let row = add("/progressive/h264-aac.mp4", "Clip.mp4", mkv.clone());
+    assert_ne!(row.name, "Clip.mkv");
+    assert!(row.name.ends_with(".mkv"), "{}", row.name);
+    assert_eq!(std::fs::read(files.join("Clip.mkv")).unwrap(), b"mine");
+    assert_eq!(std::fs::read(files.join(&row.name)).unwrap(), directly("h264-aac.mp4", true, "clip.mkv"));
+
+    // Not an MP4 (MPEG-TS): kept as it came, under its own name.
+    let row = add("/h264-ts/s0.ts", "piece.ts", mkv);
+    assert_eq!(row.name, "piece.ts");
+    assert_eq!(std::fs::read(files.join("piece.ts")).unwrap(), std::fs::read(fixtures().join("h264-ts/s0.ts")).unwrap());
+    // MP3 chosen for one (`hdm add --mp3` on any link): finished, kept as it came, with no sound taken out to convert.
+    let row = add("/h264-ts/s1.ts", "other.ts", hd_core::media::StreamChoice { mp3: true, ..Default::default() });
+    assert_eq!(row.name, "other.ts");
+    assert_eq!(std::fs::read(files.join("other.ts")).unwrap(), std::fs::read(fixtures().join("h264-ts/s1.ts")).unwrap());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+#[test]
 fn a_paused_stream_continues_with_the_pieces_it_has() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
@@ -295,6 +387,36 @@ fn sound_only_downloads_just_the_sound_track() {
     assert_eq!(row.name, "song.mp3");
     assert_eq!(std::fs::read(dir.join("files/song.mp3")).unwrap(), sound_directly("mp3-ts", "", &dir));
     assert!(!dir.join("files/song.m4a").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+#[test]
+fn mp3_chosen_converts_aac_sound_and_keeps_mp3_sound_as_it_came() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    serve(&s, "mp3-ts", None);
+    let dir = folder("mp3-chosen");
+    let m = Manager::open(&dir).unwrap();
+    let mp3 = Some(hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() });
+
+    // AAC sound (§15.9): named .mp3 from the start, and an MP3 once it's finished; no .m4a left beside it.
+    let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Tone.mp4".into()),
+                                 connections: 4, start: true, choice: mp3.clone(), ..NewDownload::default() });
+    assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().name, "Tone.mp3", "named as it will be saved");
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
+    assert_eq!(row.path.as_deref(), Some(dir.join("files/Tone.mp3").as_path()));
+    assert!(hd_core::media::mp3::is_mp3(&dir.join("files/Tone.mp3")));
+    assert_eq!(row.size, Some(std::fs::metadata(dir.join("files/Tone.mp3")).unwrap().len()), "the MP3's own size");
+    let names: Vec<_> = std::fs::read_dir(dir.join("files")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(names, ["Tone.mp3"]);
+
+    // MP3 sound: kept as the stream had it, not re-encoded.
+    let id = m.add(NewDownload { url: s.url("/mp3-ts/index.m3u8"), folder: dir.join("files"), name: Some("song.mp4".into()),
+                                 connections: 4, start: true, choice: mp3, ..NewDownload::default() });
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    assert_eq!(std::fs::read(dir.join("files/song.mp3")).unwrap(), sound_directly("mp3-ts", "", &dir));
     assert!(m.quit(Duration::from_secs(5)));
 }
 

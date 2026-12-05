@@ -69,10 +69,10 @@ impl Manager {
     /// Replace in New Download, for a file that isn't in the list: it goes to the Trash, so replacing can be undone
     /// (Restore puts the file back, without a download).
     pub fn trash_file(&self, file: &Path) -> std::io::Result<()> {
-        let trash = self.app_trash().ok_or_else(|| std::io::Error::other("there's no Trash"))?;
+        let trash = self.app_trash().ok_or_else(|| std::io::Error::other(crate::language::text("trash.error.none")))?;
         match new_item(&trash, None, None, &[file.to_path_buf()]) {
             (Some(_), _) => Ok(()),
-            _ => Err(std::io::Error::other(format!("{} couldn't go to the Trash", file.display()))),
+            _ => Err(std::io::Error::other(crate::language::text_with("trash.error.cantGo", &[("file", &file.display().to_string())]))),
         }
     }
 
@@ -142,12 +142,12 @@ impl Manager {
     /// meanwhile) and its download back into the list, paused if it was unfinished. Returns why an item couldn't
     /// come back, one line each.
     pub fn restore_from_trash(&self, ids: &[u64]) -> Vec<String> {
-        let Some(trash) = self.app_trash() else { return vec!["There's no Trash.".into()] };
+        let Some(trash) = self.app_trash() else { return vec![crate::language::text("trash.missing")] };
         let mut problems = Vec::new();
         for &id in ids {
             let dir = trash.join(id.to_string());
             let Some(mut item) = read_item(&dir) else {
-                problems.push(format!("Item {id} isn't in the Trash any more."));
+                problems.push(crate::language::text_with("trash.itemGone", &[("id", &id.to_string())]));
                 continue;
             };
             let originals = item.files.clone();
@@ -174,7 +174,7 @@ impl Manager {
                 match move_with_retries(&from, file) {
                     Ok(()) => back.push((file.clone(), from)),
                     Err(e) => {
-                        problems.push(format!("{} couldn't be put back: {e}", file.display()));
+                        problems.push(crate::language::text_with("trash.cantPutBack", &[("file", &file.display().to_string()), ("error", &e.to_string())]));
                         break;
                     }
                 }

@@ -63,7 +63,13 @@ val browserAssets by tasks.registering {
         File(hdm, "manifest.json").writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(m)))
     }
 }
-tasks.named("preBuild") { dependsOn(buildCore, testAssets, browserAssets) }
+// About's Licence (enhancements.md, the "as is" notice): the repository's LICENSE, word for word.
+val appAssets by tasks.registering(Sync::class) {
+    description = "Copies LICENSE into the app's assets for About's Licence."
+    from("../../LICENSE")
+    into("build/app-assets")
+}
+tasks.named("preBuild") { dependsOn(buildCore, testAssets, browserAssets, appAssets) }
 
 android {
     namespace = "com.herbertcisneros.herbsdownloadmanager"
@@ -88,6 +94,7 @@ android {
     sourceSets["main"].kotlin.directories += "build/core/kotlin"
     sourceSets["main"].jniLibs.directories += "build/core/jniLibs"
     sourceSets["main"].assets.directories += "build/browser/assets"
+    sourceSets["main"].assets.directories += "build/app-assets"
     // The feature tests every app runs (tests/features.scenario), for FeaturesTest.
     sourceSets["androidTest"].assets.directories += "build/test-assets"
     packaging { jniLibs { useLegacyPackaging = true } }

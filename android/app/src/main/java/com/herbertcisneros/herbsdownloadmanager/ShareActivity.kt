@@ -29,7 +29,7 @@ class ShareActivity : ComponentActivity() {
             startActivity(
                 Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_LINKS)
                     .putStringArrayListExtra(MainActivity.EXTRA_LINKS, ArrayList(links))
-                    .putExtra(MainActivity.EXTRA_FROM, "a shared text")
+                    .putExtra(MainActivity.EXTRA_FROM, t("share.sharedText"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             finish()
@@ -40,7 +40,7 @@ class ShareActivity : ComponentActivity() {
         ui.askPermissions = askPermissions
         ui.newDownload = NewRequest(links[0])
         ui.onAdded = { name, started ->
-            Toast.makeText(this, if (started) "Downloading $name" else "Added to the queue: $name", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (started) t("share.downloading", "name" to name) else t("share.addedToQueue", "name" to name), Toast.LENGTH_SHORT).show()
         }
         setContent {
             HdmTheme {

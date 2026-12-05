@@ -1,5 +1,8 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
+
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,12 +85,13 @@ fun TabsScreen(ui: Ui) {
         TabScaffoldTabs(ui, incognito, normal.size, private.size, tinted, onSection = { incognito = it }) { pad ->
             val list = if (incognito) private else normal
             MaterialTheme(colorScheme = listScheme) { Surface(Modifier.padding(pad).fillMaxSize(), color = listScheme.surface) {
-            LazyColumn(Modifier.fillMaxSize().testTag("tabs")) {
+            // A current tab's card in the first row stands clear of the band.
+            LazyColumn(Modifier.fillMaxSize().testTag("tabs"), contentPadding = PaddingValues(top = 8.dp)) {
                 items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
                 item {
                     Text(
-                        if (incognito) "Leave closes every incognito tab and deletes their cookies."
-                        else "Tap a tab to show it. Downloads always stays; the others come back after a restart.",
+                        if (incognito) t("tabs.hintIncognito")
+                        else t("tabs.hint"),
                         Modifier.fillMaxWidth().padding(24.dp), fontSize = 13.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -105,15 +109,15 @@ private fun TabScaffoldTabs(
     androidx.compose.material3.Scaffold(
         topBar = {
             Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     // Tabs | Incognito as one two-part switch across the title row [96].
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(!incognito, { onSection(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {},
-                                        modifier = Modifier.semantics { contentDescription = "Tabs, $normal open" }) { Text("Tabs $normal") }
+                                        modifier = Modifier.semantics { contentDescription = t("tabs.tabsDescription", "n" to normal) }) { Text(t("tabs.tabsCount", "n" to normal)) }
                         SegmentedButton(incognito, { onSection(true) }, SegmentedButtonDefaults.itemShape(1, 2), icon = {},
-                                        modifier = Modifier.semantics { contentDescription = "Incognito, $private open" }.testTag("incognito-section")) {
+                                        modifier = Modifier.semantics { contentDescription = t("tabs.incognitoDescription", "n" to private) }.testTag("incognito-section")) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(IncognitoIcon, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (private == 0) "Incognito" else "Incognito $private")
+                                Icon(IncognitoIcon, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (private == 0) t("tabs.incognito") else t("tabs.incognitoCount", "n" to private))
                             }
                         }
                     }
@@ -127,21 +131,21 @@ private fun TabScaffoldTabs(
                         if (incognito) {
                             OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp),
                                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Leave", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
+                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.leave"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
                             Spacer(Modifier.weight(1f))
                             // In the violet of the strip (tabs.png, third).
                             Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp),
                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                                                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
-                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Incognito Tab", fontWeight = FontWeight.Bold)
+                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.newIncognitoTab"), fontWeight = FontWeight.Bold)
                             }
                         } else {
                             OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp),
                                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Close All", fontWeight = FontWeight.Bold) }
+                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.closeAll"), fontWeight = FontWeight.Bold) }
                             Spacer(Modifier.weight(1f))
                             Button(onClick = { ui.newTab() }, modifier = Modifier.height(40.dp)) {
-                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("New Tab", fontWeight = FontWeight.Bold)
+                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.newTab"), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -157,33 +161,44 @@ private fun TabScaffoldTabs(
 /** A tab's row: its kind's icon, its title, a line, ✕ (none on Downloads); the tab in sight tinted, with a bar. */
 @Composable
 private fun TabRow(ui: Ui, tab: AppTab) {
-    val (icon, title, line) = describe(ui, tab)
     val current = tab.id == ui.currentId
+    // An incognito tab in sight: a card in the violet tint, light words on it (tabs.png's incognito colours).
+    if (current && (tab.root as? Screen.Web)?.incognito == true) MaterialTheme(colorScheme = incognitoScheme()) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            // The stripe in the card's light words, so it stands out of the violet.
+            TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+    else TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun TabRowContent(ui: Ui, tab: AppTab, current: Boolean, card: Color, bar: Color) {
+    val (icon, title, line) = describe(ui, tab)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 2.dp)
-            .background(if (current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp, vertical = 2.dp)
+            .background(if (current) card else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable { ui.switchTo(tab.id) }
-            .semantics { if (current) stateDescription = "current tab" }
+            .semantics { if (current) stateDescription = t("tabs.currentTab") }
             .testTag("tab:$title"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) bar else Color.Transparent, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(10.dp))
-        // A page: its site's letter on a tile (tabs.png); other tabs their kind's icon.
-        val site = (tab.root as? Screen.Web)?.takeIf { !it.incognito }?.let { w ->
+        // On a grey tile (tabs.svg): a page its site's letter, incognito too; other tabs their kind's icon.
+        val site = (tab.root as? Screen.Web)?.let { w ->
             Uri.parse(Browser.pages[w.page]?.url ?: tab.savedUrl).host?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
         }
-        if (site != null) Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
-                              contentAlignment = Alignment.Center) {
-            Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            if (site != null) Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        else Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (site != null) 10.dp else 14.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (tab.id != 0L) TipButton(Icons.Outlined.Close, "Close tab $title", "Close Tab: close “$title” (Undo brings it back)") { ui.close(tab.id) }
+        if (tab.id != 0L) TipButton(Icons.Outlined.Close, t("tabs.close.label", "title" to title), t("tabs.close.tip", "title" to title)) { ui.close(tab.id) }
         else Spacer(Modifier.width(48.dp))
     }
 }
@@ -193,27 +208,27 @@ private fun TabRow(ui: Ui, tab: AppTab) {
 private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
     val rows by ui.model.rows.collectAsState()
     return when (val r = tab.root) {
-        Screen.Main -> Triple(Icons.Outlined.MoveToInbox, "Downloads",
-            "${rows.size} download${if (rows.size == 1) "" else "s"}" + rows.count { it.status.isRunning }.let { if (it > 0) " · $it running" else "" })
-        Screen.Settings -> Triple(Icons.Outlined.Settings, "Settings", when (tab.stack.last()) { Screen.SignIns -> "Sign-ins"; Screen.SitePermissions -> "Site permissions"; else -> "" })
-        Screen.Trash -> Triple(Icons.Outlined.Delete, "Trash", "")
-        Screen.History -> Triple(Icons.Outlined.History, "History", "")
-        Screen.Favorites -> Triple(Icons.Outlined.StarOutline, "Favorites", "")
-        is Screen.AddLinks -> Triple(Icons.AutoMirrored.Outlined.List, "Add Links", r.from)
+        Screen.Main -> Triple(Icons.Outlined.MoveToInbox, t("tabs.downloads"),
+            tn("tabs.downloadCount", rows.size) + rows.count { it.status.isRunning }.let { if (it > 0) " · " + t("tabs.running", "n" to it) else "" })
+        Screen.Settings -> Triple(Icons.Outlined.Settings, t("tabs.settings"), when (tab.stack.last()) { Screen.SignIns -> t("tabs.signIns"); Screen.SitePermissions -> t("tabs.sitePermissions"); Screen.Language -> t("languages.title"); else -> tab.settingsGroup })
+        Screen.Trash -> Triple(Icons.Outlined.Delete, t("tabs.trash"), "")
+        Screen.History -> Triple(Icons.Outlined.History, t("tabs.history"), "")
+        Screen.Favorites -> Triple(Icons.Outlined.StarOutline, t("tabs.favorites"), "")
+        is Screen.AddLinks -> Triple(Icons.AutoMirrored.Outlined.List, t("tabs.addLinks"), r.from)
         is Screen.Detail -> {
             val row = rows.firstOrNull { it.id == r.id }
-            Triple(row?.let { kindIcon(it.kind) } ?: Icons.Outlined.Inbox, row?.name ?: "Download",
-                   "Download" + (row?.fraction?.let { " · ${(it * 100).toInt()}%" } ?: ""))
+            Triple(row?.let { kindIcon(it.kind) } ?: Icons.Outlined.Inbox, row?.name ?: t("tabs.download"),
+                   t("tabs.download") + (row?.fraction?.let { " · ${(it * 100).toInt()}%" } ?: ""))
         }
         is Screen.Web -> {
             val page = Browser.pages[r.page]
             val url = page?.url ?: tab.savedUrl
             val host = Uri.parse(url).host.orEmpty()
-            val title = (page?.title ?: tab.savedTitle).ifEmpty { host.ifEmpty { "New tab" } }
+            val title = (page?.title ?: tab.savedTitle).ifEmpty { host.ifEmpty { t("tabs.newTabTitle") } }
             val found = page?.let { foundCount(it) } ?: 0
             Triple(if (r.incognito) IncognitoIcon else Icons.Outlined.Public, title,
-                   listOf(host, if (found > 0) "$found found" else "").filter { it.isNotEmpty() }.joinToString(" · "))
+                   listOf(host, if (found > 0) t("tabs.found", "n" to found) else "").filter { it.isNotEmpty() }.joinToString(" · "))
         }
-        Screen.SignIns, Screen.SitePermissions, Screen.Browse -> Triple(Icons.Outlined.Settings, "Settings", "")
+        Screen.SignIns, Screen.SitePermissions, Screen.Language, Screen.Browse -> Triple(Icons.Outlined.Settings, t("tabs.settings"), "")
     }
 }

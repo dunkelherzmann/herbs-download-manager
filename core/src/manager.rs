@@ -40,6 +40,11 @@ impl Status {
 /// What the system calls the place deleted files go, for messages: the Recycle Bin on Windows, the Trash elsewhere.
 pub const TRASH: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
 
+/// `TRASH` in the language in use.
+pub fn trash_name() -> String {
+    crate::language::text(if cfg!(windows) { "trash.recycleBin" } else { "trash.trash" })
+}
+
 /// One download as saved.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -554,12 +559,30 @@ impl Manager {
             self.cancel_early(token);
         }
         let stream = new.stream || crate::media::download::is_stream_link(&new.url);
-        // A stream's name is known now (it's joined under it at the end); a file's comes from the server.
-        let choice = stream.then(|| new.choice.unwrap_or_else(|| self.settings().stream_choice()));
+        // A stream's name is known now (it's joined under it at the end); a file's comes from the server. A whole file
+        // keeps only a format chosen for it (MKV, or its sound), applied once it's downloaded (`save_whole_as`).
+        let choice = if stream {
+            Some(new.choice.unwrap_or_else(|| self.settings().stream_choice()))
+        } else {
+            // MP3 takes the sound out first (an MP3 inside the MP4 is kept as it is), then converts it if need be.
+            new.choice.filter(|c| c.mkv || c.sound_only || c.mp3).map(|c| crate::media::StreamChoice {
+                sound_only: c.sound_only || c.mp3,
+                mp3: c.mp3,
+                mkv: c.mkv && !c.sound_only && !c.mp3,
+                ..Default::default()
+            })
+        };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
-        // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined).
+        // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined); MP3 chosen, as `.mp3`.
+        let choice = choice.map(|mut c| {
+            c.sound_only |= c.mp3;
+            c.mkv &= !c.sound_only;
+            c
+        });
         let name = match &choice {
-            Some(c) if c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
+            Some(c) if stream && c.mp3 => name.map(|n| crate::media::mp3_name(&n)),
+            Some(c) if stream && c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
+            Some(c) if stream && c.mkv => name.map(|n| crate::media::mkv_name(&n)),
             _ => name,
         };
         // A section is named after the part it holds.
@@ -623,7 +646,7 @@ impl Manager {
     }
 
     fn start(&self, id: u64) {
-        let (req, running, stream) = {
+        let (req, running, stream, format) = {
             let mut slots = self.inner.slots.lock().unwrap();
             let mut early = self.inner.early.lock().unwrap();
             let Some(slot) = slots.iter_mut().chain(early.iter_mut()).find(|s| s.entry.id == id) else { return };
@@ -662,6 +685,8 @@ impl Manager {
                 choice: e.choice.clone().unwrap_or_default(),
                 dress: e.dress.clone(),
             });
+            // A whole file's format, applied once it's downloaded.
+            let format = e.choice.clone().filter(|c| !e.stream && (c.mkv || c.sound_only));
             let progress = Progress::new();
             // A stream counts the pieces already in its parts folder itself.
             progress.downloaded.store(if e.stream { 0 } else { e.downloaded }, Ordering::SeqCst);
@@ -677,15 +702,50 @@ impl Manager {
             slot.entry.status = Status::Connecting;
             slot.entry.needs_login = None;
             slot.running = Some(running.clone());
-            (req, running, stream)
+            (req, running, stream, format)
         };
         let this = Manager { _runtime: None, ..self.clone() };
         let tuning = self.inner.tuning.clone();
         let client = self.client.clone();
         self.handle.spawn(async move {
+            let mut mp3 = stream.as_ref().is_some_and(|s| s.choice.mp3) || format.as_ref().is_some_and(|c| c.mp3);
             let outcome = match stream {
                 Some(s) => crate::media::download::download(&client, s, running.progress.clone(), running.control.clone()).await,
                 None => transfer::download(&client, req, tuning, running.progress.clone(), running.control.clone()).await,
+            };
+            // A whole file with a format chosen is saved so now. The new file isn't the one a checksum verified.
+            let outcome = match (outcome, format) {
+                (Outcome::Finished(path), Some(format)) => {
+                    let original = path.clone();
+                    let saved = tokio::task::spawn_blocking(move || crate::media::join::save_whole_as(&path, &format)).await;
+                    match saved {
+                        Ok(saved) => {
+                            if saved != original {
+                                *running.progress.verified.lock().unwrap() = None;
+                            } else {
+                                // Not an MP4 (a FLAC, a page, a zip): kept as it came, as any other whole file, with
+                                // no sound taken out to make an MP3 of.
+                                mp3 = false;
+                            }
+                            Outcome::Finished(saved)
+                        }
+                        Err(e) => Outcome::Failed(crate::language::text_with("media.joinStopped", &[("error", &e.to_string())])),
+                    }
+                }
+                (outcome, _) => outcome,
+            };
+            // MP3 chosen: the saved sound (a stream's, or a whole file's taken out above) becomes an MP3 while the row
+            // shows Finishing (§15).
+            let outcome = match outcome {
+                Outcome::Finished(path) if mp3 => {
+                    running.progress.finishing.store(true, Ordering::SeqCst);
+                    match tokio::task::spawn_blocking(move || crate::media::mp3::finish(&path)).await {
+                        Ok(Ok(path)) => Outcome::Finished(path),
+                        Ok(Err(e)) => Outcome::Failed(e),
+                        Err(e) => Outcome::Failed(crate::language::text_with("media.mp3.encoder", &[("error", &e.to_string())])),
+                    }
+                }
+                other => other,
             };
             this.finished(id, &running, outcome);
         });
@@ -1130,7 +1190,7 @@ impl Manager {
     pub fn rename_file(&self, id: u64, name: &str) -> Result<PathBuf, String> {
         let name = name.trim();
         if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) || (cfg!(windows) && name.contains([':', '*', '?', '"', '<', '>', '|'])) {
-            return Err("That isn't a file name".into());
+            return Err(crate::language::text("error.notFileName"));
         }
         let dest = self.finished_file(id)?;
         let folder = dest.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -1149,14 +1209,14 @@ impl Manager {
         let same_file = target.parent() == dest.parent()
             && target.to_string_lossy().to_lowercase() == dest.to_string_lossy().to_lowercase();
         if target.exists() && !same_file {
-            return Err(format!("A file named “{shown}” is already there"));
+            return Err(crate::language::text_with("error.fileExists", &[("name", &shown)]));
         }
         if let Err(e) = std::fs::rename(&dest, target) {
             // Another drive: copy, then remove the original once the copy is whole.
             let copied = std::fs::copy(&dest, target).and_then(|n| {
                 let size = std::fs::metadata(&dest)?.len();
                 if n != size {
-                    return Err(std::io::Error::other("the copy is incomplete"));
+                    return Err(std::io::Error::other(crate::language::text("error.copyIncomplete")));
                 }
                 if let Ok(t) = std::fs::metadata(&dest).and_then(|m| m.modified())
                     && let Ok(f) = std::fs::OpenOptions::new().write(true).open(target)
@@ -1170,8 +1230,11 @@ impl Manager {
                 if dest.exists() {
                     let _ = std::fs::remove_file(target);
                 }
-                return Err(format!("Can't move “{}”: {}", dest.file_name().unwrap_or_default().to_string_lossy(),
-                                   if e.kind() == std::io::ErrorKind::CrossesDevices { copy } else { e }));
+                let cause = if e.kind() == std::io::ErrorKind::CrossesDevices { copy } else { e };
+                return Err(crate::language::text_with(
+                    "error.cantMove",
+                    &[("name", &dest.file_name().unwrap_or_default().to_string_lossy()), ("error", &cause.to_string())],
+                ));
             }
         }
         {
@@ -1190,11 +1253,11 @@ impl Manager {
 
     fn finished_file(&self, id: u64) -> Result<PathBuf, String> {
         let slots = self.inner.slots.lock().unwrap();
-        let e = &slots.iter().find(|s| s.entry.id == id).ok_or("That download is no longer in the list")?.entry;
+        let e = &slots.iter().find(|s| s.entry.id == id).ok_or_else(|| crate::language::text("error.downloadGone"))?.entry;
         match (&e.status, &e.dest) {
             (Status::Finished, Some(dest)) if dest.exists() => Ok(dest.clone()),
-            (Status::Finished, _) => Err("The file is no longer on disk".into()),
-            _ => Err("Only a finished download's file can be moved or renamed".into()),
+            (Status::Finished, _) => Err(crate::language::text("error.fileGone")),
+            _ => Err(crate::language::text("error.onlyFinished")),
         }
     }
 
@@ -1310,9 +1373,9 @@ impl Manager {
             std::thread::spawn(move || {
                 let name = expected.algorithm.name();
                 let note = match crate::checksum::hash_file(&path, expected.algorithm) {
-                    Ok(got) if got == expected.value => format!("{name} matches"),
-                    Ok(_) => format!("{name} doesn't match: the file is damaged or isn't the expected one"),
-                    Err(e) => format!("Can't read the file to check it: {e}"),
+                    Ok(got) if got == expected.value => crate::language::text_with("checksum.matches", &[("name", &name)]),
+                    Ok(_) => crate::language::text_with("checksum.differs", &[("name", &name)]),
+                    Err(e) => crate::language::text_with("checksum.cantRead", &[("error", &e.to_string())]),
                 };
                 {
                     let mut slots = this.inner.slots.lock().unwrap();
@@ -1445,23 +1508,23 @@ impl Manager {
         let schedule = self.inner.settings.lock().unwrap().schedule.clone();
         let mut parts = Vec::new();
         match (running, waiting) {
-            (true, 0) => parts.push("Queue running".to_string()),
-            (true, n) => parts.push(format!("Queue running, {n} waiting")),
+            (true, 0) => parts.push(crate::language::text("queue.running")),
+            (true, n) => parts.push(crate::language::text_with("queue.runningWaiting", &[("n", &n.to_string())])),
             (false, 0) => {}
-            (false, n) => parts.push(format!("Queue stopped, {n} waiting")),
+            (false, n) => parts.push(crate::language::text_with("queue.stoppedWaiting", &[("n", &n.to_string())])),
         }
         if let Some(next) = schedule.next_text(self.clock()) {
             if parts.is_empty() {
-                parts.push("Queue stopped".into());
+                parts.push(crate::language::text("queue.stopped"));
             }
             parts.push(next);
         }
         if running {
             match schedule.when_done {
                 WhenDone::Nothing => {}
-                WhenDone::Quit => parts.push("then quits".into()),
-                WhenDone::Sleep => parts.push("then sleeps".into()),
-                WhenDone::ShutDown => parts.push("then shuts down".into()),
+                WhenDone::Quit => parts.push(crate::language::text("queue.thenQuits")),
+                WhenDone::Sleep => parts.push(crate::language::text("queue.thenSleeps")),
+                WhenDone::ShutDown => parts.push(crate::language::text("queue.thenShutsDown")),
             }
         }
         (!parts.is_empty()).then(|| parts.join(", "))
@@ -1548,7 +1611,7 @@ fn row(slot: &Slot) -> Row {
                     None => h.to_string(),
                 }));
                 let n = s.active;
-                format!("{} — {n} connection{}", host.unwrap_or_else(|| s.url.clone()), if n == 1 { "" } else { "s" })
+                crate::language::plural("connection.live", n as u64, &[("host", &host.unwrap_or_else(|| s.url.clone()))])
             })
             .collect();
         if !sources.is_empty() {
@@ -1583,7 +1646,7 @@ fn row(slot: &Slot) -> Row {
         (e.used_connections.map(|n| n.to_string()).unwrap_or_default(), e.used_connections.unwrap_or(0))
     };
     let (mirrors_text, mirrors_sort) =
-        if running { (format!("{in_use} / {known}"), in_use) } else { (format!("{used} of {known}"), used) };
+        if running { (format!("{in_use} / {known}"), in_use) } else { (crate::language::text_with("mirrors.usedOfKnown", &[("used", &used.to_string()), ("known", &known.to_string())]), used) };
     Row {
         id: e.id,
         kind: FileKind::of(&name),
@@ -1674,7 +1737,7 @@ impl Manager {
     /// `probe` asked for as the browser asked (`Dress`): a player's own headers, its token among them, which a guarded
     /// playlist wants for its first answer too.
     pub fn probe_dressed(&self, url: &str, dress: Option<&transfer::Dress>) -> Result<Probe, String> {
-        let parsed = reqwest::Url::parse(url.trim()).map_err(|_| "That isn't a web link".to_string())?;
+        let parsed = reqwest::Url::parse(url.trim()).map_err(|_| crate::language::text("links.notWebLink"))?;
         let client = self.client.clone();
         let vault = self.inner.vault.clone();
         let dress = dress.cloned();
@@ -1685,11 +1748,11 @@ impl Manager {
                 .send();
             let response = tokio::time::timeout(std::time::Duration::from_secs(20), sent)
                 .await
-                .map_err(|_| "The server didn't answer".to_string())?
+                .map_err(|_| crate::language::text("error.noAnswer"))?
                 .map_err(|e| transfer::error_text(&e))?;
             let status = response.status();
             if status == reqwest::StatusCode::UNAUTHORIZED {
-                return Err(transfer::LOGIN_NEEDED.to_string());
+                return Err(transfer::login_needed());
             }
             if !status.is_success() {
                 return Err(format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_string());

@@ -1,5 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.alpha
@@ -8,6 +10,18 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
+import androidx.compose.material3.Badge
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import com.herbertcisneros.herbsdownloadmanager.AppModel
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -119,6 +133,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     var editing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var look by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val imeUp = androidx.compose.runtime.rememberUpdatedState(keyboardUp())
 
     LaunchedEffect(page) { Browser.show(page) }
     // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
@@ -131,11 +147,13 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             // After ☰'s sheet has gone (it takes the focus back as it closes).
             androidx.compose.runtime.snapshotFlow { ui.menu }.first { !it }
             // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.) Asked again once the
-            // page's view has attached, which can take the focus itself.
-            for (wait in listOf(350L, 600L, 1000L)) {
+            // page's view has attached, which can take the focus itself. The focus alone left the keyboard down when
+            // the window wasn't yet taking input (new-tab.png has it up [56]): asked for until it shows.
+            for (wait in listOf(350L, 600L, 1000L, 1500L)) {
                 kotlinx.coroutines.delay(wait)
-                if (page.opened > 0 || editing) break
-                runCatching { focus.requestFocus() }
+                if (page.opened > 0 || imeUp.value) break
+                if (!editing) runCatching { focus.requestFocus() }
+                if (editing) keyboard?.show()
             }
             return@LaunchedEffect
         }
@@ -161,15 +179,22 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     Surface(Modifier.fillMaxSize(), color = if (page.incognito) incognitoScheme().surface else MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            // Drawn as a TextureView, inside the window: as a SurfaceView, a page loaded while the keyboard was up kept
+            // the part the keyboard had covered black after it went down, through reloads and repaints (the
+            // drop-down's picture, prompts.png); only a view drawn in the window was painted whole.
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page) } },
-                update = { view -> if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session) } },
+                factory = { c -> GeckoView(c).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
+                update = { view ->
+                    if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session); tellPlaceOnScreen(view) }
+                },
                 onRelease = { it.releaseSession() },
                 modifier = Modifier.fillMaxSize().testTag("page"),
             )
             // Until an address is opened (a new session may report about:blank as its address).
             val blank = page.opened == 0 && !page.url.startsWith("http")
-            if (page.incognito && blank) IncognitoWelcome() else if (blank) NewTabPage(ui, page)
+            // While typing, the suggestions take the page and the tiles go (new-tab.svg, second), over the page's colour.
+            if (page.incognito && blank) IncognitoWelcome() else if (blank && !(editing && typed.isNotBlank())) NewTabPage(ui, page)
+            else if (blank) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
             ReaderView(page, look) { look = false }
             NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -248,9 +273,29 @@ private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave:
         .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); y += dy } }) {
         androidx.compose.material3.IconButton(onClick = onLeave,
             modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
-            Icon(Icons.Outlined.FullscreenExit, contentDescription = "Leave Full Screen", tint = androidx.compose.ui.graphics.Color.White)
+            Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
         }
     }
+}
+
+/**
+ * GeckoView tells Gecko where its view is on the screen only from `gatherTransparentRegion`, which the window calls
+ * for a SurfaceView's parents and Compose's host of an Android view never passes on: Gecko kept the view at the
+ * screen's top, and the page's accessibility places (TalkBack's focus box, a tap at a reported place) were the status
+ * bar's height too high (bugs.md 2026-12-03). It is told again after every layout of the window (the bars and the
+ * keyboard coming and going move the view) and when the view takes another tab's page.
+ */
+private fun keepPlaceOnScreen(view: GeckoView) {
+    val onLayout = android.view.ViewTreeObserver.OnGlobalLayoutListener { tellPlaceOnScreen(view) }
+    view.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: android.view.View) { v.viewTreeObserver.addOnGlobalLayoutListener(onLayout) }
+        override fun onViewDetachedFromWindow(v: android.view.View) { v.viewTreeObserver.removeOnGlobalLayoutListener(onLayout) }
+    })
+}
+
+/** GeckoView's own update of its place (its display's `onGlobalLayout`), reached through the one public call that makes it. */
+private fun tellPlaceOnScreen(view: GeckoView) {
+    if (view.isAttachedToWindow) view.gatherTransparentRegion(android.graphics.Region())
 }
 
 /**
@@ -289,7 +334,8 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
     LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp).height(40.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            // While editing: white (the darkest in dark) with a blue outline (new-tab.svg).
+            .background(if (focused) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
             .let { if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else it }
             .padding(start = 7.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -314,22 +360,24 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
                 editing(it.isFocused)
                 // The whole address to edit, selected, while the field has the focus; the site's address otherwise.
                 if (it.isFocused) shownAddress(page.url).let { u -> field = TextFieldValue(if (u.isEmpty()) "" else page.url, TextRange(0, if (u.isEmpty()) 0 else page.url.length)) }
-            }.semantics { contentDescription = "Address" },
+            }.semantics { contentDescription = t("browse.address.description") },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     when {
-                        field.text.isEmpty() -> Text("Search or address", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+                        field.text.isEmpty() -> Text(t("browse.address.placeholder"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                                                      maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        !focused -> Text(field.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // The field holds the same text: TalkBack reads it from there, once.
+                        !focused -> Text(field.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                         modifier = Modifier.clearAndSetSemantics {})
                     }
                     if (focused || field.text.isEmpty()) inner()
                 }
             },
         )
-        if (focused && field.text.isNotEmpty()) TipButton(Icons.Outlined.Close, "Clear address", "Clear: empty the field", modifier = Modifier.size(36.dp)) {
+        if (focused && field.text.isNotEmpty()) TipButton(Icons.Outlined.Close, t("browse.address.clear.label"), t("browse.address.clear.tip"), modifier = Modifier.size(36.dp)) {
             field = TextFieldValue("")
         }
-        else if (page.url.startsWith("http")) TipButton(Icons.Outlined.Refresh, "Reload", "Reload: load this page again and look through it again", modifier = Modifier.size(36.dp)) { page.reload() }
+        else if (page.url.startsWith("http")) TipButton(Icons.Outlined.Refresh, t("browse.address.reload.label"), t("browse.address.reload.tip"), modifier = Modifier.size(36.dp)) { page.reload() }
     }
 }
 
@@ -343,7 +391,7 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
     Row(
         Modifier.height(26.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(13.dp))
             .clickable(onClick = onClick).padding(horizontal = 7.dp).testTag("shield")
-            .semantics { contentDescription = "Ad blocker, $count blocked" },
+            .semantics { contentDescription = t("browse.shield.description", "count" to count) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -352,18 +400,56 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
     }
 }
 
-/** Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. */
+/**
+ * Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. A long press folds it to a
+ * 40 dp round button (a list with a magnifier, not Downloads' arrow) with the count in a badge, and unfolds it again (AppModel.foundFolded, the same in every tab);
+ * a tap opens the sheet either way.
+ */
 @Composable
 private fun FoundButton(page: Page, onFound: () -> Unit) {
+    val ctx = LocalContext.current
+    val model = AppModel.get(ctx)
+    val folded by model.foundFolded.collectAsState()
+    val haptics = LocalHapticFeedback.current
     val n = foundCount(page)
-    val text = "Found on this page ($n)"
-    val modifier = Modifier.padding(end = 12.dp, bottom = 8.dp).height(36.dp)
-    if (n == 0) OutlinedButton(onClick = onFound, enabled = false, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface, disabledContainerColor = MaterialTheme.colorScheme.surface),
-                               border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Text(text, fontSize = 13.5.sp, maxLines = 1)
-    } else Button(onClick = onFound, modifier = modifier, contentPadding = PaddingValues(horizontal = 14.dp)) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    val text = t("browse.found.button", "n" to n)
+    val none = n == 0
+    val shape = if (folded) CircleShape else RoundedCornerShape(18.dp)
+    val color = if (none) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary
+    val content = if (none) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onPrimary
+    Box(Modifier.padding(end = 12.dp, bottom = 8.dp)) {
+        Box(
+            Modifier.animateContentSize().height(if (folded) 40.dp else 36.dp).let { if (folded) it.width(40.dp) else it }
+                .clip(shape).background(color, shape)
+                .let { if (none) it.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else it }
+                .combinedClickable(
+                    // With nothing found a tap does nothing (dimmed, as before); a long press still folds and unfolds.
+                    onClick = { if (!none) onFound() },
+                    onLongClickLabel = t(if (folded) "browse.found.unfold" else "browse.found.fold"),
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        model.setFoundFolded(!folded)
+                    },
+                    role = Role.Button,
+                )
+                .testTag("found-button")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = text
+                    stateDescription = t(if (folded) "browse.found.folded" else "browse.found.unfolded")
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (folded) Icon(Icons.AutoMirrored.Outlined.ManageSearch, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
+            else Text(text, Modifier.padding(horizontal = 14.dp), color = content, fontSize = 13.5.sp,
+                      fontWeight = if (none) FontWeight.Normal else FontWeight.Bold, maxLines = 1)
+        }
+        // Folded, the count rides on the button's top right corner (nothing with none found).
+        // The button's own label already says the count: TalkBack doesn't stop on the badge again.
+        if (folded && !none) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).clearAndSetSemantics { semanticsTestTag = "found-badge" }) {
+            Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics {}, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
@@ -386,27 +472,27 @@ private fun ShieldPanel(page: Page, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
                         Column {
-                            Text("Ad blocker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Secondary("uBlock Origin's filter lists")
+                            Text(t("browse.shield.title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Secondary(t("browse.shield.lists"))
                         }
                     }
                     Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${page.blocked}", fontSize = 40.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 16.dp))
                         Column {
-                            Text("blocked on this page", style = MaterialTheme.typography.bodyLarge)
-                            Secondary("ads, trackers, pop-ups")
+                            Text(t("browse.shield.blocked"), style = MaterialTheme.typography.bodyLarge)
+                            Secondary(t("browse.shield.kinds"))
                         }
                     }
                     HorizontalDivider()
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (host.isEmpty()) "Block ads" else "Block ads on $host", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(if (host.isEmpty()) t("browse.shield.block") else t("browse.shield.blockOn", "host" to host), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(on, { now ->
                             on = now
                             Browser.setBlocksAds(ctx, page.url, now, page.incognito)
                             page.reload()
                         }, modifier = Modifier.testTag("block-ads"), enabled = host.isNotEmpty())
                     }
-                    Text(if (page.incognito) "Off: this site loads its ads while incognito; not remembered." else "Off: this site loads its ads; remembered for this site only.", Modifier.padding(top = 8.dp),
+                    Text(if (page.incognito) t("browse.shield.offIncognito") else t("browse.shield.off"), Modifier.padding(top = 8.dp),
                          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -467,15 +553,21 @@ private fun IncognitoBars(on: Boolean) {
 /** Under the address row while incognito: what it means, and Leave, the one way out [52]. */
 @Composable
 private fun IncognitoStrip(onLeave: () -> Unit) {
-    ModeStrip(IncognitoIcon, "Incognito · not kept in History", Modifier.testTag("incognito-strip")) {
-        StripButton("Leave", onLeave)
+    ModeStrip(IncognitoIcon, t("browse.incognito.strip"), Modifier.testTag("incognito-strip")) {
+        StripButton(t("browse.incognito.leave"), onLeave)
     }
 }
 
 /** The strip over the address field for a tab's mode [65]: 36 dp, its sign, its words, its buttons (26 dp, 13 sp bold). */
 @Composable
-fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, buttons: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, tinted: Boolean = false, buttons: @Composable RowScope.() -> Unit) {
+    // Reader View's and Translate's strips in a blue-grey apart from the address row (find-reader.svg, translate.svg).
+    val tint = when {
+        !tinted -> Color.Transparent
+        androidx.compose.foundation.isSystemInDarkTheme() -> Color(0xFF3A4658)
+        else -> Color(0xFFD6DDE8)
+    }
+    Row(modifier.fillMaxWidth().background(tint).height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -483,9 +575,13 @@ fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, bu
     }
 }
 
+/** A strip's pill outline, clear on the tinted strip too (find-reader.svg's grey outline). */
+@Composable
+fun stripBorder() = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+
 @Composable
 fun StripButton(text: String, onClick: () -> Unit) =
-    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp), border = stripBorder()) {
         Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
     }
 
@@ -500,12 +596,12 @@ private fun IncognitoWelcome() {
             Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("You're browsing incognito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text(t("browse.incognito.welcome"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
         for (line in listOf(
-            "Pages you open here don't go into History, and don't come back after a restart.",
-            "Leave deletes this session's cookies and site data: you're signed out of every site you used here.",
-            "Downloads still go to your list, and favorites you add are kept.",
+            t("browse.incognito.line1"),
+            t("browse.incognito.line2"),
+            t("browse.incognito.line3"),
         )) {
             Text(line, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
                  color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

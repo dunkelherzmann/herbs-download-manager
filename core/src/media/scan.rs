@@ -23,6 +23,20 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Its word's key in the language file (`word` is the English one, a protocol value for the browser extension).
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::Stream => "media.kind.stream",
+            Kind::Video => "media.kind.video",
+            Kind::Audio => "media.kind.audio",
+            Kind::Image => "media.kind.image",
+            Kind::Archive => "media.kind.archive",
+            Kind::Document => "media.kind.document",
+            Kind::Program => "media.kind.program",
+            Kind::Other => "media.kind.file",
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Kind::Stream => "Video stream",
@@ -418,7 +432,7 @@ async fn read_page(client: &reqwest::Client, url: &Url, vault: &crate::vault::Va
     let rb = asking.get(client, url, vault, referer).header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml,*/*;q=0.8");
     let response = tokio::time::timeout(Duration::from_secs(wait), rb.send())
         .await
-        .map_err(|_| "The server didn't answer".to_string())?
+        .map_err(|_| crate::language::text("error.noAnswer"))?
         .map_err(|e| crate::transfer::error_text(&e))?;
     if !response.status().is_success() {
         return Err(format!("{} {}", response.status().as_u16(), response.status().canonical_reason().unwrap_or("")).trim().to_string());
@@ -434,7 +448,7 @@ async fn read_page(client: &reqwest::Client, url: &Url, vault: &crate::vault::Va
     }
     let bytes = tokio::time::timeout(Duration::from_secs(wait), response.bytes())
         .await
-        .map_err(|_| "The page took too long".to_string())?
+        .map_err(|_| crate::language::text("media.scan.tooLong"))?
         .map_err(|e| crate::transfer::error_text(&e))?;
     let text = String::from_utf8_lossy(&bytes[..bytes.len().min(PAGE_MAX)]).into_owned();
     // A server that names no type: it's a page if it reads like one.
@@ -463,7 +477,7 @@ fn is_web(u: &Url) -> bool {
 
 /// Reads the page at `url` and checks what it mentions; blocks until done (call it off the main thread).
 pub async fn scan(client: &reqwest::Client, url: &str, vault: Arc<crate::vault::Vault>, given: Given) -> Result<Scan, String> {
-    let start = Url::parse(url.trim()).map_err(|_| "That isn't a web link".to_string())?;
+    let start = Url::parse(url.trim()).map_err(|_| crate::language::text("links.notWebLink"))?;
     let asking = Asking { user_agent: given.user_agent.clone().filter(|a| !a.trim().is_empty()).unwrap_or_else(|| BROWSER_UA.to_string()) };
     // The pages to look through, with how deep in the page each one is embedded.
     let mut pages: Vec<(Url, String, usize)> = given
@@ -483,7 +497,7 @@ pub async fn scan(client: &reqwest::Client, url: &str, vault: Arc<crate::vault::
                         let name = if kind == Kind::Stream { super::download::stream_name(at.as_str()) } else { a.name };
                         Ok(Scan { title: name.clone(), found: vec![Found { url: at.to_string(), name, size: if kind == Kind::Stream { None } else { a.size }, kind }] })
                     }
-                    None => Err("Nothing at that link can be downloaded".into()),
+                    None => Err(crate::language::text("media.scan.nothing")),
                 };
             }
         }

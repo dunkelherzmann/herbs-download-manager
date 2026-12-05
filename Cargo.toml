@@ -18,3 +18,10 @@ egui = { path = "vendor/egui" }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# The MP3 converter's decoder and encoder are optimised in test and debug builds too: unoptimised, LAME takes
+# seconds per minute of sound and the tests (on the Android emulator above all) slow to a crawl.
+[profile.dev.package.mp3lame-sys]
+opt-level = 3
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3

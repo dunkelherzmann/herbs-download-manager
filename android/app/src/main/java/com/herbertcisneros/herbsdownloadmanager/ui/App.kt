@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.herbertcisneros.herbsdownloadmanager.AppModel
 import com.herbertcisneros.herbsdownloadmanager.browser.HiddenPages
 import com.herbertcisneros.herbsdownloadmanager.Background
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 
 /** The app's screens; each tab holds one or more (layout.md [97]: Settings ▸ Sign-ins is a page of the Settings tab). */
 sealed interface Screen {
@@ -19,6 +21,8 @@ sealed interface Screen {
     data class Detail(val id: ULong) : Screen
     data object Settings : Screen
     data object SignIns : Screen
+    /** Settings ▸ Language, a page of the Settings tab. */
+    data object Language : Screen
     /** Settings ▸ Site permissions, a page of the Settings tab [92]. */
     data object SitePermissions : Screen
     data object Trash : Screen
@@ -74,6 +78,9 @@ class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
     var savedTitle: String = ""
     var savedUrl: String = ""
     var savedState: String? = null
+    /** Settings' place in its list, kept while the tab is out of sight, and the group at the middle of the view (its line in Tabs [97]). */
+    val settingsScroll = androidx.compose.foundation.ScrollState(0)
+    var settingsGroup by androidx.compose.runtime.mutableStateOf("")
 }
 
 /** The state every screen shares: the tabs, the one in sight, the question open, the selection, New Download. */
@@ -184,7 +191,7 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
         showTabs = false
         when (s) {
             Screen.Main -> home()
-            Screen.SignIns, Screen.SitePermissions -> {
+            Screen.SignIns, Screen.SitePermissions, Screen.Language -> {
                 if (current.root != Screen.Settings) go(Screen.Settings)
                 current.stack.add(s)
             }
@@ -216,7 +223,7 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
         val tab = if (!newTab && current.root is Screen.Web) current else openTab(Screen.Web(browser.newId(), incognito))
         val web = tab.root as Screen.Web
         browser.pages[web.page]?.go(url) ?: run { tab.savedUrl = url; tab.savedState = null; tab.savedTitle = "" }
-        if (behind) model.showNote("New tab opened", "Show") { if (tabs.any { it.id == tab.id }) switchTo(tab.id) } else switchTo(tab.id)
+        if (behind) model.showNote(t("app.newTabOpened"), t("app.show")) { if (tabs.any { it.id == tab.id }) switchTo(tab.id) } else switchTo(tab.id)
     }
 
     /** Opens a tab just after the one in sight (not shown yet). */
@@ -291,7 +298,7 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
         }
         saveTabs()
         if (!note) return
-        model.showNote("Tab closed", "Undo") {
+        model.showNote(t("app.tabClosed"), t("common.undo")) {
             val back = AppTab(tab.id, tab.root, tab.openedBy).apply { savedUrl = url; savedTitle = title; savedState = state }
             if (web != null) back.stack[0] = Screen.Web(browser.newId(), web.incognito)
             tabs.add(at.coerceAtMost(tabs.size), back)
@@ -315,7 +322,7 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
         showTabs = false
         saveTabs()
         if (!note) return
-        model.showNote("${gone.size} ${if (gone.size == 1) "tab" else "tabs"} closed", "Undo") {
+        model.showNote(tn("app.tabsClosed", gone.size), t("common.undo")) {
             for ((t, title) in saved) {
                 val (tab, url, state) = t
                 val back = AppTab(tab.id, tab.root, tab.openedBy).apply { savedUrl = url; savedTitle = title; savedState = state }
@@ -336,7 +343,7 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
             // Back to your own tab (incognito.png): the normal page last in sight, or the tab you came from.
             currentId = listOf(lastNormalWeb, cameFrom).firstOrNull { c -> c != null && tabs.any { it.id == c } } ?: 0
         }
-        model.showNote("Incognito ended; its cookies are deleted")
+        model.showNote(t("app.incognitoEnded"))
     }
 
     /** Every normal tab, in order, with the one in sight, for after a restart [61, 107]. */
@@ -431,6 +438,7 @@ fun App(ui: Ui) {
         is Screen.Detail -> DetailScreen(ui, s.id)
         Screen.Settings -> SettingsScreen(ui)
         Screen.SignIns -> SignInsScreen(ui)
+        Screen.Language -> LanguageScreen(ui)
         Screen.SitePermissions -> SitePermissionsScreen(ui)
         Screen.Trash -> TrashScreen(ui)
         is Screen.AddLinks -> AddLinksScreen(ui, s)

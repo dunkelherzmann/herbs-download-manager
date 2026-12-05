@@ -116,7 +116,7 @@ pub fn expect(id: &str, size: u64) {
 /// `WAITING` (not started yet: the browser asks again shortly), or what went wrong.
 pub fn put(id: &str, track: usize, init: bool, data: &[u8]) -> Result<(), String> {
     if track > 3 {
-        return Err("No such track".into());
+        return Err(crate::language::text("media.feed.noTrack"));
     }
     let Some(feed) = FEEDS.lock().unwrap().get(id).cloned() else { return Err(WAITING.into()) };
     let mut state = feed.state.lock().unwrap();
@@ -128,8 +128,8 @@ pub fn put(id: &str, track: usize, init: bool, data: &[u8]) -> Result<(), String
         state.has_init.resize(track + 1, false);
     }
     let path = track_file(&feed.parts, track, init);
-    let mut file = std::fs::OpenOptions::new().create(true).append(!init).write(true).truncate(init).open(&path).map_err(|e| format!("Can't keep a piece: {e}"))?;
-    file.write_all(data).map_err(|e| format!("Can't keep a piece: {e}"))?;
+    let mut file = std::fs::OpenOptions::new().create(true).append(!init).write(true).truncate(init).open(&path).map_err(|e| crate::language::text_with("media.feed.cantKeep", &[("error", &e.to_string())]))?;
+    file.write_all(data).map_err(|e| crate::language::text_with("media.feed.cantKeep", &[("error", &e.to_string())]))?;
     if init {
         state.has_init[track] = true;
     } else {
@@ -143,7 +143,7 @@ pub fn put(id: &str, track: usize, init: bool, data: &[u8]) -> Result<(), String
 /// `put` with the piece in base64, as a page sends it.
 pub fn put_base64(id: &str, track: usize, init: bool, data: &str) -> Result<(), String> {
     use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| format!("A piece came broken: {e}"))?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| crate::language::text_with("media.feed.broken", &[("error", &e.to_string())]))?;
     put(id, track, init, &bytes)
 }
 
@@ -169,7 +169,7 @@ pub async fn run(url: &str, folder: &Path, name: &str, choice: &super::StreamCho
     // A fed download can't continue where it stopped: its pieces come from the page, which starts again.
     let _ = std::fs::remove_dir_all(&parts);
     if let Err(e) = std::fs::create_dir_all(&parts) {
-        return Outcome::Failed(format!("Can't make {}: {e}", parts.display()));
+        return Outcome::Failed(crate::language::text_with("error.cantMakePath", &[("path", &parts.display().to_string()), ("error", &e.to_string())]));
     }
     progress.resumable.store(false, Ordering::SeqCst);
     // The page streams it to the app as one connection.
@@ -220,7 +220,7 @@ pub async fn run(url: &str, folder: &Path, name: &str, choice: &super::StreamCho
             drop(state);
             feed.state.lock().unwrap().stopped = true;
             let _ = std::fs::remove_dir_all(&parts);
-            return Outcome::Failed("The browser stopped sending it: download it again from its page".into());
+            return Outcome::Failed(crate::language::text("media.feed.browserStopped"));
         }
     }
     forget();
@@ -231,26 +231,28 @@ pub async fn run(url: &str, folder: &Path, name: &str, choice: &super::StreamCho
         (s.lengths.clone(), s.has_init.clone())
     };
     let whole = id.starts_with(WHOLE);
-    let joined = tokio::task::spawn_blocking(move || if whole { keep_whole(&parts, &dest, &lengths) } else { join(&parts, &dest, &lengths, &has_init) }).await;
+    let mkv = choice.mkv;
+    let joined = tokio::task::spawn_blocking(move || if whole { keep_whole(&parts, &dest, &lengths) } else { join(&parts, &dest, &lengths, &has_init, mkv) }).await;
     match joined {
         Ok(Ok(path)) => Outcome::Finished(path),
         Ok(Err(e)) => Outcome::Failed(e),
-        Err(e) => Outcome::Failed(format!("The pieces couldn't be joined: {e}")),
+        Err(e) => Outcome::Failed(crate::language::text_with("media.piecesNotJoined", &[("error", &e.to_string())])),
     }
 }
 
 /// Keeps a whole file's pieces (track 0, already stored in order) as `dest`, then removes the pieces' folder.
 fn keep_whole(parts: &Path, dest: &Path, lengths: &[Vec<u64>]) -> Result<PathBuf, String> {
     if lengths.len() != 1 || lengths[0].is_empty() {
-        return Err("Nothing was received".into());
+        return Err(crate::language::text("media.feed.nothing"));
     }
-    std::fs::rename(track_file(parts, 0, false), dest).map_err(|e| format!("Can't name the file {}: {e}", dest.display()))?;
+    std::fs::rename(track_file(parts, 0, false), dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
     let _ = std::fs::remove_dir_all(parts);
     Ok(dest.to_path_buf())
 }
 
-/// Joins the stored tracks into `dest` (an `.m4a` when there's only sound), then removes the pieces.
-fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool]) -> Result<PathBuf, String> {
+/// Joins the stored tracks into `dest` (an `.m4a` when there's only sound; Matroska with `mkv`), then removes the
+/// pieces.
+fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv: bool) -> Result<PathBuf, String> {
     use std::io::Read;
     let hdpart = {
         let mut n = dest.file_name().unwrap_or_default().to_os_string();
@@ -261,21 +263,24 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool]) -> R
         let mut joiner = Joiner::new(&parts.join("spool")).map_err(|e| e.to_string())?;
         let tracks: Vec<usize> = (0..lengths.len()).filter(|&t| !lengths[t].is_empty()).collect();
         if tracks.is_empty() {
-            return Err("Nothing was received".into());
+            return Err(crate::language::text("media.feed.nothing"));
         }
         if tracks == [1] {
             joiner.sound_only();
         }
+        if mkv {
+            joiner.mkv();
+        }
         for &t in &tracks {
             let source = joiner.source();
             if has_init.get(t).copied().unwrap_or(false) {
-                let init = std::fs::read(track_file(parts, t, true)).map_err(|e| format!("A start section is missing: {e}"))?;
+                let init = std::fs::read(track_file(parts, t, true)).map_err(|e| crate::language::text_with("media.feed.startMissing", &[("error", &e.to_string())]))?;
                 joiner.init(source, &init).map_err(|e| e.to_string())?;
             }
-            let mut file = std::fs::File::open(track_file(parts, t, false)).map_err(|e| format!("Pieces are missing: {e}"))?;
+            let mut file = std::fs::File::open(track_file(parts, t, false)).map_err(|e| crate::language::text_with("media.feed.piecesMissing", &[("error", &e.to_string())]))?;
             for &len in &lengths[t] {
                 let mut piece = vec![0u8; len as usize];
-                file.read_exact(&mut piece).map_err(|e| format!("A piece is missing: {e}"))?;
+                file.read_exact(&mut piece).map_err(|e| crate::language::text_with("media.pieceMissing", &[("error", &e.to_string())]))?;
                 joiner.piece(source, &piece, false).map_err(|e| e.to_string())?;
             }
         }
@@ -283,13 +288,13 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool]) -> R
     };
     match attempt() {
         Ok(_) => {
-            std::fs::rename(&hdpart, dest).map_err(|e| format!("Can't name the file {}: {e}", dest.display()))?;
+            std::fs::rename(&hdpart, dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             let _ = std::fs::remove_dir_all(parts);
             Ok(dest.to_path_buf())
         }
         Err(e) => {
             let _ = std::fs::remove_file(&hdpart);
-            Err(format!("The pieces couldn't be joined: {e}"))
+            Err(crate::language::text_with("media.piecesNotJoined", &[("error", &e.to_string())]))
         }
     }
 }

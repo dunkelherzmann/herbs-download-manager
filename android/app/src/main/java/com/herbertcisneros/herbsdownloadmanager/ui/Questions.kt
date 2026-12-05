@@ -1,9 +1,12 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import com.herbertcisneros.herbsdownloadmanager.t
+import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -35,54 +38,54 @@ fun Questions(ui: Ui, ask: Ask) {
     when (ask) {
         Ask.About -> AboutDialog(done)
         Ask.Quit -> Question(
-            "Quit Herb's DM", "Downloads are running.\nPause them and quit? They go on the next time you open Herb's DM.",
-            "Quit", safeFirst = true, onDismiss = done,
+            t("questions.quit.title"), t("questions.quit.text"),
+            t("questions.quit.action"), safeFirst = true, onDismiss = done,
         ) { done(); quit(ui) }
         is Ask.Delete -> DeleteQuestion(ui, ask.ids, done)
         is Ask.PauseAnyway -> {
             val names = model.rows.value.filter { it.id in ask.ids && !it.resumable }.joinToString { "“${it.name}”" }
             Question(
-                "Pause anyway?", "$names can't resume: the server doesn't allow it, so it will start over when resumed. Pause anyway?",
-                "Pause Anyway", safeFirst = true, onDismiss = done,
+                t("questions.pauseAnyway.title"), t("questions.pauseAnyway.text", "names" to names),
+                t("questions.pauseAnyway.action"), safeFirst = true, onDismiss = done,
             ) { done(); model.pause(ask.ids) }
         }
         is Ask.Restart -> Question(
-            "Restart?", "The downloaded data is discarded and the download starts again from the beginning.",
-            "Restart", safeFirst = true, onDismiss = done,
+            t("questions.restart.title"), t("questions.restart.text"),
+            t("questions.restart.action"), safeFirst = true, onDismiss = done,
         ) { done(); model.restart(ask.ids) }
         is Ask.Rename -> row(ask.id)?.let { r ->
-            TextQuestion("Rename", "Name", r.name, "Rename", done) { name ->
+            TextQuestion(t("questions.rename"), t("questions.name"), r.name, t("questions.rename"), done) { name ->
                 try {
                     model.core.renameFile(ask.id, name); model.refresh(); null
                 } catch (e: CoreException) { e.text() }
             }
         } ?: done()
         is Ask.Move -> row(ask.id)?.let { r ->
-            TextQuestion("Move To", "Folder", r.folder, "Move", done) { folder ->
+            TextQuestion(t("questions.moveTo"), t("questions.folder"), r.folder, t("questions.move"), done) { folder ->
                 try {
                     model.core.moveFile(ask.id, folder); model.refresh(); null
                 } catch (e: CoreException) { e.text() }
             }
         } ?: done()
         is Ask.Note -> row(ask.id)?.let { r ->
-            TextQuestion("Note", "Note", r.note, "Save", done, allowEmpty = true) { note ->
+            TextQuestion(t("questions.note"), t("questions.note"), r.note, t("common.save"), done, allowEmpty = true) { note ->
                 model.core.setNote(ask.id, note); model.refresh(); null
             }
         } ?: done()
-        is Ask.AddMirror -> TextQuestion("Add Mirror", "Link to the same file on another server", "", "Add", done) { text ->
+        is Ask.AddMirror -> TextQuestion(t("questions.addMirror"), t("questions.mirrorLink"), "", t("questions.add"), done) { text ->
             val links = findLinks(text)
-            if (links.isEmpty()) "That isn't a web link."
+            if (links.isEmpty()) t("questions.notWebLink")
             else {
                 val n = model.core.addMirrors(ask.id, links)
                 model.refresh()
-                model.showNote(if (n == 0u) "No new mirror" else "$n mirror${if (n == 1u) "" else "s"} added")
+                model.showNote(if (n == 0u) t("questions.noNewMirror") else tn("questions.mirrorsAdded", n.toInt()))
                 null
             }
         }
-        Ask.Batch -> TextQuestion("Batch Download", "Link with a range, like https://example.com/file[01-20].jpg", "", "Next", done) { text ->
+        Ask.Batch -> TextQuestion(t("questions.batch.title"), t("questions.batch.label"), "", t("questions.next"), done) { text ->
             try {
                 val links = expandBatch(text)
-                ui.go(Screen.AddLinks(links, "Batch Download")); null
+                ui.go(Screen.AddLinks(links, t("questions.batch.title"))); null
             } catch (e: CoreException) { e.text() }
         }
     }
@@ -100,8 +103,8 @@ fun Question(title: String, text: String, action: String, safeFirst: Boolean = f
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        dismissButton = { if (safeFirst) TextButton(onClick = onAction) { Text(action) } else TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = { if (safeFirst) Button(onClick = onDismiss) { Text("Cancel") } else Button(onClick = onAction) { Text(action) } },
+        dismissButton = { if (safeFirst) TextButton(onClick = onAction) { Text(action) } else TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
+        confirmButton = { if (safeFirst) Button(onClick = onDismiss) { Text(t("common.cancel")) } else Button(onClick = onAction) { Text(action) } },
     )
 }
 
@@ -119,7 +122,7 @@ fun TextQuestion(title: String, label: String, initial: String, action: String, 
                 supportingText = problem?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth(),
             )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
         confirmButton = {
             Button(onClick = { problem = apply(text.trim()); if (problem == null) onDismiss() }, enabled = allowEmpty || text.isNotBlank()) { Text(action) }
         },
@@ -137,31 +140,32 @@ private fun DeleteQuestion(ui: Ui, ids: List<ULong>, onDismiss: () -> Unit) {
     val n = ids.size
     TopAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Delete $n download${if (n == 1) "" else "s"}?") },
+        title = { Text(tn("questions.deleteDownloads", n)) },
         text = {
             Column(Modifier.selectableGroup()) {
-                Choice("Delete the files for good", "They can't be brought back. Move to Trash keeps them instead", files) { files = true }
-                Choice("Remove only the entries", "The files stay in Download", !files) { files = false }
+                Choice(t("questions.deleteFiles"), t("questions.deleteFilesLine"), files) { files = true }
+                Choice(t("questions.removeEntries"), t("questions.removeEntriesLine"), !files) { files = false }
             }
         },
         dismissButton = { TextButton(onClick = {
             onDismiss(); ui.selection.removeAll(ids)
             if (files) ui.model.deleteForGood(ids) else ui.model.delete(ids, false)
             if (ui.screen is Screen.Detail) ui.back()
-        }, modifier = Modifier.testTag("confirm-delete")) { Text("Delete") } },
-        confirmButton = { Button(onClick = onDismiss) { Text("Cancel") } },
+        }, modifier = Modifier.testTag("confirm-delete")) { Text(t("common.delete")) } },
+        confirmButton = { Button(onClick = onDismiss) { Text(t("common.cancel")) } },
     )
 }
 
 @Composable
 fun Choice(title: String, line: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected, onClick = onClick, role = Role.RadioButton).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().selectable(selected, onClick = onClick, role = Role.RadioButton).heightIn(min = 48.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(title)
+        // As a page's drop-down choices: the main text colour, 8 dp from the button.
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface)
             if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

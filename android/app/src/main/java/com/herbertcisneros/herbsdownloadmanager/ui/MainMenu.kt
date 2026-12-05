@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.herbertcisneros.herbsdownloadmanager.core.findLinks
 import com.herbertcisneros.herbsdownloadmanager.isFinished
 import com.herbertcisneros.herbsdownloadmanager.isRunning
+import com.herbertcisneros.herbsdownloadmanager.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,7 +104,7 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.orEmpty()
-            openLinks(ui, findLinks(text), "Import Links")
+            openLinks(ui, findLinks(text), t("menu.fromImport"))
         }
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -110,7 +112,7 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
         val ids = ui.targets()
         scope.launch {
             withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { it.write(model.core.linksTree(ids).toByteArray()) } }
-            model.showNote("Links exported")
+            model.showNote(t("menu.linksExported"))
         }
     }
     MenuWindow(open, close) {
@@ -122,7 +124,7 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
         @Composable fun backTo(to: Page, title: String) {
             DropdownMenuItem(
                 text = { Text(title, fontWeight = FontWeight.Bold) }, onClick = { page = to },
-                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, t("common.back")) },
             )
             HorizontalDivider()
         }
@@ -135,105 +137,105 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                 @Composable fun RowScope.tile(icon: ImageVector, name: String, enabled: Boolean = true, checked: Boolean = false, action: () -> Unit) =
                     Tile(icon, name, enabled, checked) { close(); action() }
                 GridRow {
-                    tile(Icons.Outlined.Add, "New Tab") { ui.newTab() }
-                    tile(IncognitoIcon, "New Incognito Tab") { ui.newTab(incognito = true) }
-                    tile(Icons.Outlined.StarOutline, "Favorites") { ui.go(Screen.Favorites) }
-                    tile(Icons.Outlined.History, "History") { ui.go(Screen.History) }
+                    tile(Icons.Outlined.Add, t("menu.newTab")) { ui.newTab() }
+                    tile(IncognitoIcon, t("menu.newIncognitoTab")) { ui.newTab(incognito = true) }
+                    tile(Icons.Outlined.StarOutline, t("menu.favorites")) { ui.go(Screen.Favorites) }
+                    tile(Icons.Outlined.History, t("menu.history")) { ui.go(Screen.History) }
                 }
                 if (browser != null) {
                     val places = model.places
                     val url = browser.url
                     val web = url.startsWith("http")
                     GridRow {
-                        if (web && places.isFavorite(url)) tile(Icons.Outlined.Star, "Remove from Favorites") {
+                        if (web && places.isFavorite(url)) tile(Icons.Outlined.Star, t("menu.removeFromFavorites")) {
                             val (at, gone) = places.removeFavorite(url) ?: return@tile
-                            model.showNote("Removed from Favorites", "Undo") { places.restoreFavorite(at, gone) }
-                        } else tile(Icons.Outlined.StarOutline, "Add to Favorites", web) {
+                            model.showNote(t("menu.removedFromFavorites"), t("common.undo")) { places.restoreFavorite(at, gone) }
+                        } else tile(Icons.Outlined.StarOutline, t("menu.addToFavorites"), web) {
                             places.addFavorite(url, browser.title)
-                            model.showNote("Added to Favorites", "Undo") { places.removeFavorite(url) }
+                            model.showNote(t("menu.addedToFavorites"), t("common.undo")) { places.removeFavorite(url) }
                         }
-                        tile(Icons.Outlined.Search, "Find in Page", web) { browser.finding = true }
-                        tile(Icons.Outlined.Share, "Share", web) { sharePage(ctx, browser) }
-                        tile(Icons.Outlined.DesktopWindows, "Desktop Site", web, checked = browser.desktop) { browser.useDesktopSite(!browser.desktop) }
+                        tile(Icons.Outlined.Search, t("menu.findInPage"), web) { browser.finding = true }
+                        tile(Icons.Outlined.Share, t("common.share"), web) { sharePage(ctx, browser) }
+                        tile(Icons.Outlined.DesktopWindows, t("menu.desktopSite"), web, checked = browser.desktop) { browser.useDesktopSite(!browser.desktop) }
                     }
                     GridRow {
-                        tile(Icons.AutoMirrored.Outlined.Article, "Reader View", web && browser.readable) { browser.readerView(true) }
-                        tile(Icons.Outlined.Translate, "Translate", web) { browser.askTranslate = true }
-                        tile(Icons.Outlined.PictureAsPdf, "Save as PDF", web) { printPage(ctx, browser, pdf = true) }
-                        tile(Icons.Outlined.Print, "Print", web) { printPage(ctx, browser, pdf = false) }
+                        tile(Icons.AutoMirrored.Outlined.Article, t("menu.readerView"), web && browser.readable) { browser.readerView(true) }
+                        tile(Icons.Outlined.Translate, t("menu.translate"), web) { browser.askTranslate = true }
+                        tile(Icons.Outlined.PictureAsPdf, t("menu.saveAsPdf"), web) { printPage(ctx, browser, pdf = true) }
+                        tile(Icons.Outlined.Print, t("menu.print"), web) { printPage(ctx, browser, pdf = false) }
                     }
                     GridRow {
-                        tile(Icons.Outlined.Fullscreen, "Full Screen", web) { browser.immersive = true }
+                        tile(Icons.Outlined.Fullscreen, t("menu.fullScreen"), web) { browser.immersive = true }
                         Spacer(Modifier.weight(3f))
                     }
                 }
                 HorizontalDivider(Modifier.padding(top = 4.dp))
-                sub("File", Page.File)
-                sub("Tasks", Page.Tasks)
-                sub("Help", Page.Help)
+                sub(t("menu.file"), Page.File)
+                sub(t("menu.tasks"), Page.Tasks)
+                sub(t("menu.help"), Page.Help)
                 HorizontalDivider()
-                item("Trash") { ui.go(Screen.Trash) }
-                item("Settings") { ui.go(Screen.Settings) }
-                item("About Herb's Download Manager") { ui.ask = Ask.About }
+                item(t("menu.trash")) { ui.go(Screen.Trash) }
+                item(t("menu.settings")) { ui.go(Screen.Settings) }
+                item(t("menu.about")) { ui.ask = Ask.About }
                 HorizontalDivider()
-                item("Quit Herb's DM") { if (rows.any { it.status.isRunning }) ui.ask = Ask.Quit else quit(ui) }
+                item(t("menu.quit")) { if (rows.any { it.status.isRunning }) ui.ask = Ask.Quit else quit(ui) }
             }
             Page.File -> {
-                backTo(Page.Root, "File")
-                item("New Download…") { ui.newDownload = NewRequest() }
-                item("Browse") { ui.go(Screen.Browse) }
-                item("Add from Clipboard") { openLinks(ui, findLinks(clipboardText(ctx)), "the clipboard") }
-                item("Import Links…") { import.launch(arrayOf("text/*")) }
-                item("Batch Download…") { ui.ask = Ask.Batch }
-                item("Export Links…") { export.launch("Links.txt") }
+                backTo(Page.Root, t("menu.file"))
+                item(t("menu.newDownload")) { ui.newDownload = NewRequest() }
+                item(t("menu.browse")) { ui.go(Screen.Browse) }
+                item(t("menu.addFromClipboard")) { openLinks(ui, findLinks(clipboardText(ctx)), t("menu.fromClipboard")) }
+                item(t("menu.importLinks")) { import.launch(arrayOf("text/*")) }
+                item(t("menu.batchDownload")) { ui.ask = Ask.Batch }
+                item(t("menu.exportLinks")) { export.launch("Links.txt") }
             }
             Page.Tasks -> {
-                backTo(Page.Root, "Tasks")
+                backTo(Page.Root, t("menu.tasks"))
                 // On the list: every download it shows (or none again, once all are selected).
                 if (ui.screen == Screen.Main) {
                     val all = ui.shown.isNotEmpty() && ui.selection.containsAll(ui.shown)
-                    item(if (all) "Deselect All" else "Select All", ui.shown.isNotEmpty()) { ui.selectAllShown() }
+                    item(if (all) t("menu.deselectAll") else t("menu.selectAll"), ui.shown.isNotEmpty()) { ui.selectAllShown() }
                     HorizontalDivider()
                 }
                 // Resume with nothing selected starts the waiting downloads (spec T2).
-                item("Resume") { model.resume(targets) }
-                item("Pause", chosen.isNotEmpty()) { ui.pause(targets) }
+                item(t("menu.resume")) { model.resume(targets) }
+                item(t("menu.pause"), chosen.isNotEmpty()) { ui.pause(targets) }
                 HorizontalDivider()
-                item("Start Queue", !queue) { model.startQueue() }
-                item("Stop Queue", queue) { model.stopQueue() }
+                item(t("menu.startQueue"), !queue) { model.startQueue() }
+                item(t("menu.stopQueue"), queue) { model.stopQueue() }
                 HorizontalDivider()
-                item("Stop All") { model.stopAll() }
+                item(t("menu.stopAll")) { model.stopAll() }
                 HorizontalDivider()
-                item("Add Mirror…", chosen.size == 1) { ui.ask = Ask.AddMirror(targets[0]) }
-                item("Properties", chosen.size == 1) { ui.go(Screen.Detail(targets[0])) }
+                item(t("menu.addMirror"), chosen.size == 1) { ui.ask = Ask.AddMirror(targets[0]) }
+                item(t("menu.properties"), chosen.size == 1) { ui.go(Screen.Detail(targets[0])) }
                 HorizontalDivider()
-                item("Rename…", chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Rename(targets[0]) }
-                item("Move To…", chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Move(targets[0]) }
-                item("Note…", chosen.size == 1) { ui.ask = Ask.Note(targets[0]) }
+                item(t("menu.rename"), chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Rename(targets[0]) }
+                item(t("menu.moveTo"), chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Move(targets[0]) }
+                item(t("menu.note"), chosen.size == 1) { ui.ask = Ask.Note(targets[0]) }
                 HorizontalDivider()
-                sub("Move to Trash", Page.Trash)
-                sub("Delete", Page.Delete)
+                sub(t("menu.moveToTrash"), Page.Trash)
+                sub(t("common.delete"), Page.Delete)
             }
             // Move to Trash keeps the files in ☰ ▸ Trash, with Undo; Delete deletes them for good, asking first
             // (enhancements.md 2026-12-03).
             Page.Trash, Page.Delete -> {
                 val trash = page == Page.Trash
-                backTo(Page.Tasks, if (trash) "Move to Trash" else "Delete")
+                backTo(Page.Tasks, if (trash) t("menu.moveToTrash") else t("common.delete"))
                 val act: (List<ULong>) -> Unit = { ids -> if (trash) { ui.selection.removeAll(ids); model.trash(ids) } else ui.ask = Ask.Delete(ids) }
                 val dots = if (trash) "" else "…"
-                item("Selected$dots", chosen.isNotEmpty()) { act(targets) }
+                item(t("menu.selected") + dots, chosen.isNotEmpty()) { act(targets) }
                 HorizontalDivider()
                 val finished = rows.filter { it.status.isFinished }.map { it.id }
                 val unfinished = rows.filter { !it.status.isFinished }.map { it.id }
                 val missing = rows.filter { it.status.isFinished && it.path?.let { p -> !java.io.File(p).exists() } != false }.map { it.id }
-                item("All Finished$dots", finished.isNotEmpty()) { act(finished) }
-                item("All Unfinished$dots", unfinished.isNotEmpty()) { act(unfinished) }
-                item("All Missing Files$dots", missing.isNotEmpty()) { act(missing) }
-                item("Entire List$dots", rows.isNotEmpty()) { act(rows.map { it.id }) }
+                item(t("menu.allFinished") + dots, finished.isNotEmpty()) { act(finished) }
+                item(t("menu.allUnfinished") + dots, unfinished.isNotEmpty()) { act(unfinished) }
+                item(t("menu.allMissingFiles") + dots, missing.isNotEmpty()) { act(missing) }
+                item(t("menu.entireList") + dots, rows.isNotEmpty()) { act(rows.map { it.id }) }
             }
             Page.Help -> {
-                backTo(Page.Root, "Help")
-                item("Herb's Download Manager Help") { openLink(ctx, HELP_PAGE) }
+                backTo(Page.Root, t("menu.help"))
+                item(t("menu.helpItem")) { openLink(ctx, HELP_PAGE) }
             }
         }
     }
@@ -253,7 +255,9 @@ private fun MenuWindow(open: Boolean, onClose: () -> Unit, content: @Composable 
 /** A row of the menu's grid: four tiles. */
 @Composable
 private fun GridRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    // At least 72 dp, taller when a language's two-line name needs it (Spanish "Nueva pestaña de incógnito").
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).heightIn(min = 72.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
 
 /** A tile of the grid: a 20 dp icon in a 44 × 36 dp rounded box over its 11 sp name (a tick when it's on). */
 @Composable
@@ -262,7 +266,7 @@ private fun RowScope.Tile(icon: ImageVector, name: String, enabled: Boolean, che
     Column(
         Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("tile:$name")
             // A switch's tile (Desktop Site) says it's on, as its tint shows.
-            .semantics { if (checked) stateDescription = "On" },
+            .semantics { if (checked) stateDescription = t("menu.on") },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top,
     ) {
         // Every icon on one line, a two-line name wrapping downward.
@@ -274,7 +278,7 @@ private fun RowScope.Tile(icon: ImageVector, name: String, enabled: Boolean, che
         }
         Text(name, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, textAlign = TextAlign.Center,
              color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
-        if (checked) Text("On", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+        if (checked) Text(t("menu.on"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -286,7 +290,7 @@ fun clipboardText(ctx: Context): String {
 /** One link opens New Download; several open Add Links; none says so. */
 fun openLinks(ui: Ui, links: List<String>, from: String) {
     when (links.size) {
-        0 -> ui.model.showNote("No links in $from")
+        0 -> ui.model.showNote(t("menu.noLinksIn", "from" to from))
         1 -> ui.newDownload = NewRequest(links[0])
         else -> ui.go(Screen.AddLinks(links, from))
     }

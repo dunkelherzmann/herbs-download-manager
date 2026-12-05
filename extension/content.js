@@ -1,7 +1,8 @@
 // The Herb's DM button on the files a page shows (SPECIFICATION.md §13, §15): while the pointer is over a sound, a
 // picture (a background picture too), a video, an embedded document or a link to a file, a small button with the
-// app's icon shows right of its middle (beside a link too small to hold it); a click downloads that file with
-// Herb's Download Manager (background.js finds it and hands it over). Runs in every page and frame.
+// app's icon shows right of its middle (beside a link too small to hold it); a click or a tap opens its pop-up, which
+// downloads that file with Herb's Download Manager (background.js finds it and hands it over), in the quality and
+// format chosen there, or hides the button. Runs in every page and frame.
 
 (() => {
   const api = globalThis.browser ?? chrome;
@@ -61,7 +62,8 @@
       border: 1px solid rgba(255,255,255,0.7); border-radius: 6px; background: rgba(28,28,30,0.78);
       box-shadow: 0 1px 4px rgba(0,0,0,0.4); cursor: pointer; display: none; place-items: center; }
     #dm.shown { display: grid; }
-    #dm:hover { background: rgba(0,122,255,0.95); }
+    /* Only where a pointer really hovers: a finger's tap left the button blue on a phone. */
+    @media (hover: hover) { #dm:hover { background: rgba(0,122,255,0.95); } }
     #dm:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
     img { width: 16px; height: 16px; display: block; pointer-events: none; }
     span { display: none; color: #fff; font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -71,16 +73,79 @@
     #dm.ok img, #dm.bad img { display: none; } #dm.ok .ok, #dm.bad .bad { display: block; }
     #dm.busy img { opacity: 0.5; }
     #ask { position: fixed; z-index: 2147483647; display: none; gap: 6px; padding: 6px; border-radius: 8px;
-      background: rgba(28,28,30,0.92); box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
-    #ask.open { display: flex; }
-    #ask button { box-sizing: border-box; width: 72px; height: 36px; padding: 0; border: 1px solid rgba(255,255,255,0.55); border-radius: 6px;
-      background: transparent; color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+      background: rgb(28,28,30); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+      color-scheme: dark; }
+    #ask.open { display: flex; flex-direction: column; }
+    /* A short frame (a framed player, 200 px high on a phone) can't hold the whole pop-up: it scrolls rather than
+       cutting off Cancel and Hide, and a reason shown takes the title's place. */
+    #ask { max-height: calc(100vh - 8px); overflow-y: auto; box-sizing: border-box; }
+    #ask > *, #formats > *, #quality > * { flex-shrink: 0; }
+    #formats.explained .title { display: none; }
+    /* Still too tall for its frame (a framed player with qualities: Cancel and Hide were cut off, 2026-12-05), it
+       drops its two titles; Quality's list keeps its name in its hover text and for screen readers. */
+    #ask.compact .title { display: none; }
+    /* And with a dimmed format's reason shown it still overflows (Vimeo's frame, 2026-12-05): the reason takes
+       Quality's place until the pop-up closes; the quality picked stays the one downloaded. */
+    #ask.terse #quality { display: none; }
+    /* Two buttons a row, each as wide as the widest label (a Spanish one too) on one line; the texts wrap to that. */
+    #ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    #ask .title, #ask .why { color: rgba(255,255,255,0.75); font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; width: 0; min-width: 100%; }
+    #ask .why:empty, #ask [hidden] { display: none; }
+    #formats, #quality, #plain { display: flex; flex-direction: column; gap: 6px; }
+    #formats, #plain { padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.25); }
+    #quality select { box-sizing: border-box; width: 0; min-width: 100%; height: 36px; padding: 0 6px; border: 1px solid rgba(255,255,255,0.55);
+      border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+    #ask button[aria-disabled="true"] { opacity: 0.45; }
+    #formats button { font-size: 13px; }
+    #ask button { box-sizing: border-box; min-width: 72px; height: 36px; padding: 0 10px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.55);
+      border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Hide Herb's Download Manager's button here?"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div>`;
+  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" aria-label="Quality" title="Quality to download (Auto: as in Settings)"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
   root.querySelector("img").src = api.runtime.getURL("icons/icon-32.png");
+
+  const FORMAT_WORDS = {
+    mp4: ["extension.format.mp4", "MP4 video"],
+    mkv: ["extension.format.mkv", "MKV video"],
+    aac: ["extension.format.aac", "AAC sound"],
+    mp3: ["extension.format.mp3", "MP3 sound"],
+  };
+  // Each format's hover text.
+  const FORMAT_TIPS = {
+    mp4: ["extension.format.mp4Tip", "Save the video as MP4"],
+    mkv: ["extension.format.mkvTip", "Save the video as MKV: the same picture and sound, never re-encoded"],
+    aac: ["extension.format.aacTip", "Save only its sound, as AAC"],
+    mp3: ["extension.format.mp3Tip", "Save only its sound as an MP3, converted at the sound's own quality when it isn't MP3"],
+  };
+  // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
+  // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (Herbert, 2026-12-04).
+  let appWords = {};
+  const say = (key, english) => appWords[key] || english;
+  const speak = () => {
+    ask.setAttribute("aria-label", say("extension.ask.label", "Download with Herb's Download Manager, or hide its button here"));
+    root.querySelector("#keep").textContent = say("extension.ask.cancel", "Cancel");
+    root.querySelector("#keep").title = say("extension.ask.cancelTip", "Close this without downloading");
+    root.querySelector("#drop").textContent = say("extension.ask.hide", "Hide");
+    root.querySelector("#drop").title = say("extension.ask.hideTip", "Take the button off this until the page loads again");
+    root.querySelector("#get").textContent = say("extension.ask.download", "Download");
+    root.querySelector("#get").title = say("extension.ask.downloadTip", "Download it with Herb's Download Manager");
+    root.querySelector("#formats .title").textContent = say("extension.format.title", "Download as");
+    root.querySelector("#quality .title").textContent = say("extension.quality.title", "Quality");
+    root.querySelector("#pick").title = say("extension.quality.tip", "Quality to download (Auto: as in Settings)");
+    root.querySelector("#pick").setAttribute("aria-label", say("extension.quality.title", "Quality"));
+    for (const b of root.querySelectorAll("[data-format]")) {
+      b.textContent = say(...FORMAT_WORDS[b.dataset.format]);
+      b.title = say(...FORMAT_TIPS[b.dataset.format]);
+    }
+  };
+  api.runtime.sendMessage({ type: "words" }).then((answer) => {
+    if (answer && answer.words) {
+      appWords = answer.words;
+      speak();
+    }
+  }).catch(() => {});
 
   // Manifests the page received in its data replies (content-main.js), handed to background.js.
   on(window, "message", (e) => {
@@ -240,8 +305,14 @@
       return "";
     }
   }
-  const WORD = { video: "video", audio: "sound", image: "picture", stream: "video", file: "file" };
-  const label = (t) => `Download this ${WORD[t.kind] || "file"} with Herb's Download Manager`;
+  const VIDEO = ["extension.button.video", "Download this video with Herb's Download Manager"];
+  const LABEL = {
+    video: VIDEO,
+    stream: VIDEO,
+    audio: ["extension.button.sound", "Download this sound with Herb's Download Manager"],
+    image: ["extension.button.picture", "Download this picture with Herb's Download Manager"],
+  };
+  const label = (t) => say(...(LABEL[t.kind] || ["extension.button.file", "Download this file with Herb's Download Manager"]));
 
   function sourceOf(el) {
     if (el.currentSrc || el.src) return el.currentSrc || el.src;
@@ -332,6 +403,11 @@
       if (el instanceof HTMLVideoElement || el instanceof HTMLAudioElement) {
         if (big(el, SIZE + 8)) return { el, src: sourceOf(el), kind: el instanceof HTMLVideoElement ? "video" : "audio" };
       } else if (el instanceof HTMLImageElement) {
+        // A picture in YouTube's player stands for what it plays: YouTube Music shows a song's cover there while only
+        // its sound plays, its video hidden (Herbert's helper saved the cover, 2026-12-04).
+        const player = /(^|\.)youtube\.com$/.test(location.hostname) && el.closest("ytmusic-player, #movie_player, .html5-video-player");
+        const playing = player && player.querySelector("video");
+        if (playing && sourceOf(playing)) return { el, src: sourceOf(playing), kind: "video" };
         // A picture laid over a video (its cover before it plays, as Instagram's feed does) stands for the video.
         const video = els.find((v) => v instanceof HTMLVideoElement && covers(el, v));
         if (video && big(video, SIZE + 8)) return { el: video, src: sourceOf(video), kind: "video" };
@@ -352,7 +428,10 @@
   }
 
   // Right of the middle of what's on screen of the element; beside a link too small to hold it.
+  // While the pop-up is open, the button's place is the pop-up's to set (it may move beside it): placeAsk.
+  let placing = false;
   function place() {
+    if (!placing && ask.classList.contains("open")) return placeAsk();
     if (!target || !target.el.isConnected) return hide(true);
     SIZE = touch() ? 44 : 22;
     button.toggleAttribute("data-touch", SIZE === 44);
@@ -382,8 +461,8 @@
   function show(found) {
     clearTimeout(hideTimer);
     const same = target && target.el === found.el && target.src === found.src;
-    // While a click is being handed over, the button stays with its element.
-    if (!same && button.classList.contains("busy")) return;
+    // While a click is being handed over, or its pop-up is open, the button stays with its element.
+    if (!same && (button.classList.contains("busy") || ask.classList.contains("open"))) return;
     if (!same) {
       target = found;
       button.className = "";
@@ -409,7 +488,7 @@
   // Looked for at most once a frame while the pointer moves; players often lay their controls over the video, so
   // everything under the pointer is checked, not just the top element.
   let pending = false;
-  on(window, "mousemove", (e) => {
+  const lookAt = (e) => {
     if (pending || orphaned()) return;
     pending = true;
     requestAnimationFrame(() => {
@@ -419,7 +498,11 @@
       if (found && !dismissed.has(found.el)) show(found);
       else if (target) hide(false);
     });
-  }, { passive: true, capture: true });
+  };
+  on(window, "mousemove", lookAt, { passive: true, capture: true });
+  // A finger's tap is a mouse move only when the page lets it be one: Vimeo's player cancels a tap's mouse events, so
+  // a tap on its video showed nothing (2026-12-04). The touch's own pointer event comes whatever the page does.
+  on(window, "pointerup", (e) => e.pointerType === "touch" && lookAt(e), { passive: true, capture: true });
   on(window, "scroll", () => target && place(), { passive: true, capture: true });
   on(window, "resize", () => target && place(), { passive: true });
   on(document, "mouseleave", () => target && hide(false));
@@ -445,7 +528,7 @@
 
   // Whether the background script answers as this version (fresh.js has why it might not). When it doesn't, a hidden
   // frame of the extension's restart page restarts the extension, which loads its files anew.
-  const STALE = "Herb's Download Manager's extension was restarted to load its new version: click again.";
+  const STALE = () => say("extension.button.restarted", "Herb's Download Manager's extension was restarted to load its new version: click again.");
   async function current() {
     const answer = await Promise.race([
       api.runtime.sendMessage({ type: "hello" }).catch(() => null),
@@ -460,14 +543,17 @@
     return false;
   }
 
-  // Hiding the button on one picture or video, until the page loads again: a right-click on it hides it at once; a
-  // long press opens a small pop-up that asks (Cancel first), as a finger has no right button (Herbert, 2026-12-03).
+  // The button's pop-up (Herbert, 2026-12-04: "make the menu the default when tapping on media"): a click, or a tap on
+  // a touch screen, opens it on a computer and a phone alike. Over a video it offers the stream's Quality (when it has
+  // more than one) and Download as (MP4 or MKV, or its sound alone as AAC or MP3; a format it can't have is dimmed,
+  // and pressing it says why); over a picture, a sound or another file a plain Download; then Cancel (first) and
+  // Hide, which takes the button off that element until the page loads again.
   const dismissed = new WeakSet();
-  let pointer = "mouse";
-  let held = 0;
-  let pressedLong = false;
+  // A long press (a touch screen's contextmenu) opens it too, and the click that ends the press then leaves it open.
+  let heldOpen = false;
   function closeAsk() {
     ask.classList.remove("open");
+    if (target) place();
   }
   function dismiss() {
     if (target) dismissed.add(target.el);
@@ -475,52 +561,236 @@
     button.classList.remove("shown");
     target = null;
   }
-  function openAsk() {
-    clearTimeout(hideTimer);
-    ask.classList.add("open");
-    const b = button.getBoundingClientRect();
-    const a = ask.getBoundingClientRect();
-    const below = b.bottom + 6 + a.height <= innerHeight;
-    ask.style.left = `${Math.max(0, Math.min(b.left + b.width / 2 - a.width / 2, innerWidth - a.width))}px`;
-    ask.style.top = `${below ? b.bottom + 6 : Math.max(0, b.top - 6 - a.height)}px`;
-  }
-  button.addEventListener("pointerdown", (e) => {
-    pointer = e.pointerType || "mouse";
-    pressedLong = false;
-    clearTimeout(held);
-    if (pointer === "touch") held = setTimeout(() => { pressedLong = true; openAsk(); }, 500);
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(type, () => clearTimeout(held));
-  button.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    // (A long press on a touch screen is a contextmenu too.)
-    if (pointer === "touch") {
-      pressedLong = true;
-      openAsk();
-    } else {
-      dismiss();
+  const formats = root.querySelector("#formats");
+  const why = root.querySelector("#formats .why");
+  const quality = root.querySelector("#quality");
+  const pick = root.querySelector("#pick");
+  const plain = root.querySelector("#plain");
+  // What the pop-up's choices were made for: a press on them for another element downloads nothing.
+  let choicesFor = null;
+  // A stream's qualities as background.js lists them: Auto (the quality Settings asks for) first, then Highest and
+  // each one with its bit rate; YouTube's with their sizes, the best first (Found on this page's Quality, the list's).
+  function fillQualities(answer) {
+    const qualities = (answer && Array.isArray(answer.qualities)) ? answer.qualities : [];
+    pick.replaceChildren();
+    if (qualities.length < 2) return false;
+    const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+    const choices = answer.youtube
+      ? qualities.map((q) => [String(q.lines), `${q.lines}p${q.size ? ` · ${mb(q.size)}` : ""}`])
+      : [["", say("extension.quality.auto", "Auto quality")], ["highest", say("extension.quality.highest", "Highest")],
+         ...qualities.map((q) => [String(q.lines), `${q.lines}p${q.bandwidth ? ` · ${(q.bandwidth / 1e6).toFixed(1)} Mb/s` : ""}`])];
+    for (const [value, text] of choices) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = text;
+      pick.append(option);
     }
-  }, true);
-  for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "click", "contextmenu"]) ask.addEventListener(type, (e) => e.stopPropagation());
-  root.querySelector("#keep").addEventListener("click", (e) => { e.preventDefault(); closeAsk(); });
-  root.querySelector("#drop").addEventListener("click", (e) => { e.preventDefault(); dismiss(); });
-
-  // Swallowed before the page sees it, so a click doesn't also play, pause or open what's under it.
-  for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "dblclick"]) {
-    button.addEventListener(type, (e) => e.stopPropagation());
+    return true;
   }
-  button.addEventListener("click", async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    // The end of a long press (its pop-up is open) downloads nothing.
-    if (pressedLong) {
-      pressedLong = false;
+  async function offerChoices() {
+    const asked = target;
+    formats.hidden = true;
+    quality.hidden = true;
+    plain.hidden = true;
+    why.textContent = "";
+    formats.classList.remove("explained");
+    choicesFor = null;
+    if (!asked) return;
+    if (asked.kind !== "video" && asked.kind !== "stream") {
+      choicesFor = asked;
+      plain.hidden = false;
       return;
     }
+    let answer = null;
+    try {
+      answer = await api.runtime.sendMessage({ type: "page-formats", player: playerOf(asked) });
+    } catch {}
+    if (target !== asked || !ask.classList.contains("open")) return;
+    choicesFor = asked;
+    if (answer && answer.ok && answer.formats) {
+      for (const b of root.querySelectorAll("[data-format]")) b.setAttribute("aria-disabled", String(!answer.formats[b.dataset.format]));
+      quality.hidden = !fillQualities(answer);
+      formats.hidden = false;
+      ask.setAttribute("aria-label", say("extension.ask.formatsLabel", "Download this video as, or hide Herb's Download Manager's button here"));
+    } else {
+      // Nothing found for it yet: Download says why when pressed ("play it first").
+      plain.hidden = false;
+    }
+    placeAsk();
+  }
+  function openAsk() {
+    clearTimeout(hideTimer);
     if (!target || button.classList.contains("busy")) return;
-    const { el, src, kind } = target;
-    const player = {
+    ask.setAttribute("aria-label", say("extension.ask.label", "Download with Herb's Download Manager, or hide its button here"));
+    ask.classList.add("open");
+    sharpen();
+    offerChoices();
+    placeAsk();
+  }
+  // On a phone the app's own Found on this page button floats over the page's foot (above the address field, folded or
+  // not), where the page can't see it: the pop-up keeps clear of it in the top frame (the Designer, 2026-12-04).
+  const ANDROID = /Android/.test(navigator.userAgent);
+  const FOOT = 56;
+  // A pop-up whose size changes while it's open is placed again: the Spanish one grew after it was placed and met
+  // its button in Vimeo's frame (the Designer, 2026-12-05). Its own compact switch ends at the size it had.
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (!placing && ask.classList.contains("open")) placeAsk();
+    }).observe(ask);
+  }
+  function placeAsk() {
+    placing = true;
+    try {
+      place();
+    } finally {
+      placing = false;
+    }
+    if (!target || !ask.classList.contains("open")) return;
+    const b = button.getBoundingClientRect();
+    const height = ANDROID && window === window.top ? Math.max(innerHeight - FOOT, b.bottom + 6) : innerHeight;
+    ask.classList.remove("compact", "terse");
+    let a = ask.getBoundingClientRect();
+    if (a.height > height - 16) {
+      ask.classList.add("compact");
+      a = ask.getBoundingClientRect();
+    }
+    if (a.height > height - 16 && formats.classList.contains("explained")) {
+      ask.classList.add("terse");
+      a = ask.getBoundingClientRect();
+    }
+    // 8 px from the edges where there's room (design/android/helper-formats.svg).
+    const edge = (room, size) => Math.min(8, Math.max(0, (room - size) / 2));
+    const x = edge(innerWidth, a.width);
+    const y = edge(height, a.height);
+    const fit = (v, size, room, margin) => Math.max(margin, Math.min(v, room - margin - size));
+    const below = b.bottom + 6 + a.height <= height - y;
+    const above = b.top - 6 - a.height >= y;
+    const right = b.right + 6 + a.width <= innerWidth - x;
+    const left = b.left - 6 - a.width >= x;
+    if (!below && !above && (right || left)) {
+      // A frame too short for it above or below (a framed player, 200 px high on a phone): beside the button, right
+      // or else left, level with its middle as far as the frame allows (it was drawn over the button, 2026-12-04).
+      ask.style.left = `${right ? b.right + 6 : b.left - 6 - a.width}px`;
+      ask.style.top = `${fit(b.top + b.height / 2 - a.height / 2, a.height, height, y)}px`;
+      return;
+    }
+    if (!below && !above && a.width + 6 + b.width <= innerWidth - 2 * x) {
+      // A frame too small for it anywhere around the button (MDN's output frame) but wide enough for both side by side: against the frame's
+      // side with more room, and the button moves beside it while it's open, so neither covers the other (the pop-up
+      // hid its own button, 2026-12-04; it goes back when the pop-up closes).
+      const atLeft = b.left >= innerWidth - b.right;
+      const popLeft = atLeft ? x : innerWidth - x - a.width;
+      ask.style.left = `${popLeft}px`;
+      button.style.left = `${atLeft ? popLeft + a.width + 6 : popLeft - 6 - b.width}px`;
+      ask.style.top = `${fit(b.top + b.height / 2 - a.height / 2, a.height, height, y)}px`;
+      return;
+    }
+    // Otherwise centred on the button: under it, above it, or in a frame too narrow for the pop-up and the button
+    // side by side (under about 270 px), over it until it closes.
+    ask.style.left = `${fit(b.left + b.width / 2 - a.width / 2, a.width, innerWidth, x)}px`;
+    // Below the button, else above it, else as far up as it fits (all of it in sight, scrolled when taller).
+    ask.style.top = `${fit(below ? b.bottom + 6 : above ? b.top - 6 - a.height : 0, a.height, height, y)}px`;
+  }
+  async function pickFormat(b) {
+    if (!choicesFor || choicesFor !== target) return closeAsk();
+    // A dimmed format says why instead (the extension's reason, in the app's language).
+    if (b.getAttribute("aria-disabled") === "true") {
+      const answer = await api.runtime.sendMessage({ type: "page-button", player: playerOf(target), format: b.dataset.format, check: true }).catch(() => null);
+      why.textContent = (answer && answer.error) || "";
+      formats.classList.toggle("explained", !!why.textContent);
+      placeAsk();
+      return;
+    }
+    const format = b.dataset.format;
+    // The quality is the picture's: a sound format has only one.
+    const lines = quality.hidden || format === "aac" || format === "mp3" ? "" : pick.value;
+    closeAsk();
+    download(format, lines);
+  }
+  function pressButton(e) {
+    if (e.type === "pointerdown") {
+      heldOpen = false;
+    } else if (e.type === "contextmenu") {
+      // Neither the browser's menu nor the page's: a long press or a right-click opens the pop-up as a click does.
+      e.preventDefault();
+      if (!ask.classList.contains("open")) {
+        heldOpen = true;
+        openAsk();
+      }
+    } else if (e.type === "click") {
+      e.preventDefault();
+      if (heldOpen) {
+        heldOpen = false;
+        return;
+      }
+      // A second click closes it, as a menu's button does.
+      if (ask.classList.contains("open")) closeAsk();
+      else openAsk();
+    }
+  }
+  function pressAsk(e, el) {
+    if (e.type === "contextmenu") e.preventDefault();
+    if (e.type !== "click") return;
+    const b = el && el.closest("button");
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.format) pickFormat(b);
+    else if (b.id === "get") {
+      if (choicesFor !== target) return closeAsk();
+      closeAsk();
+      download("", "");
+    } else if (b.id === "keep") closeAsk();
+    else if (b.id === "drop") dismiss();
+  }
+  // A press anywhere else, or Escape, closes it, as a menu closes.
+  on(window, "pointerdown", (e) => {
+    if (e.isTrusted && ask.classList.contains("open") && !e.composedPath().includes(host)) closeAsk();
+  }, { capture: true, passive: true });
+  on(window, "keydown", (e) => {
+    if (e.isTrusted && e.key === "Escape" && ask.classList.contains("open")) closeAsk();
+  }, { capture: true });
+  // Every press on the button or its pop-up is handled here, at the window's capture, and goes no further: the page
+  // never sees it, so a tap doesn't also play, pause or open what's under it, and a long press doesn't also open the
+  // page's own menu (Vimeo's framed player opened its menu, "View keyboard shortcuts", behind the pop-up, from a
+  // contextmenu listener on its document, 2026-12-04). This content script starts before the page's scripts, so its
+  // listener here comes first; one on the button itself runs only after the page's listeners at the window and the
+  // document have had the press.
+  // Seen from the window, the press's path ends at the host (the shadow root is closed): what it pressed inside is
+  // what's at its point, or for a click from the keyboard (no point) what has the focus.
+  // Only the person's own presses: a page's script can send the host made-up ones (dispatchEvent, el.click()), which
+  // would start a download, open the pop-up or hide the button without anyone touching it. Those go on to the page.
+  const pressed = (e) => {
+    const p = (e.changedTouches && e.changedTouches[0]) || e;
+    return ((p.clientX || p.clientY) && root.elementFromPoint(p.clientX, p.clientY)) || root.activeElement;
+  };
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click", "dblclick", "contextmenu"]) {
+    on(window, type, (e) => {
+      if (!e.isTrusted || !e.composedPath().includes(host)) return;
+      e.stopImmediatePropagation();
+      const el = pressed(e);
+      if (el && button.contains(el)) pressButton(e);
+      else if (el && ask.contains(el)) pressAsk(e, el);
+    }, { capture: true });
+  }
+
+  // A picture may have been found by the tap that opened a player over it (YouTube Music's Play button, on its search
+  // card's picture): a video or sound under the button now is what was meant (the helper saved the search card's
+  // picture, 2026-12-04).
+  function sharpen() {
+    if (!target || target.kind !== "image") return;
+    const b = button.getBoundingClientRect();
+    const now = fileAt(b.left + b.width / 2, b.top + b.height / 2);
+    if (now && (now.kind === "video" || now.kind === "audio")) {
+      target = now;
+      button.title = label(target);
+      button.setAttribute("aria-label", label(target));
+    }
+  }
+
+  // What the button stands for, as background.js reads it.
+  function playerOf(t) {
+    const { el, src, kind } = t;
+    return {
       // A video's or sound's address as it plays now (it may have changed since the pointer came).
       src: el instanceof HTMLMediaElement ? sourceOf(el) : src,
       kind,
@@ -531,19 +801,26 @@
       // The page that holds it: this frame's (a frame written by its page, about:blank or srcdoc, has its page's).
       page: web(location.href) ? location.href : document.baseURI,
     };
+  }
+
+  // Downloads what the button stands for, in `format` (MP4, MKV, AAC, MP3; "" for the usual) and `lines` of picture
+  // ("720", "highest"; "" for the quality Settings asks for).
+  async function download(format, lines) {
+    if (!target || button.classList.contains("busy")) return;
+    const player = playerOf(target);
     // A file the page holds itself: background.js takes the page's copy when it finds no file of its own for it.
     if (pageOnly(player.src)) player.blob = await blobFacts(player.src);
     clearTimeout(resetTimer);
     button.className = "shown busy";
     let answer;
     try {
-      answer = (await current()) ? await api.runtime.sendMessage({ type: "page-button", player }) : { ok: false, error: STALE };
+      answer = (await current()) ? await api.runtime.sendMessage({ type: "page-button", player, format, quality: lines || "" }) : { ok: false, error: STALE() };
     } catch {
-      answer = { ok: false, error: "Herb's Download Manager's extension was updated: load the page again." };
+      answer = { ok: false, error: say("extension.button.updated", "Herb's Download Manager's extension was updated: load the page again.") };
     }
     const ok = answer && answer.ok;
     button.className = `shown ${ok ? "ok" : "bad"}`;
-    const words = ok ? "Downloading with Herb's Download Manager" : (answer && answer.error) || "Herb's Download Manager didn't answer.";
+    const words = ok ? say("extension.button.downloading", "Downloading with Herb's Download Manager") : (answer && answer.error) || say("extension.button.noAnswer", "Herb's Download Manager didn't answer.");
     button.title = words;
     button.setAttribute("aria-label", words);
     resetTimer = setTimeout(() => {
@@ -554,5 +831,5 @@
       }
       if (!button.matches(":hover")) hide(false);
     }, ok ? 2000 : 5000);
-  }, true);
+  }
 })();

@@ -15,7 +15,7 @@ pub const USAGE: &str = "\
 hdm controls Herb's Download Manager while it runs.
 
   hdm list [--filter all|downloading|paused|finished|unfinished] [--search TEXT] [--json]
-  hdm add LINK… [--folder FOLDER] [--queue] [--quality highest|1080|720…] [--sound LANGUAGE] [--sound-only]
+  hdm add LINK… [--folder FOLDER] [--queue] [--quality highest|1080|720…] [--sound LANGUAGE] [--sound-only] [--mp3]
                               [--subtitles LANGUAGE|all|none] [--from H:MM:SS] [--to H:MM:SS]
   hdm pause ID…
   hdm resume ID…
@@ -28,7 +28,7 @@ hdm controls Herb's Download Manager while it runs.
 add starts the downloads now, or with --queue leaves them waiting in the queue; they go to the folder set in
 Settings unless --folder gives another. For a streamed video, --quality and --sound (a language code such as de)
 choose its quality and sound track instead of Settings', and --sound-only saves just its sound (.m4a, or .mp3),
-never re-encoded; --subtitles keeps a language's subtitles (or all, or none) in the file. remove takes downloads off the list and leaves their files, or with
+never re-encoded; --mp3 saves just its sound as an MP3, converted at the sound's own quality when it isn't MP3; --subtitles keeps a language's subtitles (or all, or none) in the file. remove takes downloads off the list and leaves their files, or with
 --delete-files moves the files to the Trash too. IDs are the numbers hdm list shows.
 ";
 
@@ -123,6 +123,7 @@ pub fn parse(args: &[String]) -> Result<(Request, bool), String> {
             "--quality" if r.command == "add" => r.quality = Some(value("--quality")?),
             "--sound" if r.command == "add" => r.sound = Some(value("--sound")?),
             "--sound-only" if r.command == "add" => r.sound_only = true,
+            "--mp3" if r.command == "add" => r.mp3 = true,
             "--from" if r.command == "add" => r.from = Some(value("--from")?),
             "--to" if r.command == "add" => r.to = Some(value("--to")?),
             "--subtitles" if r.command == "add" => r.subtitles = Some(value("--subtitles")?),
@@ -228,6 +229,7 @@ fn tools() -> Value {
              "sound": {"type": "string", "description": "A streamed video's sound language, such as en or de (default: Settings')"},
              "subtitles": {"type": "string", "description": "A streamed video's subtitles to keep in the file: a language such as en, all, or none (default: Settings')"},
              "sound_only": {"type": "boolean", "description": "Save only a streamed video's sound (.m4a, or .mp3), never re-encoded"},
+             "mp3": {"type": "boolean", "description": "Save only a streamed video's sound as an MP3, converted at the sound's own quality when it isn't MP3"},
              "from": {"type": "string", "description": "A streamed video's section: from this time (H:MM:SS)"},
              "to": {"type": "string", "description": "A streamed video's section: to this time (H:MM:SS); without it, to the end"}}},
          "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}},
@@ -271,6 +273,7 @@ fn tool_request(name: &str, a: &Value) -> Result<Request, String> {
             quality: text("quality"),
             sound: text("sound"),
             sound_only: flag("sound_only"),
+            mp3: flag("mp3"),
             subtitles: text("subtitles"),
             from: text("from"),
             to: text("to"),
@@ -350,6 +353,10 @@ pub fn native(input: &mut impl Read, output: &mut impl Write, dir: &Path) -> i32
             }
             // The extension's list: a stream's first picture and length, made here with the browser's cookies.
             Ok(r) if r.command == "preview" => preview(&r),
+            // The extension's own texts in the app's language; English while the app isn't running.
+            Ok(r) if r.command == "words" => {
+                control::send(dir, &Request { command: "words".into(), ..Default::default() }).unwrap_or_else(|_| control::extension_words())
+            }
             // A piece of a stream the extension fetches itself (YouTube's, §15), or its end.
             Ok(r) if r.command == "feed" => {
                 let request = Request { command: "feed".into(), feed: r.feed, track: r.track, init: r.init, data: r.data, end: r.end, failed: r.failed, ..Default::default() };

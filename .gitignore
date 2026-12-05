@@ -36,3 +36,5 @@ design/desktop/*.png
 *.diff.png
 *.old.png
 app/packaging/linux/.build/
+# The extension's mockups' PNGs, rendered from their SVGs (sh design/extension/render.sh).
+design/extension/*.png
