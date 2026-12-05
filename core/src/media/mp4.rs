@@ -148,6 +148,15 @@ fn movie_track(trak: &[u8], movie_timescale: u32) -> Result<Option<(u32, Track, 
 /// and sound tracks. Each sample's `offset` is where its bytes lie in the file itself, so the file serves as the
 /// spool (`Spool::open`) and nothing is copied. `Err` when it isn't an MP4, or its index points past its end.
 pub fn read_whole(file: &mut std::fs::File) -> Result<Vec<Track>, JoinError> {
+    read_whole_within(file, MOST_SAMPLES)
+}
+
+/// The most samples a whole file's tracks hold together: 16.7 million is 77 hours of 60-frame video, or over 30 with
+/// its sound, and takes about 600 MB. A count beyond it is made up (a fixed size of one byte, runs that say anything).
+const MOST_SAMPLES: usize = 1 << 24;
+
+/// `read_whole` with at most `most` samples in all its tracks.
+fn read_whole_within(file: &mut std::fs::File, most: usize) -> Result<Vec<Track>, JoinError> {
     use std::io::{Read, Seek, SeekFrom};
     let bad = || JoinError::Damaged(crate::language::text("media.mp4.wholeUnreadable"));
     let len = file.metadata()?.len();
@@ -189,9 +198,11 @@ pub fn read_whole(file: &mut std::fs::File) -> Result<Vec<Track>, JoinError> {
     }
     let moov = moov.ok_or_else(bad)?;
     let mut tracks = Vec::new();
+    let mut held = 0;
     let read = movie_tracks(&moov).map_err(|e| if matches!(e, JoinError::Damaged(_)) { bad() } else { e })?;
     for (_, mut track, stbl) in read {
-        track.samples = sample_table(stbl, track.kind, len).ok_or_else(bad)?;
+        track.samples = sample_table(stbl, track.kind, len, most - held).ok_or_else(bad)?;
+        held += track.samples.len();
         if !track.samples.is_empty() {
             tracks.push(track);
         }
@@ -204,7 +215,8 @@ pub fn read_whole(file: &mut std::fs::File) -> Result<Vec<Track>, JoinError> {
 
 /// A progressive MP4 track's samples from its sample table (`stbl`): their times (`stts`, `ctts`), key frames
 /// (`stss`), sizes (`stsz`) and where they lie (`stsc` with `stco` or `co64`), checked against the file's length.
-fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
+/// `None` for more than `most` samples, or tables that don't agree on how many there are.
+fn sample_table(stbl: &[u8], kind: Kind, file_len: u64, most: usize) -> Option<Vec<Sample>> {
     let full = |k: &[u8; 4]| child(stbl, k);
     // Sizes: one for all, or one each.
     let stsz = full(b"stsz")?;
@@ -212,23 +224,47 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
     // Every sample takes at least a byte of the file, and a table of sizes lists every one: a count beyond either is
     // damage, not a long video (and would reserve gigabytes).
     let listed = if fixed != 0 { file_len / fixed as u64 } else { (stsz.len().saturating_sub(12) / 4) as u64 };
-    if count as u64 > file_len.min(listed) {
+    if count as u64 > file_len.min(listed) || count > most {
         return None;
     }
     let size = |n: usize| if fixed != 0 { Some(fixed) } else { be32(stsz, 12 + 4 * n) };
     // Decode times: runs of (count, duration).
     let stts = full(b"stts")?;
+    let times: Vec<(u32, u32)> = (0..be32(stts, 4)? as usize).map(|e| Some((be32(stts, 8 + 8 * e)?, be32(stts, 12 + 8 * e)?))).collect::<Option<_>>()?;
+    // Chunks: where each starts, and how many samples each holds (runs from a first chunk on).
+    let chunks: Vec<u64> = if let Some(stco) = full(b"stco") {
+        (0..be32(stco, 4)? as usize).map(|c| be32(stco, 8 + 4 * c).map(u64::from)).collect::<Option<_>>()?
+    } else {
+        let co64 = full(b"co64")?;
+        (0..be32(co64, 4)? as usize).map(|c| be64(co64, 8 + 8 * c)).collect::<Option<_>>()?
+    };
+    let stsc = full(b"stsc")?;
+    let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|e| Some((be32(stsc, 8 + 12 * e)?, be32(stsc, 12 + 12 * e)?))).collect::<Option<_>>()?;
+    // Runs start at chunk 1 and go up, as the standard says: out of order, no walk could tell which a chunk takes.
+    if runs.first().is_some_and(|&(first, _)| first != 1) || runs.windows(2).any(|w| w[1].0 <= w[0].0) {
+        return None;
+    }
+    // Each chunk takes the last run from its number on, found in one walk (millions of chunks and runs were searched
+    // run by run for each chunk, for hours).
+    let mut run = 0;
+    let mut per_chunk = Vec::with_capacity(chunks.len());
+    for number in 1..=chunks.len() as u32 {
+        while runs.get(run + 1).is_some_and(|&(first, _)| first <= number) {
+            run += 1;
+        }
+        per_chunk.push(runs.get(run).filter(|&&(first, _)| first <= number)?.1);
+    }
+    // The times and the chunks each count the samples too: both must say as many as the sizes, or one is made up.
+    let timed: u64 = times.iter().map(|&(n, _)| n as u64).sum();
+    let chunked: u64 = per_chunk.iter().map(|&n| n as u64).sum();
+    if timed != count as u64 || chunked != count as u64 {
+        return None;
+    }
     // Room as the samples come, beyond a million: a count can still be made up (a fixed size of one byte).
     let room = count.min(1 << 20);
     let mut durations = Vec::with_capacity(room);
-    for e in 0..be32(stts, 4)? as usize {
-        let (n, d) = (be32(stts, 8 + 8 * e)?, be32(stts, 12 + 8 * e)?);
-        for _ in 0..n {
-            if durations.len() == count {
-                break;
-            }
-            durations.push(d);
-        }
+    for &(n, d) in &times {
+        durations.extend(std::iter::repeat_n(d, n as usize));
     }
     // Presentation offsets (B-frames): runs of (count, offset); version 1 signed, and version 0 read the same way.
     let mut offsets = Vec::new();
@@ -246,26 +282,12 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
     // Key frames by number (from 1); none listed means every sample is one.
     let sync: Option<std::collections::HashSet<u32>> =
         full(b"stss").map(|stss| (0..be32(stss, 4).unwrap_or(0) as usize).map_while(|e| be32(stss, 8 + 4 * e)).collect());
-    // Chunks: where each starts, and how many samples each holds (runs from a first chunk on).
-    let chunks: Vec<u64> = if let Some(stco) = full(b"stco") {
-        (0..be32(stco, 4)? as usize).map(|c| be32(stco, 8 + 4 * c).map(u64::from)).collect::<Option<_>>()?
-    } else {
-        let co64 = full(b"co64")?;
-        (0..be32(co64, 4)? as usize).map(|c| be64(co64, 8 + 8 * c)).collect::<Option<_>>()?
-    };
-    let stsc = full(b"stsc")?;
-    let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|e| Some((be32(stsc, 8 + 12 * e)?, be32(stsc, 12 + 12 * e)?))).collect::<Option<_>>()?;
     let mut samples = Vec::with_capacity(room);
     let mut dts = 0i64;
-    for (c, &start) in chunks.iter().enumerate() {
-        let number = c as u32 + 1;
-        let per_chunk = runs.iter().take_while(|(first, _)| *first <= number).last()?.1;
+    for (&start, &per_chunk) in chunks.iter().zip(&per_chunk) {
         let mut offset = start;
         for _ in 0..per_chunk {
             let n = samples.len();
-            if n == count {
-                break;
-            }
             let size = size(n)?;
             if offset.checked_add(size as u64).is_none_or(|end| end > file_len) {
                 return None;
@@ -283,7 +305,7 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64) -> Option<Vec<Sample>> {
             offset += size as u64;
         }
     }
-    (samples.len() == count).then_some(samples)
+    Some(samples)
 }
 
 /// An edit list as (seconds of empty edits before it, the media time the first real edit starts at, how long that
@@ -674,18 +696,107 @@ mod tests {
     #[test]
     fn a_sample_table_that_claims_more_than_it_holds_is_refused_without_reserving_it() {
         let file_len = 100_000_000;
-        let good = sample_table(&two_samples(2, 100), Kind::Video, file_len).expect("two samples");
+        let good = sample_table(&two_samples(2, 100), Kind::Video, file_len, MOST_SAMPLES).expect("two samples");
         assert_eq!(good.iter().map(|s| (s.offset, s.size, s.sync)).collect::<Vec<_>>(), [(100, 10, true), (110, 10, false)]);
         // Fifty million sizes said, two listed: damage, refused before any room is made for them.
-        assert!(sample_table(&two_samples(50_000_000, 100), Kind::Video, file_len).is_none());
+        assert!(sample_table(&two_samples(50_000_000, 100), Kind::Video, file_len, MOST_SAMPLES).is_none());
         // A chunk said to start near the end of all numbers: past the file, not wrapped round to its start.
-        assert!(sample_table(&two_samples(2, u64::MAX - 5), Kind::Video, file_len).is_none());
-        assert!(sample_table(&two_samples(2, file_len - 15), Kind::Video, file_len).is_none(), "the second sample runs past the end");
+        assert!(sample_table(&two_samples(2, u64::MAX - 5), Kind::Video, file_len, MOST_SAMPLES).is_none());
+        assert!(sample_table(&two_samples(2, file_len - 15), Kind::Video, file_len, MOST_SAMPLES).is_none(), "the second sample runs past the end");
+    }
+
+    /// A sample table with one size for all (`stsz`), one run of times saying `timed` samples (`stts`), and one chunk
+    /// at the file's start holding `per_chunk` (`stsc`, `stco`).
+    fn fixed_samples(size: u32, count: u32, timed: u32, per_chunk: u32) -> Vec<u8> {
+        let stsz = [&[0u8; 4][..], &size.to_be_bytes(), &count.to_be_bytes()].concat();
+        let stts = [&[0u8; 4][..], &1u32.to_be_bytes(), &timed.to_be_bytes(), &1024u32.to_be_bytes()].concat();
+        let stsc = [&[0u8; 4][..], &1u32.to_be_bytes(), &1u32.to_be_bytes(), &per_chunk.to_be_bytes(), &1u32.to_be_bytes()].concat();
+        let stco = [&[0u8; 4][..], &1u32.to_be_bytes(), &0u32.to_be_bytes()].concat();
+        [mp4_box(b"stsz", &stsz), mp4_box(b"stts", &stts), mp4_box(b"stsc", &stsc), mp4_box(b"stco", &stco)].concat()
+    }
+
+    #[test]
+    fn a_sample_count_the_times_and_chunks_dont_hold_is_refused_without_building_it() {
+        // One byte each, as many as the file has bytes, with one run of times and a chunk said to hold four thousand
+        // million: hundreds of millions of samples (gigabytes) were built from this.
+        let file_len = 100_000_000u32;
+        let started = std::time::Instant::now();
+        assert!(sample_table(&fixed_samples(1, file_len, file_len, u32::MAX), Kind::Audio, file_len as u64, MOST_SAMPLES).is_none());
+        // Every table agreeing still makes more samples than any real file holds.
+        assert!(sample_table(&fixed_samples(1, file_len, file_len, file_len), Kind::Audio, file_len as u64, MOST_SAMPLES).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "refused before the samples are made");
+        // Small tables: the times or the chunks saying one more than the sizes is a mismatch too.
+        let small = |timed, per_chunk, most| sample_table(&fixed_samples(10, 2, timed, per_chunk), Kind::Audio, 1000, most).map(|s| s.len());
+        assert_eq!(small(2, 2, MOST_SAMPLES), Some(2));
+        assert_eq!(small(3, 2, MOST_SAMPLES), None);
+        assert_eq!(small(2, 3, MOST_SAMPLES), None);
+        assert_eq!((small(2, 2, 1), small(2, 2, 2)), (None, Some(2)), "at most `most`");
+        // Two million chunks, each its own run: refused in one walk, not searched run by run for each chunk.
+        let many = 2_000_000u32;
+        let stsc: Vec<u8> = (1..=many).flat_map(|c| [c, 1, 1]).flat_map(u32::to_be_bytes).collect();
+        let stco: Vec<u8> = (0..many).flat_map(|c| c.to_be_bytes()).collect();
+        let table = [
+            mp4_box(b"stsz", &[&[0u8; 4][..], &10u32.to_be_bytes(), &2u32.to_be_bytes()].concat()),
+            mp4_box(b"stts", &[&[0u8; 4][..], &1u32.to_be_bytes(), &2u32.to_be_bytes(), &1024u32.to_be_bytes()].concat()),
+            mp4_box(b"stsc", &[&[0u8; 4][..], &many.to_be_bytes(), &stsc].concat()),
+            mp4_box(b"stco", &[&[0u8; 4][..], &many.to_be_bytes(), &stco].concat()),
+        ]
+        .concat();
+        let started = std::time::Instant::now();
+        assert!(sample_table(&table, Kind::Audio, 100_000_000, MOST_SAMPLES).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        // Runs from chunk 1 and from chunk 3 over three chunks; a first run starting after chunk 1 is damage.
+        let runs = |r: &[(u32, u32)], chunks: u32| {
+            let stsc: Vec<u8> = r.iter().flat_map(|&(f, n)| [f, n, 1]).flat_map(u32::to_be_bytes).collect();
+            let stco: Vec<u8> = (0..chunks).flat_map(|c| (c * 100).to_be_bytes()).collect();
+            let count: u32 = r.iter().map(|&(f, n)| n * (r.iter().map(|&(g, _)| g).find(|&g| g > f).unwrap_or(chunks + 1) - f)).sum();
+            let table = [
+                mp4_box(b"stsz", &[&[0u8; 4][..], &10u32.to_be_bytes(), &count.to_be_bytes()].concat()),
+                mp4_box(b"stts", &[&[0u8; 4][..], &1u32.to_be_bytes(), &count.to_be_bytes(), &1024u32.to_be_bytes()].concat()),
+                mp4_box(b"stsc", &[&[0u8; 4][..], &(r.len() as u32).to_be_bytes(), &stsc].concat()),
+                mp4_box(b"stco", &[&[0u8; 4][..], &chunks.to_be_bytes(), &stco].concat()),
+            ]
+            .concat();
+            sample_table(&table, Kind::Audio, 1000, MOST_SAMPLES).map(|s| s.iter().map(|s| s.offset).collect::<Vec<_>>())
+        };
+        assert_eq!(runs(&[(1, 2), (3, 1)], 3), Some(vec![0, 10, 100, 110, 200]));
+        assert_eq!(runs(&[(2, 2)], 3), None);
+        // Times in two runs, and chunks at 64-bit places: each run's and each chunk's own numbers.
+        let stsz = [&[0u8; 4][..], &0u32.to_be_bytes(), &3u32.to_be_bytes(), &10u32.to_be_bytes(), &20u32.to_be_bytes(), &30u32.to_be_bytes()].concat();
+        let stts = [&[0u8; 4][..], &2u32.to_be_bytes(), &1u32.to_be_bytes(), &512u32.to_be_bytes(), &2u32.to_be_bytes(), &1024u32.to_be_bytes()].concat();
+        let stsc = [&[0u8; 4][..], &1u32.to_be_bytes(), &1u32.to_be_bytes(), &1u32.to_be_bytes(), &1u32.to_be_bytes()].concat();
+        let co64 = [&[0u8; 4][..], &3u32.to_be_bytes(), &100u64.to_be_bytes(), &200u64.to_be_bytes(), &300u64.to_be_bytes()].concat();
+        let table = [mp4_box(b"stsz", &stsz), mp4_box(b"stts", &stts), mp4_box(b"stsc", &stsc), mp4_box(b"co64", &co64)].concat();
+        let samples = sample_table(&table, Kind::Audio, 1000, MOST_SAMPLES).expect("three samples");
+        assert_eq!(samples.iter().map(|s| (s.dts, s.duration, s.offset, s.size)).collect::<Vec<_>>(), [(0, 512, 100, 10), (512, 1024, 200, 20), (1536, 1024, 300, 30)]);
+        // Runs starting at chunk 1 but then out of order, with a count a walk would agree with: refused all the same.
+        let stsc = [&[0u8; 4][..], &3u32.to_be_bytes(), &[1u32, 1, 1, 3, 1, 1, 2, 1, 1].iter().flat_map(|n| n.to_be_bytes()).collect::<Vec<_>>()].concat();
+        let stts = [&[0u8; 4][..], &1u32.to_be_bytes(), &3u32.to_be_bytes(), &1024u32.to_be_bytes()].concat();
+        let table = [mp4_box(b"stsz", &stsz), mp4_box(b"stts", &stts), mp4_box(b"stsc", &stsc), mp4_box(b"co64", &co64)].concat();
+        assert!(sample_table(&table, Kind::Audio, 1000, MOST_SAMPLES).is_none());
+        // Out of order, or the same chunk twice: damage, whichever run a lookup would pick.
+        assert_eq!(runs(&[(1, 1), (3, 1), (2, 1)], 3), None);
+        assert_eq!(runs(&[(1, 1), (1, 2)], 3), None);
+        // A whole file's tracks together: its two samples are refused within one, read within two.
+        let path = std::env::temp_dir().join(format!("hdm-whole-most-{}.mp4", std::process::id()));
+        std::fs::write(&path, whole_file(b"ftyp")).unwrap();
+        assert!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 1).is_err());
+        assert_eq!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 2).unwrap()[0].samples.len(), 2);
+        // Two tracks of two: within four, not three (the second gets what the first left).
+        std::fs::write(&path, whole_file_of(b"ftyp", 2)).unwrap();
+        assert!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 3).is_err());
+        assert_eq!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 4).unwrap().len(), 2);
+        std::fs::remove_file(&path).ok();
     }
 
     /// A whole file by hand: its file type, its media in a box with a 64-bit size, and its index last, sized "to the
     /// end" (0), with version-1 headers (64-bit times) for the movie, the track and its media.
     fn whole_file(first: &[u8; 4]) -> Vec<u8> {
+        whole_file_of(first, 1)
+    }
+
+    /// `whole_file` with its track `traks` times over (the same samples each time).
+    fn whole_file_of(first: &[u8; 4], traks: usize) -> Vec<u8> {
         let v1 = |kind: &[u8; 4], body: &[u8]| mp4_box(kind, &[&[1u8, 0, 0, 0][..], body].concat());
         let mvhd = v1(b"mvhd", &[&[0u8; 16][..], &600u32.to_be_bytes(), &[0u8; 88]].concat());
         let tkhd = v1(b"tkhd", &[&[0u8; 16][..], &7u32.to_be_bytes(), &[0u8; 64], &(160u32 << 16).to_be_bytes(), &(90u32 << 16).to_be_bytes()].concat());
@@ -698,7 +809,7 @@ mod tests {
         let mdia = mp4_box(b"mdia", &[mdhd, hdlr, mp4_box(b"minf", &stbl)].concat());
         let elst = mp4_box(b"elst", &[&[0u8; 4][..], &1u32.to_be_bytes(), &1200u32.to_be_bytes(), &0u32.to_be_bytes(), &[0, 1, 0, 0]].concat());
         let trak = mp4_box(b"trak", &[tkhd, mp4_box(b"edts", &elst), mdia].concat());
-        let mut moov = mp4_box(b"moov", &[mvhd, trak].concat());
+        let mut moov = mp4_box(b"moov", &[mvhd, trak.repeat(traks)].concat());
         moov[..4].copy_from_slice(&0u32.to_be_bytes());
         let mdat = [&1u32.to_be_bytes()[..], b"mdat", &36u64.to_be_bytes(), &[0u8; 20]].concat();
         [mp4_box(first, b"isom\0\0\0\0"), mdat, moov].concat()
