@@ -380,3 +380,12 @@ No bugs reported yet.
   - [ ] Windows
 - [x] **The Flatpak's package information says release 0.1.0 for a 0.2 build** (*found in testing* 2026-12-05, #131). `app/packaging/linux/data/org.herbsdownloadmanager.app.metainfo.xml` held a number and date typed by hand, so Software and `flatpak` on Linux showed an old version. The build now writes the version it builds (`scripts/version.sh`) and its commit's date there, and fails if the built package doesn't say that version.
   - [x] Linux
+- [x] **A Windows package built on the Windows machine calls itself 0.2.0** (*found at the install of 0.2.206* 2026-12-05). `app/scripts/package-windows.ps1` wrote `Set-Content -NoNewline version.txt $version`: Windows PowerShell 5.1 took the two values the other way round: it wrote a file named after the version, holding "version.txt", and no `version.txt`. `--self-check` and the app's file details said 0.2.0 while the setup and zip were named with the right version. The parameters are now named (#132).
+  - [x] Windows
+- [ ] **`scripts/check.sh` leaves its check folder on the Linux and Windows machines after every run** (*found while cleaning up* 2026-12-05). Each run keeps its `hdm-check-BRANCH` worktree in `/tmp` or `%TEMP%`, and only a later run removes those over a day old: 24 had piled up on Linux. A run should remove its own worktree when it ends, keeping its exit status.
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **The committed Linux control lists of the Keep on Top failure alert show the old message** (*found while cleaning up* 2026-12-05). `app/tests/snapshots/main_window/keep_on_top_failed_alert_linux_{dark,light}.controls.json` still read "GNOME couldn't run the Keep on Top helper"; a test run on Linux rewrites them with the current wording. They are written, not compared, so no test fails.
+  - [ ] Linux
+- [ ] **Windows: `hdm.exe` carries no version details, so the Windows release run fails** (*found by the Adversary on #132* 2026-12-05). Only `app/build.rs` writes the Windows version resource; `hdm.exe` is built by `core`, whose build script writes none, so its product name and version are empty. `.github/workflows/release-windows.yml` checks all three files and throws on it (run 47522348090 on #132's branch, where the setup and the app carried the right version).
+  - [ ] Windows

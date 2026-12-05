@@ -61,6 +61,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   before judging its colours (a "light tray menu" bug was logged by mistake that way, 2026-11-17). To open the tray
   menu, right-click its icon with Master Control.
 
+- **Removing a build worktree on Windows:** skill junctions (`.agents\skills`, `.claude\skills`) can appear in it, and
+  `git worktree remove --force` then leaves the folder behind. Take each junction off with `cmd /c rmdir <junction>`
+  (the link only) and the emptied folders with `rmdir`; never a recursive delete through them, which can reach the
+  library they point at (2026-12-05).
 - **A Windows "could not execute process … (os error 32)" in `scripts/check.sh`** means another session's check is
   using the shared check build folder; it is not a test failure. Run it again.
 - **Never move the worker checkouts to another branch** (`git reset` there) while a suite runs on them: wait for the
