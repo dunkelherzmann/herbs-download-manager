@@ -492,3 +492,7 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
   - [ ] Android
+- [x] **Slow-mirror handoff: a connection moved to even out the sources could go straight back to the finished one** (*found in review* 2026-12-05, #145's second Reviewer, in #145's own change before it merged). Two slow connections handed to the same finished mirror: the one moved off to even things out still put that mirror first, so it reopened its request there about once a second while a third source got nothing. A move now forgets where it was sent (`Job::handle`); `a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was` failed on 693b114. Fixed in #145.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

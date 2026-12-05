@@ -1321,6 +1321,12 @@ impl Job {
                 *avoid = Some(src);
             }
         }
+        // Moved to even the sources out: the finished one it was sent to doesn't come first any more, or it would go
+        // straight back there, and be moved again every tick.
+        if matches!(problem, Problem::Moved) {
+            self.conns[id].toward.store(usize::MAX, Ordering::SeqCst);
+            self.conns[id].let_down.store(false, Ordering::SeqCst);
+        }
         match problem {
             Problem::Stopped => false,
             Problem::Stalled | Problem::Moved => true,
@@ -2840,6 +2846,37 @@ mod tests {
         }
         assert!(job.conns[2].handoff.load(Ordering::SeqCst));
         assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was() {
+        let folder = scratch("even");
+        let job = job(&folder, 32);
+        spare(&job);
+        // Source 0 finishes; the two on source 1 fall due together and both are handed to it.
+        tick(&job, [100_000, 1_000, 1_000]);
+        leave(&job, 0);
+        job.source(0).active.store(0, Ordering::SeqCst);
+        job.source(1).active.store(2, Ordering::SeqCst);
+        for _ in 0..4 {
+            tick(&job, [0, 1_000, 1_000]);
+        }
+        assert_eq!(moves(&job, 1).await, 0);
+        assert_eq!(moves(&job, 2).await, 0);
+        job.source(0).active.store(2, Ordering::SeqCst);
+        job.source(1).active.store(0, Ordering::SeqCst);
+        job.source(2).active.store(0, Ordering::SeqCst);
+        tick(&job, [0, 0, 0]);
+        let id = (0..3).find(|&id| job.conns[id].moving.load(Ordering::SeqCst)).expect("one is asked to move");
+        // What the connection's task does when it is asked to move.
+        let src = job.conns[id].source.swap(usize::MAX, Ordering::SeqCst);
+        job.unuse(src);
+        let mut avoid = None;
+        assert!(job.handle(id, src, Problem::Moved, &mut avoid).await);
+        let Pick::Use(to) = job.pick(avoid, job.conns[id].toward.load(Ordering::SeqCst)) else { panic!("nothing to pick") };
+        assert_ne!(to, 0);
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
