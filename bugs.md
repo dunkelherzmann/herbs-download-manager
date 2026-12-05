@@ -409,3 +409,4 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **The early download's just-renamed test can still finish early on a held thread** (*found in review* 2026-12-05, #133's re-review; low). `an_early_download_that_just_got_its_final_name_is_no_clash` (`core/tests/manager.rs`) stays unfinished only within the 20 s stall timeout: if its thread were held longer, the one connection would reconnect, get the other 512 KiB and finish. Fix: `stall_after` 256 KiB, and soften the "can't finish" comment.
