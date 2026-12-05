@@ -399,6 +399,16 @@ fn keep_as_saved(path: &Path) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_panic_counts_as_caught_only_inside_catching() {
+        assert!(!panic_is_caught());
+        // Inside, and still after a call of its own within.
+        let inside = catching(|| (panic_is_caught(), catching(|| ()).is_ok(), panic_is_caught()));
+        assert_eq!(inside.ok(), Some((true, true, true)));
+        assert!(catching(|| panic!("a forced panic")).is_err());
+        assert!(!panic_is_caught(), "nor after a caught one");
+    }
+
     fn sample(name: &str) -> PathBuf {
         crate::test_crate_dir().join("tests/media/mp3").join(name)
     }

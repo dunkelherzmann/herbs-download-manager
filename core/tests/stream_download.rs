@@ -586,3 +586,16 @@ fn a_restarted_streams_name_is_still_its_own() {
     assert_eq!(name, "Show 2.mkv");
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+/// Only a stream takes its number as it's added: a whole file keeps the name it was asked under, for the download
+/// itself to settle.
+#[test]
+fn a_whole_file_added_under_a_name_in_use_keeps_it_until_it_downloads() {
+    let dir = folder("whole-name");
+    std::fs::write(dir.join("files/f.bin"), b"an earlier file").unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let id = m.add(NewDownload { url: "http://127.0.0.1:9/f.bin".into(), folder: dir.join("files"), name: Some("f.bin".into()), start: false,
+                                 ..NewDownload::default() });
+    assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().name, "f.bin");
+    assert!(m.quit(Duration::from_secs(5)));
+}

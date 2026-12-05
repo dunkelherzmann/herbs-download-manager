@@ -2095,6 +2095,23 @@ pub fn free_for(wanted: PathBuf, own: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_joined_file_goes_under_its_name_unless_that_is_held() {
+        let dir = std::env::temp_dir().join(format!("hd-free-for-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (own, other) = (dir.join("a.m4a"), dir.join("a.mp3"));
+        // Its own part file doesn't hold its own name; nothing holds the other.
+        std::fs::write(part_path(&own), b"").unwrap();
+        assert_eq!(free_for(own.clone(), &own), own);
+        assert_eq!(free_for(other.clone(), &own), other);
+        // Another download's part file does hold it, and so does a file.
+        std::fs::write(part_path(&other), b"").unwrap();
+        assert_eq!(free_for(other.clone(), &own), dir.join("a (2).mp3"));
+        std::fs::write(&own, b"").unwrap();
+        assert_eq!(free_for(own.clone(), &own), dir.join("a (2).m4a"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// A job over two sources with three connections receiving: 0 on the first, 1 and 2 on the second, driven tick
     /// by tick by hand.
     fn job(folder: &Path, per_server: u32) -> Arc<Job> {
