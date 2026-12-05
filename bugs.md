@@ -378,5 +378,5 @@ No bugs reported yet.
   - [ ] Linux
 - [ ] **Windows: the slow-mirror handoff test took longer than its 20 s once** (*found in testing* 2026-12-05, the same check). `slow_connections_hand_their_ranges_to_a_faster_source` (`core/tests/mirrors.rs:236`) took 22.6 s. Not looked into yet.
   - [ ] Windows
-- [ ] **The Flatpak's package information says release 0.1.0 for a 0.2 build** (*found in testing* 2026-12-05). `app/packaging/linux/data/org.herbsdownloadmanager.app.metainfo.xml` held a number and date typed by hand, so Software and `flatpak` on Linux showed an old version. The build now writes the version it builds (`scripts/version.sh`) and its commit's date there, and fails if the built package doesn't say that version.
-  - [ ] Linux
+- [x] **The Flatpak's package information says release 0.1.0 for a 0.2 build** (*found in testing* 2026-12-05, #131). `app/packaging/linux/data/org.herbsdownloadmanager.app.metainfo.xml` held a number and date typed by hand, so Software and `flatpak` on Linux showed an old version. The build now writes the version it builds (`scripts/version.sh`) and its commit's date there, and fails if the built package doesn't say that version.
+  - [x] Linux
