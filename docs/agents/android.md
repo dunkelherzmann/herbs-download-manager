@@ -188,6 +188,10 @@
   `TopAlertDialog`, find its scroller with `useUnmergedTree = true` (the card is clickable, so its texts merge into
   it) and use the `ScrollBy` semantics action: a swipe on the list behind or on a text taller than the screen does
   nothing or fails with "Failed to inject touch input".
+- **Text cut off at large font sizes** (2026-12-05): a screenshot shows it; in a test set `Base.fontScale(2f)` and check
+  each `TextLayoutResult` with `MainScreenTest.assertWhole`. Its `didOverflowWidth` says yes of whole words, so the
+  lines' own widths are compared. Words picked with `Words.pick` mid-screen leave rows in the old language until
+  `relaunch()`.
 - **Debug pictures go stale**: the app's external files folder is wiped with the app, and a reinstalled app can't
   overwrite pictures an earlier install left in shared Download, so stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
 - **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
