@@ -3,7 +3,7 @@
 Everything in this folder except this file is the `rust/` folder of https://github.com/mstorsjo/fdk-aac (the
 upstream of Android's `external/aac`) at commit `ec82feb39662ac77e24ee9b324d5962e91bc79c5` (2026-11-13), copied
 unchanged: `Cargo.toml`, `build.rs`, `src/`, `NOTICE`, `README.md` and `rustfmt.toml` (its `ffi/`, `framework/`,
-`bitstreams/` and `Android.bp` are left out). It is the Fraunhofer FDK AAC Codec Library's decoder, rewritten in Rust
+`bitstreams/`, `.cargo/` and `Android.bp` are left out). It is the Fraunhofer FDK AAC Codec Library's decoder, rewritten in Rust
 by Fraunhofer, under the licence in `NOTICE`.
 
 Herb's Download Manager uses it in `core/src/media/mp3.rs` to decode AAC (AAC-LC, HE-AAC v1 and v2) before LAME

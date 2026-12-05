@@ -7,7 +7,7 @@ and Windows apps draw their windows with.
 ## Fraunhofer FDK AAC (AAC decoder)
 
 - **What:** the Fraunhofer FDK AAC Codec Library's decoder, in its Rust version (Fraunhofer's own, the `rust/` folder
-  of [fdk-aac](https://github.com/mstorsjo/fdk-aac), as Android carries it), compiled into the app from its source in
+  of [fdk-aac](https://github.com/mstorsjo/fdk-aac), the same folder Android 17 carries), compiled into the app from its source in
   [`third-party/fdk-aac`](third-party/fdk-aac), unchanged (`third-party/fdk-aac/UPSTREAM.md` says from which
   commit). It decodes AAC-LC and HE-AAC v1 and v2.
 - **Licence:** the Software License for The Fraunhofer FDK AAC Codec Library for Android, in full below and in

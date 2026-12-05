@@ -352,3 +352,8 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [x] **MP3: an HE-AAC sound with a damaged first block was refused whole** (*found in review* 2026-12-05, #121 before it merged). The decoder gives no usable block for it; it is now left out and the rest converted. Fixed in #121.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android

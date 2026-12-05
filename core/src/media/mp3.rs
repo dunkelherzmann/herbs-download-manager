@@ -107,9 +107,11 @@ impl Aac {
     }
 
     /// One access unit decoded; no samples while the decoder's delay is skipped. A damaged unit gives the decoder's
-    /// stand-in sound, as players do.
+    /// stand-in sound, as players do; before the first block there is none (it may not be at the sound's rate yet,
+    /// with SBR or PS still unseen), and a unit the decoder gives nothing for is left out.
     fn decode(&mut self, unit: &[u8]) -> Result<Block<'_>, String> {
         self.units += 1;
+        let started = self.delay.is_some();
         let (decoder, out, failed) = (&mut self.decoder, &mut self.out, &mut self.failed);
         let decoded = catch_unwind(AssertUnwindSafe(|| -> Result<Option<OutputInfo>, AacDecoderError> {
             decoder.fill(unit, unit.len())?;
@@ -117,9 +119,9 @@ impl Aac {
                 Ok(i) => Ok(Some(i.output_info)),
                 Err((e, i)) if e.is_decode_error() => {
                     *failed += 1;
-                    Ok(Some(i.output_info))
+                    Ok(started.then_some(i.output_info))
                 }
-                Err((AacDecoderError::NotEnoughBits, _)) => {
+                Err((AacDecoderError::NotEnoughBits | AacDecoderError::Unknown, _)) => {
                     *failed += 1;
                     Ok(None)
                 }
@@ -652,6 +654,27 @@ mod tests {
             (aac.units, aac.failed) = (units, failed);
             assert_eq!(aac.mostly_decoded().is_ok(), taken, "{failed} of {units}");
         }
+    }
+
+    /// A first unit that can't be decoded doesn't refuse an HE-AAC sound: its stand-in block, made before FDK has
+    /// seen SBR or PS, may not be at the sound's rate or channels.
+    #[test]
+    fn a_damaged_first_unit_doesnt_refuse_he_aac() {
+        let dir = std::env::temp_dir().join(format!("hd-mp3-first-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["he-aac.aac", "he-aac-v2.aac"] {
+            for fill in [0u8, 0xFF] {
+                let mut bytes = std::fs::read(sample(name)).unwrap();
+                let n = usize::from(bytes[3] & 3) << 11 | usize::from(bytes[4]) << 3 | usize::from(bytes[5] >> 5);
+                bytes[9..n].fill(fill);
+                let path = dir.join(name);
+                std::fs::write(&path, &bytes).unwrap();
+                let s = decode(&path).map(|s| (s.rate, s.channels.len()));
+                eprintln!("{name} {fill}: {s:?}");
+                assert_eq!(s, Ok((44_100, 2)), "{name} filled with {fill}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A reel's MP4 holds its video too, in front of the sound: only the sound's packets reach the decoder.
