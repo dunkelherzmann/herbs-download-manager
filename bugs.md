@@ -351,20 +351,20 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known. The crash hook now writes no report for a panic the decoder's caller catches (`mp3::catching`); the app's crash test checks it. Fixed in #141.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **MP3: an HE-AAC sound with a damaged first block was refused whole** (*found in review* 2026-12-05, #121 before it merged). The decoder gives no usable block for it; it is now left out and the rest converted. Fixed in #121.
   - [x] Mac
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC. Fixed in #141: it is saved as `.mp3`, and a stream with both gives it before HE-AAC. Saved so by a Mac test copy from a test stream; the core tests also pass on the Android emulator.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A mutation run never removes a snapshot in the old name form** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` named its copy of the tree `hdm-mutants.XXXXXX` before #128; the sweep of leftover copies only looks at names with a run's pid, so one left by a killed older run stays in the temporary folder for good. Snapshots in the old form now go once they are a day old, hold a copy of the tree and nothing uses them.
   - [x] Mac
 - [x] **A mutation run is refused when another process has taken the last run's pid** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` refuses to start while the pid in `.build/mutants/run.pid` is alive. After a force-killed run, any unrelated process that gets that pid keeps the worktree's runs refused. The pid now counts only while it is still `mutants.sh`.
@@ -421,12 +421,17 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **A SIGTERM to `slot.py` alone leaves a check's `mc-exec` running** (*found in review* 2026-12-05, #140's Reviewer; low). The signal now reaches `scripts/check-worker.sh`, which dies without passing it on, so the orphan can write into `.build/check/<machine>.log` after the slot is free. Run `mc-exec` in the background and kill it on TERM, INT and HUP.
   - [ ] Mac
-- [ ] **A stream could replace a file already there** (*found in review* 2026-12-05, and in the tests written for it). A stream's name was checked for a clash as it was asked for (`Rain.mp4`), then saved under the name of its format (`Rain.mkv`, `.m4a`, `.mp3`), and MP3 sound saved alone was renamed to `.mp3` only once joined: an earlier file of that name was replaced without a word, and two streams added under one name at once shared a folder of pieces. A stream now takes a numbered name when its name is a file's or an unfinished download's, and no join renames over a file. A fed stream of MP3 sound alone is also saved as `.mp3` (it kept `.m4a`), and MP3 declared as MPEG-4 object type 34 goes into Matroska as MP3, not as AAC.
+- [x] **A stream could replace a file already there** (*found in review* 2026-12-05, and in the tests written for it). A stream's name was checked for a clash as it was asked for (`Rain.mp4`), then saved under the name of its format (`Rain.mkv`, `.m4a`, `.mp3`), and MP3 sound saved alone was renamed to `.mp3` only once joined: an earlier file of that name was replaced without a word, and two streams added under one name at once shared a folder of pieces. A stream now takes a numbered name when its name is a file's or an unfinished download's, and no join renames over a file. A fed stream of MP3 sound alone is also saved as `.mp3` (it kept `.m4a`), and MP3 declared as MPEG-4 object type 34 goes into Matroska as MP3, not as AAC. Fixed in #141.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`), so with Ask, Replace or Skip chosen the new download just takes a number.
+- [ ] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)".
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows

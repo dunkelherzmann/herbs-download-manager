@@ -563,3 +563,26 @@ fn two_streams_under_one_name_at_once_make_two_files() {
     assert!(dir.join("files/Show.mkv").exists() && dir.join("files/Show 2.mkv").exists());
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+/// A restarted stream still holds its name until it's joined again.
+#[test]
+fn a_restarted_streams_name_is_still_its_own() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", Some(20_000));
+    let dir = folder("restarted");
+    let m = Manager::open(&dir).unwrap();
+    let add = || {
+        m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Show.mp4".into()), connections: 1, start: true,
+                            choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
+    };
+    let first = add();
+    wait_for(&m, first, "running", |s| s.is_running());
+    m.pause(&[first]);
+    wait_for(&m, first, "paused", |s| *s == Status::Paused);
+    m.restart(&[first]);
+    let second = add();
+    let name = m.rows().into_iter().find(|r| r.id == second).unwrap().name;
+    assert_eq!(name, "Show 2.mkv");
+    assert!(m.quit(Duration::from_secs(5)));
+}

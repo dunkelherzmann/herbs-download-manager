@@ -629,7 +629,11 @@ impl Manager {
                     let path = new.folder.join(&n);
                     let held = path.exists()
                         || transfer::part_path(&path).exists()
-                        || slots.iter().any(|s| s.entry.status != Status::Finished && s.entry.dest.as_deref() == Some(path.as_path()));
+                        || slots.iter().filter(|s| s.entry.status != Status::Finished).any(|s| {
+                            // A restarted one has no destination again until it's joined: its name still holds.
+                            s.entry.dest.as_deref() == Some(path.as_path())
+                                || s.entry.folder == new.folder && s.entry.name.as_deref() == Some(n.as_str())
+                        });
                     Some(if held { kept_name(&new.folder, &n, &slots) } else { n })
                 }
                 name => name,
