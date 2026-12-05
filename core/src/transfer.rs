@@ -2228,7 +2228,7 @@ mod tests {
         tick(&job, [100_000, slow[0], slow[1]]);
         job.conns[0].source.store(usize::MAX, Ordering::SeqCst);
         arrange(&job);
-        for _ in 0..3 {
+        for _ in 0..4 {
             tick(&job, [0, slow[0], slow[1]]);
         }
         let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
@@ -2248,14 +2248,29 @@ mod tests {
         assert_eq!(after_the_fast_one_left("lone", [1_000, 1_000], |job| leave(job, 2)), [true, false]);
         // Over a quarter of what the other source gave each connection: not far slower.
         assert_eq!(after_the_fast_one_left("near", [30_000, 30_000], |_| {}), [false, false]);
+        assert_eq!(after_the_fast_one_left("quarter", [25_000, 25_000], |_| {}), [false, false]);
+    }
+
+    /// A third source that could take a connection but never gave any: only the first one's figure can show the
+    /// second's connections slow.
+    fn spare(job: &Job) {
+        let saved = SavedSource { url: "http://spare.test/f.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+        job.sources.write().unwrap().push(Source::new(saved).unwrap());
     }
 
     #[tokio::test]
     async fn a_source_that_cannot_be_used_is_nothing_to_compare_with() {
         for (label, status) in [("slow", SourceStatus::Slow), ("changed", SourceStatus::FileChanged)] {
-            assert_eq!(after_the_fast_one_left(label, [1_000, 1_000], |job| job.source(0).set_status(status)), [false, false]);
+            let arrange = |job: &Job| {
+                spare(job);
+                job.source(0).set_status(status);
+            };
+            assert_eq!(after_the_fast_one_left(label, [1_000, 1_000], arrange), [false, false]);
         }
-        let off = |job: &Job| job.source(0).enabled.store(false, Ordering::SeqCst);
+        let off = |job: &Job| {
+            spare(job);
+            job.source(0).enabled.store(false, Ordering::SeqCst);
+        };
         assert_eq!(after_the_fast_one_left("off", [1_000, 1_000], off), [false, false]);
         // It never gave anything, so there is nothing known about it.
         let unused = |job: &Job| job.source(0).each.store(0, Ordering::SeqCst);
