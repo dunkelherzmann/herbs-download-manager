@@ -440,7 +440,7 @@ struct Source {
     last_bytes: AtomicU64,
     speed: AtomicU64,
     /// What each of its connections received in a tick, smoothed, from the last ticks any was receiving: what slow
-    /// connections are judged against once its own are gone.
+    /// connections are judged against once its own are gone. Forgotten when one of its connections fails.
     each: AtomicU64,
     /// Removed while running: off, never saved or shown.
     removed: AtomicBool,
@@ -1272,6 +1272,11 @@ impl Job {
         if !matches!(problem, Problem::Stopped) {
             self.release(id);
         }
+        // Only a source whose connections ran out of ranges is something to compare slow ones with: what one that
+        // drops, refuses or stalls gave before says nothing about a connection moved to it now.
+        if !matches!(problem, Problem::Stopped | Problem::Moved | Problem::Slow) {
+            source.each.store(0, Ordering::SeqCst);
+        }
         match problem {
             Problem::Stopped => false,
             Problem::Stalled | Problem::Moved => true,
@@ -2095,7 +2100,7 @@ mod tests {
             announced: None,
             server_date: None,
         };
-        let req = Request { connections_per_server: per_server, ..Request::default() };
+        let req = Request { connections_per_server: per_server, retries: 3, ..Request::default() };
         let segs = Segments::new(1 << 24, tuning.min_split);
         let job = Job::new(&crate::http::client(), &req, tuning, state, sources.to_vec(), file, segs, Progress::new(), &control(), false, 3);
         for (id, src) in [(0, 0), (1, 1), (2, 1)] {
@@ -2255,6 +2260,43 @@ mod tests {
         // It never gave anything, so there is nothing known about it.
         let unused = |job: &Job| job.source(0).each.store(0, Ordering::SeqCst);
         assert_eq!(after_the_fast_one_left("unused", [1_000, 1_000], unused), [false, false]);
+    }
+
+    #[tokio::test]
+    async fn a_source_that_failed_is_nothing_to_compare_with_until_it_gives_again() {
+        // Its connections left because the server dropped, refused or stopped answering them, not for want of a range.
+        let problems: [(&str, fn() -> Problem); 3] =
+            [("dropped", || Problem::Transient("reset".into())), ("refused", || Problem::Refused), ("stalled", || Problem::Stalled)];
+        for (label, problem) in problems {
+            let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let job = job(&folder, 32);
+            tick(&job, [100_000, 1_000, 1_000]);
+            leave(&job, 0);
+            // A refused connection then waits its turn.
+            let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(0, 0, problem(), &mut None)).await;
+            assert_eq!(job.source(0).status(), SourceStatus::Working, "{label}");
+            // Its retry wait is over: it could take a connection again, but nothing shows it would serve one.
+            *job.source(0).retry_at.lock().unwrap() = None;
+            for _ in 0..5 {
+                tick(&job, [0, 1_000, 1_000]);
+            }
+            assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst), "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+        // A connection moved off it for another reason says nothing against it.
+        let moved = |job: &Job| job.source(0).each.load(Ordering::SeqCst);
+        let folder = std::env::temp_dir().join(format!("hd-transfer-moved-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let job = job(&folder, 32);
+        tick(&job, [100_000, 1_000, 1_000]);
+        for problem in [Problem::Moved, Problem::Stopped] {
+            job.handle(0, 0, problem, &mut None).await;
+            assert_eq!(moved(&job), 100_000);
+        }
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
