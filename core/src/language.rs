@@ -337,9 +337,13 @@ mod tests {
     use super::*;
 
     fn temp() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("hdm-lang-{}-{}", std::process::id(), rand_suffix()));
+        let dir = temp_path();
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn temp_path() -> PathBuf {
+        std::env::temp_dir().join(format!("hdm-lang-{}-{}", std::process::id(), rand_suffix()))
     }
 
     fn rand_suffix() -> u128 {
@@ -347,26 +351,29 @@ mod tests {
     }
 
     /// Tests running side by side must never share a folder: one removes its own at its end, under the other's feet
-    /// (Windows then answers "Access is denied", PR #122's run).
+    /// (Windows then answers "Access is denied", PR #122's run). Its clock moves in 100 ns steps, so threads
+    /// released together often read the same time: many rounds of them.
     #[test]
     fn folders_asked_for_at_once_are_each_their_own() {
+        const ROUNDS: usize = 5000;
         let start = std::sync::Barrier::new(8);
-        let dirs: Vec<PathBuf> = std::thread::scope(|s| {
+        let paths: Vec<PathBuf> = std::thread::scope(|s| {
             let threads: Vec<_> = (0..8)
                 .map(|_| {
                     s.spawn(|| {
-                        start.wait();
-                        (0..50).map(|_| temp()).collect::<Vec<_>>()
+                        (0..ROUNDS)
+                            .map(|_| {
+                                start.wait();
+                                temp_path()
+                            })
+                            .collect::<Vec<_>>()
                     })
                 })
                 .collect();
             threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
         });
-        let own: BTreeSet<&PathBuf> = dirs.iter().collect();
-        for dir in &own {
-            std::fs::remove_dir_all(dir).ok();
-        }
-        assert_eq!(own.len(), dirs.len(), "folders given out twice");
+        let own: BTreeSet<&PathBuf> = paths.iter().collect();
+        assert_eq!(paths.len() - own.len(), 0, "folders given out twice");
     }
 
     #[test]
