@@ -315,3 +315,5 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Android: two Vimeo tests in BrowseTest fail now and then in a full run** (*found in testing* 2026-12-05, session 45's suite on f6e4be4). In the full run `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` timed out (120 s) and `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac` found Vimeo's streams not listed; both passed run alone right after. The cause (Vimeo's page, the full run's state) isn't found yet.
+  - [ ] Android
