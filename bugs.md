@@ -362,3 +362,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [x] **A mutation run never removes a snapshot in the old name form** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` named its copy of the tree `hdm-mutants.XXXXXX` before #128; the sweep of leftover copies only looks at names with a run's pid, so one left by a killed older run stays in the temporary folder for good. Snapshots in the old form now go once they are a day old, hold a copy of the tree and nothing uses them.
+  - [x] Mac
+- [x] **A mutation run is refused when another process has taken the last run's pid** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` refuses to start while the pid in `.build/mutants/run.pid` is alive. After a force-killed run, any unrelated process that gets that pid keeps the worktree's runs refused. The pid now counts only while it is still `mutants.sh`.
+  - [x] Mac
+- [x] **A mutation run answers a setting that isn't a whole number with a shell error** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `MUTANTS_MEM_GB=4.5` or `MUTANTS_CHUNK=two` gave the shell's own arithmetic error instead of saying which setting is wrong, and a fraction as the memory cap would start cargo-mutants without its watchdog. `MUTANTS_MEM_GB`, `MUTANTS_CHUNK` and `MUTANTS_JOBS` are now checked first, and a bad one is named.
+  - [x] Mac
+- [x] **A mutation run's memory watchdog goes by the copy's folder name** (*found in review* 2026-12-05, the Reviewers' low notes on #128). It watches the processes whose command names the run's copy of the tree. With `CARGO_TARGET_DIR` outside the copy the test programs don't name it, so nothing is capped; and two checkouts with the same folder name make copies with the same start, so each run's watchdog can kill the other's tests. It now watches the processes descended from the run, and those left without their parent in a process group one of them had, so neither names nor folders matter.
+  - [x] Mac
