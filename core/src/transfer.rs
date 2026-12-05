@@ -2654,4 +2654,17 @@ mod tests {
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
+
+    #[tokio::test]
+    async fn a_slow_source_and_the_one_just_left_are_picked_last_however_few_their_connections() {
+        for (label, status, avoid) in [("slow", SourceStatus::Slow, None), ("left", SourceStatus::Working, Some(0))] {
+            let folder = scratch(&format!("last-{label}"));
+            let job = job(&folder, 32);
+            job.source(0).set_status(status);
+            job.source(1).active.store(2, Ordering::SeqCst);
+            assert!(matches!(job.pick(avoid, usize::MAX), Pick::Use(1)), "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
 }
