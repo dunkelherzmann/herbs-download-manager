@@ -539,12 +539,16 @@ impl Manager {
         let path = folder.join(&wanted);
         // New Download's own early download isn't a clash: adopting takes its file. While it runs its entry has no
         // destination yet, and its file already has the final name for a moment before the list hears it finished
-        // (Download pressed just then asked about a name in use), so its running name counts too.
+        // (Download pressed just then asked about a name in use). Its running name counts only once its part file is
+        // gone: until then a file under that name is someone else's, and finishing would overwrite it. The name is
+        // looked at first, so a rename between the two looks can't bring the question back.
+        let taken = path.exists();
         let early_file = self.inner.early.lock().unwrap().iter().any(|s| {
             s.entry.dest.as_deref() == Some(path.as_path())
                 || s.running.as_ref().is_some_and(|r| r.progress.name.lock().unwrap().as_ref().is_some_and(|n| s.entry.folder.join(n) == path))
+                    && !transfer::part_path(&path).exists()
         });
-        if path.exists() && !early_file {
+        if taken && !early_file {
             let size = std::fs::metadata(&path).ok().map(|m| m.len());
             return Plan::Clash(Clash { id: None, path: Some(path), size, finished: true, kept_name: kept() });
         }

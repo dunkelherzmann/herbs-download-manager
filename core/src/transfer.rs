@@ -1178,17 +1178,11 @@ impl Job {
                 continue;
             }
             alive = true;
-            if status == SourceStatus::Checking || s.retry_at.lock().unwrap().is_some_and(|t| t > now) {
+            if status == SourceStatus::Checking {
                 continue;
             }
             let on_host = per_host[s.host.as_str()];
-            if on_host >= self.per_server || s.active.load(Ordering::SeqCst) >= share {
-                continue;
-            }
-            if let Some(limit) = hosts.get(&s.host)
-                && on_host >= limit.cap
-                && now < limit.until
-            {
+            if s.active.load(Ordering::SeqCst) >= share || !self.has_room(s, on_host, &hosts, now) {
                 continue;
             }
             let key = (status == SourceStatus::Slow || Some(i) == avoid, on_host, std::cmp::Reverse(s.speed.load(Ordering::SeqCst)));
@@ -1212,6 +1206,14 @@ impl Job {
             None if alive => Pick::Wait,
             None => Pick::NoneLeft,
         }
+    }
+
+    /// Whether a new connection may go to `s` now, `on_host` connections being on its server: not while it waits
+    /// for a retry, nor past the connections per server or the limit a refusing server set.
+    fn has_room(&self, s: &Source, on_host: usize, hosts: &HashMap<String, HostLimit>, now: Instant) -> bool {
+        s.retry_at.lock().unwrap().is_none_or(|t| t <= now)
+            && on_host < self.per_server
+            && hosts.get(&s.host).is_none_or(|limit| on_host < limit.cap || now >= limit.until)
     }
 
     /// After a refusal: no more connections to the host than are receiving data now, until the wait is over.
@@ -1569,17 +1571,18 @@ impl Job {
     }
 
     /// Whether another source could take over from a slow connection of `src`. Once `src` is marked Slow, only one
-    /// with room for another connection counts: otherwise the connection would just come back to `src`, again and
-    /// again.
+    /// that can take another connection now counts: otherwise the connection would just come back to `src`, again
+    /// and again.
     fn can_take_over(&self, src: usize) -> bool {
         let sources = self.sources.read().unwrap();
         let marked = sources[src].status() == SourceStatus::Slow;
         let on_host = |host: &str| sources.iter().filter(|s| s.host == host).map(|s| s.active.load(Ordering::SeqCst)).sum::<usize>();
+        let (hosts, now) = (self.hosts.lock().unwrap(), Instant::now());
         sources.iter().enumerate().any(|(i, s)| {
             i != src
                 && s.enabled.load(Ordering::SeqCst)
                 && s.status() == SourceStatus::Working
-                && (!marked || on_host(&s.host) < self.per_server)
+                && (!marked || self.has_room(s, on_host(&s.host), &hosts, now))
         })
     }
 
@@ -2073,11 +2076,12 @@ mod tests {
 
     /// Connections 1 and 2 are slow, 2 falling due a tick after 1; 1 is then handed off, which marks its source Slow
     /// and takes it off the source. Returns whether 2 is handed off at the next tick.
-    fn second_slow_connection_flagged(label: &str, per_server: u32, on_fast: usize) -> bool {
+    fn second_slow_connection_flagged(label: &str, per_server: u32, on_fast: usize, arrange: impl FnOnce(&Job)) -> bool {
         let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let job = job(&folder, per_server);
         job.source(0).active.store(on_fast, Ordering::SeqCst);
+        arrange(&job);
         let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
         // Connection 2 receives enough in the first tick not to count it as slow.
         tick(&job, [100_000, 1_000, 100_000]);
@@ -2095,13 +2099,33 @@ mod tests {
         second
     }
 
+    fn host_cap(job: &Job, cap: usize, until: Instant) {
+        job.hosts.lock().unwrap().insert(job.source(0).host.clone(), HostLimit { cap, until });
+    }
+
     #[tokio::test]
     async fn a_second_slow_connection_is_handed_off_after_its_source_was_marked_slow() {
-        assert!(second_slow_connection_flagged("slow", 32, 2));
+        assert!(second_slow_connection_flagged("slow", 32, 2, |_| {}));
     }
 
     #[tokio::test]
     async fn a_slow_source_keeps_its_connections_when_the_others_are_full() {
-        assert!(!second_slow_connection_flagged("full", 2, 2));
+        assert!(!second_slow_connection_flagged("full", 2, 2, |_| {}));
+    }
+
+    #[tokio::test]
+    async fn a_slow_source_keeps_its_connections_while_the_others_server_turns_more_away() {
+        let later = Instant::now() + Duration::from_secs(60);
+        assert!(!second_slow_connection_flagged("capped", 32, 2, |job| host_cap(job, 2, later)));
+        assert!(second_slow_connection_flagged("under-cap", 32, 2, |job| host_cap(job, 3, later)));
+        // The wait is over: one more is tried.
+        assert!(second_slow_connection_flagged("cap-over", 32, 2, |job| host_cap(job, 2, Instant::now())));
+    }
+
+    #[tokio::test]
+    async fn a_slow_source_keeps_its_connections_while_the_others_wait_for_a_retry() {
+        let wait = |until| move |job: &Job| *job.source(0).retry_at.lock().unwrap() = Some(until);
+        assert!(!second_slow_connection_flagged("retrying", 32, 2, wait(Instant::now() + Duration::from_secs(60))));
+        assert!(second_slow_connection_flagged("retried", 32, 2, wait(Instant::now())));
     }
 }

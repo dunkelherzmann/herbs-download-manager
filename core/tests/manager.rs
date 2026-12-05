@@ -999,6 +999,10 @@ fn an_early_download_that_just_got_its_final_name_is_no_clash() {
         assert!(Instant::now() < until);
         std::thread::sleep(Duration::from_millis(5));
     }
+    // While its part file is there, a file under its name is someone else's: ask, or finishing would overwrite it.
+    std::fs::write(files.join("f.bin"), b"theirs").unwrap();
+    assert!(matches!(m.plan_add(&s.url("/f.bin"), Some("f.bin"), &files, Some(MIB as u64)), Plan::Clash(_)));
+    std::fs::remove_file(files.join("f.bin")).unwrap();
     // What the engine leaves for a moment as the download ends: the file under its final name, the list not told yet.
     std::fs::rename(files.join("f.bin.hdpart"), files.join("f.bin")).unwrap();
     assert_eq!(m.plan_add(&s.url("/f.bin"), Some("f.bin"), &files, Some(MIB as u64)), Plan::New);
