@@ -512,7 +512,12 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since.
+- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
