@@ -346,6 +346,29 @@ mod tests {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
     }
 
+    /// Tests running side by side must never share a folder: one removes its own at its end, under the other's feet
+    /// (Windows then answers "Access is denied", PR #122's run).
+    #[test]
+    fn folders_asked_for_at_once_are_each_their_own() {
+        let start = std::sync::Barrier::new(8);
+        let dirs: Vec<PathBuf> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    s.spawn(|| {
+                        start.wait();
+                        (0..50).map(|_| temp()).collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+        });
+        let own: BTreeSet<&PathBuf> = dirs.iter().collect();
+        for dir in &own {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(own.len(), dirs.len(), "folders given out twice");
+    }
+
     #[test]
     fn a_template_gets_each_value_in_its_place() {
         assert_eq!(fill("{n} of {total} shown", &[("n", "2"), ("total", "8")]), "2 of 8 shown");
