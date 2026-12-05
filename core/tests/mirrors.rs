@@ -237,6 +237,48 @@ async fn slow_connections_hand_their_ranges_to_a_faster_source() {
     assert!(saw_slow, "the slow mirror was marked Slow");
 }
 
+/// A fast link and a slow mirror, `connections` split between them, with ranges that can no longer be split once the
+/// fast halves are done: the mirror's connections are left to finish alone, so only what the fast server gave each
+/// connection before it ran out can show them slow.
+async fn the_mirrors_last_connections_are_handed_off(name: &str, size: usize, connections: u32) {
+    let data = pattern(size, 10);
+    let fast_server = servers(1, &data, Some(MIB as u64)).await;
+    let slow_server = servers(1, &data, Some(32 * 1024)).await;
+    let dir = folder(name);
+    let slow = slow_server[0].url("/f.bin");
+    // The fast halves (about a second) are done before anything can be slow for this long; a stall, which would
+    // reconnect elsewhere by itself, is longer than the whole test.
+    let tuning = Tuning {
+        slow_after: Duration::from_secs(3),
+        stall_timeout: Duration::from_secs(60),
+        min_split: 768 * 1024,
+        ..fast()
+    };
+    let started = Instant::now();
+    let (_c, progress, task) = spawn(request(fast_server[0].url("/f.bin"), vec![slow.clone()], &dir, connections), tuning);
+    let mut saw_slow = false;
+    while !task.is_finished() {
+        saw_slow |= progress.sources().iter().any(|s| s.url == slow && s.status == SourceStatus::Slow);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(std::fs::read(finished(&finish(task).await)).unwrap(), data);
+    // Left alone, each of the mirror's connections would take half a minute for its last megabyte.
+    assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
+    assert!(saw_slow, "the slow mirror was marked Slow");
+    let sent = slow_server[0].stats("/f.bin").bytes;
+    assert!(sent < connections as u64 / 2 * 512 * 1024, "the mirror sent {sent} bytes");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lone_last_slow_connection_hands_its_range_to_a_faster_source() {
+    the_mirrors_last_connections_are_handed_off("lone", 2 * MIB, 2).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_slow_connections_of_one_mirror_are_handed_off_too() {
+    the_mirrors_last_connections_are_handed_off("laststragglers", 4 * MIB, 4).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn turning_a_source_off_moves_its_connections() {
     let data = pattern(16 * MIB, 11);

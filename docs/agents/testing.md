@@ -31,6 +31,9 @@ reinstall your build (theirs may have replaced it) and run again.
   and make sure the check fails with the feature switched off. `HD_MOCK_TRACE=1` prints each response's range and
   bytes sent. A Windows flake that passes alone: run several copies of the test binary at once (each has its own
   scratch folders) to load the machine the way two `scripts/check.sh` runs do.
+- A mock `stall_after` of half the file doesn't keep a multi-connection download unfinished (the others fetch the
+  rest): use one connection and a `stall_after` under half, and prove it's still running with a delay before the
+  assert.
 - Never race an event a test causes against a timeout in the engine (a file change against the 0.5 s stall
   reconnect lost on a busy machine): set the timeout past the test's wait, so only the event can set things off, and
   prove a suspected race by sleeping at that point.

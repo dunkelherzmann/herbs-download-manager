@@ -288,7 +288,9 @@ the file, that mirror becomes its link.
 - A server that turns away extra connections (429 Too Many Requests, 503, or connections reset as they open) keeps
   the ones it accepted; the download stops opening more to that host and tries again one at a time after 60 s.
 - A connection that is far slower than the others (under a quarter of the download's average per-connection speed
-  for 15 s) gives its remaining range to a faster source; its source is marked Slow.
+  for 15 s) gives its remaining range to a faster source; its source is marked Slow. At the end, once a faster
+  source's connections have nothing left to fetch, the ones still going are also compared with what each of its
+  connections was getting, so the last slow one isn't left to finish alone.
 - The link counts no more than a mirror. At a fresh start every source is asked at once, so one that hangs or fails
   never holds up the others; the earliest in the list that answers with ranges and a size (within a moment of the
   first) is used. A server that sends no answer for 30 s counts as not answering, at the start and on every later
