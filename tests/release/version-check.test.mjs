@@ -1,4 +1,4 @@
-// scripts/version-check.sh, which scripts/release.sh runs on the built files: it passes only the version it's given.
+// scripts/version-check.sh, which scripts/release.sh and app/scripts/build-linux.sh run on the built files: it passes only the version it's given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -38,3 +38,21 @@ test("the installer's file details are what is read", () => {
     assert.equal(check("X-Windows-Setup.exe", setup("0.1.26")), 0);
     for (const wrong of ["0.1.0", "0.1.263", "0.1.2"]) assert.notEqual(check("X-Windows-Setup.exe", setup(wrong)), 0, wrong);
 });
+
+// The Flatpak's package information, which Software and `flatpak` show.
+const metainfo = (releases) => `<component>\n  <releases>\n    ${releases}\n  </releases>\n</component>\n`;
+const release = (version, date = "2026-12-05") => `<release version="${version}" date="${date}"/>`;
+const info = "org.herbsdownloadmanager.app.metainfo.xml";
+
+test("package information that says the version and a date passes", () => {
+    assert.equal(check(info, metainfo(release("0.1.26"))), 0);
+    assert.equal(check(info, metainfo(release("0.1.26+branch.2")), "0.1.26+branch.2"), 0);
+});
+test("package information that says another version, or no date, fails", () => {
+    for (const wrong of ["0.1.0", "0.1.263", "0.1.26+branch.1", "0x1x26"]) assert.notEqual(check(info, metainfo(release(wrong))), 0, wrong);
+    for (const date of ["", "@DATE@", "today"]) assert.notEqual(check(info, metainfo(release("0.1.26", date))), 0, date);
+    assert.notEqual(check(info, metainfo("")), 0);
+});
+// Software shows the newest release listed: an old one typed in beside the right one would be wrong too.
+test("package information with a second release fails", () =>
+    assert.notEqual(check(info, metainfo(release("0.1.26") + "\n    " + release("9.0.0"))), 0));

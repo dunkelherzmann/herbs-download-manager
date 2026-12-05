@@ -14,6 +14,7 @@
   <launchable type="desktop-id">org.herbsdownloadmanager.app.desktop</launchable>
   <url type="homepage">https://github.com/dunkelherzmann/herbs-download-manager</url>
   <releases>
-    <release version="0.1.0" date="2026-11-09"/>
+    <!-- Filled in by each build (../metainfo.sh). -->
+    <release version="@VERSION@" date="@DATE@"/>
   </releases>
 </component>

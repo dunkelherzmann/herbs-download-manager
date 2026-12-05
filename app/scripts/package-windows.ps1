@@ -16,7 +16,9 @@ $version = if ($sh) { & $sh scripts/version.sh } else { $null }
 if (-not $version) { $version = (Get-Content version.txt -Raw -ErrorAction SilentlyContinue) }
 if (-not $version) { throw 'no version: scripts/version.sh gave nothing and version.txt is missing' }
 $version = $version.Trim()
-Set-Content -NoNewline version.txt $version
+# Named parameters: given by position after -NoNewline, Windows PowerShell 5.1 took them the other way round and
+# wrote a file called after the version, so the app was built as 0.2.0.
+Set-Content -Path version.txt -Value $version -NoNewline
 cargo build -q --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $out = Join-Path $root 'dist'
