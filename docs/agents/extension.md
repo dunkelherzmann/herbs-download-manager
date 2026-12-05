@@ -31,7 +31,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   folder inside that user-data-dir whose manifest points at the build under test. On Linux the same profile folder
   works (Edge on the desktop's `DISPLAY`, its host a script running `flatpak run --env=HD_DATA_DIR=… --command=hdm`).
   Edge on Windows reads hosts only from the registry, never the profile: there the test Edge reaches whatever
-  Herbert's registration names (the Desktop `hdm.exe`, replaced at each install by the one `app\scripts\package-windows.ps1` builds into `dist\`), and `HD_DATA_DIR` in its
+  Herbert's registration names (the installed `C:\Program Files\Herb's Download Manager\hdm.exe`, not a build in `dist\`), and `HD_DATA_DIR` in its
   environment steers it to the test copy; start it in the desktop session (Master Control's `exec`, or an `/IT` scheduled task), not
   session 0. Drive the tab whose URL is `about:blank`: Edge on Windows lists a hidden built-in page first, and a video
   opened there is no tab, so the extension can't see it. Edge keeps an extension's service worker script cached by
