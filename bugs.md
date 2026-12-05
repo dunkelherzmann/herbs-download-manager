@@ -441,3 +441,13 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
+- [ ] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
