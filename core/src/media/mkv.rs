@@ -181,8 +181,8 @@ fn codec(t: &Track) -> Result<Codec, JoinError> {
         b"mp4a" => {
             let (object, config) = child(e, SOUND, b"esds").and_then(esds_config).ok_or_else(unsupported)?;
             match object {
+                _ if is_mp3(e) => with("A_MPEG/L3", None),
                 0x40 | 0x66 | 0x67 | 0x68 => with("A_AAC", Some(&config)),
-                0x69 | 0x6B => with("A_MPEG/L3", None),
                 _ => return Err(unsupported()),
             }
         }
@@ -917,6 +917,7 @@ mod tests {
         let asc = layer3.windows(2).position(|w| w == [0x11, 0x90]).unwrap();
         layer3[asc..asc + 2].copy_from_slice(&[0xF8, 0x40]);
         assert!(is_mp3(&sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &layer3)))));
+        assert_eq!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &layer3))), Kind::Audio).unwrap().0, "A_MPEG/L3");
         mp3[11] = 0x20;
         assert!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).is_err(), "MPEG-4 video in a sound entry");
         assert!(matches!(codec(&t(visual(b"mp4v", None), Kind::Video)), Err(JoinError::Unsupported(_))));

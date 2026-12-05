@@ -592,7 +592,9 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   Its pieces download several at once (up to 6, within "Connections per download"), within the speed limits, each
   retried like a source (S6), into `<name>.hdparts` beside the file. The size shown is estimated from the pieces so
   far. Pause keeps the pieces already in, and Resume fetches only the rest; once every piece is in, the file is
-  joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too.
+  joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too. A stream is never
+  joined over a file: when the name it's saved under (in its format, or `.mp3` once its sound proves to be MP3) is a
+  file's already, or an unfinished download's, it takes a number ("Rain 2.mkv", "Tone (2).mp3").
 - **Live streams** (a playlist with no end) are recorded: the playlist is read again about once a piece's length,
   and new pieces are added as they come. A live stream that ends finishes like any other; **Pause** ends the
   recording and saves what was recorded.

@@ -2078,6 +2078,19 @@ pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
         .expect("some numbered name is free")
 }
 
+/// Where a file joined under `wanted`'s name is put: there, unless a file is already there, or a download under way
+/// holds the name (`own` is the name this one was joining under, whose part file is its own): then a free numbered
+/// name. Nothing is ever replaced.
+pub fn free_for(wanted: PathBuf, own: &Path) -> PathBuf {
+    if !wanted.exists() && (wanted == own || !part_path(&wanted).exists()) {
+        return wanted;
+    }
+    match (wanted.parent(), wanted.file_name()) {
+        (Some(folder), Some(name)) => unique_path(folder, &name.to_string_lossy()),
+        _ => wanted,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

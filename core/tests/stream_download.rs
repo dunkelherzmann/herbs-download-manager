@@ -509,3 +509,57 @@ fn a_stream_whose_link_fails_comes_from_its_mirror() {
     assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().url, link);
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+/// A stream is never joined over a file already there, whether it has the name asked for in its format (MKV, from a
+/// name ending `.mp4`) or the one the sound turns out to need (MP3 sound saved alone: `.m4a` becomes `.mp3`).
+#[test]
+fn a_stream_never_replaces_a_file_under_the_name_it_ends_up_with() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    serve(&s, "mp3-fmp4", None);
+    let dir = folder("names");
+    let files = dir.join("files");
+    for name in ["Rain.mkv", "Tone.mp3"] {
+        std::fs::write(files.join(name), b"an earlier file").unwrap();
+    }
+    let m = Manager::open(&dir).unwrap();
+    let add = |url: &str, name: &str, choice: hd_core::media::StreamChoice| {
+        m.add(NewDownload { url: s.url(url), folder: files.clone(), name: Some(name.into()), connections: 4, start: true,
+                            choice: Some(choice), ..NewDownload::default() })
+    };
+    let mkv = || hd_core::media::StreamChoice { mkv: true, ..Default::default() };
+    let sound = hd_core::media::StreamChoice { sound_only: true, ..Default::default() };
+    let rain = add("/h264-ts/index.m3u8", "Rain.mp4", mkv());
+    let tone = add("/mp3-fmp4/index.m3u8", "Tone.mp4", sound);
+    wait_for(&m, rain, "finished", |s| *s == Status::Finished);
+    wait_for(&m, tone, "finished", |s| *s == Status::Finished);
+    for name in ["Rain.mkv", "Tone.mp3"] {
+        assert_eq!(std::fs::read(files.join(name)).unwrap(), b"an earlier file", "{name} is left alone");
+    }
+    let row = |id| m.rows().into_iter().find(|r| r.id == id).unwrap().name;
+    assert_eq!(row(rain), "Rain 2.mkv");
+    assert_eq!(row(tone), "Tone (2).mp3");
+    assert!(files.join("Rain 2.mkv").exists() && files.join("Tone (2).mp3").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// Two streams added under one name at once get a file and a folder of pieces each.
+#[test]
+fn two_streams_under_one_name_at_once_make_two_files() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", Some(40_000));
+    serve(&s, "mp3-ts", Some(40_000));
+    let dir = folder("twins");
+    let m = Manager::open(&dir).unwrap();
+    let add = |url: &str| {
+        m.add(NewDownload { url: s.url(url), folder: dir.join("files"), name: Some("Show.mp4".into()), connections: 4, start: true,
+                            choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
+    };
+    let (a, b) = (add("/h264-ts/index.m3u8"), add("/mp3-ts/index.m3u8"));
+    wait_for(&m, a, "finished", |s| *s == Status::Finished);
+    wait_for(&m, b, "finished", |s| *s == Status::Finished);
+    assert!(dir.join("files/Show.mkv").exists() && dir.join("files/Show 2.mkv").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
