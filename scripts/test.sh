@@ -26,7 +26,7 @@ if command -v node >/dev/null 2>&1; then
     printf 'Extension and guard tests…\n'
     # The files by name: older Node (as on GitHub's runners) doesn't take a folder.
     # tests/guard: scripts/guard-bash.mjs, the Claude Code hook that blocks commands CLAUDE.md forbids; tests/release:
-    # scripts/version-check.sh, which a release's files have to pass.
+    # scripts/version-check.sh, which a release's files have to pass, and the Flatpak's package information.
     if ! OUT="$(node --test tests/extension/*.test.js tests/guard/*.test.mjs tests/release/*.test.mjs 2>&1)"; then
         printf '%s\n' "$OUT" | tail -40 >&2
         echo "Extension tests failed (run: node --test tests/extension/*.test.js tests/guard/*.test.mjs tests/release/*.test.mjs)" >&2

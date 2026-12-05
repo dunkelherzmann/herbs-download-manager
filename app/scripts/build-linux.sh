@@ -14,9 +14,14 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="$(sh "$ROOT/scripts/version.sh")"
 printf '%s\n' "$VERSION" > "$ROOT/version.txt"
+# The date the Flatpak's package information gives the version: the built commit's, today without git history.
+DATE="$(git -C "$ROOT" log -1 --format=%cs 2>/dev/null)" || DATE="$(date -u +%F)"
+printf '%s\n' "$DATE" > "$ROOT/release-date.txt"
 WORK="$ROOT/app/packaging/linux/.build"
 mkdir -p "$WORK"
 flatpak info --user org.flatpak.Builder >/dev/null 2>&1 || flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+# The built Flatpak's package information says this version.
+check_metainfo() { sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/build/files/share/metainfo/$1.metainfo.xml"; }
 builder() { flatpak run org.flatpak.Builder --state-dir="$WORK/state" --disable-rofiles-fuse "$@"; }
 # The shipped manifest, its source the repository itself.
 manifest() { sed -e "s#path: \.\./\.\./\.\.#path: $ROOT#" "$ROOT/app/packaging/linux/org.herbsdownloadmanager.app.yml" "$@"; }
@@ -25,6 +30,7 @@ case "${1:-}" in
     manifest > "$WORK/org.herbsdownloadmanager.app.yml"
     cd "$WORK"
     builder --user --install --force-clean build org.herbsdownloadmanager.app.yml
+    check_metainfo org.herbsdownloadmanager.app
     flatpak run --command=herbs-download-manager org.herbsdownloadmanager.app --self-check
     printf 'Installed org.herbsdownloadmanager.app (%s)\n' "$VERSION"
     sh "$ROOT/scripts/extension-to-downloads.sh"
@@ -35,6 +41,7 @@ case "${1:-}" in
     cd "$WORK"
     rm -rf release-repo
     builder --force-clean --repo=release-repo build org.herbsdownloadmanager.app.yml
+    check_metainfo org.herbsdownloadmanager.app
     # The built app's --self-check, in the build folder's sandbox (flatpak-builder's --run can't start rofiles-fuse).
     out="$(flatpak build build sh -c 'herbs-download-manager --self-check && echo SELF-CHECK-PASSED' 2>&1 || true)"
     printf '%s\n' "$out" | grep -v SELF-CHECK-PASSED || true
@@ -52,6 +59,7 @@ case "${1:-}" in
         -e "s#^  - --share=ipc#  - --share=ipc\n  - --env=HD_DATA_DIR=$DATA/data\n  - --env=HD_DOWNLOADS_DIR=$DATA/dl#" > "$WORK/$ID.yml"
     cd "$WORK"
     builder --user --install --force-clean build "$ID.yml"
+    check_metainfo "$ID"
     flatpak run --command=herbs-download-manager "$ID" --self-check
     printf 'Installed %s (%s)\n' "$ID" "$VERSION"
     ;;
