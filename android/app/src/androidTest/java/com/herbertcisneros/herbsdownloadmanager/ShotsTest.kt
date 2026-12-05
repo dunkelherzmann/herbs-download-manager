@@ -1022,6 +1022,9 @@ class ShotsTest : Base() {
         waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
         rule.onNodeWithTag("tabs-button").performClick()
         waitFor("Tabs 4")
+        // Incognito ended's note would still cover the list: its seconds run on the test's clock (see Added to Favorites).
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        waitGone("Incognito ended", 15)
         shot("tabs")
         rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
         waitFor("Tab closed")
