@@ -3408,26 +3408,27 @@ ASK_BG, ASK_BTN, ASK_EDGE, ASK_TEXT, ASK_SOFT = "#1c1c1e", "#2c2c2e", "#a3a3a4",
 
 
 def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, quality=None, picture=False, lim=None,
-                 dim=()):
+                 dim=(), titles=True):
     """The helper's pop-up, opened by a tap or a click on its button [110] (Part I §13): over a video, Quality (a
     stream's or YouTube's, when it offers more than one) and Download as, a 2 × 2 grid of formats (the one it can't
     make dimmed [109], `dim`: a whole file other than MP4 can only be saved as it came); over a picture or a sound, a
     plain Download; then a divider, Cancel and Hide. After a tap on a dimmed format, its reason takes Download as's
     place. Each row two equal columns as wide as the widest label,
-    10 px each side; returns its box. `lim`: the room it has (left, right), the screen's 8 px in by default."""
+    10 px each side; returns its box. `lim`: the room it has (left, right), the screen's 8 px in by default.
+    `titles=False`: a pop-up taller than its frame drops "Quality" and "Download as" (content.js #ask.compact)."""
     pad, gap, bh = 6, 6, 36
     col = max([tw(f, 13) for f in FORMATS] + [tw(s, 14) for s in ("Cancel", "Hide")]) + 20 + 4
     w = pad * 2 + col * 2 + gap
     lo, hi = lim or (X + 8, X + PW - 8)
     x = max(lo, min(cx - w / 2, hi - w))  # centred under the button, 8 px from the screen's edges (placeAsk)
     inner = w - 2 * pad
-    lines = wrap(WHOLE_WHY, 12, inner) if explained else ["Download as"]
+    lines = wrap(WHOLE_WHY, 12, inner) if explained else ["Download as"] if titles else []
     if picture:
         h = pad + bh + gap + 1 + gap + bh + pad
     else:
-        h = pad + 16 * len(lines) + gap + (bh + gap) * 2 + 1 + gap + bh + pad
+        h = pad + (16 * len(lines) + gap if lines else 0) + (bh + gap) * 2 + 1 + gap + bh + pad
         if quality:
-            h += 16 + gap + bh + gap
+            h += (16 + gap if titles else 0) + bh + gap
     if beside:                                  # (button's left, its middle, frame's top and bottom): left of it
         bl, bm, ft, fb = beside
         x = bl - 6 - w
@@ -3449,8 +3450,9 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
     else:
         if quality:
             # Quality: the page's own drop-down list (a <select>), the stream's choice as in Found on this page.
-            p.t(x + pad, ty + 12, "Quality", 12, ASK_SOFT, bold=True)
-            ty += 16 + gap
+            if titles:
+                p.t(x + pad, ty + 12, "Quality", 12, ASK_SOFT, bold=True)
+                ty += 16 + gap
             p.r(x + pad, ty, inner, bh, ASK_BTN, ASK_EDGE, rx=6)
             p.t(x + pad + 10, ty + bh / 2 + 5, quality, 13, ASK_TEXT, bold=True, maxw=inner - 34)
             p.path(f"M{x+w-pad-20},{ty+bh/2-3} l5,6 l5,-6", stroke=ASK_TEXT, sw=1.8)
@@ -3459,7 +3461,8 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
         for ln in lines:
             p.t(x + pad, ty + 12, ln, 12, ASK_SOFT, bold=True)
             ty += 16
-        ty += gap
+        if lines:
+            ty += gap
         for r in range(2):
             for k in range(2):
                 f = FORMATS[r * 2 + k]
@@ -3517,7 +3520,7 @@ def picture_page(p, X, Y):
 
 
 def helper_formats(c):
-    p = new_pic(c, 5)
+    p = new_pic(c, 6)
     Y = PY
     X = px(0)
     q = "Auto quality"
@@ -3558,6 +3561,21 @@ def helper_formats(c):
     by = fy + 30 + 70 - 22
     o = helper_popup(p, X, home + 22, by + 50, against=(fx, by + 22, fy, fy + fh))
     helper_button(p, o["x"] + o["w"] + 6, by)
+    p.badge(o["x"] + 2, o["y"] + 2, 110)
+    gesture_bar(p, X, Y)
+    X = px(5)
+    phone(p, X, Y, cap(c, "A short framed player with Quality shown: the titles drop"))
+    bx, by = video_page(p, X, Y)
+    # A framed player about 200 px high (Vimeo's frame on a page): Quality, the formats, Cancel and Hide fit in it
+    # only without the two titles (content.js #ask.compact), so its pop-up drops them and stays inside the frame.
+    fy, fh = vy - 10, 200
+    p.r(X + 20, fy, PW - 40, fh, "#202124", rx=8)
+    p.g("play", X + PW / 2, fy + fh / 2, "#9a9a9a", 1.4)
+    p.r(X + 32, fy + fh - 18, PW - 64, 4, "#5a5a5a", rx=2)
+    p.r(X + 32, fy + fh - 18, 70, 4, "#d0d0d0", rx=2)
+    by = fy + fh / 2 - 22
+    helper_button(p, bx, by)
+    o = helper_popup(p, X, bx + 22, by + 50, beside=(bx, by + 22, fy, fy + fh), quality=q, titles=False)
     p.badge(o["x"] + 2, o["y"] + 2, 110)
     gesture_bar(p, X, Y)
     save(p, "helper-formats")
