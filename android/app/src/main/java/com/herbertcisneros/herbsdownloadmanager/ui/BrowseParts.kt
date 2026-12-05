@@ -125,7 +125,8 @@ fun FindBar(page: Page) {
     val none = text.isNotEmpty() && r != null && !r.found
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp).height(40.dp).testTag("find-bar"), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).height(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            // White (the darkest in dark) with a blue outline, as the address field while editing (find-reader.svg).
+            Modifier.weight(1f).height(40.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(20.dp))
                 .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -244,7 +245,7 @@ fun ModeStrips(page: Page, onLook: () -> Unit) {
         androidx.compose.material3.TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("browse.reader.settings.tip")) } },
                                               state = androidx.compose.material3.rememberTooltipState()) {
             val label = t("browse.reader.settings.label")
-            OutlinedButton(onClick = onLook, modifier = Modifier.height(26.dp).semantics { contentDescription = label }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+            OutlinedButton(onClick = onLook, modifier = Modifier.height(26.dp).semantics { contentDescription = label }, contentPadding = PaddingValues(horizontal = 14.dp), border = stripBorder()) {
                 Text("Aa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clearAndSetSemantics {})
             }
         }
@@ -695,7 +696,8 @@ private fun TileRow(tiles: List<Pair<String, String>>, icon: ImageVector, onOpen
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Text((Uri.parse(url).host ?: name).removePrefix("www.").take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                // The first letter of the name under it (new-tab.svg), as Favorites and History show it.
+                Text(name.removePrefix("www.").take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
             // Up to two lines, so a favorite's name shows whole (new-tab.svg).
             Text(name, Modifier.padding(top = 4.dp), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,

@@ -192,8 +192,9 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             )
             // Until an address is opened (a new session may report about:blank as its address).
             val blank = page.opened == 0 && !page.url.startsWith("http")
-            // While typing, the suggestions take the page and the tiles go (new-tab.svg, second).
+            // While typing, the suggestions take the page and the tiles go (new-tab.svg, second), over the page's colour.
             if (page.incognito && blank) IncognitoWelcome() else if (blank && !(editing && typed.isNotBlank())) NewTabPage(ui, page)
+            else if (blank) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
             ReaderView(page, look) { look = false }
             NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -574,9 +575,13 @@ fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, ti
     }
 }
 
+/** A strip's pill outline, clear on the tinted strip too (find-reader.svg's grey outline). */
+@Composable
+fun stripBorder() = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+
 @Composable
 fun StripButton(text: String, onClick: () -> Unit) =
-    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp), border = stripBorder()) {
         Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
     }
 

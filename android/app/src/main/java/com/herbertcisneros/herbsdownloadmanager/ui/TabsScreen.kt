@@ -108,7 +108,7 @@ private fun TabScaffoldTabs(
     androidx.compose.material3.Scaffold(
         topBar = {
             Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     // Tabs | Incognito as one two-part switch across the title row [96].
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(!incognito, { onSection(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {},
@@ -175,7 +175,7 @@ private fun TabRow(ui: Ui, tab: AppTab) {
 private fun TabRowContent(ui: Ui, tab: AppTab, current: Boolean, card: Color, bar: Color) {
     val (icon, title, line) = describe(ui, tab)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 2.dp)
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp, vertical = 2.dp)
             .background(if (current) card else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable { ui.switchTo(tab.id) }
             .semantics { if (current) stateDescription = t("tabs.currentTab") }
