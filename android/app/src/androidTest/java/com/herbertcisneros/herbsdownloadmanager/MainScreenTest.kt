@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
@@ -285,6 +286,33 @@ class MainScreenTest : Base() {
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
                 waitFor("Saved sign-ins are locked")
                 assertWhole(rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true))
+            }
+        }
+    }
+
+    /** At the largest text in a short window the locked explanation scrolls with the sign-ins, which stay in reach. */
+    @Test fun atTheLargestTextALockedSignInIsStillInReachInAShortWindow() {
+        model.core.createAdminPassword("correct horse")
+        model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("example.com", "someone", "secret", "", ""))
+        model.core.lockSignIns()
+        fontScale(2f) {
+            // A window as short as half a split screen.
+            fun size(args: String, tall: (Int) -> Boolean) {
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm size $args").close()
+                waitUntil { tall(ctx.resources.configuration.screenHeightDp) }
+                Thread.sleep(2000)
+                rule.waitForIdle()
+            }
+            try {
+                size("1080x1300") { it < 520 }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("Saved sign-ins are locked")
+                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("Delete"))
+                // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
+                val delete = rule.onNodeWithText("Delete").fetchSemanticsNode()
+                assertTrue("Delete is out of reach: ${delete.boundsInRoot} of ${delete.size}", delete.boundsInRoot.height >= delete.size.height - 1)
+            } finally {
+                size("reset") { it > 700 }
             }
         }
     }

@@ -277,13 +277,14 @@ fun SignInsScreen(ui: Ui) {
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (locked) Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE)
-            else if (rows.isEmpty()) {
+            if (!locked && rows.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.Key, t("settings.noSignIns"),
                             t("settings.noSignInsLine"))
                 return@Column
             }
-            LazyColumn {
+            LazyColumn(Modifier.testTag("sign-ins")) {
+                // Whole, and scrolling with the sign-ins: above the list, large text left them no room in a short window.
+                if (locked) item { Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
                 items(rows, key = { it.site }) { r ->
                     ListItem(
                         headlineContent = { Text(r.site) },
