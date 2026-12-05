@@ -2,6 +2,10 @@
 # Proof (2026-12-02): uBlock Origin in the app's GeckoView fetches newer filter lists. Gecko's HTTP log on (debug config
 # file), the app's Browse opened, then the log searched for the lists' servers.
 set -u
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
+    SLOT_HELD=1 exec python3 "$SLOT" run emulator --gb 6 --who "prove-filter-updates.sh" -- sh "$0" "$@"
+fi
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
 lock="$HOME/Library/Caches/hdm-test-emulator.lock"

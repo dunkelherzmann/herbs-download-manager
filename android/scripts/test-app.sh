@@ -2,10 +2,16 @@
 # Runs the app's tests (Compose UI and instrumented) in the test emulator hdm-test and prints each failure's first
 # lines. Arguments go to Gradle: `test-app.sh -Pandroid.testInstrumentationRunnerArguments.class=…AboutTest`.
 set -u
+# One run at a time on the emulator (several sessions share it): the run waits for the emulator's slot, first come
+# first served, and a killed run frees it at once (slot.py, Herbert's setup; `slot.py status` shows the queue).
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
+    SLOT_HELD=1 exec python3 "$SLOT" run emulator --gb 6 --who "test-app.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$0" "$@"
+fi
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
 sh ../scripts/emulator.sh >/dev/null
-# One run at a time on the emulator (several sessions share it): wait for the lock, and free it at the end.
+# The older lock stays while copies of this script from before slot.py may still run in other worktrees.
 lock="$HOME/Library/Caches/hdm-test-emulator.lock"
 until mkdir "$lock" 2>/dev/null; do
     # A lock whose run has gone (killed) is taken over.
