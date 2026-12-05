@@ -20,8 +20,11 @@ async function waitsBehind(resource, script, name) {
   const env = { ...process.env, SLOT_DIR: dir, SLOT_POLL: '0.1', SLOT_FAKE_USED_GB: '0' };
   delete env.SLOT_HELD;
   const holder = spawn('python3', [SLOT, 'run', resource, '--who', 'holder', '--', 'sleep', '20'], { env, stdio: 'ignore' });
-  const waiter = spawn('sh', [join(ROOT, script)], { env, stdio: 'ignore' });
+  let waiter;
   try {
+    // Start the script only once the holder owns the slot, or the script can take it first.
+    for (let i = 0; i < 50 && !status(env).slots[resource]?.holder; i++) await sleep(100);
+    waiter = spawn('sh', [join(ROOT, script)], { env, stdio: 'ignore' });
     let s;
     for (let i = 0; i < 40; i++) {
       await sleep(100);
@@ -33,7 +36,7 @@ async function waitsBehind(resource, script, name) {
     assert.match(s.waiting[0].who, new RegExp(name));
     assert.equal(waiter.exitCode, null, `${script} must not have run`);
   } finally {
-    waiter.kill('SIGKILL');
+    waiter?.kill('SIGKILL');
     holder.kill('SIGKILL');
     await sleep(200);
     rmSync(dir, { recursive: true, force: true });
