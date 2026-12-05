@@ -22,6 +22,9 @@ jobs:
         with: { node-version: 22 }
       - run: rustup target add aarch64-apple-darwin
       - run: app/scripts/build-mac.sh
+      # The runner's GPU anti-aliases a few edge pixels of the window pictures differently from a real Mac (12 in
+      # a menu, 2026-12-05). Only here may up to 24 pixels differ; on Herbert's machines (scripts/check.sh) none may.
+      - run: printf '[mac]\nmax_failed_pixels = 24\n' > kittest.toml
       - run: scripts/test.sh
   rust:
     strategy:
