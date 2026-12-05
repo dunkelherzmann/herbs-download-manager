@@ -15,10 +15,11 @@ const script = fileURLToPath(new URL("../../scripts/mutants.sh", import.meta.url
 const cargo = `#!/bin/sh
 [ "$2" = --version ] && exit 0
 case " $* " in *" --list "*) i=0; while [ $i -lt $MUTANTS ]; do echo "m$i"; i=$((i+1)); done; exit 0 ;; esac
-out= shard=0/1 skip=
+out= shard=0/1 skip= diff=
 while [ $# -gt 0 ]; do
     case $1 in
         --output) out=$2; shift ;;
+        --in-diff) diff=$2; shift ;;
         --shard) shard=$2; shift ;;
         --baseline) skip=$2; shift ;;
         --timeout) echo "timeout $2" >>"$LOG"; shift ;;
@@ -27,9 +28,22 @@ while [ $# -gt 0 ]; do
 done
 echo "run $shard baseline=\${skip:-run} source=$(cat src.rs)" >>"$LOG"
 echo edited >"$WORKTREE/src.rs"
+[ -n "$diff" ] && echo "diff $(grep -c '^+original' "$diff")" >>"$LOG"
+if [ -n "$SECOND" ] && [ "\${shard%/*}" = 0 ]; then
+    # The base moves up to HEAD (the branch got merged) and the script is started again in the same worktree.
+    git -C "$WORKTREE" update-ref refs/heads/base HEAD
+    sh "$WORKTREE/scripts/mutants.sh" >>"$LOG.second" 2>&1
+    echo "second exit $?" >>"$LOG"
+fi
 [ "$shard" = "$FAIL_SHARD" ] && exit 4
 mkdir -p "$out/mutants.out"
 [ -z "$skip" ] && printf '{"outcomes":[{"scenario":"Baseline","phase_results":[{"phase":"Build","duration":9},{"phase":"Test","duration":40.2}]}]}' >"$out/mutants.out/outcomes.json"
+if [ -n "$STOP" ]; then
+    mkdir -p "$out/mutants.out"
+    echo m0 >"$out/mutants.out/missed.txt"
+    kill -TERM $PPID
+    exec sleep 3
+fi
 k=\${shard%/*} n=\${shard#*/} i=0 code=0
 while [ $i -lt $MUTANTS ]; do
     if [ $((i * n / MUTANTS)) = $k ]; then
@@ -48,7 +62,7 @@ open(log, "a").write("release\\n")
 sys.exit(code)
 `;
 
-function mutants(count, { withSlot = true, env = {} } = {}) {
+function mutants(count, { withSlot = true, branch = false, env = {} } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-mutants-test-"));
     try {
         const repo = path.join(dir, "repo"), home = path.join(dir, "home"), log = path.join(dir, "log");
@@ -57,10 +71,18 @@ function mutants(count, { withSlot = true, env = {} } = {}) {
         write(path.join(repo, "src.rs"), "original\n");
         write(path.join(home, ".cargo/bin/cargo"), cargo, 0o755);
         if (withSlot) write(path.join(home, ".agents/library/herberts-preferences/scripts/slot.py"), slot);
+        const git = (...args) => spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
         spawnSync("git", ["init", "-q", repo]);
-        const clean = { ...process.env, HOME: home, LOG: log, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", ...env };
+        if (branch) {
+            // src.rs differs from the branch "base", and the chunks must still see "original".
+            write(path.join(repo, "src.rs"), "before\n");
+            write(path.join(repo, ".gitignore"), ".build/\n");
+            git("add", ".gitignore", "src.rs", "scripts/mutants.sh"); git("commit", "-qm", "base"); git("branch", "base");
+            write(path.join(repo, "src.rs"), "original\n"); git("commit", "-qam", "change");
+        }
+        const clean = { ...process.env, HOME: home, LOG: log, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", SECOND: "", STOP: "", MUTANTS_BASE: "base", ...env };
         for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS"]) if (!(name in env)) delete clean[name];
-        const run = spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), "--all"], { encoding: "utf8", env: clean });
+        const run = spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: clean });
         const read = (file) => { try { return fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return []; } };
         return {
             status: run.status, out: run.stdout + run.stderr, log: read(log),
@@ -111,4 +133,17 @@ test("nothing to mutate takes no slot", posix, () => {
     const r = mutants(0);
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(r.log, []);
+});
+
+test("a second run in the same worktree is refused and changes nothing", posix, () => {
+    const r = mutants(12, { branch: true, env: { SECOND: "1" } });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.log.filter((l) => l.startsWith("second ")), ["second exit 2"]);
+    assert.deepEqual(r.log.filter((l) => l.startsWith("diff ")), ["diff 1", "diff 1", "diff 1"], r.log.join("\n"));
+});
+
+test("a stopped single run leaves what it found in mutants.out", posix, () => {
+    const r = mutants(12, { env: { SLOT_HELD: "1", STOP: "1" } });
+    assert.notEqual(r.status, 0, r.out);
+    assert.deepEqual(r.missed, ["m0"]);
 });

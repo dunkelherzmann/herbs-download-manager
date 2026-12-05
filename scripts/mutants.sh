@@ -64,6 +64,27 @@ if ! cargo mutants --version >/dev/null 2>&1; then
     echo "mutants: cargo-mutants isn't installed; run: cargo install --locked cargo-mutants"
     exit 2
 fi
+# Claimed before anything is written in $OUT: a second run must leave the first one's diff and results alone.
+if [ -f "$OUT/run.pid" ] && kill -0 "$(cat "$OUT/run.pid")" 2>/dev/null; then
+    echo "mutants: a run is already going in this worktree (pid $(cat "$OUT/run.pid")); wait for it or stop it"
+    exit 2
+fi
+echo $$ >"$OUT/run.pid"
+SNAPSHOT=""
+child=""
+pending=""
+# Adds a chunk's results and logs to the run's: after each chunk, and on the way out of a stopped one.
+collect() {
+    [ -n "$pending" ] || return 0
+    for list in caught missed timeout unviable; do
+        [ -f "$pending/mutants.out/$list.txt" ] && cat "$pending/mutants.out/$list.txt" >>"$R/$list.txt"
+    done
+    [ -f "$pending/run.log" ] && cat "$pending/run.log" >>"$OUT/run.log"
+    [ -f "$pending/memory.log" ] && cat "$pending/memory.log" >>"$OUT/memory.log"
+    pending=""
+}
+trap 'collect; rm -rf "$OUT/run.pid" ${SNAPSHOT:+"$SNAPSHOT"}' EXIT
+trap '[ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null; exit 130' INT TERM HUP
 case "${1:-}" in
     --all) shift ;;
     -f) ;;
@@ -75,15 +96,6 @@ case "${1:-}" in
         fi
         set -- --in-diff "$OUT/branch.diff" "$@" ;;
 esac
-if [ -f "$OUT/run.pid" ] && kill -0 "$(cat "$OUT/run.pid")" 2>/dev/null; then
-    echo "mutants: a run is already going in this worktree (pid $(cat "$OUT/run.pid")); wait for it or stop it"
-    exit 2
-fi
-echo $$ >"$OUT/run.pid"
-SNAPSHOT=""
-child=""
-trap 'rm -rf "$OUT/run.pid" ${SNAPSHOT:+"$SNAPSHOT"}' EXIT
-trap '[ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null; exit 130' INT TERM HUP
 if ! listed="$(cargo mutants --package "$PACKAGE" --list "$@" 2>"$OUT/run.log")"; then
     echo "mutants: cargo-mutants couldn't list the mutants; see .build/mutants/run.log"
     tail -5 "$OUT/run.log"
@@ -118,6 +130,7 @@ timeout=""
 k=0
 while [ "$k" -lt "$chunks" ]; do
     dir="$OUT/chunks/$k"
+    pending=$dir
     # The first chunk tests the unchanged tree and sets the time limit; the later ones reuse its limit.
     if [ -n "$timeout" ]; then limit="--baseline skip --timeout $timeout"; else limit="--timeout-multiplier 3"; fi
     if [ -n "$SNAPSHOT" ]; then
@@ -133,11 +146,7 @@ while [ "$k" -lt "$chunks" ]; do
         cargo_run "$dir" --shard 0/1 $limit "$@"
         code=$?
     fi
-    for list in caught missed timeout unviable; do
-        [ -f "$dir/mutants.out/$list.txt" ] && cat "$dir/mutants.out/$list.txt" >>"$R/$list.txt"
-    done
-    [ -f "$dir/run.log" ] && cat "$dir/run.log" >>"$OUT/run.log"
-    [ -f "$dir/memory.log" ] && cat "$dir/memory.log" >>"$OUT/memory.log"
+    collect
     # cargo-mutants exits 2 when mutants were missed and 3 on timeouts; that's a report, not a failure.
     case $code in
         0|2|3) ;;
