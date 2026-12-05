@@ -25,10 +25,11 @@ ffmpeg $Q $HIGH -ac 2 -c:a aac_at -profile:a 4 -b:a 48k mp3/explicit-sbr.m4a
 python3 -I -c 'import sys; p = sys.argv[1]; d = open(p, "rb").read(); old = bytes.fromhex("139056e5a0")
 assert d.count(old) == 1; open(p, "wb").write(d.replace(old, bytes.fromhex("2b92080000")))' mp3/explicit-sbr.m4a
 ffmpeg $Q $HIGH -ac 2 -c:a aac_at -profile:a 28 -b:a 32k mp3/he-aac-v2.m4a
-# Bare ADTS, as a stream's AAC can come: 2 s of the YouTube sound, and the HE-AAC above, whose ADTS headers say only
-# its 22.05 kHz core (SBR is found in the sound itself).
+# Bare ADTS, as a stream's AAC can come: 2 s of the YouTube sound, and the HE-AAC v1 and v2 above, whose ADTS headers
+# say only their 22.05 kHz core, mono for v2 (SBR and PS are found in the sound itself).
 ffmpeg $Q -t 2 -i mp3/youtube.m4a -c copy -f adts mp3/adts.aac
 ffmpeg $Q -i mp3/explicit-sbr.m4a -c copy -f adts mp3/he-aac.aac
+ffmpeg $Q -i mp3/he-aac-v2.m4a -c copy -f adts mp3/he-aac-v2.aac
 ffmpeg $Q $SINE -c:a libopus -b:a 48k mp3/opus.webm
 ffmpeg $Q $SINE -c:a libmp3lame -b:a 64k mp3/already.mp3
 ffmpeg $Q $SINE -ac 2 -c:a alac mp3/alac.m4a

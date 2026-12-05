@@ -451,6 +451,9 @@ mod tests {
         // HE-AAC's ADTS headers say only its 22.05 kHz core: FDK finds SBR in the sound and gives 44.1 kHz.
         let he = decode(&sample("he-aac.aac")).unwrap();
         assert_eq!((he.rate, he.channels.len()), (44_100, 2));
+        // HE-AAC v2's ADTS headers say a mono core: FDK finds PS in the sound too and gives stereo.
+        let v2 = decode(&sample("he-aac-v2.aac")).unwrap();
+        assert_eq!((v2.rate, v2.channels.len(), v2.channels[0].len()), (44_100, 2, 46 * 2048));
         let explicit = decode(&sample("explicit-sbr.m4a")).unwrap();
         // ffmpeg's copy to ADTS left out the MP4's last block (46 blocks of 2,048 samples where Symphonia reads 47).
         assert_eq!((he.channels[0].len(), explicit.channels[0].len()), (46 * 2048, 47 * 2048));
