@@ -453,7 +453,10 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   (a drop-down list: a stream's Auto quality, the one Settings asks for, first, then Highest and each quality with its
   bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video, MKV
   video, AAC sound, MP3 sound (each with its hover text; a sound format takes no quality); a format the video can't
-  have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. Over a picture, a sound
+  have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
+  frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
+  still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies); one that
+  changes size while open is placed again. Over a picture, a sound
   or another file, or a video nothing was found for yet, it offers a plain **Download**. Then **Cancel** and **Hide**.
   A choice downloads that file at once, opening the app in the background when it isn't running, as the right-click
   menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. Hide takes the button off
