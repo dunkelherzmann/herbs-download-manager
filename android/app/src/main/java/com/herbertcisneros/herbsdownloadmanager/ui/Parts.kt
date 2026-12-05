@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -292,14 +293,18 @@ fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, o
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(word, fontSize = 11.5.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            // The word grows with the phone's text up to 15% larger: as far as a sixth of the row holds "Compartir" whole.
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, minOf(density.fontScale, 1.15f)),
+            ) { Text(word, fontSize = 11.5.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center) }
         }
     }
 }
 
 @Composable
 fun CommandRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically, content = content)
 
 fun kindIcon(kind: FileKind): ImageVector = when (kind) {

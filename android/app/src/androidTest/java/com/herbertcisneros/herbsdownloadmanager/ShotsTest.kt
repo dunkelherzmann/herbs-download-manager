@@ -169,6 +169,42 @@ class ShotsTest : Base() {
     }
 
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
+    /** Downloads at the phone's largest text, empty and with downloads, in English and Spanish, in selection mode and
+     *  Trash, and at the normal size beside them (SHOTS_TEST=largeTextPictures). */
+    @Test fun largeTextPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        shot("en-downloads-normal-empty")
+        fontScale(2f) {
+            shot("en-downloads-large-empty")
+            addDirect("$L/small.bin")
+            addDirect("$NR/test.bin", start = false)
+            waitUntil { model.rows.value.any { it.status.isFinished } }
+            shot("en-downloads-large")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            relaunch() // the list drawn anew in Spanish, as coming back from Settings ▸ Language does
+            shot("es-downloads-large")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+            val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { ui.selection.add(model.rows.value.first().id) }
+            shot("en-downloads-large-selected")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { ui.selection.clear() }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            relaunch()
+            val spanish = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { spanish.selection.add(model.rows.value.first().id) }
+            shot("es-downloads-large-selected")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { spanish.selection.clear(); Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            shot("en-trash-large")
+            // The tab button with a two-digit count.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { repeat(9) { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.newTab() } }
+            shot("en-tabs-count-large")
+        }
+    }
+
     /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
     @Test fun aboutPictures() {
         assumeTrue(mode != null)

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertTextEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
 /** The main screen (design/android/layout.md): list, chips, search, selection, Delete with Undo, the footer. */
@@ -36,6 +37,55 @@ class MainScreenTest : Base() {
         // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
         rule.onNodeWithContentDescription("Tabs, 1 open").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").assertIsNotEnabled()
+    }
+
+    /** At the phone's largest text (font scale 2.0) the header's two lines and the chips' labels are whole: the 52 dp
+     *  title row grows, so the status line isn't cut off or run under the chips. */
+    @Test fun atTheLargestTextTheHeaderAndChipsAreWhole() {
+        fontScale(2f) {
+            val title = rule.onNodeWithText("Downloads", useUnmergedTree = true)
+            val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
+            val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
+            for (node in listOf(title, line, chip)) assertWhole(node)
+            val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
+            assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
+            val label = chip.fetchSemanticsNode().boundsInRoot
+            assertTrue("the chip's label is inside its chip: $label in $chips", label.top >= chips.top && label.bottom <= chips.bottom)
+        }
+    }
+
+    /** The selection's commands keep their words whole there too: the six share the row, which grows with them. */
+    @Test fun atTheLargestTextTheSelectionsCommandsAreWhole() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        fontScale(2f) {
+            val id = model.rows.value.single().id
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
+            waitFor("1 selected")
+            for (word in listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")) assertWhole(rule.onNodeWithText(word, useUnmergedTree = true))
+            // Spanish's longer words too.
+            try {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+                rule.waitForIdle()
+                for (word in listOf("Reanudar", "Pausar", "Papelera", "Eliminar", "Compartir", "Más")) assertWhole(rule.onNodeWithText(word, useUnmergedTree = true))
+            } finally {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+            }
+        }
+    }
+
+    /** A text drawn whole: no line cut by its own box, and no part of the box clipped away by a parent's. */
+    private fun assertWhole(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        val n = node.fetchSemanticsNode()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val text = layouts.single()
+        val words = text.layoutInput.text.text
+        assertFalse("\"$words\" doesn't fit its height", text.didOverflowHeight)
+        // (didOverflowWidth says yes of whole words here: each line's own width is compared instead.)
+        assertTrue("\"$words\" doesn't fit its width", (0 until text.lineCount).all { text.getLineRight(it) - text.getLineLeft(it) <= n.size.width + 1 })
+        assertFalse("\"$words\" is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) })
+        assertTrue("\"$words\" is clipped: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1)
     }
 
     @Test fun aDownloadShowsInTheListAndFinishes() {
