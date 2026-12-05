@@ -529,6 +529,7 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
         ("reels.html", include_str!("../browse/reels.html")),
         ("features.html", include_str!("../browse/features.html")),
         ("table-article.html", include_str!("../browse/table-article.html")),
+        ("captioned-article.html", include_str!("../browse/captioned-article.html")),
         ("stories/herb/31415926/", include_str!("../browse/stories.html")),
     ] {
         first.put(&format!("/browse/{name}"), page(text));

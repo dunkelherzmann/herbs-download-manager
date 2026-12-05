@@ -1750,6 +1750,21 @@ class BrowseTest : Base() {
         assertTrue("the essay's text is there: ${shown.take(300)}", shown.contains("Part 1, on curiosity") && shown.contains("Part 12, on rest"))
     }
 
+    /**
+     * A short article written without paragraphs, inside wrappers whose classes only say it has captions, is kept
+     * whole: only the captions themselves go (the Reviewer's low on #118: the wrapper passed for a small caption and
+     * took the article with it).
+     */
+    @Test fun readerViewKeepsAShortArticleInAWrapperNamedForItsCaptions() {
+        browse()
+        open("$L/browse/captioned-article.html") { it.contains("captioned-article") }
+        rule.runOnUiThread { page.readerView(true) }
+        runCatching { waitUntil(30) { page.reader != null } }.onFailure { throw AssertionError("no Reader View for a short article", it) }
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(page.reader!!.html), " ")
+        assertTrue("the article's text is there: ${shown.take(300)}", shown.contains("lighthouse keepers") && shown.contains("harbourmasters"))
+        assertFalse("no caption of a dropped picture: ${shown.take(600)}", shown.contains("Lantern photograph") || shown.contains("Harbour engraving"))
+    }
+
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
     @Test fun aPagesNewWindowOpensATabAndBackReturnsToItsOpener() {
         browse()
