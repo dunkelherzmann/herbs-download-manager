@@ -1,6 +1,6 @@
 # Bugs of the desktop apps, sorted for Android
 
-Generated 2026-12-02 from `bugs.md` (79 entries), brought up to date 2026-12-04 (104 entries: the 25 added since are
+Generated 2026-12-02 from `bugs.md` (79 entries), brought up to date 2026-12-05 (106 entries: the 27 added since are
 under "Entries added to bugs.md since"). Each bug is in exactly one of three groups. "Done on desktop" is `x`
 when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 
@@ -150,7 +150,7 @@ the desktop repository.
 
 ## Entries added to bugs.md since
 
-Added 2026-12-02 and 2026-12-04, in `bugs.md`'s order. Group "Android" is group 2 (android-applies), "engine" group 1,
+Added 2026-12-02 to 2026-12-05, in `bugs.md`'s order. Group "Android" is group 2 (android-applies), "engine" group 1,
 "desktop-only" group 3. Three Android entries other sessions are fixing now are left out (below the table).
 
 | Bug | Group | Test |
@@ -177,6 +177,8 @@ Added 2026-12-02 and 2026-12-04, in `bugs.md`'s order. Group "Android" is group 
 | YouTube and YouTube Music didn't work in the in-app browser | Android | (1) the player told to stream with plain requests: `BrowseTest.aSongPlayedOnYouTubeMusicDownloads` (new, internet: NCS's "Heroes Tonight" played on music.youtube.com in Browse and downloaded from Found on this page; youtube.js's switch also in `tests/extension/youtube.test.js`); the test starts the player itself, so a finger's tap on Play waits for Herbert's try on the phone; (2) the card's picture under the player: `theHelperTakesThePlayerATapOpenedOverAPicture`; (3) Sound only: `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac`; (4) YouTube's cookie page out of sight: `aPastedYouTubeLinkListsTheVideoAndDownloadsIt`, `aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole` (they ask it anew; the page shows only in the EU) |
 | The helper's long-press pop-up was in English on a phone set to Spanish | Android | `BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` |
 | Android: TalkBack read the site's address twice in Browse's address field | Android | `BrowseTest.theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt` |
+| `connections_change_while_running_and_are_remembered` failed once on GitHub's Windows runner (open) | engine | `core/tests/manager.rs` `connections_change_while_running_and_are_remembered` (passed on the phone with the rest of the core, 2026-12-04; the Windows runner's wait is the desktop's to look into) |
+| `BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` failed once in a full app run (open) | Android | `BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` itself (passed in this PR's full run, 2026-12-04; flaky on a real site, not looked into yet) |
 
 Left out, being fixed now in sessions of their own (2026-12-04): the list's and Trash's footers restarting a note's
 seconds, the small differences from the approved mockups, and a web page's accessibility positions off by the status
@@ -186,11 +188,11 @@ bar's height. Each gets its test in its own PR.
 
 | Group | Bugs |
 |---|---|
-| 1. engine | 25 |
-| 2. android-applies | 37 |
+| 1. engine | 26 |
+| 2. android-applies | 38 |
 | 3. desktop-only | 39 |
 | Left out (other sessions fixing them now) | 3 |
-| Total | 104 |
+| Total | 106 |
 
-Counts of 2026-12-04: engine is the first table's 24 and the import tests; android-applies the second table's 17 and
-the 20 Android lines added since; desktop-only the third table's 38 and the extension sync.
+Counts of 2026-12-05: engine is the first table's 24, the import tests and the Windows runner's connections test;
+android-applies the second table's 17 and the 21 Android lines added since; desktop-only the third table's 38 and the extension sync.
