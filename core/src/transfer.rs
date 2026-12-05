@@ -278,14 +278,15 @@ const PAUSE: u8 = 1;
 const ABORT: u8 = 2;
 
 impl Control {
-    /// For the stream engine (`media::download`): marks it running and returns what says when to stop.
+    /// For the engines: returns what says when to stop. A control is one run's: a pause that came before the run
+    /// began is still there.
     pub(crate) fn begin(&self) -> watch::Receiver<u8> {
-        self.stop.send_replace(RUN);
         self.stop.subscribe()
     }
 
     pub fn pause(&self) {
-        let _ = self.stop.send(PAUSE);
+        // `send` drops the value while no engine listens yet.
+        self.stop.send_replace(PAUSE);
     }
 
     /// Adds mirrors to the running download; each is checked at once and then gets connections.
@@ -578,8 +579,10 @@ struct Job {
 /// failure, and removed when the download finishes; if the file already holds a state for this link, the download
 /// continues from it (or starts over when it can't resume, or when the `.hdpart` file no longer matches).
 pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, progress: Arc<Progress>, control: Control) -> Outcome {
-    control.stop.send_replace(RUN);
-    let stop = control.stop.subscribe();
+    let stop = control.begin();
+    if let Some(outcome) = stop_outcome(&stop) {
+        return outcome;
+    }
     if reqwest::Url::parse(&req.url).is_err() {
         return Outcome::Failed(text("error.notValidLink"));
     }

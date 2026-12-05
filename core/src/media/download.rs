@@ -176,6 +176,9 @@ enum Fetch {
 pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Arc<Progress>, control: Control) -> Outcome {
     let stop = control.begin();
     *progress.name.lock().unwrap() = Some(req.name.clone());
+    if let Some(outcome) = transfer::stop_outcome(&stop) {
+        return outcome;
+    }
     // A stream the browser fetches and hands over piece by piece (YouTube's).
     if super::feed::is_feed_link(&req.url) {
         return super::feed::run(&req.url, &req.folder, &req.name, &req.choice, &progress, &stop).await;

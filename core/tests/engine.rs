@@ -49,6 +49,19 @@ fn finished(outcome: &Outcome) -> PathBuf {
     }
 }
 
+/// A pause can come before the engine has begun (quitting, or Pause, right after a download is added): it's kept.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_paused_before_it_begins_doesnt_run() {
+    let s = MockServer::start().await.unwrap();
+    s.put("/early.bin", MockFile::new(pattern(MIB, 7)));
+    let dir = folder("paused-before");
+    let control = transfer::control();
+    control.pause();
+    let outcome = transfer::download(&hd_core::http::client(), request(s.url("/early.bin"), &dir, 1), fast(), Progress::new(), control).await;
+    assert_eq!(outcome, Outcome::Paused);
+    assert_eq!(s.stats("/early.bin").requests, 0);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn one_connection_downloads_the_whole_file() {
     let server = MockServer::start().await.unwrap();

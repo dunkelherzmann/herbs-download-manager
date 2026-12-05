@@ -436,3 +436,8 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [x] **A pause just as a download starts was lost** (*found in testing* 2026-12-05, a new stream test on the Android emulator). Pause or Quit right after a download was added, before its engine had begun, did nothing: the download ran on, and quitting gave up waiting for it. The engines now keep a pause that came first.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android

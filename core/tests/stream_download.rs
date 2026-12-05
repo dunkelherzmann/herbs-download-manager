@@ -564,6 +564,21 @@ fn two_streams_under_one_name_at_once_make_two_files() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// The same for a stream: its engine keeps a pause that came before it began.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_paused_before_it_begins_doesnt_run() {
+    let s = MockServer::start().await.unwrap();
+    serve(&s, "h264-ts", None);
+    let dir = folder("paused-before");
+    let control = hd_core::transfer::control();
+    control.pause();
+    let req = hd_core::media::download::StreamRequest { url: s.url("/h264-ts/index.m3u8"), mirrors: Vec::new(), folder: dir.join("files"),
+        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+    let outcome = hd_core::media::download::download(&hd_core::http::client(), req, hd_core::transfer::Progress::new(), control).await;
+    assert_eq!(outcome, hd_core::transfer::Outcome::Paused);
+    assert_eq!(s.stats("/h264-ts/index.m3u8").requests, 0);
+}
+
 /// A restarted stream still holds its name until it's joined again.
 #[test]
 fn a_restarted_streams_name_is_still_its_own() {
