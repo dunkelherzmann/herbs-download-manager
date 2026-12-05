@@ -19,7 +19,9 @@
   session holds the emulator or Mac slot (`slot.py status`), or ask the Controller. A corrupt incremental cache ("Storage
   corrupted ... lookups.tab", after a rebase) needs only `rm -rf android/app/build/kotlin` in your worktree (2026-12-05).
 - **Emulator**: `android/scripts/emulator.sh` starts the headless arm64 emulator `hdm-test` (Android 16, Pixel 8; no
-  window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down.
+  window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down. The emulator keeps the DNS of
+  the network it booted on: when internet tests fail with "didn't load: at about:blank", compare netsimd's
+  `--host-dns` with `scutil --dns`, and after the Mac changes networks restart it while holding the emulator lock.
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
   sample files to `/data/local/tmp/hdm`, runs every one and exits 1 if any failed. Tests find their sample files
   through `hd_core::test_crate_dir()` (`HD_CORE_DIR` on the device): never `env!("CARGO_MANIFEST_DIR")` in a test.
@@ -64,6 +66,11 @@
   Gradle's status: a downgrade refused under a newer build said "0 tests" and exited 0 (#107). An app left by a run
   from a newer main (a higher version code) is uninstalled before the install, and the run says so; the run holds
   the emulator, so it's only an earlier run's leftover. `tests/guard/test-app.test.mjs` proves it with stand-ins.
+- **Test filters built from test names**: match digits too (`[A-Za-z0-9]*`). A letters-only pattern cut
+  `theHelpersPopUpSavesAWholeMp4AsItsSound` at `Mp`, so that test never ran and the run reported 18 of 19 without failing.
+- **`ShotsTest` pictures**: the Compose test clock stands still, so a note's seconds never pass and an indeterminate
+  bar shows no indicator: clear the note (`model.clearNote`) or advance `rule.mainClock` before the shot. `shots.sh`
+  empties `android/app/build/shots` on every run: copy each run's pictures out before the next one.
 - **The in-app browser** (Browse, `browser/` and `ui/BrowseScreen.kt`, `ui/FoundSheet.kt`): GeckoView 161 with uBlock
   Origin's signed `.xpi` (`android/scripts/fetch-ubo.sh` fetches it and checks its SHA-256; not in git) and the desktop
   extension (`extension/`) copied unchanged into the assets by Gradle's `browserAssets`, under a manifest made for
@@ -126,6 +133,9 @@
   `view` in CSS pixels) and the GeckoView's place on screen. Tap a video off its middle when the page or YouTube has
   a play button there. A phone's YouTube page sizes its `<video>` only once the player plays (`hdm-player` gives no
   usable `rect` before): start it with `YouTube.startPlayer` before reading the rect or tapping it (`ShotsTest.helperPictures`).
+- **A real site can pass a test for the wrong reason**: phones get a different page (paulgraham.com sends Android a
+  page without tables). Put the fault back once and see the test fail; when it doesn't, test on an hd-mock copy of
+  the page and say why in the test's comment.
 - **YouTube in the in-app browser** (2026-12-02): two things stood between a found video and a finished download.
   (1) On a phone YouTube's player doesn't start by itself (nor from a tap at the page's middle), and youtube.js
   downloads only once it has seen the player's own stream (`ready`; else "Play the video for a moment first").
@@ -174,7 +184,10 @@
   `useUnmergedTree = true`. A Material tooltip left up makes `onAllNodes(isRoot())` fail with "No compose
   hierarchies": tap elsewhere and wait for its text to go before the next picture. Material3's `Badge` keeps its count
   `Text` for TalkBack even with `clearAndSetSemantics` on its modifier: wrap the Badge in a `Box` with
-  `clearAndSetSemantics`, clear the Text too, and assert the node has no Text or ContentDescription.
+  `clearAndSetSemantics`, clear the Text too, and assert the node has no Text or ContentDescription. To scroll a
+  `TopAlertDialog`, find its scroller with `useUnmergedTree = true` (the card is clickable, so its texts merge into
+  it) and use the `ScrollBy` semantics action: a swipe on the list behind or on a text taller than the screen does
+  nothing or fails with "Failed to inject touch input".
 - **Debug pictures in shared Download**: a reinstalled app can't overwrite pictures an earlier install left there, so
   stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
 - **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
