@@ -399,3 +399,13 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Slow-mirror handoff: a refusing fast server can drain the slow mirror's connections into waiting** (*found in review* 2026-12-05, #133's final Reviewer). When a fast server that limits connections ends a refusal wait while the slow mirror is already marked slow, another of the mirror's receiving connections is handed to it, refused, and left waiting. Over a long download the mirror's share of the speed can be lost. No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [x] **A re-run of `scripts/check.sh` loses the failed run's log** (*found in testing* 2026-12-05, master-control#67, whose first Windows panic was lost this way). Every run writes `.build/check/<machine>.log` afresh, so the log of a failed machine is gone once the check runs again. A failed machine's log is now also copied to `.build/check/failed/<machine>-<YYYYMMDD-HHMMSS>-<commit>.log` (`scripts/keep-failed-log.sh`, the newest ten a machine kept), and its failure line names that copy.
+  - [x] Mac
+- [x] **The early download's name test failed on GitHub's Mac** (*found in testing* 2026-12-05, #133's check). The test meant to keep the download unfinished with a server that goes silent half way, but the other connections fetched the rest, so a slow runner found the file already whole. It now downloads over one connection, which can't finish. Fixed in #133.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
