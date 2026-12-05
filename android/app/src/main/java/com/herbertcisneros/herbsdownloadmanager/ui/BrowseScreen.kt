@@ -559,8 +559,14 @@ private fun IncognitoStrip(onLeave: () -> Unit) {
 
 /** The strip over the address field for a tab's mode [65]: 36 dp, its sign, its words, its buttons (26 dp, 13 sp bold). */
 @Composable
-fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, buttons: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, tinted: Boolean = false, buttons: @Composable RowScope.() -> Unit) {
+    // Reader View's and Translate's strips in a blue-grey apart from the address row (find-reader.svg, translate.svg).
+    val tint = when {
+        !tinted -> Color.Transparent
+        androidx.compose.foundation.isSystemInDarkTheme() -> Color(0xFF3A4658)
+        else -> Color(0xFFD6DDE8)
+    }
+    Row(modifier.fillMaxWidth().background(tint).height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

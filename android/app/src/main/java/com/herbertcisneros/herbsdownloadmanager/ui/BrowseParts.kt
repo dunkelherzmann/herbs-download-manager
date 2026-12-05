@@ -239,7 +239,7 @@ private fun Choice(options: List<String>, chosen: Int, onChoose: (Int) -> Unit) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModeStrips(page: Page, onLook: () -> Unit) {
-    if (page.reader != null) ModeStrip(Icons.AutoMirrored.Outlined.Article, t("browse.reader.strip"), Modifier.testTag("reader-strip")) {
+    if (page.reader != null) ModeStrip(Icons.AutoMirrored.Outlined.Article, t("browse.reader.strip"), Modifier.testTag("reader-strip"), tinted = !page.incognito) {
         // Aa as a pill like Close beside it (find-reader.png), its name and tooltip "Text settings".
         androidx.compose.material3.TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("browse.reader.settings.tip")) } },
                                               state = androidx.compose.material3.rememberTooltipState()) {
@@ -257,15 +257,15 @@ fun ModeStrips(page: Page, onLook: () -> Unit) {
             // While the language downloads (translate.png, second): its name and size; Gecko reports no progress to show.
             val words = if (tr.downloadMb > 0) t("browse.translate.downloading", "language" to languageName(tr.from), "mb" to tr.downloadMb)
                         else t("browse.translate.working", "language" to languageName(tr.from))
-            ModeStrip(Icons.Outlined.Translate, words, Modifier.testTag("translate-strip")) {
+            ModeStrip(Icons.Outlined.Translate, words, Modifier.testTag("translate-strip"), tinted = !page.incognito) {
                 StripButton(t("common.cancel")) { page.showOriginal() }
             }
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        Translation.State.Done -> ModeStrip(Icons.Outlined.Translate, t("browse.translate.done", "language" to languageName(tr.from)), Modifier.testTag("translate-strip")) {
+        Translation.State.Done -> ModeStrip(Icons.Outlined.Translate, t("browse.translate.done", "language" to languageName(tr.from)), Modifier.testTag("translate-strip"), tinted = !page.incognito) {
             StripButton(t("browse.translate.showOriginal")) { page.showOriginal() }
         }
-        Translation.State.Failed -> ModeStrip(Icons.Outlined.Translate, t("browse.translate.failed", "reason" to (tr.error ?: t("browse.translate.noReason"))), Modifier.testTag("translate-strip")) {
+        Translation.State.Failed -> ModeStrip(Icons.Outlined.Translate, t("browse.translate.failed", "reason" to (tr.error ?: t("browse.translate.noReason"))), Modifier.testTag("translate-strip"), tinted = !page.incognito) {
             StripButton(t("common.close")) { page.translation = null }
         }
     }
@@ -418,11 +418,12 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
                     Row(
                         Modifier.fillMaxWidth().selectable(c.id in picked, enabled = !c.disabled, role = Role.RadioButton) {
                             if (multiple) { if (c.id in picked) picked.remove(c.id) else picked.add(c.id) } else p.answer(q.confirm(c))
-                        }.padding(vertical = 4.dp),
+                        }.heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Rows of a list's height, in the dialog's main text colour (prompts.svg).
                         if (multiple) Checkbox(c.id in picked, null) else RadioButton(c.id in picked, null)
-                        Text(c.label, Modifier.padding(start = 8.dp))
+                        Text(c.label, Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -681,7 +682,7 @@ fun NewTabPage(ui: Ui, page: Page) {
         }
         if (most.isNotEmpty()) {
             Text(t("browse.newTab.mostVisited"), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            TileRow(most.map { (Uri.parse(it.url).host ?: it.url) to it.url }, Icons.Outlined.History) { page.go(it) }
+            TileRow(most.map { (Uri.parse(it.url).host?.removePrefix("www.") ?: it.url) to it.url }, Icons.Outlined.History) { page.go(it) }
         }
     }
 }
@@ -696,7 +697,9 @@ private fun TileRow(tiles: List<Pair<String, String>>, icon: ImageVector, onOpen
             Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                 Text((Uri.parse(url).host ?: name).removePrefix("www.").take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
-            Text(name, Modifier.padding(top = 4.dp), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Up to two lines, so a favorite's name shows whole (new-tab.svg).
+            Text(name, Modifier.padding(top = 4.dp), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         repeat(4 - tiles.size) { Spacer(Modifier.weight(1f)) }
     }

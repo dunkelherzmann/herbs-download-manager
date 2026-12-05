@@ -139,14 +139,17 @@ class ShotsTest : Base() {
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
-    /** Until the page's finds stop coming (the same count for 3 s): light and dark pictures then show the same count. */
+    /**
+     * Until the page's finds and the ad blocker's count stop changing (the same for 3 s): light and dark pictures then
+     * show the same counts.
+     */
     private fun foundSettled(page: com.herbertcisneros.herbsdownloadmanager.browser.Page) {
         runCatching { waitUntil(60) { !page.loading && !page.scanning } }
-        var last = -1
+        var last: Any? = null
         var since = System.currentTimeMillis()
         val end = since + 60_000
         while (System.currentTimeMillis() < end) {
-            val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page)
+            val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) to page.blocked
             if (n != last) { last = n; since = System.currentTimeMillis() }
             else if (System.currentTimeMillis() - since >= 3000 && !page.scanning) break
             Thread.sleep(250)
@@ -863,6 +866,7 @@ class ShotsTest : Base() {
             ).accept({ deleted = true }, { deleted = true })
         }
         waitUntil(30) { deleted }
+        foundSettled(B.shown!!)
         menu()
         rule.onNodeWithTag("tile:Translate").performClick()
         waitFor("Translate this page?")
@@ -876,8 +880,9 @@ class ShotsTest : Base() {
         // The bar is indeterminate: the tests run with animations off (scale 0, build.gradle's animationsDisabled),
         // which stops it, and the test's clock stands still. Animations on for this picture and the clock moved on a
         // little, or the bar draws only its track.
-        val scale = { v: String -> InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("settings put global animator_duration_scale $v").close() }
+        // The shell command runs only while its output is read: closed at once, it changed nothing (round 2).
+        val scale = { v: String -> android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("settings put global animator_duration_scale $v")).use { it.readBytes() }; Unit }
         try {
             scale("1")
             Thread.sleep(500)
