@@ -481,5 +481,7 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
   - [ ] Android
-- [ ] **Android: at the largest font size the Spanish search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside “Navegar”: “Buscar desca…”.
+- [ ] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”.
+  - [ ] Android
+- [ ] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one.
   - [ ] Android

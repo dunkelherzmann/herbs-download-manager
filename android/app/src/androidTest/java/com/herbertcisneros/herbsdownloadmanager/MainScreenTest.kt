@@ -317,6 +317,18 @@ class MainScreenTest : Base() {
         }
     }
 
+    /** Locking with a long list open shows the explanation at the top, not scrolled out of sight above the first row. */
+    @Test fun lockingALongListOfSignInsShowsTheExplanation() {
+        model.core.createAdminPassword("correct horse")
+        for (n in 10..30) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("site$n.example.com", "someone", "secret", "", ""))
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+        waitFor("site10.example.com")
+        rule.onNodeWithText("Lock").performClick()
+        waitFor("locked")
+        rule.waitForIdle()
+        rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
+    }
+
     /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */
     private fun assertCommandWord(word: String) {
         val node = rule.onNodeWithText(word, useUnmergedTree = true)

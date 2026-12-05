@@ -325,6 +325,7 @@ class ShotsTest : Base() {
         screen("en-empty-favorites", favorites)
         model.places.visit("https://example.com/", "Example Domain")
         model.core.createAdminPassword("correct horse")
+        for (site in listOf("example.com", "example.org")) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(site, "someone", "secret", "", ""))
         model.core.lockSignIns()
         fontScale(2f) {
             for (lang in listOf("en", "es")) {

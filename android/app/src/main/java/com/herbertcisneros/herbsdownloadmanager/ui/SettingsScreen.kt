@@ -282,7 +282,8 @@ fun SignInsScreen(ui: Ui) {
                             t("settings.noSignInsLine"))
                 return@Column
             }
-            LazyColumn(Modifier.testTag("sign-ins")) {
+            // Locking or unlocking starts at the top again: the list would keep its first row there, the explanation above it.
+            LazyColumn(Modifier.testTag("sign-ins"), state = remember(locked) { androidx.compose.foundation.lazy.LazyListState() }) {
                 // Whole, and scrolling with the sign-ins: above the list, large text left them no room in a short window.
                 if (locked) item { Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
                 items(rows, key = { it.site }) { r ->
