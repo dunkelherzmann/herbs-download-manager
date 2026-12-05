@@ -517,9 +517,10 @@ struct ConnStat {
     moving: AtomicBool,
     /// Set when it starts on a source: its bytes in that tick are partly from before, so it isn't judged by them.
     joined: AtomicBool,
-    /// The finished source whose figure got it handed off, or `usize::MAX`: that one is tried first, and if it's
-    /// slow there too the figures no longer say what the line gives.
+    /// The finished source whose figure got it handed off, or `usize::MAX`: that one is tried first.
     toward: AtomicUsize,
+    /// Set when the finished source it went to was no faster, and it was handed on to try another.
+    let_down: AtomicBool,
     /// The source that turned it away, while it waits to try again, or `usize::MAX`.
     refused_by: AtomicUsize,
     /// A task is working in this slot.
@@ -1051,6 +1052,7 @@ async fn work(job: &Arc<Job>, id: usize, mut first: Option<(usize, reqwest::Resp
             Ok(()) => {
                 avoid = None;
                 job.conns[id].toward.store(usize::MAX, Ordering::SeqCst);
+                job.conns[id].let_down.store(false, Ordering::SeqCst);
                 let source = job.source(src);
                 let settled = source.slow_since.lock().unwrap().is_none_or(|t| t.elapsed() >= job.tuning.slow_after);
                 if source.status() == SourceStatus::Slow && settled {
@@ -1830,19 +1832,30 @@ impl Job {
                         continue;
                     }
                     let on_the_figure = delta * 4 >= average;
-                    // It went to a finished source for what that one had given, and gets no more there: the line
-                    // itself is slower now, so what the finished ones gave says nothing any more.
-                    if on_the_figure && c.toward.load(Ordering::SeqCst) == src {
+                    // It went to a finished source for what that one had given, and gets no more there. Once, that may
+                    // be this source's fault (it hangs, or throttles): another is tried. Twice, with bytes arriving,
+                    // and the line itself is slower now: what the finished ones gave says nothing any more.
+                    let let_down = on_the_figure && c.toward.load(Ordering::SeqCst) == src;
+                    if let_down && delta > 0 && c.let_down.load(Ordering::SeqCst) {
                         c.toward.store(usize::MAX, Ordering::SeqCst);
+                        c.let_down.store(false, Ordering::SeqCst);
                         c.slow_ticks.store(0, Ordering::SeqCst);
                         self.forget_figures();
                         stale = true;
                     } else if self.can_take_over(src) {
+                        if let_down {
+                            c.let_down.store(true, Ordering::SeqCst);
+                        }
                         c.toward.store(if on_the_figure { from } else { usize::MAX }, Ordering::SeqCst);
                         c.handoff.store(true, Ordering::SeqCst);
                     }
                 } else {
                     c.slow_ticks.store(0, Ordering::SeqCst);
+                    // The source it went to does well by it: should it slow later, that is judged afresh.
+                    if c.toward.load(Ordering::SeqCst) == src {
+                        c.toward.store(usize::MAX, Ordering::SeqCst);
+                        c.let_down.store(false, Ordering::SeqCst);
+                    }
                 }
             }
         }
@@ -2584,17 +2597,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_line_that_slows_at_the_end_costs_one_switch_however_many_sources_are_done() {
+    async fn a_line_that_slows_at_the_end_costs_two_switches_however_many_sources_are_done() {
         let folder = scratch("line");
         let job = job(&folder, 32);
-        two_finished(&job, 1_000);
-        // To the source whose figure got it handed off (the second, the faster), though the first has as little to do.
-        assert_eq!(moves(&job, 2).await, 1);
+        spare(&job);
+        let saved = SavedSource { url: "http://third.test/f.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+        job.sources.write().unwrap().push(Source::new(saved).unwrap());
+        // Three sources finish, each as fast; the fourth's connection is left, and the line slows.
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(&job, [90_000, 100_000, 100_000]);
+        job.source(3).each.store(80_000, Ordering::SeqCst);
+        leave(&job, 0);
+        leave(&job, 1);
+        for to in [1, 0] {
+            for _ in 0..6 {
+                tick(&job, [0, 0, 1_000]);
+            }
+            assert!(job.conns[2].handoff.load(Ordering::SeqCst), "to {to}");
+            // To the source whose figure got it handed off, the fastest one left.
+            assert_eq!(moves(&job, 2).await, to);
+        }
         for _ in 0..8 {
             tick(&job, [0, 0, 1_000]);
         }
-        assert!(!job.conns[2].handoff.load(Ordering::SeqCst), "no better there: not on to the next finished one");
-        assert_eq!(job.source(0).each.load(Ordering::SeqCst), 0);
+        assert!(!job.conns[2].handoff.load(Ordering::SeqCst), "no better at the second: not on to a third");
+        assert_eq!(job.source(3).each.load(Ordering::SeqCst), 0);
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -2608,7 +2636,7 @@ mod tests {
         for _ in 0..4 {
             tick(&job, [0, 0, 100_000]);
         }
-        // Done there too, and a slow one is left: judged as before.
+        // Done there too, and another slow one is left: judged as before.
         job.conns[0].join(0);
         for _ in 0..5 {
             tick(&job, [1_000, 0, 100_000]);
@@ -2666,5 +2694,52 @@ mod tests {
             drop(job);
             let _ = std::fs::remove_dir_all(&folder);
         }
+    }
+
+    /// A connection handed to the first finished source, the fastest, of two.
+    async fn went_to_the_faster_finished_one(job: &Arc<Job>) {
+        spare(job);
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(job, [100_000, 90_000, 90_000]);
+        leave(job, 0);
+        leave(job, 1);
+        for _ in 0..4 {
+            tick(job, [0, 0, 1_000]);
+        }
+        assert_eq!(moves(job, 2).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_finished_source_that_hangs_or_trickles_does_not_keep_the_last_range_from_another() {
+        for (label, got) in [("hangs", 0), ("trickles", 100)] {
+            let folder = scratch(label);
+            let job = job(&folder, 32);
+            went_to_the_faster_finished_one(&job).await;
+            for _ in 0..6 {
+                tick(&job, [0, 0, got]);
+            }
+            assert!(job.conns[2].handoff.load(Ordering::SeqCst), "{label}");
+            assert_eq!(moves(&job, 2).await, 1, "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_source_that_did_well_for_a_connection_and_then_slows_is_left_like_any_other() {
+        let folder = scratch("later");
+        let job = job(&folder, 32);
+        went_to_the_faster_finished_one(&job).await;
+        for _ in 0..4 {
+            tick(&job, [0, 0, 100_000]);
+        }
+        for _ in 0..8 {
+            tick(&job, [0, 0, 100]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst));
+        assert_eq!(job.source(1).each.load(Ordering::SeqCst), 90_000);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
