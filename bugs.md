@@ -334,10 +334,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Desktop: the third-party notices leave out egui's own fonts** (*found in review* 2026-12-05). eframe's default fonts are on, so every desktop build has Hack, Ubuntu Light and `egui-icons.ttf` (five glyphs of emoji-icon-font, MIT) built in from the `epaint_default_fonts` crate, whose `fonts` folder holds their licence texts, and `THIRD-PARTY-NOTICES.md` names none of them.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: the third-party notices leave out egui's own fonts** (*found in review* 2026-12-05). eframe's default fonts are on, so every desktop build has Hack, Ubuntu Light and `egui-icons.ttf` (five glyphs of emoji-icon-font, MIT) built in from the `epaint_default_fonts` crate, whose `fonts` folder holds their licence texts, and `THIRD-PARTY-NOTICES.md` names none of them. `THIRD-PARTY-NOTICES.md` now names the three, each with its licence text, and `app/tests/notices.rs` fails when egui builds in a font the notices do not cover.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **A mutation run's memory watchdog could kill another worktree's tests, and a force-killed run left its copy of the tree behind** (*found in review* 2026-12-05, the Reviewer's notes on #124). The watchdog picked the processes to watch by the start of the copy's folder name, `cargo-mutants-<folder>-`, so a run in `foo` also watched the copies of a sibling worktree `foo-bar`; it now takes only names that run straight from that start to `.tmp`. A run killed with SIGKILL couldn't remove its snapshot in the temporary folder; snapshots are now named after their run's pid, and the next run removes those whose run has gone and that no process still uses.
   - [x] Mac
 - [x] **MP3: sound carrying loudness metadata came out at another level** (*found in review* 2026-12-05, #121 before it merged). FDK AAC brings such sound to -24 dB by default: AAC marked as 16 dB below full scale came out 8 dB quieter. It is told not to. Fixed in #121.
