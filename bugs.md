@@ -418,3 +418,11 @@ No bugs reported yet.
   - [x] Windows
 - [ ] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170); not looked into yet.
   - [ ] Mac
+- [ ] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
