@@ -240,6 +240,10 @@ fn sample_table(stbl: &[u8], kind: Kind, file_len: u64, most: usize) -> Option<V
     };
     let stsc = full(b"stsc")?;
     let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|e| Some((be32(stsc, 8 + 12 * e)?, be32(stsc, 12 + 12 * e)?))).collect::<Option<_>>()?;
+    // Runs start at chunk 1 and go up, as the standard says: out of order, no walk could tell which a chunk takes.
+    if runs.first().is_some_and(|&(first, _)| first != 1) || runs.windows(2).any(|w| w[1].0 <= w[0].0) {
+        return None;
+    }
     // Each chunk takes the last run from its number on, found in one walk (millions of chunks and runs were searched
     // run by run for each chunk, for hours).
     let mut run = 0;
@@ -757,6 +761,9 @@ mod tests {
         };
         assert_eq!(runs(&[(1, 2), (3, 1)], 3), Some(vec![0, 10, 100, 110, 200]));
         assert_eq!(runs(&[(2, 2)], 3), None);
+        // Out of order, or the same chunk twice: damage, whichever run a lookup would pick.
+        assert_eq!(runs(&[(1, 1), (3, 1), (2, 1)], 3), None);
+        assert_eq!(runs(&[(1, 1), (1, 2)], 3), None);
         // A whole file's tracks together: its two samples are refused within one, read within two.
         let path = std::env::temp_dir().join(format!("hdm-whole-most-{}.mp4", std::process::id()));
         std::fs::write(&path, whole_file(b"ftyp")).unwrap();
