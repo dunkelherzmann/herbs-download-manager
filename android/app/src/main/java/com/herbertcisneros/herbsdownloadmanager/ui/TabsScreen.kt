@@ -85,7 +85,8 @@ fun TabsScreen(ui: Ui) {
         TabScaffoldTabs(ui, incognito, normal.size, private.size, tinted, onSection = { incognito = it }) { pad ->
             val list = if (incognito) private else normal
             MaterialTheme(colorScheme = listScheme) { Surface(Modifier.padding(pad).fillMaxSize(), color = listScheme.surface) {
-            LazyColumn(Modifier.fillMaxSize().testTag("tabs")) {
+            // A current tab's card in the first row stands clear of the band.
+            LazyColumn(Modifier.fillMaxSize().testTag("tabs"), contentPadding = PaddingValues(top = 8.dp)) {
                 items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
                 item {
                     Text(

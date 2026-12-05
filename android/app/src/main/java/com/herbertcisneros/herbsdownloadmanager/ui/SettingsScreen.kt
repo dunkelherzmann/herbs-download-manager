@@ -486,7 +486,8 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
                 Text(t("settings.dataStays"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
         },
-        dismissButton = { TextButton(onClick = {
+        // In the main text colour, as Clear History?'s Clear (one look for the two questions).
+        dismissButton = { TextButton(colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
             com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.deleteData(ui.model.ctx, cookies, cache, permissions, languages)
             if (tabs) ui.closeAll(note = false, webOnly = true)
             ui.model.showNote(t("settings.dataDeleted"))

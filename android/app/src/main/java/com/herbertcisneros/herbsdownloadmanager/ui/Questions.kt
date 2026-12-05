@@ -163,8 +163,9 @@ fun Choice(title: String, line: String?, selected: Boolean, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(title)
+        // As a page's drop-down choices: the main text colour, 8 dp from the button.
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface)
             if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

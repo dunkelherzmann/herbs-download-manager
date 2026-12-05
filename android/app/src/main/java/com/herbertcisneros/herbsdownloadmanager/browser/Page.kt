@@ -347,6 +347,8 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
     fun find(text: String, backwards: Boolean = false) {
         if (text.isEmpty()) { session.finder.clear(); findResult = null; return }
         val flags = if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0
+        // Every match marked, the current one stronger (find-reader.svg, layout.md [67]).
+        session.finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
         session.finder.find(text, flags).accept { findResult = it }
     }
 
