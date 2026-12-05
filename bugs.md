@@ -414,8 +414,10 @@ No bugs reported yet.
 - [ ] **Slow-mirror handoff at a download's end: two rare cases switch a connection needlessly** (*found in review* 2026-12-05, the fix above; low). What a finished source gave each connection is never aged, so if the whole link slows or the speed limit is lowered at the very end, the remaining connections can be handed to it, once for each finished source, each source left being marked Slow; and a connection that changes source within a tick counts its last bytes for the new one. Each switch costs one reconnect; no data is lost.
 - [ ] **Windows: two mirror tests fail now and then under load** (*found in testing* 2026-12-05, 80 runs each of the mirror tests, four copies at once). `a_mirror_removed_while_running_stops_serving_and_isnt_saved` ("nothing new asked of the removed mirror", `core/tests/mirrors.rs`) failed 8 times with main's engine and once with the endgame fix; `turning_a_source_off_moves_its_connections` once with main's. Not looked into yet.
   - [ ] Windows
-- [ ] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170); not looked into yet.
-  - [ ] Mac
+- [x] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170). A fault in the app, on all three desktops: Add Links looked twice at each question in a frame (for the answer, then whether its thread was gone), and an answer arriving between the two was thrown away, so that link said "Checking…" for good. Reproduced with a 30 ms hold between the looks (the same timeout). `work::Job::look` now answers both in one look (`app/tests/work.rs`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
@@ -477,6 +479,10 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
