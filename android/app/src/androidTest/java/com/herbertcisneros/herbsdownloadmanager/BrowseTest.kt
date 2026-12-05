@@ -1078,7 +1078,10 @@ class BrowseTest : Base() {
         val (ask, at) = askProbe() ?: throw AssertionError("no pop-up open")
         val h = rectOf(ask.getJSONObject("helper"))
         val helper = android.graphics.RectF(h.left + at.x, h.top + at.y, h.right + at.x, h.bottom + at.y)
-        return askButtons().any { android.graphics.RectF.intersects(it.rect, helper) }
+        // The pop-up's box keeps a gap from it too (the Spanish one met it, 2026-12-05).
+        val box = ask.optJSONObject("box")?.let { rectOf(it) }?.let { android.graphics.RectF(it.left + at.x, it.top + at.y, it.right + at.x, it.bottom + at.y) }
+        val near = android.graphics.RectF(helper.left - 3, helper.top - 3, helper.right + 3, helper.bottom + 3)
+        return askButtons().any { android.graphics.RectF.intersects(it.rect, helper) } || (box != null && android.graphics.RectF.intersects(box, near))
     }
 
     /** Taps the pop-up's button `name` with a real tap where it is on screen. */

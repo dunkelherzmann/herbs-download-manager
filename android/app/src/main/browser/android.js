@@ -296,7 +296,9 @@
                 const qualities = quality && !quality.hidden ? [...quality.querySelectorAll("option")].map((o) => o.textContent) : [];
                 return { buttons, why: (root.querySelector("#formats .why") || {}).textContent || "", qualities,
                   // The helper's own button, where it is now (it moves beside the pop-up in a small frame).
-                  helper: { left: h.left + dx, top: h.top + dy, right: h.right + dx, bottom: h.bottom + dy } };
+                  helper: { left: h.left + dx, top: h.top + dy, right: h.right + dx, bottom: h.bottom + dy },
+                  // The pop-up's own box, for the gap between it and the button.
+                  box: (() => { const a = ask.getBoundingClientRect(); return { left: a.left + dx, top: a.top + dy, right: a.right + dx, bottom: a.bottom + dy }; })() };
               })(),
               // A player's own context menu while it shows (Vimeo's: "View keyboard shortcuts"), for the test that a
               // press on the helper doesn't open it too.

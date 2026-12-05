@@ -59,6 +59,9 @@ class El {
 function loadContent({ under = "video", answers = () => ({}) } = {}) {
   const listeners = {};
   const sent = [];
+  // Each ResizeObserver content.js makes, with what it watches: `resized(el)` runs those watching el.
+  const resizers = [];
+  const resized = (el) => { for (const r of resizers) if (r.watched.includes(el)) r.cb([{ target: el }]); };
   const parts = {};
   const make = (tag, id, props) => (parts[id] = new El(tag, id, props));
   const ask = make("div", "ask");
@@ -109,7 +112,7 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
     navigator: { userAgent: "Mozilla/5.0 (Macintosh)", maxTouchPoints: 0 },
     getComputedStyle: () => ({ backgroundImage: "", pointerEvents: "auto" }), matchMedia: () => ({ matches: false }),
     requestAnimationFrame: (cb) => { cb(); return 0; }, MutationObserver: function () { return { observe() {}, disconnect() {} }; },
-    ResizeObserver: function () { return { observe() {}, disconnect() {} }; },
+    ResizeObserver: function (cb) { const r = { cb, watched: [] }; resizers.push(r); return { observe: (el) => r.watched.push(el), disconnect() {} }; },
     innerWidth: 1200, innerHeight: 800, postMessage: () => {},
   });
   context.window = context;
@@ -129,7 +132,7 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
   };
   // The person clicks `on`: the pointer goes down, up, then the click.
   const click = (on) => { fire("pointerdown", { on }); fire("mousedown", { on }); fire("pointerup", { on }); fire("mouseup", { on }); return fire("click", { on }); };
-  return { listeners, sent, host, parts, fire, click };
+  return { listeners, sent, host, parts, fire, click, resized };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -309,4 +312,23 @@ test("a dimmed format's reason that still overflows a compact pop-up takes Quali
   await settle();
   await settle();
   assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mkv", "720"]], "the quality picked before");
+});
+
+test("a pop-up that grows while open (the app's words arriving) is placed again, so it keeps its gap from the button", async () => {
+  const answers = (m) => (m.type === "page-formats" ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true } } : { ok: true });
+  const { parts, fire, click, resized } = loadContent({ answers });
+  let width = 200;
+  parts.ask.getBoundingClientRect = () => ({ ...RECT, width, height: 300 });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  const before = parts.ask.style.left;
+  width = 260;
+  resized(parts.ask);
+  assert.notEqual(parts.ask.style.left, before, "placed again for its new width");
+  click(parts.keep);
+  const closed = parts.ask.style.left;
+  width = 300;
+  resized(parts.ask);
+  assert.equal(parts.ask.style.left, closed, "a closed pop-up isn't placed");
 });

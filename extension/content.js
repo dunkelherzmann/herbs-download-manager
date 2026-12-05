@@ -631,6 +631,13 @@
   // not), where the page can't see it: the pop-up keeps clear of it in the top frame (the Designer, 2026-12-04).
   const ANDROID = /Android/.test(navigator.userAgent);
   const FOOT = 56;
+  // A pop-up whose size changes while it's open is placed again: the Spanish one grew after it was placed and met
+  // its button in Vimeo's frame (the Designer, 2026-12-05). Its own compact switch ends at the size it had.
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (!placing && ask.classList.contains("open")) placeAsk();
+    }).observe(ask);
+  }
   function placeAsk() {
     placing = true;
     try {
