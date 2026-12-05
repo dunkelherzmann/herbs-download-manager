@@ -553,9 +553,9 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
   rate (48 kHz at most, MP3's highest) and channels, with LAME's tag in front. That tag gives the encoder's lead-in
   and padding, so the MP3 plays exactly as long as the source. "The same quality as the source" is held by the
-  core's tests on real YouTube sound (`core/tests/mp3.rs`). The MP3 is at least 1.5 times the AAC's bitrate:
-  231 kb/s from YouTube's 128 kb/s AAC-LC. It is as close to the source as ffmpeg's own LAME V0 MP3 of it (36.4
-  dB against 36.5). A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
+  core's tests on real YouTube sound (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
+  (36.4 dB against 36.5). V0's bitrate follows the sound, as ffmpeg's does: 231 kb/s for a song from YouTube's 128
+  kb/s AAC-LC, 97 kb/s for "Me at the zoo"'s plain speech. A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
   example streams) gives its AAC-LC version for an MP3, even at a lower rate. Sound the app can't make as good as it
   came is refused with the reason, and the file stays as it was saved (a stream's as `.m4a`, never an MP4 under an
   `.mp3` name):

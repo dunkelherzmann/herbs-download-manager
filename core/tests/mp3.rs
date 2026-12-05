@@ -1,6 +1,7 @@
 //! MP3 made from a sound that isn't MP3 (SPECIFICATION.md §15.9), on real YouTube sound (`tests/media/mp3`, made by
-//! `media/make-mp3.sh`). "Same quality as the source" is held two ways: the MP3's bitrate is at least 1.5 times the
-//! AAC source's, at the source's sample rate and length; and where ffmpeg is installed (this Mac's Homebrew one; the
+//! `media/make-mp3.sh`). "Same quality as the source" is held two ways: this song's MP3 is at V0's rate for music
+//! (well above the AAC's 128 kb/s; V0 follows the sound, so plain speech gets less, as ffmpeg's does), at the source's
+//! sample rate and length; and where ffmpeg is installed (this Mac's Homebrew one; the
 //! app never uses it), our MP3 is as close to the source as ffmpeg's own LAME V0 MP3 of it.
 
 mod common;
@@ -80,7 +81,7 @@ fn youtube_sound_becomes_an_mp3_as_good_as_ffmpeg_and_lame_make() {
     assert_eq!(ours.len(), source.channels[0].len(), "exactly as long as the source: LAME's lead-in and padding are marked");
     let seconds = ours.len() as f64 / 44_100.0;
     let kbps = std::fs::metadata(&made).unwrap().len() as f64 * 8.0 / seconds / 1000.0;
-    assert!((192.0..=320.0).contains(&kbps), "{kbps:.0} kb/s: at least 1.5 times the source's 128, at most MP3's 320");
+    assert!((192.0..=320.0).contains(&kbps), "{kbps:.0} kb/s: V0 on this song, as ffmpeg's LAME V0 (230), at most MP3's 320");
 
     let ffmpeg = ffmpeg();
     let reference = source_samples(ffmpeg.as_deref(), &sample("youtube.m4a"));

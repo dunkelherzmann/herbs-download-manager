@@ -414,15 +414,19 @@ class BrowseTest : Base() {
      * enhancements.md 2026-12-04 (Herbert: "same-quality as source transcoder to download video/audio sources as
      * .mp3"): a YouTube video and a YouTube Music song saved as MP3 from Found on this page. YouTube sends AAC-LC; the
      * page streams only the sound and the app converts it on the phone at LAME V0 (Part I §15): an MP3 the phone
-     * plays, as long as the song, at more than 1.5 times YouTube's 128 kb/s. "Me at the zoo" (0:19) and Kevin
-     * MacLeod's "Monkeys Spinning Monkeys" (CC BY 4.0, 2:05) on YouTube Music. Needs the internet.
+     * plays, as long as the song, at the bitrate ffmpeg's own LAME V0 gives the same YouTube AAC (V0's bitrate follows
+     * the sound, not the source's 128 kb/s; measured on the Mac, 2026-12-05: 97 kb/s for "Me at the zoo" (0:19), 244
+     * kb/s for Kevin MacLeod's "Monkeys Spinning Monkeys" (CC BY 4.0, 2:05) on YouTube Music). Needs the internet.
      */
+    private data class Mp3Case(val row: Int, val url: String, val seconds: Double, val kbps: Double)
+
     @Test fun aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3() {
         browse()
         kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
         val seen = mutableSetOf<String>()
-        for ((n, url, seconds) in listOf(Triple(1, "https://m.youtube.com/watch?v=jNQXAC9IVRw", 19.0),
-                                          Triple(2, "https://music.youtube.com/watch?v=MdzF0rFOC9Y", 125.0))) {
+        // (row, page, seconds, ffmpeg + LAME -q:a 0's kb/s on YouTube's own AAC of it)
+        for ((n, url, seconds, reference) in listOf(Mp3Case(1, "https://m.youtube.com/watch?v=jNQXAC9IVRw", 19.0, 97.2),
+                                                     Mp3Case(2, "https://music.youtube.com/watch?v=MdzF0rFOC9Y", 125.0, 244.0))) {
             rule.runOnUiThread { page.go(url) }
             waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 && it.optString("url").contains(url.substringAfter("v=")) } }
             val title = page.items.first { it.optString("kind") == "youtube" && it.optString("url").contains(url.substringAfter("v=")) }.optString("title")
@@ -444,7 +448,7 @@ class BrowseTest : Base() {
             val kbps = file.length() * 8 / tracks[0].second / 1000
             android.util.Log.i("HDMTEST", "mp3 ${file.name} ${file.length()} bytes, $tracks, ${kbps.toInt()} kb/s")
             assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && kotlin.math.abs(tracks[0].second - seconds) < 2.0)
-            assertTrue("$kbps kb/s", kbps > 192)
+            assertTrue("$kbps kb/s against LAME V0's $reference", kotlin.math.abs(kbps - reference) < reference * 0.1)
             assertTrue("no .m4a left beside it", file.parentFile!!.listFiles()!!.none { it.name.endsWith(".m4a") })
         }
     }
