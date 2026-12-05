@@ -15,18 +15,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const status = (env) => JSON.parse(execFileSync('python3', [SLOT, 'status', '--json'], { env }).toString());
 
-async function waitsBehind(resource, script, name) {
+async function waitsBehind(resource, script, name, args = []) {
   const dir = mkdtempSync(join(tmpdir(), 'slots-'));
   const env = { ...process.env, SLOT_DIR: dir, SLOT_POLL: '0.1', SLOT_FAKE_USED_GB: '0' };
   delete env.SLOT_HELD;
+  env.MUTANTS_OUT = join(dir, 'mutants'); // leaves a worktree's own mutation results and runs alone
+  env.TMPDIR = dir;
   const holder = spawn('python3', [SLOT, 'run', resource, '--who', 'holder', '--', 'sleep', '20'], { env, stdio: 'ignore' });
   let waiter;
   try {
     // Start the script only once the holder owns the slot, or the script can take it first.
     for (let i = 0; i < 50 && !status(env).slots[resource]?.holder; i++) await sleep(100);
-    waiter = spawn('sh', [join(ROOT, script)], { env, stdio: 'ignore' });
+    // Its own process group: what it started (its queued slot.py) is stopped with it.
+    waiter = spawn('sh', [join(ROOT, script), ...args], { env, stdio: 'ignore', detached: true });
     let s;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 300; i++) {
       await sleep(100);
       s = status(env).slots[resource];
       if (s && s.holder && s.waiting.length) break;
@@ -36,7 +39,7 @@ async function waitsBehind(resource, script, name) {
     assert.match(s.waiting[0].who, new RegExp(name));
     assert.equal(waiter.exitCode, null, `${script} must not have run`);
   } finally {
-    waiter?.kill('SIGKILL');
+    if (waiter) try { process.kill(-waiter.pid, 'SIGKILL'); } catch { /* already gone */ }
     holder.kill('SIGKILL');
     await sleep(200);
     rmSync(dir, { recursive: true, force: true });
@@ -44,7 +47,8 @@ async function waitsBehind(resource, script, name) {
 }
 
 const skip = !existsSync(SLOT) && 'slot.py is not installed here';
-test('mutants.sh waits for the mac slot', { skip }, () => waitsBehind('mac', 'scripts/mutants.sh', 'mutants.sh'));
+// --all: with no arguments a branch without Rust changes rightly ends without asking for the slot.
+test('mutants.sh waits for the mac slot', { skip }, () => waitsBehind('mac', 'scripts/mutants.sh', 'mutants.sh', ['--all']));
 test('test-app.sh waits for the emulator slot', { skip }, () => waitsBehind('emulator', 'android/scripts/test-app.sh', 'test-app.sh'));
 test('prove-filter-updates.sh waits for the emulator slot', { skip }, () =>
   waitsBehind('emulator', 'android/scripts/prove-filter-updates.sh', 'prove-filter-updates.sh'));

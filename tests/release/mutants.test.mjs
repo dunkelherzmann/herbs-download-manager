@@ -57,6 +57,10 @@ exit $code
 const slot = `import os, subprocess, sys
 log = os.environ["LOG"]
 open(log, "a").write("take %s\\n" % sys.argv[sys.argv.index("--who") + 1])
+if os.environ.get("ORPHAN"):  # the script is force-killed while this chunk still waits for the slot
+    import signal, time
+    os.kill(os.getppid(), signal.SIGKILL)
+    time.sleep(0.5)
 code = subprocess.call(sys.argv[sys.argv.index("--") + 1:])
 open(log, "a").write("release\\n")
 sys.exit(code)
@@ -80,7 +84,7 @@ function mutants(count, { withSlot = true, branch = false, env = {} } = {}) {
             git("add", ".gitignore", "src.rs", "scripts/mutants.sh"); git("commit", "-qm", "base"); git("branch", "base");
             write(path.join(repo, "src.rs"), "original\n"); git("commit", "-qam", "change");
         }
-        const clean = { ...process.env, HOME: home, LOG: log, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", SECOND: "", STOP: "", MUTANTS_BASE: "base", ...env };
+        const clean = { ...process.env, HOME: home, LOG: log, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", SECOND: "", STOP: "", ORPHAN: "", MUTANTS_BASE: "base", ...env };
         for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS"]) if (!(name in env)) delete clean[name];
         const run = spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: clean });
         const read = (file) => { try { return fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return []; } };
@@ -146,4 +150,21 @@ test("a stopped single run leaves what it found in mutants.out", posix, () => {
     const r = mutants(12, { env: { SLOT_HELD: "1", STOP: "1" } });
     assert.notEqual(r.status, 0, r.out);
     assert.deepEqual(r.missed, ["m0"]);
+});
+
+test("a chunk still queued when the script is force-killed never runs", posix, () => {
+    const r = mutants(12, { env: { ORPHAN: "1" } });
+    assert.deepEqual(r.log.filter((l) => l.startsWith("run ")), [], r.log.join("\n"));
+});
+
+test("MUTANTS_OUT moves the results", posix, () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-mutants-out-"));
+    try {
+        const r = mutants(4, { env: { MUTANTS_OUT: out } });
+        assert.equal(r.status, 0, r.out);
+        assert.equal(r.caught.length + r.missed.length, 0);
+        assert.ok(fs.existsSync(path.join(out, "mutants.out/caught.txt")));
+    } finally {
+        fs.rmSync(out, { recursive: true, force: true });
+    }
 });

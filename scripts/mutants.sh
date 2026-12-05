@@ -15,7 +15,7 @@
 # so a scripts/check.sh waiting for the slot goes next instead of after the whole run (it held one up for an hour,
 # 2026-12-05). The chunks test a copy of the tree taken at the start: edits made meanwhile don't reach them.
 # Results: .build/mutants/mutants.out/ (missed.txt, caught.txt, timeout.txt), filled chunk by chunk; each chunk's own
-# logs are in .build/mutants/chunks/. Needs `cargo install --locked cargo-mutants`.
+# logs are in .build/mutants/chunks/ (MUTANTS_OUT moves .build/mutants). Needs `cargo install --locked cargo-mutants`.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
@@ -23,10 +23,14 @@ PACKAGE="hd-core"
 PATH="$HOME/.cargo/bin:$PATH"
 cd "$ROOT" || exit 2
 
+# A chunk whose script was force-killed (its trap never ran) must not run on, or start once its slot comes.
+orphaned() { [ -n "${MUTANTS_OWNER:-}" ] && ! kill -0 "$MUTANTS_OWNER" 2>/dev/null; }
+
 # DIR ARGS...: one cargo-mutants run of this tree, results and logs in DIR, no process of it above the cap.
 cargo_run() {
     dir=$1
     shift
+    orphaned && return 143
     mkdir -p "$dir"
     : >"$dir/memory.log"
     # One job by default: each job copies the tree and runs the tests, and parallel jobs beside the Android emulator
@@ -38,6 +42,7 @@ cargo_run() {
     # cargo-mutants copies the tree to $TMPDIR/cargo-mutants-<folder name>-XXXX.tmp; only this run's copies are watched.
     copy="cargo-mutants-$(basename "$ROOT")-"
     while kill -0 "$run" 2>/dev/null; do
+        orphaned && kill "$run" 2>/dev/null
         # The copy's name goes through the environment, so awk's own command line doesn't match it.
         ps -axo pid=,rss=,command= | CAP="$cap" COPY="$copy" awk 'index($0, ENVIRON["COPY"]) && $2 > ENVIRON["CAP"] + 0' |
             while read -r pid kb cmd; do
@@ -57,7 +62,7 @@ if [ "${1:-}" = --chunk ]; then
 fi
 
 BASE="${MUTANTS_BASE:-origin/main}"
-OUT="$ROOT/.build/mutants"
+OUT="${MUTANTS_OUT:-$ROOT/.build/mutants}"
 R="$OUT/mutants.out"
 mkdir -p "$OUT"
 if ! cargo mutants --version >/dev/null 2>&1; then
@@ -135,7 +140,7 @@ while [ "$k" -lt "$chunks" ]; do
     if [ -n "$timeout" ]; then limit="--baseline skip --timeout $timeout"; else limit="--timeout-multiplier 3"; fi
     if [ -n "$SNAPSHOT" ]; then
         # shellcheck disable=SC2086
-        SLOT_HELD=1 python3 "$SLOT" run mac --gb $(( ${MUTANTS_JOBS:-1} * 4 )) --who "mutants.sh $branch $(( k + 1 ))/$chunks" -- \
+        SLOT_HELD=1 MUTANTS_OWNER=$$ python3 "$SLOT" run mac --gb $(( ${MUTANTS_JOBS:-1} * 4 )) --who "mutants.sh $branch $(( k + 1 ))/$chunks" -- \
             sh "$tree/scripts/mutants.sh" --chunk "$dir" --shard "$k/$chunks" $limit "$@" &
         child=$!
         wait "$child"
