@@ -1734,6 +1734,22 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("reader-colors:Light").performClick()
     }
 
+    /**
+     * An article laid out in a table that holds pictures, inside a wrapper whose class names captions (paulgraham.com's
+     * desktop essays; phones get its table-free mobile page, so hd-mock's copy is the test) still opens in Reader View
+     * with its text: only an infobox, or a caption itself, goes (the Reviewer, #118: dropping every table with a
+     * picture left Reader View empty, and nothing happened).
+     */
+    @Test fun readerViewKeepsAnArticleLaidOutInATableWithPictures() {
+        browse()
+        open("$L/browse/table-article.html") { it.contains("table-article") }
+        waitUntil(30) { page.readable }
+        rule.runOnUiThread { page.readerView(true) }
+        runCatching { waitUntil(30) { page.reader != null } }.onFailure { throw AssertionError("no Reader View for a table-laid article", it) }
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(page.reader!!.html), " ")
+        assertTrue("the essay's text is there: ${shown.take(300)}", shown.contains("Part 1, on curiosity") && shown.contains("Part 12, on rest"))
+    }
+
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
     @Test fun aPagesNewWindowOpensATabAndBackReturnsToItsOpener() {
         browse()

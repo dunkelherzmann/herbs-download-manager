@@ -116,11 +116,14 @@
               // under the title read as the article's first line (Wikipedia's infobox-caption). A table's <caption>
               // is its title and stays.
               const doc = document.cloneNode(true);
-              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption") el.remove();
+              // Only a caption itself: an element holding paragraphs or many words is a wrapper (a body or article
+              // classed "has-captions"), and removing it would leave Reader View with nothing (the Reviewer, #118).
+              const small = (el) => !el.querySelector("p") && el.textContent.trim().split(/\s+/).length <= 60;
+              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption" && small(el)) el.remove();
               // An infobox (Wikipedia's box beside the article: its title, a picture, label and value rows) left its
-              // title and rows as loose lines once its picture went: the box goes whole, as does any table built
-              // around a picture.
-              for (const el of doc.querySelectorAll(".infobox, table:has(img)")) el.remove();
+              // title and rows as loose lines once its picture went: the box goes whole. Only `.infobox`: an older
+              // site's layout table around the whole article holds pictures too (paulgraham.com).
+              for (const el of doc.querySelectorAll(".infobox")) el.remove();
               const a = new Readability(doc).parse();
               return a ? { title: a.title, siteName: a.siteName, content: a.content, length: a.length } : null;
             },
