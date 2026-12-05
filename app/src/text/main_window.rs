@@ -28,7 +28,7 @@ pub const SEARCH: &str = "Search";
 pub const SEARCH_HOVER: &str = "Search: show only downloads whose name, link or note contains some text";
 pub const KEEP_ON_TOP: &str = "Keep on Top";
 pub const KEEP_ON_TOP_HOVER: &str = "Keep on Top: keep Herb's DM above every other app's windows";
-// Keep on Top on GNOME, which needs a helper of the app's own (linux/gnome-extension).
+// Keep on Top on GNOME, which needs a helper of the app's own (app/packaging/linux/gnome-extension).
 pub const KEEP_ON_TOP_LOGIN: &str = "Log out and back in once to finish Keep on Top";
 pub const KEEP_ON_TOP_LOGIN_BODY: &str = "GNOME doesn't let an app keep itself above other windows, so Herb's DM has added a small GNOME helper that does. GNOME starts it at your next login; Keep on Top stays on and works from then on.";
 pub const KEEP_ON_TOP_NOT_GNOME: &str = "Keep on Top needs GNOME";

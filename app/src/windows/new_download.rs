@@ -1,7 +1,7 @@
 //! New Download (§5.1, design/desktop/new-download.png): Link, Mirrors, Name, Save to, Connections, Size, Stream, and
 //! Cancel · Add · Download. Half a second after the link stops changing its server is asked about it (A6); a
 //! resumable file starts downloading at once into the chosen folder, and Add or Download adopts what's in
-//! (enhancements.md); Cancel throws it away. Ported from linux/src/add.rs `new_download`.
+//! (enhancements.md); Cancel throws it away.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

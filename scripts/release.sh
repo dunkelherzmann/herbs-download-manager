@@ -50,7 +50,7 @@ echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 # Master Control copies files by absolute path, so first the Linux machine's home folder.
 LIN_HOME="$(mc-exec "$LINUX_MACHINE" 'echo $HOME')"
 [ -n "$LIN_HOME" ] || { echo "release.sh: Master Control can't reach $LINUX_MACHINE" >&2; exit 1; }
-mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh linux/scripts/build.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION linux/build/files/bin/herbs-download-manager linux/build/files/bin/hdm && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
+mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh app/scripts/build-linux.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION app/packaging/linux/.build/build/files/bin/herbs-download-manager app/packaging/linux/.build/build/files/bin/hdm && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
 LINUX=$!
 # The workflow runs from the branch's copy of it and checks out COMMIT; the run is found by the name it's given.
 REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)"
@@ -74,7 +74,7 @@ WINDOWS=$!
 echo "windows: building on GitHub Actions (see $LOGS/windows.log for the run's address)"
 
 failed=0
-if "$WT/macos/scripts/build.sh" --zip >"$LOGS/mac.log" 2>&1; then
+if "$WT/app/scripts/build-mac.sh" --zip >"$LOGS/mac.log" 2>&1; then
     cp "$WT/dist/$MAC" "$OUT/"
     # The zip opens to the app, and the app inside starts and passes its self-check.
     CHECK="$(mktemp -d -t hdm-release-check)"

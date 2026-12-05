@@ -1,8 +1,8 @@
 ; The Windows installer (SPECIFICATION.md §1): puts the app and hdm.exe (the browser extension's helper, which must
 ; stay beside it) in the user's own Programs folder, adds Start menu and optional desktop shortcuts, and an uninstaller
 ; in Settings ▸ Apps. No administrator rights; nothing outside the user's account. With /ALLUSERS on its command line
-; (windows/install-windows.ps1, run as administrator) it installs for every account in Program Files instead.
-; Built by windows\scripts\installer.ps1 with Inno Setup from the files build.ps1 put in dist\.
+; (app/packaging/windows/install-windows.ps1, run as administrator) it installs for every account in Program Files instead.
+; Built by app\scripts\package-windows.ps1 with Inno Setup from the files it puts in dist\.
 ;
 ; Release installers are built by .github/workflows/release-windows.yml and aren't code-signed: opened from a browser
 ; download, SmartScreen stops them the first time with "Windows protected your PC" (More info ▸ Run anyway lets them
@@ -13,12 +13,12 @@
 #endif
 ; Windows' numeric file version can't hold a branch build's "+dev.N" (scripts/version.sh): it gets the part before.
 #define NumVersion (Pos("+", AppVersion) > 0 ? Copy(AppVersion, 1, Pos("+", AppVersion) - 1) : AppVersion)
-; Where the app's files are and where the setup goes (the egui app: app\scripts\package-windows.ps1 gives dist\egui).
+; Where the app's files are and where the setup goes (app\scripts\package-windows.ps1 gives dist).
 #ifndef SourceDir
-  #define SourceDir "..\..\dist"
+  #define SourceDir "..\..\..\..\dist"
 #endif
 #ifndef OutDir
-  #define OutDir "..\..\dist"
+  #define OutDir "..\..\..\..\dist"
 #endif
 ; /DTest: a test copy's setup, with its own id, name and folder, so installing it never updates the installed app.
 #ifdef Test

@@ -15,10 +15,10 @@ install -Dm755 "$T/hdm" "$PREFIX/bin/hdm"
 mkdir -p "$PREFIX/share/applications"
 sed -e "s/^Icon=.*/Icon=$ID/" -e 's/^Categories=.*/Categories=Network;FileTransfer;/' \
     -e 's/^Exec=.*/Exec=herbs-download-manager/' -e '/^MimeType=/d' -e '/^#/d' \
-    linux/data/org.herbsdownloadmanager.app.desktop > "$PREFIX/share/applications/$ID.desktop"
-for dir in linux/icons/hicolor/*/apps; do
+    app/packaging/linux/data/org.herbsdownloadmanager.app.desktop > "$PREFIX/share/applications/$ID.desktop"
+for dir in app/packaging/linux/icons/hicolor/*/apps; do
     for icon in "$dir"/*; do
-        install -Dm644 "$icon" "$PREFIX/share/${dir#linux/}/$ID.${icon##*.}"
+        install -Dm644 "$icon" "$PREFIX/share/${dir#app/packaging/linux/}/$ID.${icon##*.}"
     done
 done
 install -Dm644 LICENSE "$PREFIX/share/licenses/$ID/LICENSE"

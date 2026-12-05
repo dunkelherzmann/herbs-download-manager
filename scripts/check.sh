@@ -5,7 +5,7 @@
 #
 #   scripts/check.sh [BRANCH]    (default: the current branch, which must be pushed)
 #
-# - Mac (here): macos/scripts/build.sh and scripts/test.sh, as the old macOS job did, on the current checkout.
+# - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout.
 # - Linux and Windows, through Master Control (mc-exec): `cargo test --workspace` in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
 #   ~/.cache/hdm-check-target.
@@ -102,7 +102,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     && cargo clippy --workspace --all-targets 2>&1" \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 
-(cd "$ROOT" && in_slot mac 6 sh -c 'macos/scripts/build.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
+(cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
 echo $? >"$LOGS/mac.status"
 wait
 

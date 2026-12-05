@@ -74,7 +74,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   so 1.5–1.10 never reached the Mac's Downloads until he asked where they were (bugs.md, 2026-11-10).
   On the Mac it also leaves "Herb's DM extension <version> - Edge store.zip" there, the package Partner Center takes
   (a zip he made from the folder failed the store's check for `key` and `background.scripts`, 2026-11-25); the Mac
-  install (`macos/scripts/build.sh --install`) leaves it too, so each new version's zip is there even when this script
+  install (`app/scripts/build-mac.sh --install`) leaves it too, so each new version's zip is there even when this script
   was missed (1.38's was, 2026-11-26). Both use `scripts/edge-store-package.sh --zip-only`.
 - **Publishing an update to Edge Add-ons** (only when Herbert asks): Partner Center ▸ Edge ▸ Herb's Download Manager ▸
   Update, upload the store zip (he picks the file: the built-in browser can't), Continue, then Publish. The submit

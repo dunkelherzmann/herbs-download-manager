@@ -27,7 +27,7 @@ was drawn from, with sources.
 
 | Topic | Part I, shared core | Part II, desktop only | Part III, Android only |
 |---|---|---|---|
-| §1 Platforms | the engine, its bindings, networking | AppKit, GTK 4 and Win32 hosts, installers, app icon | Jetpack Compose host, Android's certificates |
+| §1 Platforms | the engine, its bindings, networking | the egui app, installers, app icon | Jetpack Compose host, Android's certificates |
 | §2 The list | filters, statuses, search | main window, sidebar, columns, footer, Dock or tray | Downloads tab, filter chips, status line |
 | §3 Toolbar | | toolbar, Keep on Top | no toolbar, no Keep on Top |
 | §4 Menus | Rename, Move To, Note | ☰ Main Menu, context menu, alerts | ☰ sheet, long-press menu |
@@ -75,7 +75,7 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
   English"). It is kept in the data folder's `languages/` across updates and can be removed; one with a built-in
   code ("es") takes that one's place until removed. Tests fail when `es.json` lacks a key or a `{place}` differs, and
   when a key is used in code but missing from `en.json` or listed there but unused. Today the Android app and the core
-  use it; the desktop's texts join with the egui rewrite.
+  use it; the desktop app's texts join it next.
 
 ## 2. The download list
 
@@ -771,19 +771,21 @@ with the Mac window's colours in each.
 
 **App icon** (`icon/icon.svg`, its own design): a frosted-white drive, its lid narrower at the top, with a gray
 download arrow coming in from above and a blue light on the right of its base, on a blue macOS-style rounded square
-with a dark blue rim. `icon/make.sh` draws it for every platform: `macos/Resources/AppIcon.icns`,
-`linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and `windows/icons/app.ico`.
+with a dark blue rim. `icon/make.sh` draws it for every platform: `app/packaging/mac/AppIcon.icns`,
+`app/packaging/linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and
+`app/packaging/windows/icons/app.ico`.
 
 ## 1. Platforms and build
 
 | Platform | App | Build |
 |---|---|---|
 | macOS 15+, Apple silicon | Herb's DM (`app/`, Rust, egui) over the shared core: a `.app` with `hdm` inside | Built on Mac |
-| Windows 11 | Herb's DM (`app/`, Rust, egui) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`windows/installer`, Inno Setup; no administrator rights), for all users by `windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
+| Windows 11 | Herb's DM (`app/`, Rust, egui) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`app/packaging/windows/installer`, Inno Setup; no administrator rights), for all users by `app/packaging/windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
 | Linux | Herb's DM (`app/`, Rust, egui) over the shared core, Flatpak `org.herbsdownloadmanager.app` | Built on Linux |
 
-- **Herb's DM is the egui app**, an app in its own right and not a port: the older Swift, GTK and Win32 hosts
-  (`macos/`, `linux/`, `windows/`) are the ones it is to replace (his words, 2026-12-04).
+- **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 apps tried before it
+  were removed on 2026-12-05 (his words: "the egui version of the app should be the only version"). Every line of
+  Part II is to be checked again on it (enhancements.md, 2026-12-05).
 
 ## 2. Main window
 

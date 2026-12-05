@@ -1,6 +1,6 @@
 //! Keep on Top on GNOME (§3 T11, View ▸ Keep on Top, Ctrl+Super+T). GNOME on Wayland lets no app keep its own windows
-//! above others, so the app installs a small GNOME Shell extension of its own (`linux/gnome-extension/`) and asks it
-//! over the session bus, as the GTK app did (linux/src/keepontop.rs). GNOME loads a newly installed or changed
+//! above others, so the app installs a small GNOME Shell extension of its own (`app/packaging/linux/gnome-extension/`) and
+//! asks it over the session bus. GNOME loads a newly installed or changed
 //! extension only at the next login: until then Keep on Top stays on as chosen and says to log out and back in once.
 //! The helper finds the app's windows by their Wayland app id (`crate::app_id()`: a test copy has its own, so it never
 //! lifts the user's own copy).
@@ -56,8 +56,8 @@ mod gnome {
     const SHELL: &str = "org.gnome.Shell.Extensions";
     const SHELL_PATH: &str = "/org/gnome/Shell/Extensions";
     pub const FILES: [(&str, &str); 2] = [
-        ("metadata.json", include_str!("../../linux/gnome-extension/keep-on-top@herbsdownloadmanager.org/metadata.json")),
-        ("extension.js", include_str!("../../linux/gnome-extension/keep-on-top@herbsdownloadmanager.org/extension.js")),
+        ("metadata.json", include_str!("../packaging/linux/gnome-extension/keep-on-top@herbsdownloadmanager.org/metadata.json")),
+        ("extension.js", include_str!("../packaging/linux/gnome-extension/keep-on-top@herbsdownloadmanager.org/extension.js")),
     ];
 
     /// Where GNOME looks for a user's extensions (the Flatpak sees the real home folder).

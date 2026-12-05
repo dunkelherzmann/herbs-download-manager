@@ -26,7 +26,7 @@ pub const APP_NAME: &str = "Herb\u{2019}s Download Manager";
 pub const APP_ID: &str = "org.herbsdownloadmanager.app";
 
 /// The app id its windows carry (Wayland's app id, X11's class): a test copy ($HD_DATA_DIR) has its own, so the GNOME
-/// Keep on Top helper never lifts the user's own copy for a test (as the GTK app did, linux/src/main.rs).
+/// Keep on Top helper never lifts the user's own copy for a test.
 pub fn app_id() -> String {
     match std::env::var_os("HD_DATA_DIR") {
         Some(dir) if !dir.is_empty() => {

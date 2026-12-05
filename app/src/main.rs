@@ -81,7 +81,7 @@ fn main() -> eframe::Result {
             std::process::exit(1);
         }
     };
-    // A test copy never fills the system's Trash (the Mac app does the same, AppModel.swift).
+    // A test copy never fills the system's Trash.
     if test_copy {
         manager.use_trash_folder(&data_dir.join("Trash"));
     }

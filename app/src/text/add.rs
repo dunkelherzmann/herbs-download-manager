@@ -1,5 +1,5 @@
 //! The words of the three ways to add (design/desktop/layout.md: New Download, Add Links, Batch Download), Import and
-//! Export Links, and the question about a name in use (§5.6). Today's hover texts, from linux/src/add.rs.
+//! Export Links, and the question about a name in use (§5.6).
 
 // ── Shared by the add windows ─────────────────────────────────────────────────────────────────────────────────
 pub const CANCEL: &str = "Cancel";

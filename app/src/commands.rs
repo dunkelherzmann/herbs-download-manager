@@ -1,5 +1,4 @@
-//! Every command of the main window: its words, its key, and when it can act (the rules of today's apps, linux/src
-//! window.rs `enable`, SPECIFICATION.md §3: buttons that don't apply are dimmed, and their hover text says why).
+//! Every command of the main window: its words, its key, and when it can act (SPECIFICATION.md §3: buttons that don't apply are dimmed, and their hover text says why).
 
 use egui::KeyboardShortcut;
 use hd_core::manager::{Row, Status};

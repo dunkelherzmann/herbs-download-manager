@@ -1,6 +1,6 @@
 //! The Download window (§6, design/desktop/download-*.png): the segments bar, the percent and numbers, Pause or
 //! Resume and Close, then the Info, Connections, Mirrors and Options tabs. One window per download; closing it never
-//! stops the download. Ported from linux/src/detail.rs.
+//! stops the download.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};

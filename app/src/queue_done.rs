@@ -1,7 +1,7 @@
 //! The scheduler's "When the queue is done" (SPECIFICATION.md §11.1): a minute's countdown with Cancel first, then
 //! the app quits or the computer sleeps or shuts down. The alert is the main window's (`Dialog::QueueDone`); this is
 //! its words and what each system does. A test copy (HD_DATA_DIR set) never sleeps or shuts the computer down: it
-//! only says it would. Ported from QueueDone.swift, linux/src/queuedone.rs and windows/src/queuedone.rs.
+//! only says it would.
 
 use hd_core::schedule::WhenDone;
 

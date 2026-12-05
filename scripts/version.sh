@@ -5,8 +5,7 @@
 # many commits it is ahead: 0.1.157+windows-parity-drop.10. Counting a branch's commits one by one gave it a higher
 # number than the squashed merge that followed (0.1.167 on a branch, 0.1.162 on main; bugs.md, 2026-11-17).
 # A branch that changes VERSION starts that line itself: its builds are that line's own numbers, with no branch
-# added (0.2.0, 0.2.1, …), and merging it carries them on into main. Herb's DM's egui app is the app, not a port of
-# the old one, so its builds say 0.2.N, never "+egui-rewrite.N" (his words, 2026-12-04).
+# added (0.2.0, 0.2.1, …), and merging it carries them on into main. The egui app started 0.2 (2026-12-04).
 # `version.sh --number` prints only the numbers (0.1.157), for fields that take nothing else.
 # Without git history (a source download, a shallow clone) the patch number is 0.
 set -eu

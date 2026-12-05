@@ -1,7 +1,7 @@
 //! Add Links (§5.3, design/desktop/add-links.png): the links, each ticked, with its name, size, folder and link, as
 //! its server or page says; a filter, Check All and Uncheck All; "Treat as mirrors of one file", "Only the sound of
 //! streamed videos", Save to; the summary and Cancel · Add · Download. Links dropped on it or added later join the
-//! list. Ported from linux/src/add.rs `AddLinks`.
+//! list.
 
 use std::collections::HashSet;
 use std::path::PathBuf;

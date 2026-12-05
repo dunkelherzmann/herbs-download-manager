@@ -1,7 +1,6 @@
 //! Feature tests (tests/features.scenario, run by core/src/scenario.rs): every step runs in the window's own frame
 //! through the code its buttons, menus and alerts run. `--features SCRIPT OUT NAME=VALUE…` runs the scenario on a
-//! background thread, writes the report to OUT and quits with 0 when every feature passed. Modelled on
-//! linux/src/features.rs.
+//! background thread, writes the report to OUT and quits with 0 when every feature passed.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};

@@ -3,12 +3,6 @@
 .build/
 dist/
 target/
-macos/Sources/hd_ffiFFI/
-macos/Sources/HDCore/
-linux/build/
-linux/.flatpak-builder/
-linux/target/
-windows/target/
 # The app version the build scripts write for the core (core/build.rs).
 /version.txt
 # The Master Control names of the Linux and Windows machines (scripts/hosts.env.example).

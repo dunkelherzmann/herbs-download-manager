@@ -1,4 +1,4 @@
-# Herb's Download Manager for Linux as a Flatpak. Build it on Linux with linux/scripts/build.sh [--install].
+# Herb's Download Manager for Linux as a Flatpak. Build it on Linux with app/scripts/build-linux.sh --install.
 id: org.herbsdownloadmanager.app
 runtime: org.gnome.Platform
 runtime-version: '49'
@@ -39,15 +39,13 @@ modules:
   - name: herbs-download-manager
     buildsystem: simple
     build-commands:
-      - sh linux/install.sh /app
+      - sh app/packaging/linux/install.sh /app
     sources:
       - type: dir
-        path: ..
+        path: ../../..
         skip:
           - target
-          - linux/target
-          - linux/.flatpak-builder
-          - linux/build
+          - app/packaging/linux/.build
           - dist
           - .build
           - .git

@@ -1,5 +1,5 @@
 //! Batch Download (§5.5, design/desktop/batch.png): a link with a range placeholder, the help, the first and last
-//! links and the count, then Cancel · Continue…, which lists them in Add Links. Ported from linux/src/add.rs `batch`.
+//! links and the count, then Cancel · Continue…, which lists them in Add Links.
 
 use egui::{Key, Modifiers, RichText, Ui, vec2};
 

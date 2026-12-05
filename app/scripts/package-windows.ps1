@@ -1,6 +1,6 @@
 # Packages the egui app for Windows (SPECIFICATION.md section 1), on the Windows machine, from the repository root:
 #   powershell -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1 [-Test]
-# Writes dist\egui\: HerbsDownloadManager.exe and hdm.exe (the portable app: they stay side by side, hdm is the
+# Writes dist\: HerbsDownloadManager.exe and hdm.exe (the portable app: they stay side by side, hdm is the
 # browser's native host), Herbs-Download-Manager-<version>-Windows.zip (both, with install-windows.ps1 and its
 # caveats), and the installer Herbs-Download-Manager-<version>-Windows-Setup.exe (Inno Setup 6). -Test makes the
 # installer a test copy's instead (...-Windows-Test-Setup.exe: its own id, name and folder), which installs beside the
@@ -19,14 +19,14 @@ $version = $version.Trim()
 Set-Content -NoNewline version.txt $version
 cargo build -q --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$out = Join-Path $root 'dist\egui'
+$out = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item target\release\herbs-download-manager.exe (Join-Path $out 'HerbsDownloadManager.exe') -Force
 Copy-Item target\release\hdm.exe (Join-Path $out 'hdm.exe') -Force
 # The portable zip.
 $zip = Join-Path $out "Herbs-Download-Manager-$version-Windows.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
-Compress-Archive -Path (Join-Path $out 'HerbsDownloadManager.exe'), (Join-Path $out 'hdm.exe'), 'windows\install-windows.ps1', 'LICENSE' -DestinationPath $zip
+Compress-Archive -Path (Join-Path $out 'HerbsDownloadManager.exe'), (Join-Path $out 'hdm.exe'), 'app\packaging\windows\install-windows.ps1', 'LICENSE' -DestinationPath $zip
 # The installer.
 $iscc = @(
     (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
@@ -37,6 +37,6 @@ $iscc = @(
 if (-not $iscc) { throw 'Inno Setup 6 is missing: winget install JRSoftware.InnoSetup' }
 $defines = @("/DAppVersion=$version", "/DSourceDir=$out", "/DOutDir=$out")
 if ($Test) { $defines += '/DTest' }
-& $iscc /Q @defines (Join-Path $root 'windows\installer\HerbsDownloadManager.iss')
+& $iscc /Q @defines (Join-Path $root 'app\packaging\windows\installer\HerbsDownloadManager.iss')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Get-ChildItem $out -File | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }

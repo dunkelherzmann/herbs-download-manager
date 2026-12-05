@@ -1,5 +1,5 @@
 //! Settings (design/desktop/settings.png, layout.md "Settings"): one window, each change applied at once, no OK;
-//! groups under small headings. Ported from linux/src/settings.rs.
+//! groups under small headings.
 
 use std::path::PathBuf;
 

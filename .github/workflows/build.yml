@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: rustup target add aarch64-apple-darwin
-      - run: macos/scripts/build.sh
+      - run: app/scripts/build-mac.sh
       - run: scripts/test.sh
   rust:
     strategy:
