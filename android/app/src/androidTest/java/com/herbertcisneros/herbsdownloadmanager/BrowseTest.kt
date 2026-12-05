@@ -1762,7 +1762,7 @@ class BrowseTest : Base() {
         runCatching { waitUntil(30) { page.reader != null } }.onFailure { throw AssertionError("no Reader View for a short article", it) }
         val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(page.reader!!.html), " ")
         assertTrue("the article's text is there: ${shown.take(300)}", shown.contains("lighthouse keepers") && shown.contains("harbourmasters"))
-        assertFalse("no caption of a dropped picture: ${shown.take(600)}", shown.contains("Lantern photograph") || shown.contains("Harbour engraving"))
+        assertFalse("no caption of a dropped picture: ${shown.take(600)}", listOf("Lantern photograph", "Signal tower photograph", "Harbour engraving").any(shown::contains))
     }
 
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */

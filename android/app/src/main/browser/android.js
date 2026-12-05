@@ -121,7 +121,7 @@
               // words, stays: removing it would leave Reader View with nothing (the Reviewer, #118).
               const namesACaption = (name) => {
                 const words = name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().split(/[-_]+/);
-                return words.some((w) => w.includes("caption")) && !words.some((w) => /^(with|has|have|no|captions|captioned)$/.test(w));
+                return words.some((w) => w.includes("caption")) && !words.some((w) => /^(with|has|have|no|captioned)$/.test(w));
               };
               const caption = (el) => el.localName === "figcaption" || (!["caption", "html", "body", "main", "article", "section"].includes(el.localName)
                 && [...el.classList].some(namesACaption) && !el.querySelector("p, h1, h2, h3, h4, h5, h6, article, section")
