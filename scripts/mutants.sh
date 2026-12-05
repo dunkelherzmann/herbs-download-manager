@@ -15,6 +15,11 @@
 # `cargo install --locked cargo-mutants`.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# One heavy run at a time on the Mac, inside the memory budget (4 GB a job, #110): wait for the mac slot (slot.py).
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
+    SLOT_HELD=1 exec python3 "$SLOT" run mac --gb $(( ${MUTANTS_JOBS:-1} * 4 )) --who "mutants.sh $(git -C "$ROOT" branch --show-current)" -- sh "$ROOT/scripts/mutants.sh" "$@"
+fi
 cd "$ROOT" || exit 2
 PACKAGE="hd-core"
 BASE="${MUTANTS_BASE:-origin/main}"
