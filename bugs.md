@@ -315,7 +315,7 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - Proven live on 2026-12-05 with 0.2.238 on each desktop: a test copy of the app and a headless Edge with the extension (1.49) on the reel, MKV, AAC and MP3 chosen back to back; each made a file of its own, checked with ffprobe (Matroska with H.264 and AAC; `.m4a` with AAC; `.mp3`). Signed out, the reel's page carries its manifest in its HTML rather than a data reply, so the test passed it to the extension as the page's own script does; on Windows the extension's messages went to the portable `hdm.exe` through a local stand-in, as Edge there only starts the registered one.
+  - Proven live on 2026-12-05 with 0.2.238 on each desktop: a test copy of the app and a headless Edge with the extension (1.49) on the reel, MKV, AAC and MP3 chosen back to back; each made a file of its own, checked with ffprobe (Matroska with H.264 and AAC; `.m4a` with AAC; `.mp3`). Signed out, the reel's page carries its manifest in its HTML rather than a data reply, and the test injected it into the extension (which normally reads such a manifest itself when the list opens; whether it lists this reel without the injection wasn't shown) and chose the formats through the extension's code, not by clicking; on Windows the extension's messages went to the portable `hdm.exe` through a local stand-in, as Edge there only starts the registered one.
 - [ ] **Android: two Vimeo tests in BrowseTest fail now and then in a full run** (*found in testing* 2026-12-05, session 45's suite on f6e4be4). In the full run `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` timed out (120 s) and `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac` found Vimeo's streams not listed; both passed run alone right after. The cause (Vimeo's page, the full run's state) isn't found yet.
   - [ ] Android
 - [x] **A language test fails now and then on Windows with "Access is denied"** (*found in testing* 2026-12-05, session 3 on GitHub's Windows run of #122; main passed the same code). `an_import_keeps_good_texts_and_names_what_it_left_out` (`core/src/language.rs`): the tests named their scratch folders by process id and clock time, and two threads can read the same time (Windows 11: 2,870 of 40,000 names asked for in rounds of eight were given out twice), so one test could remove its folder while another still wrote in it. The folders are now numbered (#123). The app itself wasn't affected.
@@ -414,8 +414,10 @@ No bugs reported yet.
 - [ ] **Slow-mirror handoff at a download's end: two rare cases switch a connection needlessly** (*found in review* 2026-12-05, the fix above; low). What a finished source gave each connection is never aged, so if the whole link slows or the speed limit is lowered at the very end, the remaining connections can be handed to it, once for each finished source, each source left being marked Slow; and a connection that changes source within a tick counts its last bytes for the new one. Each switch costs one reconnect; no data is lost.
 - [ ] **Windows: two mirror tests fail now and then under load** (*found in testing* 2026-12-05, 80 runs each of the mirror tests, four copies at once). `a_mirror_removed_while_running_stops_serving_and_isnt_saved` ("nothing new asked of the removed mirror", `core/tests/mirrors.rs`) failed 8 times with main's engine and once with the endgame fix; `turning_a_source_off_moves_its_connections` once with main's. Not looked into yet.
   - [ ] Windows
-- [ ] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170); not looked into yet.
-  - [ ] Mac
+- [x] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170). A fault in the app, on all three desktops: Add Links looked twice at each question in a frame (for the answer, then whether its thread was gone), and an answer arriving between the two was thrown away, so that link said "Checking…" for good. Reproduced with a 30 ms hold between the looks (the same timeout). `work::Job::look` now answers both in one look (`app/tests/work.rs`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
@@ -477,6 +479,10 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
@@ -488,6 +494,21 @@ No bugs reported yet.
 - [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
   - [ ] Android
 - [ ] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows

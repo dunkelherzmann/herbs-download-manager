@@ -18,12 +18,14 @@ impl<T: Send + 'static> Job<T> {
 
     /// The answer, once; `None` while the work goes on.
     pub fn take(&self) -> Option<T> {
-        self.0.try_recv().ok()
+        self.look().ok()
     }
 
-    /// The thread ended without an answer (it panicked).
-    pub fn lost(&self) -> bool {
-        matches!(self.0.try_recv(), Err(TryRecvError::Disconnected))
+    /// The answer, once, or why there is none: `Empty` while the work goes on, `Disconnected` when its thread ended
+    /// without one (it panicked). Looks once: a second look for the reason took an answer that had arrived since the
+    /// first, and threw it away.
+    pub fn look(&self) -> Result<T, TryRecvError> {
+        self.0.try_recv()
     }
 }
 
