@@ -453,3 +453,7 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
