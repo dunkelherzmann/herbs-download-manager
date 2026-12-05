@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -24,6 +25,13 @@ class AboutTest {
         rule.onNodeWithText("core $expected", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Android version: a local build, not published.").assertIsDisplayed()
         rule.onNodeWithText("OK").performClick()
+    }
+
+    /** FDK AAC's licence asks for its full text with every binary: the APK carries the third-party notices. */
+    @Test fun theApkCarriesTheThirdPartyNotices() {
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val notices = app.assets.open("THIRD-PARTY-NOTICES.md").bufferedReader().use { it.readText() }
+        assertTrue(notices.contains("Software License for The Fraunhofer FDK AAC Codec Library for Android"))
     }
 
     /** The "as is" notice (enhancements.md): About shows its short form, and Licence the full notice and LICENSE. */

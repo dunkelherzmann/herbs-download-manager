@@ -63,10 +63,11 @@ val browserAssets by tasks.registering {
         File(hdm, "manifest.json").writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(m)))
     }
 }
-// About's Licence (enhancements.md, the "as is" notice): the repository's LICENSE, word for word.
+// About's Licence (enhancements.md, the "as is" notice): the repository's LICENSE, word for word. With it, the notices
+// of the third-party code built into the app: FDK AAC's licence asks for its full text with every binary.
 val appAssets by tasks.registering(Sync::class) {
-    description = "Copies LICENSE into the app's assets for About's Licence."
-    from("../../LICENSE")
+    description = "Copies LICENSE and THIRD-PARTY-NOTICES.md into the app's assets."
+    from("../../LICENSE", "../../THIRD-PARTY-NOTICES.md")
     into("build/app-assets")
 }
 tasks.named("preBuild") { dependsOn(buildCore, testAssets, browserAssets, appAssets) }
