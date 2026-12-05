@@ -321,7 +321,7 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Windows: the New Download window test timed out once waiting for the add** (*found in testing* 2026-12-05, the check of #123 on 9dcd32f). `new_download_asks_the_server_and_download_adds_and_starts_it` (`app/tests/add.rs`) panicked with "waited too long for the add": 20 s after pressing Download, the window hadn't closed and finished adding. It passed in the rerun of the whole check and on GitHub's Windows runner on the same commit. #123 changed only the language tests. Not looked into yet.
+- [ ] **Windows: the New Download window test timed out once waiting for the add** (*found in testing* 2026-12-05, the check of #123 on 9dcd32f). `new_download_asks_the_server_and_download_adds_and_starts_it` (`app/tests/add.rs`) panicked with "waited too long for the add": 20 s after pressing Download, the window hadn't closed and finished adding. It passed in the rerun of the whole check and on GitHub's Windows runner on the same commit. #123 changed only the language tests. Seen again in #129's check on 599ba77 (`app\tests\add.rs:89`), a change to scripts only. Not looked into yet.
   - [ ] Windows
 - [x] **A mutation run held the Mac's slot for an hour while a merge check waited** (*found in testing* 2026-12-05: `scripts/mutants.sh` on 105 mutants held the slot from 07:44; `scripts/check.sh` for #120, head of the merge queue, waited from 08:09). `mutants.sh` now takes the slot five mutants at a time and queues again after each chunk, on a copy of the tree taken at the start; results fill `.build/mutants/mutants.out/` chunk by chunk.
   - [x] Mac
