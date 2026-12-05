@@ -1,6 +1,6 @@
 # Bugs of the desktop apps, sorted for Android
 
-Generated 2026-12-02 from `bugs.md` (79 entries), brought up to date 2026-12-05 (106 entries: the 27 added since are
+Generated 2026-12-02 from `bugs.md` (79 entries), brought up to date 2026-12-05 (107 entries: the 28 added since are
 under "Entries added to bugs.md since"). Each bug is in exactly one of three groups. "Done on desktop" is `x`
 when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 
@@ -179,6 +179,7 @@ Added 2026-12-02 to 2026-12-05, in `bugs.md`'s order. Group "Android" is group 2
 | Android: TalkBack read the site's address twice in Browse's address field | Android | `BrowseTest.theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt` |
 | `connections_change_while_running_and_are_remembered` failed once on GitHub's Windows runner (open) | engine | `core/tests/manager.rs` `connections_change_while_running_and_are_remembered` (passed on the phone with the rest of the core, 2026-12-04; the Windows runner's wait is the desktop's to look into) |
 | `BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` failed once in a full app run (open) | Android | `BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` itself (passed in this PR's full run, 2026-12-04; flaky on a real site, not looked into yet) |
+| A made-up MP4 index could make saving a whole MP4 as MKV or its sound take gigabytes of memory | engine | `core/src/media/mp4.rs` `a_sample_count_the_times_and_chunks_dont_hold_is_refused_without_building_it` |
 
 Left out, being fixed now in sessions of their own (2026-12-04): the list's and Trash's footers restarting a note's
 seconds, the small differences from the approved mockups, and a web page's accessibility positions off by the status
@@ -188,11 +189,12 @@ bar's height. Each gets its test in its own PR.
 
 | Group | Bugs |
 |---|---|
-| 1. engine | 26 |
+| 1. engine | 27 |
 | 2. android-applies | 38 |
 | 3. desktop-only | 39 |
 | Left out (other sessions fixing them now) | 3 |
-| Total | 106 |
+| Total | 107 |
 
-Counts of 2026-12-05: engine is the first table's 24, the import tests and the Windows runner's connections test;
+Counts of 2026-12-05: engine is the first table's 24, the import tests, the Windows runner's connections test
+and the MP4 index check;
 android-applies the second table's 17 and the 21 Android lines added since; desktop-only the third table's 38 and the extension sync.
