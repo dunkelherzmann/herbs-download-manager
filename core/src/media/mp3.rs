@@ -498,4 +498,45 @@ mod tests {
         let s = Sound { rate: 44_100, channels: vec![vec![0.0; 10]; 3] };
         assert!(encode(&s).is_err());
     }
+
+    /// The first `n` access units of a sample, with its AudioSpecificConfig.
+    fn units(name: &str, n: usize) -> (Vec<u8>, Vec<Vec<u8>>) {
+        let source = MediaSourceStream::new(Box::new(std::fs::File::open(sample(name)).unwrap()), Default::default());
+        let mut format = symphonia::default::get_probe().probe(&Hint::new(), source, FormatOptions::default(), MetadataOptions::default()).unwrap();
+        let track = format.default_track(TrackType::Audio).unwrap();
+        let config = track.codec_params.as_ref().unwrap().audio().unwrap().extra_data.clone().unwrap().to_vec();
+        let units = std::iter::from_fn(|| format.next_packet().unwrap()).take(n).map(|p| p.data.to_vec()).collect();
+        (config, units)
+    }
+
+    /// An error FDK can't conceal (here no room for the block) is reported, not passed on as a sound with nothing in it.
+    #[test]
+    fn an_error_that_cant_be_concealed_stops_the_conversion() {
+        let (config, units) = units("youtube.m4a", 2);
+        let mut aac = Aac::new(&config).unwrap();
+        aac.out = vec![0.0; 10];
+        let refused = aac.decode(&units[0]).map(|(_, _, samples)| samples.len());
+        assert_eq!(refused, Err(text_with("media.mp3.damaged", &[("error", "FDK AAC: OutputBufferTooSmall")])));
+    }
+
+    #[test]
+    fn only_a_block_with_samples_that_fit_is_taken() {
+        let aac = Aac::new(&units("youtube.m4a", 0).0).unwrap();
+        let shape = |channels: u8, n: u16| {
+            let info = OutputInfo { sampling_rate: 44_100, num_channels: channels, frame_size: n, ..Default::default() };
+            aac.shape(&info)
+        };
+        assert_eq!(shape(2, 1024), Some((44_100, 2, 1024)));
+        assert_eq!(shape(8, 4096), Some((44_100, 8, 4096)), "the largest block there is room for");
+        assert_eq!(shape(8, 4097), None, "more than there is room for");
+        for (channels, n) in [(0, 1024), (2, 0), (0, 0)] {
+            assert_eq!(shape(channels, n), None, "{channels} channels of {n} samples");
+        }
+    }
+
+    /// A reel's MP4 holds its video too, in front of the sound: only the sound's packets reach the decoder.
+    #[test]
+    fn a_videos_sound_is_decoded_without_its_picture() {
+        assert_eq!(decode(&sample("with-video.mp4")).unwrap(), decode(&sample("mono.m4a")).unwrap());
+    }
 }

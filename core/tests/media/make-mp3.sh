@@ -30,6 +30,9 @@ ffmpeg $Q $HIGH -ac 2 -c:a aac_at -profile:a 28 -b:a 32k mp3/he-aac-v2.m4a
 ffmpeg $Q -t 2 -i mp3/youtube.m4a -c copy -f adts mp3/adts.aac
 ffmpeg $Q -i mp3/explicit-sbr.m4a -c copy -f adts mp3/he-aac.aac
 ffmpeg $Q -i mp3/he-aac-v2.m4a -c copy -f adts mp3/he-aac-v2.aac
+# A video with its picture in front of its sound, as a reel's MP4 has them: mono.m4a's sound, copied.
+ffmpeg $Q -f lavfi -i testsrc=size=64x64:rate=10:duration=2 -i mp3/mono.m4a -map 0:v -map 1:a -c:v libx264 -pix_fmt yuv420p \
+    -c:a copy -map_metadata -1 mp3/with-video.mp4
 ffmpeg $Q $SINE -c:a libopus -b:a 48k mp3/opus.webm
 ffmpeg $Q $SINE -c:a libmp3lame -b:a 64k mp3/already.mp3
 ffmpeg $Q $SINE -ac 2 -c:a alac mp3/alac.m4a
