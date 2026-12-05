@@ -35,12 +35,30 @@ trap 'exit 143' TERM INT
 for p in 8480 8481 8482 8490; do adb reverse tcp:$p tcp:$p >/dev/null; done
 until grep -q sha256 build/hd-mock.log 2>/dev/null; do sleep 0.2; done
 sha="$(awk '/sha256/ { print $3 }' build/hd-mock.log)"
+# The emulator is shared: a run from a newer main leaves an app with a higher version code, and Gradle's install of
+# this older build is refused as a downgrade, its tests never run, and Gradle still said "0 tests" and exit 0 (#107,
+# version code 100619, 2026-12-05). This run holds the emulator, so what's installed is an earlier run's leftover:
+# the newer copy is uninstalled first, and said so.
+app=com.herbertcisneros.herbsdownloadmanager
+ours="$(sh ../../scripts/version.sh --number | awk -F. '{ print $1 * 10000000 + $2 * 100000 + $3 }')"
+theirs="$(adb shell dumpsys package $app 2>/dev/null | tr -d '\r' | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)"
+if [ -n "$theirs" ] && [ "$theirs" -gt "$ours" ]; then
+    echo "test-app: the emulator held version code $theirs, newer than this build's $ours (a run from a newer main): uninstalled it first"
+    adb uninstall $app.test >/dev/null 2>&1
+    adb uninstall $app >/dev/null 2>&1
+fi
 a=-Pandroid.testInstrumentationRunnerArguments
 rm -rf build/outputs/androidTest-results/connected
 ./gradlew -q connectedDebugAndroidTest "$a.L=http://127.0.0.1:8480" "$a.M1=http://127.0.0.1:8481" \
     "$a.M2=http://127.0.0.1:8482" "$a.NR=http://127.0.0.1:8490" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
 status=$?
-python3 - build/outputs/androidTest-results/connected <<'PY'
+# Any refused install fails the run, whatever Gradle's status, with the cause named.
+refused="$(grep -o -E 'INSTALL(_PARSE)?_FAILED_[A-Z_]+' build/test-app.log | sort -u | tr '\n' ' ')"
+if [ -n "$refused" ]; then
+    echo "test-app: the emulator refused the install (${refused% }): no test ran; see android/app/build/test-app.log" >&2
+    [ $status = 0 ] && status=1
+fi
+python3 - build/outputs/androidTest-results/connected <<'PY' || { [ $status = 0 ] && status=1; }
 import sys, glob, xml.etree.ElementTree as ET
 tests = fails = 0
 for f in glob.glob(sys.argv[1] + "/**/*.xml", recursive=True):
@@ -51,6 +69,10 @@ for f in glob.glob(sys.argv[1] + "/**/*.xml", recursive=True):
             print(f"FAIL {case.get('classname').split('.')[-1]}.{case.get('name')}")
             print("  " + "\n  ".join((bad.text or "").strip().splitlines()[:6]))
 print(f"{tests} tests, {fails} failed")
+# A run where no test ran passed nothing: it fails (a refused install gave "0 tests" and exit 0, 2026-12-05).
+if tests == 0:
+    print("test-app: no test ran (0 tests): failed", file=sys.stderr)
+    sys.exit(1)
 PY
 [ $status = 0 ] || tail -5 build/test-app.log
 exit $status

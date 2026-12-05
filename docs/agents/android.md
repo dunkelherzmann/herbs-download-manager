@@ -56,6 +56,11 @@
   emulator, and put it back after; save pictures in a folder of the run's own (`shots.sh` passes `shotsDir`). Before
   this, another session's picture run switched the phone to light while ours waited, and our "dark" pictures came out
   light (2026-12-02). A run can wait 15 minutes or more for its slot: start it in the background.
+- **A run that ran no test fails** (2026-12-05): `test-app.sh` exits 1 when the emulator refuses the install (any
+  `INSTALL_FAILED_*` in `build/test-app.log`, named in its last lines) or when the results hold 0 tests, whatever
+  Gradle's status: a downgrade refused under a newer build said "0 tests" and exited 0 (#107). An app left by a run
+  from a newer main (a higher version code) is uninstalled before the install, and the run says so; the run holds
+  the emulator, so it's only an earlier run's leftover. `tests/guard/test-app.test.mjs` proves it with stand-ins.
 - **The in-app browser** (Browse, `browser/` and `ui/BrowseScreen.kt`, `ui/FoundSheet.kt`): GeckoView 161 with uBlock
   Origin's signed `.xpi` (`android/scripts/fetch-ubo.sh` fetches it and checks its SHA-256; not in git) and the desktop
   extension (`extension/`) copied unchanged into the assets by Gradle's `browserAssets`, under a manifest made for

@@ -299,3 +299,5 @@ No bugs reported yet.
   - [x] Mac (#108: the shared core)
   - [x] Linux (#108: the shared core)
   - [x] Windows (#108: the shared core)
+- [x] **Android: `test-app.sh` passed a run in which no test ran** (*found in testing* 2026-12-05, session 37 on #107). The shared emulator held a newer build (version code 100619), Gradle's install of the older one was refused as a downgrade (INSTALL_FAILED_VERSION_DOWNGRADE), and the script printed "0 tests" and exited 0, which sessions read as passed. Now a refused install (named) or a run of 0 tests exits 1, and an app from a newer main left on the emulator is uninstalled first, with a line saying so. `tests/guard/test-app.test.mjs` checks all three with stand-ins for adb and Gradle (it fails on the old script). `test-core.sh` had no such hole: it installs nothing and fails any test program that doesn't exit 0.
+  - [x] Android
