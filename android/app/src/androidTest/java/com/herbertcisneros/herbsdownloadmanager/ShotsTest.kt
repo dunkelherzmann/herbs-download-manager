@@ -873,11 +873,21 @@ class ShotsTest : Base() {
         rule.onAllNodes(hasText("Translate") and hasClickAction()).onLast().performClick()
         waitUntil(10) { B.shown?.translation != null }
         runCatching { waitFor("Downloading German", 15) }.onFailure { throw AssertionError("no download strip: ${B.shown?.translation}", it) }
-        // The bar is indeterminate and the test's clock stands still: moved on a little, or it draws nothing.
-        rule.mainClock.autoAdvance = false
-        rule.mainClock.advanceTimeBy(600)
-        shot("translate-downloading", wait = 300)
-        rule.mainClock.autoAdvance = true
+        // The bar is indeterminate: the tests run with animations off (scale 0, build.gradle's animationsDisabled),
+        // which stops it, and the test's clock stands still. Animations on for this picture and the clock moved on a
+        // little, or the bar draws only its track.
+        val scale = { v: String -> InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("settings put global animator_duration_scale $v").close() }
+        try {
+            scale("1")
+            Thread.sleep(500)
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeBy(600)
+            shot("translate-downloading", wait = 300)
+        } finally {
+            rule.mainClock.autoAdvance = true
+            scale("0")
+        }
         waitUntil(240) { B.shown?.translation?.state != com.herbertcisneros.herbsdownloadmanager.browser.Translation.State.Working }
         waitFor("Show Original")
         Thread.sleep(2000) // the page's words replaced
