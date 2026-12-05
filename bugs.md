@@ -336,3 +336,5 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [x] **A mutation run's memory watchdog could kill another worktree's tests, and a force-killed run left its copy of the tree behind** (*found in review* 2026-12-05, the Reviewer's notes on #124). The watchdog picked the processes to watch by the start of the copy's folder name, `cargo-mutants-<folder>-`, so a run in `foo` also watched the copies of a sibling worktree `foo-bar`; it now takes only names that run straight from that start to `.tmp`. A run killed with SIGKILL couldn't remove its snapshot in the temporary folder; snapshots are now named after their run's pid, and the next run removes those whose run has gone and that no process still uses.
+  - [x] Mac

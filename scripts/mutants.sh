@@ -39,12 +39,21 @@ cargo_run() {
     run=$!
     trap 'kill "$run" 2>/dev/null; wait "$run" 2>/dev/null; exit 143' INT TERM HUP
     cap=$(( ${MUTANTS_MEM_GB:-4} * 1048576 ))
-    # cargo-mutants copies the tree to $TMPDIR/cargo-mutants-<folder name>-XXXX.tmp; only this run's copies are watched.
-    copy="cargo-mutants-$(basename "$ROOT")-"
+    # cargo-mutants copies the tree to $TMPDIR/cargo-mutants-<folder name>-<6 letters or digits>.tmp; only this run's
+    # copies are watched: the letters must run straight to .tmp, so a sibling worktree "<folder name>-x" isn't watched.
+    copy="/cargo-mutants-$(basename "$ROOT")-"
     while kill -0 "$run" 2>/dev/null; do
         orphaned && kill "$run" 2>/dev/null
         # The copy's name goes through the environment, so awk's own command line doesn't match it.
-        ps -axo pid=,rss=,command= | CAP="$cap" COPY="$copy" awk 'index($0, ENVIRON["COPY"]) && $2 > ENVIRON["CAP"] + 0' |
+        ps -axo pid=,rss=,command= | CAP="$cap" COPY="$copy" awk '
+            function ours(s,  i) {
+                while ((i = index(s, ENVIRON["COPY"])) > 0) {
+                    s = substr(s, i + length(ENVIRON["COPY"]))
+                    if (s ~ /^[A-Za-z0-9]+\.tmp(\/|[[:space:]]|$)/) return 1
+                }
+                return 0
+            }
+            $2 > ENVIRON["CAP"] + 0 && ours($0)' |
             while read -r pid kb cmd; do
                 kill -9 "$pid" 2>/dev/null &&
                     echo "$(date '+%H:%M:%S') killed $pid at $(( kb / 1048576 )) GB: $(echo "$cmd" | cut -c1-200)" >>"$dir/memory.log"
@@ -76,6 +85,16 @@ if [ -f "$OUT/run.pid" ] && kill -0 "$(cat "$OUT/run.pid")" 2>/dev/null; then
     exit 2
 fi
 echo $$ >"$OUT/run.pid"
+# A run killed with SIGKILL can't remove its snapshot (below): remove those whose run has gone and that nothing uses.
+for old in "${TMPDIR:-/tmp}"/hdm-mutants.*.*; do
+    [ -d "$old" ] || continue
+    owner="${old##*/hdm-mutants.}"
+    owner="${owner%%.*}"
+    case $owner in ""|*[!0-9]*) continue ;; esac # not a run's snapshot
+    kill -0 "$owner" 2>/dev/null && continue
+    ps -axo command= | OLD="$old/" awk 'index($0, ENVIRON["OLD"]) { found = 1 } END { exit !found }' && continue
+    rm -rf "$old" 2>/dev/null
+done
 SNAPSHOT=""
 child=""
 pending=""
@@ -122,7 +141,8 @@ chunks=1
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
     size="${MUTANTS_CHUNK:-5}"
     chunks=$(( (total + size - 1) / size ))
-    SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/hdm-mutants.XXXXXX")" || exit 2
+    # Named after this run's pid, so a later run can tell when it's gone.
+    SNAPSHOT="$(mktemp -d "${TMPDIR:-/tmp}/hdm-mutants.$$.XXXXXX")" || exit 2
     tree="$SNAPSHOT/$(basename "$ROOT")"
     mkdir "$tree"
     # What cargo-mutants would copy: tracked and new files, not ignored ones.
