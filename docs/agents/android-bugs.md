@@ -1,6 +1,7 @@
 # Bugs of the desktop apps, sorted for Android
 
-Generated 2026-12-02 from `bugs.md` (79 entries). Each bug is in exactly one of three groups. "Done on desktop" is `x`
+Generated 2026-12-02 from `bugs.md` (79 entries), brought up to date 2026-12-04 (104 entries: the 25 added since are
+under "Entries added to bugs.md since"). Each bug is in exactly one of three groups. "Done on desktop" is `x`
 when the bug's main box is ticked in `bugs.md`, `open` when it isn't.
 
 1. **engine**: the fault or its fix lives in `core/`. Android gets the fix for free, because it builds the same core;
@@ -147,7 +148,10 @@ Every desktop fix is in the fork: `git rev-list --count main..upstream/main` and
 (2026-12-02, upstream's last commit 66f1b81 of 2026-11-30). The one open line, the Linux Main Menu's place, belongs to
 the desktop repository.
 
-## Entries added to bugs.md since (2026-12-02)
+## Entries added to bugs.md since
+
+Added 2026-12-02 and 2026-12-04, in `bugs.md`'s order. Group "Android" is group 2 (android-applies), "engine" group 1,
+"desktop-only" group 3. Three Android entries other sessions are fixing now are left out (below the table).
 
 | Bug | Group | Test |
 |---|---|---|
@@ -158,14 +162,35 @@ the desktop repository.
 | Android: a long quality squeezed a Found card's Download button | Android | `BrowseTest.aLongQualityLeavesTheCardsButtonsWhole` |
 | `test-core.sh` reported "passed" when a core test failed | Android | the script itself: it fails a run whose test fails, and passes on the phone (above) |
 | The helper found nothing in a closed shadow root in Firefox's engine (found by these tests) | Android (and desktop Firefox) | `BrowseTest.theHelperFindsAVideoInAShadowRoot` (failed before extension 1.40: Firefox's `openOrClosedShadowRoot` is a property); the desktop Firefox box belongs to the desktop repository |
+| Android: `BrowserHistoryTest` failed between midnight and 2 a.m. | Android | `BrowserHistoryTest` itself (its Yesterday visit is dated yesterday at noon) |
+| Android: Found on this page had no way to clear its list | Android | `BrowseTest.foundsRemoveAndDeleteAllWithUndo` |
+| A Dailymotion video download failed (master playlist only its player may read) | Android (and engine) | `BrowseTest.aDailymotionVideoDownloadsWhole` (internet); core: `core/tests/control.rs` `a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text` |
+| Downloading from WhatsApp Web statuses didn't work | Android | `BrowseTest.theHelperHandsOverAPicturesPageCopy`, `theHelperHandsOverAVideoOnlyThePagesServiceWorkerServes` |
+| No helper on Facebook stories' pictures and videos | Android | `BrowseTest.theHelperFindsAPictureThatIgnoresThePointer`, `theHelperFindsAPlayingVideoThatIgnoresThePointer` |
+| Dailymotion: Download with another quality chosen was refused | Android | `BrowseTest.aDailymotionVideoDownloadsWhole` (picks 480p two minutes after the page loaded) |
+| The helper's button was too small to tap with a finger | Android | every `BrowseTest.theHelper…` test: they tap the 44 px button where content.js puts it on a touch screen (`helperAt`), so a 22 px one is missed |
+| A Vimeo video in another site's page was never listed | Android | `BrowseTest.aStreamFromAPlayerEmbeddedFromAnotherDomainDownloadsWholeAndPlays` (internet) |
+| On Reddit the helper's button was invisible and couldn't be tapped | Android (desktop box open) | `BrowseTest.theHelperFindsAVideoInAShadowRoot` (a real Reddit post) |
+| Android: on some pages the helper's button was the desktop's small one | Android | `BrowseTest.theHelperFindsAVideoInABlankFrameThePageWroteInto` |
+| Android: a tab's Found on this page list emptied itself while the page stayed | Android | `BrowseTest.aTabWhosePageWasStoppedKeepsWhatItFound`, `whatAPageFoundStaysWithItsTab` |
+| Extension fixes found on Android that the desktop shares (synced as 1.44) | desktop-only | The desktop's copy of fixes listed here with their Android tests; nothing of its own on the phone |
+| YouTube and YouTube Music didn't work in the in-app browser | Android | (1) the player told to stream with plain requests: `BrowseTest.aSongPlayedOnYouTubeMusicDownloads` (new, internet: NCS's "Heroes Tonight" played on music.youtube.com in Browse and downloaded from Found on this page; youtube.js's switch also in `tests/extension/youtube.test.js`); (2) the card's picture under the player: `theHelperTakesThePlayerATapOpenedOverAPicture`; (3) Sound only: `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac`; (4) YouTube's cookie page out of sight: `aPastedYouTubeLinkListsTheVideoAndDownloadsIt`, `aYouTubeShortIsFoundFromItsPlayerAndDownloadsWhole` (they ask it anew; the page shows only in the EU) |
+| The helper's long-press pop-up was in English on a phone set to Spanish | Android | `BrowseTest.theHelpersPopUpSpeaksTheAppsLanguage` |
+| Android: TalkBack read the site's address twice in Browse's address field | Android | `BrowseTest.theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt` |
+
+Left out, being fixed now in sessions of their own (2026-12-04): the list's and Trash's footers restarting a note's
+seconds, the small differences from the approved mockups, and a web page's accessibility positions off by the status
+bar's height. Each gets its test in its own PR.
 
 ## Counts
 
 | Group | Bugs |
 |---|---|
-| 1. engine | 24 |
-| 2. android-applies | 17 |
-| 3. desktop-only | 38 |
-| Total | 79 |
+| 1. engine | 25 |
+| 2. android-applies | 37 |
+| 3. desktop-only | 39 |
+| Left out (other sessions fixing them now) | 3 |
+| Total | 104 |
 
-One bug is open on desktop (the Linux Main Menu, desktop-only); the other 78 are done.
+Counts of 2026-12-04: engine is the first table's 24 and the import tests; android-applies the second table's 17 and
+the 20 Android lines added since; desktop-only the third table's 38 and the extension sync.
