@@ -370,3 +370,11 @@ No bugs reported yet.
   - [x] Mac
 - [x] **A mutation run's memory watchdog goes by the copy's folder name** (*found in review* 2026-12-05, the Reviewers' low notes on #128). It watches the processes whose command names the run's copy of the tree. With `CARGO_TARGET_DIR` outside the copy the test programs don't name it, so nothing is capped; and two checkouts with the same folder name make copies with the same start, so each run's watchdog can kill the other's tests. It now watches the processes descended from the run, and those left without their parent in a process group one of them had, so neither names nor folders matter.
   - [x] Mac
+- [x] **A mutation run's messages name `.build/mutants` when `MUTANTS_OUT` moved it** (*found in review* 2026-12-05, a low note on #128). The messages about a failed listing, a failed chunk and processes killed above the memory cap point at `.build/mutants`, where nothing is when the results were moved. They now name the folder in use.
+  - [x] Mac
+- [x] **Two of `mutants.sh`'s tests don't hold what they say** (*found in review* 2026-12-05, #129's Reviewer and Adversary). The watchdog test's stand-in `ps` marks any command naming a hog file as oversized, so a `dirname` or `cat` of one could be killed and fail the test now and then. The `COLUMNS` test passes on the Mac without the fix, and no check runs it on Linux. The stand-in now marks only a shell running a hog, and cuts at `COLUMNS` without `-ww`, so the test fails on the Mac without the fix.
+  - [x] Mac
+- [ ] **Linux: the test of a file changing on the server finished the download once** (*found in testing* 2026-12-05, #130's check on cb7c20f, a change to scripts only). `a_file_that_changes_on_the_server_fails_the_download` (`core/tests/engine.rs:215`) got `Finished` where it expects `Failed("File changed on the server")`, with the Linux machine's load average near 9 to 11. Not looked into yet.
+  - [ ] Linux
+- [ ] **Windows: the slow-mirror handoff test took longer than its 20 s once** (*found in testing* 2026-12-05, the same check). `slow_connections_hand_their_ranges_to_a_faster_source` (`core/tests/mirrors.rs:236`) took 22.6 s. Not looked into yet.
+  - [ ] Windows
