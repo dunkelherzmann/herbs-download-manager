@@ -109,7 +109,7 @@ off (checked 2026-12-02): the site's reply holds a dead-end post at each end, so
 | The Windows app could crash when the list was rebuilt with downloads selected | x | Win32 list control re-entrancy |
 | Quitting on Linux and Windows didn't ask while downloads ran | x | Quit exists only on desktop (Android has no Quit; running downloads at exit are covered by `core/tests/manager.rs` `quitting_pauses_and_the_next_launch_continues`) |
 | Mac test copies saved their window size and column layout over the real app's | x | Mac window frame and column layout saved by the desktop host |
-| Feature tests failed once under load | x | Timing in the Linux feature script (`linux/scripts/features.sh`) |
+| Feature tests failed once under load | x | Timing in the Linux feature script (`app/scripts/features.sh`) |
 | Date Added was cut off at the list's right edge | x | Desktop list columns; Android's list has none |
 | New extension versions weren't in the Downloads folder | x | Desktop workflow script that copies the extension to the three machines |
 | Linux: the download window's Connections and Mirrors tabs showed no buttons | x | GTK window layout (tab heights) |

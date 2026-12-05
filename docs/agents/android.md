@@ -188,8 +188,8 @@
   `TopAlertDialog`, find its scroller with `useUnmergedTree = true` (the card is clickable, so its texts merge into
   it) and use the `ScrollBy` semantics action: a swipe on the list behind or on a text taller than the screen does
   nothing or fails with "Failed to inject touch input".
-- **Debug pictures in shared Download**: a reinstalled app can't overwrite pictures an earlier install left there, so
-  stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
+- **Debug pictures go stale**: the app's external files folder is wiped with the app, and a reinstalled app can't
+  overwrite pictures an earlier install left in shared Download, so stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
 - **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
   and the pid of a `sleep` that holds it), and tap buttons by their label (`uiautomator dump`, its bounds), never by
   fixed coordinates.

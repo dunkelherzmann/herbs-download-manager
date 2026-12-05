@@ -21,4 +21,6 @@ for dir in app/packaging/linux/icons/hicolor/*/apps; do
         install -Dm644 "$icon" "$PREFIX/share/${dir#app/packaging/linux/}/$ID.${icon##*.}"
     done
 done
+sed "s/org\.herbsdownloadmanager\.app/$ID/g" app/packaging/linux/data/org.herbsdownloadmanager.app.metainfo.xml \
+    | install -Dm644 /dev/stdin "$PREFIX/share/metainfo/$ID.metainfo.xml"
 install -Dm644 LICENSE "$PREFIX/share/licenses/$ID/LICENSE"
