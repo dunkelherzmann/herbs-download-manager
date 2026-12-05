@@ -427,6 +427,31 @@ class BrowseTest : Base() {
     }
 
     /**
+     * bugs.md 2026-12-04 (Herbert's phone): YouTube Music didn't download. Its phone player is told to stream with plain
+     * requests (`useServerDrivenAbr: false`), so youtube.js never saw a stream; youtube.js now turns the switch on. A
+     * song played on music.youtube.com in Browse is listed and downloads from Found on this page. NCS's "Heroes Tonight"
+     * (copyright free): YouTube Music refuses videos that aren't music. Needs the internet.
+     */
+    @Test fun aSongPlayedOnYouTubeMusicDownloads() {
+        browse()
+        kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
+        rule.runOnUiThread { page.go("https://music.youtube.com/watch?v=3nQNiWdeH2Q") }
+        waitUntil(90) { Browser.shown?.url.orEmpty().contains("3nQNiWdeH2Q") && page.tabId != null }
+        // A person taps Play; out of reach of a tap here, the app's own start does it.
+        val started = kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.startPlayer(page.tabId!!, mute = true, seconds = 60) }
+        runCatching { waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 } } }.onFailure {
+            val said = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-youtube").put("tabId", page.tabId!!), 10) }
+            throw AssertionError("not listed (player started $started); items ${page.items.map { i -> i.optString("kind") + " " + i.optLong("size") }}, says $said", it)
+        }
+        val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
+        foundSheet()
+        inCard(title, "Download").performClick()
+        finished(1, 600)
+        val row = model.rows.value.single()
+        assertTrue("${row.name} is whole", File(row.path!!).length() > 1_000_000 && File(row.path!!).length().toULong() == row.size)
+    }
+
+    /**
      * bugs.md 2026-12-02 (Herbert's phone): the helper's icon on a video showed a red "!". content.js asks the
      * background script "hello" before each tap and refuses unless it names the manifest's version (an old background
      * script still running); background.js said 1.38 under a 1.39 manifest, so every tap failed.
