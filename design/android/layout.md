@@ -430,8 +430,9 @@ list and its own ad-blocker count.
   - **The list:** every tab in order, **Downloads first** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
     the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
     History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
-    [58]; "Download · 47%"; Settings' page in sight), and **✕** at the right end. The tab in sight is marked: a tinted
-    card with a bar at its left (TalkBack: "current tab"). **Tap** a row shows that tab.
+    [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the middle of the view: "Browser"; the tab keeps its place in
+    the list), and **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
+    "current tab"), in the violet tint in the Incognito section. **Tap** a row shows that tab.
   - Under the list, one line: "Tap a tab to show it. Downloads always stays; the others come back after a restart."
     (Incognito: "Leave closes every incognito tab and deletes their cookies.")
   - **Over the button row** [56]: **Close All** (outlined, at the left) and **+ New Tab** (filled, at the right); in the
@@ -501,15 +502,16 @@ Copilot, sign-in, rewards and news feed are left out.
   middle, brings them back and can be dragged up or down out of the page's way; Back does the same without leaving the
   page. Per tab; a page's own video full screen [81] works as before.
 - **Share** [69]: Android's Sharesheet with the page's title and address.
-- **Reader View** [70]: the page's article alone (title, site · minutes to read, text), and the strip "Reader View"
+- **Reader View** [70]: the page's article alone (title, site · minutes to read, text; pictures and their captions
+  left out, and an infobox with them), and the strip "Reader View"
   with **Aa** and **Close**. **Aa** opens a sheet: Font Sans serif | Serif, Text size − 100% +, Colours Light | Sepia
-  | Dark. Kept for every reader page. Close (or Back) shows the page again. Found on this page keeps working.
+  | Dark, each choice filled with its colours; Light follows the app's theme (a dark page in dark mode). Kept for every reader page. Close (or Back) shows the page again. Found on this page keeps working.
 - **Translate** [71]: ☰ ▸ Translate opens "Translate this page?" with **From** (the page's language, found by the
   engine) and **To** (the phone's language), the note "German needs a one-time download of about 22 MB from Mozilla
   (free, no account); after that it translates on the phone", and **Not Now** · **Translate**. The size is the one
   Gecko reports for the pair (`checkPairDownloadSize`; German → English 22 MB on 2026-12-03, where earlier sources
   said about 32 MB); a pair without English goes through English and takes two, and the note gives their size.
-  While its language downloads, the strip says so with a bar and **Cancel**; then "Translated from German" with
+  While its language downloads, the strip says so with a bar and **Cancel** ("Downloading German · about 22 MB": GeckoView reports no progress, so the bar runs without a figure); then "Translated from German" with
   **Show Original**. The languages are kept; Delete Browsing Data can remove them. No offer pops up by itself.
 - **Save as PDF** and **Print** [72]: both open **Android's own print sheet** (the system's print service) with the page;
   Save as PDF picks its "Save as PDF" printer, so Android asks where to keep the file. Nothing of ours is drawn for it.
@@ -524,7 +526,7 @@ Copilot, sign-in, rewards and news feed are left out.
   - Download with Herb's DM opens New Download over the page [45]. Open in New Tab opens it behind, with "New tab
     opened" and **Show** [76]; the tab button counts it.
 - **Page prompts** [77–82], each a dialog near the top over the dimmed page, or Android's own sheet:
-  - **Drop-down list** [77]: the list's options as a choice; tap one to pick it and close; Cancel. A list that allows
+  - **Drop-down list** [77]: titled with the list's own label ("Choose" when it has none), the list's options as a choice; tap one to pick it and close; Cancel. A list that allows
     several has checkboxes and OK. **Dates, times and colours** use Android's own pickers (Material's date and time
     pickers), nothing of ours.
   - **Alert and confirm boxes** [78]: "SITE asks" (or "says"), the page's text, **Don't let this page ask again** (after
@@ -542,8 +544,9 @@ Copilot, sign-in, rewards and news feed are left out.
 - **New tab page** [83]: Favorites (the first four, in their order) and Most visited (four from History, never from
   incognito tabs) as tiles with their names, the address field ready over the keyboard. Tap a tile to open it. An
   incognito tab shows its explanation instead.
-- **Suggestions while typing** [84]: rows just above the field, nearest first: "SEARCH TEXT · Search with Google", then
-  Favorites and History pages whose title or address holds the text, each marked by its icon (star, clock) and word.
+- **Suggestions while typing** [84]: in place of the tiles, rows just above the field, nearest first: the search (the
+  text over "Search with Google"), then Favorites and History pages whose title or address holds the text, each marked
+  by its icon (star, clock) and its site and word under its title ("releases.ubuntu.com · Favorite").
 - **Pull to reload** [85]: pulling the page down from its top shows a round reload sign; letting go reloads.
 - **Settings ▸ Browser** [86], a group at the end of Settings (`settings-browser.png`):
   - **Search engine** [87]: Google (as now) · DuckDuckGo · Bing · Startpage · Ecosia · Wikipedia; a choice that
@@ -624,6 +627,8 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Found on this page, each item | ✕ | Remove NAME from this list | Remove from this list (the extension's words) |
 | Find in Page bar | ▲ / ▼ / ✕ | Previous result / Next result / Close Find | Previous Result / Next Result: the one before or after on the page · Close Find |
 | Reader View strip | Aa | Text settings | Reader View text: font, size and colours |
+| Reader View text | − | Smaller text | Smaller text in Reader View |
+| Reader View text | + | Larger text | Larger text in Reader View |
 | Address field (editing) | ✕ | Clear address | Clear: empty the field |
 | Sign-ins row | ✎ | Edit sign-in for SITE | Edit Sign-in: change or delete this sign-in |
 | Site permissions row | ✕ | Forget SITE's answers | Forget: the site asks again next time (Undo brings it back) |

@@ -133,6 +133,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     var editing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var look by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val imeUp = androidx.compose.runtime.rememberUpdatedState(keyboardUp())
 
     LaunchedEffect(page) { Browser.show(page) }
     // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
@@ -145,11 +147,13 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             // After ☰'s sheet has gone (it takes the focus back as it closes).
             androidx.compose.runtime.snapshotFlow { ui.menu }.first { !it }
             // (Unless an address was opened meanwhile: the keyboard would hide the page's bars.) Asked again once the
-            // page's view has attached, which can take the focus itself.
-            for (wait in listOf(350L, 600L, 1000L)) {
+            // page's view has attached, which can take the focus itself. The focus alone left the keyboard down when
+            // the window wasn't yet taking input (new-tab.png has it up [56]): asked for until it shows.
+            for (wait in listOf(350L, 600L, 1000L, 1500L)) {
                 kotlinx.coroutines.delay(wait)
-                if (page.opened > 0 || editing) break
-                runCatching { focus.requestFocus() }
+                if (page.opened > 0 || imeUp.value) break
+                if (!editing) runCatching { focus.requestFocus() }
+                if (editing) keyboard?.show()
             }
             return@LaunchedEffect
         }
@@ -175,8 +179,11 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     Surface(Modifier.fillMaxSize(), color = if (page.incognito) incognitoScheme().surface else MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            // Drawn as a TextureView, inside the window: as a SurfaceView, a page loaded while the keyboard was up kept
+            // the part the keyboard had covered black after it went down, through reloads and repaints (the
+            // drop-down's picture, prompts.png); only a view drawn in the window was painted whole.
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
+                factory = { c -> GeckoView(c).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
                 update = { view ->
                     if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session); tellPlaceOnScreen(view) }
                 },
@@ -185,7 +192,9 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             )
             // Until an address is opened (a new session may report about:blank as its address).
             val blank = page.opened == 0 && !page.url.startsWith("http")
-            if (page.incognito && blank) IncognitoWelcome() else if (blank) NewTabPage(ui, page)
+            // While typing, the suggestions take the page and the tiles go (new-tab.svg, second), over the page's colour.
+            if (page.incognito && blank) IncognitoWelcome() else if (blank && !(editing && typed.isNotBlank())) NewTabPage(ui, page)
+            else if (blank) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
             ReaderView(page, look) { look = false }
             NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -325,7 +334,8 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
     LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp).height(40.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
+            // While editing: white (the darkest in dark) with a blue outline (new-tab.svg).
+            .background(if (focused) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
             .let { if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else it }
             .padding(start = 7.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -550,8 +560,14 @@ private fun IncognitoStrip(onLeave: () -> Unit) {
 
 /** The strip over the address field for a tab's mode [65]: 36 dp, its sign, its words, its buttons (26 dp, 13 sp bold). */
 @Composable
-fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, buttons: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, tinted: Boolean = false, buttons: @Composable RowScope.() -> Unit) {
+    // Reader View's and Translate's strips in a blue-grey apart from the address row (find-reader.svg, translate.svg).
+    val tint = when {
+        !tinted -> Color.Transparent
+        androidx.compose.foundation.isSystemInDarkTheme() -> Color(0xFF3A4658)
+        else -> Color(0xFFD6DDE8)
+    }
+    Row(modifier.fillMaxWidth().background(tint).height(36.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -559,9 +575,13 @@ fun ModeStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, bu
     }
 }
 
+/** A strip's pill outline, clear on the tinted strip too (find-reader.svg's grey outline). */
+@Composable
+fun stripBorder() = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+
 @Composable
 fun StripButton(text: String, onClick: () -> Unit) =
-    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.height(26.dp), contentPadding = PaddingValues(horizontal = 14.dp), border = stripBorder()) {
         Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
     }
 

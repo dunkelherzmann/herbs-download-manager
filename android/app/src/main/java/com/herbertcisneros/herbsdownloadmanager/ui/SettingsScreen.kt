@@ -44,6 +44,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,8 +88,16 @@ fun SettingsScreen(ui: Ui) {
     val qualities = streamQualityChoices()
     val languages = soundLanguageChoices()
 
+    // The group at the middle of the view names the tab's place in Tabs ("Settings" over "Browser", tabs.png [97]).
+    val tab = ui.current
+    val tops = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    LaunchedEffect(tab) {
+        androidx.compose.runtime.snapshotFlow { tops.entries.sortedBy { it.value }.let { g -> (g.lastOrNull { it.value <= tab.settingsScroll.value + tab.settingsScroll.viewportSize / 2 } ?: g.firstOrNull())?.key.orEmpty() } }
+            .collect { tab.settingsGroup = it }
+    }
     TabScaffold(ui, t("settings.title")) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalGroupTops provides tops) {
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(tab.settingsScroll)) {
             Item(t("settings.language"), languageSummary(ui.model.ctx, ui.model.dataDir.path)) { ui.go(Screen.Language) }
             Group(t("settings.group.downloads"))
             Item(t("settings.saveTo"), folderName(s.saveTo ?: model.downloadsDir.path)) { folder.launch(null) }
@@ -144,6 +155,7 @@ fun SettingsScreen(ui: Ui) {
             Group(t("settings.group.network"))
             Toggle(t("settings.onlyWifi"), t("settings.onlyWifiLine"), onlyWifi) { model.setOnlyWifi(it) }
             BrowserGroup(ui)
+        }
         }
     }
 
@@ -215,9 +227,15 @@ private fun dayText(days: List<Boolean>): String = when {
     else -> dayNames().filterIndexed { i, _ -> days.getOrElse(i) { false } }.joinToString { it.take(3) }
 }
 
+/** Where each group's title sits in Settings' list (its scrolled content), by title. */
+private val LocalGroupTops = androidx.compose.runtime.compositionLocalOf<MutableMap<String, Int>?> { null }
+
 @Composable
-private fun Group(title: String) =
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
+private fun Group(title: String) {
+    val tops = LocalGroupTops.current
+    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+         modifier = Modifier.onGloballyPositioned { tops?.set(title, it.positionInParent().y.toInt()) }.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
+}
 
 @Composable
 private fun Item(title: String, value: String, onClick: () -> Unit) =
@@ -468,7 +486,8 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
                 Text(t("settings.dataStays"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
         },
-        dismissButton = { TextButton(onClick = {
+        // In the main text colour, as Clear History?'s Clear (one look for the two questions).
+        dismissButton = { TextButton(colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
             com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.deleteData(ui.model.ctx, cookies, cache, permissions, languages)
             if (tabs) ui.closeAll(note = false, webOnly = true)
             ui.model.showNote(t("settings.dataDeleted"))

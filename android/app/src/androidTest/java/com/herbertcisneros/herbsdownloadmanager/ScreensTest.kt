@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
@@ -159,6 +160,26 @@ class ScreensTest : Base() {
         val servers = rule.onNodeWithText("Server limits").fetchSemanticsNode().boundsInRoot.top
         val network = rule.onNodeWithText("Network").fetchSemanticsNode().boundsInRoot.top
         assertTrue(network > servers)
+    }
+
+    /**
+     * In Tabs, Settings' row names the group in sight under its title ("Settings" over "Browser", tabs.png [97]), and
+     * the tab keeps its place in the list while out of sight.
+     */
+    @Test fun settingsRowInTabsNamesTheGroupInSight() {
+        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Downloads at once").assertIsDisplayed()
+        rule.onNodeWithTag("tabs-button").performClick()
+        rule.onNode(hasText("Downloads") and hasAnyAncestor(hasTestTag("tab:Settings")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("tab:Settings").performClick()
+        // The list's end: the Browser group fills the view's lower half.
+        rule.onNodeWithText("Delete Browsing Data…").performScrollTo()
+        rule.waitForIdle()
+        rule.onNodeWithTag("tabs-button").performClick()
+        rule.onNode(hasText("Browser") and hasAnyAncestor(hasTestTag("tab:Settings")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("tab:Settings").performClick()
+        rule.onNodeWithText("Delete Browsing Data…").assertIsDisplayed()
     }
 
     @Test fun settingsChangesApplyAtOnceAndStay() {

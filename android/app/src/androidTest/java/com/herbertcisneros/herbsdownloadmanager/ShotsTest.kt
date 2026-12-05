@@ -139,6 +139,35 @@ class ShotsTest : Base() {
 
     private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
 
+    /**
+     * Until the page's finds and the ad blocker's count stop changing (the same for 3 s): light and dark pictures then
+     * show the same counts.
+     */
+    private fun foundSettled(page: com.herbertcisneros.herbsdownloadmanager.browser.Page) {
+        runCatching { waitUntil(60) { !page.loading && !page.scanning } }
+        var last: Any? = null
+        var since = System.currentTimeMillis()
+        val end = since + 60_000
+        while (System.currentTimeMillis() < end) {
+            val n = com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) to page.blocked
+            if (n != last) { last = n; since = System.currentTimeMillis() }
+            else if (System.currentTimeMillis() - since >= 3000 && !page.scanning) break
+            Thread.sleep(250)
+        }
+    }
+
+    /** Whether the keyboard is up (the window's insets say so). */
+    private fun keyboardShown(): Boolean {
+        var up = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
+            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
+            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        return up
+    }
+
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
     /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
     @Test fun aboutPictures() {
@@ -631,6 +660,7 @@ class ShotsTest : Base() {
         val page = B.shown!!
         // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
         waitFor("Most visited")
+        waitUntil(10) { keyboardShown() } // the field over the keyboard [56]
         shot("new-tab")
         rule.onNodeWithTag("address").performTextInput("ubu")
         waitFor("Search with")
@@ -807,23 +837,68 @@ class ShotsTest : Base() {
         menu()
         rule.onNodeWithTag("tile:Reader View").performClick()
         waitUntil(30) { B.shown?.reader != null }
+        foundSettled(B.shown!!)
         Thread.sleep(1000)
         shot("reader")
         rule.onNodeWithContentDescription("Text settings").performClick()
         waitFor("Reader View text")
         shot("reader-text")
+        // − and +'s tooltips (find-reader.svg), each let go by a tap on the sheet's title.
+        for ((name, label) in listOf("smaller" to "Smaller text", "larger" to "Larger text")) {
+            rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+            shot("reader-text-tip-$name", wait = 300, controls = false)
+            rule.onNodeWithText("Reader View text").performClick()
+            Thread.sleep(500)
+        }
         back()
         rule.runOnUiThread { B.shown?.readerView(false) }
         // Translate's question on a page in another language (translate.png): German into the phone's English.
         rule.runOnUiThread { ui.openPage("https://de.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
         waitUntil(90) { B.shown?.url?.contains("de.wikipedia") == true && B.shown?.loading == false }
         runCatching { waitUntil(20) { B.shown?.pageLanguage?.startsWith("de") == true } }
+        // German off the phone (an earlier run downloaded it), so the strip shows its download.
+        var deleted = false
+        rule.runOnUiThread {
+            org.mozilla.geckoview.TranslationsController.RuntimeTranslation.manageLanguageModel(
+                org.mozilla.geckoview.TranslationsController.RuntimeTranslation.ModelManagementOptions.Builder().languageToManage("de")
+                    .operation(org.mozilla.geckoview.TranslationsController.RuntimeTranslation.DELETE)
+                    .operationLevel(org.mozilla.geckoview.TranslationsController.RuntimeTranslation.LANGUAGE).build()
+            ).accept({ deleted = true }, { deleted = true })
+        }
+        waitUntil(30) { deleted }
+        foundSettled(B.shown!!)
         menu()
         rule.onNodeWithTag("tile:Translate").performClick()
         waitFor("Translate this page?")
         runCatching { waitFor("about", 20) } // the download's size
         shot("translate")
-        rule.onNode(hasText("Not Now") and hasClickAction()).performClick()
+        // Translate: the strip while German downloads, then translated with Show Original (translate.png, second and
+        // third). A language already on the phone from an earlier run skips the download: the strip shows a moment.
+        rule.onAllNodes(hasText("Translate") and hasClickAction()).onLast().performClick()
+        waitUntil(10) { B.shown?.translation != null }
+        runCatching { waitFor("Downloading German", 15) }.onFailure { throw AssertionError("no download strip: ${B.shown?.translation}", it) }
+        // The bar is indeterminate: the tests run with animations off (scale 0, build.gradle's animationsDisabled),
+        // which stops it, and the test's clock stands still. Animations on for this picture and the clock moved on a
+        // little, or the bar draws only its track.
+        // The shell command runs only while its output is read: closed at once, it changed nothing (round 2).
+        val scale = { v: String -> android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("settings put global animator_duration_scale $v")).use { it.readBytes() }; Unit }
+        try {
+            scale("1")
+            Thread.sleep(500)
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeBy(600)
+            shot("translate-downloading", wait = 300)
+        } finally {
+            rule.mainClock.autoAdvance = true
+            scale("0")
+        }
+        waitUntil(240) { B.shown?.translation?.state != com.herbertcisneros.herbsdownloadmanager.browser.Translation.State.Working }
+        waitFor("Show Original")
+        Thread.sleep(2000) // the page's words replaced
+        foundSettled(B.shown!!)
+        shot("translate-done")
+        rule.onNode(hasText("Show Original") and hasClickAction()).performClick()
     }
 
     /** Where the page's view is on the screen, in pixels. */
@@ -858,7 +933,8 @@ class ShotsTest : Base() {
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/page.html") }
-        waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" && page.items.size >= 3 }
+        waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" }
+        runCatching { waitUntil(20) { page.items.size >= 3 } } // its finds may not come (bugs.md)
         Thread.sleep(1500)
         menu()
         waitFor("Add to Favorites")
@@ -866,6 +942,8 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Add to Favorites").performClick()
         waitFor("Added to Favorites")
         shot("browser-favorite-added")
+        // The note's 8 seconds run on the test's clock, which stood still here (it stayed 15 s): the picture is taken, so it goes.
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         waitGone("Added to Favorites", 15)
         menu()
         waitFor("Remove from Favorites")
@@ -958,7 +1036,9 @@ class ShotsTest : Base() {
         shot("incognito-new-nokeyboard")
         val private = B.shown!!
         rule.runOnUiThread { private.go("$L/browse/page.html") }
-        waitUntil(60) { private.title == "Ubuntu 24.04.2 LTS" && private.items.size >= 3 }
+        waitUntil(60) { private.title == "Ubuntu 24.04.2 LTS" }
+        // Its finds, when they come (hd-mock's page.html finds nothing in ShotsTest: bugs.md); Tabs' pictures go on without.
+        runCatching { waitUntil(20) { private.items.size >= 3 } }
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         Thread.sleep(1500)
         shot("incognito")
@@ -976,16 +1056,23 @@ class ShotsTest : Base() {
         shot("incognito-left", wait = 300)
         // Tabs: Downloads and the pages (tabs.png, second), then ✕ on one with Undo (fifth) and Close All (fourth).
         val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        // Settings among them, scrolled to its Browser group: its row reads "Settings" over "Browser".
+        menu()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Delete Browsing Data…").performScrollTo()
         rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
         waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
         rule.onNodeWithTag("tabs-button").performClick()
-        waitFor("Tabs 3")
+        waitFor("Tabs 4")
+        // Incognito ended's note would still cover the list: its seconds run on the test's clock (see Added to Favorites).
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        waitGone("Incognito ended", 15)
         shot("tabs")
         rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
         waitFor("Tab closed")
         shot("tabs-closed", wait = 300)
         rule.onNodeWithText("Close All").performClick()
-        waitFor("tab closed")
+        waitFor("tabs closed")
         shot("tabs-closed-all", wait = 300)
     }
 

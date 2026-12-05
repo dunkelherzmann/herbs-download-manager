@@ -85,7 +85,8 @@ fun TabsScreen(ui: Ui) {
         TabScaffoldTabs(ui, incognito, normal.size, private.size, tinted, onSection = { incognito = it }) { pad ->
             val list = if (incognito) private else normal
             MaterialTheme(colorScheme = listScheme) { Surface(Modifier.padding(pad).fillMaxSize(), color = listScheme.surface) {
-            LazyColumn(Modifier.fillMaxSize().testTag("tabs")) {
+            // A current tab's card in the first row stands clear of the band.
+            LazyColumn(Modifier.fillMaxSize().testTag("tabs"), contentPadding = PaddingValues(top = 8.dp)) {
                 items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
                 item {
                     Text(
@@ -108,7 +109,7 @@ private fun TabScaffoldTabs(
     androidx.compose.material3.Scaffold(
         topBar = {
             Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     // Tabs | Incognito as one two-part switch across the title row [96].
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(!incognito, { onSection(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {},
@@ -160,28 +161,39 @@ private fun TabScaffoldTabs(
 /** A tab's row: its kind's icon, its title, a line, ✕ (none on Downloads); the tab in sight tinted, with a bar. */
 @Composable
 private fun TabRow(ui: Ui, tab: AppTab) {
-    val (icon, title, line) = describe(ui, tab)
     val current = tab.id == ui.currentId
+    // An incognito tab in sight: a card in the violet tint, light words on it (tabs.png's incognito colours).
+    if (current && (tab.root as? Screen.Web)?.incognito == true) MaterialTheme(colorScheme = incognitoScheme()) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            // The stripe in the card's light words, so it stands out of the violet.
+            TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+    else TabRowContent(ui, tab, current, card = MaterialTheme.colorScheme.secondaryContainer, bar = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun TabRowContent(ui: Ui, tab: AppTab, current: Boolean, card: Color, bar: Color) {
+    val (icon, title, line) = describe(ui, tab)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 2.dp)
-            .background(if (current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp, vertical = 2.dp)
+            .background(if (current) card else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable { ui.switchTo(tab.id) }
             .semantics { if (current) stateDescription = t("tabs.currentTab") }
             .testTag("tab:$title"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).background(if (current) bar else Color.Transparent, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(10.dp))
-        // A page: its site's letter on a tile (tabs.png); other tabs their kind's icon.
-        val site = (tab.root as? Screen.Web)?.takeIf { !it.incognito }?.let { w ->
+        // On a grey tile (tabs.svg): a page its site's letter, incognito too; other tabs their kind's icon.
+        val site = (tab.root as? Screen.Web)?.let { w ->
             Uri.parse(Browser.pages[w.page]?.url ?: tab.savedUrl).host?.removePrefix("www.")?.takeIf { it.isNotEmpty() }
         }
-        if (site != null) Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)),
-                              contentAlignment = Alignment.Center) {
-            Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            if (site != null) Text(site.take(1).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        else Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (site != null) 10.dp else 14.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -198,7 +210,7 @@ private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
     return when (val r = tab.root) {
         Screen.Main -> Triple(Icons.Outlined.MoveToInbox, t("tabs.downloads"),
             tn("tabs.downloadCount", rows.size) + rows.count { it.status.isRunning }.let { if (it > 0) " · " + t("tabs.running", "n" to it) else "" })
-        Screen.Settings -> Triple(Icons.Outlined.Settings, t("tabs.settings"), when (tab.stack.last()) { Screen.SignIns -> t("tabs.signIns"); Screen.SitePermissions -> t("tabs.sitePermissions"); Screen.Language -> t("languages.title"); else -> "" })
+        Screen.Settings -> Triple(Icons.Outlined.Settings, t("tabs.settings"), when (tab.stack.last()) { Screen.SignIns -> t("tabs.signIns"); Screen.SitePermissions -> t("tabs.sitePermissions"); Screen.Language -> t("languages.title"); else -> tab.settingsGroup })
         Screen.Trash -> Triple(Icons.Outlined.Delete, t("tabs.trash"), "")
         Screen.History -> Triple(Icons.Outlined.History, t("tabs.history"), "")
         Screen.Favorites -> Triple(Icons.Outlined.StarOutline, t("tabs.favorites"), "")

@@ -211,6 +211,8 @@ fun TopAlertDialog(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
+    /** Room under the buttons row. */
+    bottom: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
@@ -229,7 +231,7 @@ fun TopAlertDialog(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp,
             ) {
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = bottom)) {
                     if (icon != null) Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = Alignment.Center) { icon() }
                     if (title != null) {
                         ProvideTextStyle(MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)) {

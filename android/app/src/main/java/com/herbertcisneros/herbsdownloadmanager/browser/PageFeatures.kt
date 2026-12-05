@@ -1,6 +1,8 @@
 package com.herbertcisneros.herbsdownloadmanager.browser
 
 import android.Manifest
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -21,6 +23,8 @@ import org.mozilla.geckoview.TranslationsController
 /** A question a page asks (layout.md [77–80, 89]), answered once: the Browse tab shows it while it's open. */
 class PagePrompt(val prompt: PromptDelegate.BasePrompt, private val result: GeckoResult<PromptResponse>, val page: Page) {
     private var done = false
+    /** A drop-down's label (Gecko gives a <select>'s prompt no title): asked of the page, null until it answers. */
+    var label by androidx.compose.runtime.mutableStateOf<String?>(null)
     fun answer(response: PromptResponse) {
         if (done) return
         done = true
@@ -83,7 +87,11 @@ class PermissionAsk(val host: String, val kind: String, val answer: (allow: Bool
 }
 
 /** Translating a page (layout.md [71]): from and to, and where it stands. */
-data class Translation(val from: String, val to: String, val state: State, val error: String? = null) {
+/** `downloadMb`: the size of the language still to download (0 when it's on the phone); Gecko reports no progress.
+ *  `asked`: translate() answered, which it does as soon as the request is set up (in ~0.1 s, before any download);
+ *  `ready`: Gecko's engine said it's ready, which it does once the language is loaded. Done takes both. */
+data class Translation(val from: String, val to: String, val state: State, val error: String? = null, val downloadMb: Long = 0,
+                       val asked: Boolean = false, val ready: Boolean = false) {
     enum class State { Working, Done, Failed }
 }
 
@@ -258,7 +266,8 @@ internal fun Page.installFeatures() {
         override fun onButtonPrompt(session: GeckoSession, prompt: PromptDelegate.ButtonPrompt) = box(prompt)
         override fun onTextPrompt(session: GeckoSession, prompt: PromptDelegate.TextPrompt) = box(prompt)
         override fun onAuthPrompt(session: GeckoSession, prompt: PromptDelegate.AuthPrompt) = ask(prompt)
-        override fun onChoicePrompt(session: GeckoSession, prompt: PromptDelegate.ChoicePrompt) = ask(prompt)
+        override fun onChoicePrompt(session: GeckoSession, prompt: PromptDelegate.ChoicePrompt) =
+            ask(prompt).also { if (prompt.title.isNullOrEmpty()) page.prompt?.takeIf { it.prompt === prompt }?.let { askSelectLabel(it) } }
         override fun onDateTimePrompt(session: GeckoSession, prompt: PromptDelegate.DateTimePrompt) = ask(prompt)
         override fun onColorPrompt(session: GeckoSession, prompt: PromptDelegate.ColorPrompt) = ask(prompt)
         override fun onFilePrompt(session: GeckoSession, prompt: PromptDelegate.FilePrompt) = ask(prompt)
@@ -280,21 +289,25 @@ internal fun Page.installFeatures() {
             val now = translation ?: return
             when {
                 state?.error != null -> translation = now.copy(state = Translation.State.Failed, error = state.error)
-                state?.requestedTranslationPair != null && state.isEngineReady == true -> translation = now.copy(state = Translation.State.Done)
+                state?.requestedTranslationPair != null && state.isEngineReady == true -> translation = now.copy(ready = true).settled()
             }
         }
     }
 }
 
 /** Translate [71]: the page from `from` to `to`, downloading the language once. */
-fun Page.translate(from: String, to: String) {
-    translation = Translation(from, to, Translation.State.Working)
+fun Page.translate(from: String, to: String, downloadMb: Long = 0) {
+    translation = Translation(from, to, Translation.State.Working, downloadMb = downloadMb)
     val options = TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build()
     val pair = TranslationsController.SessionTranslation.TranslationPair(from, to)
-    session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(state = Translation.State.Done) },
+    session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(asked = true)?.settled() },
         { e -> translation = translation?.copy(state = Translation.State.Failed, error = e?.message) })
         ?: run { translation = translation?.copy(state = Translation.State.Failed, error = t("page.cantTranslate")) }
 }
+
+/** Done once translate() has answered and the engine is ready, in either order (ShotsTest's translate-downloading
+ *  picture caught "Translated" 0.1 s after the tap when the answer alone counted). */
+private fun Translation.settled() = if (state == Translation.State.Working && asked && ready) copy(state = Translation.State.Done) else this
 
 /** Show Original [71]. */
 fun Page.showOriginal() {

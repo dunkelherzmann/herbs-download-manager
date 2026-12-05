@@ -15,6 +15,9 @@
 - **Compile before a test run**: `android/scripts/compile.sh` builds the app and its tests and prints only the
   Kotlin errors; run it before `test-app.sh`, whose compile error comes after the wait for the shared emulator. Thousands of "Unresolved reference" errors (`ComponentActivity`, `setContent`) mean a stale Gradle daemon,
   not the code: `./gradlew --stop` in `android/app`, then compile again (2026-12-03, a daemon from another worktree).
+  `--stop` stops every Gradle daemon on the Mac, other sessions' builds and test runs too: run it only when no other
+  session holds the emulator or Mac slot (`slot.py status`), or ask the Controller. A corrupt incremental cache ("Storage
+  corrupted ... lookups.tab", after a rebase) needs only `rm -rf android/app/build/kotlin` in your worktree (2026-12-05).
 - **Emulator**: `android/scripts/emulator.sh` starts the headless arm64 emulator `hdm-test` (Android 16, Pixel 8; no
   window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down.
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their

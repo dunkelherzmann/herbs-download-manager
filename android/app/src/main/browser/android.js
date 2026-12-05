@@ -112,11 +112,43 @@
             args: [!!message.check],
             func: (check) => {
               if (check) return { readable: isProbablyReaderable(document) };
-              const a = new Readability(document.cloneNode(true)).parse();
+              // Reader View shows no pictures (readableHtml drops them), so their captions go too: a lone "Film poster"
+              // under the title read as the article's first line (Wikipedia's infobox-caption). A table's <caption>
+              // is its title and stays.
+              const doc = document.cloneNode(true);
+              // Only a caption itself: an element holding paragraphs or many words is a wrapper (a body or article
+              // classed "has-captions"), and removing it would leave Reader View with nothing (the Reviewer, #118).
+              const small = (el) => !el.querySelector("p") && el.textContent.trim().split(/\s+/).length <= 60;
+              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption" && small(el)) el.remove();
+              // An infobox (Wikipedia's box beside the article: its title, a picture, label and value rows) left its
+              // title and rows as loose lines once its picture went: the box goes whole. Only `.infobox`: an older
+              // site's layout table around the whole article holds pictures too (paulgraham.com).
+              for (const el of doc.querySelectorAll(".infobox")) el.remove();
+              const a = new Readability(doc).parse();
               return a ? { title: a.title, siteName: a.siteName, content: a.content, length: a.length } : null;
             },
           });
           answer(r ? r.result : null);
+        } catch (e) {
+          answer({ error: String(e) });
+        }
+        return;
+      }
+      if (message.type === "hdm-select-label") {
+        // A drop-down's dialog takes the <select>'s label as its title (layout.md [77]): Gecko's prompt has none.
+        // The select being asked about has the focus, in whichever frame it is.
+        try {
+          const rs = await real.scripting.executeScript({
+            target: { tabId: message.tabId, allFrames: true },
+            func: () => {
+              const el = document.activeElement;
+              if (!el || el.localName !== "select") return null;
+              const by = (el.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => document.getElementById(id)?.textContent).filter(Boolean).join(" ");
+              return by || el.getAttribute("aria-label") || (el.labels && el.labels[0] && el.labels[0].textContent) || el.title || null;
+            },
+          });
+          const hit = rs.find((r) => r && r.result);
+          answer({ label: hit ? hit.result.replace(/\s+/g, " ").trim() : null });
         } catch (e) {
           answer({ error: String(e) });
         }

@@ -32,6 +32,7 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Gecko
 import com.herbertcisneros.herbsdownloadmanager.browser.Hidden
 import com.herbertcisneros.herbsdownloadmanager.browser.Page
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -186,6 +187,8 @@ class BrowseTest : Base() {
         browse()
         // No last page yet: a blank page with the address field ready.
         waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
+        // And the keyboard up to type on (new-tab.png [56]): the focus alone left it down.
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("a new tab's field has no keyboard", it) }
         rule.onNodeWithTag("address").performTextInput(vimeoGuide)
         rule.onNodeWithTag("address").performImeAction()
         waitUntil(60) { page.title.contains("Vimeo") }
@@ -1643,6 +1646,7 @@ class BrowseTest : Base() {
         waitUntil(30) { first.title.isNotEmpty() }
         tile("New Tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("☰ ▸ New Tab's field has no keyboard", it) }
         open(vimeoGuide)
         waitUntil(30) { page.title.contains("Vimeo") }
         rule.onNodeWithContentDescription("Tabs, 3 open").assertExists()
@@ -1670,6 +1674,80 @@ class BrowseTest : Base() {
         rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
         undo()
         waitUntil { ui.tabs.size == 3 }
+    }
+
+    /**
+     * A page opened in a new tab while the keyboard is up is painted whole once the keyboard goes down: the part the
+     * keyboard covered stayed black (under the drop-down's choice box, prompts.png) while the page was drawn as a
+     * SurfaceView, in two rounds of five; drawn as a TextureView it is painted whole.
+     */
+    @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
+        browse()
+        for (round in 1..3) {
+            if (round > 1) tile("New Tab")
+            runCatching { waitUntil(10) { keyboardShown() } }
+            val opened = Browser.shown!!
+            rule.runOnUiThread { opened.go(featuresUrl) }
+            waitUntil(60) { opened.title == "Browser features" && !opened.loading }
+            waitUntil(10) { !keyboardShown() }
+            Thread.sleep(3000) // the view grown back and painted
+            val v = geckoOnScreen()
+            val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val black = listOf(0.6, 0.75, 0.9).filter { f -> shot.getPixel(v.centerX(), v.top + (v.height() * f).toInt()) and 0xffffff == 0 }
+            assertTrue("round $round: the page's lower part is black at $black of the view's height", black.isEmpty())
+        }
+    }
+
+    /**
+     * Reader View [70] leaves out a picture's caption with the picture: Wikipedia's article on Big Buck Bunny captions
+     * its poster "Film poster", which stood alone under the title as the article's first line. Its strip has the Aa
+     * pill, which opens the text settings with − and + (find-reader.png).
+     */
+    @Test fun readerViewLeavesOutTheCaptionsOfThePicturesItDrops() {
+        browse()
+        open("https://en.wikipedia.org/wiki/Big_Buck_Bunny") { it.contains("Big_Buck_Bunny") }
+        waitUntil(30) { page.readable }
+        // Its text size from 100% (the setting is kept for every reader page, across runs too).
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("hdm", android.content.Context.MODE_PRIVATE).edit().putInt("readerSize", 100).commit()
+        rule.runOnUiThread { page.readerView(true) }
+        waitUntil(30) { page.reader != null }
+        val html = page.reader!!.html
+        assertTrue("the article's text is there", html.contains("Blender", ignoreCase = true))
+        // The words Reader View shows (a picture's alt text goes with its tag).
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(html), " ")
+        assertFalse("no caption of a dropped picture: ${shown.substringBefore("Film poster").takeLast(300)}", shown.contains("Film poster"))
+        // Nor the infobox's loose title and rows (find-reader.svg shows none).
+        assertFalse("no infobox rows: ${shown.substringBefore("Running time").takeLast(300)}", shown.contains("Running time"))
+        assertFalse(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml("<figure><img src=a.png><figcaption>Film poster</figcaption></figure><p>Text</p>").contains("Film poster"))
+        rule.onNodeWithTag("reader-strip").assertExists()
+        rule.onNodeWithContentDescription("Text settings").performClick()
+        waitFor("Reader View text")
+        rule.onNodeWithContentDescription("Larger text").performClick()
+        waitFor("110%")
+        rule.onNodeWithContentDescription("Smaller text").performClick()
+        waitFor("100%")
+        // Each colour choice is filled with its reading colours and picks them (find-reader.svg, third).
+        rule.onNodeWithTag("reader-colors:Sepia").performClick()
+        waitUntil { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("hdm", android.content.Context.MODE_PRIVATE).getString("readerColors", null) == "Sepia" }
+        rule.onNodeWithTag("reader-colors:Light").performClick()
+    }
+
+    /**
+     * An article laid out in a table that holds pictures, inside a wrapper whose class names captions (paulgraham.com's
+     * desktop essays; phones get its table-free mobile page, so hd-mock's copy is the test) still opens in Reader View
+     * with its text: only an infobox, or a caption itself, goes (the Reviewer, #118: dropping every table with a
+     * picture left Reader View empty, and nothing happened).
+     */
+    @Test fun readerViewKeepsAnArticleLaidOutInATableWithPictures() {
+        browse()
+        open("$L/browse/table-article.html") { it.contains("table-article") }
+        waitUntil(30) { page.readable }
+        rule.runOnUiThread { page.readerView(true) }
+        runCatching { waitUntil(30) { page.reader != null } }.onFailure { throw AssertionError("no Reader View for a table-laid article", it) }
+        val shown = Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(page.reader!!.html), " ")
+        assertTrue("the essay's text is there: ${shown.take(300)}", shown.contains("Part 1, on curiosity") && shown.contains("Part 12, on rest"))
     }
 
     /** Back at a tab's first page shows the tab that opened it and closes this one [100]: a link that opens a new tab. */
@@ -1953,7 +2031,10 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("address").assertExists()
     }
 
-    /** A page's drop-down list [77] opens as the app's own choice box; the choice reaches the page. */
+    /**
+     * A page's drop-down list [77] opens as the app's own choice box, titled with the list's own label (prompts.svg's
+     * "Version"; features.html's aria-label "Release"); the choice reaches the page.
+     */
     @Test fun aDropDownListOpensAsAChoiceAndThePageGetsIt() {
         browse()
         open(featuresUrl)
@@ -1963,8 +2044,32 @@ class BrowseTest : Base() {
         runCatching { waitUntil(15) { shown(hasText("Plucky Puffin")) } }.onFailure {
             throw AssertionError("no choice box after a tap at $x,$y in ${geckoOnScreen()}: page ${page.url} \"${page.title}\", prompt ${page.prompt}", it)
         }
+        runCatching { waitFor("Release", 10, substring = false) }.onFailure { throw AssertionError("the choice box isn't titled with the list's label: ${page.prompt?.label}", it) }
         rule.onNodeWithText("Plucky Puffin").performClick()
         waitUntil(15) { page.title == "Picked plucky" }
+    }
+
+    /**
+     * Typing in a new tab [84] (new-tab.svg, second): the tiles go, and the suggestions stand over the field nearest
+     * first: the search (the text, then "Search with Google"), then a Favorite, then History, each with its site and kind.
+     */
+    @Test fun typingSuggestsTheSearchNearestTheFieldThenFavoritesThenHistory() {
+        model.places.visit("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop")
+        model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
+        browse()
+        waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
+        waitUntil(10) { shown(hasTestTag("new-tab")) }
+        rule.onNodeWithTag("address").performTextInput("ubu")
+        waitFor("Search with Google", substring = false)
+        waitUntil(10) { !shown(hasTestTag("new-tab")) }
+        waitFor("releases.ubuntu.com · Favorite", substring = false)
+        waitFor("ubuntu.com · History", substring = false)
+        fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+        val search = top("suggestion:ubu")
+        val favorite = top("suggestion:https://releases.ubuntu.com/")
+        val history = top("suggestion:https://ubuntu.com/download/desktop")
+        assertTrue("nearest the field first: search $search, favorite $favorite, history $history", search > favorite && favorite > history)
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
     }
 
     /**
