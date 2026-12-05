@@ -23,6 +23,9 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   drive the worker and pages over the DevTools protocol (Node's `WebSocket`). Its native-messaging host is still the
   user's real `hdm`, so anything that adds (a Download, the page's button) reaches his running app: check up to the
   click, and test adding with the Node harness or a stand-in page (2026-11-14).
+- `tests/extension/button-in-browser.test.js` checks the page's button in headless Edge, with a stand-in native host in
+  the scratch profile's `NativeMessagingHosts` (it answers in place of the real `hdm`): copy it for a case only a
+  browser's drawing shows. It runs on the Mac where Edge is installed, not on GitHub's runners.
 - **YouTube never plays in a headless browser,** and YouTube accepts its token only from a playing player (stream
   protection status 2 = pending, then it stops after about 60 s). Test YouTube in a windowed test Edge started
   off-screen in the background: on the Mac `open -g -n --env HD_DATA_DIR=<test data> -a "Microsoft Edge" --args
