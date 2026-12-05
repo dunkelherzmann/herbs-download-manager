@@ -761,6 +761,19 @@ mod tests {
         };
         assert_eq!(runs(&[(1, 2), (3, 1)], 3), Some(vec![0, 10, 100, 110, 200]));
         assert_eq!(runs(&[(2, 2)], 3), None);
+        // Times in two runs, and chunks at 64-bit places: each run's and each chunk's own numbers.
+        let stsz = [&[0u8; 4][..], &0u32.to_be_bytes(), &3u32.to_be_bytes(), &10u32.to_be_bytes(), &20u32.to_be_bytes(), &30u32.to_be_bytes()].concat();
+        let stts = [&[0u8; 4][..], &2u32.to_be_bytes(), &1u32.to_be_bytes(), &512u32.to_be_bytes(), &2u32.to_be_bytes(), &1024u32.to_be_bytes()].concat();
+        let stsc = [&[0u8; 4][..], &1u32.to_be_bytes(), &1u32.to_be_bytes(), &1u32.to_be_bytes(), &1u32.to_be_bytes()].concat();
+        let co64 = [&[0u8; 4][..], &3u32.to_be_bytes(), &100u64.to_be_bytes(), &200u64.to_be_bytes(), &300u64.to_be_bytes()].concat();
+        let table = [mp4_box(b"stsz", &stsz), mp4_box(b"stts", &stts), mp4_box(b"stsc", &stsc), mp4_box(b"co64", &co64)].concat();
+        let samples = sample_table(&table, Kind::Audio, 1000, MOST_SAMPLES).expect("three samples");
+        assert_eq!(samples.iter().map(|s| (s.dts, s.duration, s.offset, s.size)).collect::<Vec<_>>(), [(0, 512, 100, 10), (512, 1024, 200, 20), (1536, 1024, 300, 30)]);
+        // Runs starting at chunk 1 but then out of order, with a count a walk would agree with: refused all the same.
+        let stsc = [&[0u8; 4][..], &3u32.to_be_bytes(), &[1u32, 1, 1, 3, 1, 1, 2, 1, 1].iter().flat_map(|n| n.to_be_bytes()).collect::<Vec<_>>()].concat();
+        let stts = [&[0u8; 4][..], &1u32.to_be_bytes(), &3u32.to_be_bytes(), &1024u32.to_be_bytes()].concat();
+        let table = [mp4_box(b"stsz", &stsz), mp4_box(b"stts", &stts), mp4_box(b"stsc", &stsc), mp4_box(b"co64", &co64)].concat();
+        assert!(sample_table(&table, Kind::Audio, 1000, MOST_SAMPLES).is_none());
         // Out of order, or the same chunk twice: damage, whichever run a lookup would pick.
         assert_eq!(runs(&[(1, 1), (3, 1), (2, 1)], 3), None);
         assert_eq!(runs(&[(1, 1), (1, 2)], 3), None);
@@ -769,12 +782,21 @@ mod tests {
         std::fs::write(&path, whole_file(b"ftyp")).unwrap();
         assert!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 1).is_err());
         assert_eq!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 2).unwrap()[0].samples.len(), 2);
+        // Two tracks of two: within four, not three (the second gets what the first left).
+        std::fs::write(&path, whole_file_of(b"ftyp", 2)).unwrap();
+        assert!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 3).is_err());
+        assert_eq!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 4).unwrap().len(), 2);
         std::fs::remove_file(&path).ok();
     }
 
     /// A whole file by hand: its file type, its media in a box with a 64-bit size, and its index last, sized "to the
     /// end" (0), with version-1 headers (64-bit times) for the movie, the track and its media.
     fn whole_file(first: &[u8; 4]) -> Vec<u8> {
+        whole_file_of(first, 1)
+    }
+
+    /// `whole_file` with its track `traks` times over (the same samples each time).
+    fn whole_file_of(first: &[u8; 4], traks: usize) -> Vec<u8> {
         let v1 = |kind: &[u8; 4], body: &[u8]| mp4_box(kind, &[&[1u8, 0, 0, 0][..], body].concat());
         let mvhd = v1(b"mvhd", &[&[0u8; 16][..], &600u32.to_be_bytes(), &[0u8; 88]].concat());
         let tkhd = v1(b"tkhd", &[&[0u8; 16][..], &7u32.to_be_bytes(), &[0u8; 64], &(160u32 << 16).to_be_bytes(), &(90u32 << 16).to_be_bytes()].concat());
@@ -787,7 +809,7 @@ mod tests {
         let mdia = mp4_box(b"mdia", &[mdhd, hdlr, mp4_box(b"minf", &stbl)].concat());
         let elst = mp4_box(b"elst", &[&[0u8; 4][..], &1u32.to_be_bytes(), &1200u32.to_be_bytes(), &0u32.to_be_bytes(), &[0, 1, 0, 0]].concat());
         let trak = mp4_box(b"trak", &[tkhd, mp4_box(b"edts", &elst), mdia].concat());
-        let mut moov = mp4_box(b"moov", &[mvhd, trak].concat());
+        let mut moov = mp4_box(b"moov", &[mvhd, trak.repeat(traks)].concat());
         moov[..4].copy_from_slice(&0u32.to_be_bytes());
         let mdat = [&1u32.to_be_bytes()[..], b"mdat", &36u64.to_be_bytes(), &[0u8; 20]].concat();
         [mp4_box(first, b"isom\0\0\0\0"), mdat, moov].concat()
