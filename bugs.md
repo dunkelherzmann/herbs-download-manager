@@ -315,7 +315,7 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - Proven live on 2026-12-05 with 0.2.238 on each desktop: a test copy of the app and a headless Edge with the extension (1.49) on the reel, MKV, AAC and MP3 chosen back to back; each made a file of its own, checked with ffprobe (Matroska with H.264 and AAC; `.m4a` with AAC; `.mp3`). Signed out, the reel's page carries its manifest in its HTML rather than a data reply, so the test passed it to the extension as the page's own script does; on Windows the extension's messages went to the portable `hdm.exe` through a local stand-in, as Edge there only starts the registered one.
+  - Proven live on 2026-12-05 with 0.2.238 on each desktop: a test copy of the app and a headless Edge with the extension (1.49) on the reel, MKV, AAC and MP3 chosen back to back; each made a file of its own, checked with ffprobe (Matroska with H.264 and AAC; `.m4a` with AAC; `.mp3`). Signed out, the reel's page carries its manifest in its HTML rather than a data reply, and the test injected it into the extension (which normally reads such a manifest itself when the list opens; whether it lists this reel without the injection wasn't shown) and chose the formats through the extension's code, not by clicking; on Windows the extension's messages went to the portable `hdm.exe` through a local stand-in, as Edge there only starts the registered one.
 - [ ] **Android: two Vimeo tests in BrowseTest fail now and then in a full run** (*found in testing* 2026-12-05, session 45's suite on f6e4be4). In the full run `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` timed out (120 s) and `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac` found Vimeo's streams not listed; both passed run alone right after. The cause (Vimeo's page, the full run's state) isn't found yet.
   - [ ] Android
 - [x] **A language test fails now and then on Windows with "Access is denied"** (*found in testing* 2026-12-05, session 3 on GitHub's Windows run of #122; main passed the same code). `an_import_keeps_good_texts_and_names_what_it_left_out` (`core/src/language.rs`): the tests named their scratch folders by process id and clock time, and two threads can read the same time (Windows 11: 2,870 of 40,000 names asked for in rounds of eight were given out twice), so one test could remove its folder while another still wrote in it. The folders are now numbered (#123). The app itself wasn't affected.
@@ -496,3 +496,22 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Slow-mirror handoff: a line that slows at a download's end can still cost two reconnects** (*found in review* 2026-12-05, #145's Adversary; low). With no change of speed limit, a connection tries two finished sources before their figures are forgotten (once per finished source before #145). No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
