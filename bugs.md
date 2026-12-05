@@ -426,21 +426,21 @@ No bugs reported yet.
   - [ ] Android
 - [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow; at large text History's Clear History button sits under its search field. The tab button's count is part of its icon and keeps the icon's size.
   - [x] Android
-- [x] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second. The line breaks between its parts and drops the "·" there. Fixed in #PR.
+- [x] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second. The line breaks between its parts and drops the "·" there. Fixed in #147.
   - [x] Android
 - [x] **Android: at the largest font size an empty screen's explanation ran behind the commands** (*found in review* 2026-12-05, the check of #142's pictures). Sign-ins on a narrow phone stopped at "para sus", the rest out of reach. Fixed in #142: empty screens scroll; `MainScreenTest.atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd` failed before and passes.
   - [x] Android
-- [x] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…". At large text the page's name takes two lines and the time a line of its own where one can't hold both. Fixed in #PR.
+- [x] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…". At large text the page's name takes two lines and the time a line of its own where one can't hold both. Fixed in #147.
   - [x] Android
 - [x] **Android: at the largest font size the search's result line cut the word searched** (*found in review* 2026-12-05, the Designer on #142's pictures). “1 de 2 descargas contienen “te…”. Fixed in #142: the line takes up to four lines at large text.
   - [x] Android
-- [x] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold. Every empty screen's heading is semibold. Fixed in #PR.
+- [x] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold. Every empty screen's heading is semibold. Fixed in #147.
   - [x] Android
 - [ ] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads “ninguna todavía” (should be “ninguno”); History's search result reads “1 de 1 página contienen” (“contiene”); the menu path breaks between ☰ and ▸.
   - [ ] Android
-- [x] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt). The two lines are stacked, whatever their height. Fixed in #PR.
+- [x] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt). The two lines are stacked, whatever their height. Fixed in #147.
   - [x] Android
-- [x] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text. It takes as many lines as it needs (it was cut at the normal size too). Fixed in #PR.
+- [x] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text. It takes as many lines as it needs (it was cut at the normal size too). Fixed in #147.
   - [x] Android
 - [ ] **A failed machine check loses the window pictures it wrote** (*found in review* 2026-12-05, #140's Reviewer; low). `scripts/check-worker.sh` removes the worker's check folder even after a failure, and egui_kittest's `.new.png` and `.diff.png` go with it; only the log is kept. Copy them to `.build/check/failed/` before the removal when the run fails.
   - [ ] Linux
