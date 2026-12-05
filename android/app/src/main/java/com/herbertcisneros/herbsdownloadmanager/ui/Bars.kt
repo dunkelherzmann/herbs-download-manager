@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.herbertcisneros.herbsdownloadmanager.browser.Browser
+import androidx.compose.material3.LocalTextStyle
 
 /**
  * A tab that isn't a web page (layout.md [101–104]): the title row at the top, the content, the tab's own things over
@@ -111,9 +112,11 @@ fun TitleRow(
                 if (subtitle == null) Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                    // Two lines at the largest text sizes, where one can't hold it: the row grows with them.
-                    Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (largeText()) 2 else 1, overflow = TextOverflow.Ellipsis,
-                         lineHeight = 15.sp, modifier = Modifier.testTag("subtitle"))
+                    // More lines at the largest text sizes, where one can't hold it: the row grows with them.
+                    val style = LocalTextStyle.current.copy(fontSize = 12.5.sp, lineHeight = 15.sp)
+                    val color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (largeText()) PartsText(subtitle, style, color, Modifier.testTag("subtitle"))
+                    else Text(subtitle, Modifier.testTag("subtitle"), color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             end()

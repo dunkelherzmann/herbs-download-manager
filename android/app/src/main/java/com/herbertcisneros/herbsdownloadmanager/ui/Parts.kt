@@ -83,6 +83,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.herbertcisneros.herbsdownloadmanager.core.FileKind
 import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 
 /** How an icon-only button is drawn: bare, framed like ☰ (a rounded outline), or round and tinted (a row's ⏸ ▶ ↻). */
 enum class Look { Plain, Framed, Round }
@@ -379,6 +382,28 @@ fun SegmentBar(segments: List<SegmentInfo>, size: ULong?, fraction: Double?, mod
 @Composable
 fun Secondary(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, lines: Int = 1) =
     Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** "a · b · c" over lines no wider than `fits` takes: a break falls between two parts, and the "·" there goes. */
+private fun betweenParts(text: String, fits: (String) -> Boolean): String {
+    val lines = mutableListOf<String>()
+    for (part in text.split(" · ")) {
+        val joined = lines.lastOrNull()?.let { "$it · $part" }
+        if (joined != null && fits(joined)) lines[lines.lastIndex] = joined else lines.add(part)
+    }
+    return lines.joinToString("\n")
+}
+
+/** A line of parts ("Nothing downloading · Queue stopped") that, where large text can't hold it, takes more lines. */
+@Composable
+fun PartsText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val width = constraints.maxWidth
+        val shown = betweenParts(text) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= width }
+        // Four lines: a part longer than a line (a long site's name) wraps and the part after it still shows.
+        Text(shown, modifier, color = color, style = style, maxLines = 4, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 /** Whether the phone's text is larger than normal: where a line may take two, and a row may grow. */
 @Composable

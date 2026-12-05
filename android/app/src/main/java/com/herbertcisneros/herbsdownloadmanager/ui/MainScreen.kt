@@ -189,9 +189,10 @@ fun MainScreen(ui: Ui) {
             VpnNote(ui)
             when {
                 rows.isEmpty() -> Empty()
-                shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(t("main.nothingHere"), style = MaterialTheme.typography.titleMedium)
-                    Secondary(filterName(filter), Modifier.padding(top = 48.dp))
+                shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center,
+                                          horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(t("main.nothingHere"), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Secondary(filterName(filter), Modifier.padding(top = 4.dp))
                 }
                 // Nothing floats over the list any more: it ends just above the bars.
                 else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -319,7 +320,7 @@ fun openVpnSettings(ctx: android.content.Context) {
 @Composable
 private fun Empty() =
     // The block sits in the upper part of the list, nearer the header than the middle.
-    EmptyPlaces(Icons.Outlined.Add, t("main.noDownloads"), t("main.emptyHint"), above = 0.5f, titleWeight = null)
+    EmptyPlaces(Icons.Outlined.Add, t("main.noDownloads"), t("main.emptyHint"), above = 0.5f)
 
 /**
  * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,

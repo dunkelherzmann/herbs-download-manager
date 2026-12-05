@@ -303,6 +303,64 @@ class ShotsTest : Base() {
         shot("en-trash-normal-picked")
     }
 
+    /** The large-text lows left from #142, in English and Spanish (SHOTS_TEST=largeTextLowsPictures): the header's
+     *  status line, a History row, an empty filter, the locked Sign-ins, and the empty screens' headings. */
+    @Test fun largeTextLowsPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+        fun ui() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        fun screen(name: String, s: com.herbertcisneros.herbsdownloadmanager.ui.Screen) {
+            onMain { ui().go(s) }
+            Thread.sleep(800)
+            shot(name)
+            rule.runOnUiThread { ui().back() }
+            rule.waitForIdle()
+        }
+        val history = com.herbertcisneros.herbsdownloadmanager.ui.Screen.History
+        val favorites = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites
+        val signIns = com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns
+        shot("en-empty-downloads")
+        screen("en-empty-history", history)
+        screen("en-empty-favorites", favorites)
+        model.places.visit("https://example.com/", "Example Domain")
+        model.core.createAdminPassword("correct horse")
+        model.core.lockSignIns()
+        fontScale(2f) {
+            for (lang in listOf("en", "es")) {
+                onMain { Words.pick(ctx, model.dataDir.path, lang) }
+                relaunch()
+                onMain { ui().home() }
+                Thread.sleep(1000)
+                shot("$lang-status-large")
+                narrowPhone {
+                    shot("$lang-status-large-narrow")
+                    screen("$lang-history-large-narrow", history)
+                    screen("$lang-signins-locked-large-narrow", signIns)
+                }
+                screen("$lang-history-large", history)
+                screen("$lang-signins-locked-large", signIns)
+            }
+            onMain { Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+            addDirect("$NR/test.bin", start = false)
+            onMain { ui().home() }
+            waitFor("test.bin")
+            for (lang in listOf("en", "es")) {
+                onMain { Words.pick(ctx, model.dataDir.path, lang) }
+                relaunch()
+                waitFor("test.bin")
+                onMain { model.setFilter(com.herbertcisneros.herbsdownloadmanager.core.Filter.FINISHED) }
+                Thread.sleep(800)
+                shot("$lang-nothing-here-large")
+                narrowPhone { shot("$lang-nothing-here-large-narrow") }
+                onMain { model.setFilter(com.herbertcisneros.herbsdownloadmanager.core.Filter.ALL) }
+            }
+            onMain { Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
+        }
+    }
+
     /** About with the "as is" notice and its Licence, in English and Spanish (SHOTS_TEST=aboutPictures). */
     @Test fun aboutPictures() {
         assumeTrue(mode != null)

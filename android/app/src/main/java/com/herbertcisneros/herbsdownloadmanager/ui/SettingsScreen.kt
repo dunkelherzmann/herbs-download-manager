@@ -277,7 +277,7 @@ fun SignInsScreen(ui: Ui) {
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (locked) Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp))
+            if (locked) Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE)
             else if (rows.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.Key, t("settings.noSignIns"),
                             t("settings.noSignInsLine"))

@@ -69,7 +69,7 @@ to facebook's top buttons".
   beside **Clear History…**; a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
   and Sign-ins; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
   Favorites and Site permissions have nothing there, only the row.
-- **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line may take two; the bar's colour, apart from the content as convention 12 asks), only on
+- **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
   tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
   "Trash" over "3 files · 4.1 GB"). No buttons in it; in selection mode it holds ✕ and "2 selected". A web page has
   no top bar (Edge).
@@ -372,7 +372,8 @@ and favorites. It should act as a browser." The address row stays exactly as app
   - A tab [99]. **Title row:** "History" over "7 pages".
   - **Over the button row:** **Search History** (a 40 dp field, as Search downloads) and **Clear History…** [50] beside it (under it at large text, so the field keeps its width).
   - **The list:** newest first, grouped by day under "Today", "Yesterday", then the weekday and date. Each row: the
-    site's small icon, the page's title, then site · time. **Tap** opens the page in the browser. **✕** at the right
+    site's small icon, the page's title, then site · time (at large text the title takes up to two lines, and the time
+    its own where one line can't hold both). **Tap** opens the page in the browser. **✕** at the right
     end removes that page at once, with "“Blender 4.3” removed" and **Undo** [53].
   - **Search** works as in Downloads: the field rides on the keyboard with ✕, the list shows only the pages
     whose title or address holds the text, with "3 of 7 pages hold “ubuntu”" under them.
