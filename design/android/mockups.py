@@ -2501,8 +2501,28 @@ def found_sheet(p, X, Y, badges=True, removed=False, room=0):
     return dict(top=top, ys=ys, x=xs, foot=foot)
 
 
+def found_fab(p, cx, cy, n):
+    """Found on this page folded (long press) into a round button: the find glyph with the count in a chip, past 99
+    read as 99+; with none found, outlined and dimmed with no chip."""
+    c = p.c
+    if n:
+        p.circ(cx, cy, 20, c["acc"])
+    else:
+        p.circ(cx, cy, 19.4, c["bg"], c["line"], 1.2)
+    p.o.append(f'<g transform="translate({cx - 11.4},{cy - 11.4}) scale(0.95)" fill="none" '
+               f'stroke="{"#ffffff" if n else c["off"]}" stroke-width="2.4" stroke-linecap="round">'
+               '<line x1="3" y1="7" x2="9" y2="7"/><line x1="3" y1="12" x2="8" y2="12"/>'
+               '<line x1="3" y1="17" x2="11" y2="17"/><circle cx="15.5" cy="11.5" r="4"/>'
+               '<line x1="18.5" y1="14.5" x2="21.5" y2="17.5"/></g>')
+    if n:
+        s = str(n) if n < 100 else "99+"
+        w = 16 + 6.5 * (len(s) - 1)
+        p.r(cx + 14 - w / 2, cy - 22, w, 16, c["chipsel"], c["bg"], rx=8, sw=1.5)
+        p.t(cx + 14, cy - 10.2, s, 10.5, c["text"], "middle", bold=True)
+
+
 def browser(c):
-    p = new_pic(c, 6)
+    p = Pic(px(6) + PW + 30 + 220, PH + 90, c)   # seven phones and the folded button's other counts beside them
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "A page's tab: the bars at the bottom, as Edge"))
@@ -2570,6 +2590,31 @@ def browser(c):
                                           "off until Reload or another page)"])
     p.badge(X + PW - 14, f["ys"] - 40, 106)
     gesture_bar(p, X, Y)
+    X = px(6)
+    phone(p, X, Y, cap(c, "Found folded (long press): 5 found"))
+    page(p, X, Y)
+    o = edge_bar(p, X, Y, found=None)
+    fx, fy = X + PW - 32, o["top"] - 30
+    found_fab(p, fx, fy, 5)
+    p.badge(fx - 40, fy, 64)
+    gesture_bar(p, X, Y)
+    # Beside the phones (drawn over the page around them): the folded button's other counts, on a bit of page.
+    o, p.o = p.o, p.late
+    x0 = X + PW + 50
+    for y, n, what, how in ((250, 0, "none found", "outlined, dimmed, no badge"),
+                            (470, 120, "past 99", "the badge reads 99+")):
+        p.r(x0, y, 190, 120, c["bg"], c["line"], rx=14)
+        p.r(x0 + 14, y + 18, 96, 10, c["line"], rx=4, op=0.6)
+        p.r(x0 + 14, y + 38, 70, 10, c["line"], rx=4, op=0.6)
+        p.path(f"M{x0},{y + 86} H{x0 + 190} V{y + 106} A14 14 0 0 1 {x0 + 176},{y + 120} H{x0 + 14} "
+               f"A14 14 0 0 1 {x0},{y + 106} Z", c["hdr"])
+        p.l(x0, y + 86, x0 + 190, y + 86, c["line"], 0.8)
+        found_fab(p, x0 + 158, y + 56, n)
+        p.badge(x0 + 118, y + 56, 64)
+        p.t(x0 + 95, y + 142, what, 13, c["dim"], "middle")
+        p.t(x0 + 95, y + 160, how, 12, c["dim"], "middle")
+    p.t(x0 + 95, Y + PH + 40, cap(c, "Folded: other counts"), 15, c["dim"], "middle")
+    p.o = o
     save(p, "browser")
 
 
