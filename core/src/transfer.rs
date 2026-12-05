@@ -2792,4 +2792,21 @@ mod tests {
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
+
+    #[tokio::test]
+    async fn a_refusal_where_it_was_sent_stops_that_source_coming_first() {
+        let folder = scratch("sent");
+        let job = job(&folder, 32);
+        two_finished(&job, 1_000);
+        assert_eq!(moves(&job, 2).await, 1);
+        job.conns[2].source.store(usize::MAX, Ordering::SeqCst);
+        job.unuse(1);
+        let mut avoid = Some(2);
+        // A refused connection then waits its turn.
+        let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 1, Problem::Refused, &mut avoid)).await;
+        job.hosts.lock().unwrap().clear();
+        assert!(matches!(job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)), Pick::Use(0)));
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }
