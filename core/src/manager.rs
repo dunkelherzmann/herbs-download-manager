@@ -619,9 +619,26 @@ impl Manager {
         };
         // A stream's name is fitted now: it's joined under it at the end (§5.6).
         let name = if stream { name.map(|n| crate::names::fit(&new.folder, &n)) } else { name };
-        let dest = name.as_ref().filter(|_| stream).map(|n| new.folder.join(n));
         let id = {
             let mut slots = self.inner.slots.lock().unwrap();
+            // A stream's name in the format it's saved in may not be the one a clash was asked about (`.mkv` from
+            // `.mp4`): one holding a file already, or held by an unfinished download, gets a number, so nothing is
+            // replaced and two downloads never share a folder of pieces.
+            let name = match name {
+                Some(n) if stream => {
+                    let path = new.folder.join(&n);
+                    let held = path.exists()
+                        || transfer::part_path(&path).exists()
+                        || slots.iter().filter(|s| s.entry.status != Status::Finished).any(|s| {
+                            // A restarted one has no destination again until it's joined: its name still holds.
+                            s.entry.dest.as_deref() == Some(path.as_path())
+                                || s.entry.folder == new.folder && s.entry.name.as_deref() == Some(n.as_str())
+                        });
+                    Some(if held { kept_name(&new.folder, &n, &slots) } else { n })
+                }
+                name => name,
+            };
+            let dest = name.as_ref().filter(|_| stream).map(|n| new.folder.join(n));
             let id = slots.iter().map(|s| s.entry.id).max().unwrap_or(0) + 1;
             slots.push(Slot {
                 entry: Entry {

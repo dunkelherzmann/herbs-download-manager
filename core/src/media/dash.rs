@@ -265,14 +265,17 @@ impl Manifest {
     }
 
     /// The sound an MP3 is made from (§15.9): the best AAC-LC one (`mp4a.40.2`) when the manifest has one, so AC-3,
-    /// E-AC-3 or Opus at a higher rate isn't taken and refused; without one, the best HE-AAC (`mp4a.40.5`,
-    /// `mp4a.40.29`); else the best.
+    /// E-AC-3 or Opus at a higher rate isn't taken and refused; without one, the best sound that already is MP3, kept
+    /// as it came; then the best HE-AAC (`mp4a.40.5`, `mp4a.40.29`); else the best.
     pub fn audio_for_mp3(&self) -> Option<&Representation> {
         let best = |kinds: &[&str]| {
             let is = |r: &&Representation| r.codecs.split(',').any(|c| kinds.iter().any(|k| c.trim().eq_ignore_ascii_case(k)));
             self.audio.iter().filter(is).max_by_key(|r| r.bandwidth)
         };
-        best(&["mp4a.40.2"]).or_else(|| best(&["mp4a.40.5", "mp4a.40.29"])).or_else(|| self.best_audio())
+        best(&["mp4a.40.2"])
+            .or_else(|| best(&super::hls::MP3_CODECS))
+            .or_else(|| best(&["mp4a.40.5", "mp4a.40.29"]))
+            .or_else(|| self.best_audio())
     }
 }
 
@@ -338,9 +341,14 @@ mod tests {
         assert_eq!(m.audio_for_mp3().unwrap().id, "aac", "for an MP3, AAC-LC");
         let m = parse(&mpd(rep("he", 64_000, "mp4a.40.5") + &rep("ec3", 384_000, "ec-3")), &base).unwrap();
         assert_eq!(m.audio_for_mp3().unwrap().id, "he", "with no AAC-LC, HE-AAC");
-        // MP3 sound in MP4 segments isn't saved as MP3 yet (bugs.md), so the HE-AAC is taken over it.
-        let m = parse(&mpd(rep("mp3", 128_000, "mp4a.40.34") + &rep("he", 48_000, "mp4a.40.5")), &base).unwrap();
-        assert_eq!(m.audio_for_mp3().unwrap().id, "he", "the sound that can be made into an MP3");
+        // Sound that already is MP3 is kept as it came, so it's taken over HE-AAC, which would be converted; each way
+        // a manifest names it. AAC-LC still comes first.
+        for name in ["mp4a.40.34", "mp4a.6B", "mp4a.69", "mp3"] {
+            let m = parse(&mpd(rep("mp3", 48_000, name) + &rep("he", 128_000, "mp4a.40.5")), &base).unwrap();
+            assert_eq!(m.audio_for_mp3().unwrap().id, "mp3", "{name}: as it came, over HE-AAC");
+        }
+        let m = parse(&mpd(rep("mp3", 128_000, "mp4a.40.34") + &rep("aac", 48_000, "mp4a.40.2")), &base).unwrap();
+        assert_eq!(m.audio_for_mp3().unwrap().id, "aac", "AAC-LC first");
         let m = parse(&mpd(rep("opus", 160_000, "opus")), &base).unwrap();
         assert_eq!(m.audio_for_mp3().unwrap().id, "opus", "with no AAC-LC, the best (refused later with its reason)");
     }

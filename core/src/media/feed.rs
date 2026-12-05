@@ -245,9 +245,10 @@ fn keep_whole(parts: &Path, dest: &Path, lengths: &[Vec<u64>]) -> Result<PathBuf
     if lengths.len() != 1 || lengths[0].is_empty() {
         return Err(crate::language::text("media.feed.nothing"));
     }
-    std::fs::rename(track_file(parts, 0, false), dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
+    let dest = crate::transfer::free_for(dest.to_path_buf(), dest);
+    std::fs::rename(track_file(parts, 0, false), &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
     let _ = std::fs::remove_dir_all(parts);
-    Ok(dest.to_path_buf())
+    Ok(dest)
 }
 
 /// Joins the stored tracks into `dest` (an `.m4a` when there's only sound; Matroska with `mkv`), then removes the
@@ -287,10 +288,13 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv:
         joiner.finish(&hdpart).map_err(|e| e.to_string())
     };
     match attempt() {
-        Ok(_) => {
-            std::fs::rename(&hdpart, dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
+        Ok(written) => {
+            // MP3 sound is saved as it came, under its own extension.
+            let named = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
+            let dest = crate::transfer::free_for(named, dest);
+            std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             let _ = std::fs::remove_dir_all(parts);
-            Ok(dest.to_path_buf())
+            Ok(dest)
         }
         Err(e) => {
             let _ = std::fs::remove_file(&hdpart);

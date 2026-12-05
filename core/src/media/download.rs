@@ -176,6 +176,9 @@ enum Fetch {
 pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Arc<Progress>, control: Control) -> Outcome {
     let stop = control.begin();
     *progress.name.lock().unwrap() = Some(req.name.clone());
+    if let Some(outcome) = transfer::stop_outcome(&stop) {
+        return outcome;
+    }
     // A stream the browser fetches and hands over piece by piece (YouTube's).
     if super::feed::is_feed_link(&req.url) {
         return super::feed::run(&req.url, &req.folder, &req.name, &req.choice, &progress, &stop).await;
@@ -841,7 +844,8 @@ fn join_parts(
     match attempt() {
         Ok(written) => {
             // MP3 sound is saved as it came, under its own extension.
-            let dest = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
+            let named = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
+            let dest = crate::transfer::free_for(named, dest);
             std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             Ok(dest)
         }
@@ -852,7 +856,7 @@ fn join_parts(
         Err(JoinError::Unsupported(what)) => {
             // MP4 can't hold it: the video playlist's pieces, decrypted, one after the other, as MPEG-TS.
             let _ = std::fs::remove_file(&hdpart);
-            let ts = dest.with_extension("ts");
+            let ts = crate::transfer::free_for(dest.with_extension("ts"), dest);
             let mut out = Vec::new();
             for s in &sources[0] {
                 out.extend(decrypted(s, read(&piece_file(0, s.sequence))?)?);

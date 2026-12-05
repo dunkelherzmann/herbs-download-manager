@@ -278,14 +278,15 @@ const PAUSE: u8 = 1;
 const ABORT: u8 = 2;
 
 impl Control {
-    /// For the stream engine (`media::download`): marks it running and returns what says when to stop.
+    /// For the engines: returns what says when to stop. A control is one run's: a pause that came before the run
+    /// began is still there.
     pub(crate) fn begin(&self) -> watch::Receiver<u8> {
-        self.stop.send_replace(RUN);
         self.stop.subscribe()
     }
 
     pub fn pause(&self) {
-        let _ = self.stop.send(PAUSE);
+        // `send` drops the value while no engine listens yet.
+        self.stop.send_replace(PAUSE);
     }
 
     /// Adds mirrors to the running download; each is checked at once and then gets connections.
@@ -578,8 +579,10 @@ struct Job {
 /// failure, and removed when the download finishes; if the file already holds a state for this link, the download
 /// continues from it (or starts over when it can't resume, or when the `.hdpart` file no longer matches).
 pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, progress: Arc<Progress>, control: Control) -> Outcome {
-    control.stop.send_replace(RUN);
-    let stop = control.stop.subscribe();
+    let stop = control.begin();
+    if let Some(outcome) = stop_outcome(&stop) {
+        return outcome;
+    }
     if reqwest::Url::parse(&req.url).is_err() {
         return Outcome::Failed(text("error.notValidLink"));
     }
@@ -2078,9 +2081,39 @@ pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
         .expect("some numbered name is free")
 }
 
+/// Where a file joined under `wanted`'s name is put: there, unless a file is already there, or a download under way
+/// holds the name (`own` is the name this one was joining under, whose part file is its own): then a free numbered
+/// name. Nothing is ever replaced.
+pub fn free_for(wanted: PathBuf, own: &Path) -> PathBuf {
+    if !wanted.exists() && (wanted == own || !part_path(&wanted).exists()) {
+        return wanted;
+    }
+    match (wanted.parent(), wanted.file_name()) {
+        (Some(folder), Some(name)) => unique_path(folder, &name.to_string_lossy()),
+        _ => wanted,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_joined_file_goes_under_its_name_unless_that_is_held() {
+        let dir = std::env::temp_dir().join(format!("hd-free-for-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (own, other) = (dir.join("a.m4a"), dir.join("a.mp3"));
+        // Its own part file doesn't hold its own name; nothing holds the other.
+        std::fs::write(part_path(&own), b"").unwrap();
+        assert_eq!(free_for(own.clone(), &own), own);
+        assert_eq!(free_for(other.clone(), &own), other);
+        // Another download's part file does hold it, and so does a file.
+        std::fs::write(part_path(&other), b"").unwrap();
+        assert_eq!(free_for(other.clone(), &own), dir.join("a (2).mp3"));
+        std::fs::write(&own, b"").unwrap();
+        assert_eq!(free_for(own.clone(), &own), dir.join("a (2).m4a"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// A job over two sources with three connections receiving: 0 on the first, 1 and 2 on the second, driven tick
     /// by tick by hand.
