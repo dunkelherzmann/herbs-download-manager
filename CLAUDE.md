@@ -69,6 +69,8 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
   `HD_DOWNLOADS_DIR`) set to a scratch folder: it keeps its own list and its own UI settings. Read windows by the
   test copy's pid (`CGWindowListCopyWindowInfo`), or with computer-use when his copy isn't running.
   `app/scripts/build-mac.sh --install` leaves his running copy alone; the new build loads at his next launch.
+  A test copy's window looks like his app: he took one's test downloads ("Facebook mp3.mp3") for a bug (2026-12-05).
+  Name test downloads as tests ("TEST reel as AAC") and quit the test copy as soon as its check is done.
 - Keys in a Mac test copy: Master Control's `click`/`key` with `window` answer `focus_refused` for it (2026-11-27),
   though `lsappinfo front` shows its pid in front. Bring it forward with a real click at a point of a screenshot of its
   window (no `window`), press its buttons with `press`, and send keys with System Events (`key code N`) only after
