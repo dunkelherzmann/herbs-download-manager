@@ -328,13 +328,37 @@ No bugs reported yet.
 - [x] **Desktop: the third-party notices left out the Inter font** (*found in review* 2026-12-05). The Linux and Windows apps have Inter built in (`app/src/theme.rs`; SIL Open Font License 1.1), but `THIRD-PARTY-NOTICES.md` listed only LAME and Symphonia, and its introduction and the README's licence paragraph counted only the MP3 libraries. The notices now have an Inter section with the copyright line and the full licence, and both introductions mention it. The packages not carrying the file is the next entry. Fixed in #127.
   - [x] Linux
   - [x] Windows
-- [ ] **Desktop: the packages don't carry the third-party notices** (*found in review* 2026-12-05). The Linux and Windows packages copy only `LICENSE` (`app/packaging/linux/install.sh`, `app/scripts/build-linux.sh`, `app/scripts/package-windows.ps1`) and the Mac app's build copies neither, so a copy of the app comes without the notices for LAME or Inter, which their licences ask for. #121 puts the file into the Android app only and leaves the desktop packages as a follow-up.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: the packages don't carry the third-party notices** (*found in review* 2026-12-05). The Linux and Windows packages copy only `LICENSE` (`app/packaging/linux/install.sh`, `app/scripts/build-linux.sh`, `app/scripts/package-windows.ps1`) and the Mac app's build copies neither, so a copy of the app comes without the notices for LAME or Inter, which their licences ask for. #121 puts the file into the Android app only and leaves the desktop packages as a follow-up. Fixed in #121: every desktop package now carries `LICENSE` and `THIRD-PARTY-NOTICES.md`, the Inter entry included. Built and looked inside on 2026-12-05 at cbbad84, the file the same as the repository's: the Mac `.app` from the zip (`Contents/Resources`), a test Flatpak (`share/licenses`) and the Windows zip and a test installer's installed folder; the Linux binary's archive rebuilt and compared at c7d0a0d. The release workflow's own zip and the new checks in `release.sh` and `release-windows.yml` haven't run yet.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Desktop: the third-party notices leave out egui's own fonts** (*found in review* 2026-12-05). eframe's default fonts are on, so every desktop build has Hack, Ubuntu Light and `egui-icons.ttf` (five glyphs of emoji-icon-font, MIT) built in from the `epaint_default_fonts` crate, whose `fonts` folder holds their licence texts, and `THIRD-PARTY-NOTICES.md` names none of them.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
 - [x] **A mutation run's memory watchdog could kill another worktree's tests, and a force-killed run left its copy of the tree behind** (*found in review* 2026-12-05, the Reviewer's notes on #124). The watchdog picked the processes to watch by the start of the copy's folder name, `cargo-mutants-<folder>-`, so a run in `foo` also watched the copies of a sibling worktree `foo-bar`; it now takes only names that run straight from that start to `.tmp`. A run killed with SIGKILL couldn't remove its snapshot in the temporary folder; snapshots are now named after their run's pid, and the next run removes those whose run has gone and that no process still uses.
   - [x] Mac
+- [x] **MP3: sound carrying loudness metadata came out at another level** (*found in review* 2026-12-05, #121 before it merged). FDK AAC brings such sound to -24 dB by default: AAC marked as 16 dB below full scale came out 8 dB quieter. It is told not to. Fixed in #121.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] **MP3: a mostly damaged sound became an MP3 of stand-in sound and the source was removed** (*found in review* 2026-12-05, #121 before it merged). A sound of which more than one block in 20 can't be decoded is now refused with the reason, and the file stays. Fixed in #121.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [x] **MP3: an HE-AAC sound with a damaged first block was refused whole** (*found in review* 2026-12-05, #121 before it merged). The decoder gives no usable block for it; it is now left out and the rest converted. Fixed in #121.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

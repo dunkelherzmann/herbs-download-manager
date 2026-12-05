@@ -214,7 +214,6 @@
   "media.mp3.notDecodable": "Este sonido no se puede convertir en MP3: solo el sonido AAC se puede (su códec se guarda tal como llegó).",
   "media.mp3.noSound": "El archivo no tiene sonido del que hacer un MP3.",
   "media.mp3.tooManyChannels": "El sonido tiene más de dos canales y un MP3 solo admite dos: se guarda tal como llegó.",
-  "media.mp3.heAac": "El sonido es HE-AAC, que no se puede convertir en un MP3 tan bueno como llegó: se guarda tal como llegó.",
   "media.mp3.changes": "El sonido cambia de frecuencia o de canales a mitad, así que no se puede hacer un solo MP3.",
   "media.mp3.damaged": "El sonido está dañado y no se puede convertir en MP3: {error}",
   "media.mp3.encoder": "El codificador de MP3 se detuvo: {error}",

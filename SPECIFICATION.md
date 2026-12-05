@@ -566,18 +566,20 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   extension's **Sound as MP3**, `hdm add --mp3` and the add request's `mp3` (MCP `mp3`). It is sound only, named
   `.mp3` from the start. Sound that already is MP3 is kept as it came, never re-encoded. Any other sound is saved
   first as sound only would save it, then converted by the shared core while the row shows Finishing, and the
-  `.m4a` goes (`core/src/media/mp3.rs`). The sound is decoded with Symphonia (pure Rust), and LAME, built into the
-  app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
+  `.m4a` goes (`core/src/media/mp3.rs`). Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
+  version, built into the app from `third-party/fdk-aac`) decodes the AAC, whatever its kind: AAC-LC, and HE-AAC v1
+  and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (Herbert, 2026-12-05: "Yes, add
+  it"). The sound keeps its level: the loudness and dynamic-range settings AAC can carry aren't applied. LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
   rate (48 kHz at most, MP3's highest) and channels, with LAME's tag in front. That tag gives the encoder's lead-in
   and padding, so the MP3 plays exactly as long as the source. "The same quality as the source" is held by the
   core's tests on real YouTube sound (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
   (36.4 dB against 36.5). V0's bitrate follows the sound, as ffmpeg's does: 231 kb/s for a song from YouTube's 128
   kb/s AAC-LC, 97 kb/s for "Me at the zoo"'s plain speech. A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
-  example streams) gives its AAC-LC version for an MP3, even at a lower rate. Sound the app can't make as good as it
+  example streams) gives its AAC-LC version for an MP3, even at a lower rate, and without one its HE-AAC. Sound the app can't make as good as it
   came is refused with the reason, and the file stays as it was saved (a stream's as `.m4a`, never an MP4 under an
   `.mp3` name):
-  - HE-AAC, because only its half-rate core decodes here;
   - more than two channels, because an MP3 holds two;
+  - damaged sound, of which more than one block in 20 can't be decoded (less than that is filled in, as players do);
   - other codecs (Opus, Vorbis…).
 
   Every other path still saves what the site sent, untouched.
@@ -783,6 +785,9 @@ with a dark blue rim. `icon/make.sh` draws it for every platform: `app/packaging
 | Windows 11 | Herb's DM (`app/`, Rust, egui) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`app/packaging/windows/installer`, Inno Setup; no administrator rights), for all users by `app/packaging/windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
 | Linux | Herb's DM (`app/`, Rust, egui) over the shared core, Flatpak `org.herbsdownloadmanager.app` | Built on Linux |
 
+- **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
+  FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
+  binary's archive, and the Windows zip and installed folder.
 - **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 apps tried before it
   were removed on 2026-12-05 (his words: "the egui version of the app should be the only version"). Every line of
   Part II is to be checked again on it (enhancements.md, 2026-12-05).
@@ -1216,6 +1221,7 @@ Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
 
 - **The app:** Jetpack Compose over the core, through UniFFI's Kotlin bindings (`ffi/`), for Android phones; built
   on the Mac (the core with `cargo-ndk`, the app with Gradle) and tested on the Mac's emulator (`docs/agents/android.md`).
+  The APK carries `LICENSE` and `THIRD-PARTY-NOTICES.md` in its assets.
   Not published yet: About says it is a local build.
 - **About** (☰ ▸ About Herb's Download Manager, a dialog): the desktop's About (icon, name, versions, the line about
   the app, author, the project's link), the Android build's note, then the "as is" notice's short form: "Provided as

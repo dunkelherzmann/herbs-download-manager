@@ -49,9 +49,12 @@ fn played(path: &Path) -> (u32, usize, Vec<f32>) {
 }
 
 /// How close `ours` is to `source`, in dB (signal over the difference); `ours` may start up to 3000 samples late.
+/// The lag is found on 4,096 samples a quarter of the way in: a sound's start can be too quiet to tell.
 fn snr(source: &[f32], ours: &[f32]) -> f64 {
-    let error = |lag: usize, n: usize| -> f64 { (0..n).map(|i| (source[i] - ours[i + lag]) as f64).map(|d| d * d).sum() };
-    let lag = (0..3000).min_by(|&a, &b| error(a, 4096).total_cmp(&error(b, 4096))).unwrap();
+    let error = |lag: usize, from: usize, n: usize| -> f64 { (from..from + n).map(|i| (source[i] - ours[i + lag]) as f64).map(|d| d * d).sum() };
+    let quarter = source.len() / 4;
+    let lag = (0..3000).min_by(|&a, &b| error(a, quarter, 4096).total_cmp(&error(b, quarter, 4096))).unwrap();
+    let error = |lag: usize, n: usize| error(lag, 0, n);
     let n = source.len().min(ours.len() - lag);
     let signal: f64 = source[..n].iter().map(|&v| (v as f64) * (v as f64)).sum();
     10.0 * (signal / error(lag, n)).log10()
@@ -85,8 +88,8 @@ fn youtube_sound_becomes_an_mp3_as_good_as_ffmpeg_and_lame_make() {
 
     let ffmpeg = ffmpeg();
     let reference = source_samples(ffmpeg.as_deref(), &sample("youtube.m4a"));
-    // Symphonia decodes YouTube's AAC as ffmpeg does, to within rounding.
-    assert!(snr(&reference, &source.channels[0]) > 100.0, "{:.1} dB", snr(&reference, &source.channels[0]));
+    // FDK AAC decodes YouTube's AAC as ffmpeg does, to within 16-bit rounding (fdk_aac_decodes_aac_lc_as_symphonia_did).
+    assert!(snr(&reference, &source.channels[0]) > 60.0, "{:.1} dB", snr(&reference, &source.channels[0]));
     let ours_snr = snr(&reference, &ours);
     assert!(ours_snr > 25.0, "{ours_snr:.1} dB");
     let Some(ffmpeg) = ffmpeg else {
@@ -109,6 +112,46 @@ fn youtube_sound_becomes_an_mp3_as_good_as_ffmpeg_and_lame_make() {
     let their_kbps = std::fs::metadata(&theirs).unwrap().len() as f64 * 8.0 / seconds / 1000.0;
     eprintln!("ours {kbps:.0} kb/s, ffmpeg+LAME V0 {their_kbps:.0} kb/s");
     assert!(kbps >= their_kbps * 0.95, "ours {kbps:.0} kb/s, ffmpeg+LAME V0 {their_kbps:.0}");
+}
+
+/// FDK AAC took over AAC-LC from Symphonia's decoder (2026-12-05) to decode HE-AAC too: on YouTube's AAC-LC the two
+/// give the same sound, sample for sample to within rounding, on every machine (Symphonia's decoder is only in the
+/// tests now).
+#[test]
+fn fdk_aac_decodes_aac_lc_as_symphonia_did() {
+    let (rate, channels, theirs) = played(&sample("youtube.m4a"));
+    let ours = mp3::decode(&sample("youtube.m4a")).unwrap();
+    assert_eq!((rate, channels), (ours.rate, ours.channels.len()));
+    assert_eq!(theirs.len(), ours.channels[0].len(), "as long");
+    // Sample for sample, with no lag: FDK's own delay is taken out. Its samples are as precise as 16-bit ones (FDK
+    // works in fixed point), so they differ from Symphonia's floats by 16-bit rounding, far below what MP3 keeps.
+    let signal: f64 = theirs.iter().map(|&v| (v as f64).powi(2)).sum();
+    let error: f64 = theirs.iter().zip(&ours.channels[0]).map(|(a, b)| ((a - b) as f64).powi(2)).sum();
+    let close = 10.0 * (signal / error).log10();
+    eprintln!("FDK AAC against Symphonia: {close:.1} dB");
+    assert!(close > 60.0, "{close:.1} dB");
+}
+
+/// A reel's sound: HE-AAC with SBR signalled explicitly (object type 5, as Facebook sends it), which Symphonia
+/// couldn't decode, becomes an MP3 at the full 44.1 kHz and as long as the source; where ffmpeg is installed, our
+/// decode is held to its.
+#[test]
+fn he_aac_becomes_an_mp3_at_its_full_rate() {
+    let dir = common::Scratch::new("mp3-he-aac");
+    for name in ["explicit-sbr.m4a", "he-aac-v2.m4a"] {
+        let reel = dir.join(name);
+        std::fs::copy(sample(name), &reel).unwrap();
+        let made = mp3::finish(&reel).unwrap();
+        assert!(mp3::is_mp3(&made) && !reel.exists(), "{name}");
+        let source = mp3::decode(&sample(name)).unwrap();
+        let (rate, channels, ours) = played(&made);
+        assert_eq!((rate, channels), (44_100, 2), "{name}");
+        assert_eq!(ours.len(), source.channels[0].len(), "{name}");
+        let Some(ffmpeg) = ffmpeg() else { continue };
+        let reference = source_samples(Some(&ffmpeg), &sample(name));
+        let close = snr(&reference, &source.channels[0]);
+        assert!(close > 60.0, "{name}: {close:.1} dB from ffmpeg's decode");
+    }
 }
 
 #[test]
@@ -196,7 +239,7 @@ fn a_sound_named_mp3_that_cant_be_saved_is_kept_as_m4a() {
 #[test]
 fn a_refused_sound_stays_as_it_was_saved() {
     let dir = common::Scratch::new("mp3-refused");
-    for name in ["he-aac.m4a", "surround.m4a", "opus.webm"] {
+    for name in ["surround.m4a", "opus.webm", "alac.m4a"] {
         let file = dir.join(name);
         std::fs::copy(sample(name), &file).unwrap();
         assert!(mp3::finish(&file).is_err(), "{name}");

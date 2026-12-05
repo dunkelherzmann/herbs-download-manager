@@ -32,6 +32,8 @@ cp "target/$TARGET/release/herbs-download-manager" "$APP/Contents/MacOS/HerbsDow
 cp "target/$TARGET/release/hdm" "$APP/Contents/MacOS/hdm"
 strip -x "$APP/Contents/MacOS/HerbsDownloadManager" "$APP/Contents/MacOS/hdm"
 cp app/packaging/mac/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The licences of the app and of the third-party code built into it go with every package (SPECIFICATION.md §1).
+cp LICENSE THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

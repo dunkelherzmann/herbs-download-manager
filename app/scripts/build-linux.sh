@@ -62,7 +62,7 @@ case "${1:-}" in
     T="$HOME/.cache/hdm-egui-sdk-target/release"
     NAME="herbs-download-manager-$VERSION-linux-x86_64"
     rm -rf "$OUT/$NAME"; mkdir -p "$OUT/$NAME"
-    cp "$T/herbs-download-manager" "$T/hdm" "$ROOT/LICENSE" "$OUT/$NAME/"
+    cp "$T/herbs-download-manager" "$T/hdm" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$OUT/$NAME/"
     strip "$OUT/$NAME/herbs-download-manager" "$OUT/$NAME/hdm"
     tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
     "$OUT/$NAME/herbs-download-manager" --self-check
