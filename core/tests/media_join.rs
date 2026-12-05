@@ -331,6 +331,18 @@ fn sound_only_in_mp3_is_an_mp3_file() {
     sound_only_same_as_ffmpeg("mp3-ts", "index.m3u8", Written::Mp3);
 }
 
+/// MP3 sound in MP4 segments is saved as the MP3 it is, as MPEG-TS pieces' is (it was written as MP4, which the MP3
+/// converter then refused: bugs.md, 2026-12-05).
+#[test]
+fn sound_only_in_mp3_from_mp4_fragments_is_an_mp3_file() {
+    sound_only_same_as_ffmpeg("mp3-fmp4", "index.m3u8", Written::Mp3);
+}
+
+#[test]
+fn mp3_sound_in_mp4_fragments_joins_the_video() {
+    same_as_ffmpeg("mp3-fmp4", "index.m3u8");
+}
+
 #[test]
 fn sound_only_takes_the_separate_sound_track() {
     sound_only_same_as_ffmpeg("split", "master.m3u8", Written::Mp4);

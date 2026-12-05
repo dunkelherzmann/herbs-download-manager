@@ -8,14 +8,17 @@ V264="-c:v libx264 -profile:v high -bf 2 -g 25 -b:v 60k -x264-params log-level=n
 AAC="-c:a aac -b:a 32k"
 Q="-hide_banner -loglevel error -y"
 HLS="-f hls -hls_time 2 -hls_playlist_type vod"
-rm -rf h264-ts h264-fmp4 hevc-ts mp3-ts split aes
-mkdir h264-ts h264-fmp4 hevc-ts mp3-ts split aes
+rm -rf h264-ts h264-fmp4 hevc-ts mp3-ts mp3-fmp4 split aes
+mkdir h264-ts h264-fmp4 hevc-ts mp3-ts mp3-fmp4 split aes
 ffmpeg $Q $SRC $V264 $AAC $HLS -hls_segment_filename h264-ts/s%d.ts h264-ts/index.m3u8
 ffmpeg $Q $SRC $V264 $AAC $HLS -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 \
     -hls_segment_filename h264-fmp4/s%d.m4s h264-fmp4/index.m3u8
 ffmpeg $Q $SRC -c:v libx265 -tag:v hvc1 -b:v 60k -x265-params log-level=none:bframes=3 -g 25 $AAC $HLS \
     -hls_segment_filename hevc-ts/s%d.ts hevc-ts/index.m3u8
 ffmpeg $Q $SRC $V264 -c:a libmp3lame -b:a 32k $HLS -hls_segment_filename mp3-ts/s%d.ts mp3-ts/index.m3u8
+# The same picture and MP3 sound in MP4 segments (the sound's sample entry is `mp4a`, object type MP3).
+ffmpeg $Q -i mp3-ts/index.m3u8 -c copy $HLS -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 \
+    -hls_segment_filename mp3-fmp4/s%d.m4s mp3-fmp4/index.m3u8
 ffmpeg $Q $SRC -map 0:v -map 1:a $V264 $AAC $HLS -master_pl_name master.m3u8 \
     -var_stream_map "v:0,agroup:aud a:0,agroup:aud,default:yes,language:en" \
     -hls_segment_filename "split/%v_s%d.ts" "split/%v.m3u8"

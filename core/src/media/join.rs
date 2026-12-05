@@ -160,20 +160,19 @@ impl Joiner {
     pub fn finish(mut self, path: &Path) -> Result<Written, JoinError> {
         let sound_only = self.sound_only;
         let wanted = |kind: Kind| !sound_only || kind == Kind::Audio;
-        // Each track, and whether it's MPEG audio from MPEG-TS pieces.
+        // Each track, and whether its sound is MP3 (MPEG audio).
         let mut tracks = Vec::new();
+        let in_mp4 = |t: Track| {
+            let mp3 = mkv::is_mp3(&t.entry);
+            (t, mp3)
+        };
         for source in std::mem::take(&mut self.sources) {
             match source {
                 Source::Unknown => {}
                 Source::Fragments { tracks: t } => {
-                    tracks.extend(t.into_iter().map(|t| (t.track, false)).filter(|(t, _)| !t.samples.is_empty() && wanted(t.kind)))
+                    tracks.extend(t.into_iter().map(|t| t.track).filter(|t| !t.samples.is_empty() && wanted(t.kind)).map(in_mp4))
                 }
-                Source::Whole { tracks: t } => {
-                    tracks.extend(t.into_iter().filter(|t| wanted(t.kind)).map(|t| {
-                        let mp3 = mkv::is_mp3(&t.entry);
-                        (t, mp3)
-                    }))
-                }
+                Source::Whole { tracks: t } => tracks.extend(t.into_iter().filter(|t| wanted(t.kind)).map(in_mp4)),
                 Source::Ts { streams, .. } | Source::Packed { streams } => {
                     for s in streams.into_values().filter(|s| wanted(s.kind())) {
                         let mp3 = s.codec == Codec::Mpeg;
