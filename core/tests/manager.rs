@@ -992,6 +992,9 @@ fn an_early_download_that_just_got_its_final_name_is_no_clash() {
     s.update("/f.bin", |f| f.stall_after = Some(512 * 1024));
     let dir = folder("early-renamed");
     let m = Manager::open(&dir).unwrap();
+    // One connection, so the download can't finish under the test: with more, the others fetched what the silent
+    // answer hadn't sent, and a slow runner found the file already whole.
+    m.set_settings(hd_core::settings::Settings { connections: 1, ..m.settings() });
     let files = dir.join("files");
     let token = m.start_early(&s.url("/f.bin"), &[], &files, Some("f.bin"));
     let until = Instant::now() + Duration::from_secs(20);
