@@ -254,7 +254,8 @@ class ShotsTest : Base() {
         shot("en-downloads-normal-selected")
         onMain { ui().selection.clear() }
         screen("en-detail-normal", detail)
-        screen("en-history-normal", history)
+        screen("en-history-normal-empty", history)
+        screen("en-favorites-normal-empty", com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
         // The largest text.
         fontScale(2f) {
             screen("en-detail-large", detail)

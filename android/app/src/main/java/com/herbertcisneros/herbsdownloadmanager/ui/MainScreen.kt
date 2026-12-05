@@ -183,7 +183,8 @@ fun MainScreen(ui: Ui) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
             if (search.isNotEmpty()) {
-                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                          lines = if (largeText()) 4 else 1)
             }
             VpnNote(ui)
             when {

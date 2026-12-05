@@ -431,3 +431,13 @@ No bugs reported yet.
   - [x] Android
 - [ ] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…".
   - [ ] Android
+- [x] **Android: at the largest font size the search's result line cut the word searched** (*found in review* 2026-12-05, the Designer on #142's pictures). “1 de 2 descargas contienen “te…”. Fixed in #142: the line takes up to four lines at large text.
+  - [x] Android
+- [ ] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold.
+  - [ ] Android
+- [ ] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads “ninguna todavía” (should be “ninguno”); History's search result reads “1 de 1 página contienen” (“contiene”); the menu path breaks between ☰ and ▸.
+  - [ ] Android
+- [ ] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt).
+  - [ ] Android
+- [ ] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text.
+  - [ ] Android

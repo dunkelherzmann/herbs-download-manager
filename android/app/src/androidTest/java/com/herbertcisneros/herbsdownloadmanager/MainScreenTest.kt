@@ -141,6 +141,19 @@ class MainScreenTest : Base() {
         }
     }
 
+    /** At the largest text the search's result line keeps the word searched: it was cut at one line (#142's Designer). */
+    @Test fun atTheLargestTextTheSearchsResultLineIsWhole() {
+        addDirect("$L/small.bin")
+        waitFor("small.bin")
+        fontScale(2f) {
+            narrowPhone {
+                rule.onNodeWithContentDescription("Search downloads").performTextInput("a long search word")
+                rule.waitForIdle()
+                assertWhole(rule.onNodeWithText("a long search word”", substring = true, useUnmergedTree = true))
+            }
+        }
+    }
+
     /** On a narrow phone, in Spanish, History's search pill keeps its height as typing starts: ✕ takes some of its
      *  width, and the unseen hint wrapped there (#142's Reviewer). */
     @Test fun onANarrowPhoneHistorysSearchPillKeepsItsHeightWhileTyping() {
