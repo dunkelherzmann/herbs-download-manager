@@ -143,11 +143,14 @@ fn esds_config(esds: &[u8]) -> Option<(u8, Vec<u8>)> {
     object.map(|o| (o, Vec::new()))
 }
 
-/// Whether a sound sample entry holds MP3 (MPEG audio): `.mp3`, or `mp4a` whose object type says so.
+/// Whether a sound sample entry holds MP3 (MPEG audio): `.mp3`, or `mp4a` whose object type says so: MPEG audio's own,
+/// or MPEG-4 audio whose configuration says layer III (`mp4a.40.34`: the escape 31, then 34 − 32 in six bits).
 pub(crate) fn is_mp3(entry: &[u8]) -> bool {
     match entry.get(4..8) {
         Some(b".mp3") => true,
-        Some(b"mp4a") => child(entry, SOUND, b"esds").and_then(esds_config).is_some_and(|(object, _)| matches!(object, 0x69 | 0x6B)),
+        Some(b"mp4a") => child(entry, SOUND, b"esds").and_then(esds_config).is_some_and(|(object, config)| {
+            matches!(object, 0x69 | 0x6B) || object == 0x40 && matches!(config[..], [0xF8, b, ..] if b & 0xE0 == 0x40)
+        }),
         _ => false,
     }
 }
@@ -178,8 +181,8 @@ fn codec(t: &Track) -> Result<Codec, JoinError> {
         b"mp4a" => {
             let (object, config) = child(e, SOUND, b"esds").and_then(esds_config).ok_or_else(unsupported)?;
             match object {
+                _ if is_mp3(e) => with("A_MPEG/L3", None),
                 0x40 | 0x66 | 0x67 | 0x68 => with("A_AAC", Some(&config)),
-                0x69 | 0x6B => with("A_MPEG/L3", None),
                 _ => return Err(unsupported()),
             }
         }
@@ -909,6 +912,12 @@ mod tests {
         assert_eq!(c(sound_entry(b".mp3", 2, 44_100, None), Kind::Audio).unwrap().0, "A_MPEG/L3");
         assert!(!is_mp3(&sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &ESDS_AAC)))));
         assert!(!is_mp3(&sound_entry(b"Opus", 2, 48_000, Some((b"dOps", &dops)))));
+        // MPEG-4 audio whose AudioSpecificConfig says layer III (object type 34: `mp4a.40.34`).
+        let mut layer3 = ESDS_AAC.to_vec();
+        let asc = layer3.windows(2).position(|w| w == [0x11, 0x90]).unwrap();
+        layer3[asc..asc + 2].copy_from_slice(&[0xF8, 0x40]);
+        assert!(is_mp3(&sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &layer3)))));
+        assert_eq!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &layer3))), Kind::Audio).unwrap().0, "A_MPEG/L3");
         mp3[11] = 0x20;
         assert!(c(sound_entry(b"mp4a", 2, 44_100, Some((b"esds", &mp3))), Kind::Audio).is_err(), "MPEG-4 video in a sound entry");
         assert!(matches!(codec(&t(visual(b"mp4v", None), Kind::Video)), Err(JoinError::Unsupported(_))));

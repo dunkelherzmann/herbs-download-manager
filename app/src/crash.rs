@@ -9,6 +9,10 @@ pub fn install(dir: PathBuf) {
     let system = system();
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        // One the app catches and goes on from (the AAC decoder's, on a damaged sound) is no crash.
+        if hd_core::media::mp3::panic_is_caught() {
+            return before(info);
+        }
         let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".into());
         let place = info.location().map_or_else(|| "unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
         let _ = write(&dir, &system, &what, &place, &std::backtrace::Backtrace::force_capture().to_string());
@@ -101,6 +105,13 @@ mod tests {
         let hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
         install(dir.clone());
+        // A panic the AAC decoder's caller catches isn't a crash: the sound is refused as damaged and the app goes on.
+        let caught = std::thread::spawn(|| {
+            let inside = hd_core::media::mp3::catching(|| panic!("inside the decoder")).is_err();
+            (inside, hd_core::media::mp3::panic_is_caught())
+        });
+        assert_eq!(caught.join().ok(), Some((true, false)), "caught, and nothing after it counts as caught");
+        assert_eq!(last(&dir), None, "no report for a caught panic");
         let _ = std::thread::spawn(|| panic!("a forced crash")).join();
         std::panic::set_hook(hook);
         let report = last(&dir).expect("a report");

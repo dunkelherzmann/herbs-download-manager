@@ -210,3 +210,25 @@ fn a_fed_stream_fails_with_the_browsers_reason_and_stops_taking_pieces_when_paus
     assert_eq!(feed::put("feed-test-3", 0, false, b"more"), Err(feed::STOPPED.into()), "the browser is told to stop sending");
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+/// A fed stream of sound alone that turns out to be MP3 is saved as `.mp3`, and never over a file of that name.
+#[test]
+fn a_fed_mp3_sound_is_saved_as_mp3_beside_an_earlier_one() {
+    let dir = common::Scratch::new("feed-mp3");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    std::fs::write(dir.join("files/Tone.mp3"), b"an earlier file").unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let base = fixtures().join("mp3-fmp4");
+    let id = m.add(NewDownload { url: feed::link("feed-mp3-1", None), folder: dir.join("files"), name: Some("Tone.m4a".into()), stream: true, start: true, ..NewDownload::default() });
+    put("feed-mp3-1", 1, true, &std::fs::read(base.join("init.mp4")).unwrap());
+    for n in 0..3 {
+        put("feed-mp3-1", 1, false, &std::fs::read(base.join(format!("s{n}.m4s"))).unwrap());
+    }
+    feed::end("feed-mp3-1", None).unwrap();
+    assert_eq!(wait(&m, id, |s| matches!(s, Status::Finished | Status::Failed(_))), Status::Finished);
+    let path = m.rows().into_iter().find(|r| r.id == id).unwrap().path.unwrap();
+    assert_eq!(path.file_name().unwrap(), "Tone (2).mp3");
+    assert_eq!(std::fs::read(&path).unwrap()[0], 0xff, "bare MP3 frames");
+    assert_eq!(std::fs::read(dir.join("files/Tone.mp3")).unwrap(), b"an earlier file");
+    assert!(m.quit(Duration::from_secs(5)));
+}

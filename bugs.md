@@ -311,10 +311,11 @@ No bugs reported yet.
   - [x] Android
 - [x] **Android: Reader View still drops a short article inside a wrapper whose class names captions** (*found in review* 2026-12-05, the Reviewer's low on #118). Reader View removes every `figcaption` and every element whose class contains "caption" when it holds no `<p>` and at most 60 words (`android/app/src/main/browser/android.js`, `small`). A wrapper such as `<div class="article-with-captions">` or a "has-captions" body around a short article (60 words or fewer, written without `<p>`) passes that test and goes, taking the whole article with it, so Reader View shows nothing. #118 kept longer articles and ones with paragraphs; this short case is left. Fixed in #139: a wrapper whose class only says it has captions ("has", "with", "no", "captioned"), a page part (body, main, article, section) or one holding a heading stays; `BrowseTest.readerViewKeepsAShortArticleInAWrapperNamedForItsCaptions` (hd-mock's captioned-article.html) failed before and passes, with the two other Reader View tests.
   - [x] Android
-- [ ] **Desktop: the helper's MKV video, AAC sound and MP3 sound saved the video as MP4** (Herbert, 2026-12-05, a Facebook reel, facebook.com/reel/1679458410235436: "The new extension's download options aren't working on the desktop version", MKV, AAC and MP3 named). Two causes. (1) His Mac copy is the egui app, built on 2026-12-04 from the `egui-rewrite` branch, which was 151 commits behind main: it had none of the core's MKV (a420056) or MP3 (d361111) work, so it saved the reel as MP4 whatever was chosen (his list held two `Facebook.mp4` downloads of the reel's DASH manifest with no format in their choice). With main merged into the egui app, the same reel's manifest is saved as a real Matroska file (`Facebook mkv.mkv`, H.264 and AAC, checked with ffprobe). (2) A second format chosen while the first was still downloading was folded into it as a mirror ("1 link added as a mirror"), since it's the same link: AAC and MP3 never made a file of their own. Now a link becomes a mirror only of a download saved the same way (MKV, its sound, MP3, a section); `the_same_link_in_another_format_is_a_download_of_its_own` checks it (failed before, passes now).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: the helper's MKV video, AAC sound and MP3 sound saved the video as MP4** (Herbert, 2026-12-05, a Facebook reel, facebook.com/reel/1679458410235436: "The new extension's download options aren't working on the desktop version", MKV, AAC and MP3 named). Two causes. (1) His Mac copy is the egui app, built on 2026-12-04 from the `egui-rewrite` branch, which was 151 commits behind main: it had none of the core's MKV (a420056) or MP3 (d361111) work, so it saved the reel as MP4 whatever was chosen (his list held two `Facebook.mp4` downloads of the reel's DASH manifest with no format in their choice). With main merged into the egui app, the same reel's manifest is saved as a real Matroska file (`Facebook mkv.mkv`, H.264 and AAC, checked with ffprobe). (2) A second format chosen while the first was still downloading was folded into it as a mirror ("1 link added as a mirror"), since it's the same link: AAC and MP3 never made a file of their own. Now a link becomes a mirror only of a download saved the same way (MKV, its sound, MP3, a section); `the_same_link_in_another_format_is_a_download_of_its_own` checks it (failed before, passes now).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - Proven live on 2026-12-05 with 0.2.238 on each desktop: a test copy of the app and a headless Edge with the extension (1.49) on the reel, MKV, AAC and MP3 chosen back to back; each made a file of its own, checked with ffprobe (Matroska with H.264 and AAC; `.m4a` with AAC; `.mp3`). Signed out, the reel's page carries its manifest in its HTML rather than a data reply, so the test passed it to the extension as the page's own script does; on Windows the extension's messages went to the portable `hdm.exe` through a local stand-in, as Edge there only starts the registered one.
 - [ ] **Android: two Vimeo tests in BrowseTest fail now and then in a full run** (*found in testing* 2026-12-05, session 45's suite on f6e4be4). In the full run `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` timed out (120 s) and `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac` found Vimeo's streams not listed; both passed run alone right after. The cause (Vimeo's page, the full run's state) isn't found yet.
   - [ ] Android
 - [x] **A language test fails now and then on Windows with "Access is denied"** (*found in testing* 2026-12-05, session 3 on GitHub's Windows run of #122; main passed the same code). `an_import_keeps_good_texts_and_names_what_it_left_out` (`core/src/language.rs`): the tests named their scratch folders by process id and clock time, and two threads can read the same time (Windows 11: 2,870 of 40,000 names asked for in rounds of eight were given out twice), so one test could remove its folder while another still wrote in it. The folders are now numbered (#123). The app itself wasn't affected.
@@ -350,20 +351,20 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known. The crash hook now writes no report for a panic the decoder's caller catches (`mp3::catching`); the app's crash test checks it. Fixed in #141.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **MP3: an HE-AAC sound with a damaged first block was refused whole** (*found in review* 2026-12-05, #121 before it merged). The decoder gives no usable block for it; it is now left out and the rest converted. Fixed in #121.
   - [x] Mac
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **MP3: a stream's sound that already is MP3, in MP4 segments, can't be saved as MP3** (*found in review* 2026-12-05, #121). The stream joiner (`core/src/media/join.rs`) writes it as MP4, which the converter refuses because it isn't AAC; the file is kept as `.m4a`. MP3 in TS or packed segments works. Beside it a stream's HE-AAC is converted; once this is fixed, the MP3 should be preferred over HE-AAC. Fixed in #141: it is saved as `.mp3`, and a stream with both gives it before HE-AAC. Saved so by a Mac test copy from a test stream; the core tests also pass on the Android emulator.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A mutation run never removes a snapshot in the old name form** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` named its copy of the tree `hdm-mutants.XXXXXX` before #128; the sweep of leftover copies only looks at names with a run's pid, so one left by a killed older run stays in the temporary folder for good. Snapshots in the old form now go once they are a day old, hold a copy of the tree and nothing uses them.
   - [x] Mac
 - [x] **A mutation run is refused when another process has taken the last run's pid** (*found in review* 2026-12-05, the Reviewers' low notes on #128). `scripts/mutants.sh` refuses to start while the pid in `.build/mutants/run.pid` is alive. After a force-killed run, any unrelated process that gets that pid keeps the worktree's runs refused. The pid now counts only while it is still `mutants.sh`.
@@ -446,3 +447,33 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **A SIGTERM to `slot.py` alone leaves a check's `mc-exec` running** (*found in review* 2026-12-05, #140's Reviewer; low). The signal now reaches `scripts/check-worker.sh`, which dies without passing it on, so the orphan can write into `.build/check/<machine>.log` after the slot is free. Run `mc-exec` in the background and kill it on TERM, INT and HUP.
   - [ ] Mac
+- [x] **A stream could replace a file already there** (*found in review* 2026-12-05, and in the tests written for it). A stream's name was checked for a clash as it was asked for (`Rain.mp4`), then saved under the name of its format (`Rain.mkv`, `.m4a`, `.mp3`), and MP3 sound saved alone was renamed to `.mp3` only once joined: an earlier file of that name was replaced without a word, and two streams added under one name at once shared a folder of pieces. A stream now takes a numbered name when its name is a file's or an unfinished download's, and no join renames over a file. A fed stream of MP3 sound alone is also saved as `.mp3` (it kept `.m4a`), and MP3 declared as MPEG-4 object type 34 goes into Matroska as MP3, not as AAC. Fixed in #141.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)".
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [x] **A pause just as a download starts was lost** (*found in testing* 2026-12-05, a new stream test on the Android emulator). Pause or Quit right after a download was added, before its engine had begun, did nothing: the download ran on, and quitting gave up waiting for it. The engines now keep a pause that came first.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

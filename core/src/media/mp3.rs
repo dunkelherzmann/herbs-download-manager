@@ -11,6 +11,7 @@
 //! Vorbis, Apple Lossless…).
 
 use std::io::Write;
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
@@ -83,6 +84,24 @@ struct Aac {
     failed: usize,
 }
 
+thread_local! {
+    static CATCHING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs a call into the AAC decoder, catching a panic inside it, which the caller reports as damage.
+pub fn catching<T>(call: impl FnOnce() -> T) -> std::thread::Result<T> {
+    let before = CATCHING.replace(true);
+    let result = catch_unwind(AssertUnwindSafe(call));
+    CATCHING.set(before);
+    result
+}
+
+/// Whether a panic on this thread now is one `catching` will catch: the app's panic hook, which runs first, writes no
+/// crash report for it, since the app goes on.
+pub fn panic_is_caught() -> bool {
+    CATCHING.get()
+}
+
 /// A decoded block: its rate, its channel count and its samples, interleaved.
 type Block<'a> = (u32, usize, &'a [f32]);
 
@@ -91,7 +110,7 @@ impl Aac {
     const ROOM: usize = 4096 * 8;
 
     fn new(config: &[u8]) -> Result<Aac, String> {
-        let made = catch_unwind(AssertUnwindSafe(|| -> Result<AacDecoderInstance, AacDecoderError> {
+        let made = catching(|| -> Result<AacDecoderInstance, AacDecoderError> {
             let mut decoder = AacDecoderInstance::new(TransportType::Mp4Raw);
             decoder.config_raw(config)?;
             // The limiter guards whole-number samples against clipping; these are floats, and it would delay and
@@ -101,7 +120,7 @@ impl Aac {
             // streams, xHE-AAC) to -24 dB, and apply its dynamic range gains.
             decoder.set_param(Param::DrcReferenceLevel(-1))?;
             Ok(decoder)
-        }));
+        });
         let Ok(Ok(decoder)) = made else { return Err(text("media.mp3.notDecodable")) };
         Ok(Aac { decoder, out: vec![0f32; Aac::ROOM], delay: None, skip: 0, units: 0, failed: 0 })
     }
@@ -113,7 +132,7 @@ impl Aac {
         self.units += 1;
         let started = self.delay.is_some();
         let (decoder, out, failed) = (&mut self.decoder, &mut self.out, &mut self.failed);
-        let decoded = catch_unwind(AssertUnwindSafe(|| -> Result<Option<OutputInfo>, AacDecoderError> {
+        let decoded = catching(|| -> Result<Option<OutputInfo>, AacDecoderError> {
             decoder.fill(unit, unit.len())?;
             match decoder.decode(out) {
                 Ok(i) => Ok(Some(i.output_info)),
@@ -127,7 +146,7 @@ impl Aac {
                 }
                 Err((e, _)) => Err(e),
             }
-        }));
+        });
         let info = match decoded {
             Ok(Ok(info)) => info,
             Ok(Err(e)) => return Err(text_with("media.mp3.damaged", &[("error", &format!("FDK AAC: {e:?}"))])),
@@ -159,7 +178,7 @@ impl Aac {
         let mut owed = self.delay.unwrap_or(0).saturating_sub(self.skip);
         while owed > 0 {
             let (decoder, out) = (&mut self.decoder, &mut self.out);
-            let Ok(Ok(info)) = catch_unwind(AssertUnwindSafe(|| decoder.drain(out))) else { break };
+            let Ok(Ok(info)) = catching(|| decoder.drain(out)) else { break };
             let Some((_, channels, n)) = self.shape(&info) else { break };
             let take = n.min(owed);
             held.extend_from_slice(&self.out[..take * channels]);
@@ -379,6 +398,16 @@ fn keep_as_saved(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_counts_as_caught_only_inside_catching() {
+        assert!(!panic_is_caught());
+        // Inside, and still after a call of its own within.
+        let inside = catching(|| (panic_is_caught(), catching(|| ()).is_ok(), panic_is_caught()));
+        assert_eq!(inside.ok(), Some((true, true, true)));
+        assert!(catching(|| panic!("a forced panic")).is_err());
+        assert!(!panic_is_caught(), "nor after a caught one");
+    }
 
     fn sample(name: &str) -> PathBuf {
         crate::test_crate_dir().join("tests/media/mp3").join(name)
