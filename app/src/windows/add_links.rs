@@ -129,12 +129,12 @@ impl AddLinks {
             self.asking.push((url, Job::spawn(ctx, move || Answer::Probe(manager.probe(&u)))));
         }
         let mut answers = Vec::new();
-        self.asking.retain(|(url, job)| match job.take() {
-            Some(a) => {
+        self.asking.retain(|(url, job)| match job.look() {
+            Ok(a) => {
                 answers.push((url.clone(), a));
                 false
             }
-            None => !job.lost(),
+            Err(error) => error == std::sync::mpsc::TryRecvError::Empty,
         });
         for (url, answer) in answers {
             match answer {
