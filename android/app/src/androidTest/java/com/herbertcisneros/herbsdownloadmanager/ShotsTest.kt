@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
@@ -258,14 +259,37 @@ class ShotsTest : Base() {
         fontScale(2f) {
             screen("en-detail-large", detail)
             language("es")
+            val downloadsHint = com.herbertcisneros.herbsdownloadmanager.t("main.searchDownloads")
+            rule.onNodeWithContentDescription(downloadsHint).performTextInput("test")
+            shot("es-downloads-large-typed")
+            rule.onNodeWithContentDescription(downloadsHint).performTextClearance()
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            rule.waitForIdle()
             screen("es-detail-large", detail)
             screen("es-history-large-empty", history)
             screen("es-signins-large", signIns)
             model.places.visit("https://example.com/", "Example Domain")
             screen("es-history-large", history)
+            val favorites = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites
+            screen("es-favorites-large-empty", favorites)
+            // A word typed in each search field, beside the empty hints.
+            onMain { ui().go(history) }
+            rule.onNodeWithTag("search").performClick()
+            rule.onNodeWithContentDescription(com.herbertcisneros.herbsdownloadmanager.t("places.history.search")).performTextInput("exa")
+            shot("es-history-large-typed")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            rule.runOnUiThread { ui().back() }
+            rule.waitForIdle()
             narrowPhone {
                 screen("es-history-large-narrow", history)
                 screen("es-signins-large-narrow", signIns)
+                screen("es-favorites-large-empty-narrow", favorites)
+                // Sign-ins scrolled to the end of its text.
+                onMain { ui().go(signIns) }
+                Thread.sleep(800)
+                repeat(3) { rule.onNodeWithTag("empty-text", useUnmergedTree = true).performTouchInput { swipeUp() }; rule.waitForIdle() }
+                shot("es-signins-large-narrow-end")
+                rule.runOnUiThread { ui().back() }
             }
             language(null)
         }

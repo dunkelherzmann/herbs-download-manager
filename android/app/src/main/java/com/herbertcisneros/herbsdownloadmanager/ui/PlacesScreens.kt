@@ -287,17 +287,18 @@ private fun SiteLetter(url: String) {
 
 /** An empty History or Favorites: a sign, what it is, and how it fills. */
 @Composable
-fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
+fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, above: Float = 0.6f, titleWeight: FontWeight? = FontWeight.Bold) {
     // It scrolls where large text makes it taller than the screen's middle: its end sat behind the commands.
     BoxWithConstraints(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp, vertical = 8.dp),
            horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(0.6f))
+        Spacer(Modifier.weight(above))
         Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        // Centred over its text where large text wraps it too.
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = titleWeight, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("empty-text"))
         Spacer(Modifier.weight(1f))

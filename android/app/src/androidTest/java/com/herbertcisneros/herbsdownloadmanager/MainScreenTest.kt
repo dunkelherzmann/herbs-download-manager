@@ -167,11 +167,15 @@ class MainScreenTest : Base() {
     @Test fun atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd() {
         fontScale(2f) {
             narrowPhone {
+                // Downloads' own empty screen, and Sign-ins' with a heading that wraps: centred, as its text.
+                rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo().let(::assertWhole)
+                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No downloads yet", useUnmergedTree = true)).layoutInput.style.textAlign)
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
                 waitFor("No sign-ins yet")
                 val text = rule.onNodeWithTag("empty-text", useUnmergedTree = true)
                 text.performScrollTo()
                 assertWhole(text)
+                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No sign-ins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
             }
         }
     }

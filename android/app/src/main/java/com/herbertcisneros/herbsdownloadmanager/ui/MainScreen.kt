@@ -316,23 +316,9 @@ fun openVpnSettings(ctx: android.content.Context) {
 }
 
 @Composable
-private fun Empty() {
+private fun Empty() =
     // The block sits in the upper part of the list, nearer the header than the middle.
-    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(0.5f))
-        Box(Modifier.size(72.dp).framed(), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(t("main.noDownloads"), style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            t("main.emptyHint"),
-            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.weight(1f))
-    }
-}
+    EmptyPlaces(Icons.Outlined.Add, t("main.noDownloads"), t("main.emptyHint"), above = 0.5f, titleWeight = null)
 
 /**
  * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,
