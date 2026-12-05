@@ -690,7 +690,7 @@ impl Manager {
         let tuning = self.inner.tuning.clone();
         let client = self.client.clone();
         self.handle.spawn(async move {
-            let mp3 = stream.as_ref().is_some_and(|s| s.choice.mp3) || format.as_ref().is_some_and(|c| c.mp3);
+            let mut mp3 = stream.as_ref().is_some_and(|s| s.choice.mp3) || format.as_ref().is_some_and(|c| c.mp3);
             let outcome = match stream {
                 Some(s) => crate::media::download::download(&client, s, running.progress.clone(), running.control.clone()).await,
                 None => transfer::download(&client, req, tuning, running.progress.clone(), running.control.clone()).await,
@@ -704,6 +704,10 @@ impl Manager {
                         Ok(saved) => {
                             if saved != original {
                                 *running.progress.verified.lock().unwrap() = None;
+                            } else {
+                                // Not an MP4 (a FLAC, a page, a zip): kept as it came, as any other whole file, with
+                                // no sound taken out to make an MP3 of.
+                                mp3 = false;
                             }
                             Outcome::Finished(saved)
                         }

@@ -173,6 +173,10 @@ fn a_whole_mp4_file_chosen_as_mkv_or_its_sound_is_saved_so_once_downloaded() {
     let row = add("/h264-ts/s0.ts", "piece.ts", mkv);
     assert_eq!(row.name, "piece.ts");
     assert_eq!(std::fs::read(files.join("piece.ts")).unwrap(), std::fs::read(fixtures().join("h264-ts/s0.ts")).unwrap());
+    // MP3 chosen for one (`hdm add --mp3` on any link): finished, kept as it came, with no sound taken out to convert.
+    let row = add("/h264-ts/s1.ts", "other.ts", hd_core::media::StreamChoice { mp3: true, ..Default::default() });
+    assert_eq!(row.name, "other.ts");
+    assert_eq!(std::fs::read(files.join("other.ts")).unwrap(), std::fs::read(fixtures().join("h264-ts/s1.ts")).unwrap());
     assert!(m.quit(Duration::from_secs(5)));
 }
 

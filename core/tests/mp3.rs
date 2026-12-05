@@ -148,6 +148,52 @@ fn an_mp3_is_kept_as_it_came() {
 }
 
 #[test]
+fn converting_as_it_goes_makes_the_same_mp3_as_converting_it_whole() {
+    let dir = common::Scratch::new("mp3-same");
+    let song = dir.join("Song.m4a");
+    std::fs::copy(sample("youtube.m4a"), &song).unwrap();
+    let whole = mp3::encode(&mp3::decode(&song).unwrap()).unwrap();
+    assert_eq!(std::fs::read(mp3::finish(&song).unwrap()).unwrap(), whole);
+}
+
+/// Reviewer, 2026-12-05: a sound of hours held whole took 1.3 GB an hour and could stop the app. 15 minutes of
+/// stereo AAC (made by ffmpeg, so on the Mac only) are converted with the process's peak memory rising far less than
+/// the 320 MB the sound takes decoded.
+#[cfg(unix)]
+#[test]
+fn a_long_sound_is_converted_in_little_memory() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = common::Scratch::new("mp3-long");
+    let long = dir.join("Long.m4a");
+    let made = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=900",
+                                          "-ac", "2", "-c:a", "aac", "-b:a", "128k"]).arg(&long).status().unwrap();
+    assert!(made.success());
+    let peak = || {
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
+        // Bytes on the Mac, kilobytes on Linux.
+        if cfg!(target_os = "macos") { usage.ru_maxrss as u64 } else { usage.ru_maxrss as u64 * 1024 }
+    };
+    let before = peak();
+    let mp3 = mp3::finish(&long).unwrap();
+    let rise = peak().saturating_sub(before);
+    assert!(rise < 100 << 20, "peak memory rose {} MB", rise >> 20);
+    assert!(std::fs::metadata(mp3).unwrap().len() > 1_000_000);
+}
+
+#[test]
+fn a_sound_named_mp3_that_cant_be_saved_is_kept_as_m4a() {
+    let dir = common::Scratch::new("mp3-cant-save");
+    let file = dir.join("Show.mp3");
+    std::fs::copy(sample("youtube.m4a"), &file).unwrap();
+    // Its .hdpart can't be made (a folder holds the name): the MP4 isn't left under an .mp3 name.
+    std::fs::create_dir(dir.join("Show.mp3.hdpart")).unwrap();
+    assert!(mp3::finish(&file).is_err());
+    assert!(!file.exists());
+    assert_eq!(std::fs::read(dir.join("Show.m4a")).unwrap(), std::fs::read(sample("youtube.m4a")).unwrap());
+}
+
+#[test]
 fn a_refused_sound_stays_as_it_was_saved() {
     let dir = common::Scratch::new("mp3-refused");
     for name in ["he-aac.m4a", "surround.m4a", "opus.webm"] {
