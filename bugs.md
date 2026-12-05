@@ -506,3 +506,5 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **A check stopped as it starts its run on a worker can miss it** (*found in review* 2026-12-06, #149's Reviewer; low). A TERM that reaches only `scripts/check-worker.sh` just after it launched `mc-exec`, before Master Control lists the job, finds nothing to stop and frees the slot; the surviving `mctl` call can still start the run. The next check holding the slot stops it. Look a second time after a moment when no job matches.
+  - [ ] Mac

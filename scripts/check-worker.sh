@@ -7,7 +7,8 @@
 # A run on the machine goes on when its mc-exec is killed, so a check stopped on the Mac left cargo running there,
 # beside the next check in the same build folder (a locked test .exe failed #144's link on Windows, 2026-12-06).
 # Stopped with TERM, INT or HUP, this stops its run on the machine before it ends (and frees the slot). A run killed
-# outright can't, so with --alone (this run holds the machine's slot) it first stops every check run left there, and
+# outright can't (nor can it trap an INT it inherited as ignored, as under check.sh's background runs, where the slot
+# then stays held until the run ends), so with --alone (this run holds the machine's slot) it first stops every check run left there, and
 # runs nothing when it can't.
 #   scripts/check-worker.sh MACHINE RUN_COMMAND CLEAN_COMMAND [--alone]
 set -u
