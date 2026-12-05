@@ -30,4 +30,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # The app's window tests draw pictures through wgpu: the Linux runner has no GPU, so Mesa's software Vulkan.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
       - run: cargo test --workspace

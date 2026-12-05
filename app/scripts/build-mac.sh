@@ -7,6 +7,7 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
+[ -x "$CARGO" ] || CARGO=cargo
 VERSION="$(sh "$ROOT/scripts/version.sh")"
 NUMBER="$(sh "$ROOT/scripts/version.sh" --number)"
 # The same version for the engine (About, hdm and the release check read it; core/build.rs).
