@@ -338,3 +338,17 @@ No bugs reported yet.
   - [ ] Windows
 - [x] **A mutation run's memory watchdog could kill another worktree's tests, and a force-killed run left its copy of the tree behind** (*found in review* 2026-12-05, the Reviewer's notes on #124). The watchdog picked the processes to watch by the start of the copy's folder name, `cargo-mutants-<folder>-`, so a run in `foo` also watched the copies of a sibling worktree `foo-bar`; it now takes only names that run straight from that start to `.tmp`. A run killed with SIGKILL couldn't remove its snapshot in the temporary folder; snapshots are now named after their run's pid, and the next run removes those whose run has gone and that no process still uses.
   - [x] Mac
+- [x] **MP3: sound carrying loudness metadata came out at another level** (*found in review* 2026-12-05, #121 before it merged). FDK AAC brings such sound to -24 dB by default: AAC marked as 16 dB below full scale came out 8 dB quieter. It is told not to. Fixed in #121.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] **MP3: a mostly damaged sound became an MP3 of stand-in sound and the source was removed** (*found in review* 2026-12-05, #121 before it merged). A sound of which more than one block in 20 can't be decoded is now refused with the reason, and the file stays. Fixed in #121.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **Desktop: a panic caught inside the AAC decoder still leaves a crash report** (*found in review* 2026-12-05, #121). The app's panic hook (`app/src/crash.rs`) writes its report before the MP3 converter catches the panic, so the next start would say the app crashed. No file that makes FDK panic is known.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

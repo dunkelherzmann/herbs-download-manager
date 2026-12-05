@@ -569,16 +569,17 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   `.m4a` goes (`core/src/media/mp3.rs`). Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
   version, built into the app from `third-party/fdk-aac`) decodes the AAC, whatever its kind: AAC-LC, and HE-AAC v1
   and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (Herbert, 2026-12-05: "Yes, add
-  it"). LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
+  it"). The sound keeps its level: the loudness and dynamic-range settings AAC can carry aren't applied. LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
   rate (48 kHz at most, MP3's highest) and channels, with LAME's tag in front. That tag gives the encoder's lead-in
   and padding, so the MP3 plays exactly as long as the source. "The same quality as the source" is held by the
   core's tests on real YouTube sound (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
   (36.4 dB against 36.5). V0's bitrate follows the sound, as ffmpeg's does: 231 kb/s for a song from YouTube's 128
   kb/s AAC-LC, 97 kb/s for "Me at the zoo"'s plain speech. A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
-  example streams) gives its AAC-LC version for an MP3, even at a lower rate. Sound the app can't make as good as it
+  example streams) gives its AAC-LC version for an MP3, even at a lower rate, and without one its HE-AAC. Sound the app can't make as good as it
   came is refused with the reason, and the file stays as it was saved (a stream's as `.m4a`, never an MP4 under an
   `.mp3` name):
   - more than two channels, because an MP3 holds two;
+  - damaged sound, of which more than one block in 20 can't be decoded (less than that is filled in, as players do);
   - other codecs (Opus, Vorbis…).
 
   Every other path still saves what the site sent, untouched.

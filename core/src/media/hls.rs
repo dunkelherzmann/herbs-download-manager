@@ -236,7 +236,16 @@ impl Variant {
 impl Variant {
     /// Its codecs name AAC-LC (`mp4a.40.2`; not HE-AAC's `mp4a.40.5` or `mp4a.40.29`).
     fn aac_lc(&self) -> bool {
-        self.codecs.as_deref().is_some_and(|c| c.split(',').any(|c| c.trim().eq_ignore_ascii_case("mp4a.40.2")))
+        self.names(&["mp4a.40.2"])
+    }
+
+    /// Its codecs name HE-AAC, v1 or v2.
+    fn he_aac(&self) -> bool {
+        self.names(&["mp4a.40.5", "mp4a.40.29"])
+    }
+
+    fn names(&self, kinds: &[&str]) -> bool {
+        self.codecs.as_deref().is_some_and(|c| c.split(',').any(|c| kinds.iter().any(|k| c.trim().eq_ignore_ascii_case(k))))
     }
 }
 
@@ -270,16 +279,14 @@ impl Playlist {
 
     /// The playlist an MP3 is made from (§15.9): only the variants whose sound is AAC-LC (`mp4a.40.2`), when it lists
     /// any, so a stream that also offers AC-3 or E-AC-3 surround at a higher rate gives its AAC (Apple's own example
-    /// streams do). Otherwise the playlist as it is.
+    /// streams do); without AAC-LC, the HE-AAC ones. Otherwise the playlist as it is.
     pub fn for_mp3(&self) -> Playlist {
-        match self {
-            Playlist::Master { variants, audio, subtitles } if variants.iter().any(Variant::aac_lc) => Playlist::Master {
-                variants: variants.iter().filter(|v| v.aac_lc()).cloned().collect(),
-                audio: audio.clone(),
-                subtitles: subtitles.clone(),
-            },
-            other => other.clone(),
+        let Playlist::Master { variants, audio, subtitles } = self else { return self.clone() };
+        let kind = if variants.iter().any(Variant::aac_lc) { Variant::aac_lc } else { Variant::he_aac };
+        if !variants.iter().any(kind) {
+            return self.clone();
         }
+        Playlist::Master { variants: variants.iter().filter(|v| kind(v)).cloned().collect(), audio: audio.clone(), subtitles: subtitles.clone() }
     }
 
     /// The separate sound track a variant plays with: the default of its group, else its first.
@@ -477,8 +484,11 @@ mod tests {
         assert_eq!(p.best_variant().unwrap().url.as_str(), "https://example.com/ac3.m3u8", "as video, the highest rate");
         let mp3 = p.for_mp3();
         assert_eq!(mp3.best_variant().unwrap().url.as_str(), "https://example.com/aac.m3u8", "for an MP3, AAC-LC");
+        let he = parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64002a,mp4a.40.5\"\nhe.m3u8\n\
+                        #EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.64002a,ec-3\"\nec3.m3u8\n", &base).unwrap();
+        assert_eq!(he.for_mp3().best_variant().unwrap().url.as_str(), "https://example.com/he.m3u8", "with no AAC-LC, HE-AAC");
         let only = parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64002a,ac-3\"\nac3.m3u8\n", &base).unwrap();
-        assert_eq!(only.for_mp3(), only, "with no AAC-LC, the playlist as it is");
+        assert_eq!(only.for_mp3(), only, "with no AAC, the playlist as it is");
     }
 
     #[test]

@@ -78,6 +78,9 @@ struct Aac {
     delay: Option<usize>,
     /// Samples a channel still to skip.
     skip: usize,
+    /// Access units fed in, and those of them that couldn't be decoded.
+    units: usize,
+    failed: usize,
 }
 
 /// A decoded block: its rate, its channel count and its samples, interleaved.
@@ -94,22 +97,32 @@ impl Aac {
             // The limiter guards whole-number samples against clipping; these are floats, and it would delay and
             // change the sound.
             decoder.set_param(Param::PcmLimiterEnable(LimiterMode::Off))?;
+            // The sound keeps its level: FDK would otherwise bring one that carries loudness metadata (broadcast
+            // streams, xHE-AAC) to -24 dB, and apply its dynamic range gains.
+            decoder.set_param(Param::DrcReferenceLevel(-1))?;
             Ok(decoder)
         }));
         let Ok(Ok(decoder)) = made else { return Err(text("media.mp3.notDecodable")) };
-        Ok(Aac { decoder, out: vec![0f32; Aac::ROOM], delay: None, skip: 0 })
+        Ok(Aac { decoder, out: vec![0f32; Aac::ROOM], delay: None, skip: 0, units: 0, failed: 0 })
     }
 
     /// One access unit decoded; no samples while the decoder's delay is skipped. A damaged unit gives the decoder's
     /// stand-in sound, as players do.
     fn decode(&mut self, unit: &[u8]) -> Result<Block<'_>, String> {
-        let (decoder, out) = (&mut self.decoder, &mut self.out);
+        self.units += 1;
+        let (decoder, out, failed) = (&mut self.decoder, &mut self.out, &mut self.failed);
         let decoded = catch_unwind(AssertUnwindSafe(|| -> Result<Option<OutputInfo>, AacDecoderError> {
             decoder.fill(unit, unit.len())?;
             match decoder.decode(out) {
                 Ok(i) => Ok(Some(i.output_info)),
-                Err((e, i)) if e.is_decode_error() => Ok(Some(i.output_info)),
-                Err((AacDecoderError::NotEnoughBits, _)) => Ok(None),
+                Err((e, i)) if e.is_decode_error() => {
+                    *failed += 1;
+                    Ok(Some(i.output_info))
+                }
+                Err((AacDecoderError::NotEnoughBits, _)) => {
+                    *failed += 1;
+                    Ok(None)
+                }
                 Err((e, _)) => Err(e),
             }
         }));
@@ -126,6 +139,16 @@ impl Aac {
         let skipped = self.skip.min(n);
         self.skip -= skipped;
         Ok((rate, channels, &self.out[skipped * channels..n * channels]))
+    }
+
+    /// Refuses a sound of which more than one unit in 20 couldn't be decoded: the stand-in sound would be most of
+    /// what's heard, and the source would go.
+    fn mostly_decoded(&self) -> Result<(), String> {
+        if self.failed * 20 <= self.units {
+            return Ok(());
+        }
+        let error = format!("FDK AAC: {} of {} blocks can't be decoded", self.failed, self.units);
+        Err(text_with("media.mp3.damaged", &[("error", &error)]))
     }
 
     /// What the decoder still holds once the last unit is in: as many samples a channel as its delay.
@@ -212,6 +235,7 @@ fn decode_with(path: &Path, mut each: impl FnMut(u32, &[Vec<f32>]) -> Result<(),
         let (rate, count, samples) = aac.decode(&packet.data)?;
         hand(rate, count, samples, &mut shape)?;
     }
+    aac.mostly_decoded()?;
     if let Some((rate, count)) = shape {
         hand(rate, count, &aac.flush(), &mut shape)?;
     }
@@ -544,6 +568,76 @@ mod tests {
         assert_eq!(shape(8, 4097), None, "more than there is room for");
         for (channels, n) in [(0, 1024), (2, 0), (0, 0)] {
             assert_eq!(shape(channels, n), None, "{channels} channels of {n} samples");
+        }
+    }
+
+    /// An access unit with MPEG-4 dynamic range metadata saying the programme's level is `level` quarters of a dB
+    /// below full scale: a fill element put in front of the unit's own elements.
+    fn with_programme_level(unit: &[u8], level: u8) -> Vec<u8> {
+        let mut bits: Vec<u8> = Vec::new();
+        let mut put = |value: u32, n: u32| bits.extend((0..n).rev().map(|i| (value >> i & 1) as u8));
+        put(0b110, 3); // a fill element
+        put(3, 4); // of 3 bytes:
+        put(0b1011, 4); // dynamic range information,
+        put(0b0001, 4); // with only the programme reference level
+        put(u32::from(level), 7);
+        put(0, 1);
+        put(0, 8); // one band, no gain of its own
+        for b in unit {
+            put(u32::from(*b), 8);
+        }
+        bits.chunks(8).map(|c| c.iter().enumerate().fold(0, |byte, (i, b)| byte | b << (7 - i))).collect()
+    }
+
+    /// The MP3 keeps the source's level: loudness metadata (broadcast HLS carries it) doesn't make it quieter or louder.
+    #[test]
+    fn loudness_metadata_leaves_the_level_as_it_came() {
+        let (config, units) = units("youtube.m4a", 60);
+        let power = |units: &[Vec<u8>]| {
+            let mut aac = Aac::new(&config).unwrap();
+            units.iter().map(|u| aac.decode(u).unwrap().2.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>()).sum::<f64>()
+        };
+        let plain = power(&units);
+        // 16 dB below full scale (a loud programme) and 31 dB (a quiet one).
+        for level in [64, 124] {
+            let marked: Vec<Vec<u8>> = units.iter().map(|u| with_programme_level(u, level)).collect();
+            let change = 10.0 * (power(&marked) / plain).log10();
+            assert!(change.abs() < 0.1, "level {level}: {change:.2} dB");
+        }
+    }
+
+    /// A file whose sound is mostly damaged is refused and kept, never turned into a mostly silent MP3.
+    #[test]
+    fn a_mostly_damaged_sound_is_refused_and_kept() {
+        let dir = std::env::temp_dir().join(format!("hd-mp3-scrambled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // After 10 good ADTS frames, every one keeps its header and the first two bytes of its sound; the rest is zeros.
+        let mut bytes = std::fs::read(sample("adts.aac")).unwrap();
+        let (mut at, mut frame) = (0, 0);
+        while at + 7 <= bytes.len() {
+            let n = usize::from(bytes[at + 3] & 3) << 11 | usize::from(bytes[at + 4]) << 3 | usize::from(bytes[at + 5] >> 5);
+            if frame >= 10 {
+                bytes[at + 9..at + n].fill(0);
+            }
+            (at, frame) = (at + n, frame + 1);
+        }
+        let path = dir.join("TEST scrambled.aac");
+        std::fs::write(&path, &bytes).unwrap();
+        let made = finish(&path);
+        let refused = made.expect_err("a mostly damaged sound");
+        assert!(refused.contains("78 of 88 blocks can't be decoded"), "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes, "the source is kept");
+        assert!(!dir.join("TEST scrambled.mp3").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn up_to_one_unit_in_20_may_be_damaged() {
+        let mut aac = Aac::new(&units("youtube.m4a", 0).0).unwrap();
+        for (units, failed, taken) in [(0, 0, true), (20, 1, true), (20, 2, false), (860, 43, true), (860, 44, false)] {
+            (aac.units, aac.failed) = (units, failed);
+            assert_eq!(aac.mostly_decoded().is_ok(), taken, "{failed} of {units}");
         }
     }
 
