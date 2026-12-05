@@ -356,6 +356,12 @@ async fn send_file(
         return Ok(());
     }
 
+    // A file removed or replaced while it is being sent cuts the responses already under way.
+    let same = || {
+        let files = state.files.lock().unwrap();
+        files.get(&req.path).or_else(|| files.get(req.path.split('?').next().unwrap_or(""))).is_some_and(|f| f.etag == file.etag)
+    };
+    let gone = || std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "the file went away");
     let body = &file.data[start as usize..end as usize];
     let chunk = match file.rate {
         Some(rate) => (rate / 20).max(1) as usize,
@@ -363,13 +369,8 @@ async fn send_file(
     };
     let mut sent: u64 = 0;
     for piece in body.chunks(chunk) {
-        // A file removed or replaced while it is being sent cuts the responses already under way.
-        let same = {
-            let files = state.files.lock().unwrap();
-            files.get(&req.path).or_else(|| files.get(req.path.split('?').next().unwrap_or(""))).is_some_and(|f| f.etag == file.etag)
-        };
-        if !same {
-            return Err(std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "the file went away"));
+        if !same() {
+            return Err(gone());
         }
         let piece = match file.stall_after {
             Some(limit) if sent + piece.len() as u64 > limit => &piece[..(limit - sent) as usize],
@@ -384,13 +385,17 @@ async fn send_file(
         sent += piece.len() as u64;
         stats.bytes.fetch_add(piece.len() as u64, Ordering::SeqCst);
         if file.stall_after.is_some_and(|limit| sent >= limit) {
-            // Keep the connection open and silent until the server stops or the client gives up.
+            // Keep the connection open and silent until the server stops, the client gives up, or the file goes away.
             let mut probe = [0u8; 1];
-            tokio::select! {
-                _ = stop.changed() => {}
-                _ = stream.read(&mut probe) => {}
+            loop {
+                tokio::select! {
+                    _ = stop.changed() => return Ok(()),
+                    _ = stream.read(&mut probe) => return Ok(()),
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => if !same() {
+                        return Err(gone());
+                    }
+                }
             }
-            return Ok(());
         }
         if file.rate.is_some() {
             tokio::time::sleep(Duration::from_millis(50)).await;

@@ -31,6 +31,9 @@ reinstall your build (theirs may have replaced it) and run again.
   and make sure the check fails with the feature switched off. `HD_MOCK_TRACE=1` prints each response's range and
   bytes sent. A Windows flake that passes alone: run several copies of the test binary at once (each has its own
   scratch folders) to load the machine the way two `scripts/check.sh` runs do.
+- Never race an event a test causes against a timeout in the engine (a file change against the 0.5 s stall
+  reconnect lost on a busy machine): set the timeout past the test's wait, so only the event can set things off, and
+  prove a suspected race by sleeping at that point.
 - Never compare the engine's own count (connections receiving, bytes kept) with the server's limit while responses
   can finish: the client hangs up about 0.2 ms before it lowers its count, and the server frees the slot on its
   last byte, so a slow CI runner sees one connection too many (#103). Check limits where nothing can finish (a server

@@ -321,8 +321,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Windows: the New Download window test timed out once waiting for the add** (*found in testing* 2026-12-05, the check of #123 on 9dcd32f). `new_download_asks_the_server_and_download_adds_and_starts_it` (`app/tests/add.rs`) panicked with "waited too long for the add": 20 s after pressing Download, the window hadn't closed and finished adding. It passed in the rerun of the whole check and on GitHub's Windows runner on the same commit. #123 changed only the language tests. Seen again in #129's check on 599ba77 (`app\tests\add.rs:89`), a change to scripts only. Not looked into yet.
-  - [ ] Windows
+- [x] **Windows: the New Download window test timed out once waiting for the add** (*found in testing* 2026-12-05, the check of #123 on 9dcd32f). `new_download_asks_the_server_and_download_adds_and_starts_it` (`app/tests/add.rs`) panicked with "waited too long for the add": 20 s after pressing Download, the window hadn't closed and finished adding. It passed in the rerun of the whole check and on GitHub's Windows runner on the same commit. #123 changed only the language tests. Seen again in #129's check on 599ba77 (`app\tests\add.rs:89`), a change to scripts only. The cause was in the app, on every system: Download pressed just as New Download's early download finished found the file under its final name before the list had heard it finished, so it asked about a "name in use" and the add waited for the answer (the test reproduces it when the click comes after the rename, with the list held back). The early download's own file now never counts as a clash. Fixed in #133.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **A mutation run held the Mac's slot for an hour while a merge check waited** (*found in testing* 2026-12-05: `scripts/mutants.sh` on 105 mutants held the slot from 07:44; `scripts/check.sh` for #120, head of the merge queue, waited from 08:09). `mutants.sh` now takes the slot five mutants at a time and queues again after each chunk, on a copy of the tree taken at the start; results fill `.build/mutants/mutants.out/` chunk by chunk.
   - [x] Mac
 - [x] **Desktop: the third-party notices left out the Inter font** (*found in review* 2026-12-05). The Linux and Windows apps have Inter built in (`app/src/theme.rs`; SIL Open Font License 1.1), but `THIRD-PARTY-NOTICES.md` listed only LAME and Symphonia, and its introduction and the README's licence paragraph counted only the MP3 libraries. The notices now have an Inter section with the copyright line and the full licence, and both introductions mention it. The packages not carrying the file is the next entry. Fixed in #127.
@@ -374,9 +376,9 @@ No bugs reported yet.
   - [x] Mac
 - [x] **Two of `mutants.sh`'s tests don't hold what they say** (*found in review* 2026-12-05, #129's Reviewer and Adversary). The watchdog test's stand-in `ps` marks any command naming a hog file as oversized, so a `dirname` or `cat` of one could be killed and fail the test now and then. The `COLUMNS` test passes on the Mac without the fix, and no check runs it on Linux. The stand-in now marks only a shell running a hog, and cuts at `COLUMNS` without `-ww`, so the test fails on the Mac without the fix.
   - [x] Mac
-- [ ] **Linux: the test of a file changing on the server finished the download once** (*found in testing* 2026-12-05, #130's check on cb7c20f, a change to scripts only). `a_file_that_changes_on_the_server_fails_the_download` (`core/tests/engine.rs:215`) got `Finished` where it expects `Failed("File changed on the server")`, with the Linux machine's load average near 9 to 11. Not looked into yet.
-  - [ ] Linux
-- [ ] **Windows: the slow-mirror handoff test took longer than its 20 s once** (*found in testing* 2026-12-05, the same check). `slow_connections_hand_their_ranges_to_a_faster_source` (`core/tests/mirrors.rs:236`) took 22.6 s. Not looked into yet. Seen again in `scripts/check.sh` for #131 on 754df1d, a change with no Rust code (22.6 s); GitHub's Windows job passed that commit.
+- [x] **Linux: the test of a file changing on the server finished the download once** (*found in testing* 2026-12-05, #130's check on cb7c20f, a change to scripts only). `a_file_that_changes_on_the_server_fails_the_download` (`core/tests/engine.rs:215`) got `Finished` where it expects `Failed("File changed on the server")`, with the Linux machine's load average near 9 to 11. The test raced the change against the engine's 0.5 s reconnect: held up for a second, the reconnect came first and finished the old file. The test now lets only the change itself end the silent response (hd-mock cuts silent responses too when their file changes). The app wasn't affected. Fixed in #133.
+  - [x] Linux
+- [ ] **Windows: the slow-mirror handoff test took longer than its 20 s once** (*found in testing* 2026-12-05, the same check). `slow_connections_hand_their_ranges_to_a_faster_source` (`core/tests/mirrors.rs:236`) took 22.6 s. Seen again in `scripts/check.sh` for #131 on 754df1d, a change with no Rust code (22.6 s); GitHub's Windows job passed that commit. Looked into on the Windows machine under load (#133, four copies of the mirror tests at once, 80 runs each): it failed in 22 runs before #133 and 16 with it. In the slowest runs the slow mirror was never marked Slow, and its last connection, left alone once the others had finished, was not judged (nothing to compare it with), so it brought its last few hundred KiB at 32 KiB/s. Not fixed yet.
   - [ ] Windows
 - [x] **The Flatpak's package information says release 0.1.0 for a 0.2 build** (*found in testing* 2026-12-05, #131). `app/packaging/linux/data/org.herbsdownloadmanager.app.metainfo.xml` held a number and date typed by hand, so Software and `flatpak` on Linux showed an old version. The build now writes the version it builds (`scripts/version.sh`) and its commit's date there, and fails if the built package doesn't say that version.
   - [x] Linux
@@ -389,5 +391,21 @@ No bugs reported yet.
   - [ ] Linux
 - [x] **Windows: `hdm.exe` carries no version details, so the Windows release run fails** (*found by the Adversary on #132* 2026-12-05). Only `app/build.rs` writes the Windows version resource; `hdm.exe` is built by `core`, whose build script writes none, so its product name and version are empty. `.github/workflows/release-windows.yml` checks all three files and throws on it (run 47522348090 on #132's branch, where the setup and the app carried the right version). `core/build.rs` now writes `hdm.exe`'s details (product name, version, command line description), linked into that program alone; `core/tests/hdm_details.rs` reads them back on Windows.
   - [x] Windows
+- [x] **A slow mirror's other slow connections were never handed off** (*found in testing* 2026-12-05, looking into the slow-mirror test). Once the first slow connection marked its mirror Slow, only one source counted as usable, so the mirror's other slow connections were judged no more and kept their ranges at its speed unless they had fallen due in the same moment. They are now handed off too while another source can take them. A source that failed or changed is never brought back as Slow by a late slow answer. Fixed in #133.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **Slow-mirror handoff: two rare cases waste reconnects or keep a range slow** (*found in review* 2026-12-05, #133's Reviewer). Several slow connections of a marked mirror due in the same tick are all handed off though another source has room for only one, and the rest reconnect to the slow one. With three or more sources, two on one server at its connection limit, the slow connection's own place isn't counted as free, so it stays. No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Slow-mirror handoff: a refusing fast server can drain the slow mirror's connections into waiting** (*found in review* 2026-12-05, #133's final Reviewer). When a fast server that limits connections ends a refusal wait while the slow mirror is already marked slow, another of the mirror's receiving connections is handed to it, refused, and left waiting. Over a long download the mirror's share of the speed can be lost. No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [x] **A re-run of `scripts/check.sh` loses the failed run's log** (*found in testing* 2026-12-05, master-control#67, whose first Windows panic was lost this way). Every run writes `.build/check/<machine>.log` afresh, so the log of a failed machine is gone once the check runs again. A failed machine's log is now also copied to `.build/check/failed/<machine>-<YYYYMMDD-HHMMSS>-<commit>.log` (`scripts/keep-failed-log.sh`, the newest ten a machine kept), and its failure line names that copy.
   - [x] Mac
+- [x] **The early download's name test failed on GitHub's Mac** (*found in testing* 2026-12-05, #133's check). The test meant to keep the download unfinished with a server that goes silent half way, but the other connections fetched the rest, so a slow runner found the file already whole. It now downloads over one connection, which can't finish. Fixed in #133.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
