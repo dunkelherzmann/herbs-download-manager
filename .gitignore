@@ -29,3 +29,5 @@ design/android/*.png
 !design/android/row-menu.png
 # Pictures Herbert sends as inspiration hold other people's pages: never in git.
 design/android/inspiration/
+# The extension's mockups' PNGs, rendered from their SVGs (sh design/extension/render.sh).
+design/extension/*.png

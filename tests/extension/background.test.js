@@ -887,3 +887,27 @@ test("the helper's texts come from the app in its language, English when it does
     assert.ok(src.includes(JSON.stringify(text).slice(1, -1)), `content.js or background.js keeps ${key}'s English as its fallback`);
   }
 });
+
+
+// The button's pop-up (Herbert, 2026-12-04): a stream's qualities offered beside its formats, the chosen one handed on.
+test("the page's button offers a stream's qualities and downloads the one chosen", async () => {
+  const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4200000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\"\nhi.m3u8\n"
+    + "#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=\"avc1.4d401f,mp4a.40.2\"\nmid.m3u8\n";
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }), fetch: (url) => ({ body: url.endsWith("master.m3u8") ? master : VOD }) });
+  await b.respond({ url: "https://cdn.example.com/v/master.m3u8" });
+  const player = { src: "blob:https://www.example.com/3", kind: "video", seconds: 95 };
+  const offer = await b.ask({ type: "page-formats", player }, { tab: PAGE });
+  assert.deepEqual(plain(offer.qualities), [{ lines: 1080, size: 0, bandwidth: 4200000 }, { lines: 720, size: 0, bandwidth: 2500000 }]);
+  assert.equal(offer.youtube, false);
+  await b.ask({ type: "page-button", player, format: "mkv", quality: "720" }, { tab: PAGE });
+  let add = b.sent.filter((m) => m.command === "add").pop();
+  assert.deepEqual([add.quality, add.mkv], ["720", true]);
+  // Highest, and Auto (nothing: the quality Settings asks for); anything else is left out.
+  await b.ask({ type: "page-button", player, format: "mp4", quality: "highest" }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().quality, "highest");
+  for (const quality of ["", "720p; rm -rf", undefined]) {
+    await b.ask({ type: "page-button", player, format: "mp4", quality }, { tab: PAGE });
+    add = b.sent.filter((m) => m.command === "add").pop();
+    assert.equal(add.quality, undefined, `quality ${JSON.stringify(quality)}`);
+  }
+});

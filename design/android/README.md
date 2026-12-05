@@ -33,7 +33,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `browser.png` | Browse in Edge's arrangement: the page, the address field over ‹ › Downloads [tabs] ☰ at the bottom, Found on this page floating above; the ad blocker's panel; Found on this page's sheet with ✕ on each item and Delete All; the list emptied, with Undo; the sheet after one ✕, with Undo; Delete All's tooltip |
 | `browser-download.png` | A page starts a download: New Download over the page |
 | `found-format.png` | A streamed video's card in Found on this page: Quality and Format, Format's menu with MP3 dimmed and why, and AAC sound chosen (no Quality) |
-| `helper-formats.png` | The helper's long press over a video (Android only): Download as with the four formats, Cancel and Hide; after a tap on the dimmed MP3, its reason in the title's place |
+| `helper-formats.png` | The helper's pop-up on a tap (Herb's DM icon in the button): Quality and Download as over a stream; a whole WebM file, a tap on the dimmed MKV saying why; a picture's plain Download; Cancel and Hide; a short framed player and a too-small one (the pop-up beside, the button moving) |
 | `browser-menu.png` | Browse's ☰ as a sheet: a grid of labelled icons (New Tab … Print), then the app's menu; the note after Add to Favorites; a saved page with Desktop Site on; ☰ on a blank tab |
 | `history.png` | History as a tab by day, Search in it, Clear History's question, and History with nothing in it |
 | `favorites.png` | Favorites, Edit Favorite, the empty list, and the note after Remove |

@@ -442,12 +442,25 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   picture, video or sound only the page can read (its own `blob:`, or its own site's address that its service worker
   answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
   (Facebook's stories) is found all the same. Its hover
-  text says "Download this file (video, sound, picture) with Herb's Download Manager". A click downloads that file at
-  once, opening the app in the background when it isn't running, as the right-click menu does; the page doesn't see
-  the click, nor a long press on it (a player's own menu, as Vimeo's, stays shut). Right-clicking the button hides it at
-  once (the browser's menu doesn't open); a long press opens a small pop-up under it (above it when there's no room
-  below, beside it in a frame too short for either; in a frame too small for that too, against the frame's side
-  with more room, the button moving beside it until it closes), Cancel then Hide. Hidden, it stays off that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
+  text says "Download this file (video, sound, picture) with Herb's Download Manager". A click on it (a tap on a touch
+  screen; a right-click or a long press does the same) opens its pop-up, on a computer and a phone alike (Herbert,
+  2026-12-04; `design/extension/helper-menu.png`, `design/android/helper-formats.png`); the page doesn't see the press
+  (a player's own menu, as Vimeo's, stays shut, and neither does the browser's). The pop-up, drawn by the page script
+  in its own dark colours with a thin light edge, opens under the button (above it when there's no room below,
+  beside it in a frame too short for either; in a frame too small for that too, against the frame's side with more
+  room, the button moving beside it until it closes; on Android it keeps clear of the app's Found on this page
+  button at the view's foot). Over a video it offers **Quality**, when the stream or YouTube video has more than one
+  (a drop-down list: a stream's Auto quality, the one Settings asks for, first, then Highest and each quality with its
+  bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video, MKV
+  video, AAC sound, MP3 sound (each with its hover text; a sound format takes no quality); a format the video can't
+  have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
+  frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
+  still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies); one that
+  changes size while open is placed again. Over a picture, a sound
+  or another file, or a video nothing was found for yet, it offers a plain **Download**. Then **Cancel** and **Hide**.
+  A choice downloads that file at once, opening the app in the background when it isn't running, as the right-click
+  menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. Hide takes the button off
+  that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
   through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
   with nothing to match the button
@@ -1303,9 +1316,10 @@ Naming Rules.
   `mp4a.6B`, `mp4a.69` are MP3; YouTube's is AAC); unknown counts as AAC, as a whole MP4 file's sound does (Part I: it
   is written again once downloaded), and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound format the
   Quality picker goes. A sound or picture has no Format.
-- **The helper's long press** (the button on a page's video, Part I §13) opens a pop-up with **Download as**: the
-  same four formats (two rows, the dimmed ones tapped show their reason in the pop-up), then **Cancel** and **Hide**.
-  On a sound, a picture, or a computer, it's only Cancel and Hide.
+- **The helper's pop-up** (the button on a page's picture, video or sound, Part I §13) opens with a tap, as a
+  click opens it on a computer: the same Quality, Download as (two rows, the dimmed ones tapped show their reason in
+  the pop-up) or plain Download, then **Cancel** and **Hide**. It keeps clear of the app's Found on this page
+  button, which floats over the foot of the page, folded or not (`design/android/helper-formats.png`).
 - **Pages out of sight** (YouTube's, for a link typed or shared into the app) are GeckoView pages kept out of sight,
   muted. One YouTube sends to its cookie page (consent.youtube.com) is answered there "Reject all", as on a page in
   sight, and goes on to its video.

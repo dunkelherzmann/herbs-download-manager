@@ -484,3 +484,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux (the same; `scripts/check.sh` built and tested LAME there)
   - [x] Windows (the same; built and tested there)
   - [x] Android (format choice MP3, from Found on this page and the helper's long press)
+- [ ] **The helper's pop-up opens on a click (desktop) or a tap (Android), with Quality, the formats, Cancel and Hide; right-click no longer hides.** *Requested 2026-12-04 · Browser extension, Android.* His words: "make the extension's tap and hold menu work on desktop with left click, right click to hide the extension on desktop isn't necessary anymore because left click / menu / hide already handles that, make the menu the default when tapping on media instead of tap and hold, it should offer the file quality, format picker and the hide cancel picker".
+  - **What it is:** a click or tap on the page's button opens its pop-up (a right-click or long press does the same; none downloads by itself). Over a video it offers Quality (a stream's Auto quality first, as the extension's list does; YouTube's best first) and Download as (MP4, MKV, AAC, MP3, now on a computer too), over a picture or another file a plain Download, then Cancel and Hide. The button shows Herb's DM icon. Mockups: `design/extension/helper-menu.svg`, `design/android/helper-formats.svg`.
+  - [ ] Browser extension
+  - [ ] Android

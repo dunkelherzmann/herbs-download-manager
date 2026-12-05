@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.48";
+const SCRIPT_VERSION = "1.49";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -895,7 +895,7 @@ function nameFor(item, title) {
   return `${page}.${extensionFor(item)}`;
 }
 
-// The extension's own texts in the app's language (the helper's button and its long-press pop-up), asked of the app
+// The extension's own texts in the app's language (the helper's button and its pop-up), asked of the app
 // at most once a minute, as its language can change; none (English) when it doesn't answer. On Android the app answers
 // in the same process, so it's asked every time: a minute's copy showed the last language's buttons beside the new
 // one's reason after a change (2026-12-04).
@@ -985,7 +985,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       // address as its Referer when the browser didn't see the request itself.
       const page = message.player && message.player.page;
       const frame = !sender.frameId ? "" : web(page) ? page : web(sender.url) ? sender.url : "";
-      // A format chosen in the button's long-press menu (Android): one the item can't have is refused, saying why.
+      // A format chosen in the button's pop-up: one the item can't have is refused, saying why.
       const format = message.format || "";
       if (format && !formatsOf(item)[format]) {
         reply({ ok: false, error: await formatRefusal(format, item) });
@@ -996,7 +996,9 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         reply({ ok: true });
         return;
       }
-      let answer = await addItem(tab, item, { start: true, open: true, frame, ...formatOptions(format) });
+      // The quality chosen there (a stream's or YouTube's picture lines, or "highest"); "" for Settings' own.
+      const quality = /^(\d+|highest)$/.test(message.quality || "") ? message.quality : "";
+      let answer = await addItem(tab, item, { start: true, open: true, frame, quality, ...formatOptions(format) });
       // Its own site's address the app is refused, which the page reads (WhatsApp's statuses play from
       // web.whatsapp.com/stream/video?key=…, which its service worker answers and the network answers 404): the page's
       // copy. Only then: a same-site file that downloads keeps its address and its own name.
@@ -1007,10 +1009,12 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       }
       reply(answer);
     } else if (message.type === "page-formats") {
-      // The long-press menu on a page's video (Android): which formats it can be saved in, before one is chosen.
+      // The button's pop-up on a page's video: which formats it can be saved in and which qualities it offers (a
+      // stream's or YouTube's, each with its bit rate or size), before one is chosen.
       const tab = sender.tab;
       const item = tab && await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
-      reply(item ? { ok: true, formats: formatsOf(item) } : { ok: false });
+      const qualities = ((item && item.qualities) || []).map((q) => ({ lines: q.lines, size: q.size || 0, bandwidth: q.bandwidth || 0 }));
+      reply(item ? { ok: true, formats: formatsOf(item), qualities, youtube: item.kind === "youtube" } : { ok: false });
     } else if (message.type === "media-access") {
       // A file's own preview in the list: the browser asks for it as the page would (§15).
       await mediaAccess(message.url, message.page);

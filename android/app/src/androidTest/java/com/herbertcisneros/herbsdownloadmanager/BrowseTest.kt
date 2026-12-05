@@ -701,8 +701,9 @@ class BrowseTest : Base() {
     /**
      * Taps `css` (a video's place in the page, CSS pixels) halfway down and `across` its width with a real tap, which Gecko turns into the
      * mouse move content.js shows its helper button at, then taps that button where content.js puts it on a touch
-     * screen (right of the middle of what's on screen of the video, [helperAt]), until the app has the download (a tap made before the page's video was
-     * ready gets a red "!" and is tried again).
+     * screen (right of the middle of what's on screen of the video, [helperAt]), which opens its pop-up, and taps its
+     * first choice there (a picture's Download, a video's MP4 video: Herbert, 2026-12-04), until the app has the
+     * download (a tap made before the page's video was ready gets a red "!" and is tried again).
      */
     private fun tapTheHelper(across: Float = 0.5f, css: () -> android.graphics.RectF) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -718,7 +719,10 @@ class BrowseTest : Base() {
             Thread.sleep(700)
             val button = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
             device.click(x(button.x), y(button.y))
-            Thread.sleep(1000)
+            // The tap opens the pop-up; a video's formats come once background.js answers.
+            val choice = runCatching { waitUntil(10) { askButtons().any { it.name == "get" || it.name == "mp4" } } }
+                .map { askButtons().first { it.name == "get" || it.name == "mp4" }.name }.getOrNull()
+            if (choice != null) tapAsk(choice) else Thread.sleep(1000)
             // The button's state right after the tap (busy, ok, bad and why), which it keeps only a few seconds.
             val after: List<String> = try {
                 val answer = kotlinx.coroutines.runBlocking {
@@ -733,7 +737,7 @@ class BrowseTest : Base() {
                 }
             } catch (e: Exception) { listOf("probe failed: $e") }
             if (runCatching { waitUntil(15) { model.rows.value.isNotEmpty() } }.isSuccess) return
-            tries += "try $attempt: $r at ×$scale in $gecko, tapped ${x(button.x)},${y(button.y)}, then $after"
+            tries += "try $attempt: $r at ×$scale in $gecko, tapped ${x(button.x)},${y(button.y)}, chose $choice, then $after"
             // A download that came late is the one asked for: no second tap, which would add another.
             Thread.sleep(2000)
             if (model.rows.value.isNotEmpty()) return
@@ -942,10 +946,11 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (Herbert): a long press on the helper's button asks, in a small pop-up under it
-     * (Cancel, Hide), and Hide takes the button off that video until the page loads again: tapped again, nothing.
+     * enhancements.md 2026-12-04 (Herbert): a tap on the helper's button opens its pop-up (formats, Cancel, Hide)
+     * and downloads nothing by itself; Hide takes the button off that video until the page loads again: tapped
+     * again, nothing.
      */
-    @Test fun aLongPressOnTheHelperOffersToHideIt() {
+    @Test fun aTapOnTheHelperOffersToHideIt() {
         browse()
         open(mdnVideo)
         val video = { videoAt() }
@@ -963,9 +968,10 @@ class BrowseTest : Base() {
         device.click(side[0], side[1])
         Thread.sleep(700)
         assertTrue("the button shows: ${helperStates()}", helperStates().any { it.startsWith("shown") })
-        // Held a second: the pop-up opens by the button. MDN's clip is one whole file: it offers MP4 and dims the
-        // others, and a dimmed one, tapped, says why and adds nothing (Herbert, 2026-12-04).
-        device.swipe(button[0], button[1], button[0], button[1], 200)
+        // Tapped: the pop-up opens by the button, and nothing is downloaded yet (Herbert, 2026-12-04: the menu is what a
+        // tap opens). MDN's clip is one whole file: it offers MP4 and dims the others, and a dimmed one, tapped, says
+        // why and adds nothing.
+        device.click(button[0], button[1])
         Thread.sleep(700)
         assertTrue("the pop-up opens: ${helperStates()}", helperStates().any { it.contains("(ask open") })
         runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.onFailure { throw AssertionError("no formats: ${askButtons()}", it) }
@@ -989,27 +995,40 @@ class BrowseTest : Base() {
         assertEquals("nothing downloaded", 0, model.rows.value.size)
     }
 
-    /** A button of the helper's open long-press pop-up: its name (keep, drop, or a format), place (CSS px) and look. */
+    /** A button of the helper's open pop-up: its name (keep, drop, or a format), place (CSS px) and look. */
     private data class AskButton(val name: String, val rect: android.graphics.RectF, val dimmed: Boolean, val text: String = "")
 
     /**
-     * The helper's long-press pop-up, as hdm-probe reads it in whichever frame has it open, and where that frame is in
+     * The helper's pop-up, as hdm-probe reads it in whichever frame has it open, and where that frame is in
      * the page: a frame from another site (Vimeo's player) can't see where it is, so its place is its iframe's.
      */
-    private fun askProbe(): Pair<org.json.JSONObject, android.graphics.PointF>? {
+    private fun askProbe(): Pair<org.json.JSONObject, android.graphics.PointF>? = askProbeFramed()?.let { (ask, at, _) -> ask to at }
+
+    /**
+     * The helper's open pop-up, what to add to its places to have the page's, and its frame's place in the page (its
+     * iframe's rect, or the frame's own corner and size when it can tell, its places then already the page's).
+     */
+    private fun askProbeFramed(): Triple<org.json.JSONObject, android.graphics.PointF, android.graphics.RectF>? {
         val answer = kotlinx.coroutines.runBlocking {
             Gecko.ask(org.json.JSONObject().put("type", "hdm-probe").put("tabId", page.tabId), 10)
         } as? org.json.JSONObject
         val frames = answer?.optJSONArray("frames") ?: return null
         val frame = (0 until frames.length()).mapNotNull { frames.optJSONObject(it) }.firstOrNull { it.optJSONObject("ask") != null } ?: return null
         val ask = frame.getJSONObject("ask")
-        if (frame.optJSONArray("corner") != null) return ask to android.graphics.PointF(0f, 0f)
+        frame.optJSONArray("corner")?.let { c ->
+            // Its buttons' places are already the page's.
+            return Triple(ask, android.graphics.PointF(0f, 0f), android.graphics.RectF(c.getInt(0).toFloat(), c.getInt(1).toFloat(), (c.getInt(0) + c.getInt(2)).toFloat(), (c.getInt(1) + c.getInt(3)).toFloat()))
+        }
         val href = frame.optString("href")
         val iframes = players().optJSONArray("iframes") ?: org.json.JSONArray()
         val at = (0 until iframes.length()).map { iframes.getJSONObject(it) }
-            .firstOrNull { it.optBoolean("shown") && it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) } }
+            .firstOrNull {
+                // A frame the page wrote itself (srcdoc, about:blank) has no address of its own: its shown iframe without one.
+                it.optBoolean("shown") && if (href.startsWith("about:")) it.optString("src").isEmpty()
+                else it.optString("src").substringBefore("?").let { src -> src.isNotEmpty() && href.startsWith(src) }
+            }
             ?.let { rectOf(it.getJSONObject("rect")) } ?: throw AssertionError("no iframe for the pop-up's frame $href in $iframes")
-        return ask to android.graphics.PointF(at.left, at.top)
+        return Triple(ask, android.graphics.PointF(at.left, at.top), at)
     }
 
     private fun askButtons(): List<AskButton> {
@@ -1048,12 +1067,21 @@ class BrowseTest : Base() {
 
     private fun askWhy(): String = askProbe()?.first?.optString("why") ?: ""
 
+    /** The pop-up's Quality list, as it reads, when it shows one (empty when it doesn't). */
+    private fun askQualities(): List<String> {
+        val list = askProbe()?.first?.optJSONArray("qualities") ?: return emptyList()
+        return (0 until list.length()).map { list.getString(it) }
+    }
+
     /** Whether any of the open pop-up's buttons overlaps the helper's own button, where it is now. */
     private fun askCoversTheHelper(): Boolean {
         val (ask, at) = askProbe() ?: throw AssertionError("no pop-up open")
         val h = rectOf(ask.getJSONObject("helper"))
         val helper = android.graphics.RectF(h.left + at.x, h.top + at.y, h.right + at.x, h.bottom + at.y)
-        return askButtons().any { android.graphics.RectF.intersects(it.rect, helper) }
+        // The pop-up's box keeps a gap from it too (the Spanish one met it, 2026-12-05).
+        val box = ask.optJSONObject("box")?.let { rectOf(it) }?.let { android.graphics.RectF(it.left + at.x, it.top + at.y, it.right + at.x, it.bottom + at.y) }
+        val near = android.graphics.RectF(helper.left - 3, helper.top - 3, helper.right + 3, helper.bottom + 3)
+        return askButtons().any { android.graphics.RectF.intersects(it.rect, helper) } || (box != null && android.graphics.RectF.intersects(box, near))
     }
 
     /** Taps the pop-up's button `name` with a real tap where it is on screen. */
@@ -1140,15 +1168,17 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (Herbert): the helper's long-press menu on a streamed video offers its formats too;
-     * MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
+     * enhancements.md 2026-12-04 (Herbert): the helper's pop-up on a streamed video offers its formats too, and its
+     * qualities when it has more than one (Auto quality first); MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
      */
-    @Test fun theHelpersLongPressMenuSavesAStreamAsMkv() {
+    @Test fun theHelpersPopUpSavesAStreamAsMkv() {
         vimeoStreamListed()
         val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
         val tries = openTheVimeoHelpersMenu()
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
         assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
+        val qualities = askQualities()
+        assertTrue("qualities: $qualities", qualities.isEmpty() || (qualities.size > 2 && qualities[0] == "Auto quality" && qualities[1] == "Highest"))
         picture("helper-formats")
         tapAsk("mkv")
         val file = runCatching { theDownload(300) }.getOrElse {
@@ -1226,10 +1256,10 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (Herbert): the helper's long-press menu on a whole MP4 file offers MKV, AAC and MP3
+     * enhancements.md 2026-12-04 (Herbert): the helper's pop-up on a whole MP4 file offers MKV, AAC and MP3
      * too; MP3 takes its AAC sound out and converts it on the phone (Part I §15). W3Schools' clip, in the page itself.
      */
-    @Test fun theHelpersLongPressMenuSavesAWholeMp4AsItsSound() {
+    @Test fun theHelpersPopUpSavesAWholeMp4AsItsSound() {
         browse()
         open(w3Video)
         answerCookies("Decline")
@@ -1247,10 +1277,10 @@ class BrowseTest : Base() {
     }
 
     /**
-     * Long-presses the helper's button on the Vimeo guide's framed player until its pop-up offers the formats (up to
+     * Taps the helper's button on the Vimeo guide's framed player until its pop-up offers the formats (up to
      * four tries: the player's controls may take the first tap), and checks the pop-up lies clear of the button: the
      * frame is too short for it above or below, so it goes beside it (it was drawn over the button, 2026-12-04). Then,
-     * a moment later, that Vimeo's own long-press menu ("View keyboard shortcuts") didn't open behind it. Returns what
+     * a moment later, that Vimeo's own menu ("View keyboard shortcuts") didn't open behind it. Returns what
      * each failed try saw.
      */
     private fun openTheVimeoHelpersMenu(): String {
@@ -1262,7 +1292,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * Long-presses the helper's button on the video at `video` (CSS pixels in the page) until its pop-up offers the
+     * Taps the helper's button on the video at `video` (CSS pixels in the page) until its pop-up offers the
      * formats, up to four tries, and checks the pop-up lies clear of the button. Returns what each failed try saw.
      */
     private fun openTheHelpersMenu(video: () -> android.graphics.RectF?): String {
@@ -1280,19 +1310,30 @@ class BrowseTest : Base() {
             val side = at(r.left + 0.2f * r.width(), r.centerY())
             device.click(side[0], side[1])
             Thread.sleep(700)
-            // Held only once the button shows: a long press on the bare player opens Vimeo's own menu, which stays.
+            // Tapped only once the button shows: a tap on the bare player's middle may start or stop it.
             if (helperStates().none { it.startsWith("shown") }) {
                 tries += "try $attempt: not shown ${helperStates()}; "
                 continue
             }
             helper = helperAt(r, view.getDouble("width").toFloat(), view.getDouble("height").toFloat())
             val button = at(helper.x, helper.y)
-            device.swipe(button[0], button[1], button[0], button[1], 200)
+            device.click(button[0], button[1])
             if (runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.isSuccess) break
             tries += "try $attempt: ${helperStates()}; "
         }
         assertTrue("the pop-up covers the helper's button: ${askButtons()}", !askCoversTheHelper())
+        assertCancelAndHideInSight()
         return tries
+    }
+
+    /**
+     * Cancel and Hide lie inside the open pop-up's frame, Quality and a reason shown or not (they were cut off in
+     * Vimeo's short framed player, 2026-12-05).
+     */
+    private fun assertCancelAndHideInSight() {
+        val frame = askProbeFramed()?.third ?: throw AssertionError("no pop-up open")
+        val out = askButtons().filter { (it.name == "keep" || it.name == "drop") && !(it.rect.top >= frame.top - 1 && it.rect.bottom <= frame.bottom + 1) }
+        assertTrue("Cancel or Hide outside the frame $frame: $out", out.isEmpty() && askButtons().count { it.name == "keep" || it.name == "drop" } == 2)
     }
 
     /** The text of Vimeo's own long-press menu in its player's frame while it shows ("" when it doesn't). */
