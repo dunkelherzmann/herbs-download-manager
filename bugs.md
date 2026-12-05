@@ -317,3 +317,7 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **Android: two Vimeo tests in BrowseTest fail now and then in a full run** (*found in testing* 2026-12-05, session 45's suite on f6e4be4). In the full run `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` timed out (120 s) and `foundOnThisPageSavesAStreamAsMkvOrItsSoundAsAac` found Vimeo's streams not listed; both passed run alone right after. The cause (Vimeo's page, the full run's state) isn't found yet.
   - [ ] Android
+- [x] **A language test fails now and then on Windows with "Access is denied"** (*found in testing* 2026-12-05, session 3 on GitHub's Windows run of #122; main passed the same code). `an_import_keeps_good_texts_and_names_what_it_left_out` (`core/src/language.rs`): the tests named their scratch folders by process id and clock time, and two threads can read the same time (Windows 11: 2,870 of 40,000 names asked for in rounds of eight were given out twice), so one test could remove its folder while another still wrote in it. The folders are now numbered. The app itself wasn't affected.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

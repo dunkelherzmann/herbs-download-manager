@@ -336,23 +336,24 @@ pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
 mod tests {
     use super::*;
 
+    /// An empty folder of the calling test's own, in the system's temp folder.
     fn temp() -> PathBuf {
         let dir = temp_path();
+        let _ = std::fs::remove_dir_all(&dir); // left by a failed run whose process id came round again
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
+    /// Numbered, not timed: two threads can read the same time from the clock.
     fn temp_path() -> PathBuf {
-        std::env::temp_dir().join(format!("hdm-lang-{}-{}", std::process::id(), rand_suffix()))
-    }
-
-    fn rand_suffix() -> u128 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!("hdm-lang-{}-{n}", std::process::id()))
     }
 
     /// Tests running side by side must never share a folder: one removes its own at its end, under the other's feet
-    /// (Windows then answers "Access is denied", PR #122's run). Its clock moves in 100 ns steps, so threads
-    /// released together often read the same time: many rounds of them.
+    /// (Windows then answers "Access is denied", PR #122's run). Many rounds of threads released together, as a
+    /// clash is rare in each.
     #[test]
     fn folders_asked_for_at_once_are_each_their_own() {
         const ROUNDS: usize = 5000;
