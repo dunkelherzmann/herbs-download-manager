@@ -1041,7 +1041,7 @@
   "extension.format.mp4Tip": "Save the video as MP4",
   "extension.format.mkvTip": "Save the video as MKV: the same picture and sound, never re-encoded",
   "extension.format.aacTip": "Save only its sound, as AAC",
-  "extension.format.mp3Tip": "Save only its sound, as MP3",
+  "extension.format.mp3Tip": "Save only its sound as an MP3, converted at the sound's own quality when it isn't MP3",
   "found.formatTip": "Save it as MP4 or MKV video, or only its sound, as AAC or MP3. Only an MP3 made from other sound is re-encoded, at that sound's own quality.",
   "found.formatLabel": "Format: {format}",
   "extension.ask.formatsLabel": "Download this video as, or hide Herb's Download Manager's button here"

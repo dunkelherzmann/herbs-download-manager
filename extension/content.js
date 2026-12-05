@@ -117,7 +117,7 @@
     mp4: ["extension.format.mp4Tip", "Save the video as MP4"],
     mkv: ["extension.format.mkvTip", "Save the video as MKV: the same picture and sound, never re-encoded"],
     aac: ["extension.format.aacTip", "Save only its sound, as AAC"],
-    mp3: ["extension.format.mp3Tip", "Save only its sound, as MP3"],
+    mp3: ["extension.format.mp3Tip", "Save only its sound as an MP3, converted at the sound's own quality when it isn't MP3"],
   };
   // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
   // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (Herbert, 2026-12-04).
