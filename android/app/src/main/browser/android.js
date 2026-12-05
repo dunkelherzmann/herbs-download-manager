@@ -116,10 +116,17 @@
               // under the title read as the article's first line (Wikipedia's infobox-caption). A table's <caption>
               // is its title and stays.
               const doc = document.cloneNode(true);
-              // Only a caption itself: an element holding paragraphs or many words is a wrapper (a body or article
-              // classed "has-captions"), and removing it would leave Reader View with nothing (the Reviewer, #118).
-              const small = (el) => !el.querySelector("p") && el.textContent.trim().split(/\s+/).length <= 60;
-              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.localName !== "caption" && small(el)) el.remove();
+              // Only a caption itself: a wrapper whose class says it has captions ("has-captions",
+              // "article-with-captions", "captioned"), or one that is a page part or holds a heading, paragraphs or many
+              // words, stays: removing it would leave Reader View with nothing (the Reviewer, #118).
+              const namesACaption = (name) => {
+                const words = name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().split(/[-_]+/);
+                return words.some((w) => w.includes("caption")) && !words.some((w) => /^(with|has|have|no|captioned)$/.test(w));
+              };
+              const caption = (el) => el.localName === "figcaption" || (!["caption", "html", "body", "main", "article", "section"].includes(el.localName)
+                && [...el.classList].some(namesACaption) && !el.querySelector("p, h1, h2, h3, h4, h5, h6, article, section")
+                && el.textContent.trim().split(/\s+/).length <= 60);
+              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (caption(el)) el.remove();
               // An infobox (Wikipedia's box beside the article: its title, a picture, label and value rows) left its
               // title and rows as loose lines once its picture went: the box goes whole. Only `.infobox`: an older
               // site's layout table around the whole article holds pictures too (paulgraham.com).
