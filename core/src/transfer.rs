@@ -2809,4 +2809,39 @@ mod tests {
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
+
+    #[tokio::test]
+    async fn the_one_more_try_after_a_refusals_wait_takes_one_slow_connection() {
+        let folder = scratch("probe");
+        let job = job(&folder, 32);
+        job.source(0).active.store(1, Ordering::SeqCst);
+        host_cap(&job, 1, Instant::now());
+        job.source(1).active.store(2, Ordering::SeqCst);
+        job.source(1).set_status(SourceStatus::Slow);
+        for _ in 0..4 {
+            tick(&job, [100_000, 1_000, 1_000]);
+        }
+        let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
+        assert_eq!([flagged(1), flagged(2)], [true, false]);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_can_no_longer_be_placed_frees_nothing_for_the_next() {
+        let folder = scratch("stuck");
+        let job = job(&folder, 32);
+        // A third source on the slow one's server, which has since been limited to fewer than are on it: leaving
+        // makes room only once two have left.
+        let saved = SavedSource { url: "http://slow.test/other.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+        job.sources.write().unwrap().push(Source::new(saved).unwrap());
+        job.source(0).set_status(SourceStatus::FileChanged);
+        job.source(1).set_status(SourceStatus::Slow);
+        job.source(1).active.store(2, Ordering::SeqCst);
+        job.hosts.lock().unwrap().insert(job.source(1).host.clone(), HostLimit { cap: 1, until: Instant::now() + Duration::from_secs(60) });
+        job.conns[1].handoff.store(true, Ordering::SeqCst);
+        assert!(!job.can_take_over(1));
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }
