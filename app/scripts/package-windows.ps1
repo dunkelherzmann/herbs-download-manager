@@ -23,10 +23,12 @@ $out = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item target\release\herbs-download-manager.exe (Join-Path $out 'HerbsDownloadManager.exe') -Force
 Copy-Item target\release\hdm.exe (Join-Path $out 'hdm.exe') -Force
+# The licences of the app and of the third-party code built into it go with every package.
+Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $out -Force
 # The portable zip.
 $zip = Join-Path $out "Herbs-Download-Manager-$version-Windows.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
-Compress-Archive -Path (Join-Path $out 'HerbsDownloadManager.exe'), (Join-Path $out 'hdm.exe'), 'app\packaging\windows\install-windows.ps1', 'LICENSE' -DestinationPath $zip
+Compress-Archive -Path (Join-Path $out 'HerbsDownloadManager.exe'), (Join-Path $out 'hdm.exe'), 'app\packaging\windows\install-windows.ps1', 'LICENSE', 'THIRD-PARTY-NOTICES.md' -DestinationPath $zip
 # The installer.
 $iscc = @(
     (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,

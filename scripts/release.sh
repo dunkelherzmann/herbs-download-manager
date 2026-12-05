@@ -80,6 +80,7 @@ if "$WT/app/scripts/build-mac.sh" --zip >"$LOGS/mac.log" 2>&1; then
     CHECK="$(mktemp -d -t hdm-release-check)"
     ditto -x -k "$OUT/$MAC" "$CHECK"
     codesign --verify --strict "$CHECK/Herb's Download Manager.app" \
+        && [ -s "$CHECK/Herb's Download Manager.app/Contents/Resources/THIRD-PARTY-NOTICES.md" ] \
         && "$CHECK/Herb's Download Manager.app/Contents/MacOS/HerbsDownloadManager" --self-check >>"$LOGS/mac.log" 2>&1 \
         && "$WT/scripts/version-check.sh" "$VERSION" "$CHECK/Herb's Download Manager.app/Contents/MacOS/HerbsDownloadManager" \
             "$CHECK/Herb's Download Manager.app/Contents/MacOS/hdm" >>"$LOGS/mac.log" 2>&1 \

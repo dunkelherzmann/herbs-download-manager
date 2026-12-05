@@ -784,6 +784,9 @@ with a dark blue rim. `icon/make.sh` draws it for every platform: `app/packaging
 | Windows 11 | Herb's DM (`app/`, Rust, egui) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`app/packaging/windows/installer`, Inno Setup; no administrator rights), for all users by `app/packaging/windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
 | Linux | Herb's DM (`app/`, Rust, egui) over the shared core, Flatpak `org.herbsdownloadmanager.app` | Built on Linux |
 
+- **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
+  FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
+  binary's archive, and the Windows zip and installed folder.
 - **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 apps tried before it
   were removed on 2026-12-05 (his words: "the egui version of the app should be the only version"). Every line of
   Part II is to be checked again on it (enhancements.md, 2026-12-05).
@@ -1217,6 +1220,7 @@ Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
 
 - **The app:** Jetpack Compose over the core, through UniFFI's Kotlin bindings (`ffi/`), for Android phones; built
   on the Mac (the core with `cargo-ndk`, the app with Gradle) and tested on the Mac's emulator (`docs/agents/android.md`).
+  The APK carries `LICENSE` and `THIRD-PARTY-NOTICES.md` in its assets.
   Not published yet: About says it is a local build.
 - **About** (☰ ▸ About Herb's Download Manager, a dialog): the desktop's About (icon, name, versions, the line about
   the app, author, the project's link), the Android build's note, then the "as is" notice's short form: "Provided as

@@ -73,13 +73,14 @@ jobs:
           $setup = "Herbs-Download-Manager-$env:VERSION-Windows-Setup.exe"
           $zip = "Herbs-Download-Manager-$env:VERSION-Windows.zip"
           New-Item -ItemType Directory -Force release, stage\'Herbs Download Manager' | Out-Null
-          Copy-Item dist\HerbsDownloadManager.exe, dist\hdm.exe stage\'Herbs Download Manager'
+          Copy-Item dist\HerbsDownloadManager.exe, dist\hdm.exe, LICENSE, THIRD-PARTY-NOTICES.md stage\'Herbs Download Manager'
           Compress-Archive -Path stage\'Herbs Download Manager' -DestinationPath release\$zip
           Copy-Item dist\$setup, app\packaging\windows\install-windows.ps1 release\
           $errors = $null
           [void][Management.Automation.Language.Parser]::ParseFile("$PWD\release\install-windows.ps1", [ref]$null, [ref]$errors)
           if ($errors) { throw "install-windows.ps1 doesn't parse: $errors" }
           Expand-Archive release\$zip check
+          if (-not (Test-Path 'check\Herbs Download Manager\THIRD-PARTY-NOTICES.md')) { throw 'the zip has no THIRD-PARTY-NOTICES.md' }
           & 'check\Herbs Download Manager\HerbsDownloadManager.exe' --self-check | Out-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($f in "release\$setup", 'check\Herbs Download Manager\HerbsDownloadManager.exe', 'check\Herbs Download Manager\hdm.exe') {

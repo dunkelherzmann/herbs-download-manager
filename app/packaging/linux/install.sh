@@ -24,3 +24,4 @@ done
 sed "s/org\.herbsdownloadmanager\.app/$ID/g" app/packaging/linux/data/org.herbsdownloadmanager.app.metainfo.xml \
     | install -Dm644 /dev/stdin "$PREFIX/share/metainfo/$ID.metainfo.xml"
 install -Dm644 LICENSE "$PREFIX/share/licenses/$ID/LICENSE"
+install -Dm644 THIRD-PARTY-NOTICES.md "$PREFIX/share/licenses/$ID/THIRD-PARTY-NOTICES.md"
