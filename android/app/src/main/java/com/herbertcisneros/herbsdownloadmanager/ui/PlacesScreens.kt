@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.size
@@ -103,7 +104,7 @@ fun HistoryScreen(ui: Ui) {
                       clearTip = t("places.history.clearSearch.tip"), modifier = Modifier.weight(1f).testTag("search")
                           .onFocusChanged { typing = it.isFocused },
                       enabled = visits.isNotEmpty())
-            OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(40.dp),
+            OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.heightIn(min = 40.dp),
                            contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("places.history.clear"), fontWeight = FontWeight.Bold)
             }

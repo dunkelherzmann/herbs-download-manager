@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -166,7 +167,7 @@ fun MainScreen(ui: Ui) {
                     modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
                 )
                 // Browse, a globe and its word: the labelled way into the browser [41, 103].
-                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(40.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.heightIn(min = 40.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(t("main.browse"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -231,7 +232,7 @@ fun FieldPill(
     clearLabel: String, clearTip: String, modifier: Modifier = Modifier, enabled: Boolean = true,
 ) {
     Row(
-        modifier.height(40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+        modifier.heightIn(min = 40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -244,8 +245,8 @@ fun FieldPill(
             modifier = Modifier.weight(1f).semantics { contentDescription = hint },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    // Cut with … where large text can't fit it: it wrapped, and only its first word showed.
-                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    // Two lines where large text needs them: the pill grows.
+                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
             },

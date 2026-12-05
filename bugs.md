@@ -415,7 +415,7 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170); not looked into yet.
   - [ ] Mac
-- [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the row may grow, and the words grow with the phone's text up to 15% larger; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
+- [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words keep the phone's text size (two lines where a command has two words) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
   - [ ] Android
@@ -423,5 +423,5 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Android: two rare caption cases still show a line in Reader View** (*found in review* 2026-12-05, #139's Reviewer; low). The text of an `image-with-caption` block that has no caption class of its own, and a `carousel-caption` holding only a heading, stay after their picture is gone.
   - [ ] Android
-- [ ] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Also by design there, to revisit if wanted: the command words grow only 15% and the tab count not at all.
-  - [ ] Android
+- [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow. The tab button's count is part of its icon and keeps the icon's size.
+  - [x] Android

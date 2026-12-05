@@ -91,12 +91,12 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Bottom button row | 48 dp tall (Facebook's row; Edge's is 52), five equal slots across the width |
 | Its icons | 24 dp Material Symbols (the drawn glyph about 18–20 dp, as Facebook's), one colour, no frame or box (☰ included); touch target the whole slot (72 × 48 dp), so Android's 48 dp minimum holds without drawing it |
 | Tab button | a 22 dp rounded square (5 dp corners, 1.9 dp line) with the count in 12 sp bold (10.5 sp for two digits) |
-| Address field, Search fields | 40 dp tall, fully rounded (20 dp), 8 dp from the screen's sides, 4 dp over the row; text 14 sp; leading icon 20 dp |
+| Address field, Search fields | 40 dp tall (a search field more when large text gives its hint two lines), fully rounded (20 dp), 8 dp from the screen's sides, 4 dp over the row; text 14 sp; leading icon 20 dp |
 | Shield chip in the address field | 26 dp tall, 44 dp wide, its count 11.5 sp bold |
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
 | Downloads' status line | the title row's second line (12.5 sp); Stop / Start Queue at the title row's right end, 14 dp from the edge, a 46 × 32 dp outlined pill with a 20 dp glyph |
-| Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
-| Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word (it grows with the phone's text up to 15% larger, as far as six fit) |
+| Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…; more at large text); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
+| Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, on two lines where it has two words; when a word has no room in its share, the commands take a second line (six go three and three) |
 | Title row | 52 dp, more at large text; 20 sp bold, or 17 sp bold over 12.5 sp |
 | ☰ sheet | handle 32 × 4 dp, 12 dp from the top; grid tiles 44 × 36 dp (12 dp corners) with a 20 dp icon over an 11 sp name, 72 dp a grid row; text rows 40 dp, 15 sp |
 | Notes (Undo) | 44–48 dp, 8 dp over the bars; Found on this page goes up above a note, never under it |

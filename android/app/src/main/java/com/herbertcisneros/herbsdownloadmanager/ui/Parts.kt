@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,8 +72,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -282,30 +283,50 @@ val StartQueueIcon: ImageVector by lazy {
     }.build()
 }
 
-/** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. */
+/** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. The word is
+ *  always as large as the phone's text asks, on two lines where it has two words. */
 @Composable
-fun RowScope.Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(
-        onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f),
+        onClick = onClick, enabled = enabled,
+        // A tall command in a pill's round ends lost its word's first and last letters.
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 8.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            // The word grows with the phone's text up to 15% larger: as far as a sixth of the row holds "Compartir" whole.
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, minOf(density.fontScale, 1.15f)),
-            ) { Text(word, fontSize = 11.5.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center) }
+            Text(word, fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
         }
     }
 }
 
+/** The commands side by side, each as wide as the next. Where large text leaves a word no room in its share, they take
+ *  a second line of the row (six go three and three), so no word is made smaller or broken in two. */
 @Composable
-fun CommandRow(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically, content = content)
+fun CommandRow(content: @Composable () -> Unit) =
+    Layout(content, Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { commands, constraints ->
+        val width = constraints.maxWidth
+        // The narrowest a command can be: its longest word.
+        val widest = commands.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
+        var across = commands.size.coerceAtLeast(1)
+        while (across > 1 && widest > width / across) across = (across + 1) / 2
+        val lines = commands.map { it.measure(Constraints.fixedWidth(width / across)) }.chunked(across)
+        val heights = lines.map { line -> line.maxOf { it.height } }
+        val height = maxOf(heights.sum(), 58.dp.roundToPx())
+        layout(width, height) {
+            var y = (height - heights.sum()) / 2
+            lines.forEachIndexed { i, line ->
+                var x = (width - line.sumOf { it.width }) / 2
+                for (command in line) {
+                    command.placeRelative(x, y + (heights[i] - command.height) / 2)
+                    x += command.width
+                }
+                y += heights[i]
+            }
+        }
+    }
 
 fun kindIcon(kind: FileKind): ImageVector = when (kind) {
     FileKind.COMPRESSED -> Icons.Outlined.FolderZip

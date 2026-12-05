@@ -46,7 +46,8 @@ class MainScreenTest : Base() {
             val title = rule.onNodeWithText("Downloads", useUnmergedTree = true)
             val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
             val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
-            for (node in listOf(title, line, chip)) assertWhole(node)
+            // The search hint and Browse beside it: the pill grows to a second line instead of cutting the hint.
+            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browse", useUnmergedTree = true))) assertWhole(node)
             val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
             assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
             val label = chip.fetchSemanticsNode().boundsInRoot
@@ -54,7 +55,8 @@ class MainScreenTest : Base() {
         }
     }
 
-    /** The selection's commands keep their words whole there too: the six share the row, which grows with them. */
+    /** The selection's commands keep their words whole there too, at the size the user chose: the row grows taller (a
+     *  second line of commands) instead of making the words smaller or breaking one in two. */
     @Test fun atTheLargestTextTheSelectionsCommandsAreWhole() {
         addDirect("$NR/test.bin", start = false)
         waitFor("test.bin")
@@ -62,24 +64,38 @@ class MainScreenTest : Base() {
             val id = model.rows.value.single().id
             InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
             waitFor("1 selected")
-            for (word in listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")) assertWhole(rule.onNodeWithText(word, useUnmergedTree = true))
+            for (word in listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")) assertCommandWord(word)
             // Spanish's longer words too.
             try {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
                 rule.waitForIdle()
-                for (word in listOf("Reanudar", "Pausar", "Papelera", "Eliminar", "Compartir", "Más")) assertWhole(rule.onNodeWithText(word, useUnmergedTree = true))
+                for (word in listOf("Reanudar", "Pausar", "Papelera", "Eliminar", "Compartir", "Más")) assertCommandWord(word)
             } finally {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
             }
         }
     }
 
+    /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */
+    private fun assertCommandWord(word: String) {
+        val node = rule.onNodeWithText(word, useUnmergedTree = true)
+        assertWhole(node)
+        val text = layoutOf(node)
+        assertEquals("\"$word\" is smaller than the user's text size", 2f, text.layoutInput.density.fontScale, 0.05f)
+        assertTrue("\"$word\" takes ${text.lineCount} lines", text.lineCount <= 2)
+        for (line in 0 until text.lineCount - 1) assertTrue("\"$word\" is broken inside a word", word[text.getLineEnd(line) - 1].isWhitespace() || word[text.getLineEnd(line)].isWhitespace())
+    }
+
+    private fun layoutOf(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        return layouts.single()
+    }
+
     /** A text drawn whole: no line cut by its own box, and no part of the box clipped away by a parent's. */
     private fun assertWhole(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
         val n = node.fetchSemanticsNode()
-        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
-        val text = layouts.single()
+        val text = layoutOf(node)
         val words = text.layoutInput.text.text
         assertFalse("\"$words\" doesn't fit its height", text.didOverflowHeight)
         // (didOverflowWidth says yes of whole words here: each line's own width is compared instead.)
