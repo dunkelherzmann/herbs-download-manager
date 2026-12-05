@@ -239,7 +239,7 @@ fn kept_name(folder: &Path, name: &str, slots: &[Slot]) -> String {
         let p = folder.join(n);
         p.exists()
             || transfer::part_path(&p).exists()
-            || slots.iter().any(|s| s.entry.folder == folder && s.entry.name.as_deref() == Some(n))
+            || slots.iter().any(|s| s.entry.name.as_ref().is_some_and(|name| crate::names::same_place(&s.entry.folder.join(name), &p)))
     };
     (2..).map(|i| format!("{stem} {i}{ext}")).find(|n| !used(n)).expect("some numbered name is free")
 }
@@ -631,8 +631,9 @@ impl Manager {
                         || transfer::part_path(&path).exists()
                         || slots.iter().filter(|s| s.entry.status != Status::Finished).any(|s| {
                             // A restarted one has no destination again until it's joined: its name still holds.
-                            s.entry.dest.as_deref() == Some(path.as_path())
-                                || s.entry.folder == new.folder && s.entry.name.as_deref() == Some(n.as_str())
+                            let taken = |other: &Path| crate::names::same_place(other, &path);
+                            s.entry.dest.as_deref().is_some_and(taken)
+                                || s.entry.name.as_ref().is_some_and(|name| taken(&s.entry.folder.join(name)))
                         });
                     Some(if held { kept_name(&new.folder, &n, &slots) } else { n })
                 }
