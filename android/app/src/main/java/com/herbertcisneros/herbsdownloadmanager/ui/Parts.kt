@@ -72,6 +72,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -284,26 +286,27 @@ val StartQueueIcon: ImageVector by lazy {
 }
 
 /** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. The word is
- *  always as large as the phone's text asks, on two lines where it has two words. */
+ *  always as large as the phone's text asks, on two lines where it has two words. Not a TextButton: its 58 dp minimum
+ *  width split six short commands onto two lines on narrow phones. */
 @Composable
 fun Command(icon: ImageVector, word: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick, enabled = enabled,
+    val colour = MaterialTheme.colorScheme.onSurface
+    Surface(
+        onClick = onClick, enabled = enabled, color = Color.Transparent, contentColor = if (enabled) colour else colour.copy(alpha = 0.38f),
         // A tall command in a pill's round ends lost its word's first and last letters.
-        shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp), modifier = Modifier.semantics { role = Role.Button },
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Six commands share the row (Trash and Delete, 2026-12-03): a narrow padding keeps "Copy Link" whole.
+        Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(word, fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
+            Text(word, style = MaterialTheme.typography.labelLarge, fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
         }
     }
 }
 
 /** The commands side by side, each as wide as the next. Where large text leaves a word no room in its share, they take
- *  a second line of the row (six go three and three), so no word is made smaller or broken in two. */
+ *  a second line of the row (six go three and three), so no word is made smaller or broken in two. A line's commands
+ *  are as tall as its tallest, so their icons stay level when one word takes two lines. */
 @Composable
 fun CommandRow(content: @Composable () -> Unit) =
     Layout(content, Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { commands, constraints ->
@@ -312,16 +315,20 @@ fun CommandRow(content: @Composable () -> Unit) =
         val widest = commands.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
         var across = commands.size.coerceAtLeast(1)
         while (across > 1 && widest > width / across) across = (across + 1) / 2
-        val lines = commands.map { it.measure(Constraints.fixedWidth(width / across)) }.chunked(across)
+        val share = width / across
+        val lines = commands.chunked(across).map { line ->
+            val tall = line.maxOf { it.maxIntrinsicHeight(share) }
+            line.map { it.measure(Constraints(minWidth = share, maxWidth = share, minHeight = tall)) }
+        }
         val heights = lines.map { line -> line.maxOf { it.height } }
         val height = maxOf(heights.sum(), 58.dp.roundToPx())
         layout(width, height) {
             var y = (height - heights.sum()) / 2
             lines.forEachIndexed { i, line ->
-                var x = (width - line.sumOf { it.width }) / 2
+                var x = (width - line.size * share) / 2
                 for (command in line) {
-                    command.placeRelative(x, y + (heights[i] - command.height) / 2)
-                    x += command.width
+                    command.placeRelative(x, y)
+                    x += share
                 }
                 y += heights[i]
             }

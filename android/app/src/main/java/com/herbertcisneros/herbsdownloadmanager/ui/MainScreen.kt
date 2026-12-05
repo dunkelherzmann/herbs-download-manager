@@ -95,6 +95,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -167,7 +168,7 @@ fun MainScreen(ui: Ui) {
                     modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
                 )
                 // Browse, a globe and its word: the labelled way into the browser [41, 103].
-                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.heightIn(min = 40.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(fieldButtonHeight()), contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(t("main.browse"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -222,6 +223,10 @@ private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
     }
 }
 
+/** The height of a button beside a search field: 40 dp, or what its line of text needs at large sizes. */
+@Composable
+fun fieldButtonHeight(): androidx.compose.ui.unit.Dp = with(LocalDensity.current) { maxOf(40.dp, 20.sp.toDp() + 12.dp) }
+
 /**
  * A 40 dp rounded field over the bars (Search downloads, Search History) [32]: its leading icon, the hint as its label,
  * ✕ to empty it. It rides on the keyboard while typing.
@@ -244,7 +249,7 @@ fun FieldPill(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.weight(1f).semantics { contentDescription = hint },
             decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
                     // Two lines where large text needs them: the pill grows.
                     if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()

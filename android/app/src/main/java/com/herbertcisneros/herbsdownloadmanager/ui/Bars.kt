@@ -103,11 +103,11 @@ fun TitleRow(
     Surface(color = color) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 52.dp)
-                .padding(start = if (start == null) 16.dp else 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = if (start == null) 16.dp else 4.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             start?.invoke()
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                 if (subtitle == null) Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)

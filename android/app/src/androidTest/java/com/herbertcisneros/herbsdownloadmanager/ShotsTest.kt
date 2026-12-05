@@ -186,6 +186,9 @@ class ShotsTest : Base() {
             shot("es-downloads-large")
             InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
             relaunch()
+            // The rows' words come with the next reading of the list, and the screen draws them a frame later.
+            waitFor("Waiting")
+            Thread.sleep(1000)
             val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
             InstrumentationRegistry.getInstrumentation().runOnMainSync { ui.selection.add(model.rows.value.first().id) }
             shot("en-downloads-large-selected")
@@ -199,6 +202,20 @@ class ShotsTest : Base() {
             relaunch()
             InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
             shot("en-trash-large")
+            // The Trash with a file in it, picked, so its commands are lit; in Spanish too.
+            model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
+            rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+            waitFor("small.bin")
+            rule.onNodeWithText("small.bin").performClick()
+            shot("en-trash-large-picked")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            relaunch()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            waitFor("small.bin")
+            rule.onNodeWithText("small.bin").performClick()
+            shot("es-trash-large-picked")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+            relaunch()
             // The tab button with a two-digit count.
             InstrumentationRegistry.getInstrumentation().runOnMainSync { repeat(9) { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.newTab() } }
             shot("en-tabs-count-large")

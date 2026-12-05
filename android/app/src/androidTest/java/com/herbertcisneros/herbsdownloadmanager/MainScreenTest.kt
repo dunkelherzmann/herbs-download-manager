@@ -76,6 +76,49 @@ class MainScreenTest : Base() {
         }
     }
 
+    /** At the normal text size nothing grew: the chips stay put when a selection starts, and the search row sits right on
+     *  the bottom bar's buttons (#142's Reviewer: the title row grew 4 dp in selection, the search row 8 dp). */
+    @Test fun atTheNormalTextSizeNoRowGrew() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        fun chipsTop() = rule.onNodeWithText("All 1").fetchSemanticsNode().boundsInRoot.top
+        val before = chipsTop()
+        val search = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot
+        val back = rule.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot
+        val dp = ctx.resources.displayMetrics.density
+        assertTrue("the search field ends at the button row: $search, $back", back.top - search.bottom < 1.5f * dp)
+        val id = model.rows.value.single().id
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
+        waitFor("1 selected")
+        assertEquals("the chips moved when the selection started", before, chipsTop(), 1f)
+    }
+
+    /** On a narrow phone at the normal text size the six commands stay on one line where their words fit. */
+    @Test fun onANarrowPhoneShortCommandsStayOnOneLine() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        narrowPhone {
+            val id = model.rows.value.single().id
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
+            waitFor("1 selected")
+            assertEquals(1, listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")
+                .map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }.distinct().size)
+        }
+    }
+
+    /** At the largest text the Trash's commands keep their icons on one line, though one word takes two. */
+    @Test fun atTheLargestTextTheTrashsCommandsLineUp() {
+        fontScale(2f) {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            waitFor("Restore")
+            val words = listOf("Restore", "Delete Forever", "Empty Trash")
+            words.forEach(::assertCommandWord)
+            // Each word starts under its icon, so one height for the words' tops is one height for the icons.
+            val tops = words.map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
+            assertTrue("the words start at one height: $tops", tops.max() - tops.min() < 1.5f)
+        }
+    }
+
     /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */
     private fun assertCommandWord(word: String) {
         val node = rule.onNodeWithText(word, useUnmergedTree = true)

@@ -124,6 +124,17 @@ open class Base {
         try { set(scale); what() } finally { set(1f) }
     }
 
+    /** Runs `what` on a narrower phone (320 dp across, as a larger Display size gives), put back after. */
+    fun narrowPhone(what: () -> Unit) {
+        fun set(args: String, dp: (Int) -> Boolean) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm density $args").close()
+            waitUntil { dp(ctx.resources.configuration.screenWidthDp) }
+            Thread.sleep(2000)
+            rule.waitForIdle()
+        }
+        try { set("540") { it <= 322 }; what() } finally { set("reset") { it > 380 } }
+    }
+
     /** Starts a selection with this download: a long press selects it and opens its menu, which Back closes. */
     fun selectRow(name: String) {
         rule.onNodeWithText(name).performTouchInput { longClick() }

@@ -425,3 +425,5 @@ No bugs reported yet.
   - [ ] Android
 - [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow. The tab button's count is part of its icon and keeps the icon's size.
   - [x] Android
+- [ ] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second.
+  - [ ] Android
