@@ -63,8 +63,9 @@ fi
 
 BASE="${MUTANTS_BASE:-origin/main}"
 OUT="${MUTANTS_OUT:-$ROOT/.build/mutants}"
-R="$OUT/mutants.out"
 mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)" || exit 2 # absolute: the chunks run from the copy of the tree
+R="$OUT/mutants.out"
 if ! cargo mutants --version >/dev/null 2>&1; then
     echo "mutants: cargo-mutants isn't installed; run: cargo install --locked cargo-mutants"
     exit 2

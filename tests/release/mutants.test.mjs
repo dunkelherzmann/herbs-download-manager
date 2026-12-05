@@ -168,3 +168,15 @@ test("MUTANTS_OUT moves the results", posix, () => {
         fs.rmSync(out, { recursive: true, force: true });
     }
 });
+
+test("a relative MUTANTS_OUT keeps the results", posix, () => {
+    const name = "hdm-mutants-rel-" + process.pid;
+    const out = path.join(process.cwd(), name);
+    try {
+        const r = mutants(4, { env: { MUTANTS_OUT: name } });
+        assert.equal(r.status, 0, r.out);
+        assert.match(r.out, /2 caught, 2 missed/, r.out);
+    } finally {
+        fs.rmSync(out, { recursive: true, force: true });
+    }
+});
