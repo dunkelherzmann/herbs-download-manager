@@ -5,6 +5,8 @@ dist/
 target/
 # The app version the build scripts write for the core (core/build.rs).
 /version.txt
+# And the date build-linux.sh gives the Flatpak's package information (app/packaging/linux/metainfo.sh).
+/release-date.txt
 # The Master Control names of the Linux and Windows machines (scripts/hosts.env.example).
 /scripts/hosts.env
 # Gradle and the Rust core built for Android (android/scripts/build-core.sh)
