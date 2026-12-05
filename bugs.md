@@ -502,11 +502,11 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`). Fixed in #148: the names the list holds are compared case aside, on every system, so the second takes a number ("show 2.mkv"); this also covers a restarted stream's name (ae58d44, merged unreviewed). Its two tests failed before the fix on the Mac and on Linux.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to.
   - [ ] Mac
   - [ ] Linux
