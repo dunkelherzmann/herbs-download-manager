@@ -1384,8 +1384,9 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the same button row at the bottom (‹ Back · › Forward · the middle slot · the tab button with its count · ☰), 48 dp
   tall with 24 dp icons (Facebook's top bar's proportions); the middle slot is + New Download on Downloads and
   Downloads elsewhere. Tabs that aren't web pages have a 52 dp title row at the top; each tab's own things (the
-  address field, Search downloads and Browse, …) sit just over the row. The tab button opens Tabs (Tabs | Incognito,
-  ✕ on each with Undo, Close All with Undo, New Tab). Back goes back inside a tab, then closes it and shows the tab
+  address field, Search downloads and Browse, …) sit just over the row. The tab button opens Tabs in the mode of the tab in sight
+  (your tabs or the incognito ones, one at a time; ✕ on each with Undo, and round Close All with Undo and New Tab, or
+  Leave Incognito and New Incognito Tab); holding it, from any tab, switches between your tabs and the incognito ones. Back goes back inside a tab, then closes it and shows the tab
   that opened it; Settings, Trash, History and Favorites are one tab each. Every normal tab comes back after a
   restart (`tabs.json` in the data folder), the one in sight in front; incognito tabs never do. ☰ is a sheet: a grid
   of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,

@@ -44,7 +44,9 @@
   (`ShareActivity`) has no Ui: it hands the shared links to MainActivity, whose `Ui` is the only one. A test that means an
   app restart calls `Base.restartApp()` (no pages, `Ui.forget()`, a new window); `Base.recreate()` is a new window in
   the same process. Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
-  grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button`.
+  grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button` (a tap is `Ui.toggleTabs`, a
+  hold `Ui.switchTabsMode`; the mode Tabs shows is `Ui.tabsIncognito`), Tabs' circles `tabs-close-all`, `tabs-new`,
+  `tabs-leave` and `tabs-new-incognito`.
 - **Test pages for the browser's own features**: `tools/hd-mock/browse/features.html` places a link over the top 40%
   of the view and a `<select>` over 50–70%, so BrowseTest long-presses and taps them by position (`geckoOnScreen`),
   and holds "needle" three times for Find in Page, and a `target=_blank` link over 70–85% for the new-tab test. Tap the page

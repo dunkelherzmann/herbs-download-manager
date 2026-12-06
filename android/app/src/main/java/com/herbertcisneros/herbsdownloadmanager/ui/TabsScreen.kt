@@ -5,6 +5,11 @@ import com.herbertcisneros.herbsdownloadmanager.tn
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +57,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -68,95 +75,137 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Browser
 import com.herbertcisneros.herbsdownloadmanager.isRunning
 
 /**
- * Tabs (layout.md [55, 96]): every tab in order, Downloads first, with a Tabs | Incognito switch at the top, Close All
- * and New Tab (Leave and New Incognito Tab in the Incognito section) over the button row. A tap shows a tab; ✕ closes
- * it with Undo. The page takes the violet tint while the Incognito section has tabs.
+ * Tabs (layout.md [55, 96, 111–115]): one mode at a time. Your tabs, Downloads first, or the incognito tabs under the
+ * violet strip (also with none open). A hold on the tab button switches the mode. Close All and New Tab (Leave and New
+ * Incognito Tab in incognito) are circles floating over the list's end, just above the bars. A tap shows a tab; ✕
+ * closes it with Undo.
  */
 @Composable
 fun TabsScreen(ui: Ui) {
-    val shownIncognito = (ui.screen as? Screen.Web)?.incognito == true
-    var incognito by remember { mutableStateOf(shownIncognito) }
+    val incognito = ui.tabsIncognito
     val normal = ui.tabs.filter { (it.root as? Screen.Web)?.incognito != true }
     val private = ui.tabs.filter { (it.root as? Screen.Web)?.incognito == true }
-    val tinted = incognito && private.isNotEmpty()
-    // The bars take the incognito tint; the list keeps the theme's colours (tabs.png).
+    val list = if (incognito) private else normal
+    // The bars take the incognito tint; the list keeps the theme's colours (tabs-modes.png).
     val listScheme = MaterialTheme.colorScheme
-    Incognito(tinted) {
-        TabScaffoldTabs(ui, incognito, normal.size, private.size, tinted, onSection = { incognito = it }) { pad ->
-            val list = if (incognito) private else normal
-            MaterialTheme(colorScheme = listScheme) { Surface(Modifier.padding(pad).fillMaxSize(), color = listScheme.surface) {
-            // A current tab's card in the first row stands clear of the band.
-            LazyColumn(Modifier.fillMaxSize().testTag("tabs"), contentPadding = PaddingValues(top = 8.dp)) {
-                items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
-                item {
-                    Text(
-                        if (incognito) t("tabs.hintIncognito")
-                        else t("tabs.hint"),
-                        Modifier.fillMaxWidth().padding(24.dp), fontSize = 13.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    IncognitoBars(incognito)
+    Incognito(incognito) {
+        androidx.compose.material3.Scaffold(
+            topBar = {
+                if (incognito) Surface(color = MaterialTheme.colorScheme.surface) {
+                    Box(Modifier.statusBarsPadding()) { ModeStrip(IncognitoIcon, t("browse.incognito.strip"), Modifier.testTag("incognito-strip")) {} }
                 }
-            }
+                else Box(Modifier.fillMaxWidth().background(listScheme.surface).statusBarsPadding())
+            },
+            bottomBar = {
+                Surface(color = if (incognito) MaterialTheme.colorScheme.surface else bandColor()) {
+                    Box(Modifier.navigationBarsPadding()) { ButtonRow(ui, incognito = incognito) }
+                }
+            },
+            containerColor = listScheme.surface,
+        ) { pad ->
+            MaterialTheme(colorScheme = listScheme) { Box(Modifier.padding(pad).fillMaxSize().background(listScheme.surface)) {
+                if (incognito && private.isEmpty()) NoIncognitoTabs()
+                // The list ends with room under its hint, so its last row scrolls clear of the circles.
+                else LazyColumn(Modifier.fillMaxSize().testTag("tabs"), contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
+                    items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
+                    item {
+                        Text(
+                            t(if (incognito) "tabs.hintIncognito" else "tabs.hint"),
+                            Modifier.fillMaxWidth().padding(24.dp), fontSize = 13.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // The circles float just above the bars; a note comes under them and lifts them.
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (incognito) {
+                            Circle(LeaveIcon, t("tabs.leave"), t("tabs.leave.tip"), enabled = private.isNotEmpty(), tag = "tabs-leave") { ui.leaveIncognito() }
+                            Spacer(Modifier.weight(1f))
+                            Circle(Icons.Outlined.Add, t("tabs.newIncognitoTab"), t("tabs.newIncognitoTab.tip"), fill = incognitoScheme().secondaryContainer, tag = "tabs-new-incognito") { ui.newTab(incognito = true) }
+                        } else {
+                            Circle(CloseAllIcon, t("tabs.closeAll"), t("tabs.closeAll.tip"), enabled = normal.size > 1, tag = "tabs-close-all") { ui.closeAll() }
+                            Spacer(Modifier.weight(1f))
+                            Circle(Icons.Outlined.Add, t("tabs.newTab"), t("tabs.newTab.tip"), fill = MaterialTheme.colorScheme.primary, tag = "tabs-new") { ui.newTab() }
+                        }
+                    }
+                    NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
+                }
+            }}
         }
-    }}}
+    }
 }
 
+/** Incognito with none open: what it means, and the way back (tabs-modes.png, fourth). */
 @Composable
-private fun TabScaffoldTabs(
-    ui: Ui, incognito: Boolean, normal: Int, private: Int, tinted: Boolean, onSection: (Boolean) -> Unit,
-    content: @Composable (PaddingValues) -> Unit,
-) {
-    androidx.compose.material3.Scaffold(
-        topBar = {
-            Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
-                Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    // Tabs | Incognito as one two-part switch across the title row [96].
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        SegmentedButton(!incognito, { onSection(false) }, SegmentedButtonDefaults.itemShape(0, 2), icon = {},
-                                        modifier = Modifier.semantics { contentDescription = t("tabs.tabsDescription", "n" to normal) }) { Text(t("tabs.tabsCount", "n" to normal)) }
-                        SegmentedButton(incognito, { onSection(true) }, SegmentedButtonDefaults.itemShape(1, 2), icon = {},
-                                        modifier = Modifier.semantics { contentDescription = t("tabs.incognitoDescription", "n" to private) }.testTag("incognito-section")) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(IncognitoIcon, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (private == 0) t("tabs.incognito") else t("tabs.incognitoCount", "n" to private))
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            Surface(color = if (tinted) MaterialTheme.colorScheme.surface else bandColor()) {
-                Column(Modifier.navigationBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (incognito) {
-                            OutlinedButton(onClick = { ui.leaveIncognito() }, enabled = private > 0, modifier = Modifier.height(40.dp),
-                                           colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(IncognitoIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.leave"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
-                            Spacer(Modifier.weight(1f))
-                            // In the violet of the strip (tabs.png, third).
-                            Button(onClick = { ui.newTab(incognito = true) }, modifier = Modifier.height(40.dp),
-                                   colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                                                                   contentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
-                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.newIncognitoTab"), fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            OutlinedButton(onClick = { ui.closeAll() }, enabled = normal > 1, modifier = Modifier.height(40.dp),
-                                           colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                           border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.closeAll"), fontWeight = FontWeight.Bold) }
-                            Spacer(Modifier.weight(1f))
-                            Button(onClick = { ui.newTab() }, modifier = Modifier.height(40.dp)) {
-                                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(t("tabs.newTab"), fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    ButtonRow(ui, incognito = tinted)
-                }
-            }
-        },
-        snackbarHost = { NoteSnack(ui, Modifier.padding(horizontal = 4.dp)) },
-        content = content,
-    )
+private fun NoIncognitoTabs() {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(top = 96.dp).testTag("no-incognito"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(80.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(IncognitoIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(t("tabs.noIncognito"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(12.dp))
+        Text(t("tabs.noIncognitoLine"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(20.dp))
+        Text(t("tabs.noIncognitoHold"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
 }
+
+/**
+ * A 40 dp round button over the list's end: filled (`fill`) or outlined, its glyph only; a long press shows its
+ * tooltip, its name over what it does.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun Circle(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, fill: Color? = null, tag: String, onClick: () -> Unit) {
+    androidx.compose.material3.TooltipBox(
+        positionProvider = androidx.compose.material3.TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Column { Text(label, fontWeight = FontWeight.Bold); Text(tip) } } },
+        state = androidx.compose.material3.rememberTooltipState(),
+    ) {
+        val on = if (fill != null) Color.White else MaterialTheme.colorScheme.onSurface
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .background(fill ?: MaterialTheme.colorScheme.surface, CircleShape)
+                .let { if (fill == null) it.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape) else it }
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label }
+                .testTag(tag),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = if (enabled) on else on.copy(alpha = 0.38f))
+        }
+    }
+}
+
+/** Close All's sign: two stacked tabs with an ✕ on the front one, apart from a row's plain ✕. */
+private val CloseAllIcon: ImageVector by lazy {
+    ImageVector.Builder("CloseAll", 24.dp, 24.dp, 24f, 24f).apply {
+        val ink = androidx.compose.ui.graphics.SolidColor(Color.Black)
+        // The tab behind: its top and right edges show past the front one.
+        path(stroke = ink, strokeLineWidth = 1.7f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+            moveTo(7.5f, 6f); lineTo(7.5f, 4.5f); quadTo(7.5f, 3f, 9f, 3f); lineTo(19.5f, 3f); quadTo(21f, 3f, 21f, 4.5f)
+            lineTo(21f, 15f); quadTo(21f, 16.5f, 19.5f, 16.5f); lineTo(18f, 16.5f)
+        }
+        // The front tab.
+        path(stroke = ink, strokeLineWidth = 1.7f) {
+            moveTo(4.5f, 7.5f); lineTo(15f, 7.5f); quadTo(16.5f, 7.5f, 16.5f, 9f); lineTo(16.5f, 19.5f); quadTo(16.5f, 21f, 15f, 21f)
+            lineTo(4.5f, 21f); quadTo(3f, 21f, 3f, 19.5f); lineTo(3f, 9f); quadTo(3f, 7.5f, 4.5f, 7.5f); close()
+        }
+        // Its ✕.
+        path(stroke = ink, strokeLineWidth = 1.7f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round) {
+            moveTo(7f, 11.5f); lineTo(12.5f, 17f); moveTo(12.5f, 11.5f); lineTo(7f, 17f)
+        }
+    }.build()
+}
+
+/** Leave's sign: an arrow out of a door. */
+private val LeaveIcon: ImageVector get() = Icons.AutoMirrored.Outlined.Logout
 
 /** A tab's row: its kind's icon, its title, a line, ✕ (none on Downloads); the tab in sight tinted, with a bar. */
 @Composable

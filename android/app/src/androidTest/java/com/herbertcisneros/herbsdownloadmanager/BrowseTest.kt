@@ -1687,7 +1687,7 @@ class BrowseTest : Base() {
         waitUntil(60) { Browser.shown != null && Browser.shown?.url == vimeoGuide && !(Browser.shown?.loading ?: true) }
         // Close All: Downloads stays, with Undo.
         tabs()
-        rule.onNodeWithText("Close All").performClick()
+        rule.onNodeWithContentDescription("Close All").performClick()
         waitFor("2 tabs closed")
         assertEquals(1, ui.tabs.size)
         rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()

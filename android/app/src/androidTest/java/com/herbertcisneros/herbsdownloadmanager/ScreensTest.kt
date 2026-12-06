@@ -2,6 +2,7 @@ package com.herbertcisneros.herbsdownloadmanager
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -17,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -167,6 +170,63 @@ class ScreensTest : Base() {
         rule.onNode(hasText("Browser") and hasAnyAncestor(hasTestTag("tab:Settings")), useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("tab:Settings").performClick()
         rule.onNodeWithText("Delete Browsing Data…").assertIsDisplayed()
+    }
+
+    /**
+     * Tabs shows one mode at a time [111–115]: a tap on the tab button shows your tabs (no switch at the top); a hold,
+     * from Tabs or from any tab, switches to the incognito tabs (none open: "No incognito tabs", Leave dimmed, the
+     * button counting 0) and back again, each time with its note; TalkBack's action on the button does the same.
+     */
+    @Test fun holdingTheTabButtonSwitchesBetweenYourTabsAndIncognitoBothWays() {
+        val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        val button = rule.onNodeWithTag("tabs-button")
+        fun hold() { button.performTouchInput { longClick() }; rule.waitForIdle() }
+        button.performClick()
+        rule.onNodeWithTag("tab:Downloads").assertExists()
+        rule.onNodeWithText("Hold the tab button for incognito tabs", substring = true).assertExists()
+        rule.onNodeWithTag("incognito-strip").assertDoesNotExist()
+        rule.onNodeWithTag("tabs-close-all").assertIsNotEnabled()
+        // Incognito, none open.
+        hold()
+        waitFor("Incognito tabs · hold again to go back")
+        rule.onNodeWithTag("incognito-strip").assertExists()
+        rule.onNodeWithText("No incognito tabs").assertExists()
+        rule.onNodeWithTag("tab:Downloads").assertDoesNotExist()
+        rule.onNodeWithTag("tabs-leave").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Tabs, 0 incognito open").assertExists()
+        // Back: your tabs.
+        hold()
+        waitFor("Your tabs")
+        rule.onNodeWithTag("tab:Downloads").assertExists()
+        rule.onNodeWithTag("incognito-strip").assertDoesNotExist()
+        // One tab of each mode (not shown: no page loads): each mode lists only its own.
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        rule.runOnUiThread {
+            ui.openTab(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash)
+            ui.openTab(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web(B.newId(), incognito = true))
+        }
+        rule.onNodeWithTag("tab:Trash").assertExists()
+        rule.onNodeWithTag("tab:New tab").assertDoesNotExist()
+        rule.onNodeWithTag("tabs-close-all").assertIsEnabled()
+        rule.onNodeWithContentDescription("Tabs, 2 open").assertExists()
+        hold()
+        rule.onNodeWithTag("tab:New tab").assertExists()
+        rule.onNodeWithTag("tab:Trash").assertDoesNotExist()
+        rule.onNodeWithTag("tabs-leave").assertIsEnabled()
+        rule.onNodeWithText("Hold the tab button to go back to your tabs.", substring = true).assertExists()
+        // From a tab out of Tabs: a tap goes back to it, a hold opens Tabs in the other mode (incognito from Trash).
+        button.performClick()
+        rule.onNodeWithTag("tabs").assertDoesNotExist()
+        rule.onNodeWithTag("incognito-strip").assertDoesNotExist()
+        hold()
+        rule.onNodeWithTag("tab:New tab").assertExists()
+        rule.onNodeWithTag("incognito-strip").assertExists()
+        // TalkBack: the button's own action switches back.
+        val action = button.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+            .single { it.label == "Switch to your tabs" }
+        rule.runOnUiThread { action.action() }
+        rule.onNodeWithTag("tab:Trash").assertExists()
+        assertEquals(false, ui.tabsIncognito)
     }
 
     @Test fun settingsChangesApplyAtOnceAndStay() {

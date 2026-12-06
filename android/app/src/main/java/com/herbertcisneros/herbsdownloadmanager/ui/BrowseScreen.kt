@@ -539,7 +539,7 @@ fun Incognito(on: Boolean, content: @Composable () -> Unit) {
 
 /** The status bar's and the navigation bar's light icons on the tint while incognito; the theme's again after. */
 @Composable
-private fun IncognitoBars(on: Boolean) {
+internal fun IncognitoBars(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(on) {
         val window = (view.context as? android.app.Activity)?.window

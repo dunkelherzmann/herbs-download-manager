@@ -5,6 +5,7 @@ import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -147,14 +149,23 @@ fun ButtonRow(
         else Slot(Icons.Outlined.MoveToInbox, t("bars.downloads"), t("bars.downloadsTip")) { ui.home() }
         val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito != true }
         val label = if (incognito) tn("bars.tabsIncognito", count) else tn("bars.tabsOpen", count)
-        Slot(null, label, tn("bars.tabsTip", count), pressed = ui.showTabs, tag = "tabs-button",
-             content = { TabCount(count) }) { ui.showTabs = !ui.showTabs }
+        // A tap opens Tabs; a hold switches normal ↔ incognito [111] (no tooltip: the hold is the switch).
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        Slot(null, label, "", pressed = ui.showTabs, tag = "tabs-button",
+             hold = t(if (incognito) "tabs.switchToNormal" else "tabs.switchToIncognito") to {
+                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                 ui.switchTabsMode()
+             },
+             content = { TabCount(count) }) { ui.toggleTabs() }
         Slot(Icons.Outlined.Menu, t("bars.mainMenu"), t("bars.mainMenuTip")) { ui.menu = true }
     }
 }
 
-/** One slot of the button row: the whole slot is its touch target, the icon centred; long press shows its tooltip. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * One slot of the button row: the whole slot is its touch target, the icon centred; long press shows its tooltip, or
+ * does the slot's `hold` (its words for TalkBack's action, and what it does).
+ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RowScope.Slot(
     icon: ImageVector?,
@@ -164,20 +175,24 @@ private fun RowScope.Slot(
     filled: Boolean = false,
     pressed: Boolean = false,
     tag: String? = null,
+    hold: Pair<String, () -> Unit>? = null,
     content: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     // (TooltipBox doesn't pass a weight on to the row: the slot's Box holds it.)
-    Box(Modifier.weight(1f)) { TooltipBox(
-        positionProvider = AboveInside,
-        tooltip = { PlainTooltip { Text(tip) } },
-        state = rememberTooltipState(),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    Box(Modifier.weight(1f)) {
+    @Composable fun Face() =
         Box(
             Modifier.fillMaxWidth().height(48.dp)
-                .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-                .semantics { contentDescription = label }
+                .let { m ->
+                    if (hold == null) m.clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+                    else m.combinedClickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick,
+                                             onLongClickLabel = hold.first, onLongClick = hold.second)
+                }
+                .semantics {
+                    contentDescription = label
+                    if (hold != null) customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(hold.first) { hold.second(); true })
+                }
                 .let { if (tag != null) it.testTag(tag) else it },
             contentAlignment = Alignment.Center,
         ) {
@@ -201,7 +216,14 @@ private fun RowScope.Slot(
                 }
             }
         }
-    }}
+    if (hold != null) Face()
+    else TooltipBox(
+        positionProvider = AboveInside,
+        tooltip = { PlainTooltip { Text(tip) } },
+        state = rememberTooltipState(),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Face() }
+    }
 }
 
 /** The tab button's square [54]: a 22 dp rounded square with the count (∞ past 99). */

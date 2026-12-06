@@ -413,46 +413,47 @@ private tint and "deleted when it ends" from Firefox, and "downloads and bookmar
 1DM's long-press "Remove from history" made a visible ✕. **Ours:** Add to Favorites turning into Remove from
 Favorites in the same place, the strip with Leave, and one browser page in place of private tabs.
 
-## Tabs (`tabs.png`, `tabs-more.png`) [54–61, 96–100, 107]
+## Tabs (`tabs.png`, `tabs-more.png`, `tabs-modes.png`, `tabs-modes-more.png`) [54–61, 96–100, 107, 111–115]
 
 Asked by Herbert (2026-12-03): "the browser should support tabs", then the same day every full screen of the app as a
 tab (above, [97]). Each web tab is a page of its own, with its own Back and Forward, its own **Found on this page**
 list and its own ad-blocker count.
 
-**Approved by Herbert (2026-12-06, "Approve as drawn": the violet strip and ☰ ▸ New Incognito Tab stay; `tabs-modes.png`, `tabs-modes-more.png`)** [111–115]: Tabs shows one mode at a
-time and the switch at the top goes: the list starts under the status bar (normal) or under the incognito strip (violet
-status bar, strip and bars, also with none open, the tab button counting 0). A long press on the tab button, from any
-tab, switches normal ↔ incognito both ways and shows Tabs in the new mode, with a haptic tick and the note "Incognito
-tabs · hold again to go back" or "Your tabs"; a tap still opens Tabs in the mode of the tab in sight. Close All, + New
-Tab, Leave (an exit glyph; dimmed with none open; no Undo) and + New Incognito Tab become 40 dp circles floating just
-above the bars, each with a long-press tooltip; Close All's glyph is two stacked tabs with an ✕, apart from a row's ✕.
-The list ends with 72 dp of room under its hint, so its last row and the hint scroll clear of the circles. TalkBack: the tab button gets the custom action "Switch to incognito
-tabs" (or "Switch to your tabs"). The text above stays until he approves.
+**One mode at a time** (Herbert, 2026-12-06, "Approve as drawn"; `tabs-modes.png`, `tabs-modes-more.png`) [111–115]:
+Tabs shows your tabs or the incognito tabs, never both, with no switch at the top.
 
-- **The tab button** [54]: a rounded square holding the number of open tabs (Downloads included), the fourth slot of
-  the button row on every tab, just left of ☰, where Edge puts it. Past 99 the square shows ∞. On an incognito tab it
-  counts the incognito tabs, in the violet tint. Tap: opens **Tabs**. Long press shows its tooltip only.
+- **The tab button** [54, 111]: a rounded square holding the number of open tabs (Downloads included), the fourth slot of
+  the button row on every tab, just left of ☰, where Edge puts it. Past 99 the square shows ∞. On an incognito tab, and
+  on Tabs showing the incognito tabs, it counts those, in the violet tint (0 with none open). **Tap:** opens Tabs in the
+  mode of the tab in sight; again, back to that tab. **Long press**, from any tab: switches normal ↔ incognito both ways
+  and shows Tabs in the new mode, with a haptic tick and the note "Incognito tabs · hold again to go back" or "Your
+  tabs". It has no tooltip (the hold is the switch). TalkBack: the custom action "Switch to incognito tabs" (or "Switch
+  to your tabs").
 - **Tabs** [55, 96], Edge's tab page with the app's bar:
-  - **At the top:** **Tabs 5 | Incognito 2** as one two-part switch across the title row [96] (with none open:
-    "Incognito", no 0). The page (its top and its bottom bar) takes the violet tint, and the tab button counts
-    incognito tabs, only while the Incognito section has some; with none open the whole page stays in the normal tint
-    with the normal count (5), the tab you came from
-    (`tabs-more.png`, right). It opens on the section of the tab you were on. No ← and no ☰ up there: both are in the row.
-  - **The list:** every tab in order, **Downloads first** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
+  - **At the top:** your tabs start right under the status bar; the incognito tabs under the violet status bar and the
+    strip "Incognito · not kept in History", with the bars in the violet tint too (also with none open). No ← and no ☰
+    up there: both are in the row.
+  - **The list:** every tab of the mode in order; your tabs start with **Downloads** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
     the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
     History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
     [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the middle of the view: "Browser"; the tab keeps its place in
     the list), and **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
-    "current tab"), in the violet tint in the Incognito section. **Tap** a row shows that tab.
-  - Under the list, one line: "Tap a tab to show it. Downloads always stays; the others come back after a restart."
-    (Incognito: "Leave closes every incognito tab and deletes their cookies.")
-  - **Over the button row** [56]: **Close All** (outlined, at the left) and **+ New Tab** (filled, at the right); in the
-    Incognito section **Leave** (dimmed with none open) and **+ New Incognito Tab**. The button row's tab button shows
-    pressed; ‹ (or Back) returns to the tab in sight.
+    "current tab"), in the violet tint among the incognito tabs. **Tap** a row shows that tab.
+  - Under the list, one line: "Tap a tab to show it. Hold the tab button for incognito tabs. Downloads always stays;
+    the others come back after a restart." (Incognito: "Tap a tab to show it. Hold the tab button to go back to your
+    tabs.") The list ends with 72 dp of room under it, so its last row and the hint scroll clear of the circles.
+  - **Incognito with none open:** the mask in a circle, "No incognito tabs", "New incognito tabs aren't kept in
+    History; leaving incognito deletes their cookies." and "Hold the tab button to go back to your tabs."
+  - **Circles over the list's end** [56, 113]: 40 dp round buttons floating just above the bars (a note comes under them
+    and lifts them), each with a long-press tooltip, its name over what it does. Your tabs: **Close All** (outlined, at
+    the left; two stacked tabs with an ✕, apart from a row's ✕; dimmed with only Downloads) and **+ New Tab** (filled,
+    at the right). Incognito: **Leave Incognito** (outlined, an exit glyph; dimmed with none open; no Undo) and
+    **+ New Incognito Tab** (filled in violet). The button row's tab button shows pressed; ‹ (or Back) returns to the
+    tab in sight.
   - ✕ on a row: "Tab closed" with **Undo** just above Close All (`tabs.png`, right).
   - No thumbnails and no grid: a row reads like History and Favorites.
 - **New Tab** [56] (☰ ▸ New Tab, or Tabs ▸ New Tab) opens a blank web tab just after the tab in sight, with the
-  address field focused and the keyboard up. **New Incognito Tab** (☰, or Tabs ▸ Incognito) does the same in the
+  address field focused and the keyboard up. **New Incognito Tab** (☰, or + in the incognito Tabs) does the same in the
   violet tint with the strip.
 - **Closing** [57]:
   - **✕** on a row closes that tab at once, with "Tab closed" and **Undo**; Undo puts it back in its place (a page
@@ -467,11 +468,11 @@ tabs" (or "Switch to your tabs"). The text above stays until he approves.
 - **Incognito tabs** [59]: only web pages.
   - All incognito tabs share one session (one set of cookies), kept apart from the normal tabs.
   - Each keeps the violet tint and the strip "Incognito · not kept in History" with **Leave** (`incognito.png`).
-  - **Leave** (on the strip, or Tabs ▸ Incognito ▸ Leave) closes every incognito tab, deletes their cookies, site
+  - **Leave** (on the strip, or Leave Incognito in the incognito Tabs) closes every incognito tab, deletes their cookies, site
     data and cache, and shows the normal tab that was in sight, with "Incognito ended; its cookies are deleted".
     Closing the last incognito tab with ✕ does the same. Neither has Undo: the cookies are gone.
   - ✕ on one incognito tab while others stay: "Tab closed" with **Undo**.
-  - Switching to a normal tab doesn't end incognito: its tabs wait in Tabs ▸ Incognito until Leave, Quit Herb's DM,
+  - Switching to a normal tab doesn't end incognito: its tabs wait in the incognito Tabs (hold the tab button) until Leave, Quit Herb's DM,
     or Android closing the app.
 - **A page's new-window links** [60] (`target=_blank`, `window.open` after a tap) open in a new tab, shown at once,
   in the same mode; `window.close()` from a page closes its tab. Pop-ups a page opens by itself stay blocked.
@@ -665,7 +666,7 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 The tooltips of the button row, ⟳ and the shield are drawn in `bar-tooltips.png`, Start Queue's and +'s in
 `main-end.png`. The buttons with words (Browse, Clear History…, Delete All "Delete All: take every item off this list
 (they stay off until Reload or another page)", the selection row, a download's tab's row) carry the same tooltips
-from spec §3 and §4.1, and their word is their label. Tabs' New Tab, Close All, New Incognito Tab and Leave are labelled the same way (Close All: "Close all normal tabs (Undo brings them back)"; Leave: "Close every incognito tab and delete their cookies"); the Tabs | Incognito choice reads "Tabs, 3 open" and "Incognito, 2 open".
+from spec §3 and §4.1, and their word is their label. Tabs' circles read their names (Close All, New Tab, Leave Incognito, New Incognito Tab), and their tooltips say what each does; the tab button reads "Tabs, 3 open" (or "Tabs, 2 incognito open") and has the action "Switch to incognito tabs" (or "Switch to your tabs").
 
 ## Ways back for actions that change data
 
