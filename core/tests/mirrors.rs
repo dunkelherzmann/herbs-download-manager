@@ -226,15 +226,16 @@ async fn a_mirror_whose_file_changes_is_dropped() {
     let (_c, progress, task) = spawn(request(s[0].url("/f.bin"), vec![mirror.clone()], &dir, 8), fast());
     let until = Instant::now() + Duration::from_secs(30);
     let now = || progress.sources().into_iter().find(|s| s.url == mirror).map(|s| s.status);
-    let wait_for = async |status: SourceStatus| {
-        while now() != Some(status.clone()) {
-            assert!(Instant::now() < until && !task.is_finished(), "the mirror is {:?}, not {status:?}", now());
+    let wait_for = async |what: &str, ok: fn(&SourceStatus) -> bool| {
+        while !now().is_some_and(|s| ok(&s)) {
+            assert!(Instant::now() < until && !task.is_finished(), "the mirror is {:?}, not {what}", now());
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    wait_for(SourceStatus::Working).await;
+    // Checked, its validator known: shown Idle between connections, Slow while it sends a byte an answer.
+    wait_for("checked", |s| matches!(s, SourceStatus::Working | SourceStatus::Idle | SourceStatus::Slow)).await;
     s[1].change("/f.bin", pattern(16 * MIB, 9));
-    wait_for(SourceStatus::FileChanged).await;
+    wait_for("FileChanged", |s| *s == SourceStatus::FileChanged).await;
     s[0].update("/f.bin", |f| {
         f.stall_after = None;
         f.rate = Some(8 * MIB as u64);
