@@ -134,10 +134,9 @@ fun MainScreen(ui: Ui) {
     var search by rememberSaveable { mutableStateOf("") }
     // 🔍 opened the field in the title row; ← or Back closes it and shows every download again.
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var searchFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val selecting = ui.selection.isNotEmpty()
-    val closeSearch = { search = ""; searchOpen = false; searchFocused = false; focusManager.clearFocus() }
+    val closeSearch = { search = ""; searchOpen = false; focusManager.clearFocus() }
     // Downloads removed meanwhile drop out of the selection.
     LaunchedEffect(rows) { ui.selection.retainAll(rows.map { it.id }.toSet()) }
     BackHandler(enabled = selecting) { ui.selection.clear() }
@@ -162,7 +161,7 @@ fun MainScreen(ui: Ui) {
         titleColor = if (selecting) selectionColor() else bandColor(),
         titleStart = if (selecting) { { TitleClose(t("main.leaveSelection"), t("main.leaveSelectionTip")) { ui.selection.clear() } } } else null,
         // Selecting while searching: the selection's title row stands over the field, whose words still pick the list.
-        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch) { searchFocused = it } } } else null,
+        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch) } } else null,
         titleEnd = {
             if (!selecting) {
                 TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true }
@@ -173,7 +172,9 @@ fun MainScreen(ui: Ui) {
             else if (allShown) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("main.deselectAllTip")) { ui.selectAllShown() }
             else TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("main.selectAllTip")) { ui.selectAllShown() }
         },
-        typing = searchOpen && searchFocused && !selecting,
+        // Open, the field is the only one that can have the keyboard: no focus flag of its own (one lagging behind a
+        // remade field left the row over the keyboard in a picture run).
+        typing = searchOpen && !selecting,
         foot = {
             if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }
         },
@@ -236,7 +237,7 @@ fun fieldButtonHeight(): androidx.compose.ui.unit.Dp = with(LocalDensity.current
  * rest, with ✕ once something is typed. It has the keyboard as it opens.
  */
 @Composable
-private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Unit, onFocus: (Boolean) -> Unit) {
+private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     Surface(color = bandColor()) {
         Row(
@@ -248,7 +249,7 @@ private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Uni
                 text, onText, t("main.searchDownloads"), icon = null,
                 clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
                 modifier = Modifier.weight(1f).testTag("search"),
-                fieldModifier = Modifier.focusRequester(focus).onFocusChanged { onFocus(it.isFocused) },
+                fieldModifier = Modifier.focusRequester(focus),
             )
         }
     }
