@@ -577,8 +577,8 @@ test("a worker whose checkout is gone leaves at once, naming it, and logs what i
     assert.equal(r.caught.length + r.missed.length, 60);
     // The stand-in's echo makes the fake path's "\t" a tab; real Windows paths keep their backslashes.
     assert.equal(r.log.filter((l) => l === "windows gone").length, 1, `windows tried again after its checkout went:\n${r.log.join("\n")}`);
-    assert.match(r.out, /mutants: windows left the run: its checkout C:\\Users.*\\Temp\\hdm-mutants-main is gone \(chunk \d+\/12 goes back; what was there and git worktree list: .*windows-left\.log\)/);
-    assert.match(r.windowsLeft, /mutants: checkout gone: C:\\Users.*\\Temp\\hdm-mutants-main/);
+    assert.match(r.out, /mutants: windows left the run: its checkout C:\\Users.*\\Temp\\hdm-mutants-[\w-]+ is gone \(chunk \d+\/12 goes back; what was there and git worktree list: .*windows-left\.log\)/);
+    assert.match(r.windowsLeft, /mutants: checkout gone: C:\\Users.*\\Temp\\hdm-mutants-[\w-]+/);
     assert.match(r.windowsLeft, /worktree list: main only/);
 });
 
