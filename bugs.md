@@ -396,14 +396,14 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Slow-mirror handoff: two rare cases waste reconnects or keep a range slow** (*found in review* 2026-12-05, #133's Reviewer). Several slow connections of a marked mirror due in the same tick are all handed off though another source has room for only one, and the rest reconnect to the slow one. With three or more sources, two on one server at its connection limit, the slow connection's own place isn't counted as free, so it stays. No data is lost.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **Slow-mirror handoff: a refusing fast server can drain the slow mirror's connections into waiting** (*found in review* 2026-12-05, #133's final Reviewer). When a fast server that limits connections ends a refusal wait while the slow mirror is already marked slow, another of the mirror's receiving connections is handed to it, refused, and left waiting. Over a long download the mirror's share of the speed can be lost. No data is lost.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Slow-mirror handoff: two rare cases waste reconnects or keep a range slow** (*found in review* 2026-12-05, #133's Reviewer). Several slow connections of a marked mirror due in the same tick are all handed off though another source has room for only one, and the rest reconnect to the slow one. With three or more sources, two on one server at its connection limit, the slow connection's own place isn't counted as free, so it stays. No data is lost. Only as many are now handed off as the others have places for, after those already asked to go; a connection's own place counts on a server two sources share. Fixed in #145.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Slow-mirror handoff: a refusing fast server can drain the slow mirror's connections into waiting** (*found in review* 2026-12-05, #133's final Reviewer). When a fast server that limits connections ends a refusal wait while the slow mirror is already marked slow, another of the mirror's receiving connections is handed to it, refused, and left waiting. Over a long download the mirror's share of the speed can be lost. No data is lost. The place a refusal's wait frees now goes to the connection the server turned away, while one waits. Fixed in #145.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **A re-run of `scripts/check.sh` loses the failed run's log** (*found in testing* 2026-12-05, master-control#67, whose first Windows panic was lost this way). Every run writes `.build/check/<machine>.log` afresh, so the log of a failed machine is gone once the check runs again. A failed machine's log is now also copied to `.build/check/failed/<machine>-<YYYYMMDD-HHMMSS>-<commit>.log` (`scripts/keep-failed-log.sh`, the newest ten a machine kept), and its failure line names that copy.
   - [x] Mac
 - [x] **The early download's name test failed on GitHub's Mac** (*found in testing* 2026-12-05, #133's check). The test meant to keep the download unfinished with a server that goes silent half way, but the other connections fetched the rest, so a slow runner found the file already whole. It now downloads over one connection, which can't finish. Fixed in #133.
@@ -411,13 +411,24 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
 - [x] **The early download's just-renamed test can still finish early on a held thread** (*found in review* 2026-12-05, #133's re-review; low). `an_early_download_that_just_got_its_final_name_is_no_clash` (`core/tests/manager.rs`) stays unfinished only within the 20 s stall timeout: if its thread were held longer, the one connection would reconnect, get the other 512 KiB and finish. Fix: `stall_after` 256 KiB, and soften the "can't finish" comment. Fixed as given: each answer stalls after 256 KiB (reproduced and checked with a 25 s hold).
-- [ ] **Slow-mirror handoff at a download's end: two rare cases switch a connection needlessly** (*found in review* 2026-12-05, the fix above; low). What a finished source gave each connection is never aged, so if the whole link slows or the speed limit is lowered at the very end, the remaining connections can be handed to it, once for each finished source, each source left being marked Slow; and a connection that changes source within a tick counts its last bytes for the new one. Each switch costs one reconnect; no data is lost.
-- [ ] **Windows: two mirror tests fail now and then under load** (*found in testing* 2026-12-05, 80 runs each of the mirror tests, four copies at once). `a_mirror_removed_while_running_stops_serving_and_isnt_saved` ("nothing new asked of the removed mirror", `core/tests/mirrors.rs`) failed 8 times with main's engine and once with the endgame fix; `turning_a_source_off_moves_its_connections` once with main's. Not looked into yet.
-  - [ ] Windows
+- [x] **Slow-mirror handoff at a download's end: two rare cases switch a connection needlessly** (*found in review* 2026-12-05, the fix above; low). What a finished source gave each connection is never aged, so if the whole link slows or the speed limit is lowered at the very end, the remaining connections can be handed to it, once for each finished source, each source left being marked Slow; and a connection that changes source within a tick counts its last bytes for the new one. Each switch costs one reconnect; no data is lost. A handed-off connection goes to the finished source it was judged against, and if it is no faster there it tries one more; if still no faster, or when a speed limit changes, what the finished sources gave is forgotten. A connection isn't judged in the tick it joins a source. A line that slows with no change of limit can still cost two reconnects. Fixed in #145.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Windows: two mirror tests fail now and then under load** (*found in testing* 2026-12-05, 80 runs each of the mirror tests, four copies at once). `a_mirror_removed_while_running_stops_serving_and_isnt_saved` ("nothing new asked of the removed mirror", `core/tests/mirrors.rs`) failed 8 times with main's engine and once with the endgame fix; `turning_a_source_off_moves_its_connections` once with main's. Not looked into yet. Test faults: under load the machine took seconds to act on a command, past the tests' fixed pause, and the bytes in flight counted; in every failing run (6 of 80 for the removed mirror) nothing new was asked of the source. A third, `a_source_that_dies_midway_leaves_its_ranges_to_the_others`, failed once when the download ended before the dead source had used its retries. The tests now wait until the source is dropped, count its requests, and run slowly enough. Fixed in #145.
+  - [x] Windows
 - [x] **The Add Links window test timed out once on GitHub's Mac runner** (*found in testing* 2026-12-05, Actions on #138, which touches neither it nor app code). `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` waited more than 20 s for every link checked (`app/tests/add.rs:89`, job 145787049170). A fault in the app, on all three desktops: Add Links looked twice at each question in a frame (for the answer, then whether its thread was gone), and an answer arriving between the two was thrown away, so that link said "Checking…" for good. Reproduced with a 30 ms hold between the looks (the same timeout). `work::Job::look` now answers both in one look (`app/tests/work.rs`).
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [ ] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline.
@@ -498,6 +509,10 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [x] **Slow-mirror handoff: a connection moved to even out the sources could go straight back to the finished one** (*found in review* 2026-12-05, #145's second Reviewer, in #145's own change before it merged). Two slow connections handed to the same finished mirror: the one moved off to even things out still put that mirror first, so it reopened its request there about once a second while a third source got nothing. A move now forgets where it was sent (`Job::handle`); `a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was` failed on 693b114. Fixed in #145.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`).
   - [ ] Mac
   - [ ] Linux
@@ -513,3 +528,15 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] **Slow-mirror handoff: a line that slows at a download's end can still cost two reconnects** (*found in review* 2026-12-05, #145's Adversary; low). With no change of speed limit, a connection tries two finished sources before their figures are forgotten (once per finished source before #145). No data is lost.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Slow-mirror handoff: slow connections due at once all try the same finished source first** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). Several handed off in one tick towards two empty finished mirrors all open on the faster one, and the evening-out then moves some to the other: extra reconnects, or refusals if the first takes only a few. New with #145: before it they spread over both.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Slow-mirror handoff: a count of let-downs can outlive its episode on another source** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). A connection let down once, then sent to a third source where it does well, keeps the count; its next handoff to a finished source that is no faster forgets the figures without the one more try, and the last range can stay on a trickling source.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
