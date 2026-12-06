@@ -196,6 +196,36 @@ fn output_of(choice: Option<&crate::media::StreamChoice>) -> (bool, bool, bool, 
     })
 }
 
+/// A choice as a download keeps it: MP3 is sound only, and sound only is never Matroska.
+fn saved_as(mut c: crate::media::StreamChoice) -> crate::media::StreamChoice {
+    c.sound_only |= c.mp3;
+    c.mkv &= !c.sound_only;
+    c
+}
+
+/// The name a stream is joined under, from the name it was asked for: sound only as `.m4a` (`.mp3` when the sound is
+/// MP3, once it's joined), MP3 as `.mp3`, MKV as `.mkv`, a section named after the part it holds, fitted to the folder
+/// (§5.6). A name that is already the saved one (Keep Both's numbered name) stays as it is.
+fn stream_saved_name(name: &str, c: &crate::media::StreamChoice, folder: &Path) -> String {
+    let c = saved_as(c.clone());
+    let name = if c.mp3 {
+        crate::media::mp3_name(name)
+    } else if c.sound_only {
+        crate::media::sound_only_name(name)
+    } else if c.mkv {
+        crate::media::mkv_name(name)
+    } else {
+        name.to_string()
+    };
+    let name = match c.section {
+        Some((from, to)) if !name.contains(&format!("({}\u{2013}{})", crate::media::clock(from), crate::media::clock(to))) => {
+            crate::media::section_name(&name, (from, to))
+        }
+        _ => name,
+    };
+    crate::names::fit(folder, &name)
+}
+
 /// What `add_or_mirror` did with a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Added {
@@ -505,15 +535,52 @@ impl Manager {
     /// same file name, and the same size when both are known, or the very same link), clash with a different file
     /// of that name in the list or in the folder, or be a new download.
     pub fn plan_add(&self, url: &str, name: Option<&str>, folder: &Path, size: Option<u64>) -> Plan {
-        self.plan_add_as(url, name, folder, size, None)
+        self.plan_add_as(url, name, folder, size, false, None)
+    }
+
+    /// `plan_add` for a link that may be a stream asked for in a format: a stream is asked about the name it will be
+    /// saved under (`saved_name`), not the one it came with.
+    pub fn plan_add_link(
+        &self,
+        url: &str,
+        name: Option<&str>,
+        folder: &Path,
+        size: Option<u64>,
+        stream: bool,
+        choice: Option<&crate::media::StreamChoice>,
+    ) -> Plan {
+        self.plan_add_as(url, name, folder, size, stream, choice)
+    }
+
+    /// The name a link will be saved under: a stream's in the format it's saved in (Settings' own when `choice` is
+    /// none), a file's as it comes.
+    pub fn saved_name(&self, url: &str, name: Option<&str>, folder: &Path, stream: bool, choice: Option<&crate::media::StreamChoice>) -> String {
+        let stream = stream || crate::media::download::is_stream_link(url);
+        let wanted = name.map(str::to_string).unwrap_or_else(|| if stream { crate::media::download::stream_name(url) } else { name_from_url(url) });
+        if !stream {
+            return wanted;
+        }
+        let choice = choice.cloned().unwrap_or_else(|| self.settings().stream_choice());
+        stream_saved_name(&wanted, &choice, folder)
     }
 
     /// `plan_add` for a link asked for in a format (MKV, its sound, MP3, a section): only a download saved the same
     /// way can take it as a mirror, since another format is another file (the extension's "Download as" on a video
     /// already downloading, bugs.md 2026-12-05).
-    fn plan_add_as(&self, url: &str, name: Option<&str>, folder: &Path, size: Option<u64>, choice: Option<&crate::media::StreamChoice>) -> Plan {
+    fn plan_add_as(
+        &self,
+        url: &str,
+        name: Option<&str>,
+        folder: &Path,
+        size: Option<u64>,
+        stream: bool,
+        choice: Option<&crate::media::StreamChoice>,
+    ) -> Plan {
         let format = output_of(choice);
         let wanted = name.map(str::to_string).unwrap_or_else(|| name_from_url(url));
+        // A stream is saved under the name of its format (`Rain.mkv` from `Rain.mp4`): that's the name a clash is
+        // about, the file Replace puts away and the one Keep Both numbers.
+        let saved = if stream || crate::media::download::is_stream_link(url) { self.saved_name(url, name, folder, true, choice) } else { wanted.clone() };
         let slots = self.inner.slots.lock().unwrap();
         let name_of = |e: &Entry| e.name.clone().unwrap_or_else(|| name_from_url(&e.url));
         let unfinished = |s: &&Slot| s.entry.status != Status::Finished && output_of(s.entry.choice.as_ref()) == format;
@@ -525,8 +592,9 @@ impl Manager {
         if let Some(s) = slots.iter().filter(unfinished).find(|s| name_of(&s.entry) == wanted && same_size(&s.entry)) {
             return Plan::Mirror(s.entry.id);
         }
-        let kept = || kept_name(folder, &wanted, &slots);
-        if let Some(s) = slots.iter().rev().find(|s| s.entry.folder == folder && name_of(&s.entry) == wanted) {
+        let kept = || kept_name(folder, &saved, &slots);
+        let path = folder.join(&saved);
+        if let Some(s) = slots.iter().rev().find(|s| crate::names::same_place(&s.entry.folder.join(name_of(&s.entry)), &path)) {
             let e = &s.entry;
             return Plan::Clash(Clash {
                 id: Some(e.id),
@@ -536,7 +604,6 @@ impl Manager {
                 kept_name: kept(),
             });
         }
-        let path = folder.join(&wanted);
         // New Download's own early download isn't a clash: adopting takes its file. While it runs its entry has no
         // destination yet, and its file already has the final name for a moment before the list hears it finished
         // (Download pressed just then asked about a name in use). Its running name counts only once its part file is
@@ -563,7 +630,7 @@ impl Manager {
         if crate::media::feed::is_feed_link(&new.url) {
             return Added::New(self.add(new));
         }
-        let plan = self.plan_add_as(&new.url, new.name.as_deref(), &new.folder, new.size, new.choice.as_ref());
+        let plan = self.plan_add_as(&new.url, new.name.as_deref(), &new.folder, new.size, new.stream, new.choice.as_ref());
         let Plan::Mirror(id) = plan else { return Added::New(self.add(new)) };
         if let Some(token) = new.early {
             self.cancel_early(token);
@@ -600,25 +667,11 @@ impl Manager {
             })
         };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
-        // Sound only is saved as `.m4a` (`.mp3` when the sound is MP3, once it's joined); MP3 chosen, as `.mp3`.
-        let choice = choice.map(|mut c| {
-            c.sound_only |= c.mp3;
-            c.mkv &= !c.sound_only;
-            c
-        });
+        let choice = choice.map(saved_as);
         let name = match &choice {
-            Some(c) if stream && c.mp3 => name.map(|n| crate::media::mp3_name(&n)),
-            Some(c) if stream && c.sound_only => name.map(|n| crate::media::sound_only_name(&n)),
-            Some(c) if stream && c.mkv => name.map(|n| crate::media::mkv_name(&n)),
+            Some(c) if stream => name.map(|n| stream_saved_name(&n, c, &new.folder)),
             _ => name,
         };
-        // A section is named after the part it holds.
-        let name = match choice.as_ref().and_then(|c| c.section) {
-            Some(section) => name.map(|n| crate::media::section_name(&n, section)),
-            None => name,
-        };
-        // A stream's name is fitted now: it's joined under it at the end (§5.6).
-        let name = if stream { name.map(|n| crate::names::fit(&new.folder, &n)) } else { name };
         let id = {
             let mut slots = self.inner.slots.lock().unwrap();
             // A stream's name in the format it's saved in may not be the one a clash was asked about (`.mkv` from
