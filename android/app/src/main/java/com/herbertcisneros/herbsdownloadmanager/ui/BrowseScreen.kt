@@ -334,9 +334,18 @@ private fun AddressField(page: Page, focus: FocusRequester, editing: (Boolean) -
     LaunchedEffect(page.opened) { if (page.opened > 0 && focused) focusManager.clearFocus() }
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp).height(40.dp)
-            // While editing: white (the darkest in dark) with a blue outline (new-tab.svg).
-            .background(if (focused) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp))
-            .let { if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else it }
+            // As the search fields (browser.svg): the screen's colour with a thin outline, so it stands apart from the bar in
+            // dark too, where the bar's track colour is the bar's own. While editing: the darkest, outlined blue
+            // (new-tab.svg). Incognito's tint has a field colour of its own, no outline (incognito.svg).
+            .background(when {
+                focused -> MaterialTheme.colorScheme.surfaceContainerLowest
+                page.incognito -> MaterialTheme.colorScheme.surfaceVariant
+                else -> MaterialTheme.colorScheme.surface
+            }, RoundedCornerShape(20.dp))
+            .let {
+                if (focused) it.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+                else if (page.incognito) it else it.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+            }
             .padding(start = 7.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
