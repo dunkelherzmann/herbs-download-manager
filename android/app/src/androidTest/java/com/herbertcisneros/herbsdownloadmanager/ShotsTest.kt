@@ -625,10 +625,6 @@ class ShotsTest : Base() {
         model.setSettings(settingsBefore.copy(saveTo = download))
         rule.onNodeWithText("Settings").performClick()
         shot("settings")
-        // Tabs: Downloads, the download's tab and Settings (tabs.png, second).
-        rule.onNodeWithTag("tabs-button").performClick()
-        shot("tabs-app")
-        back()
         // Notifications and Streams, between the first picture and the last.
         rule.onNodeWithText("Subtitles").performScrollTo()
         shot("settings-2")
@@ -1016,7 +1012,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Site permissions").performScrollTo().performClick()
         waitFor("none yet")
         shot("site-permissions")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("Clear browsing data…").performScrollTo().performClick()
         waitFor("Clear browsing data?")
         shot("delete-browsing-data")
@@ -1024,7 +1020,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Site logins").performScrollTo().performClick()
         Thread.sleep(800)
         shot("sign-ins")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Reader View and its text settings, Translate's question, on a real article (needs the internet).
         val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
@@ -1179,9 +1175,9 @@ class ShotsTest : Base() {
         waitGone("Clear search:", 15)
         rule.onNodeWithContentDescription("Clear search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Navigate up").performTouchInput { longClick() }
         shot("tip-history-back", wait = 300)
-        waitGone("Back:", 15)
+        waitGone("back to", 15)
         rule.onNodeWithText("Clear history…").performClick()
         waitFor("Takes visited pages out")
         shot("history-clear")
@@ -1191,7 +1187,7 @@ class ShotsTest : Base() {
         waitFor("No pages yet")
         shot("history-empty")
         kept.forEach { places.visit(it.url, it.title, it.at) }
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Favorites.
         places.removeFavorite("$L/browse/shots.html")
@@ -1204,9 +1200,9 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Favorites").performClick()
         waitFor("Wikipedia")
         shot("favorites")
-        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Navigate up").performTouchInput { longClick() }
         shot("tip-favorites-back", wait = 300)
-        waitGone("Back:", 15)
+        waitGone("back to", 15)
         rule.onNodeWithContentDescription("Edit Ubuntu releases").performTouchInput { longClick() }
         shot("tip-favorite-edit", wait = 300)
         waitGone("Edit favorite:", 15)
@@ -1221,7 +1217,7 @@ class ShotsTest : Base() {
         waitFor("No favorites yet")
         waitGone("removed", 15)
         shot("favorites-empty")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Incognito.
         menu()
