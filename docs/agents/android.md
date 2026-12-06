@@ -59,8 +59,8 @@
   Master Control (`mc-exec`) test the branch as pushed to origin (a commit not pushed yet is refused) in
   `~/.cache/hdm-android-run` on Linux, a worktree of its clone kept between runs so Gradle and cargo build only what
   changed, and exit as the run there exits; its log comes back as `android/app/build/test-app-linux.log`. There
-  `env.sh` picks `~/Android/Sdk` (platform-tools, emulator, build-tools 36, NDK 28.2.13676358, the android-36
-  google_apis x86_64 image), Ubuntu's JDK 21 and the x86_64 ABI (`HDM_ABI`: `build-core.sh`, `test-core.sh` and the
+  `env.sh` picks `~/Android/Sdk` (platform-tools, emulator, cmdline-tools 24 (10.0 knew no `pixel_8`), build-tools
+  36, NDK 28.2.13676358, the android-36 google_apis x86_64 image), Ubuntu's JDK 21 and the x86_64 ABI (`HDM_ABI`: `build-core.sh`, `test-core.sh` and the
   app's `abiFilters` follow it; arm64 stays the default everywhere else) and its own AVD `hdm-test`, a Pixel 8 like the
   Mac's that `emulator.sh` makes the first time (KVM; not the crew's 320x640 `crew-test`, too small for the tests); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
   split a longer run by class. Pictures (`shots.sh`) and the release-build check stay on the Mac's arm64 emulator,
