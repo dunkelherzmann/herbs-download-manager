@@ -597,8 +597,12 @@ fn a_restarted_streams_name_is_still_its_own() {
     wait_for(&m, first, "paused", |s| *s == Status::Paused);
     m.restart(&[first]);
     let second = add();
-    let name = m.rows().into_iter().find(|r| r.id == second).unwrap().name;
-    assert_eq!(name, "Show 2.mkv");
+    let name = |id| m.rows().into_iter().find(|r| r.id == id).unwrap().name;
+    assert_eq!(name(second), "Show 2.mkv");
+    // However it's spelled.
+    let third = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("SHOW.mp4".into()), connections: 1,
+                                    choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() });
+    assert_eq!(name(third), "SHOW 3.mkv");
     assert!(m.quit(Duration::from_secs(5)));
 }
 
@@ -612,5 +616,36 @@ fn a_whole_file_added_under_a_name_in_use_keeps_it_until_it_downloads() {
     let id = m.add(NewDownload { url: "http://127.0.0.1:9/f.bin".into(), folder: dir.join("files"), name: Some("f.bin".into()), start: false,
                                  ..NewDownload::default() });
     assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().name, "f.bin");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// Names differing only in case are one name on the Mac's and Windows' disks: the second gets a number (on every
+/// system), also against a numbered name and in a folder spelled differently, so no two streams share a folder of
+/// pieces.
+#[test]
+fn streams_whose_names_differ_only_in_case_get_names_of_their_own() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", Some(40_000));
+    serve(&s, "mp3-ts", Some(40_000));
+    let dir = folder("case-twins");
+    let m = Manager::open(&dir).unwrap();
+    let add = |url: &str, folder: &str, name: &str, start: bool| {
+        m.add(NewDownload { url: s.url(url), folder: dir.join(folder), name: Some(name.into()), connections: 4, start,
+                            choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
+    };
+    let name = |id| m.rows().into_iter().find(|r| r.id == id).unwrap().name;
+    let a = add("/h264-ts/index.m3u8", "files", "Show.mp4", true);
+    let b = add("/mp3-ts/index.m3u8", "files", "show.mp4", true);
+    assert_eq!((name(a), name(b)), ("Show.mkv".to_string(), "show 2.mkv".to_string()));
+    wait_for(&m, a, "finished", |s| *s == Status::Finished);
+    wait_for(&m, b, "finished", |s| *s == Status::Finished);
+    assert!(dir.join("files/Show.mkv").exists() && dir.join("files/show 2.mkv").exists());
+
+    // Not started, so only the list holds these names.
+    add("/h264-ts/index.m3u8", "files", "Été 2.mp4", false);
+    add("/h264-ts/index.m3u8", "files", "Été.mp4", false);
+    assert_eq!(name(add("/h264-ts/index.m3u8", "files", "ÉTÉ.mp4", false)), "ÉTÉ 3.mkv", "a numbered name is held too");
+    assert_eq!(name(add("/h264-ts/index.m3u8", "FILES", "été.mp4", false)), "été 4.mkv", "the same folder spelled otherwise");
     assert!(m.quit(Duration::from_secs(5)));
 }

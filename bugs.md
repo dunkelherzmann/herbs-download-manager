@@ -439,22 +439,22 @@ No bugs reported yet.
   - [ ] Android
 - [x] **Android: at the largest font size the search hints are cut** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Search downlo…" / "Buscar desca…" beside Browse. Fixed in #142: the hint takes two lines and the pill and the button beside it grow; at large text History's Clear History button sits under its search field. The tab button's count is part of its icon and keeps the icon's size.
   - [x] Android
-- [ ] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second.
-  - [ ] Android
+- [x] **Android: at the largest font size the header's status line can break after its "·"** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). "Nothing downloading ·" ends the first line and "Queue stopped" starts the second. The line breaks between its parts and drops the "·" there. Fixed in #147.
+  - [x] Android
 - [x] **Android: at the largest font size an empty screen's explanation ran behind the commands** (*found in review* 2026-12-05, the check of #142's pictures). Sign-ins on a narrow phone stopped at "para sus", the rest out of reach. Fixed in #142: empty screens scroll; `MainScreenTest.atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd` failed before and passes.
   - [x] Android
-- [ ] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…".
-  - [ ] Android
+- [x] **Android: at the largest font size a History row cuts its time on a narrow phone** (*found in review* 2026-12-05, the check of #142's pictures; low). "Example Dom…" and "example.com · 9…". At large text the page's name takes two lines and the time a line of its own where one can't hold both. Fixed in #147.
+  - [x] Android
 - [x] **Android: at the largest font size the search's result line cut the word searched** (*found in review* 2026-12-05, the Designer on #142's pictures). “1 de 2 descargas contienen “te…”. Fixed in #142: the line takes up to four lines at large text.
   - [x] Android
-- [ ] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold.
-  - [ ] Android
+- [x] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold. Every empty screen's heading is semibold. Fixed in #147.
+  - [x] Android
 - [ ] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads “ninguna todavía” (should be “ninguno”); History's search result reads “1 de 1 página contienen” (“contiene”); the menu path breaks between ☰ and ▸.
   - [ ] Android
-- [ ] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt).
-  - [ ] Android
-- [ ] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text.
-  - [ ] Android
+- [x] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt). The two lines are stacked, whatever their height. Fixed in #147.
+  - [x] Android
+- [x] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text. It takes as many lines as it needs (it was cut at the normal size too). Fixed in #147.
+  - [x] Android
 - [ ] **A failed machine check loses the window pictures it wrote** (*found in review* 2026-12-05, #140's Reviewer; low). `scripts/check-worker.sh` removes the worker's check folder even after a failure, and egui_kittest's `.new.png` and `.diff.png` go with it; only the log is kept. Copy them to `.build/check/failed/` before the removal when the run fails.
   - [ ] Linux
   - [ ] Windows
@@ -498,21 +498,37 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
   - [ ] Android
-- [x] **Slow-mirror handoff: a connection moved to even out the sources could go straight back to the finished one** (*found in review* 2026-12-05, #145's second Reviewer, in #145's own change before it merged). Two slow connections handed to the same finished mirror: the one moved off to even things out still put that mirror first, so it reopened its request there about once a second while a third source got nothing. A move now forgets where it was sent (`Job::handle`); `a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was` failed on 693b114. Fixed in #145.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
-- [ ] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`).
+- [ ] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”.
+  - [ ] Android
+- [ ] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one.
+  - [ ] Android
+- [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
+  - [ ] Android
+- [ ] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [x] **Slow-mirror handoff: a connection moved to even out the sources could go straight back to the finished one** (*found in review* 2026-12-05, #145's second Reviewer, in #145's own change before it merged). Two slow connections handed to the same finished mirror: the one moved off to even things out still put that mirror first, so it reopened its request there about once a second while a third source got nothing. A move now forgets where it was sent (`Job::handle`); `a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was` failed on 693b114. Fixed in #145.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`). Fixed in #148: the names the list holds are compared case aside, on every system, so the second takes a number ("show 2.mkv"); this also covers a restarted stream's name (ae58d44, merged unreviewed). Its two tests failed before the fix on the Mac and on Linux.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since.
+- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review).
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
@@ -529,6 +545,8 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Android: at the largest font size a History row's two-line title is spaced wider than the lines under it** (*found in review* 2026-12-06, the Designer on #147's pictures; low, noted, not judged a fault). On a 320 dp phone “Example” / “Domain” sit farther apart than the site and time.
+  - [ ] Android
 - [x] **A stopped check's run went on on the worker machine** (*found* 2026-12-06: #144's check failed on Windows with LNK1104, its test .exe locked). A session stopped its `scripts/check.sh` in the background; that freed the Windows slot, but killing `mc-exec` doesn't stop the Master Control job, so its cargo ran on and #144's check started beside it 5 s later in the shared build folder. A check stopped with TERM, INT or HUP now stops its run on the machine first, and a check that holds the machine's slot stops any check run left there before it builds (a run killed outright can't stop anything), and builds nothing if it can't. Fixed in #149.
   - [x] Mac
   - [x] Linux

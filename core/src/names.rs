@@ -47,6 +47,16 @@ pub fn fit(folder: &Path, name: &str) -> String {
     format!("{}{ext}", stem[..keep.min(stem.len())].trim_end_matches(['.', ' ']))
 }
 
+/// Whether two paths name one place on a disk that ignores case, as the Mac's and Windows' do. Asked of a name the
+/// list holds, on every system: a disk that keeps case loses only a number by it.
+pub fn same_place(a: &Path, b: &Path) -> bool {
+    // Upper case first, so letters with two lower-case forms ("σ" and "ς") match.
+    let fold = |p: &Path| -> Vec<String> {
+        p.components().map(|c| c.as_os_str().to_string_lossy().chars().flat_map(char::to_uppercase).flat_map(char::to_lowercase).collect()).collect()
+    };
+    fold(a) == fold(b)
+}
+
 /// Bytes the name may take in `folder`.
 fn room(folder: &Path) -> usize {
     #[cfg(windows)]
@@ -65,6 +75,15 @@ fn room(folder: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn places_differing_only_in_case_are_one() {
+        let same = |a: &str, b: &str| same_place(Path::new(a), Path::new(b));
+        assert!(same("/d/Show.mkv", "/D/show.MKV"));
+        assert!(same("/d/ΟΔΟΣ", "/d/οδος") && same("/d/Été", "/d/éTÉ"));
+        assert!(!same("/d/Show.mkv", "/d/Show 2.mkv"));
+        assert!(!same("/d/e/Show.mkv", "/d/Show.mkv"));
+    }
 
     #[test]
     fn names_are_fitted() {

@@ -67,3 +67,4 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-05 · Android browser mockup, folded Found regenerated (design/android/browser*.svg, mockups.py) · Designer PASS, 0 high · @ c6fc132
 - 2026-12-05 · Android large-font Downloads header and command rows · Designer PASS, 0 high · round 3 · @ e306079+changes · lows only: search hint cut, dark address pill
 - 2026-12-05 · Android large-font empty screens and search result line · Designer PASS, 0 high · round 2 · @ 51b115c · lows recorded in bugs.md: empty headings weight, Spanish wording
+- 2026-12-06 · Android large-font lows: status line, History row, empty headings, empty filter, locked Sign-ins (PR 147) · Designer PASS, 0 high · round 2 · @ 826c1f3+changes · judged at 5464a19; lows recorded in bugs.md: search hint at 320 dp, filter chip off screen, sign-in row breaks, History title spacing

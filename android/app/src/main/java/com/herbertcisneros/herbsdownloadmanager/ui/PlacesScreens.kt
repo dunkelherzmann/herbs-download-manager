@@ -269,8 +269,10 @@ private fun PlaceRow(url: String, name: String, line: String, onOpen: () -> Unit
         SiteLetter(url)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
-            Secondary(line)
+            // At large text the name takes two lines and a History row's time a line of its own, rather than be cut.
+            Text(name, maxLines = if (largeText()) 2 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
+            if (largeText() && " · " in line) PartsText(line, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
+            else Secondary(line)
         }
         button()
     }
@@ -287,7 +289,7 @@ private fun SiteLetter(url: String) {
 
 /** An empty History or Favorites: a sign, what it is, and how it fills. */
 @Composable
-fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, above: Float = 0.6f, titleWeight: FontWeight? = FontWeight.Bold) {
+fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, above: Float = 0.6f) {
     // It scrolls where large text makes it taller than the screen's middle: its end sat behind the commands.
     BoxWithConstraints(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp, vertical = 8.dp),
@@ -298,7 +300,7 @@ fun EmptyPlaces(icon: androidx.compose.ui.graphics.vector.ImageVector, title: St
         }
         Spacer(Modifier.height(16.dp))
         // Centred over its text where large text wraps it too.
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = titleWeight, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("empty-text"))
         Spacer(Modifier.weight(1f))

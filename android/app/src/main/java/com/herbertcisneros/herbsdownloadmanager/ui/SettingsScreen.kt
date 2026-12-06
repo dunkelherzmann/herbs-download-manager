@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.ui.platform.testTag
@@ -277,13 +278,15 @@ fun SignInsScreen(ui: Ui) {
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (locked) Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp))
-            else if (rows.isEmpty()) {
+            if (!locked && rows.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.Key, t("settings.noSignIns"),
                             t("settings.noSignInsLine"))
                 return@Column
             }
-            LazyColumn {
+            // Locking or unlocking starts at the top again: the list would keep its first row there, the explanation above it.
+            LazyColumn(Modifier.testTag("sign-ins"), state = rememberSaveable(locked, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }) {
+                // Whole, and scrolling with the sign-ins: above the list, large text left them no room in a short window.
+                if (locked) item { Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
                 items(rows, key = { it.site }) { r ->
                     ListItem(
                         headlineContent = { Text(r.site) },
