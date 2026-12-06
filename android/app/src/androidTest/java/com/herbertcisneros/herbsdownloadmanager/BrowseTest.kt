@@ -1650,7 +1650,7 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
         runCatching { waitUntil(10) { ui.showTabs && ui.tabsIncognito != was } }.onFailure {
             throw AssertionError("after the hold: showTabs ${ui.showTabs}, tabsIncognito ${ui.tabsIncognito} (was $was), " +
-                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}", it)
+                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}, hid by ${ui.hideTrace?.stackTraceToString()?.take(3000)}", it)
         }
         rule.waitForIdle()
     }
