@@ -222,16 +222,17 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                 val trash = page == Page.Trash
                 backTo(Page.Tasks, if (trash) t("menu.moveToTrash") else t("common.delete"))
                 val act: (List<ULong>) -> Unit = { ids -> if (trash) { ui.selection.removeAll(ids); model.trash(ids) } else ui.ask = Ask.Delete(ids) }
-                val dots = if (trash) "" else "…"
-                item(t("menu.selected") + dots, chosen.isNotEmpty()) { act(targets) }
+                // Delete asks first, so its items end in "…" (whole words, for translations).
+                fun w(plain: String, ask: String) = t(if (trash) plain else ask)
+                item(w("menu.selected", "menu.selectedAsk"), chosen.isNotEmpty()) { act(targets) }
                 HorizontalDivider()
                 val finished = rows.filter { it.status.isFinished }.map { it.id }
                 val unfinished = rows.filter { !it.status.isFinished }.map { it.id }
                 val missing = rows.filter { it.status.isFinished && it.path?.let { p -> !java.io.File(p).exists() } != false }.map { it.id }
-                item(t("menu.allFinished") + dots, finished.isNotEmpty()) { act(finished) }
-                item(t("menu.allUnfinished") + dots, unfinished.isNotEmpty()) { act(unfinished) }
-                item(t("menu.allMissingFiles") + dots, missing.isNotEmpty()) { act(missing) }
-                item(t("menu.entireList") + dots, rows.isNotEmpty()) { act(rows.map { it.id }) }
+                item(w("menu.allFinished", "menu.allFinishedAsk"), finished.isNotEmpty()) { act(finished) }
+                item(w("menu.allUnfinished", "menu.allUnfinishedAsk"), unfinished.isNotEmpty()) { act(unfinished) }
+                item(w("menu.allMissingFiles", "menu.allMissingFilesAsk"), missing.isNotEmpty()) { act(missing) }
+                item(w("menu.entireList", "menu.entireListAsk"), rows.isNotEmpty()) { act(rows.map { it.id }) }
             }
             Page.Help -> {
                 backTo(Page.Root, t("menu.help"))
