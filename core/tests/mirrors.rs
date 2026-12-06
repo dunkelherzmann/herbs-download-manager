@@ -217,12 +217,28 @@ async fn a_mirror_whose_file_changes_is_dropped() {
     let s = servers(2, &data, Some(MIB as u64)).await;
     let dir = folder("mirrorchanged");
     let mirror = s[1].url("/f.bin");
-    let (_c, progress, task) = spawn(request(s[0].url("/f.bin"), vec![mirror.clone()], &dir, 8), fast());
-    while s[1].stats("/f.bin").bytes < MIB as u64 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    // Only the mirror's next answer, a whole file to its If-Range, can show the change: the answers under way are just
+    // cut. Until then neither server sends more than a byte an answer, so the file can't be finished first, however
+    // late this test gets to run (a loaded machine let it, bugs.d); stalled connections give up and pick again.
+    for server in &s {
+        server.update("/f.bin", |f| f.stall_after = Some(1));
     }
+    let (_c, progress, task) = spawn(request(s[0].url("/f.bin"), vec![mirror.clone()], &dir, 8), fast());
+    let until = Instant::now() + Duration::from_secs(30);
+    let now = || progress.sources().into_iter().find(|s| s.url == mirror).map(|s| s.status);
+    let wait_for = async |status: SourceStatus| {
+        while now() != Some(status.clone()) {
+            assert!(Instant::now() < until && !task.is_finished(), "the mirror is {:?}, not {status:?}", now());
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    wait_for(SourceStatus::Working).await;
     s[1].change("/f.bin", pattern(16 * MIB, 9));
-    s[0].update("/f.bin", |f| f.rate = Some(8 * MIB as u64));
+    wait_for(SourceStatus::FileChanged).await;
+    s[0].update("/f.bin", |f| {
+        f.stall_after = None;
+        f.rate = Some(8 * MIB as u64);
+    });
     assert_eq!(std::fs::read(finished(&finish(task).await)).unwrap(), data);
     assert_eq!(status_of(&progress, &mirror), SourceStatus::FileChanged);
 }
