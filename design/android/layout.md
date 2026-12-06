@@ -454,7 +454,8 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   - No thumbnails and no grid: a row reads like History and Favorites.
 - **New Tab** [56] (☰ ▸ New Tab, or Tabs ▸ New Tab) opens a blank web tab just after the tab in sight, with the
   address field focused and the keyboard up. **New Incognito Tab** (☰, or + in the incognito Tabs) does the same in the
-  violet tint with the strip.
+  violet tint with the strip. A touch on the tab before the keyboard has come (a hold on the tab button, a tile) leaves
+  the field unfocused, so the button row stays under the finger.
 - **Closing** [57]:
   - **✕** on a row closes that tab at once, with "Tab closed" and **Undo**; Undo puts it back in its place (a page
     loads again and its Found list fills again).
