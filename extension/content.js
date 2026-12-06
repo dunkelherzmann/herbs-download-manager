@@ -838,6 +838,8 @@
     } catch {
       answer = { ok: false, error: say("extension.button.updated", "Herb's Download Manager's extension was updated: load the page again.") };
     }
+    // The site turned off while it was asked: the button stays gone (turnOff), and the refusal with it.
+    if (siteOff) { button.className = ""; return; }
     const ok = answer && answer.ok;
     button.className = `shown ${ok ? "ok" : "bad"}`;
     const words = ok ? say("extension.button.downloading", "Downloading with Herb's Download Manager") : (answer && answer.error) || say("extension.button.noAnswer", "Herb's Download Manager didn't answer.");

@@ -369,3 +369,20 @@ test("on a site the list's switch turned off the button never shows, and comes b
   fire("mousemove");
   assert.equal(parts.dm.classList.contains("shown"), false);
 });
+
+test("a download in flight when the site is turned off brings no button back: the refusal that follows stays out of sight", async () => {
+  let answer;
+  const answers = (m) => (m.type === "page-button" ? new Promise((done) => { answer = done; }) : { ok: true });
+  const { parts, fire, click, tell } = loadContent({ under: "image", answers });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  click(parts.get);
+  await settle();
+  await settle();
+  assert.ok(answer, "the download was asked for");
+  tell({ type: "site-state", off: true });
+  answer({ ok: false, error: "turned off on this site" });
+  await settle();
+  assert.equal(parts.dm.classList.contains("shown"), false, "no red button on a site that is off");
+});
