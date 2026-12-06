@@ -61,6 +61,11 @@ test("fragments still on the commit to build stop the release", () => {
     assert.ok(!calls.includes("git worktree"), calls.join("; "));
     assert.match(stderr, /bugs\.d\/fix-x\.md/);
 });
+test("files settle doesn't fold don't stop the release", () => {
+    const { status, calls, stderr } = release({ left: "bugs.d/.gitkeep\nenhancements.d/sub/x.md\n" });
+    assert.equal(status, BUILDING, stderr);
+    assert.ok(calls.includes("git worktree"), calls.join("; "));
+});
 test("a branch tried before merging folds nothing", () => {
     const { status, calls } = release({ ref: "origin/fix/x", left: "bugs.d/fix-x.md\n" });
     assert.equal(status, BUILDING);

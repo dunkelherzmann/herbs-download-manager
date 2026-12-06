@@ -37,7 +37,9 @@ fi
 git -C "$ROOT" fetch -q origin
 COMMIT="$(git -C "$ROOT" rev-parse "$REF")"
 if [ "$REF" = "origin/main" ]; then
-    LEFT="$(git -C "$ROOT" ls-tree -r --name-only "$COMMIT" -- bugs.d enhancements.d)"
+    FILES="$(git -C "$ROOT" ls-tree -r --name-only "$COMMIT" -- bugs.d enhancements.d)"
+    # Only what settle folds: a .md right in either folder.
+    LEFT="$(printf '%s\n' "$FILES" | grep -E '^(bugs|enhancements)\.d/[^/]+\.md$' || true)"
     [ -z "$LEFT" ] || { echo "release.sh: main still has unfolded fragments, run it again: $LEFT" >&2; exit 1; }
 fi
 WT="$(mktemp -d -t hdm-release)/wt"
