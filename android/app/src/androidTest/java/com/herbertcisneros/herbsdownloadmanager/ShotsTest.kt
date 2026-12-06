@@ -1284,7 +1284,7 @@ class ShotsTest : Base() {
         waitFor("Your tabs")
         shot("tabs-hold-back")
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        waitGone("Your tabs", 15)
+        waitUntil(15) { rule.onAllNodes(hasText("Your tabs")).fetchSemanticsNodes().isEmpty() } // the note, not the hint that names your tabs
         rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
         waitFor("Tab closed")
         shot("tabs-closed", wait = 300)
