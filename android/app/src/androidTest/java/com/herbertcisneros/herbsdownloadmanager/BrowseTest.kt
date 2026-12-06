@@ -1665,6 +1665,24 @@ class BrowseTest : Base() {
     }
 
     /**
+     * A hold on the tab button right after ☰ ▸ New Tab, before its field has the keyboard, switches Tabs' mode: the new
+     * tab's field asks for the focus a few times until the keyboard shows, and a request during the hold took the
+     * button row (it goes while typing) from under the finger, so the hold did nothing (2026-12-06). Once Tabs shows,
+     * the field doesn't take it back.
+     */
+    @Test fun aHoldRightAfterANewTabIsntLostToItsField() {
+        browse()
+        open(gnuHello)
+        tile("New Tab")
+        waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
+        assertFalse("the keyboard came before the hold: the case isn't tested", keyboardShown())
+        holdTabs()
+        assertTrue(ui.tabsIncognito)
+        Thread.sleep(4000) // past the field's last request for the focus
+        assertTrue("Tabs stays, in incognito", ui.showTabs && ui.tabsIncognito)
+    }
+
+    /**
      * Tabs (layout.md [54–57, 97–100]): ☰ ▸ New Tab opens a second page in a tab of its own; the tab button counts every
      * tab; Tabs switches between them, each keeping its page; ✕ closes one with Undo, which brings it back with its
      * page; Close All leaves Downloads, with Undo.
