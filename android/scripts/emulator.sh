@@ -1,6 +1,7 @@
 #!/bin/sh
 # Starts the headless test emulator (no window on the screen; env.sh's HDM_AVD, hdm-test: arm64 on the Mac, x86_64
-# with KVM on the Linux worker), creating it the first time as a Pixel 8, and waits until Android has booted.
+# with KVM on the Linux worker; the crew's crew-test with WHPX on the Windows worker), creating it the first time as a
+# Pixel 8, and waits until Android has booted. The emulator lists the AVDs (avdmanager is a .bat on Windows).
 # `emulator.sh stop` shuts it down, after the phone has written its disk (adb shell sync): killed outright, the
 # emulator loses the phone's last seconds of writes (Immich2 lost a sync step the server had counted as received so,
 # 2026-12-06). The emulator runs in a session of its own, so a run that is killed (stopping a task sends SIGKILL to its
@@ -58,7 +59,7 @@ mkdir -p .build
 settle
 if [ -z "${ANDROID_SERIAL:-}" ]; then
     [ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
-    avdmanager list avd -c | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
+    emulator -list-avds 2>/dev/null | tr -d '\r' | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
     # In a session of its own (setsid, or Python's where there is no setsid command, as on the Mac): out of reach of a
     # signal sent to this run's process group. Where neither works (Windows) it starts as before.
     detach() {

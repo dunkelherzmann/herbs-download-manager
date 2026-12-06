@@ -6,16 +6,29 @@
 # emulator runs x86_64 images with KVM), ~/.cache.
 # The test emulator is hdm-test on both, a Pixel 8 (emulator.sh makes it): the tests are written for a phone's screen,
 # and the crew's 320x640 crew-test left text out of sight (2026-12-06).
-if [ "$(uname -s)" = Linux ]; then
+# On the Windows worker (`--on windows`), in Git's sh: the SDK in %LOCALAPPDATA%, the JDK 21 that JAVA_HOME names,
+# x86_64 (WHPX), the crew's crew-test there, a Pixel 7-sized phone, ~/.cache; and python for python3, which on
+# Windows is the Microsoft Store's stand-in.
+case "$(uname -s)" in
+Linux)
     export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
     export ANDROID_HOME="$HOME/Android/Sdk"
     export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
     export PATH="$HOME/.cargo/bin:$PATH"
-else
+    ;;
+MINGW*|MSYS*)
+    sdk="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || printf '%s' "$LOCALAPPDATA")"
+    export ANDROID_HOME="$sdk/Android/Sdk" JAVA_HOME
+    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="$HOME/.cache"
+    export PATH="$HOME/.cargo/bin:$PATH"
+    python3() { python "$@"; }
+    ;;
+*)
     export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
     export ANDROID_HOME="$HOME/Library/Android/sdk"
     export HDM_ABI="${HDM_ABI:-arm64-v8a}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="$HOME/Library/Caches"
-fi
+    ;;
+esac
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 # The test emulator, when it runs, is the device adb and Gradle use (hdm-play may run beside it on the Mac).
