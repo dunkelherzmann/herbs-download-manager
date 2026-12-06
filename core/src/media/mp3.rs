@@ -3,8 +3,10 @@
 //! saved sound (AAC in MP4 or ADTS: AAC-LC, as YouTube, YouTube Music and most streams send it, and HE-AAC v1 and v2,
 //! as Facebook's reels do) is read with Symphonia, decoded with Fraunhofer FDK AAC (its Rust version, built into the
 //! app from third-party/fdk-aac, 2026-12-05: "Yes, add it") and encoded with LAME, built into the app, at VBR V0 and
-//! the source's own sample rate: LAME's best VBR setting, about 1.8 times a 128 kb/s AAC source's bitrate. HE-AAC is
-//! decoded at its full rate, the upper half SBR carries rebuilt. A sound that already is MP3 is kept as it came.
+//! the source's own sample rate: LAME's best VBR setting, about 1.8 times a 128 kb/s AAC source's bitrate. V0 follows
+//! the sound and spends little on a plain one, so no frame is given less than the source's own bitrate, rounded up to
+//! an MP3 rate (at most MP3's 320 kb/s; Herbert, 2026-12-06: "MP3 should keep the quality of the original source").
+//! HE-AAC is decoded at its full rate, the upper half SBR carries rebuilt. A sound that already is MP3 is kept as it came.
 //!
 //! Sounds it can't make as good as they came are refused with the reason, and the file stays as it was saved: more
 //! than two channels (MP3 holds two), a rate or channel count that changes partway, and codecs it can't decode (Opus,
@@ -263,11 +265,39 @@ fn decode_with(path: &Path, mut each: impl FnMut(u32, &[Vec<f32>]) -> Result<(),
     if any { Ok(()) } else { Err(text("media.mp3.noSound")) }
 }
 
+/// The bitrate in kb/s of the first sound track of `path`, as it was sent (its packets' bytes over their length);
+/// `None` when it can't be read or has no length.
+pub fn source_kbps(path: &Path) -> Option<u32> {
+    let source = MediaSourceStream::new(Box::new(std::fs::File::open(path).ok()?), Default::default());
+    let mut format = symphonia::default::get_probe().probe(&Hint::new(), source, FormatOptions::default(), MetadataOptions::default()).ok()?;
+    let track = format.default_track(TrackType::Audio)?;
+    let (id, base) = (track.id, track.time_base?);
+    let (mut bytes, mut ticks) = (0u64, 0u64);
+    while let Ok(Some(p)) = format.next_packet() {
+        if p.track_id == id {
+            bytes += p.data.len() as u64;
+            ticks += p.dur.get();
+        }
+    }
+    let seconds = ticks as f64 * f64::from(base.numer.get()) / f64::from(base.denom.get());
+    (seconds > 0.0).then(|| (bytes as f64 * 8.0 / seconds / 1000.0).round() as u32)
+}
+
+/// The least bitrate an MP3 frame of a sound at `rate` Hz may have for a source of `source_kbps`: the MP3 rate at or
+/// above it, at most the highest there is (320 kb/s; 160 below 32 kHz, MPEG-2's). 0 (none) when it isn't known.
+fn floor_kbps(source_kbps: Option<u32>, rate: u32) -> u32 {
+    const MPEG1: [u32; 14] = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+    const MPEG2: [u32; 14] = [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+    let Some(kbps) = source_kbps.filter(|&k| k > 0) else { return 0 };
+    let rates = if rate >= 32_000 { &MPEG1 } else { &MPEG2 };
+    rates.iter().copied().find(|&r| r >= kbps).unwrap_or(rates[rates.len() - 1])
+}
+
 /// Encodes `sound` as an MP3 at LAME's VBR V0, at its own sample rate (LAME brings one above 48 kHz, MP3's highest,
-/// down to 48), with LAME's tag in front
+/// down to 48), no frame below the source's bitrate `source_kbps` (`floor_kbps`), with LAME's tag in front
 /// (its length, and the encoder's lead-in and padding, so players drop them and the sound lasts exactly as long).
-pub fn encode(sound: &Sound) -> Result<Vec<u8>, String> {
-    let mut w = Writer::new(sound.rate, sound.channels.len(), std::io::Cursor::new(Vec::new()))?;
+pub fn encode(sound: &Sound, source_kbps: Option<u32>) -> Result<Vec<u8>, String> {
+    let mut w = Writer::new(sound.rate, sound.channels.len(), source_kbps, std::io::Cursor::new(Vec::new()))?;
     let n = sound.channels[0].len();
     for start in (0..n).step_by(CHUNK) {
         let end = (start + CHUNK).min(n);
@@ -281,7 +311,7 @@ fn encoder_failed(what: &dyn std::fmt::Debug) -> String {
     text_with("media.mp3.encoder", &[("error", &format!("{what:?}"))])
 }
 
-/// LAME at VBR V0, writing each block's MP3 frames to `out` as they come (`encode`'s settings).
+/// LAME at VBR V0 with the source's floor, writing each block's MP3 frames to `out` as they come (`encode`'s settings).
 struct Writer<W: Write + std::io::Seek> {
     enc: mp3lame_encoder::Encoder,
     out: W,
@@ -290,7 +320,7 @@ struct Writer<W: Write + std::io::Seek> {
 }
 
 impl<W: Write + std::io::Seek> Writer<W> {
-    fn new(rate: u32, channels: usize, out: W) -> Result<Self, String> {
+    fn new(rate: u32, channels: usize, source_kbps: Option<u32>, out: W) -> Result<Self, String> {
         if channels > 2 {
             return Err(text("media.mp3.tooManyChannels"));
         }
@@ -301,6 +331,18 @@ impl<W: Write + std::io::Seek> Writer<W> {
         b.set_vbr_quality(Quality::Best).map_err(|e| encoder_failed(&e))?;
         b.set_quality(Quality::NearBest).map_err(|e| encoder_failed(&e))?;
         b.set_to_write_vbr_tag(true).map_err(|e| encoder_failed(&e))?;
+        let floor = floor_kbps(source_kbps, rate);
+        if floor > 0 {
+            // A hard floor: LAME gives no frame less, even one of silence (mp3lame-encoder has no setter for it).
+            // SAFETY: the builder's own LAME settings, before it's built; both calls only store a number.
+            let set = unsafe {
+                let flags = b.as_ptr();
+                (mp3lame_encoder::ffi::lame_set_VBR_min_bitrate_kbps(flags, floor as i32), mp3lame_encoder::ffi::lame_set_VBR_hard_min(flags, 1))
+            };
+            if set != (0, 0) {
+                return Err(encoder_failed(&set));
+            }
+        }
         Ok(Writer { enc: b.build().map_err(|e| encoder_failed(&e))?, out, frames: Vec::new(), written: 0 })
     }
 
@@ -363,10 +405,11 @@ pub fn finish(path: &Path) -> Result<PathBuf, String> {
     let made = (|| -> Result<(), String> {
         let mut file = Some(std::io::BufWriter::new(std::fs::File::create(&part).map_err(|e| cant_save(&e))?));
         let mut writer: Option<Writer<std::io::BufWriter<std::fs::File>>> = None;
+        let kbps = source_kbps(path);
         decode_with(path, |rate, block| {
             let w = match writer.as_mut() {
                 Some(w) => w,
-                None => writer.insert(Writer::new(rate, block.len(), file.take().expect("one file"))?),
+                None => writer.insert(Writer::new(rate, block.len(), kbps, file.take().expect("one file"))?),
             };
             w.push(block)
         })?;
@@ -411,6 +454,18 @@ mod tests {
 
     fn sample(name: &str) -> PathBuf {
         crate::test_crate_dir().join("tests/media/mp3").join(name)
+    }
+
+    #[test]
+    fn the_floor_is_the_mp3_rate_at_or_above_the_sources_at_most_mp3s_highest() {
+        assert_eq!(floor_kbps(Some(128), 44_100), 128, "a rate MP3 has stays");
+        assert_eq!(floor_kbps(Some(129), 44_100), 160, "rounded up");
+        assert_eq!(floor_kbps(Some(225), 48_000), 256);
+        assert_eq!(floor_kbps(Some(500), 44_100), 320, "at most MP3's 320");
+        assert_eq!(floor_kbps(Some(20), 32_000), 32, "MPEG-1's least");
+        assert_eq!(floor_kbps(Some(130), 24_000), 144, "MPEG-2's rates below 32 kHz");
+        assert_eq!(floor_kbps(Some(500), 22_050), 160, "at most MPEG-2's 160");
+        assert_eq!((floor_kbps(None, 44_100), floor_kbps(Some(0), 44_100)), (0, 0), "no floor when it isn't known");
     }
 
     #[test]
@@ -481,7 +536,7 @@ mod tests {
             assert_eq!((s.rate, s.channels.len()), (44_100, 2), "{name}");
             let n = s.channels[0].len();
             assert!(n.is_multiple_of(2048) && (88_200..88_200 + 4 * 2048).contains(&n), "{name}: {n} samples");
-            let mp3 = encode(&s).unwrap();
+            let mp3 = encode(&s, None).unwrap();
             assert_eq!(mp3_rate(&mp3), 44_100, "{name}");
         }
         // The upper half is there: their 12 kHz tone, above the 11 kHz a half-rate core can hold, comes through
@@ -537,7 +592,7 @@ mod tests {
     fn a_rate_above_48_khz_is_encoded_at_48() {
         let s = decode(&sample("96k.m4a")).unwrap();
         assert_eq!(s.rate, 96_000);
-        let mp3 = encode(&s).unwrap();
+        let mp3 = encode(&s, None).unwrap();
         // The first frame's header: MPEG-1 (0b11), layer III (0b01), sample rate index 1 = 48 kHz.
         let at = mp3.windows(2).position(|w| w[0] == 0xFF && w[1] & 0xE0 == 0xE0).unwrap();
         assert_eq!((mp3[at + 1] >> 3 & 3, mp3[at + 1] >> 1 & 3, mp3[at + 2] >> 2 & 3), (3, 1, 1));
@@ -546,7 +601,7 @@ mod tests {
     #[test]
     fn three_channels_are_refused_by_the_encoder_too() {
         let s = Sound { rate: 44_100, channels: vec![vec![0.0; 10]; 3] };
-        assert!(encode(&s).is_err());
+        assert!(encode(&s, None).is_err());
     }
 
     /// The first `n` access units of a sample, with its AudioSpecificConfig.

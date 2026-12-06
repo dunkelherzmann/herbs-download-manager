@@ -1,0 +1,9 @@
+- [ ] **The extension's quality list: Highest by default, no Auto quality.** *Requested 2026-12-06 · extension, all platforms (Android's helper shares its pop-up).* Herbert, to W4: the extension's quality list offers both "Auto quality" and "Highest", which he finds redundant. He wants Highest as the default everywhere, with lower qualities as the only other choices.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **The extension's pop-up: Download as MP4 or MP3 only; the MP3 keeps the source's quality.** *Requested 2026-12-06 · extension on Mac, Linux and Windows (Android's helper and Found sheet keep their four formats).* His words: "Simplify the extension download as MP4 and MP3 only, keep quality selection and keep highest as default, MP3 should keep the quality of the original source".
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

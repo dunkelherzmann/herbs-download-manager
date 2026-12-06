@@ -1191,7 +1191,7 @@ class BrowseTest : Base() {
 
     /**
      * enhancements.md 2026-12-04 (Herbert): the helper's pop-up on a streamed video offers its formats too, and its
-     * qualities when it has more than one (Auto quality first); MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
+     * qualities when it has more than one (Highest first); MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
      */
     @Test fun theHelpersPopUpSavesAStreamAsMkv() {
         vimeoStreamListed()
@@ -1200,7 +1200,7 @@ class BrowseTest : Base() {
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
         assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
         val qualities = askQualities()
-        assertTrue("qualities: $qualities", qualities.isEmpty() || (qualities.size > 2 && qualities[0] == "Auto quality" && qualities[1] == "Highest"))
+        assertTrue("qualities: $qualities", qualities.isEmpty() || (qualities.size > 1 && qualities[0] == "Highest"))
         picture("helper-formats")
         tapAsk("mkv")
         val file = runCatching { theDownload(300) }.getOrElse {

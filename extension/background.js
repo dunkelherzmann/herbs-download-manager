@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.51";
+const SCRIPT_VERSION = "1.52";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -253,7 +253,7 @@ api.contextMenus.onClicked.addListener(async (info) => {
       return;
     }
     // The right-click menu is a request for the app: it's opened in the background when it isn't running (§13).
-    const answer = await addItem(chosen.tab, chosen.item, { soundOnly: action === "sound", start: pick[2] === "now", open: true });
+    const answer = await addItem(chosen.tab, chosen.item, { mp3: action === "sound", start: pick[2] === "now", open: true });
     if (!(answer && answer.ok)) await tell((answer && answer.error) || `${NAME} didn't answer.`);
     return;
   }
@@ -1176,8 +1176,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
   return true; // answers later
 });
 
-// The formats a found video can be saved in (Android's format choice, Herbert 2026-12-04), each true or false: MP4
-// and MKV (a stream joined into either, or a whole MP4 file written again, never re-encoded), AAC or MP3 (the sound
+// The formats a found video can be saved in (Android's format choice, Herbert 2026-12-04; a computer's pop-up offers
+// only MP4 and MP3), each true or false: MP4 and MKV (a stream joined into either, or a whole MP4 file written again, never re-encoded), AAC or MP3 (the sound
 // alone, as the site sent it: MP3 only when a stream's playlist says MP3; a whole MP4's sound is AAC, and if it turns
 // out MP3 it's saved as .mp3). Any other whole file (WebM, a page's own copy) is saved as the site sent it.
 function formatsOf(item) {
