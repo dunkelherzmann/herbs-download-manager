@@ -584,6 +584,11 @@ class ShotsTest : Base() {
         shot("tip-search-close", wait = 300)
         rule.onAllNodesWithText("All", substring = true).onFirst().performClick()
         waitUntil { !rule.exists("Close search:") }
+        // ✕'s tooltip, with the words still typed.
+        rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
+        shot("tip-search-clear", wait = 300)
+        rule.onAllNodesWithText("All", substring = true).onFirst().performClick()
+        waitUntil { !rule.exists("Clear search:") }
         rule.onNodeWithContentDescription("Clear search").performClick()
         rule.onNodeWithTag("close-search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()

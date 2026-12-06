@@ -241,10 +241,12 @@ private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Uni
     val focus = remember { FocusRequester() }
     Surface(color = bandColor()) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 52.dp).padding(start = 4.dp, end = 12.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 52.dp).padding(start = 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("main.closeSearch"), t("main.closeSearchTip"), modifier = Modifier.testTag("close-search"), onClick = onClose)
+            // 8 dp from ← and from the edge, as every search field (layout.md's sizes).
+            Spacer(Modifier.width(4.dp))
             FieldPill(
                 text, onText, t("main.searchDownloads"), icon = null,
                 clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
@@ -412,8 +414,9 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
             // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish); at large
-            // text, where it can't shrink, it wraps ("Terminada · 4,2 …" on a 320 dp phone, Designer).
-            Text(rowLine(row), maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+            // text, where it can't shrink, it wraps ("Terminada · 4,2 …" on a 320 dp phone, Designer), each "·" kept
+            // with the figure after it, never left at a line's end.
+            Text(rowLine(row).replace(" · ", " ·\u00A0"), maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                  color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                  autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
