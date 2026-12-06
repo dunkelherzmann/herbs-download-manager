@@ -384,7 +384,7 @@ function thumbnail(tab, item, streamed) {
   play.className = "play";
   play.append(icon("play"));
   overlay.append(play, time);
-  const show = (src, seconds) => {
+  const show = (src, seconds, failed = () => mark(box, "video")) => {
     const video = document.createElement("video");
     video.muted = true;
     video.preload = "metadata";
@@ -392,7 +392,7 @@ function thumbnail(tab, item, streamed) {
     video.onloadedmetadata = () => {
       if (!seconds && Number.isFinite(video.duration)) time.textContent = length(video.duration);
     };
-    video.onerror = () => { video.remove(); mark(box, "video"); };
+    video.onerror = () => { video.remove(); failed(); };
     video.src = src;
     box.prepend(video);
     if (seconds) time.textContent = length(seconds);
@@ -410,7 +410,18 @@ function thumbnail(tab, item, streamed) {
   }
   if (!streamed) {
     // Asked for as its page would (cookies, Referer): TikTok's server refuses its files to anyone without its cookie.
-    ask({ type: "media-access", url: item.url, page: tab.url }).catch(() => null).then(() => show(`${item.url}#t=1`));
+    // The browser sends the <video>'s own request from this page without the rule's Referer, and TikTok refuses it:
+    // then its first 2 MB are fetched (which the rule reaches) and shown from here.
+    const start = async () => {
+      try {
+        const r = await fetch(item.url, { cache: "no-store", headers: { Range: "bytes=0-2097151" } });
+        if (!r.ok) throw new Error(String(r.status));
+        show(`${URL.createObjectURL(await r.blob())}#t=1`, item.seconds);
+      } catch {
+        mark(box, "video");
+      }
+    };
+    ask({ type: "media-access", url: item.url, page: tab.url }).catch(() => null).then(() => show(`${item.url}#t=1`, 0, start));
     return box;
   }
   if (item.seconds) time.textContent = length(item.seconds);

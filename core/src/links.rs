@@ -87,7 +87,9 @@ pub fn find(text: &str) -> Vec<String> {
             .filter(|&n| text[..n].chars().last().is_some_and(|c| c.is_ascii_alphanumeric()))
             .min();
         let end = glued.unwrap_or(end);
-        if let Some(link) = clean(&text[start..end]) {
+        // A page's own `blob:` address: only that page can read it, and its https part is no file.
+        let blob = lower[..start].ends_with("blob:");
+        if !blob && let Some(link) = clean(&text[start..end]) {
             let inner = inner_links(&link);
             found.push((start, link));
             found.extend(inner.into_iter().map(|l| (start, l)));
@@ -422,6 +424,15 @@ mod tests {
 ");
         assert_eq!(find(&text), ["https://a.example/bbb.mp4", "https://b.example/m/bbb.mp4", "ftp://c.example/notes.zip"]);
         assert_eq!(tree(&[]), ".\n");
+    }
+
+    #[test]
+    fn a_pages_own_blob_address_is_no_link() {
+        // Edge's "Copy video address" on TikTok copies the page's own blob: address; its https part is no file
+        // (TikTok answers a 404 page), and New Download used to fill it in from the clipboard (bugs.md, 2026-12-06).
+        assert!(find("blob:https://www.tiktok.com/0b489e0d-0304-47f8-8342-9366d05f92e4").is_empty());
+        assert!(find("BLOB:https://www.tiktok.com/0b489e0d").is_empty());
+        assert_eq!(find("blob:https://x.example/1 https://y.example/a.zip"), ["https://y.example/a.zip"]);
     }
 
     #[test]

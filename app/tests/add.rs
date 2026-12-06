@@ -179,6 +179,37 @@ fn new_download_asks_the_server_and_download_adds_and_starts_it() {
 }
 
 #[test]
+fn download_pressed_while_the_link_is_checked_waits_for_the_answer() {
+    // A web page whose server answers slowly: Download pressed before the answer used to download the page itself
+    // (two TikTok pages saved as files with no extension, bugs.md 2026-12-06); it waits, then lists the page's files.
+    let w = world("slow-page");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let link = format!("http://{}/video/1", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            std::thread::spawn(move || {
+                use std::io::{Read, Write};
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                std::thread::sleep(Duration::from_millis(1500));
+                let body = "<html><body>no files</body></html>";
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            });
+        }
+    });
+    let mut h = main_window(&w);
+    h.state_mut().0.windows.push(Open::new(Kind::NewDownload(hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link.clone())))));
+    h.run_steps(2);
+    h.get_by_label(t::DOWNLOAD).click();
+    h.run_steps(2);
+    assert!(w.manager.rows().is_empty(), "nothing is added before the server answers");
+    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD], "the window waits for the answer");
+    wait(&mut h, "the answer, then Add Links for the page", |m| m.window_titles().iter().any(|t| t.starts_with("Add ")));
+    assert!(w.manager.rows().is_empty(), "the page itself is never downloaded");
+}
+
+#[test]
 fn new_download_cancel_adds_nothing_and_enter_without_a_link_says_so() {
     let w = world("cancel");
     let mut h = main_window(&w);

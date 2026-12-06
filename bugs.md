@@ -567,10 +567,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first."
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first." Fixed in #174: the page's button joins the two tracks. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **The arrow keys don't move the highlight between an alert's buttons, so Return always presses the default** (*found* 2026-12-06, testing the Delete alert in a Mac test copy: → → then Return answered Remove, not Delete; enhancements.md's keyboard entry says Tab and the arrows move it). The alert (`app/src/widgets.rs`, `alert_sized`) handles only Return and Esc itself. Fixed with Herbert's report of the same in bugs.d/fix-tiktok-capture-keys.md: the first arrow puts the keys on the default button and moves them along the row; Return or Space presses the one that has them.
   - [x] Mac
   - [x] Linux

@@ -557,6 +557,9 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 r.check = false;
             }
             if let Some(text) = r.manifest.take() {
+                // The browser's cookies are for the address it came with (TikTok's tracks answer only with the site's
+                // cookie): kept for that site before the kept copy, a file, takes its place.
+                browser_sign_ins(manager, &r);
                 match save_manifest(manager, &text, r.urls.first().map(String::as_str)) {
                     Ok(link) => {
                         r.urls = vec![link];
