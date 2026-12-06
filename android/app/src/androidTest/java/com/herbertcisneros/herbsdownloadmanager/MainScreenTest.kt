@@ -32,8 +32,8 @@ import java.io.File
 class MainScreenTest : Base() {
     @Test fun anEmptyListSaysHowToAddDownloads() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
-        rule.onNodeWithText("Tap + to add a link, Browse to find files on a page, or share a link from another app").assertIsDisplayed()
-        rule.onNodeWithText("Browse").assertIsDisplayed()
+        rule.onNodeWithText("Tap + to add a link, Browser to find files on a page, or share a link from another app").assertIsDisplayed()
+        rule.onNodeWithText("Browser").assertIsDisplayed()
         rule.searchField().assertIsDisplayed()
         rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
         // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
@@ -49,7 +49,7 @@ class MainScreenTest : Base() {
             val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
             val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
             // The search hint and Browse beside it: the pill grows to a second line instead of cutting the hint.
-            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browse", useUnmergedTree = true))) assertWhole(node)
+            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browser", useUnmergedTree = true))) assertWhole(node)
             val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
             assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
             val label = chip.fetchSemanticsNode().boundsInRoot
@@ -181,7 +181,7 @@ class MainScreenTest : Base() {
     @Test fun atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd() {
         fontScale(2f) {
             narrowPhone {
-                // Downloads' own empty screen, and Sign-ins' with a heading that wraps: centred, as its text.
+                // Downloads' own empty screen, and Site Logins' with a heading that wraps: centred, as its text.
                 rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo().let(::assertWhole)
                 assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No downloads yet", useUnmergedTree = true)).layoutInput.style.textAlign)
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
@@ -194,7 +194,7 @@ class MainScreenTest : Base() {
         }
     }
 
-    /** At the largest text, in Spanish, History's search hint and Sign-ins' commands are whole. */
+    /** At the largest text, in Spanish, History's search hint and Site Logins' commands are whole. */
     @Test fun atTheLargestTextHistorysHintAndSignInsCommandsAreWholeInSpanish() {
         fontScale(2f) {
             try {
@@ -277,7 +277,7 @@ class MainScreenTest : Base() {
         }
     }
 
-    /** At the largest text on a narrow phone, the locked Sign-ins explanation is whole. */
+    /** At the largest text on a narrow phone, the locked Site Logins explanation is whole. */
     @Test fun atTheLargestTextTheLockedSignInsExplanationIsWhole() {
         model.core.createAdminPassword("correct horse")
         model.core.lockSignIns()

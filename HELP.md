@@ -2,7 +2,7 @@
 
 Herb's Download Manager (Herb's DM) downloads files over many connections at once, from one server or from several
 mirrors of the same file, and pauses and resumes without losing what it has. It also downloads streamed video and
-sound, finds the files on a web page, and works with your browser through its extension. It runs on macOS, Linux and
+audio, finds the files on a web page, and works with your browser through its extension. It runs on macOS, Linux and
 Windows and looks and works the same on each.
 
 Shortcuts are written for the Mac. On Linux and Windows, Ctrl takes the place of ⌘ (⇧⌘N is Ctrl+Shift+N).
@@ -12,7 +12,7 @@ Shortcuts are written for the Mac. On Linux and Windows, Ctrl takes the place of
 - **Sidebar:** All, Downloading, Paused, Finished and Unfinished, each with its count. Open one to narrow it to a kind
   of file (Compressed, Documents, Music, Pictures, Video, Programs, Other). Show or hide it with View ▸ Show Sidebar
   (⌃⌘S).
-- **List:** one row a download, with its name, note, status, size, speed, time left, connections, mirrors and date.
+- **List:** one row a download, with its name, description, status, size, speed, time left, connections, mirrors and date.
   Click a column's title to sort by it. View ▸ Columns chooses which ones show.
 - **Toolbar:** New Download, Resume, Pause, Start Queue, Stop Queue, Stop All, Delete, Settings, Keep on Top (📌) and
   Search (🔍). Every button says what it does when you hover over it.
@@ -73,27 +73,27 @@ mixing two versions.
 
 ## Queue and scheduler
 
-**Start Queue** (⇧⌘R) starts waiting downloads, a few at a time (Settings ▸ Downloads at once); **Stop Queue** lets the
+**Start Queue** (⇧⌘R) starts waiting downloads, a few at a time (Settings ▸ Simultaneous downloads); **Stop Queue** lets the
 running ones finish. In Settings ▸ Scheduler the queue can start and stop at set times on chosen days, and when it's
 done the app can quit, put the computer to sleep or shut it down, after a 60-second countdown you can cancel.
 
 ## Finished downloads
 
-Open a file, Show in Finder (Show in Folder), **Rename…**, **Move To…**, or add a **Note…** that shows in its own
+Open a file, Show in Finder (Show in Folder), **Rename…**, **Move To…**, or add a **Description…** that shows in its own
 column and is found by the search. **Delete** asks whether to remove it from the list only or also move its file to
 the Trash, where it can be put back.
 
-## Streamed video and sound
+## Streamed video and audio
 
 The app downloads HLS (`.m3u8`) and DASH (`.mpd`) streams and joins their pieces into one MP4 without re-encoding, so
 the file keeps the original quality.
 
-- **Quality, sound and subtitles:** Settings sets the defaults (Highest, the stream's own sound, no subtitles); the
+- **Quality, audio and subtitles:** Settings sets the defaults (Highest, the stream's own audio, no subtitles); the
   browser extension lets you choose for each stream.
-- **Sound only** saves just the sound track (`.m4a`, or `.mp3`).
-- **Sound as MP3** saves just the sound as an MP3. Sound that is MP3 already is kept as it came; AAC sound (YouTube's,
+- **Audio only** saves just the audio track (`.m4a`, or `.mp3`).
+- **Audio as MP3** saves just the audio as an MP3. Audio that is MP3 already is kept as it came; AAC audio (YouTube's,
   YouTube Music's, Facebook reels' HE-AAC) is converted by the app at LAME's best VBR setting, never below the
-  bitrate the sound came at, so it keeps the quality it came with. It's the
+  bitrate the audio came at, so it keeps the quality it came with. It's the
   one time the app re-encodes anything.
 - **A section of a long video:** **Download Section…** in the extension asks From and To (hours, minutes and seconds)
   and downloads only that part, cut on the stream's own piece boundaries.
@@ -102,28 +102,28 @@ the file keeps the original quality.
 ## The browser extension
 
 The extension (Chrome, Edge, Brave, Vivaldi and Firefox) hands your browser's downloads to the app and lists the
-videos and sounds a page plays. Settings ▸ Browser extension ▸ **Show Extension Folder** shows it, with how to load it.
+videos and audio files a page plays. Settings ▸ Browser extension ▸ **Show Extension Folder** shows it, with how to load it.
 Open the app once before using it, so it can register itself with your browsers.
 
-- **Take downloads** (the switch at the top of its list) sends files the browser would download to the app.
-- Its list shows each video, stream, sound and file the page has, with a picture and its length. **Download** starts
-  it in the app; **▾** offers Add to Queue, Sound as MP3, Download Section… and Copy Address; **✏** names it first.
+- **Take over downloads** (the switch at the top of its list) sends files the browser would download to the app.
+- Its list shows each video, stream, audio and file the page has, with a picture and its length. **Download** starts
+  it in the app; **▾** offers Add to Queue, Audio as MP3, Download Section… and Copy Address; **✏** names it first.
 - The bar at the bottom has **Naming Rules** (how each site's videos are named and saved), **Select All** (then
   Download or Add to Queue for the ticked items), **Delete All** (clears the list), **Reload** (loads the page again
   and looks through it again), **Find Files on This Page**, the list's order and the side panel. **At least** beside
   "Files on this page" hides files smaller than the size you pick.
-- A small button with the app's icon shows at the top right of a sound, picture, video or link to a file when you
+- A small button with the app's icon shows at the top right of an audio player, picture, video or link to a file when you
   point at it: click it to download that file.
 - **YouTube**: on a video's page, the list shows the video with a quality picker; Download (or the button on the
-  player) downloads it with its sound. Let the video play for a moment first (after any advert), and keep the tab
+  player) downloads it with its audio. Let the video play for a moment first (after any advert), and keep the tab
   open until the download is done.
 - Right-click a link, picture, video or page for **Download Now with Herb's Download Manager** and **Add to Queue**.
   When the app isn't open, it opens minimized in the background and takes the link.
 
-## Sign-ins
+## Site Logins
 
 When a server asks for a user name and password, the app asks for them and can remember them for the site. Saved
-sign-ins live in the app's own store, encrypted with an **Administrator Password** you choose (Settings ▸ Sign-ins ▸
+site logins live in the app's own store, encrypted with an **Administrator Password** you choose (Settings ▸ Site Logins ▸
 Manage…), never in the system's keychain.
 
 ## Command line and MCP server
@@ -142,7 +142,7 @@ hdm scan PAGE [--add]
 - **"The stream's link expired":** open the video's page again and add it anew from the extension.
 - **"403 Forbidden" on a stream:** add it again from the extension on the same computer, after playing the video, so
   the app asks for it as your browser did.
-- **"The server asks for a user name and password":** enter them when asked, or add them under Settings ▸ Sign-ins.
+- **"The server asks for a user name and password":** enter them when asked, or add them under Settings ▸ Site Logins.
 - **macOS won't open the app:** it isn't notarized by Apple. Right-click it and choose Open, or click Open Anyway in
   System Settings ▸ Privacy & Security.
 - **Windows says "Windows protected your PC" when you open the installer:** that's SmartScreen, because the installer

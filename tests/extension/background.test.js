@@ -127,7 +127,7 @@ test("a site's rule that takes the sound takes it as an MP3 from the right-click
   b.chrome.contextMenus.onClicked.fire({ menuItemId: "hdm-media-0-now" }, PAGE);
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual([b.sent[0].mp3, b.sent[0].sound_only], [true, undefined]);
-  assert.deepEqual([...b.get("ACTIONS").find(([a]) => a === "sound")], ["sound", "Sound as MP3"], "the rule's choice says so");
+  assert.deepEqual([...b.get("ACTIONS").find(([a]) => a === "sound")], ["sound", "Audio as MP3"], "the rule's choice says so");
 });
 
 test("a site's naming rule names what's added, gives its sub-folder, and says what a click does", async () => {
@@ -663,7 +663,7 @@ test("a same-site file on a page with a service worker keeps its address and its
   assert.equal(b.toTabs.filter((m) => m.type === "blob-download").length, 0);
 });
 
-test("Take downloads is set to the switch's state, never flipped", async () => {
+test("Take over downloads is set to the switch's state, never flipped", async () => {
   const b = load({ tabs: [PAGE] });
   assert.equal((await b.ask({ type: "set-on", on: true, tabId: 1 })).on, true);
   assert.equal((await b.ask({ type: "set-on", on: true, tabId: 1 })).on, true, "the same message twice leaves it on");
@@ -1063,7 +1063,7 @@ test("the page's button offers a stream's qualities and downloads the one chosen
   }
 });
 
-test("the site switch: off, nothing on the tab's site is listed, scanned or offered, while other sites and Take downloads go on", async () => {
+test("the site switch: off, nothing on the tab's site is listed, scanned or offered, while other sites and Take over downloads go on", async () => {
   const OTHER = { id: 2, active: true, title: "Other", url: "https://other.org/v" };
   const SAME = { id: 3, active: false, title: "Same site", url: "https://example.com/another" };
   const b = load({ tabs: [PAGE, OTHER, SAME] });
@@ -1089,7 +1089,7 @@ test("the site switch: off, nothing on the tab's site is listed, scanned or offe
   await b.respond(media(2, "other"));
   assert.deepEqual([(await b.items(1)).length, (await b.items(3)).length, (await b.items(2)).length], [0, 0, 1]);
   const state = await b.ask({ type: "state", tabId: 1 });
-  assert.deepEqual([state.site, state.siteOn, state.items.length, state.on], ["example.com", false, 0, true], "Take downloads stays on");
+  assert.deepEqual([state.site, state.siteOn, state.items.length, state.on], ["example.com", false, 0, true], "Take over downloads stays on");
   assert.equal((await b.ask({ type: "state", tabId: 2 })).siteOn, true);
 
   // No page scan, no page button, no right-click media, no manifests kept.

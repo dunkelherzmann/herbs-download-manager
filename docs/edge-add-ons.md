@@ -26,10 +26,10 @@ downloads as usual.
 
 What it does:
 - Takes the downloads you start in Edge and hands them to the app, with the site's cookies and referring page, so
-  files behind a sign-in download too. Turn "Take downloads" off and Edge keeps them.
+  files behind a sign-in download too. Turn "Take over downloads" off and Edge keeps them.
 - Lists the videos and sounds the page you're on plays, and the files it links to, each with its size and a
   Download button.
-- Puts a small download button on the sound, picture or video under the pointer.
+- Puts a small download button on the audio, picture or video under the pointer.
 - Adds "Download Now" and "Add to Queue" to the right-click menu for links.
 
 Nothing leaves your computer except the requests the browser would make anyway: no accounts, no analytics, no ads.

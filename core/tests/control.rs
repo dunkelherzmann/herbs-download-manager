@@ -146,7 +146,7 @@ fn the_mcp_server_lists_its_tools_and_calls_them() {
     assert_eq!(list[0]["name"], "a.iso");
     let id = list[0]["id"].as_u64().unwrap();
     let noted = call(json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "set_note", "arguments": {"id": id, "note": "iso"}}}));
-    assert_eq!(noted["result"]["content"][0]["text"], "Note saved.");
+    assert_eq!(noted["result"]["content"][0]["text"], "Description saved.");
     assert_eq!(m.rows()[0].note, "iso");
     let unknown = call(json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "format_disk", "arguments": {}}}));
     assert_eq!(unknown["error"]["code"], -32602);

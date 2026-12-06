@@ -80,7 +80,7 @@ function badge(item, label) {
   if (item.kind === "youtube") return "YOUTUBE";
   if (item.kind === "dash" || item.kind === "page-dash") return "DASH";
   const ext = (label.match(/\.([a-z0-9]{2,5})$/i) || [])[1];
-  return ext ? ext.toUpperCase() : item.kind === "audio" ? "SOUND" : item.kind === "video" ? "VIDEO" : "FILE";
+  return ext ? ext.toUpperCase() : item.kind === "audio" ? "AUDIO" : item.kind === "video" ? "VIDEO" : "FILE";
 }
 
 // The items as last shown, so a refresh that changes nothing leaves the list (and its pickers) alone.
@@ -464,7 +464,7 @@ function thumbnail(tab, item, streamed) {
 
 // One item as a card (§13): its picture with its length, a badge for its kind, its name, what it is (size, site) or
 // how adding it went; then ✏ (name it first), its quality and sound, and Download with ▾ for the other ways (Add to
-// Queue, Sound as MP3, Copy Address). × takes it off the list.
+// Queue, Audio as MP3, Copy Address). × takes it off the list.
 function row(tab, item, label, facts) {
   const li = document.createElement("li");
   li.className = "card";
