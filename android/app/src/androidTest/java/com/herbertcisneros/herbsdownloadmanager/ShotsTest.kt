@@ -554,7 +554,6 @@ class ShotsTest : Base() {
         tip("menu", "Main menu")
         tip("row", "Pause ")
         tip("queue", "Stop queue")
-        tip("search", "Search downloads")
         statusBar()
         // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
         model.stopQueue()
@@ -564,6 +563,8 @@ class ShotsTest : Base() {
         addDirect("$L/slow.bin", start = false)
         waitUntil { model.rows.value.any { it.status.isFailed } && model.rows.value.first { it.id == paused }.status.isPaused }
         shot("main-states")
+        // (Here, not with the tips above: its wait let the running download finish before the states.)
+        tip("search", "Search downloads")
         // The end of a list longer than the screen (Designer round 5): room under the last row, clear of +. The
         // extra rows never start, and go without a note once pictured.
         val extra = listOf("sum.bin", "small.bin", "sum.bin", "small.bin").map { addDirect("$L/$it", start = false) }
