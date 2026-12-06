@@ -473,11 +473,7 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   changes size while open is placed again. Over a picture, a sound
   or another file, or a video nothing was found for yet, it offers a plain **Download**. Then **Cancel** and **Hide**.
   A choice downloads that file at once, opening the app in the background when it isn't running, as the right-click
-  menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. It works as a menu from the
-  keyboard: once open its first choice has the keys and a blue ring, the arrow keys (and Home, End) move the ring through
-  its choices in order, round from the last to the first, Return or Space presses the ringed one (even where the page
-  takes the browser's focus back to itself, as TikTok does), and the page sees none of these keys
-  while it's open (TikTok's arrows would move to the next video); on Quality the arrows are the list's. Hide takes the button off
+  menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. Hide takes the button off
   that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
   through a `blob:` address is matched against what the tab fetched, as §15 says (never a live stream when the video has a
@@ -928,8 +924,8 @@ the app's windows (Close Window and Minimize act on the window in front), Cut, C
 Mirrors · Streams", "By dunkelherzmann" and the project's address as a link that opens it in the browser.
 
 **Alerts and sheets** (Delete, a name in use, sign-ins, the scheduler's countdown…) answer the keyboard on the Mac as
-on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons, Return or
-Enter presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
+on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons (the first arrow
+starts from the default button), Return, Enter or Space presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
 text field in an alert keeps Tab and the arrows for itself. Linux's dialogs do this on their own. Windows draws its
 alerts as the Mac's (the app's icon above a bold question and its explanation, centred; two buttons side by side with
 the default on the right, more stacked with the default on top), in the light or dark look, with the same keys.

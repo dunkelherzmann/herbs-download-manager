@@ -2,10 +2,10 @@
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] **"Navigating the menu with arrow keys and pressing enter to "select" is not working"** (Herbert, 2026-12-06). The extension's Download as pop-up took no keys (and on TikTok the arrows went on to the next video), and the app's alerts (Delete and the rest) gave no button the keys when they opened, so the arrows did nothing there either. The pop-up's first choice now has the keys once it opens; the arrows, Home and End move through its choices, Return or Space presses one, Escape closes it, and the page sees none of these keys while it's open. In the app's alerts the arrows move from the default button along the row, and Return or Space presses the one that has the keys. TikTok takes the browser's focus straight back to its own feed, so the pop-up keeps the choice the keys are on itself, ringed in blue, and the keys move and press it whatever has the focus. Proved on the Mac on his link: with TikTok holding the focus, Down, Down, Up, Up, Return downloaded the MP4 and the page stayed on the same video. Linux and Windows run the same extension and alert code; their checks are the tests in scripts/check.sh.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
+- [ ] **"Navigating the menu with arrow keys and pressing enter to "select" is not working"** (Herbert, 2026-12-06; he meant the app's Delete dialog: "the arrow key fix was meant for navigating the pc app's delete menu, not tiktok"). The app's alerts (Delete and the rest) gave no button the keys when they opened, so the arrows did nothing and Return always pressed the default. Now the first arrow puts the keys on the default button and moves them along the row from there; Return or Space presses the button that has them.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [ ] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first."
   - [ ] Mac
   - [ ] Linux
