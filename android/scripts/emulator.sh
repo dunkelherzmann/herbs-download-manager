@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts the headless test emulator (no window on the screen; env.sh's HDM_AVD: hdm-test on the Mac, arm64; crew-test
-# on the Linux worker, x86_64 with KVM), creating it the first time, and waits until Android has booted.
+# Starts the headless test emulator (no window on the screen; env.sh's HDM_AVD, hdm-test: arm64 on the Mac, x86_64
+# with KVM on the Linux worker), creating it the first time as a Pixel 8, and waits until Android has booted.
 # `emulator.sh stop` shuts it down.
 set -eu
 cd "$(dirname "$0")/../.."

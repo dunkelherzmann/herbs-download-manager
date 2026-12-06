@@ -1,13 +1,15 @@
 # Sourced by the Android scripts: the SDK, JDK 21 and NDK of the machine, the ABI the app and core tests are built for,
 # the test emulator's name and the folder for the emulator's lock.
 # On the Mac: the one SDK in ~/Library (Homebrew's cmdline-tools look in a folder of their own, so the tools inside the
-# SDK are the ones used), arm64 (the emulator runs arm64 images natively, as the phones do), hdm-test.
+# SDK are the ones used), arm64 (the emulator runs arm64 images natively, as the phones do).
 # On the Linux worker (`test-app.sh --on linux`, docs/agents/android.md): ~/Android/Sdk, Ubuntu's JDK 21, x86_64 (the
-# emulator runs x86_64 images with KVM), the crew's emulator crew-test, ~/.cache.
+# emulator runs x86_64 images with KVM), ~/.cache.
+# The test emulator is hdm-test on both, a Pixel 8 (emulator.sh makes it): the tests are written for a phone's screen,
+# and the crew's 320x640 crew-test left text out of sight (2026-12-06).
 if [ "$(uname -s)" = Linux ]; then
     export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
     export ANDROID_HOME="$HOME/Android/Sdk"
-    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
     export PATH="$HOME/.cargo/bin:$PATH"
 else
     export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home

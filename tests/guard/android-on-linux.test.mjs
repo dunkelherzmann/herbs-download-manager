@@ -1,7 +1,7 @@
 // android/scripts/test-app.sh and test-core.sh can run on the Linux worker (`--on linux`): the Mac's one emulator was
 // the crew's bottleneck (2026-12-06) while Linux, with KVM, sat idle. The run takes the emulator-linux slot, tests the
 // pushed branch in a folder of its own on Linux through Master Control (mc-exec), and fails as the run there fails.
-// env.sh picks Linux's SDK, JDK 21, the x86_64 ABI and the crew-test emulator there. Stand-ins for mc-exec, slot.py,
+// env.sh picks Linux's SDK, JDK 21, the x86_64 ABI and its own hdm-test emulator there. Stand-ins for mc-exec, slot.py,
 // uname and adb: no worker or emulator is needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,8 +40,8 @@ function envOn(system) {
   }
 }
 
-test('env.sh on Linux: its SDK in ~/Android/Sdk, JDK 21, the x86_64 ABI, the crew-test emulator, ~/.cache', () => {
-  assert.deepEqual(envOn('Linux'), ['x86_64', 'crew-test', '~/Android/Sdk', '/usr/lib/jvm/java-21-openjdk-amd64', '~/.cache']);
+test('env.sh on Linux: its SDK in ~/Android/Sdk, JDK 21, the x86_64 ABI, a phone-sized hdm-test (not the crew\'s 320x640 crew-test), ~/.cache', () => {
+  assert.deepEqual(envOn('Linux'), ['x86_64', 'hdm-test', '~/Android/Sdk', '/usr/lib/jvm/java-21-openjdk-amd64', '~/.cache']);
 });
 
 test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
