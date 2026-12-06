@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
@@ -210,6 +211,136 @@ class MainScreenTest : Base() {
                 onMain { Words.pick(ctx, model.dataDir.path, null) }
             }
         }
+    }
+
+    /** At the largest text the header's status line wraps between its parts, no "·" left at a line's end or start. */
+    @Test fun atTheLargestTextTheHeadersStatusBreaksBetweenItsParts() {
+        fontScale(2f) {
+            for (dp in listOf(411, 320)) narrowPhone(dp) {
+                val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
+                assertWhole(line)
+                val text = layoutOf(line)
+                val words = text.layoutInput.text.text
+                val lines = (0 until text.lineCount).map { words.substring(text.getLineStart(it), text.getLineEnd(it)).trim() }
+                assertTrue("at $dp dp: $lines", lines.none { it.startsWith("·") || it.endsWith("·") })
+                for (part in listOf("Nothing downloading", "Queue stopped")) assertTrue("at $dp dp \"$part\" is in $lines", lines.joinToString(" ").contains(part))
+            }
+        }
+    }
+
+    /** At the largest text on a narrow phone, a History row keeps its page's name and its time. */
+    @Test fun atTheLargestTextAHistoryRowsTimeIsWhole() {
+        val at = System.currentTimeMillis()
+        model.places.visit("https://example.com/", "Example Domain")
+        val time = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(at))
+        fontScale(2f) {
+            narrowPhone {
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Example Domain")
+                assertWhole(rule.onNodeWithText("Example Domain", useUnmergedTree = true))
+                val line = rule.onNodeWithText("example.com", substring = true, useUnmergedTree = true)
+                assertWhole(line)
+                val shown = layoutOf(line).layoutInput.text.text
+                assertTrue("the time $time is in \"$shown\"", shown.endsWith(time) || shown.endsWith(android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(at + 60_000))))
+            }
+        }
+    }
+
+    /** The empty screens' headings are semibold, as the mockups draw all of them. */
+    @Test fun theEmptyScreensHeadingsAreSemibold() {
+        fun semibold(heading: String) {
+            waitFor(heading)
+            assertEquals(heading, androidx.compose.ui.text.font.FontWeight.SemiBold,
+                         layoutOf(rule.onNodeWithText(heading, useUnmergedTree = true)).layoutInput.style.fontWeight)
+        }
+        semibold("No downloads yet")
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+        semibold("No pages yet")
+        onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
+        semibold("No favorites yet")
+    }
+
+    /** At the largest text an empty filter's "Nothing here" stands above the filter's name, not over it. */
+    @Test fun atTheLargestTextAnEmptyFiltersTwoLinesDontOverlap() {
+        addDirect("$NR/test.bin", start = false)
+        waitFor("test.bin")
+        fontScale(2f) {
+            rule.onNodeWithText("Finished 0").performScrollTo().performClick()
+            val title = rule.onNodeWithText("Nothing here", useUnmergedTree = true)
+            val name = rule.onNodeWithText("Finished", useUnmergedTree = true)
+            assertWhole(title)
+            assertWhole(name)
+            val above = title.fetchSemanticsNode().boundsInRoot
+            val below = name.fetchSemanticsNode().boundsInRoot
+            assertTrue("\"Nothing here\" $above ends above the filter's name $below", above.bottom <= below.top)
+        }
+    }
+
+    /** At the largest text on a narrow phone, the locked Sign-ins explanation is whole. */
+    @Test fun atTheLargestTextTheLockedSignInsExplanationIsWhole() {
+        model.core.createAdminPassword("correct horse")
+        model.core.lockSignIns()
+        fontScale(2f) {
+            narrowPhone {
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("Saved sign-ins are locked")
+                assertWhole(rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true))
+            }
+        }
+    }
+
+    /** At the largest text in a short window the locked explanation scrolls with the sign-ins, which stay in reach. */
+    @Test fun atTheLargestTextALockedSignInIsStillInReachInAShortWindow() {
+        model.core.createAdminPassword("correct horse")
+        model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("example.com", "someone", "secret", "", ""))
+        model.core.lockSignIns()
+        fontScale(2f) {
+            // A window as short as half a split screen.
+            fun size(args: String, tall: (Int) -> Boolean) {
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm size $args").close()
+                waitUntil { tall(ctx.resources.configuration.screenHeightDp) }
+                Thread.sleep(2000)
+                rule.waitForIdle()
+            }
+            try {
+                size("1080x1300") { it < 520 }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+                waitFor("Saved sign-ins are locked")
+                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("Delete"))
+                // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
+                val delete = rule.onNodeWithText("Delete").fetchSemanticsNode()
+                assertTrue("Delete is out of reach: ${delete.boundsInRoot} of ${delete.size}", delete.boundsInRoot.height >= delete.size.height - 1)
+            } finally {
+                size("reset") { it > 700 }
+            }
+        }
+    }
+
+    /** Locking with a long list open shows the explanation at the top, not scrolled out of sight above the first row. */
+    @Test fun lockingALongListOfSignInsShowsTheExplanation() {
+        model.core.createAdminPassword("correct horse")
+        for (n in 10..30) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("site$n.example.com", "someone", "secret", "", ""))
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+        waitFor("site10.example.com")
+        rule.onNodeWithText("Lock").performClick()
+        waitFor("locked")
+        rule.waitForIdle()
+        rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
+    }
+
+    /** A new window (the phone turned) keeps the place in a long list of sign-ins. */
+    @Test fun aNewWindowKeepsThePlaceInTheSignIns() {
+        model.core.createAdminPassword("correct horse")
+        for (n in 10..30) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("site$n.example.com", "someone", "secret", "", ""))
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+        waitFor("site10.example.com")
+        rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("site30.example.com"))
+        recreate()
+        // A row from the middle of the last screenful: a new list at the top doesn't reach it. (The very last row
+        // may come back a few pixels under the list's end.)
+        waitFor("site25.example.com")
+        rule.onNodeWithText("site25.example.com").assertIsDisplayed()
     }
 
     /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */
