@@ -88,6 +88,15 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private var heldBack: List<ULong> = emptyList()
     private var queueHeld = false
 
+    /** What one reading of the list found; [n] counts the readings, so an older one never replaces a newer one. */
+    private class Reading(
+        val n: Long, val rows: List<DownloadRow>, val queueRunning: Boolean, val queueText: String?,
+        val segments: Map<ULong, List<SegmentInfo>>,
+    )
+    private val reading = Any()
+    private var readings = 0L
+    /** The newest reading shown (main thread only). */
+    private var shownReading = 0L
     private var poll: Job? = null
     /** Set by Quit: a reading of the list already under way then changes nothing (it could start the service again). */
     @Volatile private var closed = false
@@ -100,21 +109,11 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         poll = scope.launch {
             while (true) {
                 delay(500)
-                val reading = read() ?: continue
-                withContext(Dispatchers.Main) { show(reading) }
+                val r = read() ?: continue
+                withContext(Dispatchers.Main) { show(r) }
             }
         }
     }
-
-    /** What one reading of the list found; [n] counts the readings, so an older one never replaces a newer one. */
-    private class Reading(
-        val n: Long, val rows: List<DownloadRow>, val queueRunning: Boolean, val queueText: String?,
-        val segments: Map<ULong, List<SegmentInfo>>,
-    )
-    private val reading = Any()
-    private var readings = 0L
-    /** The newest reading shown (main thread only). */
-    private var shownReading = 0L
 
     /**
      * Reads the list again (twice a second, and at once after each action). It may be read on any thread, but it
