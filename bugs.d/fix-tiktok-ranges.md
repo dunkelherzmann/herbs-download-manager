@@ -10,7 +10,11 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [x] **TikTok: two downloads of the page itself, with no extension** (*found* 2026-12-06, in Herbert's try of the 1.51 test copy: "7715923057365323026", 414 KB, and "0b489e0d-…", 5.1 KB, both TikTok's HTML). Not the extension: New Download (its Link filled from the clipboard) downloaded the page when Download was pressed before its check said "A web page", and took the https part of a copied `blob:` video address as a link. Fixed: Download waits for the answer, so a page lists its files in Add Links; a `blob:` address is no link. Fixed in #PR.
+- [x] **TikTok: two downloads of the page itself, with no extension** (*found* 2026-12-06, in Herbert's try of the 1.51 test copy: "7715923057365323026", 414 KB, and "0b489e0d-…", 5.1 KB, both TikTok's HTML). Not the extension: New Download (its Link filled from the clipboard) downloaded the page when Download was pressed before its check said "A web page", and took the https part of a copied `blob:` video address as a link. Fixed: Download waits for the answer, so a page lists its files in Add Links; a `blob:` address is no link. Fixed in #PR. Linux and Windows ticked from shared code (the same app code; tests run by check.sh), not a live try.
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] **TikTok: a stale carried file could stand for the current video** (*found* 2026-12-06, the Reviewer of #PR, low). Files carried over on a move within the same site are carried again on every move, so when the current video's file isn't listed, an older one of nearly the same length could match its player.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
