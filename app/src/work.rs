@@ -29,6 +29,23 @@ impl<T: Send + 'static> Job<T> {
     }
 }
 
+/// The answers that are in, each with its key, taking their jobs out of `asking`; a job whose thread ended without an
+/// answer goes too, and one still working stays. Each job is looked at once a call: a second look, for whether its
+/// thread was gone, took an answer that had arrived since the first and threw it away (Add Links' "Checking…" for good).
+pub fn answers<K, T: Send + 'static>(asking: &mut Vec<(K, Job<T>)>) -> Vec<(K, T)> {
+    let mut got = Vec::new();
+    let mut waiting = Vec::with_capacity(asking.len());
+    for (key, job) in asking.drain(..) {
+        match job.look() {
+            Ok(answer) => got.push((key, answer)),
+            Err(TryRecvError::Empty) => waiting.push((key, job)),
+            Err(TryRecvError::Disconnected) => {}
+        }
+    }
+    *asking = waiting;
+    got
+}
+
 /// Work whose answer nobody waits for.
 pub fn background(work: impl FnOnce() + Send + 'static) {
     std::thread::spawn(work);
