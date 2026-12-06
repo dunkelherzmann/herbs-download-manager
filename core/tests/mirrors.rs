@@ -75,6 +75,17 @@ async fn wait_for_bytes(progress: &Progress, n: u64) {
     }
 }
 
+/// Waits until `server` has no answer under way, with the download (of `size` bytes) still running. Not a fixed
+/// pause: a loaded machine has taken seconds to act on a command (bugs.md).
+async fn dropped(server: &MockServer, progress: &Progress, size: usize) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while server.stats("/f.bin").active > 0 {
+        assert!(Instant::now() < until, "its connections never left");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(progress.downloaded.load(Ordering::SeqCst) < size as u64, "its connections left only as the download ended");
+}
+
 fn finished(outcome: &Outcome) -> PathBuf {
     match outcome {
         Outcome::Finished(p) => p.clone(),
@@ -149,7 +160,8 @@ async fn a_dead_link_with_a_working_mirror_still_downloads() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_source_that_dies_midway_leaves_its_ranges_to_the_others() {
     let data = pattern(16 * MIB, 5);
-    let s = servers(2, &data, Some(2 * MIB as u64)).await;
+    // Slow enough that the dead one uses up its retries long before the other has fetched the rest.
+    let s = servers(2, &data, Some(MIB as u64 / 4)).await;
     let dir = folder("dies");
     let (_c, progress, task) = spawn(request(s[0].url("/f.bin"), vec![s[1].url("/f.bin")], &dir, 8), fast());
     wait_for_bytes(&progress, 2 * MIB as u64).await;
@@ -282,18 +294,17 @@ async fn the_last_slow_connections_of_one_mirror_are_handed_off_too() {
 #[tokio::test(flavor = "multi_thread")]
 async fn turning_a_source_off_moves_its_connections() {
     let data = pattern(16 * MIB, 11);
-    let s = servers(2, &data, Some(MIB as u64)).await;
+    let s = servers(2, &data, Some(MIB as u64 / 4)).await;
     let dir = folder("off");
     let link = s[0].url("/f.bin");
     let (control, progress, task) = spawn(request(link.clone(), vec![s[1].url("/f.bin")], &dir, 8), fast());
     wait_for_bytes(&progress, 2 * MIB as u64).await;
     control.set_source_enabled(&link, false);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let before = s[0].stats("/f.bin").bytes;
+    dropped(&s[0], &progress, data.len()).await;
+    let asked = s[0].stats("/f.bin").requests;
     s[1].update("/f.bin", |f| f.rate = Some(8 * MIB as u64));
     assert_eq!(std::fs::read(finished(&finish(task).await)).unwrap(), data);
-    // Bytes already in flight when it was turned off still arrive, but nothing new is asked of it.
-    assert!(s[0].stats("/f.bin").bytes - before < MIB as u64);
+    assert_eq!(s[0].stats("/f.bin").requests, asked, "nothing new asked of it");
     let info = progress.sources().into_iter().find(|i| i.url == link).unwrap();
     assert!(!info.enabled);
 }
@@ -315,7 +326,7 @@ async fn a_mirror_with_ranges_rescues_a_link_without() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_mirror_removed_while_running_stops_serving_and_isnt_saved() {
     let data = pattern(16 * MIB, 13);
-    let s = servers(2, &data, Some(MIB as u64)).await;
+    let s = servers(2, &data, Some(MIB as u64 / 4)).await;
     let dir = folder("remove");
     let mirror = s[1].url("/f.bin");
     let (control, progress, task) = spawn(request(s[0].url("/f.bin"), vec![mirror.clone()], &dir, 8), fast());
@@ -342,11 +353,11 @@ async fn a_mirror_removed_while_running_stops_serving_and_isnt_saved() {
     }
     control.remove_source(&mirror);
     control.remove_source(&s[0].url("/f.bin")); // the original link can't be removed
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    let before = s[1].stats("/f.bin").bytes;
+    dropped(&s[1], &progress, data.len()).await;
+    let asked = s[1].stats("/f.bin").requests;
     s[0].update("/f.bin", |f| f.rate = None);
     assert_eq!(std::fs::read(finished(&finish(task).await)).unwrap(), data);
-    assert!(s[1].stats("/f.bin").bytes - before < MIB as u64, "nothing new asked of the removed mirror");
+    assert_eq!(s[1].stats("/f.bin").requests, asked, "nothing new asked of the removed mirror");
     let urls: Vec<String> = progress.sources().into_iter().map(|i| i.url).collect();
     assert_eq!(urls, vec![s[0].url("/f.bin")]);
 }

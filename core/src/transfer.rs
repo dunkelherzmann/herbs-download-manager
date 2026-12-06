@@ -500,6 +500,7 @@ impl Source {
 }
 
 /// After a server turns connections away: at most `cap` to that host until `until`, then one more.
+#[derive(Clone, Copy)]
 struct HostLimit {
     cap: usize,
     until: Instant,
@@ -515,6 +516,14 @@ struct ConnStat {
     handoff: AtomicBool,
     /// Asked to reconnect, so its range moves to a source with fewer connections.
     moving: AtomicBool,
+    /// Set when it starts on a source: its bytes in that tick are partly from before, so it isn't judged by them.
+    joined: AtomicBool,
+    /// The finished source whose figure got it handed off, or `usize::MAX`: that one is tried first.
+    toward: AtomicUsize,
+    /// Set when the finished source it went to was no faster, and it was handed on to try another.
+    let_down: AtomicBool,
+    /// The source that turned it away, while it waits to try again, or `usize::MAX`.
+    refused_by: AtomicUsize,
     /// A task is working in this slot.
     running: AtomicBool,
     speed: AtomicU64,
@@ -523,6 +532,22 @@ struct ConnStat {
     last_received: AtomicU64,
     /// IDLE, CONNECTING, DOWNLOADING or WAITING.
     phase: AtomicU8,
+}
+
+impl ConnStat {
+    fn new() -> ConnStat {
+        let none = || AtomicUsize::new(usize::MAX);
+        ConnStat { source: none(), toward: none(), refused_by: none(), ..Default::default() }
+    }
+
+    /// Starts receiving from `src`.
+    fn join(&self, src: usize) {
+        self.joined.store(true, Ordering::SeqCst);
+        self.source.store(src, Ordering::SeqCst);
+        self.handoff.store(false, Ordering::SeqCst);
+        self.moving.store(false, Ordering::SeqCst);
+        self.slow_ticks.store(0, Ordering::SeqCst);
+    }
 }
 
 const IDLE: u8 = 0;
@@ -546,6 +571,8 @@ struct Job {
     retries: u32,
     per_server: usize,
     limits: Vec<Arc<crate::limit::Limiter>>,
+    /// The speed limits' rates at the last tick: a change makes what sources gave before say nothing.
+    limit_rates: Mutex<Vec<Option<u64>>>,
     look_for_checksum_files: bool,
     keep_server_date: bool,
     learned: Arc<crate::hosts::Learned>,
@@ -963,6 +990,7 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
 /// One connection: picks a source, works on a range until it is done, then takes another, until nothing is left.
 async fn connection(job: Arc<Job>, id: usize, first: Option<(usize, reqwest::Response)>) {
     work(&job, id, first).await;
+    job.conns[id].refused_by.store(usize::MAX, Ordering::SeqCst);
     job.release(id);
     job.conns[id].running.store(false, Ordering::SeqCst);
     job.changed.notify_waiters();
@@ -982,8 +1010,12 @@ async fn work(job: &Arc<Job>, id: usize, mut first: Option<(usize, reqwest::Resp
                     break;
                 }
                 job.conns[id].phase.store(CONNECTING, Ordering::SeqCst);
-                let src = match job.pick(avoid) {
-                    Pick::Use(src) => src,
+                let toward = job.conns[id].toward.load(Ordering::SeqCst);
+                let src = match job.pick(avoid, toward) {
+                    Pick::Use(src) => {
+                        job.conns[id].refused_by.store(usize::MAX, Ordering::SeqCst);
+                        src
+                    }
                     Pick::Wait => {
                         job.conns[id].phase.store(WAITING, Ordering::SeqCst);
                         job.release(id);
@@ -1008,10 +1040,7 @@ async fn work(job: &Arc<Job>, id: usize, mut first: Option<(usize, reqwest::Resp
             }
         };
         let stat = &job.conns[id];
-        stat.source.store(src, Ordering::SeqCst);
-        stat.handoff.store(false, Ordering::SeqCst);
-        stat.moving.store(false, Ordering::SeqCst);
-        stat.slow_ticks.store(0, Ordering::SeqCst);
+        stat.join(src);
         stat.phase.store(DOWNLOADING, Ordering::SeqCst);
         let now = job.progress.active.fetch_add(1, Ordering::SeqCst) + 1;
         job.progress.peak.fetch_max(now, Ordering::SeqCst);
@@ -1025,6 +1054,8 @@ async fn work(job: &Arc<Job>, id: usize, mut first: Option<(usize, reqwest::Resp
         match result {
             Ok(()) => {
                 avoid = None;
+                job.conns[id].toward.store(usize::MAX, Ordering::SeqCst);
+                job.conns[id].let_down.store(false, Ordering::SeqCst);
                 let source = job.source(src);
                 let settled = source.slow_since.lock().unwrap().is_none_or(|t| t.elapsed() >= job.tuning.slow_after);
                 if source.status() == SourceStatus::Slow && settled {
@@ -1095,7 +1126,8 @@ impl Job {
             ),
             pick_lock: Mutex::new(()),
             refusal_gate: tokio::sync::Mutex::new(()),
-            conns: (0..MAX_CONNECTIONS).map(|_| ConnStat { source: AtomicUsize::new(usize::MAX), ..Default::default() }).collect(),
+            conns: (0..MAX_CONNECTIONS).map(|_| ConnStat::new()).collect(),
+            limit_rates: Mutex::new(req.limits.iter().map(|l| l.rate()).collect()),
             progress,
             changed: Notify::new(),
             inbox: control.inbox.clone(),
@@ -1173,8 +1205,9 @@ impl Job {
     }
 
     /// Chooses a source for a new connection: a working, enabled one whose host has room, with the fewest
-    /// connections on its host, then the best speed. Slow sources and `avoid` come last.
-    fn pick(&self, avoid: Option<usize>) -> Pick {
+    /// connections on its host, then the best speed. Slow sources and `avoid` come last; `toward`, the finished source
+    /// a slow connection was handed off for, comes before the other working ones.
+    fn pick(&self, avoid: Option<usize>, toward: usize) -> Pick {
         let _guard = self.pick_lock.lock().unwrap();
         let sources = self.sources.read().unwrap();
         let now = Instant::now();
@@ -1185,7 +1218,7 @@ impl Job {
         let share = self.share(&sources);
         let mut hosts = self.hosts.lock().unwrap();
         let mut alive = false;
-        type Key = (bool, usize, std::cmp::Reverse<u64>);
+        type Key = (bool, bool, usize, std::cmp::Reverse<u64>);
         let mut best: Option<(usize, Key)> = None;
         for (i, s) in sources.iter().enumerate() {
             let status = s.status();
@@ -1197,10 +1230,11 @@ impl Job {
                 continue;
             }
             let on_host = per_host[s.host.as_str()];
-            if !self.has_room(s, on_host, share, &hosts, now) {
+            if !self.has_room(s, s.active.load(Ordering::SeqCst), on_host, share, &hosts, now) {
                 continue;
             }
-            let key = (status == SourceStatus::Slow || Some(i) == avoid, on_host, std::cmp::Reverse(s.speed.load(Ordering::SeqCst)));
+            let last = status == SourceStatus::Slow || Some(i) == avoid;
+            let key = (last, i != toward, on_host, std::cmp::Reverse(s.speed.load(Ordering::SeqCst)));
             if best.as_ref().is_none_or(|(_, k)| key < *k) {
                 best = Some((i, key));
             }
@@ -1231,11 +1265,12 @@ impl Job {
         if checking && !self.sequential { self.allowed().div_ceil(live.max(1)) } else { usize::MAX }
     }
 
-    /// Whether a new connection may go to `s` now, `on_host` connections being on its server: not while it waits
-    /// for a retry, nor past its share, the connections per server or the limit a refusing server set.
-    fn has_room(&self, s: &Source, on_host: usize, share: usize, hosts: &HashMap<String, HostLimit>, now: Instant) -> bool {
+    /// Whether a new connection may go to `s` now, with `active` connections of its own and `on_host` on its server:
+    /// not while it waits for a retry, nor past its share, the connections per server or the limit a refusing server
+    /// set.
+    fn has_room(&self, s: &Source, active: usize, on_host: usize, share: usize, hosts: &HashMap<String, HostLimit>, now: Instant) -> bool {
         s.retry_at.lock().unwrap().is_none_or(|t| t <= now)
-            && s.active.load(Ordering::SeqCst) < share
+            && active < share
             && on_host < self.per_server
             && hosts.get(&s.host).is_none_or(|limit| on_host < limit.cap || now >= limit.until)
     }
@@ -1279,6 +1314,18 @@ impl Job {
         // drops, refuses or stalls gave before says nothing about a connection moved to it now.
         if !matches!(problem, Problem::Stopped | Problem::Moved | Problem::Slow) {
             source.each.store(0, Ordering::SeqCst);
+            // The finished source it was sent to for what that one gave turns it away or fails it: the others
+            // come first now, or one that goes on refusing would be asked again and again.
+            if self.conns[id].toward.load(Ordering::SeqCst) == src {
+                self.conns[id].toward.store(usize::MAX, Ordering::SeqCst);
+                *avoid = Some(src);
+            }
+        }
+        // Moved to even the sources out: the finished one it was sent to doesn't come first any more, or it would go
+        // straight back there, and be moved again every tick.
+        if matches!(problem, Problem::Moved) {
+            self.conns[id].toward.store(usize::MAX, Ordering::SeqCst);
+            self.conns[id].let_down.store(false, Ordering::SeqCst);
         }
         match problem {
             Problem::Stopped => false,
@@ -1296,6 +1343,7 @@ impl Job {
                 self.limit_host(&source.host);
                 // A refused connection waits its turn, so a busy server sees at most one new try per wait. It stops
                 // waiting once every byte is in: the others may finish long before the wait is over.
+                self.conns[id].refused_by.store(src, Ordering::SeqCst);
                 let _gate = self.refusal_gate.lock().await;
                 let until = Instant::now() + self.tuning.refusal_wait;
                 loop {
@@ -1600,21 +1648,62 @@ impl Job {
         }
     }
 
-    /// Whether another source could take over from a slow connection of `src`. Unless `src` is still Working (this
-    /// connection then marks it Slow), only one that can take another connection now counts: otherwise a connection
-    /// of a Slow source would just come back to it, again and again.
+    /// Whether another source could take over from a slow connection of `src`. The first one of a source that is
+    /// still Working may always go (it marks it Slow). Any other needs a place that is free now, after those already
+    /// asked to go have taken theirs: otherwise it would just come back to the slow one.
     fn can_take_over(&self, src: usize) -> bool {
         let sources = self.sources.read().unwrap();
-        let working = sources[src].status() == SourceStatus::Working;
-        let on_host = |host: &str| sources.iter().filter(|s| s.host == host).map(|s| s.active.load(Ordering::SeqCst)).sum::<usize>();
+        let leaving: Vec<usize> = self
+            .conns
+            .iter()
+            .filter(|c| c.handoff.load(Ordering::SeqCst))
+            .map(|c| c.source.load(Ordering::SeqCst))
+            .filter(|&s| s < sources.len())
+            .collect();
+        // A source with a connection leaving it as slow is about to be marked Slow: nothing to go to.
+        let usable = |i: usize| {
+            i != src && !leaving.contains(&i) && sources[i].enabled.load(Ordering::SeqCst) && sources[i].status() == SourceStatus::Working
+        };
+        if sources[src].status() == SourceStatus::Working && !leaving.contains(&src) {
+            return (0..sources.len()).any(usable);
+        }
+        let mut active: Vec<usize> = sources.iter().map(|s| s.active.load(Ordering::SeqCst)).collect();
         let share = self.share(&sources);
-        let (hosts, now) = (self.hosts.lock().unwrap(), Instant::now());
-        sources.iter().enumerate().any(|(i, s)| {
-            i != src
-                && s.enabled.load(Ordering::SeqCst)
-                && s.status() == SourceStatus::Working
-                && (working || self.has_room(s, on_host(&s.host), share, &hosts, now))
-        })
+        let now = Instant::now();
+        let mut hosts = self.hosts.lock().unwrap().clone();
+        // Past a refusal's wait, the one more place is for the connection the server turned away, while one waits.
+        for c in self.conns.iter() {
+            if let Some(s) = sources.get(c.refused_by.load(Ordering::SeqCst))
+                && let Some(limit) = hosts.get_mut(&s.host)
+            {
+                limit.until = limit.until.max(now + self.tuning.refusal_wait);
+            }
+        }
+        // Moves one connection off `from`, freeing its place, to where `pick` would take it.
+        let mut place = |from: usize| {
+            active[from] = active[from].saturating_sub(1);
+            let on_host = |i: usize| (0..sources.len()).filter(|&j| sources[j].host == sources[i].host).map(|j| active[j]).sum::<usize>();
+            let to = (0..sources.len())
+                .filter(|&i| i != from && usable(i) && self.has_room(&sources[i], active[i], on_host(i), share, &hosts, now))
+                .min_by_key(|&i| on_host(i));
+            let Some(to) = to else {
+                active[from] += 1;
+                return false;
+            };
+            let there = on_host(to);
+            if let Some(limit) = hosts.get_mut(&sources[to].host)
+                && there >= limit.cap
+            {
+                limit.cap += 1;
+                limit.until = now + self.tuning.refusal_wait;
+            }
+            active[to] += 1;
+            true
+        };
+        for &from in &leaving {
+            place(from);
+        }
+        place(src)
     }
 
     /// Runs every `tick`: handles commands, measures speeds, hands slow connections' ranges to faster sources.
@@ -1703,6 +1792,10 @@ impl Job {
         }
 
         // Slow connections: under a quarter of the average for `slow_after`, when another source could take over.
+        let limit_rates: Vec<Option<u64>> = self.limits.iter().map(|l| l.rate()).collect();
+        if std::mem::replace(&mut *self.limit_rates.lock().unwrap(), limit_rates.clone()) != limit_rates {
+            self.forget_figures();
+        }
         let mut rates = Vec::new();
         for (id, c) in self.conns.iter().enumerate() {
             // Bytes received this tick, not written: writes come in `write_buffer` pieces, so below about 2.5 MB/s
@@ -1715,43 +1808,85 @@ impl Job {
             c.speed.store(if idle { 0 } else if old == 0 { rate } else { (old * 2 + rate) / 3 }, Ordering::SeqCst);
             let src = c.source.load(Ordering::SeqCst);
             if src != usize::MAX {
-                rates.push((id, src, delta));
+                rates.push((id, src, delta, c.joined.swap(false, Ordering::SeqCst)));
             }
         }
         // Whether another source can take over is asked per connection below, so a second slow connection of a source
-        // already marked Slow is handed off too (it kept its range at the slow source's speed otherwise).
+        // already marked Slow is handed off too (it kept its range at the slow source's speed otherwise). One that
+        // only just started on its source isn't judged or counted yet.
         if !rates.is_empty() && !self.sequential {
-            let average = rates.iter().map(|r| r.2).sum::<u64>() / rates.len() as u64;
+            let judged = || rates.iter().filter(|r| !r.3);
+            let average = judged().map(|r| r.2).sum::<u64>() / judged().count().max(1) as u64;
             // At a download's end the faster connections run out of ranges first, and the slow ones left would only
             // be compared with each other (a lone one with itself): a working source with none receiving any more
             // counts with what each of its connections got.
-            let mut reference = average;
+            let (mut finished, mut from) = (0, usize::MAX);
             for (i, s) in self.sources.read().unwrap().iter().enumerate() {
-                let of_it = rates.iter().filter(|r| r.1 == i).map(|r| r.2);
-                let (count, sum) = of_it.fold((0, 0), |(n, sum), got| (n + 1, sum + got));
+                let (count, sum) = judged().filter(|r| r.1 == i).fold((0, 0), |(n, sum), r| (n + 1, sum + r.2));
                 if count > 0 {
                     let old = s.each.load(Ordering::SeqCst);
                     s.each.store(if old == 0 { sum / count } else { (old + sum / count) / 2 }, Ordering::SeqCst);
-                } else if s.enabled.load(Ordering::SeqCst) && s.status() == SourceStatus::Working {
-                    reference = reference.max(s.each.load(Ordering::SeqCst));
+                } else if !rates.iter().any(|r| r.1 == i) && s.enabled.load(Ordering::SeqCst) && s.status() == SourceStatus::Working {
+                    let each = s.each.load(Ordering::SeqCst);
+                    if each > finished {
+                        (finished, from) = (each, i);
+                    }
                 }
             }
+            let reference = average.max(finished);
             let needed = (self.tuning.slow_after.as_secs_f64() / secs).ceil() as u32;
-            for (id, src, delta) in rates {
+            let mut stale = false;
+            for &(id, src, delta, joined) in &rates {
+                if joined {
+                    continue;
+                }
                 let c = &self.conns[id];
-                if delta * 4 < reference {
+                if delta * 4 < if stale { average } else { reference } {
                     let ticks = c.slow_ticks.fetch_add(1, Ordering::SeqCst) + 1;
-                    if ticks >= needed && self.can_take_over(src) {
+                    if ticks < needed {
+                        continue;
+                    }
+                    let on_the_figure = delta * 4 >= average;
+                    // It went to a finished source for what that one had given, and gets no more there. Once, that may
+                    // be this source's fault (it hangs, or throttles): another is tried. Twice, with bytes arriving,
+                    // and the line itself is slower now: what the finished ones gave says nothing any more.
+                    let let_down = on_the_figure && c.toward.load(Ordering::SeqCst) == src;
+                    if let_down && delta > 0 && c.let_down.load(Ordering::SeqCst) {
+                        c.toward.store(usize::MAX, Ordering::SeqCst);
+                        c.slow_ticks.store(0, Ordering::SeqCst);
+                        self.forget_figures();
+                        stale = true;
+                    } else if self.can_take_over(src) {
+                        // Handed off against the connections receiving now, it starts over with the finished ones.
+                        if let_down || !on_the_figure {
+                            c.let_down.store(let_down, Ordering::SeqCst);
+                        }
+                        c.toward.store(if on_the_figure { from } else { usize::MAX }, Ordering::SeqCst);
                         c.handoff.store(true, Ordering::SeqCst);
                     }
                 } else {
                     c.slow_ticks.store(0, Ordering::SeqCst);
+                    // The source it went to does well by it: should it slow later, that is judged afresh.
+                    if c.toward.load(Ordering::SeqCst) == src {
+                        c.toward.store(usize::MAX, Ordering::SeqCst);
+                        c.let_down.store(false, Ordering::SeqCst);
+                    }
                 }
             }
         }
         self.rebalance();
         self.publish_sources();
         self.changed.notify_waiters();
+    }
+
+    /// Forgets what each source's connections gave, and so which of them let a connection down.
+    fn forget_figures(&self) {
+        for c in self.conns.iter() {
+            c.let_down.store(false, Ordering::SeqCst);
+        }
+        for s in self.sources.read().unwrap().iter() {
+            s.each.store(0, Ordering::SeqCst);
+        }
     }
 
     /// Moves one connection a tick from the busiest working source to the least busy one when they differ by two or
@@ -2118,6 +2253,10 @@ mod tests {
     /// A job over two sources with three connections receiving: 0 on the first, 1 and 2 on the second, driven tick
     /// by tick by hand.
     fn job(folder: &Path, per_server: u32) -> Arc<Job> {
+        job_limited(folder, per_server, Vec::new())
+    }
+
+    fn job_limited(folder: &Path, per_server: u32, limits: Vec<Arc<crate::limit::Limiter>>) -> Arc<Job> {
         let sources = ["http://fast.test/f.bin", "http://slow.test/f.bin"]
             .map(|url| SavedSource { url: url.into(), validator: None, enabled: true, status: SourceStatus::Working });
         let dest = folder.join("f.bin");
@@ -2133,7 +2272,7 @@ mod tests {
             announced: None,
             server_date: None,
         };
-        let req = Request { connections_per_server: per_server, retries: 3, ..Request::default() };
+        let req = Request { connections_per_server: per_server, retries: 3, limits, ..Request::default() };
         let segs = Segments::new(1 << 24, tuning.min_split);
         let job = Job::new(&crate::http::client(), &req, tuning, state, sources.to_vec(), file, segs, Progress::new(), &control(), false, 3);
         for (id, src) in [(0, 0), (1, 1), (2, 1)] {
@@ -2388,6 +2527,408 @@ mod tests {
             tick(&job, [0, 100, 0]);
         }
         assert!(!job.conns[1].handoff.load(Ordering::SeqCst));
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The second source, marked Slow, with its connections 1 and 2 falling due in the same tick. Returns whether
+    /// each is handed off.
+    fn both_due(label: &str, per_server: u32, status: SourceStatus, on_fast: usize) -> [bool; 2] {
+        let folder = std::env::temp_dir().join(format!("hd-transfer-due-{label}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let job = job(&folder, per_server);
+        job.source(0).active.store(on_fast, Ordering::SeqCst);
+        job.source(1).active.store(2, Ordering::SeqCst);
+        job.source(1).set_status(status);
+        for _ in 0..4 {
+            tick(&job, [100_000, 1_000, 1_000]);
+        }
+        let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
+        let result = [flagged(1), flagged(2)];
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+        result
+    }
+
+    #[tokio::test]
+    async fn no_more_slow_connections_are_handed_off_than_the_others_have_room_for() {
+        for (label, status) in [("slow", SourceStatus::Slow), ("working", SourceStatus::Working)] {
+            assert_eq!(both_due(&format!("one-{label}"), 3, status.clone(), 2), [true, false], "{label}: one place");
+            assert_eq!(both_due(&format!("two-{label}"), 3, status, 1), [true, true], "{label}: two places");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_connections_own_place_counts_on_a_server_two_sources_share() {
+        for (label, per_server, cap) in [("full", 2, None), ("capped", 32, Some(2))] {
+            let folder = std::env::temp_dir().join(format!("hd-transfer-shared-{label}-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let job = job(&folder, per_server);
+            let saved = SavedSource { url: "http://slow.test/other.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+            job.sources.write().unwrap().push(Source::new(saved).unwrap());
+            // The first source can take nothing; the third shares the slow one's server, at its limit with this
+            // connection on it.
+            job.source(0).set_status(SourceStatus::FileChanged);
+            job.source(1).set_status(SourceStatus::Slow);
+            job.source(1).active.store(1, Ordering::SeqCst);
+            job.source(2).active.store(1, Ordering::SeqCst);
+            if let Some(cap) = cap {
+                let limit = HostLimit { cap, until: Instant::now() + Duration::from_secs(60) };
+                job.hosts.lock().unwrap().insert(job.source(1).host.clone(), limit);
+            }
+            leave(&job, 0);
+            leave(&job, 2);
+            job.conns[0].source.store(2, Ordering::SeqCst);
+            for _ in 0..4 {
+                tick(&job, [100_000, 1_000, 0]);
+            }
+            assert!(job.conns[1].handoff.load(Ordering::SeqCst), "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_connection_a_server_refused_gets_its_next_place_not_a_handed_off_one() {
+        let folder = std::env::temp_dir().join(format!("hd-transfer-gate-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let job = job(&folder, 32);
+        // Connection 0 is turned away by the first source and waits its turn; that wait is then over.
+        leave(&job, 0);
+        let waiting = tokio::spawn({
+            let job = job.clone();
+            async move { job.handle(0, 0, Problem::Refused, &mut None).await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        job.source(0).active.store(1, Ordering::SeqCst);
+        job.hosts.lock().unwrap().insert(job.source(0).host.clone(), HostLimit { cap: 1, until: Instant::now() });
+        job.source(1).set_status(SourceStatus::Slow);
+        job.conns[0].source.store(0, Ordering::SeqCst);
+        for _ in 0..5 {
+            tick(&job, [100_000, 1_000, 1_000]);
+        }
+        assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst));
+        waiting.abort();
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// Three sources with a connection each, all as fast; then the first two are done and the third one's connection
+    /// goes on at `slow` a tick until it is handed off.
+    fn two_finished(job: &Arc<Job>, slow: u64) {
+        spare(job);
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(job, [90_000, 100_000, 100_000]);
+        leave(job, 0);
+        leave(job, 1);
+        for _ in 0..4 {
+            tick(job, [0, 0, slow]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst));
+    }
+
+    /// What the connection's task does when it is handed off: leaves, picks again and starts on what it picked.
+    async fn moves(job: &Arc<Job>, id: usize) -> usize {
+        let src = job.conns[id].source.swap(usize::MAX, Ordering::SeqCst);
+        let mut avoid = None;
+        assert!(job.handle(id, src, Problem::Slow, &mut avoid).await);
+        let Pick::Use(to) = job.pick(avoid, job.conns[id].toward.load(Ordering::SeqCst)) else { panic!("nothing to pick") };
+        job.conns[id].join(to);
+        to
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[tokio::test]
+    async fn a_line_that_slows_at_the_end_costs_two_switches_however_many_sources_are_done() {
+        let folder = scratch("line");
+        let job = job(&folder, 32);
+        spare(&job);
+        let saved = SavedSource { url: "http://third.test/f.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+        job.sources.write().unwrap().push(Source::new(saved).unwrap());
+        // Three sources finish, each as fast; the fourth's connection is left, and the line slows.
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(&job, [90_000, 100_000, 100_000]);
+        job.source(3).each.store(80_000, Ordering::SeqCst);
+        leave(&job, 0);
+        leave(&job, 1);
+        for to in [1, 0] {
+            for _ in 0..6 {
+                tick(&job, [0, 0, 1_000]);
+            }
+            assert!(job.conns[2].handoff.load(Ordering::SeqCst), "to {to}");
+            // To the source whose figure got it handed off, the fastest one left.
+            assert_eq!(moves(&job, 2).await, to);
+        }
+        for _ in 0..8 {
+            tick(&job, [0, 0, 1_000]);
+        }
+        assert!(!job.conns[2].handoff.load(Ordering::SeqCst), "no better at the second: not on to a third");
+        assert_eq!(job.source(3).each.load(Ordering::SeqCst), 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_does_well_where_it_went_is_handed_off_again_when_it_should() {
+        let folder = scratch("well");
+        let job = job(&folder, 32);
+        two_finished(&job, 1_000);
+        assert_eq!(moves(&job, 2).await, 1);
+        for _ in 0..4 {
+            tick(&job, [0, 0, 100_000]);
+        }
+        // Done there too, and another slow one is left: judged as before.
+        job.conns[0].join(0);
+        for _ in 0..5 {
+            tick(&job, [1_000, 0, 100_000]);
+        }
+        assert!(job.conns[0].handoff.load(Ordering::SeqCst));
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_changed_speed_limit_forgets_what_the_finished_sources_gave() {
+        let folder = scratch("limit");
+        let limiter = Arc::new(crate::limit::Limiter::new(None));
+        let job = job_limited(&folder, 32, vec![limiter.clone()]);
+        tick(&job, [100_000, 100_000, 100_000]);
+        leave(&job, 0);
+        limiter.set_rate(Some(10_000));
+        for _ in 0..8 {
+            tick(&job, [0, 1_000, 1_000]);
+        }
+        assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst));
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn what_a_connection_got_before_it_changed_source_counts_for_neither() {
+        let folder = scratch("joined");
+        let job = job(&folder, 32);
+        tick(&job, [100_000, 8_000, 8_000]);
+        // Connection 0 goes to the second source within a tick: its last bytes were the first one's.
+        job.conns[0].join(1);
+        tick(&job, [100_000, 8_000, 8_000]);
+        assert_eq!((job.source(0).each.load(Ordering::SeqCst), job.source(1).each.load(Ordering::SeqCst)), (100_000, 8_000));
+        assert_eq!(job.conns[1].slow_ticks.load(Ordering::SeqCst), 2, "judged against the first one's figure");
+        tick(&job, [8_000, 8_000, 8_000]);
+        assert_eq!(job.source(1).each.load(Ordering::SeqCst), 8_000);
+        // Alone on a source it only just reached, it isn't judged, and that source isn't taken as done.
+        job.conns[0].join(0);
+        tick(&job, [1, 8_000, 8_000]);
+        assert_eq!(job.conns[0].slow_ticks.load(Ordering::SeqCst), 0);
+        assert_eq!(job.source(0).each.load(Ordering::SeqCst), 100_000);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_slow_source_and_the_one_just_left_are_picked_last_however_few_their_connections() {
+        for (label, status, avoid) in [("slow", SourceStatus::Slow, None), ("left", SourceStatus::Working, Some(0))] {
+            let folder = scratch(&format!("last-{label}"));
+            let job = job(&folder, 32);
+            job.source(0).set_status(status);
+            job.source(1).active.store(2, Ordering::SeqCst);
+            assert!(matches!(job.pick(avoid, usize::MAX), Pick::Use(1)), "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    /// A connection handed to the first finished source, the fastest, of two.
+    async fn went_to_the_faster_finished_one(job: &Arc<Job>) {
+        spare(job);
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(job, [100_000, 90_000, 90_000]);
+        leave(job, 0);
+        leave(job, 1);
+        for _ in 0..4 {
+            tick(job, [0, 0, 1_000]);
+        }
+        assert_eq!(moves(job, 2).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_finished_source_that_hangs_or_trickles_does_not_keep_the_last_range_from_another() {
+        for (label, got) in [("hangs", 0), ("trickles", 100)] {
+            let folder = scratch(label);
+            let job = job(&folder, 32);
+            went_to_the_faster_finished_one(&job).await;
+            for _ in 0..6 {
+                tick(&job, [0, 0, got]);
+            }
+            assert!(job.conns[2].handoff.load(Ordering::SeqCst), "{label}");
+            assert_eq!(moves(&job, 2).await, 1, "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_source_that_did_well_for_a_connection_and_then_slows_is_left_like_any_other() {
+        let folder = scratch("later");
+        let job = job(&folder, 32);
+        went_to_the_faster_finished_one(&job).await;
+        for _ in 0..4 {
+            tick(&job, [0, 0, 100_000]);
+        }
+        for _ in 0..8 {
+            tick(&job, [0, 0, 100]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst));
+        assert_eq!(job.source(1).each.load(Ordering::SeqCst), 90_000);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_finished_source_that_turns_the_connection_away_is_not_gone_back_to_before_the_others() {
+        // Refused, dropped or stalled there: whatever the finished source had given no longer speaks for it.
+        let problems: [(&str, fn() -> Problem); 3] =
+            [("refused", || Problem::Refused), ("dropped", || Problem::Transient("reset".into())), ("stalled", || Problem::Stalled)];
+        for (label, problem) in problems {
+            let folder = scratch(&format!("away-{label}"));
+            let job = job(&folder, 32);
+            went_to_the_faster_finished_one(&job).await;
+            // It never got to receive there.
+            job.conns[2].source.store(usize::MAX, Ordering::SeqCst);
+            job.source(0).active.fetch_sub(1, Ordering::SeqCst);
+            // A refused connection then waits its turn.
+            let mut avoid = None;
+            let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 0, problem(), &mut avoid)).await;
+            *job.source(0).retry_at.lock().unwrap() = None;
+            job.hosts.lock().unwrap().clear();
+            let Pick::Use(next) = job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)) else { panic!("{label}") };
+            assert_eq!(next, 1, "{label}");
+            drop(job);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_handoff_against_live_connections_or_a_forgotten_figure_starts_the_count_over() {
+        let folder = scratch("over");
+        let job = job(&folder, 32);
+        let let_down = || job.conns[1].let_down.load(Ordering::SeqCst);
+        job.conns[1].let_down.store(true, Ordering::SeqCst);
+        for _ in 0..4 {
+            tick(&job, [100_000, 1_000, 100_000]);
+        }
+        assert!(job.conns[1].handoff.load(Ordering::SeqCst) && !let_down());
+        job.conns[1].let_down.store(true, Ordering::SeqCst);
+        job.forget_figures();
+        assert!(!let_down());
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn the_slower_of_two_uneven_connections_is_still_sent_to_the_finished_source() {
+        let folder = scratch("uneven");
+        let job = job(&folder, 32);
+        spare(&job);
+        job.conns[1].source.store(1, Ordering::SeqCst);
+        job.conns[2].source.store(2, Ordering::SeqCst);
+        tick(&job, [100_000, 40_000, 40_000]);
+        leave(&job, 0);
+        for _ in 0..4 {
+            tick(&job, [0, 20_000, 10_000]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst));
+        assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was() {
+        let folder = scratch("even");
+        let job = job(&folder, 32);
+        spare(&job);
+        // Source 0 finishes; the two on source 1 fall due together and both are handed to it.
+        tick(&job, [100_000, 1_000, 1_000]);
+        leave(&job, 0);
+        job.source(0).active.store(0, Ordering::SeqCst);
+        job.source(1).active.store(2, Ordering::SeqCst);
+        for _ in 0..4 {
+            tick(&job, [0, 1_000, 1_000]);
+        }
+        assert_eq!(moves(&job, 1).await, 0);
+        assert_eq!(moves(&job, 2).await, 0);
+        job.source(0).active.store(2, Ordering::SeqCst);
+        job.source(1).active.store(0, Ordering::SeqCst);
+        job.source(2).active.store(0, Ordering::SeqCst);
+        tick(&job, [0, 0, 0]);
+        let id = (0..3).find(|&id| job.conns[id].moving.load(Ordering::SeqCst)).expect("one is asked to move");
+        // What the connection's task does when it is asked to move.
+        let src = job.conns[id].source.swap(usize::MAX, Ordering::SeqCst);
+        job.unuse(src);
+        let mut avoid = None;
+        assert!(job.handle(id, src, Problem::Moved, &mut avoid).await);
+        let Pick::Use(to) = job.pick(avoid, job.conns[id].toward.load(Ordering::SeqCst)) else { panic!("nothing to pick") };
+        assert_ne!(to, 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_where_it_was_sent_stops_that_source_coming_first() {
+        let folder = scratch("sent");
+        let job = job(&folder, 32);
+        two_finished(&job, 1_000);
+        assert_eq!(moves(&job, 2).await, 1);
+        job.conns[2].source.store(usize::MAX, Ordering::SeqCst);
+        job.unuse(1);
+        let mut avoid = Some(2);
+        // A refused connection then waits its turn.
+        let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 1, Problem::Refused, &mut avoid)).await;
+        job.hosts.lock().unwrap().clear();
+        assert!(matches!(job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)), Pick::Use(0)));
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn the_one_more_try_after_a_refusals_wait_takes_one_slow_connection() {
+        let folder = scratch("probe");
+        let job = job(&folder, 32);
+        job.source(0).active.store(1, Ordering::SeqCst);
+        host_cap(&job, 1, Instant::now());
+        job.source(1).active.store(2, Ordering::SeqCst);
+        job.source(1).set_status(SourceStatus::Slow);
+        for _ in 0..4 {
+            tick(&job, [100_000, 1_000, 1_000]);
+        }
+        let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
+        assert_eq!([flagged(1), flagged(2)], [true, false]);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_can_no_longer_be_placed_frees_nothing_for_the_next() {
+        let folder = scratch("stuck");
+        let job = job(&folder, 32);
+        // A third source on the slow one's server, which has since been limited to fewer than are on it: leaving
+        // makes room only once two have left.
+        let saved = SavedSource { url: "http://slow.test/other.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+        job.sources.write().unwrap().push(Source::new(saved).unwrap());
+        job.source(0).set_status(SourceStatus::FileChanged);
+        job.source(1).set_status(SourceStatus::Slow);
+        job.source(1).active.store(2, Ordering::SeqCst);
+        job.hosts.lock().unwrap().insert(job.source(1).host.clone(), HostLimit { cap: 1, until: Instant::now() + Duration::from_secs(60) });
+        job.conns[1].handoff.store(true, Ordering::SeqCst);
+        assert!(!job.can_take_over(1));
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
