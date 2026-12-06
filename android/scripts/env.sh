@@ -1,12 +1,24 @@
-# Sourced by the Android scripts: the one SDK on the Mac (Homebrew's cmdline-tools look in a folder of their own, so
-# the tools inside the SDK are the ones used) and the JDK and NDK it was set up with.
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
-export ANDROID_HOME="$HOME/Library/Android/sdk"
+# Sourced by the Android scripts: the SDK, JDK 21 and NDK of the machine, the ABI the app and core tests are built for,
+# the test emulator's name and the folder for the emulator's lock.
+# On the Mac: the one SDK in ~/Library (Homebrew's cmdline-tools look in a folder of their own, so the tools inside the
+# SDK are the ones used), arm64 (the emulator runs arm64 images natively, as the phones do), hdm-test.
+# On the Linux worker (`test-app.sh --on linux`, docs/agents/android.md): ~/Android/Sdk, Ubuntu's JDK 21, x86_64 (the
+# emulator runs x86_64 images with KVM), the crew's emulator crew-test, ~/.cache.
+if [ "$(uname -s)" = Linux ]; then
+    export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+    export ANDROID_HOME="$HOME/Android/Sdk"
+    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+    export PATH="$HOME/.cargo/bin:$PATH"
+else
+    export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+    export HDM_ABI="${HDM_ABI:-arm64-v8a}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="$HOME/Library/Caches"
+fi
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-# The test emulator hdm-test, when it runs, is the device adb and Gradle use (hdm-play may run beside it).
+# The test emulator, when it runs, is the device adb and Gradle use (hdm-play may run beside it on the Mac).
 if [ -z "${ANDROID_SERIAL:-}" ]; then
     for d in $(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }'); do
-        if [ "$(adb -s "$d" emu avd name 2>/dev/null | head -1 | tr -d '\r')" = hdm-test ]; then export ANDROID_SERIAL="$d"; fi
+        if [ "$(adb -s "$d" emu avd name 2>/dev/null | head -1 | tr -d '\r')" = "$HDM_AVD" ]; then export ANDROID_SERIAL="$d"; fi
     done
 fi

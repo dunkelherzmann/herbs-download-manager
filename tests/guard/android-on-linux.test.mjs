@@ -1,0 +1,133 @@
+// android/scripts/test-app.sh and test-core.sh can run on the Linux worker (`--on linux`): the Mac's one emulator was
+// the crew's bottleneck (2026-12-06) while Linux, with KVM, sat idle. The run takes the emulator-linux slot, tests the
+// pushed branch in a folder of its own on Linux through Master Control (mc-exec), and fails as the run there fails.
+// env.sh picks Linux's SDK, JDK 21, the x86_64 ABI and the crew-test emulator there. Stand-ins for mc-exec, slot.py,
+// uname and adb: no worker or emulator is needed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function exe(path, body, shell = '/bin/sh') {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `#!${shell}\n${body}\n`);
+  chmodSync(path, 0o755);
+}
+const git = (cwd, ...args) => {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+
+// What env.sh sets on a system that `uname -s` names.
+function envOn(system) {
+  const dir = mkdtempSync(join(tmpdir(), 'android-env-'));
+  try {
+    const bin = join(dir, 'bin');
+    exe(join(bin, 'uname'), `[ "$1" = -s ] && echo ${system} || echo x86_64`);
+    exe(join(bin, 'adb'), 'exit 0');
+    const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin` };
+    const r = spawnSync('sh', ['-c', `. '${join(ROOT, 'android/scripts/env.sh')}'; echo "$HDM_ABI|$HDM_AVD|$ANDROID_HOME|$JAVA_HOME|$HDM_CACHE"`], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim().split('|').map((v) => v.replace(env.HOME, '~'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('env.sh on Linux: its SDK in ~/Android/Sdk, JDK 21, the x86_64 ABI, the crew-test emulator, ~/.cache', () => {
+  assert.deepEqual(envOn('Linux'), ['x86_64', 'crew-test', '~/Android/Sdk', '/usr/lib/jvm/java-21-openjdk-amd64', '~/.cache']);
+});
+
+test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
+  const [abi, avd, sdk, jdk, cache] = envOn('Darwin');
+  assert.deepEqual([abi, avd, sdk, cache], ['arm64-v8a', 'hdm-test', '~/Library/Android/sdk', '~/Library/Caches']);
+  assert.match(jdk, /openjdk@21/);
+});
+
+// A scratch clone whose branch `feat/x` is pushed to a bare origin (unless `pushed` is false: one more commit stays
+// local), with the scripts under test and stand-ins for mc-exec (answers `status`, prints `said`) and slot.py.
+function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'android-on-linux-'));
+  try {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, 'android/scripts'), { recursive: true });
+    mkdirSync(join(repo, 'scripts'), { recursive: true });
+    for (const f of ['test-app.sh', 'test-core.sh', 'on-worker.sh']) {
+      if (existsSync(join(ROOT, 'android/scripts', f))) copyFileSync(join(ROOT, 'android/scripts', f), join(repo, 'android/scripts', f));
+    }
+    copyFileSync(join(ROOT, 'scripts/check-worker.sh'), join(repo, 'scripts/check-worker.sh'));
+    writeFileSync(join(repo, 'README'), 'x\n');
+    git(repo, 'init', '-q', '-b', 'feat/x');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-qm', 'one');
+    git(dir, 'init', '-q', '--bare', 'origin.git');
+    git(repo, 'remote', 'add', 'origin', join(dir, 'origin.git'));
+    git(repo, 'push', '-q', 'origin', 'feat/x');
+    if (!pushed) {
+      writeFileSync(join(repo, 'README'), 'y\n');
+      git(repo, 'commit', '-qam', 'two');
+    }
+    const bin = join(dir, 'bin');
+    const calls = join(dir, 'mc-calls');
+    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; esac\necho '${said}'\nexit ${status}`);
+    const home = join(dir, 'home');
+    const slotCalls = join(dir, 'slot-calls');
+    exe(join(home, '.agents/library/herberts-preferences/scripts/slot.py'), [
+      'import os, subprocess, sys',
+      `open(${JSON.stringify(slotCalls)}, "a").write(" ".join(sys.argv[1:]) + "\\n")`,
+      'cmd = sys.argv[sys.argv.index("--") + 1:]',
+      'sys.exit(subprocess.call(cmd))',
+    ].join('\n'), '/usr/bin/env python3');
+    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` };
+    if (slotHeld) env.SLOT_HELD = '1';
+    else delete env.SLOT_HELD;
+    const r = spawnSync('sh', [join(repo, 'android/scripts', script), '--on', 'linux', ...args], { cwd: repo, env, encoding: 'utf8', timeout: 30000 });
+    const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
+    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('test-app.sh --on linux tests the pushed branch on Linux, with its arguments, and passes when the run there passes', () => {
+  const r = onLinux({ args: ['-Pandroid.testInstrumentationRunnerArguments.class=com.x.AboutTest', "it's"] });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /12 tests, 0 failed/);
+  const run = r.mc.split('\n')[0];
+  assert.match(run, /^linux /);
+  assert.match(run, /git fetch -q origin feat\/x/);
+  assert.match(run, /android\/scripts\/test-app\.sh '-Pandroid\.testInstrumentationRunnerArguments\.class=com\.x\.AboutTest' 'it'\\''s'/);
+  assert.doesNotMatch(run, /--on/, 'the run on Linux runs there, not on again');
+});
+
+test('test-app.sh --on linux fails as the run on Linux fails', () => {
+  const r = onLinux({ status: 1, said: 'FAIL AboutTest.shows' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FAIL AboutTest\.shows/);
+});
+
+test('test-app.sh --on linux refuses a branch with commits not pushed: Linux would test an older copy', () => {
+  const r = onLinux({ pushed: false });
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /push feat\/x first/);
+  assert.equal(r.mc, '', 'nothing ran on Linux');
+});
+
+test('test-app.sh --on linux waits for the emulator-linux slot, not the Mac emulator', () => {
+  const r = onLinux({ slotHeld: false });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.slot, /^run emulator-linux /);
+  assert.doesNotMatch(r.slot, /^run emulator /m);
+});
+
+test('test-core.sh --on linux starts the emulator there and runs the core tests', () => {
+  const r = onLinux({ script: 'test-core.sh', said: 'test-core: passed' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.mc.split('\n')[0], /android\/scripts\/emulator\.sh .*&& .*android\/scripts\/test-core\.sh/);
+});
