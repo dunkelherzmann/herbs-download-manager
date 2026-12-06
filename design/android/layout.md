@@ -64,14 +64,15 @@ to facebook's top buttons".
   **+ New Download** (Edge keeps + in that slot), drawn on a filled accent pill as the tab's main action; it stays
   + New Download in selection mode, which is still the Downloads tab. On the Tabs
   page the tab button shows pressed.
-- **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads' status
-  Search downloads beside the labelled **Browse** [103]; History's Search History
+- **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads has nothing
+  there (🔍 Search is in its title row [32], the browser a slot of the row); History's Search History
   beside **Clear History…**; a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
   and Sign-ins; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
   Favorites and Site permissions have nothing there, only the row.
 - **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
   tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
-  "Trash" over "3 files · 4.1 GB"). No buttons in it; in selection mode it holds ✕ and "2 selected". A web page has
+  "Trash" over "3 files · 4.1 GB"). Downloads' holds 🔍 Search and the queue button at its right end (🔍 turns it into the
+  search field: ← · the field · ✕); in selection mode it holds ✕ and "2 selected". A web page has
   no top bar (Edge).
 - **Incognito** [59]: only web pages can be incognito. Incognito tabs are their own section of Tabs; the tab button
   counts them while one is in sight, in the violet tint. Leave ends all of them.
@@ -200,7 +201,7 @@ handle, a grid of labelled icons, then the app's menu as text rows, ending at it
 - Drag down, Back or a tap outside closes it.
 
 The desktop's Edit, View and Window menus aren't here: Android has its own menu for text and has no windows, and
-View's two items went elsewhere (Search is at the bottom, Keep on Top isn't on a phone). The
+View's two items went elsewhere (Search is 🔍 in Downloads' title row, Keep on Top isn't on a phone). The
 shortcuts aren't either: a phone has no keyboard. Ctrl+N, Ctrl+V and Ctrl+F still work from a hardware keyboard,
 and the menu shows them only when one is attached.
 
@@ -317,7 +318,7 @@ Decision 3, taken 2026-12-02: **GeckoView with the uBlock Origin add-on** (its M
 browser extension running unchanged inside it, linked to the app by `android/app/src/main/browser/android.js`.
 Words typed in the address field search with Google: Android tells apps no default search engine.
 
-- **How it's reached** [41]: the labelled **Browse** button beside Search downloads at the Downloads tab's foot (a globe and the word, not an icon alone), ☰ ▸ File ▸ Browse, Tabs, and ☰ ▸ New Tab. The empty list names it too. Browse shows the page tab last in sight, or opens a new tab with the address field focused.
+- **How it's reached** [41]: the globe (**Browser**) in Downloads' button row, ☰ ▸ File ▸ Browse, Tabs, and ☰ ▸ New Tab. The empty list names it too. Browse shows the page tab last in sight, or opens a new tab with the address field focused.
 - **The bars are at the bottom, as in Edge for Android** [62] (Herbert, 2026-12-03; `browser.png`). From the foot up:
   - **The button row** [62, 101]: the same five slots as on every tab, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads tab; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
   - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. It looks like the search fields: the screen's colour with a thin outline, light and dark (browser.svg); an incognito tab's field takes the tint's own colour with no outline (incognito.svg); while editing it is the darkest, outlined blue (new-tab.svg). Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
@@ -654,6 +655,8 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | History row | ✕ | Remove PAGE from History | Remove from History: take this page out (Undo brings it back) |
 | Favorites row | ✎ | Edit PAGE | Edit Favorite: rename this favorite or remove it |
 | VPN note | ✕ | Dismiss | Dismiss: hide this note until the VPN changes again |
+| Downloads' title row | 🔍 | Search downloads | Search downloads: show only the downloads whose name, link or description holds a text |
+| Downloads' search field | ← | Close search | Close search: show every download again |
 | Search field | ✕ | Clear search | Clear search: empty the field and show every download |
 | Selection title row | ✕ | Leave selection | Leave selection: unselect every download |
 | Download row | ⏸ / ▶ / ↻ | Pause NAME / Resume NAME / Retry NAME | Pause: stop this download, keeping what's downloaded · Resume: continue this download · Retry: try this download again |

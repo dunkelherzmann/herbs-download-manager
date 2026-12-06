@@ -556,7 +556,7 @@ class MainScreenTest : Base() {
         addDirect("$L/sum.bin", start = false)
         waitFor("sum.bin")
         rule.searchField().performTextInput("sum")
-        waitFor("1 of 2 downloads hold “sum”")
+        waitFor("1 of 2 downloads holds “sum”")
         rule.onNodeWithText("All 1").assertIsDisplayed()
         rule.onNodeWithText("small.bin").assertDoesNotExist()
         rule.onNodeWithContentDescription("Clear search").performClick()

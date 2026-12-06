@@ -183,7 +183,7 @@ fun MainScreen(ui: Ui) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
             if (searchOpen && search.isNotEmpty()) {
-                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                Secondary(tn("main.searchResult", matching.size, "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                           lines = if (largeText()) 4 else 1)
             }
             VpnNote(ui)
@@ -411,8 +411,9 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
-            // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish).
-            Text(rowLine(row), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+            // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish); at large
+            // text, where it can't shrink, it wraps ("Terminada · 4,2 …" on a 320 dp phone, Designer).
+            Text(rowLine(row), maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                  color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                  autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }

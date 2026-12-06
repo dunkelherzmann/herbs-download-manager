@@ -159,18 +159,6 @@ class ShotsTest : Base() {
         }
     }
 
-    /** Whether the keyboard is up (the window's insets say so). */
-    private fun keyboardShown(): Boolean {
-        var up = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
-            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
-            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-        }
-        return up
-    }
-
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
     /** Downloads at the phone's largest text, empty and with downloads, in English and Spanish, in selection mode and
      *  Trash, and at the normal size beside them (SHOTS_TEST=largeTextPictures). */
@@ -305,6 +293,7 @@ class ShotsTest : Base() {
             language("es")
             val downloadsHint = com.herbertcisneros.herbsdownloadmanager.t("main.searchDownloads")
             rule.searchField().performTextInput("test")
+            keyboardFor(rule.searchField())
             shot("es-downloads-large-typed")
             rule.onNodeWithContentDescription(downloadsHint).performTextClearance()
             shot("es-downloads-large-search")
@@ -328,7 +317,7 @@ class ShotsTest : Base() {
             rule.waitForIdle()
             narrowPhone {
                 // Downloads' search on a 320 dp phone: the hint whole on one line (bugs.md).
-                rule.searchField()
+                keyboardFor(rule.searchField())
                 shot("es-downloads-large-search-narrow")
                 rule.onNodeWithTag("close-search").performClick()
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -588,6 +577,7 @@ class ShotsTest : Base() {
         shot("vpn")
         model.dismissVpnNote()
         rule.searchField().performTextInput("slow")
+        keyboardFor(rule.searchField())
         shot("search")
         // ←'s tooltip in the open search (a tap on the chips' row lets it go).
         rule.onNodeWithTag("close-search").performTouchInput { longClick() }
@@ -1231,7 +1221,7 @@ class ShotsTest : Base() {
         shot("tip-history-remove", wait = 300)
         waitGone("Remove from history:", 15)
         rule.searchField().performTextInput("ubuntu")
-        waitFor("hold “ubuntu”")
+        waitFor(" “ubuntu”")
         shot("history-search")
         rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
         shot("tip-history-search-clear", wait = 300)

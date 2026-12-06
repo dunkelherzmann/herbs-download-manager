@@ -114,7 +114,8 @@ fun HistoryScreen(ui: Ui) {
                 Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("places.history.clear"), fontWeight = FontWeight.Bold)
             }
         }
-        val edge = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp)
+        // While typing the row goes under the keyboard: a margin keeps Clear History…'s edge clear of it.
+        val edge = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = if (typing) 4.dp else 0.dp)
         if (largeText()) Column(edge, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
             field(Modifier.fillMaxWidth())
             clear()
@@ -148,7 +149,7 @@ fun HistoryScreen(ui: Ui) {
                     }
                 }
                 if (searching) item(key = "count") {
-                    Text(t("places.history.holding", "shown" to shown.size, "total" to pagesText(visits.size, t("places.none")), "search" to search), Modifier.fillMaxWidth().padding(16.dp),
+                    Text(tn("places.history.holding", shown.size, "shown" to shown.size, "total" to pagesText(visits.size, t("places.none")), "search" to search), Modifier.fillMaxWidth().padding(16.dp),
                          style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic,
                          color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }

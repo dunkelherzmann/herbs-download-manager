@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.customActions
@@ -87,8 +89,14 @@ fun TabScaffold(
             Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().imePadding()) {
                     foot()
-                    // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.)
-                    val keyboard = keyboardUp()
+                    // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.) Its inset,
+                    // the one imePadding places the row by, from the keyboard's first frame: isImeVisible turned true
+                    // only after the keyboard was drawn, so pictures caught the row riding on it.
+                    val ime = androidx.compose.foundation.layout.WindowInsets.ime
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val keyboard by androidx.compose.runtime.remember(ime, density) {
+                        androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 }
+                    }
                     if (!(typing && keyboard) && !ui.pushed) ButtonRow(ui)
                 }
             }

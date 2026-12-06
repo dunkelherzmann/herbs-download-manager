@@ -58,6 +58,25 @@ open class Base {
         scenario?.close()
     }
 
+    /** Whether the keyboard is on screen (the resumed window's insets, as Android reports them). */
+    fun keyboardShown(): Boolean {
+        var up = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
+            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
+            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        return up
+    }
+
+    /** Waits for the keyboard of a focused field, tapping the field once if none came up (a picture with the keyboard). */
+    fun keyboardFor(field: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        fun wait(seconds: Int) = (1..seconds * 10).any { keyboardShown() || run { Thread.sleep(100); false } }
+        if (!wait(3)) { field.performClick(); org.junit.Assert.assertTrue("no keyboard came up", wait(10)) }
+        rule.waitForIdle()
+    }
+
     /** Relaunches the app's screen (what a user sees after leaving and coming back). */
     fun relaunch() {
         scenario?.close()
