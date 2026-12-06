@@ -42,10 +42,13 @@ if [ "$REF" = "origin/main" ]; then
     LEFT="$(printf '%s\n' "$FILES" | grep -E '^(bugs|enhancements)\.d/[^/]+\.md$' || true)"
     [ -z "$LEFT" ] || { echo "release.sh: main still has unfolded fragments, run it again: $LEFT" >&2; exit 1; }
 fi
-WT="$(mktemp -d -t hdm-release)/wt"
-git -C "$ROOT" worktree add -q --detach "$WT" "$COMMIT"
-cleanup() { git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null || true; }
+# Named by path, not with -t: the Mac's mktemp -t ignores TMPDIR. The whole folder goes at the end, however the run
+# ends: removing only the worktree in it left an empty hdm-release.* behind every run (2026-12-06).
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/hdm-release.XXXXXX")"
+WT="$WORK/wt"
+cleanup() { git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
+git -C "$ROOT" worktree add -q --detach "$WT" "$COMMIT"
 VERSION="$(sh "$WT/scripts/version.sh")"
 EXT="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$WT/extension/manifest.json" | head -1)"
 OUT="$ROOT/dist/release-$VERSION"
