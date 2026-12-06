@@ -23,6 +23,10 @@ MINGW*|MSYS*)
     export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="$HOME/.cache" HDM_EMU_ARGS="-gpu swiftshader_indirect"
     export PATH="$HOME/.cargo/bin:$PATH"
     python3() { python "$@"; }
+    # Git's sh rewrites an argument that looks like a path for a Windows program: adb's /data/local/tmp/x became
+    # C:/Program Files/Git/data/local/tmp/x, and pushing core/tests/media there ran 24 minutes, then adb died of
+    # bad_alloc (2026-12-06). adb gets the phone's paths as written.
+    adb() { MSYS_NO_PATHCONV=1 command adb "$@"; }
     ;;
 *)
     export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home

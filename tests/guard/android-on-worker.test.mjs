@@ -31,10 +31,10 @@ function envOn(system, extra = {}) {
   try {
     const bin = join(dir, 'bin');
     exe(join(bin, 'uname'), `[ "$1" = -s ] && echo ${system} || echo x86_64`);
-    exe(join(bin, 'adb'), 'exit 0');
+    exe(join(bin, 'adb'), '[ "$1" = push ] && echo "${MSYS_NO_PATHCONV:-converted}"; exit 0');
     exe(join(bin, 'python'), 'echo "python $*"');
     const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin`, ...extra };
-    const r = spawnSync('sh', ['-c', `. '${join(ROOT, 'android/scripts/env.sh')}'; echo "$HDM_ABI|$HDM_AVD|$ANDROID_HOME|$JAVA_HOME|$HDM_CACHE|$(python3 -V)|\${HDM_EMU_ARGS:-}"`], { env, encoding: 'utf8' });
+    const r = spawnSync('sh', ['-c', `. '${join(ROOT, 'android/scripts/env.sh')}'; echo "$HDM_ABI|$HDM_AVD|$ANDROID_HOME|$JAVA_HOME|$HDM_CACHE|$(python3 -V)|\${HDM_EMU_ARGS:-}|$(adb push a /data/local/tmp/b)"`], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim().split('|').map((v) => v.replace(env.HOME, '~'));
   } finally {
@@ -58,6 +58,9 @@ test('env.sh in Windows\' Git sh: the SDK in %LOCALAPPDATA%, its JDK 21, x86_64,
   const [abi, avd, sdk, jdk, cache, py, emu] = envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local', JAVA_HOME: 'C:\\jdk-21' });
   assert.deepEqual([abi, avd, sdk, jdk, cache, py, emu], ['x86_64', 'crew-test', '/c/Users/u/AppData/Local/Android/Sdk', 'C:\\jdk-21', '~/.cache', 'python -V', '-gpu swiftshader_indirect']);
   assert.equal(envOn('Linux')[6], '', 'Linux and the Mac keep the emulator\'s own drawing');
+  // Git's sh rewrites an argument like /data/local/tmp/x into C:/Program Files/Git/data/local/tmp/x for a Windows
+  // program: adb pushed there, and the push of core/tests/media ran 24 minutes, then adb died of bad_alloc.
+  assert.equal(envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local' })[7], '1', 'adb gets the phone\'s paths as written (MSYS_NO_PATHCONV=1)');
   assert.equal(envOn('Darwin')[6], '');
 });
 
