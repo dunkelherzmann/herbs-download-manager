@@ -187,6 +187,8 @@ class NotificationTest : Base() {
         val n = progress()!!.notification
         assertEquals(listOf("Pause All", "Stop Queue"), n.buttons)
         assertTrue(n.text!!, n.text!!.matches(Regex("""[\d.]+ (KB|MB)/s · .+ left""")))
+        // Its one bar (Android's own) is the accent blue, as notification.png draws it, not the phone's accent.
+        assertEquals("folded bar colour", BAR_HEAD, n.color)
         // Tapping it opens the list, from wherever the app was.
         ctx.startActivity(Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_DOWNLOAD)
             .putExtra(MainActivity.EXTRA_ID, model.rows.value.first().id.toLong()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
