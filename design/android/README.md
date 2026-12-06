@@ -39,7 +39,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `favorites.png` | Favorites, Edit Favorite, the empty list, and the note after Remove |
 | `incognito.png` | A new incognito tab, browsing incognito (the strip above the field), Leave, and ☰ while incognito |
 | `browser-tooltips.png` | Long-press tooltips of History's ✕, Found on this page's ✕ and Favorites' ✎ |
-| `tabs.png` | Tabs: the tab button, your tabs (Downloads first, pages, Settings) with Close All and + New Tab as circles over the list's end, the incognito tabs in the tint, Downloads after Close All with Undo, and “Tab closed” with Undo |
+| `tabs.png` | Tabs: the tab button, your tabs (Downloads first, pages, Settings) with Close All and + New Tab as circles over the list's end, the incognito tabs in the tint, Downloads after Close All with Undo, and "Tab closed" with Undo |
 | `tabs-more.png` | The ✕ tooltip in Tabs, and the incognito tabs with none open |
 | `tabs-modes.png` | Tabs with no switch, your tabs only, Close All and + New Tab as circles; holding the tab button (violet, a tick), on Tabs and on a page's tab; incognito with none open, with the note; incognito with two open, only those |
 | `tabs-modes-more.png` | holding the tab button again goes back to your tabs; 13 tabs scrolled to the list's end, clear of the circles; the long-press tooltips of Close All, New Tab, Leave and New Incognito Tab |
