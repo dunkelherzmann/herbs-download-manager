@@ -32,13 +32,13 @@ import java.io.File
 class MainScreenTest : Base() {
     @Test fun anEmptyListSaysHowToAddDownloads() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
-        rule.onNodeWithText("Tap + to add a link, Browser to find files on a page, or share a link from another app").assertIsDisplayed()
+        rule.onNodeWithText("Tap + to add a link, the globe to find files on a page, or share a link from another app.").assertIsDisplayed()
         rule.onNodeWithText("Browser").assertIsDisplayed()
         rule.searchField().assertIsDisplayed()
-        rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
-        // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
-        rule.onNodeWithContentDescription("Tabs, 1 open").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Back").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("New download").assertIsDisplayed()
+        // No page open: the tab button reads 0, and Downloads' row has no ‹ (home-tooltips.png).
+        rule.onNodeWithContentDescription("Tabs, 0 open").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
     }
 
     /** At the phone's largest text (font scale 2.0) the header's two lines and the chips' labels are whole: the 52 dp
@@ -113,7 +113,7 @@ class MainScreenTest : Base() {
         fontScale(2f) {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
             waitFor("Restore")
-            val words = listOf("Restore", "Delete Forever", "Empty Trash")
+            val words = listOf("Restore", "Delete permanently", "Empty trash")
             words.forEach(::assertCommandWord)
             // Each word starts under its icon, so one height for the words' tops is one height for the icons.
             val tops = words.map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
@@ -435,7 +435,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Trash").performClick()
         waitFor("1 moved to the Trash")
         assertFalse(File(dl, "small.bin").exists())
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Trash").performClick()
         waitFor("1 file · ${bytesText(4uL shl 20)}")
         rule.onNodeWithText("small.bin").performClick()
@@ -467,7 +467,7 @@ class MainScreenTest : Base() {
             assertTrue("“$text” lasted $lasted ms (8 s from when it was made)", lasted < 9500)
         }
         noteFor5sThenGo("Made on the list") {
-            rule.onNodeWithContentDescription("Main Menu").performClick()
+            rule.onNodeWithContentDescription("Main menu").performClick()
             rule.onNodeWithText("Trash").performClick()
             waitFor("Trash")
         }
@@ -497,13 +497,13 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
         selectRow("small.bin")
         waitFor("1 selected")
-        rule.onNodeWithContentDescription("Select All").performClick()
+        rule.onNodeWithContentDescription("Select all").performClick()
         waitFor("2 selected")
-        rule.onNodeWithContentDescription("Deselect All").performClick()
+        rule.onNodeWithContentDescription("Deselect all").performClick()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
+        rule.onNodeWithContentDescription("Main menu", substring = true).performClick()
         rule.onNodeWithText("Tasks").performClick()
-        rule.onNodeWithText("Select All").performClick()
+        rule.onNodeWithText("Select all").performClick()
         waitFor("2 selected")
     }
 
@@ -526,7 +526,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Cancel").performClick()
         assertTrue(model.rows.value.single().status.isRunning)
         rule.onNodeWithContentDescription("Pause test.bin").performClick()
-        rule.onNodeWithText("Pause Anyway").performClick()
+        rule.onNodeWithText("Pause anyway").performClick()
         waitUntil { model.rows.value.single().status.isPaused }
     }
 
@@ -553,36 +553,36 @@ class MainScreenTest : Base() {
     @Test fun theFooterStartsAndStopsTheQueue() {
         assertFalse(model.queueRunning.value)
         rule.onNodeWithText("Nothing downloading · Queue stopped").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Start Queue").performClick()
+        rule.onNodeWithContentDescription("Start queue").performClick()
         waitUntil { model.queueRunning.value }
         waitFor("Queue running")
-        rule.onNodeWithContentDescription("Stop Queue").performClick()
+        rule.onNodeWithContentDescription("Stop queue").performClick()
         waitUntil { !model.queueRunning.value }
     }
 
-    @Test fun quitAsksFirstWhileDownloadsRun() {
+    @Test fun exitAsksFirstWhileDownloadsRun() {
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.single().status.isRunning }
-        rule.onNodeWithContentDescription("Main Menu").performClick()
-        rule.onNodeWithText("Quit Herb's DM").performClick()
-        rule.onNodeWithText("Downloads are running.", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Exit").performClick()
+        rule.onNodeWithText("Exit while downloads run?").assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
         assertTrue(model.rows.value.single().status.isRunning)
     }
 
     @Test fun theMenuHasItsSubmenus() {
         model.startQueue()
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Tasks").performClick()
-        rule.onNodeWithText("Move to Trash").performClick()
-        rule.onNodeWithText("All Finished").assertIsDisplayed()
+        rule.onNodeWithText("Move to trash").performClick()
+        rule.onNodeWithText("All finished").assertIsDisplayed()
         // (Its title row goes back to Tasks.)
-        rule.onNodeWithText("Move to Trash").performClick()
+        rule.onNodeWithText("Move to trash").performClick()
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("All Finished…").assertIsDisplayed()
         // (The tab's own ‹ is dimmed: Downloads is the only tab.)
         rule.onAllNodes(hasContentDescription("Back") and hasClickAction()).filterToOne(androidx.compose.ui.test.isEnabled()).performClick()
-        rule.onNodeWithText("Start Queue").assertIsNotEnabled()
+        rule.onNodeWithText("Start queue").assertIsNotEnabled()
     }
 
     /**
@@ -608,7 +608,7 @@ class MainScreenTest : Base() {
         rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
         assertTrue(File(dl, "sum.bin").exists())
         rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
-        rule.onNodeWithText("Move to Trash").performClick()
+        rule.onNodeWithText("Move to trash").performClick()
         waitFor("1 moved to the Trash")
         assertFalse(File(dl, "sum.bin").exists())
         waitUntil { model.trash.value.size == 1 }
@@ -629,21 +629,21 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
         rule.onNodeWithText("1 selected").assertIsDisplayed()
-        rule.onNodeWithText("Move to Trash").assertIsEnabled()
+        rule.onNodeWithText("Move to trash").assertIsEnabled()
         rule.onNodeWithText("Delete…").assertIsEnabled()
-        rule.onNodeWithText("Open File").assertIsEnabled()
-        rule.onNodeWithText("Share File").assertIsEnabled()
-        rule.onNodeWithText("Share Link").performClick()
+        rule.onNodeWithText("Open file").assertIsEnabled()
+        rule.onNodeWithText("Share file").assertIsEnabled()
+        rule.onNodeWithText("Share link").performClick()
         val sheet = androidx.test.uiautomator.By.pkg(java.util.regex.Pattern.compile("com\\.android\\.intentresolver|android"))
         assertTrue("the Sharesheet opens", device.wait(androidx.test.uiautomator.Until.hasObject(sheet), 10_000))
         device.pressBack()
         device.wait(androidx.test.uiautomator.Until.gone(sheet), 10_000)
         rule.onNodeWithText("slow.bin").performTouchInput { longClick() }
-        rule.onNodeWithText("Open File").assertIsNotEnabled()
-        rule.onNodeWithText("Share File").assertIsNotEnabled()
-        rule.onNodeWithText("Share Link").assertIsEnabled()
+        rule.onNodeWithText("Open file").assertIsNotEnabled()
+        rule.onNodeWithText("Share file").assertIsNotEnabled()
+        rule.onNodeWithText("Share link").assertIsEnabled()
         device.pressBack()
-        rule.waitUntil(5_000) { !rule.exists("Share Link") }
+        rule.waitUntil(5_000) { !rule.exists("Share link") }
         rule.onNodeWithText("2 selected").assertIsDisplayed()
         assertEquals(model.rows.value.map { it.id }.toSet(), com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.toSet())
     }

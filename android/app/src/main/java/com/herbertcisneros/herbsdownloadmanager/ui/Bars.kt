@@ -178,7 +178,7 @@ fun ButtonRow(
             Slot(Icons.AutoMirrored.Outlined.ArrowForward, t("bars.forward"), t("bars.forwardTip"), forwardEnabled && onForward != null) { onForward?.invoke() }
             Slot(Icons.Outlined.MoveToInbox, t("bars.downloads"), t("bars.downloadsTip")) { ui.home() }
         }
-        val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito != true }
+        val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito == false }
         val label = if (incognito) tn("bars.tabsIncognito", count) else tn("bars.tabsOpen", count)
         // A tap opens Tabs; a hold switches normal ↔ incognito [111] (no tooltip: the hold is the switch).
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current

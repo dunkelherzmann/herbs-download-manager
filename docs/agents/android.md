@@ -13,7 +13,8 @@
   `android-commandlinetools` look in an SDK folder of their own (`/opt/homebrew/share/android-commandlinetools`), so
   only the tools inside `~/Library/Android/sdk` are used.
 - **Compile before a test run**: `android/scripts/compile.sh` builds the app and its tests and prints only the
-  Kotlin errors; run it before `test-app.sh`, whose compile error comes after the wait for the shared emulator. Thousands of "Unresolved reference" errors (`ComponentActivity`, `setContent`) mean a stale Gradle daemon,
+  Kotlin errors; run it before `test-app.sh`, whose compile error comes after the wait for the shared emulator. It takes minutes: run it in the background with its output in a log, never in the foreground (a foreground
+  compile blocked a session for 17 minutes and died with it, 2026-12-06). Thousands of "Unresolved reference" errors (`ComponentActivity`, `setContent`) mean a stale Gradle daemon,
   not the code: `./gradlew --stop` in `android/app`, then compile again (2026-12-03, a daemon from another worktree).
   `--stop` stops every Gradle daemon on the Mac, other sessions' builds and test runs too: run it only when no other
   session holds the emulator or Mac slot (`slot.py status`), or ask the Controller. A corrupt incremental cache ("Storage
@@ -32,11 +33,15 @@
   sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
   through the share sheet).
 - **UI stack**: Jetpack Compose over UniFFI; the mockups are in `design/android/`.
-- **Tabs** (layout.md [97–107]): `ui/App.kt`'s `Ui` holds the tabs (`AppTab`: a stack of `Screen`s, the tab that
-  opened it, a restored web tab's saved address and Gecko state). `Screen.Web(page, incognito)` is a web tab; its
+- **Tabs and pushed screens** (layout.md [97–107], `design/android/phone/`): `ui/App.kt`'s `Ui` holds the tabs
+  (`AppTab`: a home (`Screen.Main` for Downloads, tab 0, or `Screen.Web`) with the screens pushed over it in its
+  `stack`, the tab that opened it, a restored web tab's saved address and Gecko state). `Ui.go` pushes every screen but
+  Main, Browse and Web onto the tab in sight (one already in its stack comes back to the top), `Ui.pushed` is true while
+  one is in sight, and `Ui.back` pops it. `Screen.Web(page, incognito)` is a web tab; its
   `Page` (`Browser.pages[page]`) is made when the tab is first shown, and `Browser.show` puts it in sight (the
-  extension's active tab). Normal tabs are saved to `<dataDir>/tabs.json` at every change and restored by the next
-  `Ui`; a blank tab (about:blank) is saved blank. Every tab's bottom bar is `ui/Bars.kt` (`TabScaffold`, `ButtonRow`);
+  extension's active tab). Downloads and normal pages are saved to `<dataDir>/tabs.json` at every change and restored by
+  the next `Ui` (pushed screens aren't, and an older build's non-page kinds are dropped); a blank tab (about:blank) is
+  saved blank. The homes' bottom row and a pushed screen's ← are `ui/Bars.kt` (`TabScaffold`, `ButtonRow`, `NavigateUp`);
   the slots wrap `TooltipBox` in a weighted `Box`, since `TooltipBox` doesn't pass a `weight` on (the row drew one slot
   across the whole width). The main window's `Ui` lives for the process (`Ui.forMain`):
   turning the phone or a theme change makes a new activity, which takes the same tabs and live pages (a new `Ui` reloaded
@@ -44,7 +49,8 @@
   (`ShareActivity`) has no Ui: it hands the shared links to MainActivity, whose `Ui` is the only one. A test that means an
   app restart calls `Base.restartApp()` (no pages, `Ui.forget()`, a new window); `Base.recreate()` is a new window in
   the same process. Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
-  grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button` (a tap is `Ui.toggleTabs`, a
+  grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE` (`no-open-tabs` when none), ← `navigate-up`, Downloads' globe
+  `browser-button`, the tab button `tabs-button` (a tap is `Ui.toggleTabs`, a
   hold `Ui.switchTabsMode`; the mode Tabs shows is `Ui.tabsIncognito`), Tabs' circles `tabs-close-all`, `tabs-new`,
   `tabs-leave` and `tabs-new-incognito`.
 - **Test pages for the browser's own features**: `tools/hd-mock/browse/features.html` places a link over the top 40%

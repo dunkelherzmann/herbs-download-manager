@@ -63,7 +63,7 @@ class BrowserHistoryTest : Base() {
         val screen = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last?.screen
         if (screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) {
             // (A restored tab may be in sight: Browse is on Downloads.)
-            if (screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.onNodeWithContentDescription("Downloads").performClick()
+            if (screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.runOnUiThread { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.home() }
             rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         }
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
@@ -79,7 +79,7 @@ class BrowserHistoryTest : Base() {
     }
 
     private fun menu(item: String) {
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         // A tile of ☰'s grid, or a row under it.
         if (shown(hasTestTag("tile:$item"))) rule.onNodeWithTag("tile:$item").performClick() else rule.onNodeWithText(item).performClick()
     }
@@ -118,7 +118,7 @@ class BrowserHistoryTest : Base() {
         waitFor("1 of 3 pages hold “bunny”")
         assertFalse(rule.exists("Blender"))
         rule.onNodeWithContentDescription("Clear search").performClick()
-        waitFor("Clear History…")
+        waitFor("Clear history…")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         // ✕ takes one out at once, with Undo.
@@ -154,7 +154,7 @@ class BrowserHistoryTest : Base() {
         val total = places.history.value.size
 
         menu("History")
-        rule.onNodeWithText("Clear History…").performClick()
+        rule.onNodeWithText("Clear history…").performClick()
         waitFor("Takes visited pages out of History. Favorites, downloads and site logins stay.")
         rule.onNode(hasText("Last hour") and hasText("2 pages") and hasClickAction()).assertExists()
         rule.onNode(hasText("Everything") and hasText("$total pages") and hasClickAction()).assertExists()
@@ -162,18 +162,18 @@ class BrowserHistoryTest : Base() {
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         assertEquals(total, places.history.value.size)
 
-        rule.onNodeWithText("Clear History…").performClick()
+        rule.onNodeWithText("Clear history…").performClick()
         rule.onNode(hasText("Clear") and hasClickAction()).performClick()
         waitUntil { places.history.value.none { it.url == bunny || it.url == blender } && places.history.value.size == total - 2 }
 
         if (earlier != null) {
-            rule.onNodeWithText("Clear History…").performClick()
+            rule.onNodeWithText("Clear history…").performClick()
             rule.onNode(hasText("Today") and hasClickAction()).performClick()
             rule.onNode(hasText("Clear") and hasClickAction()).performClick()
             waitUntil { places.history.value.map { it.url } == listOf("https://en.wikipedia.org/wiki/Elephants_Dream") }
         }
 
-        rule.onNodeWithText("Clear History…").performClick()
+        rule.onNodeWithText("Clear history…").performClick()
         rule.onNode(hasText("Everything") and hasClickAction()).performClick()
         rule.onNode(hasText("Clear") and hasClickAction()).performClick()
         waitFor("No pages yet")
@@ -187,27 +187,27 @@ class BrowserHistoryTest : Base() {
     @Test fun favoritesAreAddedRenamedAndRemovedWithUndoAndSurviveARestart() {
         browse()
         open(bunny)
-        menu("Add to Favorites")
-        waitFor("Added to Favorites")
+        menu("Add to favorites")
+        waitFor("Added to favorites")
         waitUntil { places.isFavorite(bunny) }
         // Undo takes it off again; added once more it stays.
         undo()
         waitUntil { !places.isFavorite(bunny) }
-        menu("Add to Favorites")
+        menu("Add to favorites")
         waitUntil { places.isFavorite(bunny) }
         // On a saved page the item reads Remove from Favorites.
-        rule.onNodeWithContentDescription("Main Menu").performClick()
-        rule.onNodeWithText("Remove from Favorites").assertExists()
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Remove from favorites").assertExists()
         Espresso.pressBack()
         open(blender)
-        menu("Add to Favorites")
+        menu("Add to favorites")
         waitUntil { places.favorites.value.map { it.url } == listOf(bunny, blender) }
 
         menu("Favorites")
         waitFor("2 pages")
         val name = places.favorites.value.first().name
         rule.onNodeWithContentDescription("Edit $name").performClick()
-        waitFor("Edit Favorite")
+        waitFor("Edit favorite")
         rule.onNodeWithTag("favorite-name").performTextClearance()
         rule.onNodeWithTag("favorite-name").performTextInput("Peach")
         rule.onNode(hasText("Save") and hasClickAction()).performClick()
@@ -238,12 +238,12 @@ class BrowserHistoryTest : Base() {
         browse()
         open(bunny)
         waitUntil { places.history.value.any { it.url == bunny } }
-        menu("New Incognito Tab")
+        menu("New incognito tab")
         waitUntil(30) { Browser.shown?.incognito == true }
         waitFor("You're browsing incognito")
         rule.onNodeWithText("Incognito · not kept in History").assertExists()
         // While incognito ☰ has the same items (incognito.png, right).
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithTag("tile:History").assertExists()
         rule.onNodeWithTag("tile:Favorites").assertExists()
         Espresso.pressBack()
@@ -272,8 +272,8 @@ class BrowserHistoryTest : Base() {
         assertEquals(mdn, page.url)
 
         // Leave: back to the page before, the cookies deleted, nothing in History.
-        rule.onNode(hasText("Leave") and hasClickAction()).performClick()
-        waitFor("Incognito ended; its cookies are deleted")
+        rule.onNode(hasText("Close all") and hasClickAction()).performClick()
+        waitFor("Incognito tabs closed; cookies deleted")
         assertTrue(Browser.incognitoPages.isEmpty())
         waitUntil { Browser.shown != null }
         assertEquals(bunny, page.url)
@@ -286,14 +286,14 @@ class BrowserHistoryTest : Base() {
     @Test fun leaveForgetsTheIncognitoSitesCookiesForTheNextIncognito() {
         browse()
         open(bunny)
-        menu("New Incognito Tab")
+        menu("New incognito tab")
         waitUntil(30) { Browser.shown?.incognito == true }
         open(sintel)
         waitUntil(30) { privateCookies() > 0 }
-        rule.onNode(hasText("Leave") and hasClickAction()).performClick()
+        rule.onNode(hasText("Close all") and hasClickAction()).performClick()
         waitUntil(30) { Browser.incognitoPages.isEmpty() && privateCookies() == 0 }
         // A new incognito page starts without them.
-        menu("New Incognito Tab")
+        menu("New incognito tab")
         waitUntil(30) { Browser.shown?.incognito == true }
         waitFor("You're browsing incognito")
         assertEquals(0, privateCookies())

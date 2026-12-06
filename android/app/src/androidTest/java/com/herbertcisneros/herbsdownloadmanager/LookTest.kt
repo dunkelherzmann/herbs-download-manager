@@ -109,7 +109,7 @@ class LookTest : Base() {
     }
 
     @Test fun settingsSwitchesCarryTheirNames() {
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Settings").performClick()
         rule.onNodeWithContentDescription("Check for a VPN").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Only on Wi-Fi").performScrollTo().assertIsDisplayed()
@@ -131,7 +131,7 @@ class LookTest : Base() {
         // Tapping a finished one opens its file: its More sheet has Add Mirror….
         selectRow("small.bin")
         rule.onNodeWithText("More").performClick()
-        rule.onNodeWithText("Add Mirror…").performClick()
+        rule.onNodeWithText("Add mirror…").performClick()
         rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performTextInput("$M1/small.bin")
         rule.onNodeWithText("Add").performClick()
         waitUntil { model.core.detail(model.rows.value.single().id)?.sources.orEmpty().any { it.url == "$M1/small.bin" } }
