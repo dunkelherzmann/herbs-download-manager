@@ -625,6 +625,9 @@ class MainScreenTest : Base() {
         val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
+        // slow.bin must still be downloading at its long press, after the Sharesheet's waits of up to 10 s each: at
+        // the mock's own pace it finished first on the Linux worker's emulator (bugs.d). 20 kB/s gives it ~14 minutes.
+        model.setSettings(model.settings.value.copy(speedLimit = 20_000uL))
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
@@ -638,6 +641,7 @@ class MainScreenTest : Base() {
         assertTrue("the Sharesheet opens", device.wait(androidx.test.uiautomator.Until.hasObject(sheet), 10_000))
         device.pressBack()
         device.wait(androidx.test.uiautomator.Until.gone(sheet), 10_000)
+        assertTrue("slow.bin is still downloading", model.rows.value.single { it.name == "slow.bin" }.status.isRunning)
         rule.onNodeWithText("slow.bin").performTouchInput { longClick() }
         rule.onNodeWithText("Open file").assertIsNotEnabled()
         rule.onNodeWithText("Share file").assertIsNotEnabled()
