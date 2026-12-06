@@ -2969,12 +2969,28 @@ mod tests {
             let limit = HostLimit { cap: 1, until: Instant::now() + Duration::from_secs(60) };
             job.hosts.lock().unwrap().insert(job.source(2).host.clone(), limit);
         };
-        assert_eq!(two_due_with_two_sources_done("capped", 32, "http://spare.test/f.bin", 80_000, capped).await, [0, 0]);
+        assert_eq!(two_due_with_two_sources_done("spread-capped", 32, "http://spare.test/f.bin", 80_000, capped).await, [0, 0]);
         // The third shares the slow ones' server, two at most: the places they leave there are theirs to take.
         let shared = "http://slow.test/other.bin";
         assert_eq!(two_due_with_two_sources_done("shared", 2, shared, 200_000, |_| {}).await, [2, 0]);
         let on_their_way = |job: &Job| job.source(0).active.store(1, Ordering::SeqCst);
         assert_eq!(two_due_with_two_sources_done("shared-both", 2, shared, 200_000, on_their_way).await, [2, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_connection_not_asked_to_leave_keeps_its_place_when_finished_sources_are_weighed() {
+        let folder = scratch("stays");
+        let job = job(&folder, 32);
+        spare(&job);
+        add_source(&job, "http://spare.test/other.bin");
+        // Connection 0 stays on the spare server's other source, which is at its limit with it.
+        job.conns[0].source.store(3, Ordering::SeqCst);
+        job.source(3).active.store(1, Ordering::SeqCst);
+        let limit = HostLimit { cap: 1, until: Instant::now() + Duration::from_secs(60) };
+        job.hosts.lock().unwrap().insert(job.source(2).host.clone(), limit);
+        assert_eq!(job.finished_for(1, 1, &[(0, 100_000), (2, 200_000)], 1_000), 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
