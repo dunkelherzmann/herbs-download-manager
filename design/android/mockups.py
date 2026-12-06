@@ -214,6 +214,16 @@ class Pic:
                 a = -math.pi / 2 + i * math.pi / 5
                 pts.append(f"{cx + rr * math.cos(a):.1f},{cy + 1 * k + rr * math.sin(a):.1f}")
             self.path("M" + " L".join(pts) + " Z", col if kind == "staron" else "none", col, 1.7)
+        elif kind == "closeall":  # Close All: two stacked tabs, an x on the front one
+            self.path(f"M{cx-4*k},{cy-6*k} L{cx-4*k},{cy-9*k} L{cx+9*k},{cy-9*k} L{cx+9*k},{cy+4*k} L{cx+6*k},{cy+4*k}",
+                      stroke=col, sw=1.8)
+            self.r(cx - 9 * k, cy - 5 * k, 14 * k, 14 * k, stroke=col, rx=3 * k, sw=1.8)
+            self.l(cx - 5 * k, cy - 1 * k, cx + 1 * k, cy + 5 * k, col, 1.8, "round")
+            self.l(cx + 1 * k, cy - 1 * k, cx - 5 * k, cy + 5 * k, col, 1.8, "round")
+        elif kind == "exit":  # Leave (incognito): an open door frame with an arrow going out of it
+            self.path(f"M{cx-1*k},{cy-8*k} L{cx-7*k},{cy-8*k} L{cx-7*k},{cy+8*k} L{cx-1*k},{cy+8*k}", stroke=col, sw=2)
+            self.l(cx - 3 * k, cy, cx + 8 * k, cy, col, 2, "round")
+            self.path(f"M{cx+4*k},{cy-4*k} L{cx+8*k},{cy} L{cx+4*k},{cy+4*k}", stroke=col, sw=2)
         elif kind == "mask":  # Incognito: a hat's brim over two round lenses
             self.path(f"M{cx-6*k},{cy-3*k} L{cx-4*k},{cy-9*k} L{cx+4*k},{cy-9*k} L{cx+6*k},{cy-3*k} Z", col, col, 1.4)
             self.l(cx - 10 * k, cy - 3 * k, cx + 10 * k, cy - 3 * k, col, 1.8, "round")
@@ -2782,6 +2792,177 @@ def tabs_more(c):
 
 
 # --------------------------------------------------------------------------------------------------------
+# Proposed 2026-12-06, awaiting Herbert (tabs-modes.png, tabs-modes-more.png) [111–115]: Tabs shows one mode at a
+# time, with no switch at the top; holding the tab button switches normal ↔ incognito; Close All, New Tab, Leave and
+# New Incognito Tab are 40 dp circles like Found on this page folded. tabs.png and tabs-more.png stay as built.
+
+PAD = 72            # room after the list's end: the circles (40 dp + 10 over the bars) and a gap, so nothing ends under them
+MANY_TABS = ALL_TABS[:4] + [(t[0], t, s_, True) for t, s_ in ((
+    ("Debian downloads", "cdimage.example.org · 3 found"), ("Fedora Workstation", "fedora.example.org · 2 found"),
+    ("Podcast episode 212", "pod.example.net · 1 found"), ("Conference talks", "videos.example.net · 8 found"),
+    ("Release notes", "releases.example.org"), ("Wallpapers", "images.example.com · 24 found"),
+    ("Driver package", "vendor.example.com · 1 found"), ("Recipe video", "food.example.net · 1 found")))] + \
+    [ALL_TABS[4]]
+MODE_HINT = "Tap a tab to show it. Hold the tab button for incognito tabs. Downloads always stays; the others " \
+            "come back after a restart."
+INC_HINT = "Tap a tab to show it. Hold the tab button to go back to your tabs."
+
+
+def round_btn(p, cx, cy, glyph, filled=False, inc=False, dim=False):
+    """A command folded like Found on this page: a 40 dp circle with a 22 dp glyph, floating over the list's foot
+    [113]. Filled (accent, or violet for incognito) for the one that adds; outlined for the one that ends."""
+    c = p.c
+    if filled:
+        p.circ(cx, cy, 20, c["incpill"] if inc else c["acc"])
+        p.g(glyph, cx, cy, "#ffffff", 0.8)
+    else:
+        p.circ(cx, cy, 19.4, c["bg"], c["line"] if dim else (c["incdim"] if inc else c["frame"]), 1.2)
+        p.g(glyph, cx, cy, c["off"] if dim else c["text"], 0.8)
+
+
+def finger(p, cx, cy, ring):
+    """A finger holding a button: a soft fingertip and a dashed ring for the hold (drawn over everything)."""
+    o, p.o = p.o, p.late
+    p.circ(cx, cy, 30, stroke=ring, sw=2, dash=True)
+    p.o.append(f'<ellipse cx="{cx + 6}" cy="{cy + 10}" rx="15" ry="19" fill="#9a9a9a" opacity="0.55"/>')
+    p.o = o
+
+
+def tab_square(p, cx, cy, n, fg, pill):
+    p.r(cx - 26, cy - 18, 52, 36, pill, rx=18)
+    p.r(cx - 11, cy - 11, 22, 22, stroke=fg, rx=5, sw=1.9)
+    p.t(cx, cy + 4.5, str(n), 12, fg, "middle", bold=True)
+
+
+def modes_page(p, X, Y, inc=False, rows=None, current=1, n=None, note=None, hint=True, scrolled=False):
+    """Tabs in one mode: no switch at the top. Normal: the list right under the status bar, Downloads first. Incognito:
+    the status bar, a strip and the bars in the violet tint, only incognito tabs. The two round commands float over the
+    list's foot just above the bars (above a note while one shows); the tab button shows pressed."""
+    c = p.c
+    rows = rows if rows is not None else (INC_TABS if inc else ALL_TABS)
+    n = n if n is not None else (len(rows) if inc else TABS_N)
+    if inc:
+        bar = c["inc"]
+        status_bar(p, X, Y, fill=bar, notif=True)
+        p.r(X, Y + 4, 80, 22, bar)
+        p.t(X + 22, Y + 19, "9:41", 12, c["inctext"], bold=True)
+        small_icon(p, X + 58, Y + 6, 16, c["inctext"])
+        strip_row(p, X, Y + SB, "mask", "Incognito · not kept in History", [], inc=True)
+        y = Y + SB + STRIP + 6
+    else:
+        status_bar(p, X, Y, fill=c["bg"], notif=True)
+        y = Y + SB + 6
+    if scrolled:   # scrolled to its end: the hint ends PAD dp over the bars, clear of the circles
+        lines = len(wrap(INC_HINT if inc else MODE_HINT, 12, PW - 40))
+        y = Y + PH - NAV - EROW - PAD - (28 + 18 * (lines - 1) + 6) - 64 * len(rows)
+    top = y
+    for i, (icon, title, sub, closable) in enumerate(rows):
+        y = tab_row(p, X, y, icon, title, sub, current=(i == current), incognito=inc, closable=closable)
+    hint_y = y
+    if scrolled:   # the status bar stays over what scrolled up under it
+        status_bar(p, X, Y, fill=c["bg"], notif=True)
+    if hint and rows:
+        for j, ln in enumerate(wrap(INC_HINT if inc else MODE_HINT, 12, PW - 40)):
+            p.t(X + PW / 2, y + 28 + 18 * j, ln, 12, c["faint"], "middle", italic=True)
+    if not rows:     # incognito with none open: what the first hold shows
+        cy = Y + SB + STRIP + 170
+        p.circ(X + PW / 2, cy, 34, c["surf"])
+        p.g("mask", X + PW / 2, cy + 2, c["dim"], 2.0)
+        p.t(X + PW / 2, cy + 66, "No incognito tabs", 17, c["text"], "middle", bold=True)
+        for i, ln in enumerate(["New incognito tabs aren't kept in History;", "leaving incognito deletes their cookies.",
+                                "", "Hold the tab button to go back to your tabs."]):
+            if ln:
+                p.t(X + PW / 2, cy + 96 + 20 * i, ln, 14, c["dim"], "middle")
+    bottom(p, X, Y, 0, inc=inc)
+    o = button_row(p, X, Y, tabs=n, inc=inc, tabs_on=True)
+    above = o["row"]
+    if note:
+        above = note_bar(p, X, o["row"] - 8, *note)
+    by = above - 10 - 20
+    lx, rx = X + 32, X + PW - 32
+    round_btn(p, lx, by, "exit" if inc else "closeall", inc=inc, dim=inc and not rows)
+    round_btn(p, rx, by, "plus", filled=True, inc=inc)
+    o.update(top=top, end=hint_y, by=by, lx=lx, rx=rx)
+    return o
+
+
+def tabs_modes(c):
+    p = new_pic(c, 5)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Tabs: your tabs only, no switch"))
+    o = modes_page(p, X, Y)
+    p.badge(X + PW - 14, o["top"] + 4, 111)
+    p.badge(X + PW - 14, o["end"] + 14, 112)
+    p.badge(o["lx"] + 26, o["by"] - 20, 113)
+    p.badge(o["rx"] - 26, o["by"] - 20, 113)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, "Hold the tab button: violet, a tick"))
+    o = modes_page(p, X, Y)
+    tx, ty = o["cx"][3], o["cy"]
+    tab_square(p, tx, ty, TABS_N, c["inctext"], c["inc"])
+    finger(p, tx, ty, c["incpill"] if c["name"] == "light" else c["incdim"])
+    p.badge(tx - 34, ty - 34, 112)
+    gesture_bar(p, X, Y)
+    X = px(2)
+    phone(p, X, Y, cap(c, "Or on any tab: hold it on a page"))
+    o = page_with_bar(p, X, Y)
+    tx, ty = o["cx"][3], o["cy"]
+    tab_square(p, tx, ty, TABS_N, c["inctext"], c["inc"])
+    finger(p, tx, ty, c["incpill"] if c["name"] == "light" else c["incdim"])
+    p.badge(tx - 42, ty + 2, 112)
+    gesture_bar(p, X, Y)
+    X = px(3)
+    phone(p, X, Y, cap(c, "…incognito tabs: none open yet"))
+    o = modes_page(p, X, Y, inc=True, rows=[], current=None, n=0, note=("Incognito tabs · hold again to go back", None))
+    p.badge(X + PW - 14, Y + SB + 4, 114)
+    p.badge(X + PW - 14, o["row"] - 52, 115)
+    gesture_bar(p, X, Y)
+    X = px(4)
+    phone(p, X, Y, cap(c, "Incognito, two open: only those"))
+    o = modes_page(p, X, Y, inc=True, current=None)
+    p.badge(X + PW - 14, Y + SB + 4, 114)
+    p.badge(X + PW - 14, o["top"] + 4, 111)
+    p.badge(o["cx"][3] + 36, o["cy"] - 14, 54)
+    gesture_bar(p, X, Y)
+    save(p, "tabs-modes")
+
+
+def tabs_modes_more(c):
+    p = new_pic(c, 6)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Hold again: back to your tabs"))
+    o = modes_page(p, X, Y, note=("Your tabs", None))
+    tx, ty = o["cx"][3], o["cy"]
+    finger(p, tx, ty, c["frame"])
+    p.badge(tx + 36, ty - 14, 112)
+    p.badge(X + PW - 14, o["row"] - 52, 115)
+    gesture_bar(p, X, Y)
+    X = px(1)
+    phone(p, X, Y, cap(c, f"{len(MANY_TABS)} tabs, at the list's end: clear of the circles"))
+    o = modes_page(p, X, Y, rows=MANY_TABS, n=len(MANY_TABS), scrolled=True)
+    p.badge(X + PW - 14, o["by"] - 34, 113)
+    gesture_bar(p, X, Y)
+    tips = ((False, "lx", ["Close All", "close every tab but Downloads", "(Undo brings them back)"],
+             "Close All's tooltip (long press)"),
+            (False, "rx", ["New Tab", "open a blank page, ready", "for an address"], "New Tab's tooltip"),
+            (True, "lx", ["Leave Incognito", "close every incognito tab and", "delete their cookies (no Undo)"],
+             "Leave's tooltip"),
+            (True, "rx", ["New Incognito Tab", "open a blank page that isn't", "kept in History"],
+             "New Incognito Tab's tooltip"))
+    for i, (inc, side, lines, caption) in enumerate(tips):
+        X = px(i + 2)
+        phone(p, X, Y, cap(c, caption))
+        o = modes_page(p, X, Y, inc=inc, current=None if inc else 1)
+        tip_at(p, X, o[side], o["by"] - 26, lines)
+        p.badge(o[side] + (36 if side == "lx" else -36), o["by"], 113)
+        gesture_bar(p, X, Y)
+    save(p, "tabs-modes-more")
+
+
+# --------------------------------------------------------------------------------------------------------
 # Firefox's browser features in Browse (rows 66–95)
 
 def find_bar(p, X, Y, text="ubuntu", n="2 of 7", none=False):
@@ -3652,6 +3833,8 @@ if __name__ == "__main__":
         browser_tooltips(c)
         tabs_pic(c)
         tabs_more(c)
+        tabs_modes(c)
+        tabs_modes_more(c)
         find_reader(c)
         translate(c)
         long_press(c)

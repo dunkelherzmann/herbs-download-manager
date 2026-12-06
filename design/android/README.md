@@ -41,6 +41,8 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `browser-tooltips.png` | Long-press tooltips of History's ✕, Found on this page's ✕ and Favorites' ✎ |
 | `tabs.png` | Tabs: the tab button, Tabs listing every tab of the app (Downloads first, pages, Settings) with Close All and + New Tab over the button row, its Incognito section, Downloads after Close All with Undo, and “Tab closed” with Undo |
 | `tabs-more.png` | An incognito tab with the tab button's tooltip, the ✕ tooltip in Tabs, and Tabs ▸ Incognito with none open |
+| `tabs-modes.png` | *Proposed 2026-12-06, awaiting Herbert:* Tabs with no switch, your tabs only, Close All and + New Tab as circles; holding the tab button (violet, a tick), on Tabs and on a page's tab; incognito with none open, with the note; incognito with two open, only those |
+| `tabs-modes-more.png` | *Proposed 2026-12-06, awaiting Herbert:* holding the tab button again goes back to your tabs; 13 tabs scrolled to the list's end, clear of the circles; the long-press tooltips of Close All, New Tab, Leave and New Incognito Tab |
 | `find-reader.png` | Find in Page on the keyboard; Reader View with its strip; Reader View's Aa sheet; Find with no match (0 of 0) |
 | `translate.png` | Translate's sheet (from, to, the one-time download), the language downloading, the page translated with Show Original |
 | `long-press.png` | Long press on a link and on a picture, Android's bar for selected text, “New tab opened” with Show |

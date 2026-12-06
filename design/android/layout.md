@@ -419,6 +419,16 @@ Asked by Herbert (2026-12-03): "the browser should support tabs", then the same 
 tab (above, [97]). Each web tab is a page of its own, with its own Back and Forward, its own **Found on this page**
 list and its own ad-blocker count.
 
+**Proposed (2026-12-06, awaiting Herbert; `tabs-modes.png`, `tabs-modes-more.png`)** [111–115]: Tabs shows one mode at a
+time and the switch at the top goes: the list starts under the status bar (normal) or under the incognito strip (violet
+status bar, strip and bars, also with none open, the tab button counting 0). A long press on the tab button, from any
+tab, switches normal ↔ incognito both ways and shows Tabs in the new mode, with a haptic tick and the note "Incognito
+tabs · hold again to go back" or "Your tabs"; a tap still opens Tabs in the mode of the tab in sight. Close All, + New
+Tab, Leave (an exit glyph; dimmed with none open; no Undo) and + New Incognito Tab become 40 dp circles floating just
+above the bars, each with a long-press tooltip; Close All's glyph is two stacked tabs with an ✕, apart from a row's ✕.
+The list ends with 72 dp of room under its hint, so its last row and the hint scroll clear of the circles. TalkBack: the tab button gets the custom action "Switch to incognito
+tabs" (or "Switch to your tabs"). The text above stays until he approves.
+
 - **The tab button** [54]: a rounded square holding the number of open tabs (Downloads included), the fourth slot of
   the button row on every tab, just left of ☰, where Edge puts it. Past 99 the square shows ∞. On an incognito tab it
   counts the incognito tabs, in the violet tint. Tap: opens **Tabs**. Long press shows its tooltip only.
