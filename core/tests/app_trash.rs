@@ -469,3 +469,21 @@ fn restore_takes_a_free_name_when_a_newer_stream_holds_it_in_another_case() {
     assert_eq!(back.name, "f (2).bin");
     assert_eq!(std::fs::read(back.path.as_ref().unwrap()).unwrap(), data);
 }
+
+/// Undo, while the name is held by a download waiting in the list that hasn't been given its file yet (only its name
+/// holds the place), and "name (2)" is a file already there: it comes back as "name (3)".
+#[test]
+fn undo_skips_a_name_held_by_a_waiting_download_and_a_file_on_the_disk() {
+    let dir = folder("undo-held-waiting");
+    let m = Manager::open(&dir).unwrap();
+    m.use_trash_folder(&dir.join("system-trash"));
+    let id = idle_stream(&m, &dir, "Clip.mp4");
+    m.remove(&[id], true);
+    let waiting = m.add(NewDownload { name: Some("clip.mp4".into()), start: false, ..new("http://127.0.0.1:9/clip.mp4".into(), &dir) });
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    std::fs::write(dir.join("files").join("Clip (2).mp4"), b"TEST already here").unwrap();
+    assert_eq!(m.undo_remove(), 1);
+    let rows = m.rows();
+    assert_eq!(rows.iter().find(|r| r.id == waiting).unwrap().name, "clip.mp4");
+    assert_eq!(rows.iter().find(|r| r.id != waiting).unwrap().name, "Clip (3).mp4");
+}
