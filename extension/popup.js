@@ -6,7 +6,7 @@ const api = globalThis.browser ?? chrome;
 const $ = (id) => document.getElementById(id);
 const ask = (message) => api.runtime.sendMessage(message);
 
-const KIND = { stream: "Video stream", dash: "Video stream", "page-dash": "Video", youtube: "YouTube video", video: "Video", audio: "Sound" };
+const KIND = { stream: "Video stream", dash: "Video stream", "page-dash": "Video", youtube: "YouTube video", video: "Video", audio: "Audio" };
 
 // "2:07", "1:02:03".
 function length(seconds) {
@@ -93,7 +93,7 @@ async function show() {
   if (!tab) return;
   const state = await ask({ type: "state", tabId: tab.id }).catch(() => null);
   if (!state) return;
-  // The switch sets "Take downloads" to its own state (never flips it), and isn't redrawn while that's under way.
+  // The switch sets "Take over downloads" to its own state (never flips it), and isn't redrawn while that's under way.
   if (!switching) $("on").checked = state.on;
   $("on").disabled = !!state.aside;
   $("aside-note").hidden = !state.aside;
@@ -188,7 +188,7 @@ async function show() {
   for (const item of state.items) {
     const streamed = ["stream", "dash", "page-dash", "youtube"].includes(item.kind);
     const facts = item.kind === "page-dash"
-      ? [item.sound ? "Video with sound" : "Video", item.quality, length(item.seconds)]
+      ? [item.sound ? "Video with audio" : "Video", item.quality, length(item.seconds)]
       : item.kind === "youtube" ? [KIND.youtube, item.author, length(item.seconds)]
         : [KIND[item.kind], size(item.size)];
     const label = item.kind === "youtube" ? item.title : streamed ? tab.title || title(item, tab) : title(item, tab);
@@ -339,7 +339,7 @@ function pickers(item) {
     ? list("Quality to download", qualities.map((q) => [String(q.lines), `${q.lines}p${q.size ? ` · ${size(q.size)}` : ""}`]))
     : list("Quality to download", [["highest", "Highest"],
       ...qualities.map((q) => [String(q.lines), `${q.lines}p${q.bandwidth ? ` · ${(q.bandwidth / 1e6).toFixed(1)} Mb/s` : ""}`])]));
-  const sound = sounds.length > 1 && list("Sound to download (Auto: as in Settings)", [["*", "Auto sound"], ["", "The stream's own sound"],
+  const sound = sounds.length > 1 && list("Audio to download (Auto: as in Settings)", [["*", "Auto audio"], ["", "The stream's own audio"],
     ...sounds.map((s) => [s.language, s.name === s.language ? s.language : `${s.name} (${s.language})`])]);
   const chosen = () => {
     const c = {};
@@ -480,7 +480,7 @@ function row(tab, item, label, facts) {
     thumb = document.createElement("span");
     thumb.className = "thumb";
     thumb.setAttribute("aria-hidden", "true");
-    mark(thumb, item.kind === "audio" || item.found === "Sound" ? "sound" : "file");
+    mark(thumb, item.kind === "audio" || item.found === "Audio" ? "sound" : "file");
   }
   const body = document.createElement("div");
   body.className = "body";
@@ -672,7 +672,7 @@ function row(tab, item, label, facts) {
   main.title = {
     download: "Download it now",
     ask: "Name it, then download it now",
-    sound: "Download only its sound now (.m4a, or .mp3), as the site sends it",
+    sound: "Download only its audio now (.m4a, or .mp3), as the site sends it",
     copy: "Copy its address",
   }[action] || "Download it now";
   main.setAttribute("aria-label", `${main.title}: ${label}`);
@@ -680,7 +680,7 @@ function row(tab, item, label, facts) {
   const more = document.createElement("button");
   more.className = "more";
   more.append(icon("chevron"));
-  more.title = "More ways: Add to Queue, Sound as MP3, Copy Address";
+  more.title = "More ways: Add to Queue, Audio as MP3, Copy Address";
   more.setAttribute("aria-label", `More ways to add ${label}`);
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
@@ -704,7 +704,7 @@ function row(tab, item, label, facts) {
   // A streamed video's sound alone, as an MP3; a page's video with no sound gets none.
   if (streamed && !(item.kind === "page-dash" && item.sound === false)) {
     // Its sound as an MP3: kept as it came when it is MP3, else converted by the app at the sound's own quality.
-    entry("Sound as MP3", "Download only its sound as an MP3, converted by the app at the sound's own quality when it isn't MP3", () => add({ start: true, mp3: true }));
+    entry("Audio as MP3", "Download only its audio as an MP3, converted by the app at the audio's own quality when it isn't MP3", () => add({ start: true, mp3: true }));
   }
   // A part of a long stream: from and to (HLS streams, whose pieces say their length).
   if (item.kind === "stream") entry("Download Section…", "Download only a part of it: from one time to another (hours, minutes, seconds)", () => section());
