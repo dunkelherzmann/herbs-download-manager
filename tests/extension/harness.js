@@ -87,7 +87,8 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
         if (!tabMap.has(id)) throw new Error("no tab");
         return tabMap.get(id);
       },
-      query: async () => [...tabMap.values()].filter((t) => t.active),
+      // The active tab when asked for it (`{active: true, …}`), else every tab, as the browser answers.
+      query: async (q = {}) => [...tabMap.values()].filter((t) => !q.active || t.active),
       reload: async () => {},
       sendMessage: async (tabId, message, options = {}) => {
         toTabs.push({ tabId, frameId: options.frameId, ...message });

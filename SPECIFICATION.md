@@ -1116,6 +1116,16 @@ downloads to the app. The browser keeps a download the app doesn't take.
 - **Take downloads** is changed only by its switch: the switch sends its own state (on or off), never "the other
   one", and the setting is kept in the browser's storage, so reloading a tab, the list or the browser never changes
   it.
+- **This site** (Herbert, 2026-12-06: "some pages I don't want it capturing anything from"), a switch beside Take
+  downloads, turns the extension off for the tab's site (its host without `www.`, so `www.example.com` and
+  `example.com` are one) until it's turned on again, without disabling the extension. Off: nothing its pages play is
+  listed (what was listed goes), the page's button doesn't show on its pages and frames (it goes at once from pages
+  already open), the list doesn't look through the page (Find Files on This Page is dimmed), the right-click menu has
+  no media on this page, and the button's badge says "off" on that site's tabs. The list says "Off on example.com:
+  nothing on this site is captured." Take downloads stays apart: the browser's own downloads from that site still go
+  to the app while it is on, and right-clicking a link still offers Download Now and Add to Queue. Like Take
+  downloads it's set to its own state, never flipped, and kept in the browser's storage. A tab with no web page (the
+  browser's own pages) has no such switch.
 - Right-clicking a link, picture, video or sound offers **Download Now with Herb's Download Manager** (started at
   once) and **Add to Queue in Herb's Download Manager**. Right-clicking a page whose tab played media also offers
   **Herb's Download Manager: media on this page**, listing them (up to 20, in the list's order, as "name · kind ·
@@ -1144,8 +1154,9 @@ downloads to the app. The browser keeps a download the app doesn't take.
   when the browser closes), waits up to 30 seconds for it to answer, and the item is added and started at once
   ("Downloading"). Find Files on This Page offers **Open and Look Again** the same way.
 - The toolbar button (its icon drawn without the app icon's margin, so it's as big as other extensions' buttons)
-  opens the extension's list: **Take downloads** at the top (a switch: when off, the browser keeps its downloads and
-  the button's badge says "off"), the media the tab played (§15) and the files found on the page, each as a card,
+  opens the extension's list: **This site** and **Take downloads** at the top (switches: This site off captures
+  nothing on the tab's site; Take downloads off, the browser keeps its downloads; either way the button's badge says
+  "off"), the media the tab played (§15) and the files found on the page, each as a card,
   and a bar of tools at the bottom: **Naming Rules** (⚙) and the extension's version ("Version 1.28") on the left;
   **Select All**, **Delete All**, **Reload**, **Find Files on This Page** (🔍), the list's **order** and **Open in
   the side panel** on the right. The list looks like the app (its colors, system blue, monochrome line icons, light
@@ -1355,8 +1366,8 @@ The extension runs in the in-app browser (§16, GeckoView) under a manifest made
 `android/app/src/main/browser/android.js` standing in for what GeckoView lacks (the downloads API's events, the
 right-click menu, the toolbar button). Its requests reach the core directly, so nothing is registered with any
 browser and no native messaging is used. Taking the page's downloads is always on: a page's own download opens the New
-Download sheet with the page's cookies, address and User-Agent. Left out for now: Select All, the list's order and
-Naming Rules.
+Download sheet with the page's cookies, address and User-Agent. Left out for now: Select All, the list's order,
+Naming Rules and the list's This site switch.
 
 ## 15. Streamed video and sound
 

@@ -57,8 +57,10 @@ class El {
 
 // Loads content.js over a page holding `under` (a video, a picture) at every point. `answers(message)` is what
 // background.js answers. Returns the window's listeners, what was sent, the shadow root's parts and `fire`.
-function loadContent({ under = "video", answers = () => ({}), userAgent = "Mozilla/5.0 (Macintosh)" } = {}) {
+function loadContent({ under = "video", answers = () => ({}), userAgent = "Mozilla/5.0 (Macintosh)", hello = {} } = {}) {
   const listeners = {};
+  // What background.js sends the page (its onMessage listeners): `tell(message)`.
+  const heard = [];
   const sent = [];
   // Each ResizeObserver content.js makes, with what it watches: `resized(el)` runs those watching el.
   const resizers = [];
@@ -107,8 +109,8 @@ function loadContent({ under = "video", answers = () => ({}), userAgent = "Mozil
     addEventListener: (type, fn, options) => (listeners[type] ||= []).push({ fn, options }),
     removeEventListener: () => {},
   };
-  const chrome = { runtime: { id: "x", getURL: (p) => p, getManifest: () => ({ version: "1" }), onMessage: { addListener: () => {} },
-    sendMessage: async (m) => { sent.push(m); return m.type === "hello" ? { script: "1" } : answers(m); } } };
+  const chrome = { runtime: { id: "x", getURL: (p) => p, getManifest: () => ({ version: "1" }), onMessage: { addListener: (f) => heard.push(f) },
+    sendMessage: async (m) => { sent.push(m); return m.type === "hello" ? { script: "1", ...hello } : answers(m); } } };
   const context = vm.createContext({
     chrome, console, URL, setTimeout, clearTimeout, setInterval, clearInterval, Promise, document,
     HTMLElement, HTMLMediaElement, HTMLVideoElement, HTMLAudioElement, HTMLImageElement, HTMLEmbedElement, HTMLObjectElement,
@@ -136,7 +138,8 @@ function loadContent({ under = "video", answers = () => ({}), userAgent = "Mozil
   };
   // The person clicks `on`: the pointer goes down, up, then the click.
   const click = (on) => { fire("pointerdown", { on }); fire("mousedown", { on }); fire("pointerup", { on }); fire("mouseup", { on }); return fire("click", { on }); };
-  return { listeners, sent, host, parts, fire, click, resized };
+  const tell = (message) => heard.forEach((f) => f(message, {}, () => {}));
+  return { listeners, sent, host, parts, fire, click, resized, tell };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -351,4 +354,35 @@ test("a pop-up that grows while open (the app's words arriving) is placed again,
   width = 300;
   resized(parts.ask);
   assert.equal(parts.ask.style.left, closed, "a closed pop-up isn't placed");
+});
+
+test("on a site the list's switch turned off the button never shows, and comes back when it's turned on", async () => {
+  const { parts, fire, tell } = loadContent({ hello: { off: true } });
+  await settle();
+  fire("mousemove");
+  assert.equal(parts.dm.classList.contains("shown"), false, "off when the page starts");
+  tell({ type: "site-state", off: false });
+  fire("mousemove");
+  assert.ok(parts.dm.classList.contains("shown"), "on again: the button shows over the video");
+  tell({ type: "site-state", off: true });
+  assert.equal(parts.dm.classList.contains("shown"), false, "turned off while it showed: it goes at once");
+  fire("mousemove");
+  assert.equal(parts.dm.classList.contains("shown"), false);
+});
+
+test("a download in flight when the site is turned off brings no button back: the refusal that follows stays out of sight", async () => {
+  let answer;
+  const answers = (m) => (m.type === "page-button" ? new Promise((done) => { answer = done; }) : { ok: true });
+  const { parts, fire, click, tell } = loadContent({ under: "image", answers });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  click(parts.get);
+  await settle();
+  await settle();
+  assert.ok(answer, "the download was asked for");
+  tell({ type: "site-state", off: true });
+  answer({ ok: false, error: "turned off on this site" });
+  await settle();
+  assert.equal(parts.dm.classList.contains("shown"), false, "no red button on a site that is off");
 });

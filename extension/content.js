@@ -34,7 +34,19 @@
     host.remove();
     return true;
   }
-  api.runtime.sendMessage({ type: "hello" }).then((a) => { if (a && a.aside) { aside = true; orphaned(); } }).catch(() => {});
+  // While the list's switch has the tab's site turned off (background.js, setSite), the button doesn't show; it's told
+  // when that changes.
+  let siteOff = false;
+  api.runtime.sendMessage({ type: "hello" }).then((a) => {
+    if (a && a.aside) { aside = true; orphaned(); }
+    if (a && a.off) turnOff();
+  }).catch(() => {});
+  function turnOff() {
+    siteOff = true;
+    ask.classList.remove("open");
+    button.classList.remove("shown");
+    target = null;
+  }
   // A finger needs more than a pointer: on a touch screen the button is as big as a phone app's toolbar buttons
   // (Herbert, Android, 2026-12-03: "way too small to tap on it with a finger").
   // Asked when the button is placed. Firefox's engine on a phone can answer "(pointer: coarse)" false (W3Schools' pages
@@ -234,6 +246,11 @@
     api.runtime.sendMessage({ type: "feed-end", feed, failed }).catch(() => {});
   }
   api.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message.type === "site-state") {
+      if (message.off) turnOff();
+      else siteOff = false;
+      return false;
+    }
     if (message.type !== "blob-download") return false;
     feedBlob(message.feed, message.src);
     reply({ ok: true });
@@ -494,7 +511,7 @@
   // everything under the pointer is checked, not just the top element.
   let pending = false;
   const lookAt = (e) => {
-    if (pending || orphaned()) return;
+    if (pending || siteOff || orphaned()) return;
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
@@ -821,6 +838,8 @@
     } catch {
       answer = { ok: false, error: say("extension.button.updated", "Herb's Download Manager's extension was updated: load the page again.") };
     }
+    // The site turned off while it was asked: the button stays gone (turnOff), and the refusal with it.
+    if (siteOff) { button.className = ""; return; }
     const ok = answer && answer.ok;
     button.className = `shown ${ok ? "ok" : "bad"}`;
     const words = ok ? say("extension.button.downloading", "Downloading with Herb's Download Manager") : (answer && answer.error) || say("extension.button.noAnswer", "Herb's Download Manager didn't answer.");
