@@ -1879,7 +1879,7 @@ impl Job {
     }
 
     /// Where to send connection `id` of `src`, which got `delta` this tick, of the finished sources (`done`, each with
-    /// what its connections got) whose figure shows it slow: one with a place for it, with the fewest connections on
+    /// what its connections got) whose figure shows it slow and isn't far behind the best: one with a place for it, with the fewest connections on
     /// it or sent to it, so several falling due at once spread out, then the fastest.
     fn finished_for(&self, id: usize, src: usize, done: &[(usize, u64)], delta: u64) -> usize {
         let sources = self.sources.read().unwrap();
@@ -1904,8 +1904,10 @@ impl Job {
             let on_host = (0..sources.len()).filter(|&j| sources[j].host == sources[i].host).map(|j| active[j]).sum();
             !self.has_room(&sources[i], active[i], on_host, share, &hosts, now)
         };
+        // One far behind the best of them isn't spread to: it would look no good once the best is done again.
+        let best = done.iter().map(|d| d.1).max().unwrap_or(0);
         done.iter()
-            .filter(|d| delta * 4 < d.1)
+            .filter(|d| delta * 4 < d.1 && d.1 * 4 >= best)
             .min_by_key(|d| (full(d.0), active[d.0], std::cmp::Reverse(d.1)))
             .map_or(usize::MAX, |d| d.0)
     }
@@ -2989,6 +2991,22 @@ mod tests {
         let limit = HostLimit { cap: 1, until: Instant::now() + Duration::from_secs(60) };
         job.hosts.lock().unwrap().insert(job.source(2).host.clone(), limit);
         assert_eq!(job.finished_for(1, 1, &[(0, 100_000), (2, 200_000)], 1_000), 0);
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[tokio::test]
+    async fn slow_connections_are_not_spread_to_a_finished_source_far_behind_the_best() {
+        let spare = "http://spare.test/f.bin";
+        // A quarter of what the best one gave is still worth spreading to; less isn't.
+        assert_eq!(two_due_with_two_sources_done("quarter", 32, spare, 25_000, |_| {}).await, [0, 2]);
+        assert_eq!(two_due_with_two_sources_done("behind", 32, spare, 20_000, |_| {}).await, [0, 0]);
+        // Within a quarter of the best, but its figure doesn't show this connection slow.
+        let folder = scratch("no-better");
+        let job = job(&folder, 32);
+        add_source(&job, spare);
+        job.source(0).active.store(1, Ordering::SeqCst);
+        assert_eq!(job.finished_for(1, 1, &[(0, 100_000), (2, 50_000)], 20_000), 0);
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
     }
