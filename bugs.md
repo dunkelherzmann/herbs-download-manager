@@ -470,11 +470,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)".
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)". Fixed: the sound is joined and converted in the pieces folder and only the finished MP3 takes the name; Pause or Quit stops the conversion and keeps the pieces, and the next run finishes it under its own name.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A pause just as a download starts was lost** (*found in testing* 2026-12-05, a new stream test on the Android emulator). Pause or Quit right after a download was added, before its engine had begun, did nothing: the download ran on, and quitting gave up waiting for it. The engines now keep a pause that came first.
   - [x] Mac
   - [x] Linux
@@ -528,11 +528,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review). Fixed: before two names are compared, their accents are spelled one way, their case is folded, and the accents are spelled one way again.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **Slow-mirror handoff: a line that slows at a download's end can still cost two reconnects** (*found in review* 2026-12-05, #145's Adversary; low). With no change of speed limit, a connection tries two finished sources before their figures are forgotten (once per finished source before #145). No data is lost.
   - [ ] Mac
   - [ ] Linux

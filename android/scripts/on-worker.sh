@@ -1,19 +1,19 @@
 #!/bin/sh
 # Runs test-app.sh or test-core.sh on a worker machine's emulator instead of the Mac's: `test-app.sh --on linux …`.
-# The Mac's one emulator was the crew's bottleneck (2026-12-06) while the Linux worker, which runs an x86_64 emulator
-# with KVM, sat idle. The run takes the emulator-linux slot (slot.py: one run at a time, `slot.py status` shows the
+# The Mac's one emulator was the crew's bottleneck (2026-12-06) while the workers, which run x86_64 emulators (KVM on
+# Linux, WHPX on Windows), sat idle. The run takes the machine's slot, emulator-linux or emulator-windows (slot.py: one run at a time, `slot.py status` shows the
 # queue), then, through Master Control (mc-exec), tests the branch as pushed to origin in a folder of its own on the
 # worker (~/.cache/hdm-android-run, kept between runs so Gradle and cargo build only what changed), and exits as the
 # run there exits. Its log is copied back to android/app/build/test-app-<machine>.log.
 #   android/scripts/on-worker.sh MACHINE test-app|test-core [ARGUMENTS FOR THE SCRIPT…]
-# Only Linux: Windows can't run a fast emulator (no Windows Hypervisor Platform there).
+# Windows' shell is cmd: the run there goes to Git's sh, which runs the same scripts.
 set -u
 machine=$1 script=$2
 shift 2
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 case "$machine" in
-    linux) ;;
-    *) echo "on-worker: only linux runs the test emulator (not $machine)" >&2; exit 2 ;;
+    linux|windows) ;;
+    *) echo "on-worker: only linux and windows run the test emulator (not $machine)" >&2; exit 2 ;;
 esac
 case "$script" in
     test-app|test-core) ;;
@@ -49,9 +49,22 @@ COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
 run="rm -f /tmp/hdm-android-$script.log; cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH && git worktree prune \
 && { [ -d $DIR ] || git worktree add -q --detach $DIR $COMMIT; } && cd $DIR && git checkout -q -f --detach $COMMIT \
 && $test; s=\$?; cp $DIR/$log /tmp/hdm-android-$script.log 2>/dev/null; exit \$s"
+clean=true log="/tmp/hdm-android-$script.log"
+if [ "$machine" = windows ]; then
+    # cmd would mangle the run's quotes: it goes to Git's sh as base64. The Mac holds the slot, so the run there takes
+    # none of its own (slot.py there would need a python3, which on Windows is the Store's stand-in). Git's sh keeps
+    # /tmp in %TEMP%, where the log is fetched from.
+    # cmd stops a command line at 8191 characters, cutting its end, so the run comes last, and a cut one runs none of
+    # itself and fails: missing, it fails the length test; cut short, base64 fails (pipefail) or the { } block of the
+    # decoded run doesn't parse.
+    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s\n}\n' "$run" | base64 | tr -d '\n')"
+    run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -o pipefail -c \"[ \${#1} -gt 0 ] && echo \$1 | base64 -d | sh\" _ $run"
+    clean="exit 0"
+    log="$(mc-exec windows 'echo %TEMP%' | tr -d '\r')\\hdm-android-$script.log"
+fi
 status=0
-sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" true || status=$?
+sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" "$clean" || status=$?
 mkdir -p "$ROOT/android/app/build"
-mc-exec "$machine" --get "/tmp/hdm-android-$script.log" "$ROOT/android/app/build/$script-$machine.log" >/dev/null 2>&1 \
+mc-exec "$machine" --get "$log" "$ROOT/android/app/build/$script-$machine.log" >/dev/null 2>&1 \
     && echo "on-worker: $machine's log is android/app/build/$script-$machine.log"
 exit $status

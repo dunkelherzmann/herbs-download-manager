@@ -753,7 +753,8 @@ impl Manager {
         let tuning = self.inner.tuning.clone();
         let client = self.client.clone();
         self.handle.spawn(async move {
-            let mut mp3 = stream.as_ref().is_some_and(|s| s.choice.mp3) || format.as_ref().is_some_and(|c| c.mp3);
+            // A stream's MP3 is made before its pieces go (`media::download`); a whole file's, here.
+            let mut mp3 = format.as_ref().is_some_and(|c| c.mp3);
             let outcome = match stream {
                 Some(s) => crate::media::download::download(&client, s, running.progress.clone(), running.control.clone()).await,
                 None => transfer::download(&client, req, tuning, running.progress.clone(), running.control.clone()).await,
@@ -779,8 +780,7 @@ impl Manager {
                 }
                 (outcome, _) => outcome,
             };
-            // MP3 chosen: the saved sound (a stream's, or a whole file's taken out above) becomes an MP3 while the row
-            // shows Finishing (§15).
+            // MP3 chosen: a whole file's sound, taken out above, becomes an MP3 while the row shows Finishing (§15).
             let outcome = match outcome {
                 Outcome::Finished(path) if mp3 => {
                     running.progress.finishing.store(true, Ordering::SeqCst);

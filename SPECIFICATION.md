@@ -582,7 +582,9 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   extension's **Audio as MP3**, `hdm add --mp3` and the add request's `mp3` (MCP `mp3`). It is audio only, named
   `.mp3` from the start. Audio that already is MP3 is kept as it came, never re-encoded. Any other audio is saved
   first as audio only would save it, then converted by the shared core while the row shows Finishing, and the
-  `.m4a` goes (`core/src/media/mp3.rs`). Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
+  `.m4a` goes (`core/src/media/mp3.rs`). A stream's audio is joined and converted in its `.hdparts` folder, and only
+  the finished MP3 takes the name: Pause or Quit during the conversion stops it and keeps the pieces, and Resume (or
+  the next launch) joins and converts them again, with nothing left under the `.mp3` name meanwhile. Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
   version, built into the app from `third-party/fdk-aac`) decodes the AAC, whatever its kind: AAC-LC, and HE-AAC v1
   and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (Herbert, 2026-12-05: "Yes, add
   it"). The audio keeps its level: the loudness and dynamic-range settings AAC can carry aren't applied. LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
@@ -615,7 +617,8 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   joined over a file: when the name it's saved under (in its format, or `.mp3` once its audio proves to be MP3) is a
   file's already, or an unfinished download's, it takes a number ("Rain 2.mkv", "Tone (2).mp3"). Against the names in
   the list, case doesn't count, on every system: "show.mp4" after "Show.mp4" takes a number too, since the Mac's and
-  Windows' disks would give both one folder of pieces.
+  Windows' disks would give both one folder of pieces. Nor does how an accent is spelled ("é" as one letter or as "e"
+  and its accent), which the Mac's disk ignores too.
 - **Live streams** (a playlist with no end) are recorded: the playlist is read again about once a piece's length,
   and new pieces are added as they come. A live stream that ends finishes like any other; **Pause** ends the
   recording and saves what was recorded.

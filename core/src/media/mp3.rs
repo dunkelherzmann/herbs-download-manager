@@ -48,7 +48,7 @@ pub fn is_mp3(path: &Path) -> bool {
 }
 
 /// Decodes the first sound track of `path` (MP4 or `.m4a` holding AAC-LC, or bare ADTS AAC) whole, into memory: for
-/// tests and short sounds. `finish` converts block by block instead, so a sound of hours takes no more memory.
+/// tests and short sounds. `make` converts block by block instead, so a sound of hours takes no more memory.
 pub fn decode(path: &Path) -> Result<Sound, String> {
     let mut sound: Option<Sound> = None;
     decode_with(path, |rate, block| {
@@ -397,27 +397,7 @@ pub fn finish(path: &Path) -> Result<PathBuf, String> {
         }
         return Ok(dest);
     }
-    let mut part = dest.file_name().unwrap_or_default().to_os_string();
-    part.push(".hdpart");
-    let part = dest.with_file_name(part);
-    let cant_save = |e: &dyn std::fmt::Display| text_with("media.mp3.cantSave", &[("file", &dest.display().to_string()), ("error", &e.to_string())]);
-    // Block by block: decoded, encoded and written as it goes, so a sound of hours takes no more memory than a song.
-    let made = (|| -> Result<(), String> {
-        let mut file = Some(std::io::BufWriter::new(std::fs::File::create(&part).map_err(|e| cant_save(&e))?));
-        let mut writer: Option<Writer<std::io::BufWriter<std::fs::File>>> = None;
-        let kbps = source_kbps(path);
-        decode_with(path, |rate, block| {
-            let w = match writer.as_mut() {
-                Some(w) => w,
-                None => writer.insert(Writer::new(rate, block.len(), kbps, file.take().expect("one file"))?),
-            };
-            w.push(block)
-        })?;
-        let file = writer.ok_or_else(|| text("media.mp3.noSound"))?.end()?.into_inner().map_err(|e| cant_save(&e.error()))?;
-        file.sync_all().and_then(|_| std::fs::rename(&part, &dest)).map_err(|e| cant_save(&e))
-    })();
-    if let Err(e) = made {
-        let _ = std::fs::remove_file(&part);
+    if let Err(e) = make(path, &dest, || false) {
         keep_as_saved(path);
         return Err(e);
     }
@@ -425,6 +405,44 @@ pub fn finish(path: &Path) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(path);
     }
     Ok(dest)
+}
+
+/// Makes an MP3 of the AAC sound at `sound` and saves it as `dest` (written as `dest.hdpart`, then renamed). Block by
+/// block: decoded, encoded and written as it goes, so a sound of hours takes no more memory than a song. `stopped` is
+/// asked before each block: once it says so, the unfinished MP3 is removed and `Ok(false)` says nothing was made.
+pub fn make(sound: &Path, dest: &Path, stopped: impl Fn() -> bool) -> Result<bool, String> {
+    let part = crate::transfer::part_path(dest);
+    let cant_save = |e: &dyn std::fmt::Display| text_with("media.mp3.cantSave", &[("file", &dest.display().to_string()), ("error", &e.to_string())]);
+    let mut halted = false;
+    let made = (|| -> Result<(), String> {
+        let mut file = Some(std::io::BufWriter::new(std::fs::File::create(&part).map_err(|e| cant_save(&e))?));
+        let mut writer: Option<Writer<std::io::BufWriter<std::fs::File>>> = None;
+        let kbps = source_kbps(sound);
+        decode_with(sound, |rate, block| {
+            if stopped() {
+                halted = true;
+                return Err(String::new());
+            }
+            let w = match writer.as_mut() {
+                Some(w) => w,
+                None => writer.insert(Writer::new(rate, block.len(), kbps, file.take().expect("one file"))?),
+            };
+            w.push(block)
+        })?;
+        let file = writer.ok_or_else(|| text("media.mp3.noSound"))?.end()?.into_inner().map_err(|e| cant_save(&e.error()))?;
+        file.sync_all().and_then(|_| std::fs::rename(&part, dest)).map_err(|e| cant_save(&e))
+    })();
+    match made {
+        Ok(()) => Ok(true),
+        Err(_) if halted => {
+            let _ = std::fs::remove_file(&part);
+            Ok(false)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            Err(e)
+        }
+    }
 }
 
 /// A refused sound named `.mp3` from the start (a stream's, §15.9) isn't an MP3: it gets the name sound only gives it
