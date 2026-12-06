@@ -40,6 +40,7 @@
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Hdm"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true">
         <!-- Plain http too: the core downloads http links, and Found on this page reads their previews the same way. -->
