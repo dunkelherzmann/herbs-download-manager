@@ -177,6 +177,8 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
     let stop = control.begin();
     *progress.name.lock().unwrap() = Some(req.name.clone());
     if let Some(outcome) = transfer::stop_outcome(&stop) {
+        // A fed download stopped before it began tells the browser to stop sending.
+        super::feed::stop(&req.url);
         return outcome;
     }
     // A stream the browser fetches and hands over piece by piece (YouTube's).

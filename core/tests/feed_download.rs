@@ -232,3 +232,47 @@ fn a_fed_mp3_sound_is_saved_as_mp3_beside_an_earlier_one() {
     assert_eq!(std::fs::read(dir.join("files/Tone.mp3")).unwrap(), b"an earlier file");
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+/// Paused before its engine began, a fed download has no feed yet: the browser is told to stop at once, not to wait
+/// (it would keep offering pieces for a minute).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fed_stream_paused_before_it_begins_tells_the_browser_to_stop() {
+    let dir = common::Scratch::new("feed-paused-early");
+    let control = hd_core::transfer::control();
+    control.pause();
+    let req = hd_core::media::download::StreamRequest { url: feed::link("feed-early-1", Some(10)), mirrors: Vec::new(), folder: dir.join("files"),
+        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+    let outcome = hd_core::media::download::download(&hd_core::http::client(), req, hd_core::transfer::Progress::new(), control).await;
+    assert_eq!(outcome, hd_core::transfer::Outcome::Paused);
+    assert_eq!(feed::put("feed-early-1", 0, false, b"a piece"), Err(feed::STOPPED.into()), "the browser is told to stop sending");
+    assert_eq!(feed::end("feed-early-1", None), Err(feed::STOPPED.into()));
+    assert_eq!(feed::put("feed-never-stopped", 0, false, b"a piece"), Err(feed::WAITING.into()), "a feed not begun yet still waits");
+}
+
+/// Deleted before it began (waiting in the list), a fed download tells the browser to stop too.
+#[test]
+fn a_fed_stream_deleted_before_it_begins_tells_the_browser_to_stop() {
+    let dir = common::Scratch::new("feed-deleted-early");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let id = m.add(NewDownload { url: feed::link("feed-early-2", None), folder: dir.join("files"), name: Some("D.mp4".into()), stream: true, ..NewDownload::default() });
+    assert_eq!(feed::put("feed-early-2", 0, false, b"a piece"), Err(feed::WAITING.into()));
+    m.remove(&[id], false);
+    assert_eq!(feed::put("feed-early-2", 0, false, b"a piece"), Err(feed::STOPPED.into()), "the browser is told to stop sending");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// A fed download stopped early and then resumed takes the browser's pieces again.
+#[test]
+fn a_fed_stream_resumed_after_an_early_pause_takes_pieces_again() {
+    let dir = common::Scratch::new("feed-resumed-early");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let id = m.add(NewDownload { url: feed::link("feed-early-3", None), folder: dir.join("files"), name: Some("E.mp4".into()), stream: true, ..NewDownload::default() });
+    m.pause(&[id]);
+    m.resume(&[id]);
+    put("feed-early-3", 0, false, b"a piece");
+    m.pause(&[id]);
+    wait(&m, id, |s| matches!(s, Status::Paused));
+    assert!(m.quit(Duration::from_secs(5)));
+}

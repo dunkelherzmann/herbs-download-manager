@@ -952,6 +952,8 @@ impl Manager {
             if let Some(r) = &slot.running {
                 r.control.pause();
             }
+            // One fed by the browser that hasn't begun tells it to stop sending.
+            crate::media::feed::stop(&slot.entry.url);
         }
     }
 
@@ -999,6 +1001,9 @@ impl Manager {
         let app_trash = if what == Files::Erase { None } else { self.app_trash() };
         for r in removed.iter().filter_map(|s| s.running.as_ref()) {
             r.control.pause();
+        }
+        for s in &removed {
+            crate::media::feed::stop(&s.entry.url);
         }
         // Kept for Undo and Restore, or sent to the Trash with its file, a running download is first let stop and save
         // where it got to: its task holds the other reference to `Running` until it has (on Windows an open file

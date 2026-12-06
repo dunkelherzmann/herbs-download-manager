@@ -485,11 +485,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up. Fixed in the shared core: a fed download paused or deleted before its engine began now answers the browser's next piece with "stopped", and the extension stops at once. Resumed, it takes pieces again. Tests: three new cases in `core/tests/feed_download.rs` (the pause and delete ones failed first).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it. The loop is now `work::answers`, which `AddLinks::poll` calls; a test there has 3,000 answers land while it looks. With the second look put back it lost 23 to 35 answers in each of 5 runs; as it is, 20 runs out of 20 passed.
   - [x] Mac
   - [x] Linux
