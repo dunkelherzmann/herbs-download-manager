@@ -55,6 +55,8 @@ if [ -n "$SECOND" ] && [ "\${shard%/*}" = 0 ]; then
     echo "second exit $?" >>"$LOG"
 fi
 [ "$shard" = "$FAIL_SHARD" ] && exit 4
+# A lock on the results left by a holder killed outright, while the run goes.
+[ -n "$STALE_LOCK" ] && [ "\${shard%/*}" = 0 ] && mkdir -p "$WORKTREE/.build/mutants/adding"
 mkdir -p "$out/mutants.out"
 [ -z "$skip" ] && printf '{"outcomes":[{"scenario":"Baseline","phase_results":[{"phase":"Build","duration":9},{"phase":"Test","duration":40.2}]}]}' >"$out/mutants.out/outcomes.json"
 if [ -n "$STOP" ]; then
@@ -85,8 +87,12 @@ case "$*" in *ww*) width=1- ;; *) width=1-\${COLUMNS:-} ;; esac
     { print }' | cut -c"$width"
 `;
 
-const slot = `import os, subprocess, sys
+// BUSY names a slot someone else holds for a minute, far longer than the run: whoever queues for it waits.
+const slot = `import os, subprocess, sys, time
 log = os.environ["LOG"]
+if os.environ.get("BUSY") == sys.argv[2]:
+    open(log, "a").write("busy %s\\n" % sys.argv[2])
+    time.sleep(60)
 open(log, "a").write("take %s %s\\n" % (sys.argv[2], sys.argv[sys.argv.index("--who") + 1]))
 if os.environ.get("ORPHAN"):  # the script is force-killed while this chunk still waits for the slot
     import signal, time
@@ -163,9 +169,9 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
             }
         }
         const fake = path.join(dir, "workers");
-        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
-        for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS", "MUTANTS_REMOTE"]) if (!(name in env)) delete clean[name];
-        const start = (vars) => spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: vars });
+        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
+        for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS", "MUTANTS_REMOTE", "MUTANTS_LOCK_WAIT"]) if (!(name in env)) delete clean[name];
+        const start = (vars) => spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: vars, timeout: 120e3 });
         const snapshots = () => fs.readdirSync(tmp).filter((name) => name.startsWith("hdm-mutants.")).sort();
         const run = start(clean);
         const left = snapshots();
@@ -395,8 +401,9 @@ test("with the workers, every chunk runs once on the Mac, Linux or Windows, each
     assert.equal(r.status, 0, r.out);
     assert.equal(r.caught.length + r.missed.length, 60, r.log.join("\n"));
     assert.equal(new Set([...r.caught, ...r.missed]).size, 60);
-    const shards = [...ran(r).map((l) => l.split(" ")[1]), ...macRuns(r).map((l) => l.split(" ").pop())];
+    const shards = r.log.filter((l) => l.startsWith("run ")).map((l) => l.split(" ")[1]);
     assert.equal(shards.length, 12, r.log.join("\n"));
+    assert.equal(new Set(shards).size, 12, r.log.join("\n"));
     for (const machine of ["linux", "windows"]) {
         assert.ok(ran(r).some((l) => l.startsWith(machine + " ")), `no chunk on ${machine}:\n${r.log.join("\n")}`);
         assert.ok(r.log.some((l) => l.startsWith(`take ${machine} mutants.sh `)), `${machine}'s slot never taken`);
@@ -439,6 +446,30 @@ test("the workers aren't used for a branch that isn't pushed as it is here, nor 
         assert.deepEqual(r.log.filter((l) => /^(linux|windows) /.test(l)), [], r.log.join("\n"));
         assert.equal(r.caught.length + r.missed.length, 12);
         if (why) assert.match(r.out, why);
+    }
+});
+
+test("a worker whose slot stays busy takes no chunk and doesn't hold the run up", posix, () => {
+    const began = Date.now();
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.1", BUSY: "linux" } });
+    assert.ok(Date.now() - began < 40e3, `the run waited for linux's slot:\n${r.log.join("\n")}`);
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.log.includes("busy linux"), r.log.join("\n"));
+    const shards = r.log.filter((l) => l.startsWith("run ")).map((l) => l.split(" ")[1]);
+    assert.equal(shards.length, 12, r.log.join("\n"));
+    assert.equal(new Set(shards).size, 12);
+    assert.equal(r.caught.length + r.missed.length, 60);
+    assert.ok(!ran(r).some((l) => l.startsWith("linux ")), r.log.join("\n"));
+    assert.ok(r.log.includes("linux clean"), `linux's checkout left behind:\n${r.log.join("\n")}`);
+    assert.match(r.out, /chunks: mac \d+, linux 0, windows \d+/);
+});
+
+test("a lock on the results left by a killed holder is broken, and the run ends with every result", posix, () => {
+    for (const workers of [false, true]) {
+        const r = mutants(60, { branch: true, pushed: true, workers, env: { STALE_LOCK: "1", MUTANTS_LOCK_WAIT: "2" } });
+        assert.equal(r.status, 0, r.out);
+        assert.equal(r.caught.length + r.missed.length, 60, r.log.join("\n"));
+        assert.equal(new Set([...r.caught, ...r.missed]).size, 60);
     }
 });
 

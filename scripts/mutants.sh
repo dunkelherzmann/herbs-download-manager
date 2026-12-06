@@ -18,7 +18,8 @@
 # logs are in .build/mutants/chunks/ (MUTANTS_OUT moves .build/mutants). Needs `cargo install --locked cargo-mutants`.
 # The Linux and Windows workers take chunks too, through Master Control (mc-exec), each in its machine's slot (linux,
 # windows): each checks out the pushed commit and takes the next chunk no one has taken, so a long run ends sooner, and
-# their results join the Mac's in the one report. Each machine runs its own baseline (its own time limit). A worker
+# their results join the Mac's in the one report. A machine takes its chunk only once it has its slot, so one whose slot
+# is busy holds none back; once every chunk is taken, a lane still waiting for its slot is stopped. Each machine runs its own baseline (its own time limit). A worker
 # that can't be reached or fails a chunk leaves the run and gives the chunk back. Workers need the branch pushed as it
 # is here and the same cargo-mutants as the Mac; MUTANTS_REMOTE=0 keeps the run on the Mac. Linux runs this script's
 # chunk with its watchdog; Windows runs scripts/mutants-job.py, whose job object caps each process at MUTANTS_MEM_GB.
@@ -47,6 +48,7 @@ whole() {
 whole MUTANTS_MEM_GB "${MUTANTS_MEM_GB:-4}" 0
 whole MUTANTS_CHUNK "${MUTANTS_CHUNK:-5}" 1
 whole MUTANTS_JOBS "${MUTANTS_JOBS:-1}" 1
+whole MUTANTS_LOCK_WAIT "${MUTANTS_LOCK_WAIT:-120}" 1
 
 # A chunk whose script was force-killed (its trap never ran) must not run on, or start once its slot comes.
 orphaned() { [ -n "${MUTANTS_OWNER:-}" ] && ! kill -0 "$MUTANTS_OWNER" 2>/dev/null; }
@@ -117,6 +119,56 @@ if [ "${1:-}" = --chunk ]; then
     exit
 fi
 
+# FILE: the chunk number FILE holds, if it holds one.
+knum() {
+    kn="$(cat "$1" 2>/dev/null)"
+    case $kn in ""|*[!0-9]*) return 1 ;; esac
+    echo "$kn"
+}
+# TEXT K: TEXT with every @K@ made K.
+fill() {
+    ft=$1 fo=""
+    while :; do
+        case $ft in
+            *@K@*) fo="$fo${ft%%@K@*}$2" ft=${ft#*@K@} ;;
+            *) printf '%s' "$fo$ft"; return ;;
+        esac
+    done
+}
+
+# OUT CHUNKS KFILE -- CMD...: run by slot.py once a lane has its slot, so a lane waiting for its slot holds no chunk.
+# Takes the first chunk no machine has taken (mkdir is atomic), writes its number to KFILE and runs CMD with every @K@
+# made that number. Exits 99 with no KFILE when no chunk is left, the run has stopped or the lane was told to stop
+# (KFILE's .off): KFILE holds "?" before the .off is read, so the run, which writes the .off before it reads KFILE,
+# never stops a lane between its claim and its KFILE.
+if [ "${1:-}" = --claim ]; then
+    out=$2 n=$3 kfile=$4
+    shift 4
+    [ "${1:-}" = -- ] && shift
+    orphaned && exit 143
+    echo "?" >"$kfile"
+    if [ -f "$out/stop" ] || [ -f "${kfile%.k}.off" ]; then rm -f "$kfile"; exit 99; fi
+    i=0
+    while [ "$i" -lt "$n" ]; do
+        if mkdir "$out/claims/$i" 2>/dev/null; then
+            rm -rf "$out/chunks/$i"
+            mkdir -p "$out/chunks/$i"
+            echo "$i" >"$kfile"
+            c=$#
+            while [ "$c" -gt 0 ]; do
+                a="$(fill "$1" "$i")"
+                shift
+                set -- "$@" "$a"
+                c=$(( c - 1 ))
+            done
+            exec "$@"
+        fi
+        i=$(( i + 1 ))
+    done
+    rm -f "$kfile"
+    exit 99
+fi
+
 BASE="${MUTANTS_BASE:-origin/main}"
 OUT="${MUTANTS_OUT:-$ROOT/.build/mutants}"
 mkdir -p "$OUT"
@@ -156,32 +208,54 @@ SNAPSHOT=""
 child=""
 pending=""
 lanes=""
+# The lock on the run's results. A holder keeps it for milliseconds and lets it go on the way out (its traps call
+# release); one left by a holder killed outright is broken after MUTANTS_LOCK_WAIT seconds.
+holding=""
+lock() {
+    waited=0
+    until mkdir "$OUT/adding" 2>/dev/null; do
+        waited=$(( waited + 1 ))
+        if [ "$waited" -gt "${MUTANTS_LOCK_WAIT:-120}" ]; then
+            rmdir "$OUT/adding" 2>/dev/null
+            waited=0
+        fi
+        sleep 1
+    done
+    holding=1
+}
+release() {
+    [ -n "$holding" ] && rmdir "$OUT/adding" 2>/dev/null
+    holding=""
+}
 # DIR: adds a chunk's results and logs to the run's, one chunk at a time (the workers' lanes add theirs meanwhile).
 add_results() {
-    until mkdir "$OUT/adding" 2>/dev/null; do sleep 1; done
+    lock
     for list in caught missed timeout unviable; do
         [ -f "$1/mutants.out/$list.txt" ] && cat "$1/mutants.out/$list.txt" >>"$R/$list.txt"
     done
     [ -f "$1/run.log" ] && cat "$1/run.log" >>"$OUT/run.log"
     [ -f "$1/memory.log" ] && cat "$1/memory.log" >>"$OUT/memory.log"
-    rmdir "$OUT/adding"
+    release
 }
-# The Mac's chunk: after it, and on the way out of a stopped one.
+# The Mac's chunk: after it, and on the way out of a stopped one (the one its mac.k names).
 collect() {
+    [ -z "$pending" ] && ck="$(knum "$OUT/mac.k")" && pending="$OUT/chunks/$ck"
     [ -n "$pending" ] || return 0
     add_results "$pending"
     pending=""
 }
-# The workers' lanes stop their runs there and remove their checkouts.
+# The workers' lanes (PID:MACHINE each) stop their runs there and remove their checkouts.
 stop_lanes() {
     [ -n "$lanes" ] || return 0
+    pids=""
+    for lane in $lanes; do pids="$pids ${lane%%:*}"; done
     # shellcheck disable=SC2086
-    kill $lanes 2>/dev/null
+    kill $pids 2>/dev/null
     # shellcheck disable=SC2086
-    wait $lanes 2>/dev/null
+    wait $pids 2>/dev/null
     lanes=""
 }
-trap 'stop_lanes; collect; rm -rf "$OUT/run.pid" ${SNAPSHOT:+"$SNAPSHOT"}' EXIT
+trap 'release; stop_lanes; collect; rm -rf "$OUT/run.pid" ${SNAPSHOT:+"$SNAPSHOT"}' EXIT
 trap '[ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null; exit 130' INT TERM HUP
 case "${1:-}" in
     --all) shift ;;
@@ -200,7 +274,7 @@ if ! listed="$(cargo mutants --package "$PACKAGE" --list "$@" 2>"$OUT/run.log")"
     exit 1
 fi
 total=$(printf '%s' "$listed" | grep -c .)
-rm -rf "$R" "$R.old" "$OUT/chunks" "$OUT/claims" "$OUT/stop" "$OUT/adding" "$OUT"/*-left.log
+rm -rf "$R" "$R.old" "$OUT/chunks" "$OUT/claims" "$OUT/stop" "$OUT/adding" "$OUT"/*-left.log "$OUT"/*-chunk.log "$OUT"/*.k "$OUT"/*.off
 if [ "$total" = 0 ]; then
     echo "mutants: nothing to mutate in $PACKAGE's changes"
     exit 0
@@ -240,6 +314,16 @@ claim() {
     done
     return 1
 }
+# MACHINE: whether a chunk is still free for MACHINE, before it queues for its slot (the claim itself is made there).
+free() {
+    [ -f "$OUT/stop" ] || [ -f "$OUT/$1.off" ] && return 1
+    i=0
+    while [ "$i" -lt "$chunks" ]; do
+        [ -d "$OUT/claims/$i" ] || return 0
+        i=$(( i + 1 ))
+    done
+    return 1
+}
 # DIR: cargo-mutants' own rule, three times the baseline's test time, at least 20 s. Unread, every chunk runs it.
 baseline_timeout() {
     python3 -I -c 'import json, math, sys
@@ -252,26 +336,40 @@ for o in json.load(open(sys.argv[1]))["outcomes"]:
 # ARGS...: the Mac's chunks. Its first chunk tests the unchanged tree and sets the time limit; the later ones reuse it.
 timeout=""
 mac_lane() {
-    while k=$(claim); do
-        dir="$OUT/chunks/$k"
-        rm -rf "$dir"
-        mkdir -p "$dir"
-        pending=$dir
+    while :; do
         if [ -n "$timeout" ]; then limit="--baseline skip --timeout $timeout"; else limit="--timeout-multiplier 3"; fi
         if [ -n "$SNAPSHOT" ]; then
+            free mac || return 0
+            rm -f "$OUT/mac.k"
             # shellcheck disable=SC2086
-            SLOT_HELD=1 MUTANTS_OWNER=$$ python3 "$SLOT" run mac --gb $(( ${MUTANTS_JOBS:-1} * 4 )) --who "mutants.sh $branch $(( k + 1 ))/$chunks" -- \
-                sh "$tree/scripts/mutants.sh" --chunk "$dir" --shard "$k/$chunks" $limit "$@" &
+            SLOT_HELD=1 MUTANTS_OWNER=$$ python3 "$SLOT" run mac --gb $(( ${MUTANTS_JOBS:-1} * 4 )) --who "mutants.sh $branch" -- \
+                sh "$tree/scripts/mutants.sh" --claim "$OUT" "$chunks" "$OUT/mac.k" -- \
+                sh "$tree/scripts/mutants.sh" --chunk "$OUT/chunks/@K@" --shard "@K@/$chunks" $limit "$@" &
             child=$!
             wait "$child"
             code=$?
             child=""
+            if ! k="$(knum "$OUT/mac.k")"; then
+                [ "$code" = 99 ] && return 0
+                : >"$OUT/stop"
+                stop_lanes
+                echo "mutants: the Mac's slot failed (exit $code) before a chunk; the earlier chunks' results are in $R"
+                exit 1
+            fi
+            dir="$OUT/chunks/$k"
+            pending=$dir
         else
+            k=$(claim) || return 0
+            dir="$OUT/chunks/$k"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            pending=$dir
             # shellcheck disable=SC2086
             cargo_run "$dir" --shard 0/1 $limit "$@"
             code=$?
         fi
         collect
+        rm -f "$OUT/mac.k"
         echo mac >"$dir/machine"
         # cargo-mutants exits 2 when mutants were missed and 3 on timeouts; that's a report, not a failure.
         case $code in
@@ -310,13 +408,14 @@ remote_lane() {
         setup="cd ~/Projects/herbs-download-manager && git fetch -q origin $branch; rm -rf $base $base.out; git worktree prune; git worktree add -q --detach $base $commit && mkdir -p $base.out && PATH=\$HOME/.cargo/bin:\$PATH cargo mutants --version"
         clean="cd ~/Projects/herbs-download-manager && git worktree remove --force $base; rm -rf $base $base.out $base.diff; git worktree prune"
     fi
-    rcmd="" rjob=""
+    kfile="$OUT/$m.k" rtpl="" rjob=""
+    # A chunk it was running is stopped there by its command: the template with the number its KFILE holds.
     stop_remote() {
         [ -n "$rjob" ] && kill "$rjob" 2>/dev/null && wait "$rjob" 2>/dev/null
-        [ -n "$rcmd" ] && python3 "$ROOT/scripts/stop-check-jobs.py" "$m" --command "$rcmd" >/dev/null 2>&1
+        [ -n "$rtpl" ] && rk="$(knum "$kfile")" && python3 "$ROOT/scripts/stop-check-jobs.py" "$m" --command "$(fill "$rtpl" "$rk")" >/dev/null 2>&1
         mc-exec "$m" "$clean" >/dev/null 2>&1
     }
-    trap 'stop_remote; exit 143' TERM INT HUP
+    trap 'release; stop_remote; exit 143' TERM INT HUP
     said="$(mc-exec "$m" --timeout 1200 "$setup" 2>&1)"
     code=$?
     ver="$(printf '%s\n' "$said" | tr -d '\r' | tail -1)"
@@ -343,22 +442,32 @@ remote_lane() {
         rargs="$rargs \"$a\""
     done
     t=""
-    while k=$(claim); do
-        d="$OUT/chunks/$k"
-        rm -rf "$d"
-        mkdir -p "$d"
+    while free "$m"; do
         if [ -n "$t" ]; then limit="--baseline skip --timeout $t"; else limit="--timeout-multiplier 3"; fi
-        rout="$base.out$sep$k"
+        rout="$base.out$sep@K@"
         if [ "$kind" = windows ]; then
-            rcmd="cd /d $base && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard $k/$chunks $limit$rargs"
+            rtpl="cd /d $base && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
         else
-            rcmd="cd $base && PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard $k/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
+            rtpl="cd $base && PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
         fi
-        python3 "$SLOT" run "$m" --who "mutants.sh $branch $m $(( k + 1 ))/$chunks" -- mc-exec "$m" --timeout 3600 "$rcmd" >"$d/worker.log" 2>&1 &
+        rm -f "$kfile"
+        MUTANTS_OWNER=$$ python3 "$SLOT" run "$m" --who "mutants.sh $branch $m" -- \
+            sh "$tree/scripts/mutants.sh" --claim "$OUT" "$chunks" "$kfile" -- mc-exec "$m" --timeout 3600 "$rtpl" >"$OUT/$m-chunk.log" 2>&1 &
         rjob=$!
         wait "$rjob"
         code=$?
         rjob=""
+        if ! k="$(knum "$kfile")"; then
+            [ "$code" = 99 ] && break
+            mv "$OUT/$m-chunk.log" "$OUT/$m-left.log"
+            say "left the run: its slot failed (exit $code) before a chunk (see $OUT/$m-left.log)"
+            stop_remote
+            trap - TERM INT HUP
+            return
+        fi
+        d="$OUT/chunks/$k"
+        rout="$(fill "$rout" "$k")"
+        mv "$OUT/$m-chunk.log" "$d/worker.log"
         got=""
         case $code in
             0|2|3) mc-exec "$m" --get "$rout.tar" "$d/chunk.tar" >>"$d/worker.log" 2>&1 && tar -xf "$d/chunk.tar" -C "$d" && rm -f "$d/chunk.tar" && got=1 ;;
@@ -369,12 +478,13 @@ remote_lane() {
             rmdir "$OUT/claims/$k"
             say "left the run: chunk $(( k + 1 ))/$chunks ended with exit $code there (see $OUT/$m-left.log); the others take it"
             stop_remote
-            rcmd=""
+            rm -f "$kfile"
             trap - TERM INT HUP
             return
         fi
         echo "$m" >"$d/machine"
         add_results "$d"
+        rm -f "$kfile"
         [ -z "$t" ] && t="$(baseline_timeout "$d")"
     done
     trap - TERM INT HUP
@@ -395,17 +505,31 @@ if [ "$chunks" -gt 1 ] && [ "${MUTANTS_REMOTE:-1}" != 0 ]; then
     else
         commit="$(git rev-parse HEAD)"
         remote_lane "$LINUX_MACHINE" linux "$@" &
-        lanes="$!"
+        lanes="$!:$LINUX_MACHINE"
         remote_lane "$WINDOWS_MACHINE" windows "$@" &
-        lanes="$lanes $!"
+        lanes="$lanes $!:$WINDOWS_MACHINE"
     fi
 fi
 mac_lane "$@"
 if [ -n "$lanes" ]; then
+    # Every chunk is taken: a lane still waiting for its slot is told to stop (its .off) and stopped, and the run waits
+    # only for the chunks being run. The .off comes before the look at the lane's KFILE (see --claim).
+    while [ -n "$lanes" ]; do
+        running=""
+        for lane in $lanes; do
+            pid=${lane%%:*} m=${lane#*:}
+            : >"$OUT/$m.off"
+            if ! kill -0 "$pid" 2>/dev/null || [ ! -f "$OUT/$m.k" ]; then
+                kill "$pid" 2>/dev/null
+                wait "$pid" 2>/dev/null
+            else
+                running="$running $lane"
+            fi
+        done
+        lanes=${running# }
+        [ -n "$lanes" ] && sleep 2
+    done
     # Chunks a worker gave back after the Mac's last one go to the Mac.
-    # shellcheck disable=SC2086
-    wait $lanes
-    lanes=""
     mac_lane "$@"
     tally=""
     for machine in mac "$LINUX_MACHINE" "$WINDOWS_MACHINE"; do
