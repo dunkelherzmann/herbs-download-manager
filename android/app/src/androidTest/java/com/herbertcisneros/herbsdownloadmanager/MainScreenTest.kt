@@ -185,11 +185,11 @@ class MainScreenTest : Base() {
                 rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo().let(::assertWhole)
                 assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No downloads yet", useUnmergedTree = true)).layoutInput.style.textAlign)
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("No sign-ins yet")
+                waitFor("No site logins yet")
                 val text = rule.onNodeWithTag("empty-text", useUnmergedTree = true)
                 text.performScrollTo()
                 assertWhole(text)
-                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No sign-ins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
+                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No site logins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
             }
         }
     }
@@ -284,8 +284,8 @@ class MainScreenTest : Base() {
         fontScale(2f) {
             narrowPhone {
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Saved sign-ins are locked")
-                assertWhole(rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true))
+                waitFor("Saved site logins are locked")
+                assertWhole(rule.onNodeWithText("Saved site logins are locked", substring = true, useUnmergedTree = true))
             }
         }
     }
@@ -306,7 +306,7 @@ class MainScreenTest : Base() {
             try {
                 size("1080x1300") { it < 520 }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Saved sign-ins are locked")
+                waitFor("Saved site logins are locked")
                 rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("Delete"))
                 // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
                 val delete = rule.onNodeWithText("Delete").fetchSemanticsNode()
@@ -326,7 +326,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Lock").performClick()
         waitFor("locked")
         rule.waitForIdle()
-        rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
+        rule.onNodeWithText("Saved site logins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
     }
 
     /** A new window (the phone turned) keeps the place in a long list of sign-ins. */
@@ -417,7 +417,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
         rule.onNodeWithText("Delete the files for good").assertIsSelected()
-        rule.onNodeWithText("Remove only the entries").performClick()
+        rule.onNodeWithText("Remove from list only").performClick()
         rule.onNodeWithTag("confirm-delete").performClick()
         waitFor("1 removed")
         rule.onNodeWithText("small.bin").assertDoesNotExist()

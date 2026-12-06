@@ -368,7 +368,7 @@ fn sound_only_of_a_stream_with_no_sound_says_so() {
     joiner.sound_only();
     add_playlist(&mut joiner, &url);
     let err = joiner.finish(&dir.join("out.m4a")).unwrap_err();
-    assert_eq!(err.to_string(), "This stream has no sound to save");
+    assert_eq!(err.to_string(), "This stream has no audio to save");
 }
 
 /// The subtitles a master offers for `languages`, read from their WebVTT files, as the download does.

@@ -864,7 +864,7 @@ pub fn played_is_playlist(seen: String) -> bool {
 pub fn scan_needs_player(scan: PageScan) -> bool {
     // The words are the ones `scan_page` made, in the language in use then (or English).
     let (video, sound) = (hd_core::language::text("media.kind.video"), hd_core::language::text("media.kind.audio"));
-    !scan.found.iter().any(|f| f.stream || f.kind == "Video" || f.kind == "Sound" || f.kind == video || f.kind == sound)
+    !scan.found.iter().any(|f| f.stream || f.kind == "Video" || f.kind == "Audio" || f.kind == video || f.kind == sound)
 }
 
 /// The video a YouTube link names, when it names one (§15): the app opens it out of sight with `youtube_script` and
