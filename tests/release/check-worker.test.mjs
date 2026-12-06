@@ -49,3 +49,43 @@ test("check.sh runs both machines through it, each removing its own folder", () 
     assert.match(text, /git worktree remove --force \/tmp\/\$DIR/);
     assert.match(text, /git worktree remove --force %TEMP%\\\\\$DIR/);
 });
+
+// A TERM that comes just after the run started, before Master Control lists its job: the first look finds nothing,
+// and the mctl call still on its way starts the run. check-worker.sh looks a second time after a moment and stops it.
+test("a run stopped before its job is listed is looked for again and stopped", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-worker-term-"));
+    try {
+        const calls = path.join(dir, "calls");
+        const write = (name, text) => fs.writeFileSync(path.join(dir, name), text, { mode: 0o755 });
+        // mc-exec: the run waits until it is killed; the clean-up exits 0.
+        write("mc-exec", '#!/bin/sh\necho "mc-exec $1 $2" >>"$CALLS"\ncase "$2" in run*) exec sleep 30;; esac\nexit 0\n');
+        // mctl: its first jobs call lists nothing (the job isn't there yet), later ones list the run.
+        write("mctl", `#!/bin/sh
+echo "mctl $2 $3" >>"$CALLS"
+case "$3" in
+jobs) if [ -e "$CALLS.listed" ]; then echo '{"jobs":[{"id":"j1","state":"running","command":"run:0"}]}'
+      else : >"$CALLS.listed"; echo '{"jobs":[]}'; fi;;
+kill) echo '{"state":"killed"}';;
+esac
+`);
+        const { spawn } = await import("node:child_process");
+        const child = spawn("sh", [script, "linux", "run:0", "clean:0"], {
+            env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS: calls, MCTL: path.join(dir, "mctl"), HDM_STOP_RECHECK: "0.2" },
+        });
+        let said = "";
+        child.stdout.on("data", (d) => { said += d; });
+        const started = Date.now();
+        while (!(fs.existsSync(calls) && fs.readFileSync(calls, "utf8").includes("mc-exec linux run:0"))) {
+            assert.ok(Date.now() - started < 10000, "the run never started");
+            await new Promise((r) => setTimeout(r, 20));
+        }
+        child.kill("SIGTERM");
+        const status = await new Promise((r) => child.on("exit", (code) => r(code)));
+        assert.equal(status, 143);
+        assert.deepEqual(fs.readFileSync(calls, "utf8").trim().split("\n"),
+            ["mc-exec linux run:0", "mctl linux jobs", "mctl linux jobs", "mctl linux kill", "mc-exec linux clean:0"]);
+        assert.match(said, /stopped job j1 on linux/);
+    } finally {
+        fs.rmSync(dir, { recursive: true });
+    }
+});

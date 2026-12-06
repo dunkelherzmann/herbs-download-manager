@@ -179,7 +179,8 @@ for (const [args, code, stopped] of [
 
 test("check-worker.sh stops everything only with --alone, and by its own command when stopped", () => {
     const text = fs.readFileSync(script, "utf8");
-    assert.deepEqual(text.match(/python3 "\$jobs" "\$machine"[^|]*/g).map((s) => s.trim()),
-        ['python3 "$jobs" "$machine" --command "$run"', 'python3 "$jobs" "$machine" --all']);
+    // Stopped, it looks for its own command (twice when the first look finds nothing); --all only with --alone.
+    assert.deepEqual([...text.matchAll(/python3 "\$jobs" "\$machine" (--\w+(?: "\$run")?)/g)].map((m) => m[1]),
+        ['--command "$run"', '--command "$run"', '--all']);
     assert.match(text, /if \[ "\$alone" = --alone \]; then\n\s*python3 "\$jobs" "\$machine" --all/);
 });
