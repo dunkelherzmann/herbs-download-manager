@@ -420,6 +420,68 @@ fn mp3_chosen_converts_aac_sound_and_keeps_mp3_sound_as_it_came() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// Quitting while a stream's sound is being made an MP3 (bugs.md, "Quitting while a stream is converted to MP3"):
+/// nothing but an MP3 is ever under its `.mp3` name, its pieces stay, and the next launch finishes it under that
+/// same name, not beside a leftover as "(2)".
+#[test]
+fn quitting_while_a_stream_becomes_an_mp3_keeps_its_pieces_and_the_next_launch_finishes_it() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    // A long sound (the test stream over and over), so making its MP3 takes a while.
+    let base = fixtures().join("h264-ts");
+    let count = (0..).take_while(|n| base.join(format!("s{n}.ts")).exists()).count();
+    let mut list = String::from("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n");
+    for round in 0..100 {
+        if round > 0 {
+            list.push_str("#EXT-X-DISCONTINUITY\n");
+        }
+        for n in 0..count {
+            list.push_str(&format!("#EXTINF:2.000000,\nr{round}-s{n}.ts\n"));
+            s.put(&format!("/long/r{round}-s{n}.ts"), MockFile::new(std::fs::read(base.join(format!("s{n}.ts"))).unwrap()));
+        }
+    }
+    list.push_str("#EXT-X-ENDLIST\n");
+    s.put("/long/index.m3u8", MockFile::new(list.into_bytes()));
+    let dir = folder("mp3-quit");
+    let files = dir.join("files");
+    let (mp3, parts) = (files.join("TEST quit.mp3"), files.join("TEST quit.mp3.hdparts"));
+    let m = Manager::open(&dir).unwrap();
+    let choice = Some(hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/long/index.m3u8"), folder: files.clone(), name: Some("TEST quit.mp4".into()),
+                                 connections: 4, start: true, choice, ..NewDownload::default() });
+    // Joined and being converted: its sound is under its name, or the pieces are gone, or the encoder's unfinished
+    // MP3 is in the pieces folder.
+    let converting = || {
+        mp3.exists() || !parts.exists() || std::fs::read_dir(&parts).is_ok_and(|e| e.flatten().any(|e| e.file_name().to_string_lossy().ends_with(".mp3.hdpart")))
+    };
+    let until = Instant::now() + Duration::from_secs(60);
+    while pieces_in(&parts) == 0 {
+        assert!(Instant::now() < until, "no pieces fetched: {:?}", status(&m, id));
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    while !converting() {
+        assert!(Instant::now() < until && status(&m, id) != Status::Finished, "never seen converting: {:?}", status(&m, id));
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!mp3.exists() || hd_core::media::mp3::is_mp3(&mp3), "the unconverted sound is under the .mp3 name");
+    assert!(pieces_in(&parts) > 0, "the pieces are kept until the MP3 is made");
+
+    // Quit mid-conversion: it stops at once, and leaves the pieces and nothing under the name.
+    assert!(m.quit(Duration::from_secs(5)));
+    assert!(!mp3.exists(), "nothing under the .mp3 name after quitting");
+    assert!(pieces_in(&parts) > 0, "the pieces stay for the next launch");
+    drop(m);
+
+    // The next launch finishes it, under its own name.
+    let m = Manager::open(&dir).unwrap();
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().path.as_deref(), Some(mp3.as_path()));
+    assert!(hd_core::media::mp3::is_mp3(&mp3));
+    let names: Vec<_> = std::fs::read_dir(&files).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(names, ["TEST quit.mp3"], "one MP3, its pieces gone");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 /// The language of each subtitle track (`sbtl` handler) in an MP4, as ffprobe would list them.
 fn subtitle_languages(mp4: &[u8]) -> Vec<String> {
     let mut out = Vec::new();

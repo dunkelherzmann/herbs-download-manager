@@ -583,13 +583,59 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
             }
         }
     }
-    let (dest2, parts2) = (dest.clone(), parts.clone());
-    let joined = tokio::task::spawn_blocking(move || join_parts(&sources, &inits, &keys, &parts2, &dest2, sound_only, mkv, subtitles))
+    // MP3 chosen: the sound is joined and made an MP3 in the pieces folder, and only the MP3 is given the name, so a
+    // quit or a crash before it's made leaves the pieces to finish from, and nothing under the name (§15.9).
+    let mp3 = req.choice.mp3;
+    let into = if mp3 { parts.join("sound.m4a") } else { dest.clone() };
+    let parts2 = parts.clone();
+    let joined = tokio::task::spawn_blocking(move || join_parts(&sources, &inits, &keys, &parts2, &into, sound_only, mkv, subtitles))
         .await
         .map_err(|e| crate::language::text_with("media.joinStopped", &[("error", &e.to_string())]))??;
+    let joined = if mp3 {
+        match as_mp3(joined, &dest, &parts, stop).await? {
+            Some(saved) => saved,
+            None => return Ok(transfer::stop_outcome(stop).unwrap_or(Outcome::Paused)),
+        }
+    } else {
+        joined
+    };
     progress.size.store(std::fs::metadata(&joined).map(|m| m.len()).unwrap_or(0), Ordering::SeqCst);
     let _ = std::fs::remove_dir_all(&parts);
     Ok(Outcome::Finished(joined))
+}
+
+/// The sound joined in the pieces folder, saved as the MP3 `dest`: moved there as it is when it's MP3 already, else
+/// made one there. `None` when stopping came first: the joined sound goes, and the pieces stay to join again. A sound
+/// the encoder refuses is saved as it is (`.m4a`) and the reason given; its pieces go.
+async fn as_mp3(sound: PathBuf, dest: &Path, parts: &Path, stop: &tokio::sync::watch::Receiver<u8>) -> Result<Option<PathBuf>, String> {
+    let saved = crate::transfer::free_for(dest.to_path_buf(), dest);
+    let cant_name = |file: &Path, e: std::io::Error| crate::language::text_with("error.cantNameFile", &[("file", &file.display().to_string()), ("error", &e.to_string())]);
+    if super::mp3::is_mp3(&sound) {
+        std::fs::rename(&sound, &saved).map_err(|e| cant_name(&saved, e))?;
+        return Ok(Some(saved));
+    }
+    let made = parts.join("sound.mp3");
+    let (from, to, watch) = (sound.clone(), made.clone(), stop.clone());
+    let result = tokio::task::spawn_blocking(move || super::mp3::make(&from, &to, || transfer::stop_outcome(&watch).is_some()))
+        .await
+        .unwrap_or_else(|e| Err(crate::language::text_with("media.mp3.encoder", &[("error", &e.to_string())])));
+    match result {
+        Ok(true) => {
+            std::fs::rename(&made, &saved).map_err(|e| cant_name(&saved, e))?;
+            Ok(Some(saved))
+        }
+        Ok(false) => {
+            let _ = std::fs::remove_file(&sound);
+            Ok(None)
+        }
+        Err(e) => {
+            let kept = crate::transfer::free_for(saved.with_extension("m4a"), dest);
+            if std::fs::rename(&sound, &kept).is_ok() {
+                let _ = std::fs::remove_dir_all(parts);
+            }
+            Err(e)
+        }
+    }
 }
 
 /// Why fetching the pieces stopped early.
