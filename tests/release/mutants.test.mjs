@@ -123,12 +123,17 @@ esac
 case $1 in
     *"echo %TEMP%"*) echo 'C:\\Users\\t\\AppData\\Local\\Temp'; exit 0 ;;
     *"worktree remove"*) echo "$m clean" >>"$LOG"; exit 0 ;;
-    *"worktree add"*) echo "$m setup $(printf '%s' "$1" | sed -n 's/.*--detach [^ ]* \\([0-9a-f]*\\).*/\\1/p')" >>"$LOG"; cargo mutants --version; exit 0 ;;
+    *"worktree add"*)
+        echo "$m setup $(printf '%s' "$1" | sed -n 's/.*--detach [^ ]* \\([0-9a-f]*\\).*/\\1/p')" >>"$LOG"
+        echo "$m disk $(printf '%s' "$1" | sed -n 's/.*worker-disk\\.py --machine [^ ]* --need-gb [0-9]* --on [^ ]* --sweep [^ ]* --prefix hdm-mutants- \\(--keep=[^ ]* --dead=[^ ]*\\).*/\\1/p')" >>"$LOG"
+        case " $LOW_DISK " in *" $m "*) echo "disk low on $m: 1.2 GB free on /tmp, a build here needs 8 GB; free some space there" >&2; exit 3 ;; esac
+        cargo mutants --version; exit 0 ;;
     *"--chunk "*)
         shard=$(printf '%s' "$1" | sed -n 's/.*--shard \\([0-9]*\\/[0-9]*\\).*/\\1/p')
         limit=$(printf '%s' "$1" | sed -n 's/.*\\(--baseline skip --timeout [0-9]*\\).*/\\1/p')
         case $1 in *'"--in-diff"'*) [ -f "$store/$(name "$(printf '%s' "$1" | sed -n 's/.*"--in-diff" "\\([^"]*\\)".*/\\1/p')")" ] || exit 9 ;; esac
         echo "$m $shard" >>"$LOG"
+        [ -n "$STOP_RUN" ] && { kill -TERM "$(cat "$WORKTREE/.build/mutants/run.pid")"; sleep 2; }
         case "$m $shard" in $FAIL_CHUNK) exit 1 ;; esac
         d=$(mktemp -d)
         (cd "$WORKTREE" && cargo mutants --output "$d" --shard "$shard" $limit)
@@ -147,7 +152,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
         // Named after its own temporary folder: a watchdog test running at the same time elsewhere must not match it.
         const repo = path.join(dir, path.basename(dir)), home = path.join(dir, "home"), log = path.join(dir, "log"), tmp = path.join(dir, "tmp");
         fs.mkdirSync(tmp);
-        before(tmp, repo);
+        before(tmp, repo, home);
         const write = (file, text, mode) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }); };
         write(path.join(repo, "scripts/mutants.sh"), fs.readFileSync(script));
         write(path.join(repo, "src.rs"), "original\n");
@@ -173,7 +178,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
             }
         }
         const fake = path.join(dir, "workers");
-        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", DOWN: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
+        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", DOWN: "", LOW_DISK: "", STOP_RUN: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
         for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS", "MUTANTS_REMOTE", "MUTANTS_LOCK_WAIT"]) if (!(name in env)) delete clean[name];
         const start = (vars) => spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: vars, timeout: 120e3 });
         const snapshots = () => fs.readdirSync(tmp).filter((name) => name.startsWith("hdm-mutants.")).sort();
@@ -183,6 +188,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
         const read = (file) => { try { return fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return []; } };
         return {
             name: path.basename(repo), head: git("rev-parse", "HEAD").stdout.toString().trim(), status: run.status, out: run.stdout + run.stderr, log: read(log), left,
+            lanes: fs.existsSync(path.join(home, ".cache/hdm-mutants-lanes")) ? fs.readdirSync(path.join(home, ".cache/hdm-mutants-lanes")).sort() : [],
             againStatus: again?.status, againLeft: then ? snapshots() : undefined,
             memory: read(path.join(repo, ".build/mutants/memory.log")),
             caught: read(path.join(repo, ".build/mutants/mutants.out/caught.txt")),
@@ -513,4 +519,45 @@ test("the Windows chunk runner runs the command with its output folder, keeps it
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
+});
+
+// The workers' disks (2026-12-06: Linux's filled twice). Each lane's checkout, results and cargo-mutants' copies of the
+// tree live in its own folders there, which it removes when it ends or is stopped; what a run that has gone left
+// behind is removed by the next lane there; and a disk without room for a chunk's build is named as the cause.
+const lanesDir = (home) => path.join(home, ".cache/hdm-mutants-lanes");
+
+test("a run stopped while its workers run chunks removes its folders on both", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.3", STOP_RUN: "1" } });
+    assert.notEqual(r.status, 0, r.out);
+    for (const machine of ["linux", "windows"]) assert.ok(r.log.includes(`${machine} clean`), `${machine}'s folders left behind:\n${r.log.join("\n")}`);
+});
+
+test("a lane removes there what runs that have gone left, and keeps what runs still going use", posix, () => {
+    let live;
+    try {
+        const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.1" }, before: (tmp, repo, home) => {
+            fs.mkdirSync(lanesDir(home), { recursive: true });
+            // 99999 is above the Mac's highest pid: that run has gone. The other is a mutants.sh still going.
+            fs.writeFileSync(path.join(lanesDir(home), "gone-branch"), "99999\n");
+            live = spawn("sh", ["-c", "sleep 60; :", "mutants.sh"], { stdio: "ignore" });
+            fs.writeFileSync(path.join(lanesDir(home), "live-branch"), `${live.pid}\n`);
+        } });
+        assert.equal(r.status, 0, r.out);
+        for (const machine of ["linux", "windows"]) {
+            const said = r.log.find((l) => l.startsWith(`${machine} disk `));
+            assert.equal(said, `${machine} disk --keep=live-branch --dead=gone-branch`, r.log.join("\n"));
+        }
+        assert.deepEqual(r.lanes, ["live-branch"], "the run's own name or the gone one is still listed");
+    } finally {
+        live?.kill("SIGKILL");
+    }
+});
+
+test("a worker whose disk is low leaves the run saying so, and the others take its chunks", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.1", LOW_DISK: "linux" } });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.caught.length + r.missed.length, 60);
+    assert.ok(!ran(r).some((l) => l.startsWith("linux ")), r.log.join("\n"));
+    assert.match(r.out, /mutants: linux left the run: disk low on linux: 1\.2 GB free on \/tmp, a build here needs 8 GB/);
+    assert.ok(r.log.includes("linux clean"), r.log.join("\n"));
 });
