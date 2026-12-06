@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const skip = process.platform !== 'darwin' && process.platform !== 'linux';
+// The real python3, by path: one test hides it behind a stand-in that fails.
+const PY = spawnSync('sh', ['-c', 'command -v python3'], { env: { PATH: '/usr/bin:/bin:/usr/local/bin' }, encoding: 'utf8' }).stdout.trim();
 
 function exe(path, body) {
   mkdirSync(dirname(path), { recursive: true });
@@ -35,6 +37,8 @@ function scratch() {
   const sdk = process.platform === 'darwin' ? join(home, 'Library/Android/sdk') : join(home, 'Android/Sdk');
   const state = join(dir, 'emulator.pid');
   const listed = join(dir, 'listed');
+  const launches = join(dir, 'launches');
+  const hang = join(dir, 'hang-sync');
   const calls = join(dir, 'adb-calls');
   const abi = process.platform === 'darwin' ? 'arm64-v8a' : 'x86_64';
   mkdirSync(join(sdk, 'system-images/android-36/google_apis', abi), { recursive: true });
@@ -45,6 +49,7 @@ function scratch() {
     'case "$*" in',
     `  devices) echo 'List of devices attached'; up && printf 'emulator-5554\\tdevice\\n'; exit 0;;`,
     '  "emu avd name") up && echo hdm-stop-test && echo OK;;',
+    `  "shell sync") [ -f '${hang}' ] && exec sleep 300;;`,
     `  "emu kill") up && rm -f '${listed}' && kill "$(cat '${state}')";;`,
     '  "shell getprop sys.boot_completed") up && echo 1;;',
     '  "shell getprop ro.build.version.release") echo 16;;',
@@ -53,16 +58,18 @@ function scratch() {
   ].join('\n'));
   // Stays up until stopped, as the emulator does; a SIGKILL to its process group ends it too.
   const py = `import os, signal, sys, time
-open(sys.argv[1], "w").write(str(os.getpid())); open(sys.argv[2], "w").close()
+open(sys.argv[1], "w").write(str(os.getpid()))
+if not os.environ.get("STANDIN_UNLISTED"): open(sys.argv[2], "w").close()
 signal.signal(signal.SIGTERM, lambda *a: (time.sleep(3), sys.exit(0)))
 time.sleep(300)`;
-  exe(join(sdk, 'emulator/emulator'), `exec python3 -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test`);
+  exe(join(sdk, 'emulator/emulator'), `echo x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test`);
   exe(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), 'echo hdm-stop-test');
   const env = { HOME: home, HDM_AVD: 'hdm-stop-test', PATH: `/usr/bin:/bin:/usr/sbin:/sbin`, XDG_CACHE_HOME: join(home, '.cache') };
   const pid = () => (existsSync(state) ? Number(readFileSync(state, 'utf8').trim()) : 0);
   const adbCalls = () => (existsSync(calls) ? readFileSync(calls, 'utf8') : '');
   const done = () => { const p = pid(); if (p && alive(p)) process.kill(p, 'SIGKILL'); rmSync(dir, { recursive: true, force: true }); };
-  return { repo, env, pid, adbCalls, done, adb: join(sdk, "platform-tools/adb") };
+  const count = () => (existsSync(launches) ? readFileSync(launches, 'utf8').split('\n').length - 1 : 0);
+  return { repo, env, pid, adbCalls, done, count, listed, hang, sdk, adb: join(sdk, "platform-tools/adb") };
 }
 
 test('emulator.sh stop flushes the phone\'s disk (adb shell sync) before it shuts the emulator down', { skip }, async () => {
@@ -120,6 +127,55 @@ test('a start while the last emulator is still exiting (stopped elsewhere) waits
     assert.equal(again.status, 0, again.stdout + again.stderr);
     assert.notEqual(s.pid(), old, 'a new emulator started');
     assert.ok(!alive(old), 'the new emulator started while the old one was still exiting');
+  } finally {
+    s.done();
+  }
+});
+
+test('a start while the emulator is still booting (its run was killed during the boot) takes it as it is, not starting a second', { skip }, async () => {
+  const s = scratch();
+  try {
+    // Booting: its process runs, adb doesn't list it yet.
+    const booting = spawn(join(s.sdk, 'emulator/emulator'), [], { env: { ...s.env, STANDIN_UNLISTED: '1' }, detached: true, stdio: 'ignore' });
+    booting.unref();
+    for (let i = 0; i < 50 && !s.pid(); i++) await sleep(100);
+    // adb lists it 3 s later (a process of its own: spawnSync below holds this one).
+    spawn('sh', ['-c', `sleep 3; : > '${s.listed}'`], { detached: true, stdio: 'ignore' }).unref();
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(start.status, 0, start.stdout + start.stderr);
+    assert.equal(s.count(), 1, 'a second emulator was started beside the booting one');
+    assert.match(start.stdout, /ready/);
+  } finally {
+    s.done();
+  }
+});
+
+test('emulator.sh stop still stops the emulator when the phone hangs in its flush (given 20 s)', { skip }, async () => {
+  const s = scratch();
+  try {
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(start.status, 0, start.stdout + start.stderr);
+    writeFileSync(s.hang, '');
+    const stop = spawnSync('sh', ['android/scripts/emulator.sh', 'stop'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 60000 });
+    assert.equal(stop.status, 0, `stop hung on the flush: ${stop.error || ''}${stop.stdout}${stop.stderr}`);
+    assert.match(s.adbCalls(), /emu kill/);
+    await sleep(200);
+    assert.ok(!alive(s.pid()), 'the emulator still runs');
+  } finally {
+    s.done();
+  }
+});
+
+test('with python but no python3 that can setsid (Windows\' Store stand-in), the emulator still starts', { skip }, async () => {
+  const s = scratch();
+  try {
+    const bin = join(s.sdk, '..', 'pybin');
+    exe(join(bin, 'python3'), 'exit 9');
+    exe(join(bin, 'python'), `exec '${PY}' "$@"`);
+    const env = { ...s.env, PATH: `${bin}:${s.env.PATH}` };
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(start.status, 0, `${start.error || ''}${start.stdout}${start.stderr}`);
+    assert.ok(alive(s.pid()), 'no emulator runs');
   } finally {
     s.done();
   }
