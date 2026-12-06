@@ -1,11 +1,11 @@
 #!/bin/sh
 # Runs hd-core's tests on an Android device or emulator (adb's default, or ANDROID_SERIAL): builds them for the
-# machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux), copies them and the sample files they read into
+# machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux and Windows), copies them and the sample files they read into
 # /data/local/tmp/hdm, runs each, and exits 1 if any test failed. Starts no emulator: android/scripts/emulator.sh does.
-# `test-core.sh --on linux` starts the Linux worker's emulator and runs them there (on-worker.sh).
+# `test-core.sh --on linux|windows` starts that worker's emulator and runs them there (on-worker.sh).
 set -eu
 if [ "${1:-}" = --on ]; then
-  [ -n "${2:-}" ] || { echo "test-core: --on needs a machine (linux)" >&2; exit 2; }
+  [ -n "${2:-}" ] || { echo "test-core: --on needs a machine (linux or windows)" >&2; exit 2; }
   machine=$2
   shift 2
   exec sh "$(dirname "$0")/on-worker.sh" "$machine" test-core "$@"
@@ -50,7 +50,8 @@ while read -r exe; do
   name=$(basename "$exe")
   adb push -q "$exe" "$dev/bin/" </dev/null
   # adb shell would eat the list from standard input; a test program hung for 10 minutes is killed and fails.
-  out=$(adb shell "cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
+  # chmod: a file pushed from Windows has no execute bit, and the phone refused to run it (exit 126).
+  out=$(adb shell "chmod 755 $dev/bin/$name && cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
   echo "$out" | grep -E '^test result|^test .* FAILED$' | sed "s/^/$name: /"
   [ "$(echo "$out" | tail -1)" = hdm-exit=0 ] || { echo "$name: exited $(echo "$out" | tail -1)" >&2; failed=1; }
 done < .build/android-tests.txt

@@ -1,0 +1,4 @@
+- [ ] **Core test `a_mirror_whose_file_changes_is_dropped` fails under load** (*found* 2026-12-06 by check.sh on Linux at f7b33f6d, for #188, which changes no Rust; it passed there at c29f46e4). Mutation runs held the Linux machine at the time. The assertion at `core/tests/mirrors.rs:227` saw the mirror `Idle`, not `FileChanged`. The main server, sped up to 8 MiB/s, can finish the file before the mirror asks for another range after its file changed, so the change is never seen. The test needs to wait for the mirror's next request, or hold the main server back until the mirror is dropped.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

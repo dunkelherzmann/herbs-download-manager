@@ -1937,6 +1937,7 @@ dependencies = [
  "cbc",
  "chrono",
  "hd-mock",
+ "icu_normalizer",
  "libc",
  "md-5",
  "mp3lame-encoder",
