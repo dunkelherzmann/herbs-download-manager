@@ -52,7 +52,12 @@ class El {
   matches() { return false; }
   addEventListener() {}
   getBoundingClientRect() { return RECT; }
+  // The keys: the shadow root's activeElement, as the browser keeps it.
+  focus() { shadow.activeElement = this; }
+  blur() { if (shadow.activeElement === this) shadow.activeElement = null; }
 }
+// The shadow root of the content script loaded last.
+let shadow = null;
 
 // Loads content.js over a page holding `under` (a video, a picture) at every point. `answers(message)` is what
 // background.js answers. Returns the window's listeners, what was sent, the shadow root's parts and `fire`.
@@ -79,6 +84,7 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
   const root = { querySelector: (s) => selectors[s] || anything(), querySelectorAll: (s) => (s === "[data-format]" ? formatButtons : []),
     elementFromPoint: () => parts.pressing, activeElement: null, elementsFromPoint: () => [], append() {} };
   Object.defineProperty(root, "innerHTML", { set() {} });
+  shadow = root;
   const host = { style: { setProperty() {} }, attachShadow: () => root, isConnected: true, remove() {} };
 
   class HTMLElement {}
@@ -123,16 +129,19 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
   vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: "content.js" });
 
   // The browser sending `type` to the window's listeners: a press on `on` (one of the button's parts), or elsewhere.
-  const fire = (type, { on = null, isTrusted = true, pointerType = "mouse" } = {}) => {
+  const fire = (type, { on = null, isTrusted = true, pointerType = "mouse", key = /^key/.test(type) ? "Escape" : undefined } = {}) => {
     parts.pressing = on;
-    const event = { type, isTrusted, pointerType, clientX: 110, clientY: 110, key: type === "keydown" ? "Escape" : undefined, stopped: false, prevented: false,
+    const event = { type, isTrusted, pointerType, clientX: 110, clientY: 110, key, stopped: false, prevented: false,
       composedPath: () => (on ? [host] : [element]), stopImmediatePropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; }, stopPropagation() {} };
     for (const l of listeners[type] || []) if (!event.stopped) l.fn(event);
     return event;
   };
   // The person clicks `on`: the pointer goes down, up, then the click.
   const click = (on) => { fire("pointerdown", { on }); fire("mousedown", { on }); fire("pointerup", { on }); fire("mouseup", { on }); return fire("click", { on }); };
-  return { listeners, sent, host, parts, fire, click, resized };
+  // The person presses `key` and lets it go: the key down's event, and the shadow root's element with the keys.
+  const press = (key) => { const down = fire("keydown", { key }); fire("keyup", { key }); return down; };
+  const keysOn = () => root.activeElement;
+  return { listeners, sent, host, parts, fire, click, press, keysOn, resized };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -331,4 +340,71 @@ test("a pop-up that grows while open (the app's words arriving) is placed again,
   width = 300;
   resized(parts.ask);
   assert.equal(parts.ask.style.left, closed, "a closed pop-up isn't placed");
+});
+
+test("the pop-up's choices follow the keys: arrows move, Return or Space presses, the page never sees them", async () => {
+  const answers = (m) => (m.type === "page-formats"
+    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: false }, qualities: [] }
+    : m.type === "page-button" ? { ok: true } : {});
+  const { sent, parts, fire, click, press, keysOn } = loadContent({ answers });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  assert.ok(parts.ask.classList.contains("open"));
+  assert.equal(keysOn(), parts.mp4, "the keys are on its first choice once its choices are known");
+  const down = press("ArrowDown");
+  assert.equal(keysOn(), parts.mkv, "Down: the next choice");
+  assert.ok(down.stopped && down.prevented, "the page never sees it (TikTok's arrows go to the next video)");
+  press("ArrowRight");
+  press("ArrowRight");
+  assert.equal(keysOn(), parts.mp3, "Right: the next too");
+  press("ArrowDown");
+  press("ArrowDown");
+  assert.equal(keysOn(), parts.drop, "on through Cancel to Hide");
+  press("ArrowDown");
+  assert.equal(keysOn(), parts.mp4, "and round to the first");
+  press("ArrowUp");
+  assert.equal(keysOn(), parts.drop, "Up from the first: the last");
+  press("Home");
+  assert.equal(keysOn(), parts.mp4, "Home");
+  press("End");
+  assert.equal(keysOn(), parts.drop, "End");
+  // A dimmed format, pressed with Return, says why and stays open.
+  press("Home");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  assert.equal(keysOn(), parts.mp3);
+  const enter = press("Enter");
+  assert.ok(enter.prevented, "Return is the pop-up's, not the browser's own press");
+  await settle();
+  assert.ok(parts.ask.classList.contains("open"), "a dimmed format leaves it open");
+  assert.deepEqual(pageButtons(sent), []);
+  // MKV with Space: downloaded, the pop-up closes and gives the keys back.
+  press("ArrowLeft");
+  press("ArrowLeft");
+  assert.equal(keysOn(), parts.mkv);
+  press(" ");
+  await settle();
+  await settle();
+  assert.equal(parts.ask.classList.contains("open"), false);
+  assert.deepEqual(pageButtons(sent).map((m) => m.format), ["mkv"]);
+  assert.equal(keysOn(), null, "the keys left the closed pop-up");
+  // Closed, its keys are the page's again.
+  assert.equal(press("ArrowDown").stopped, false, "with the pop-up shut the page has its arrows");
+});
+
+test("Escape closes the pop-up from the keys, and a key made up by the page does nothing", async () => {
+  const { parts, fire, click, press, keysOn } = loadContent({ under: "image" });
+  fire("mousemove");
+  click(parts.dm);
+  assert.equal(keysOn(), parts.get, "a picture's Download has the keys");
+  assert.equal(fire("keydown", { key: "ArrowDown", isTrusted: false }).stopped, false, "a script's key goes on to the page");
+  assert.equal(keysOn(), parts.get, "and moves nothing");
+  press("ArrowDown");
+  assert.equal(keysOn(), parts.keep, "Cancel next");
+  const esc = press("Escape");
+  assert.ok(esc.stopped, "Escape is the pop-up's");
+  assert.equal(parts.ask.classList.contains("open"), false);
+  assert.equal(keysOn(), null);
 });

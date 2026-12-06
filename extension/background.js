@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.49";
+const SCRIPT_VERSION = "1.50";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -643,9 +643,10 @@ async function itemForPlayer(tab, player, frame = null) {
   const named = streams.filter((i) => i.kind === "page-dash" && (i.ids || []).some((id) => hints.includes(id)));
   if (named.length) return named.sort((a, b) => (player.seconds ? near(a) - near(b) : 0))[0];
   // Else one with this length (within 1.5 s; a page with several players, the Vimeo guides of 0:27 to 3:24 saved the
-  // first one listed whichever was pressed, 2026-12-04), else the stream the list shows first.
+  // first one listed whichever was pressed, 2026-12-04), else the stream the list shows first. Never a live one for a
+  // video with a length: a feed's live preview isn't the video pressed (TikTok's For You).
   const timed = player.seconds ? streams.filter((i) => i.seconds > 0 && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
-  return timed[0] || streams.find((i) => i.kind !== "page-dash" || !player.seconds) || null;
+  return timed[0] || streams.find((i) => (i.kind !== "page-dash" || !player.seconds) && !(i.live && player.seconds)) || null;
 }
 
 // The page's own copy of what plays at `player.src` (content.js read its size: `player.blob`), sent by the page.
@@ -766,16 +767,39 @@ if (api.webRequest && api.webRequest.onResponseStarted) {
 }
 api.tabs.onRemoved.addListener((id) => {
   probes.delete(id);
-  api.storage.session.remove([`media-${id}`, `removed-${id}`, `manifests-${id}`, `manifests-site-${id}`]).catch(() => {});
+  api.storage.session.remove([`media-${id}`, `removed-${id}`, `manifests-${id}`, `manifests-site-${id}`, `page-${id}`]).catch(() => {});
 });
+// The same page at a tidied address: only query parameters taken off, or its #part changed. TikTok drops
+// `&sender_device=pc` from a video's address a moment after its player fetched the video, which emptied the list and
+// left its button nothing to download (Herbert, 2026-12-06). A parameter added or changed (YouTube's ?v=) is another page.
+function samePage(before, now) {
+  try {
+    const a = new URL(before);
+    const b = new URL(now);
+    if (a.origin !== b.origin || a.pathname !== b.pathname) return false;
+    for (const key of new Set(b.searchParams.keys())) {
+      if (String(a.searchParams.getAll(key)) !== String(b.searchParams.getAll(key))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 // Another page in the tab: what the last one played goes. Manifests from the page's data replies stay while the tab
 // stays on the same site: a site that changes its address as you move on (Instagram's stories, one address each)
 // received the next ones' before they show.
 api.tabs.onUpdated.addListener((id, change) => {
   if (change.url) {
-    probes.delete(id);
-    noting = noting.then(() => setItems(id, [])).catch(() => {});
-    api.storage.session.remove(`removed-${id}`).catch(() => {});
+    // The address it was at is kept with the tab, as a background script put to sleep forgets.
+    const at = `page-${id}`;
+    noting = noting.then(async () => {
+      const before = (await api.storage.session.get({ [at]: "" }))[at];
+      await api.storage.session.set({ [at]: change.url });
+      if (samePage(before, change.url)) return;
+      probes.delete(id);
+      await setItems(id, []);
+      await api.storage.session.remove(`removed-${id}`);
+    }).catch(() => {});
     keeping = keeping.then(async () => {
       const key = `manifests-site-${id}`;
       const site = (await api.storage.session.get({ [key]: "" }))[key];

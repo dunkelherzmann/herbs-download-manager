@@ -473,10 +473,14 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   changes size while open is placed again. Over a picture, a sound
   or another file, or a video nothing was found for yet, it offers a plain **Download**. Then **Cancel** and **Hide**.
   A choice downloads that file at once, opening the app in the background when it isn't running, as the right-click
-  menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. Hide takes the button off
+  menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. It works as a menu from the
+  keyboard: once open its first choice has the keys, the arrow keys (and Home, End) move through its choices in order,
+  round from the last to the first, Return or Space presses the one that has them, and the page sees none of these keys
+  while it's open (TikTok's arrows would move to the next video); on Quality the arrows are the list's. Hide takes the button off
   that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
-  through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
+  through a `blob:` address is matched against what the tab fetched, as §15 says (never a live stream when the video has a
+  length), or taken from the page's own copy;
   with nothing to match the button
   turns red with "Nothing to download yet: play it first." The button turns green with a ✓ for 2 seconds when the
   app took it, red with "!" and the reason for 5 seconds when not. It sits in its own closed shadow root, so the
@@ -1226,7 +1230,8 @@ can't be shown (a DASH quality kept as one file with no index, a protected or br
 can't draw, a refused address) shows its kind's mark instead, with the video's length when it's known.
 Each item has a **×** in its corner that removes it from the list. It stays out while the tab shows that page, even
 when the page fetches it again; a video read from the page's own data is noted by its manifest. Another page in the
-tab starts a fresh list.
+tab starts a fresh list; the same page at a tidied address (query parameters only taken off, or its `#` part changed,
+as TikTok drops `&sender_device=pc` once its video is fetched) keeps it.
 **Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Sound
 Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
 

@@ -1,0 +1,12 @@
+- [x] **"Herb's DM desktop extension is not capturing/downloading content from this site: https://www.tiktok.com/@dna.uncovered/video/7713756939808689421?is_from_webapp=1&sender_device=pc"** (Herbert, 2026-12-06, Edge on the Mac: MP4 video in the button's pop-up turned it into a red "!" and nothing reached the app). TikTok drops `&sender_device=pc` from the page's address about 0.3 s after its player fetched the video, and the extension took any new address as another page and emptied the tab's list, so the button had nothing to match the video to. The same page at a tidied address (query parameters only taken off, or its `#` part changed) now keeps its list; a video with a length is also never matched to a live stream on the page (a feed's live preview) when no file matches it. Checked in a test Edge with a test copy of the app: that video downloaded as MP4 (5.3 MB).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **"Navigating the menu with arrow keys and pressing enter to "select" is not working"** (Herbert, 2026-12-06). The extension's Download as pop-up took no keys (and on TikTok the arrows went on to the next video), and the app's alerts (Delete and the rest) gave no button the keys when they opened, so the arrows did nothing there either. The pop-up's first choice now has the keys once it opens; the arrows, Home and End move through its choices, Return or Space presses one, Escape closes it, and the page sees none of these keys while it's open. In the app's alerts the arrows move from the default button along the row, and Return or Space presses the one that has the keys.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first."
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

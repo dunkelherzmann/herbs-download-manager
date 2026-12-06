@@ -64,7 +64,7 @@
     #dm.shown { display: grid; }
     /* Only where a pointer really hovers: a finger's tap left the button blue on a phone. */
     @media (hover: hover) { #dm:hover { background: rgba(0,122,255,0.95); } }
-    #dm:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
+    #dm:focus-visible, #ask button:focus-visible, #ask select:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
     img { width: 16px; height: 16px; display: block; pointer-events: none; }
     span { display: none; color: #fff; font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
     #dm[data-touch] { width: 44px; height: 44px; } #dm[data-touch] img { width: 30px; height: 30px; }
@@ -551,8 +551,17 @@
   const dismissed = new WeakSet();
   // A long press (a touch screen's contextmenu) opens it too, and the click that ends the press then leaves it open.
   let heldOpen = false;
+  // What had the keys before the pop-up took them: given back when it closes.
+  let keysBefore = null;
   function closeAsk() {
     ask.classList.remove("open");
+    if (ask.contains(root.activeElement)) {
+      root.activeElement.blur();
+      if (keysBefore && keysBefore.isConnected && keysBefore !== document.body) {
+        try { keysBefore.focus({ preventScroll: true }); } catch {}
+      }
+    }
+    keysBefore = null;
     if (target) place();
   }
   function dismiss() {
@@ -599,6 +608,7 @@
     if (asked.kind !== "video" && asked.kind !== "stream") {
       choicesFor = asked;
       plain.hidden = false;
+      takeKeys();
       return;
     }
     let answer = null;
@@ -617,6 +627,19 @@
       plain.hidden = false;
     }
     placeAsk();
+    takeKeys();
+  }
+  // The pop-up's choices in order, as the keys go through them: its formats (or Download), Cancel, Hide. A dimmed
+  // format is one too: Return on it says why.
+  const formatButtons = [...root.querySelectorAll("[data-format]")];
+  const choices = () => [...(formats.hidden ? [] : formatButtons), ...(plain.hidden ? [] : [root.querySelector("#get")]),
+    root.querySelector("#keep"), root.querySelector("#drop")];
+  // The keys go to its first choice once its choices are known, unless they are in it already (Herbert, 2026-12-06:
+  // arrow keys and Return did nothing, and on TikTok the arrows went on to the next video).
+  function takeKeys() {
+    if (!ask.classList.contains("open") || ask.contains(root.activeElement)) return;
+    keysBefore = document.activeElement;
+    try { choices()[0].focus({ preventScroll: true }); } catch {}
   }
   function openAsk() {
     clearTimeout(hideTimer);
@@ -746,8 +769,43 @@
   on(window, "pointerdown", (e) => {
     if (e.isTrusted && ask.classList.contains("open") && !e.composedPath().includes(host)) closeAsk();
   }, { capture: true, passive: true });
+  // While it's open its keys are its own, as a menu's are, and the page never sees them: the arrows (and Home, End)
+  // move between its choices, Return or Space presses the one that has the keys, Escape closes it. Tab moves as
+  // anywhere; on the Quality list the arrows are the list's.
+  const MOVES = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Home: "first", End: "last" };
   on(window, "keydown", (e) => {
-    if (e.isTrusted && e.key === "Escape" && ask.classList.contains("open")) closeAsk();
+    if (!e.isTrusted || !ask.classList.contains("open") || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeAsk();
+      return;
+    }
+    const focused = ask.contains(root.activeElement) ? root.activeElement : null;
+    if (focused === pick && /^Arrow/.test(e.key)) return;
+    const move = MOVES[e.key];
+    const pressing = (e.key === "Enter" || e.key === " ") && focused && focused.closest("button");
+    if (move === undefined && !pressing) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (pressing) {
+      if (!e.repeat) pressAsk({ type: "click", preventDefault() {} }, focused);
+      return;
+    }
+    const all = choices();
+    const at = all.indexOf(focused);
+    const next = move === "first" ? 0 : move === "last" ? all.length - 1
+      : at < 0 ? (move > 0 ? 0 : all.length - 1) : (at + move + all.length) % all.length;
+    if (!focused) keysBefore = document.activeElement;
+    try { all[next].focus({ preventScroll: true }); } catch {}
+  }, { capture: true });
+  // A key let go on it is its own too: Space presses a button as it's let go, which was done on the way down.
+  on(window, "keyup", (e) => {
+    if (!e.isTrusted || !ask.classList.contains("open") || !ask.contains(root.activeElement)) return;
+    if (e.key === " " || e.key === "Enter" || MOVES[e.key] !== undefined) {
+      if (e.key === " " || e.key === "Enter") e.preventDefault();
+      e.stopImmediatePropagation();
+    }
   }, { capture: true });
   // Every press on the button or its pop-up is handled here, at the window's capture, and goes no further: the page
   // never sees it, so a tap doesn't also play, pause or open what's under it, and a long press doesn't also open the
