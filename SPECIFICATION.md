@@ -1277,9 +1277,10 @@ mode's More holds the rest of the desktop's context menu (§4.1).
 - **New Download** is a bottom sheet with §5.1's fields; its buttons are Cancel, **Add to Queue** (the desktop's Add)
   and Download, and Save to starts at Android's Download folder.
 - **Add Links** is a tab of its own (one per share or paste).
-- **Links come in through Android's Sharesheet** in place of drag and drop: one link opens the New Download sheet over
-  the app that shared it, several links or a page open Add Links. Paste in the Downloads tab (☰ ▸ File ▸ Add from
-  Clipboard) opens Add Links.
+- **Links come in through Android's Sharesheet** in place of drag and drop: one link opens its page in a new tab of
+  the app's own browser, in sight, since some links work only once a browser has opened them (a site's cookies, a
+  player's token), and the page's files and videos are found there; several links open Add Links. Paste in the
+  Downloads tab (☰ ▸ File ▸ Add from Clipboard) opens Add Links.
 - A name in use (§5.6) asks in a dialog, and Replace's file goes to the app's own Trash (§10).
 
 ## 6. A download's tab

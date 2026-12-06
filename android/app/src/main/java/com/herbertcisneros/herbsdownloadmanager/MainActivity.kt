@@ -13,7 +13,7 @@ import com.herbertcisneros.herbsdownloadmanager.ui.Ui
 import com.herbertcisneros.herbsdownloadmanager.ui.openLinks
 import com.herbertcisneros.herbsdownloadmanager.ui.permissionAsker
 
-/** The app's one window: the list and every full screen. Several shared links open Add Links here. */
+/** The app's one window: the list and every full screen. A shared link opens a web tab here, several Add Links. */
 class MainActivity : ComponentActivity() {
     private lateinit var ui: Ui
     private val askPermissions = permissionAsker()
@@ -46,7 +46,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         when (intent?.action) {
-            ACTION_LINKS -> openLinks(ui, intent.getStringArrayListExtra(EXTRA_LINKS).orEmpty(), intent.getStringExtra(EXTRA_FROM) ?: t("share.sharedText"))
+            ACTION_LINKS -> {
+                val links = intent.getStringArrayListExtra(EXTRA_LINKS).orEmpty()
+                // One shared link opens its page in a new tab: some links work only once a browser has opened them.
+                if (links.size == 1 && intent.getBooleanExtra(EXTRA_BROWSE, false)) ui.openPage(links[0], newTab = true)
+                else openLinks(ui, links, intent.getStringExtra(EXTRA_FROM) ?: t("share.sharedText"))
+            }
             ACTION_DOWNLOAD, ACTION_PAUSE -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1)
                 ui.home()
@@ -67,6 +72,8 @@ class MainActivity : ComponentActivity() {
         const val ACTION_PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE_ASK"
         const val EXTRA_LINKS = "links"
         const val EXTRA_FROM = "from"
+        /** Links shared from another app: one opens its page in a new web tab rather than New Download. */
+        const val EXTRA_BROWSE = "browse"
         const val EXTRA_ID = "id"
 
         /** The links in a shared text, in order, each once. */

@@ -585,9 +585,10 @@ the bars, the strip for a tab's mode, the app's menu under the grid, one Sign-in
 
 ## Share and the Sharesheet (`share.png`) [29]
 
-"Herb's DM" appears in Android's Sharesheet for links and text. One link opens the New Download sheet over the app
-that shared it. Several links, or a page, open Add Links. Download or Add to Queue closes the sheet and leaves you
-in that app, with a short message ("Downloading ubuntu-….iso"). The Sharesheet ends at its last row.
+"Herb's DM" appears in Android's Sharesheet for links and text. One link opens its page in a new tab of Herb's DM's
+own browser, in sight, so the page loads as a browser opens it (some links work only that way: a site's cookies, a
+player's token) and its files and videos show in Found on this page. Several links open Add Links; a text with no
+link says so. The Sharesheet ends at its last row.
 
 ## About (`about.png`) [30]
 

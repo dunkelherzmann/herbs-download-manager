@@ -212,7 +212,6 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 model.refresh()
                 if (answer?.optBoolean("ok") != true) model.showNote(answer?.optString("error")?.ifEmpty { null } ?: t("sheets.couldntAddYouTube"))
             }
-            ui.onAdded?.invoke(name, start)
             return
         }
         if (page) {
@@ -229,11 +228,9 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         early = null
         if (soundOnly) dropEarly()
         val mirrorLinks = findLinks(mirrors.joinToString("\n")).filter { it != url }
-        val shownName = chosen ?: name.ifEmpty { url }
         ui.adding {
             model.add(url, mirrorLinks, folder, chosen, size, connections, start, token, stream && soundOnly, soundOnly, request)
             ui.newDownload = null
-            ui.onAdded?.invoke(shownName, start)
         }
     }
 
