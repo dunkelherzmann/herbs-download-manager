@@ -1,0 +1,3 @@
+- [x] **Android: a link shared to Herb's DM opens its page in the app's browser, not in New Download.** *Requested 2026-12-06 · Android.* His words: "for the mobile version of H's DM, make it so that when a link is shared to H's DM it opens it from the browser and not in the "add link / add download" dialog. Some links don't work if they're not opened in the browser first."
+  - Built 2026-12-06: one shared link opens in a new tab of Browse, in sight, where Found on this page lists its files and videos; several links still open Add Links (a list to pick from, not a tab each), and a text with no link says so, as before. `BrowseTest.aSharedLinkOpensItsPageInANewTab`. In #159.
+  - [x] Android
