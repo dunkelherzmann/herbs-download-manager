@@ -592,7 +592,9 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
         .await
         .map_err(|e| crate::language::text_with("media.joinStopped", &[("error", &e.to_string())]))??;
     let joined = if mp3 {
-        match as_mp3(joined, &dest, &parts, stop).await? {
+        // The pause that ends a recording doesn't stop its MP3 being made; Quit and Delete still do.
+        let ended_by_pause = recording && transfer::stop_outcome(stop) == Some(Outcome::Paused);
+        match as_mp3(joined, &dest, &parts, stop, ended_by_pause).await? {
             Some(saved) => saved,
             None => return Ok(transfer::stop_outcome(stop).unwrap_or(Outcome::Paused)),
         }
@@ -605,22 +607,26 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
 }
 
 /// The sound joined in the pieces folder, saved as the MP3 `dest`: moved there as it is when it's MP3 already, else
-/// made one there. `None` when stopping came first: the joined sound goes, and the pieces stay to join again. A sound
-/// the encoder refuses is saved as it is (`.m4a`) and the reason given; its pieces go.
-async fn as_mp3(sound: PathBuf, dest: &Path, parts: &Path, stop: &tokio::sync::watch::Receiver<u8>) -> Result<Option<PathBuf>, String> {
-    let saved = crate::transfer::free_for(dest.to_path_buf(), dest);
+/// made one there. `None` when stopping came first (a pause too, unless `pause_ends_it`): the joined sound goes, and
+/// the pieces stay to join again. A sound the encoder refuses is saved as it is (`.m4a`) and the reason given; its
+/// pieces go. Each name is taken just before the file is given it, never over another file.
+async fn as_mp3(sound: PathBuf, dest: &Path, parts: &Path, stop: &tokio::sync::watch::Receiver<u8>, pause_ends_it: bool) -> Result<Option<PathBuf>, String> {
     let cant_name = |file: &Path, e: std::io::Error| crate::language::text_with("error.cantNameFile", &[("file", &file.display().to_string()), ("error", &e.to_string())]);
     if super::mp3::is_mp3(&sound) {
+        let saved = crate::transfer::free_for(dest.to_path_buf(), dest);
         std::fs::rename(&sound, &saved).map_err(|e| cant_name(&saved, e))?;
         return Ok(Some(saved));
     }
     let made = parts.join("sound.mp3");
     let (from, to, watch) = (sound.clone(), made.clone(), stop.clone());
-    let result = tokio::task::spawn_blocking(move || super::mp3::make(&from, &to, || transfer::stop_outcome(&watch).is_some()))
+    let result = tokio::task::spawn_blocking(move || super::mp3::make(&from, &to, || {
+        transfer::stop_outcome(&watch).is_some_and(|o| !(pause_ends_it && o == Outcome::Paused))
+    }))
         .await
         .unwrap_or_else(|e| Err(crate::language::text_with("media.mp3.encoder", &[("error", &e.to_string())])));
     match result {
         Ok(true) => {
+            let saved = crate::transfer::free_for(dest.to_path_buf(), dest);
             std::fs::rename(&made, &saved).map_err(|e| cant_name(&saved, e))?;
             Ok(Some(saved))
         }
@@ -629,7 +635,7 @@ async fn as_mp3(sound: PathBuf, dest: &Path, parts: &Path, stop: &tokio::sync::w
             Ok(None)
         }
         Err(e) => {
-            let kept = crate::transfer::free_for(saved.with_extension("m4a"), dest);
+            let kept = crate::transfer::free_for(dest.with_extension("m4a"), dest);
             if std::fs::rename(&sound, &kept).is_ok() {
                 let _ = std::fs::remove_dir_all(parts);
             }

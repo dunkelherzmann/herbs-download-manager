@@ -283,6 +283,31 @@ fn pausing_a_live_recording_saves_what_it_has() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// Pausing a live recording ends it, and with MP3 chosen the pause that ends it doesn't stop its MP3 being made.
+#[test]
+fn pausing_a_live_recording_with_mp3_chosen_saves_an_mp3() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    s.put("/h264-ts/live.m3u8", MockFile::new(b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.0,\ns0.ts\n#EXTINF:2.0,\ns1.ts\n".to_vec()));
+    let dir = folder("live-pause-mp3");
+    let m = Manager::open(&dir).unwrap();
+    let choice = Some(hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/h264-ts/live.m3u8"), folder: dir.join("files"), name: Some("TEST live.mp4".into()),
+                                 connections: 4, start: true, choice, ..NewDownload::default() });
+    let parts = dir.join("files/TEST live.mp3.hdparts");
+    let until = Instant::now() + Duration::from_secs(30);
+    while pieces_in(&parts) < 2 {
+        assert!(Instant::now() < until, "the pieces never came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    m.pause(&[id]);
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    assert!(hd_core::media::mp3::is_mp3(&dir.join("files/TEST live.mp3")), "the recording so far is an MP3");
+    assert!(!parts.exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn a_protected_stream_is_refused() {
     let rt = tokio::runtime::Runtime::new().unwrap();
