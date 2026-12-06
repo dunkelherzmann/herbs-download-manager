@@ -117,7 +117,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 | Menu | Items (as today, `MainMenu.swift`) |
 |---|---|
 | File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W |
-| Edit | Undo ⌘Z · Redo ⇧⌘Z · — · Cut ⌘X · Copy ⌘C · Paste ⌘V · Select All ⌘A · — · Find ⌘F. Undo also takes back Remove from List [13]; Paste with no text field active opens Add Links (§5.2) |
+| Edit | Undo ⌘Z · Redo ⇧⌘Z · — · Cut ⌘X · Copy ⌘C · Paste ⌘V · Select All ⌘A · — · Find ⌘F. Undo also takes back Delete's Remove [13]; Paste with no text field active opens Add Links (§5.2) |
 | Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Note… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) |
 | View | Show Sidebar / Hide Sidebar ⌃⌘S · Keep on Top ⌃⌘T (ticked while on) · Columns ▸ (every column but Name, ticked when shown) · Show Download Window ⌘O |
 | Window | Minimize ⌘M · Zoom · — · Bring All to Front |
@@ -231,7 +231,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 
 | Alert | Buttons, left to right (default *in italics*) |
 |---|---|
-| Delete “x”? / Delete N downloads? | Cancel · *Remove from List* · Move to Trash Too · Delete Files for Good (red, last; "erased, can't be put back"; his choice of 2026-12-04). Missing files: Cancel · *Remove from List* |
+| Delete “x”? / Delete N downloads? | Cancel · *Remove* · Trash · Delete (red, last; erased, can't be put back; his choice of 2026-12-04, one word each with a hover bubble saying what each does since 2026-12-06). Missing files: Cancel · *Remove* |
 | A different “x” is already in … (§5.6) | Skip · Replace (red) · *Keep Both*; "Do the same for the rest" when more follow |
 | This download can't be resumed and will start over. Pause anyway? | *Cancel* · Pause |
 | Restart “x”? | *Cancel* · Restart (red) |
@@ -289,8 +289,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Quit Herb's DM ⌘Q | Quit Ctrl+Q | Exit |
 | Hide Herb's DM ⌘H | (none: Close Window) | Hide Herb's DM Ctrl+H (to the notification area) |
 | Show in Finder | Show in Folder | Show in Folder |
-| Trash, Move to Trash Too | Trash, Move to Trash Too | Recycle Bin, Move to Recycle Bin Too |
-| Delete Files for Good | Delete Files for Good | Delete Files for Good |
+| Trash (Delete's third answer too) | Trash | Recycle Bin |
 | Delete ⌘⌫ | Delete | Delete |
 | Rename… (no key) | Rename… F2 | Rename… F2 |
 | Help ⌘? | F1 | F1 |
@@ -305,9 +304,9 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 
 | Change | Way back |
 |---|---|
-| Remove from List | **Undo** in the footer and Edit ▸ Undo ⌘Z [13] (new) |
-| Move to Trash Too | the files are in the Trash / Recycle Bin, put back from there; Undo brings the entries back (new) |
-| Delete Files for Good | none, on purpose: the alert says so (his choice, 2026-12-04) |
+| Remove | **Undo** in the footer and Edit ▸ Undo ⌘Z [13] (new) |
+| Trash | the files are in the Trash / Recycle Bin, put back from there; Undo brings the entries back (new) |
+| Delete (the alert's) | none, on purpose: the alert says so (his choice, 2026-12-04) |
 | Replace (name in use) | the old file is in the Trash |
 | Rename…, Move To… | Rename or Move To again; Edit ▸ Undo (new) |
 | Note… | Note… again, or Edit ▸ Undo (new) |
@@ -326,7 +325,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | `add --quality`, `--sound`, `--subtitles` | Settings ▸ Streamed video sets them for every stream; not per link (gap) |
 | `add --from --to` (a section of a stream) | none in the app; the extension's Download Section… (gap) |
 | `pause`, `resume` / `pause_downloads`, `resume_downloads` | Pause, Resume |
-| `remove [--delete-files]` / `remove_downloads` | Delete…: Remove from List, Move to Trash Too |
+| `remove [--delete-files]` / `remove_downloads` | Delete…: Remove, Trash |
 | `note` / `set_note` | Note… |
 | `export` / `export_links` | File ▸ Export Links… |
 | `--json` | Properties (the Info tab) shows a download's fields |

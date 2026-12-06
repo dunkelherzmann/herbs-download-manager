@@ -1,0 +1,4 @@
+- [ ] **The arrow keys don't move the highlight between an alert's buttons, so Return always presses the default** (*found* 2026-12-06, testing the Delete alert in a Mac test copy: → → then Return answered Remove, not Delete; enhancements.md's keyboard entry says Tab and the arrows move it). The alert (`app/src/widgets.rs`, `alert_sized`) handles only Return and Esc itself.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

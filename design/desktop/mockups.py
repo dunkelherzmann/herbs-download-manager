@@ -1033,9 +1033,10 @@ def dialogs(c):
     col1, col2, col3 = 20, 430, 840
     W3 = 380
     y = 20
-    y += card(col1, y, W3, "Delete 2 downloads?", ["Remove them from the list only, or also move their",
-              "files to the Trash? Files in the Trash can be put back."],
-              [("Cancel", 76, ""), ("Remove from List", 136, "default"), ("Move to Trash Too", 140, "danger")]) + 16
+    y += card(col1, y, W3, "Delete 2 downloads?", ["Remove takes them off the list and leaves their files.",
+              "Trash also moves the files to the Trash, where they can be",
+              "put back. Delete erases the files at once: that can't be undone."],
+              [("Cancel", 76, ""), ("Remove", 76, "default"), ("Trash", 76, ""), ("Delete", 76, "danger")]) + 16
     y += card(col1, y, W3, "A different “report.pdf” is already in Downloads.",
               ["Skip the new link, replace the existing file (it goes", "to the Trash), or keep both, the new one as",
                "“report 2.pdf”. The one there is 1.0 MB; the new one 2.4 MB."],
@@ -1160,21 +1161,22 @@ def system_words(c):
         trash = "Trash" if system != "windows" else "Recycle Bin"
         yy = 420
         cw = 400
-        p.r(x, yy, cw, 150, c["sheet"], c["frame"], rx=12)
+        p.r(x, yy, cw, 168, c["sheet"], c["frame"], rx=12)
         p.raw(f'<image href="../../icon/icon.svg" x="{x + cw / 2 - 18}" y="{yy + 10}" width="36" height="36"/>')
         p.t(x + cw / 2, yy + 66, "Delete 2 downloads?", 13.5, anchor="middle", bold=True)
-        p.t(x + cw / 2, yy + 86, "Remove them from the list only, or also move their", 12, c["dim"], "middle")
-        p.t(x + cw / 2, yy + 102, f"files to the {trash}? They can be put back from there.", 12, c["dim"], "middle")
+        p.t(x + cw / 2, yy + 86, "Remove takes them off the list and leaves their files.", 11, c["dim"], "middle")
+        p.t(x + cw / 2, yy + 101, f"{trash} also moves the files to the {trash}, where they can", 11, c["dim"], "middle")
+        p.t(x + cw / 2, yy + 116, "be put back. Delete erases the files at once: that can't be undone.", 11, c["dim"], "middle")
+        bw = (cw - 28 - 3 * 8) / 4
         bx = x + 14
-        bx += button(p, bx, yy + 114, "Cancel", w=66) + 8
-        bx += button(p, bx, yy + 114, "Remove from List", w=124, default=True) + 8
-        button(p, bx, yy + 114, f"Move to {trash} Too", w=cw - 28 - 66 - 124 - 16, danger=True)
+        for lab, kind in [("Cancel", ""), ("Remove", "default"), (trash, ""), ("Delete", "danger")]:
+            bx += button(p, bx, yy + 130, lab, w=bw, default=kind == "default", danger=kind == "danger") + 8
         keys = {"mac": ["Delete ⌘⌫ · Help ⌘?", "Keep on Top ⌃⌘T · Redo ⇧⌘Z"],
                 "linux": ["Delete · Help F1", "Keep on Top Ctrl+Super+T · Redo Ctrl+Shift+Z"],
                 "windows": ["Delete · Help F1", "Keep on Top Ctrl+Alt+T · Redo Ctrl+Y"]}[system]
         for i, ln in enumerate(keys):
-            p.t(x, 600 + 20 * i, ln, 12.5, c["dim"])
-        p.t(x, 660, {"mac": "The queue is done: Your Mac will shut down in 60 seconds.",
+            p.t(x, 612 + 20 * i, ln, 12.5, c["dim"])
+        p.t(x, 676, {"mac": "The queue is done: Your Mac will shut down in 60 seconds.",
                      "linux": "The queue is done: The computer will shut down in 60 seconds.",
                      "windows": "The queue is done: The PC will shut down in 60 seconds."}[system], 12, c["dim"])
     p.badge(4, 270, 44)

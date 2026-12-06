@@ -1070,12 +1070,16 @@ impl MainWindow {
                 } else {
                     fill(t::DELETE_BODY_MANY, &[("trash", trash)])
                 };
+                // The hover texts speak of one file or of several, as the explanation does.
+                let one = ids.len() == 1;
+                let pick = |single: &'static str, many: &'static str| if one { single } else { many };
                 let (too, too_hover, erase_hover) = (
                     fill(t::MOVE_TO_TRASH_TOO, &[("trash", trash)]),
-                    fill(t::MOVE_TO_TRASH_TOO_HOVER, &[("trash", trash)]),
-                    fill(t::DELETE_FOR_GOOD_HOVER, &[("trash", trash)]),
+                    fill(pick(t::MOVE_TO_TRASH_TOO_HOVER_ONE, t::MOVE_TO_TRASH_TOO_HOVER), &[("trash", trash)]),
+                    fill(pick(t::DELETE_FOR_GOOD_HOVER_ONE, t::DELETE_FOR_GOOD_HOVER), &[("trash", trash)]),
                 );
-                let mut buttons = vec![cancel, (t::REMOVE_FROM_LIST, t::REMOVE_FROM_LIST_HOVER, Style::Default)];
+                let remove_hover = pick(t::REMOVE_FROM_LIST_HOVER_ONE, t::REMOVE_FROM_LIST_HOVER);
+                let mut buttons = vec![cancel, (t::REMOVE_FROM_LIST, remove_hover, Style::Default)];
                 if !*files_gone {
                     buttons.push((too.as_str(), too_hover.as_str(), Style::Plain));
                     buttons.push((t::DELETE_FOR_GOOD, erase_hover.as_str(), Style::Danger));
