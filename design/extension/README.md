@@ -5,4 +5,4 @@ PNGs with `sh design/extension/render.sh` (headless Edge). Only the SVGs are kep
 
 | Picture | What it shows |
 |---|---|
-| `helper-menu.png` (`-dark`) | The page's button on a computer (Herb's DM icon): a click opens its pop-up. A stream's Quality (Auto quality, with its hover text) and Download as; Quality's list open; a whole WebM file, a click on the dimmed MKV saying why, with a format's hover text; a picture's plain Download. Cancel and Hide close each. |
+| `helper-menu.png` (`-dark`) | The page's button on a computer (Herb's DM icon): a click opens its pop-up. A stream's Quality (Highest, with its hover text) and Download as (MP4 video or MP3 sound); Quality's list open; a whole WebM file, a click on the dimmed MP3 saying why, with a format's hover text; a picture's plain Download. Cancel and Hide close each. |

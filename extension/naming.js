@@ -2,11 +2,11 @@
 // sub-folder and what a click in the list does. Used by background.js, popup.js and options.js.
 
 // A rule: { site, pattern, selector, replace: [[find, with]…], max, folder, action }.
-// action: "download" (add to the queue), "ask" (a name first), "sound" (sound only), "copy" (the address).
+// action: "download" (add to the queue), "ask" (a name first), "sound" (its sound as an MP3), "copy" (the address).
 const ACTIONS = [
   ["download", "Download"],
   ["ask", "Ask for a name first"],
-  ["sound", "Sound only"],
+  ["sound", "Sound as MP3"],
   ["copy", "Copy the address"],
 ];
 

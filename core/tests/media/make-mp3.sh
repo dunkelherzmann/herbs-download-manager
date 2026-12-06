@@ -10,6 +10,8 @@ SINE="-f lavfi -i sine=frequency=440:sample_rate=44100 -t 2"
 mkdir -p mp3
 if [ $# -gt 0 ]; then ffmpeg $Q -ss 60 -t 20 -i "$1" -c copy -map_metadata -1 mp3/youtube.m4a; fi
 ffmpeg $Q $SINE -ac 1 -c:a aac -b:a 48k mp3/mono.m4a
+# A plain tone at a high AAC rate (about 235 kb/s), for which LAME's V0 alone would spend only about 80 kb/s.
+ffmpeg $Q $SINE -ac 2 -c:a aac -b:a 256k mp3/256k.m4a
 ffmpeg $Q -f lavfi -i "sine=f=440:r=48000" -f lavfi -i "sine=f=550:r=48000" -f lavfi -i "sine=f=660:r=48000" \
     -f lavfi -i "sine=f=60:r=48000" -f lavfi -i "sine=f=770:r=48000" -f lavfi -i "sine=f=880:r=48000" \
     -filter_complex "[0][1][2][3][4][5]join=inputs=6:channel_layout=5.1[a]" -map "[a]" -t 2 -c:a aac -b:a 192k mp3/surround.m4a

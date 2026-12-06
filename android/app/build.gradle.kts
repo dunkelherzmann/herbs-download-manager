@@ -20,7 +20,7 @@ val appCode = run {
 }
 
 val buildCore by tasks.registering(Exec::class) {
-    description = "Builds hd-core for arm64 and its Kotlin bindings (android/scripts/build-core.sh)."
+    description = "Builds hd-core for the ABI and its Kotlin bindings (android/scripts/build-core.sh)."
     commandLine("sh", "../scripts/build-core.sh")
 }
 val testAssets by tasks.registering(Sync::class) {
@@ -81,7 +81,8 @@ android {
         targetSdk = 36
         versionCode = appCode
         versionName = appVersion
-        ndk { abiFilters += listOf("arm64-v8a") }
+        // arm64 phones; the Linux worker's x86_64 emulator gets x86_64 (android/scripts/env.sh's HDM_ABI).
+        ndk { abiFilters += listOf(providers.environmentVariable("HDM_ABI").orElse("arm64-v8a").get()) }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The tests check the APK's and the core's versions against scripts/version.sh's answer. The core's reaches
         // the app on a path of its own (version.txt, compiled into the Rust library), so the two can disagree.

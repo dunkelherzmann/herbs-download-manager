@@ -114,6 +114,39 @@ fn youtube_sound_becomes_an_mp3_as_good_as_ffmpeg_and_lame_make() {
     assert!(kbps >= their_kbps * 0.95, "ours {kbps:.0} kb/s, ffmpeg+LAME V0 {their_kbps:.0}");
 }
 
+/// Each audio frame's bitrate in kb/s (MPEG-1 Layer III, as the app makes at 32 kHz and above), LAME's tag frame
+/// left out; from the first frame header, after an ID3v2 tag if there is one.
+fn frame_rates(mp3: &[u8]) -> Vec<u32> {
+    const KBPS: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+    const HZ: [u32; 3] = [44_100, 48_000, 32_000];
+    let mut at = if mp3.starts_with(b"ID3") { 10 + mp3[6..10].iter().fold(0, |n, &b| (n << 7) | b as usize) } else { 0 };
+    let mut rates = Vec::new();
+    while at + 4 <= mp3.len() {
+        let h = &mp3[at..at + 4];
+        assert!(h[0] == 0xFF && h[1] & 0xFE == 0xFA, "an MPEG-1 Layer III frame at {at}");
+        let (kbps, hz) = (KBPS[(h[2] >> 4) as usize], HZ[((h[2] >> 2) & 3) as usize]);
+        rates.push(kbps);
+        at += (144 * kbps * 1000 / hz) as usize + ((h[2] >> 1) & 1) as usize;
+    }
+    rates.remove(0);
+    rates
+}
+
+/// Herbert, 2026-12-06: "MP3 should keep the quality of the original source". LAME's V0 follows the sound, so on a
+/// plain tone it spends about 80 kb/s whatever the source spent; no frame may fall below the source's own bitrate
+/// (this AAC's 225 kb/s, rounded up to MP3's 256), while music keeps V0's higher rates (the YouTube song above).
+#[test]
+fn no_frame_of_the_mp3_has_less_than_the_sources_bitrate() {
+    let dir = common::Scratch::new("mp3-floor");
+    let tone = dir.join("Tone.m4a");
+    std::fs::copy(sample("256k.m4a"), &tone).unwrap();
+    assert_eq!(mp3::source_kbps(&tone), Some(225), "the AAC's own bitrate");
+    let made = std::fs::read(mp3::finish(&tone).unwrap()).unwrap();
+    let rates = frame_rates(&made);
+    assert!(rates.len() > 70, "{} frames", rates.len());
+    assert!(rates.iter().all(|&r| r >= 256), "{rates:?}");
+}
+
 /// FDK AAC took over AAC-LC from Symphonia's decoder (2026-12-05) to decode HE-AAC too: on YouTube's AAC-LC the two
 /// give the same sound, sample for sample to within rounding, on every machine (Symphonia's decoder is only in the
 /// tests now).
@@ -195,7 +228,7 @@ fn converting_as_it_goes_makes_the_same_mp3_as_converting_it_whole() {
     let dir = common::Scratch::new("mp3-same");
     let song = dir.join("Song.m4a");
     std::fs::copy(sample("youtube.m4a"), &song).unwrap();
-    let whole = mp3::encode(&mp3::decode(&song).unwrap()).unwrap();
+    let whole = mp3::encode(&mp3::decode(&song).unwrap(), mp3::source_kbps(&song)).unwrap();
     assert_eq!(std::fs::read(mp3::finish(&song).unwrap()).unwrap(), whole);
 }
 

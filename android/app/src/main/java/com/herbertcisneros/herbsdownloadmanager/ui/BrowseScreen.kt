@@ -135,6 +135,9 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     var look by remember { mutableStateOf(false) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val imeUp = androidx.compose.runtime.rememberUpdatedState(keyboardUp())
+    // A finger down anywhere on the tab: a new tab stops asking for the field's focus, which would take the button
+    // row from under a hold on the tab button (the row goes while typing).
+    var touched by remember { mutableStateOf(false) }
 
     LaunchedEffect(page) { Browser.show(page) }
     // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
@@ -151,7 +154,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             // the window wasn't yet taking input (new-tab.png has it up [56]): asked for until it shows.
             for (wait in listOf(350L, 600L, 1000L, 1500L)) {
                 kotlinx.coroutines.delay(wait)
-                if (page.opened > 0 || imeUp.value) break
+                if (page.opened > 0 || imeUp.value || touched) break
                 if (!editing) runCatching { focus.requestFocus() }
                 if (editing) keyboard?.show()
             }
@@ -177,7 +180,9 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
     }
 
     Surface(Modifier.fillMaxSize(), color = if (page.incognito) incognitoScheme().surface else MaterialTheme.colorScheme.surface) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().pointerInput(Unit) {
+        awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); touched = true } }
+    }) {
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             // Drawn as a TextureView, inside the window: as a SurfaceView, a page loaded while the keyboard was up kept
             // the part the keyboard had covered black after it went down, through reloads and repaints (the
@@ -539,7 +544,7 @@ fun Incognito(on: Boolean, content: @Composable () -> Unit) {
 
 /** The status bar's and the navigation bar's light icons on the tint while incognito; the theme's again after. */
 @Composable
-private fun IncognitoBars(on: Boolean) {
+internal fun IncognitoBars(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(on) {
         val window = (view.context as? android.app.Activity)?.window

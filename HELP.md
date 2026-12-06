@@ -92,7 +92,8 @@ the file keeps the original quality.
   browser extension lets you choose for each stream.
 - **Sound only** saves just the sound track (`.m4a`, or `.mp3`).
 - **Sound as MP3** saves just the sound as an MP3. Sound that is MP3 already is kept as it came; AAC sound (YouTube's,
-  YouTube Music's, Facebook reels' HE-AAC) is converted by the app at LAME's best VBR setting, which keeps the quality it came with. It's the
+  YouTube Music's, Facebook reels' HE-AAC) is converted by the app at LAME's best VBR setting, never below the
+  bitrate the sound came at, so it keeps the quality it came with. It's the
   one time the app re-encodes anything.
 - **A section of a long video:** **Download Section…** in the extension asks From and To (hours, minutes and seconds)
   and downloads only that part, cut on the stream's own piece boundaries.
@@ -106,7 +107,7 @@ Open the app once before using it, so it can register itself with your browsers.
 
 - **Take downloads** (the switch at the top of its list) sends files the browser would download to the app.
 - Its list shows each video, stream, sound and file the page has, with a picture and its length. **Download** starts
-  it in the app; **▾** offers Add to Queue, Sound Only, Sound as MP3, Download Section… and Copy Address; **✏** names it first.
+  it in the app; **▾** offers Add to Queue, Sound as MP3, Download Section… and Copy Address; **✏** names it first.
 - The bar at the bottom has **Naming Rules** (how each site's videos are named and saved), **Select All** (then
   Download or Add to Queue for the ticked items), **Delete All** (clears the list), **Reload** (loads the page again
   and looks through it again), **Find Files on This Page**, the list's order and the side panel. **At least** beside
