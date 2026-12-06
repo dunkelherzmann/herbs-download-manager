@@ -1649,9 +1649,9 @@ class BrowseTest : Base() {
         val was = ui.incognitoMode
         val dbg = StringBuilder()
         fun snap(at: String) {
-            val n = rule.onNodeWithTag("tabs-button").fetchSemanticsNode()
+            val n = runCatching { rule.onNodeWithTag("tabs-button").fetchSemanticsNode().boundsInRoot }.getOrNull()
             val addr = runCatching { rule.onNodeWithTag("address").fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Focused) { null } }.getOrNull()
-            dbg.append("[$at: bounds ${n.boundsInRoot} keyboard ${keyboardShown()} addressFocused $addr showTabs ${ui.showTabs}] ")
+            dbg.append("[$at: bounds $n incognito ${ui.tabsIncognito} screen ${ui.screen} keyboard ${keyboardShown()} addressFocused $addr showTabs ${ui.showTabs}] ")
         }
         snap("before")
         rule.onNodeWithTag("tabs-button").performTouchInput { down(center) }
