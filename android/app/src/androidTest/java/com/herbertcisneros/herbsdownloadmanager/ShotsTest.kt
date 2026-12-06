@@ -832,9 +832,9 @@ class ShotsTest : Base() {
         rule.runOnUiThread { page.go("https://en.m.wikipedia.org/wiki/Web_browser") }
         waitUntil(60) { !page.loading && page.url.contains("Web_browser") }
         menu()
-        rule.onNodeWithTag("tile:Full Screen").performScrollTo()
+        rule.onNodeWithTag("tile:Full screen").performScrollTo()
         shot("menu-full-screen")
-        rule.onNodeWithTag("tile:Full Screen").performClick()
+        rule.onNodeWithTag("tile:Full screen").performClick()
         waitUntil(10) { page.immersive }
         shot("full-screen", wait = 1500)
     }
@@ -907,7 +907,7 @@ class ShotsTest : Base() {
         waitGone("load this page again", 10)
         // The row's tooltips (bar-tooltips.png), each let go before the next.
         for ((name, label, tip) in listOf(Triple("back", "Back", "Back: "), Triple("downloads", "Downloads", "Downloads: "),
-                                         Triple("menu", "Main menu", "Main Menu: "))) {
+                                         Triple("menu", "Main menu", "Main menu: "))) {
             rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
             shot("tip-bar-$name", wait = 300)
             waitGone(tip, 15)
@@ -992,7 +992,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Noble Numbat").performClick()
         waitUntil(15) { page.title == "Picked noble" }
         menu()
-        rule.onNodeWithTag("tile:Find in Page").performClick()
+        rule.onNodeWithTag("tile:Find in page").performClick()
         rule.onNodeWithTag("find").performTextInput("needle")
         waitFor("1 of 3")
         shot("find")
@@ -1031,7 +1031,7 @@ class ShotsTest : Base() {
         rule.runOnUiThread { ui.openPage("https://en.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
         waitUntil(90) { B.shown?.url?.contains("Big_Buck_Bunny") == true && B.shown?.readable == true }
         menu()
-        rule.onNodeWithTag("tile:Reader View").performClick()
+        rule.onNodeWithTag("tile:Reader view").performClick()
         waitUntil(30) { B.shown?.reader != null }
         foundSettled(B.shown!!)
         Thread.sleep(1000)
@@ -1147,7 +1147,7 @@ class ShotsTest : Base() {
         back()
         rule.onNodeWithContentDescription("Main menu").performTouchInput { longClick() }
         shot("tip-browser-menu", wait = 300)
-        waitGone("Main Menu:", 15)
+        waitGone("Main menu:", 15)
 
         // History: today's, yesterday's and earlier pages.
         places.clearSince(0)
@@ -1163,14 +1163,14 @@ class ShotsTest : Base() {
         rule.onNodeWithText("History").performClick()
         waitFor("Clear history…")
         shot("history")
-        rule.onNodeWithContentDescription("Remove Blender 4.3 from History").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Remove Blender 4.3 from history").performScrollTo().performClick()
         waitFor("“Blender 4.3” removed")
         shot("history-removed")
         rule.onNode(hasText("Undo") and hasClickAction()).performClick()
         waitGone("removed", 15)
-        rule.onAllNodesWithContentDescription("from History", substring = true).onFirst().performTouchInput { longClick() }
+        rule.onAllNodesWithContentDescription("from history", substring = true).onFirst().performTouchInput { longClick() }
         shot("tip-history-remove", wait = 300)
-        waitGone("Remove from History:", 15)
+        waitGone("Remove from history:", 15)
         rule.searchField().performTextInput("ubuntu")
         waitFor("hold “ubuntu”")
         shot("history-search")
@@ -1209,7 +1209,7 @@ class ShotsTest : Base() {
         waitGone("Back:", 15)
         rule.onNodeWithContentDescription("Edit Ubuntu releases").performTouchInput { longClick() }
         shot("tip-favorite-edit", wait = 300)
-        waitGone("Edit Favorite:", 15)
+        waitGone("Edit favorite:", 15)
         rule.onNodeWithContentDescription("Edit Ubuntu releases").performClick()
         waitFor("Edit favorite")
         shot("favorite-edit")

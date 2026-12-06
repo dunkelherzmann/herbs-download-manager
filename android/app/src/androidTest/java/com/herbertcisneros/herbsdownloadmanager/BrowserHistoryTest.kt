@@ -122,7 +122,7 @@ class BrowserHistoryTest : Base() {
         androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         // ✕ takes one out at once, with Undo.
-        rule.onNodeWithContentDescription("Remove $bunnyTitle from History").performClick()
+        rule.onNodeWithContentDescription("Remove $bunnyTitle from history").performClick()
         waitFor("“$bunnyTitle” removed")
         waitUntil { places.history.value.none { it.url == bunny } }
         rule.onNodeWithText("2 pages").assertExists()

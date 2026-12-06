@@ -1535,7 +1535,7 @@ class BrowseTest : Base() {
         runCatching { waitUntil(60) { !page.loading && computer(sees()) } }.onFailure { throw AssertionError("as a computer: ${sees()}", it) }
         assertTrue(page.desktop && !page.userAgent.contains("Mobile"))
         rule.onNodeWithContentDescription("Main menu", substring = true).performClick()
-        rule.onNode(hasTestTag("tile:Desktop Site") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
+        rule.onNode(hasTestTag("tile:Desktop site") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "On")).performClick()
         runCatching { waitUntil(60) { !page.loading && phone(sees()) } }.onFailure { throw AssertionError("as a phone again: ${sees()}", it) }
         assertTrue(!page.desktop && page.userAgent.contains("Mobile"))
