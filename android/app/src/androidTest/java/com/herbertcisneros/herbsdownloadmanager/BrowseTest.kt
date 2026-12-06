@@ -1647,6 +1647,17 @@ class BrowseTest : Base() {
     /** The tab button: Tabs, every tab. */
     private fun tabs() = rule.onNodeWithTag("tabs-button").performClick()
 
+    /** A hold on the tab button: Tabs in the other mode (your tabs ↔ incognito). */
+    private fun holdTabs() {
+        val was = ui.incognitoMode
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        runCatching { waitUntil(10) { ui.showTabs && ui.tabsIncognito != was } }.onFailure {
+            throw AssertionError("after the hold: showTabs ${ui.showTabs}, tabsIncognito ${ui.tabsIncognito} (was $was), " +
+                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}", it)
+        }
+        rule.waitForIdle()
+    }
+
     /** Taps the Undo of the note in sight. */
     private fun undo() = rule.onNode(hasText("Undo") and hasClickAction()).performClick()
 
@@ -1654,6 +1665,24 @@ class BrowseTest : Base() {
     private fun tile(name: String) {
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithTag("tile:$name").performClick()
+    }
+
+    /**
+     * A hold on the tab button right after ☰ ▸ New Tab, before its field has the keyboard, switches Tabs' mode: the new
+     * tab's field asks for the focus a few times until the keyboard shows, and a request during the hold took the
+     * button row (it goes while typing) from under the finger, so the hold did nothing (2026-12-06). Once Tabs shows,
+     * the field doesn't take it back.
+     */
+    @Test fun aHoldRightAfterANewTabIsntLostToItsField() {
+        browse()
+        open(gnuHello)
+        tile("New Tab")
+        waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
+        assertFalse("the keyboard came before the hold: the case isn't tested", keyboardShown())
+        holdTabs()
+        assertTrue(ui.tabsIncognito)
+        Thread.sleep(4000) // past the field's last request for the focus
+        assertTrue("Tabs stays, in incognito", ui.showTabs && ui.tabsIncognito)
     }
 
     /**
@@ -1690,7 +1719,7 @@ class BrowseTest : Base() {
         waitUntil(60) { Browser.shown != null && Browser.shown?.url == vimeoGuide && !(Browser.shown?.loading ?: true) }
         // Close All: Downloads stays, with Undo.
         tabs()
-        rule.onNodeWithText("Close All").performClick()
+        rule.onNodeWithContentDescription("Close All").performClick()
         waitFor("2 tabs closed")
         assertEquals(1, ui.tabs.size)
         rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
@@ -1924,8 +1953,8 @@ class BrowseTest : Base() {
         val secondTitle = page.title
         tile("New Incognito Tab")
         waitUntil { Browser.shown?.incognito == true }
-        tabs()
-        rule.onNodeWithText("Tabs 3").performClick()
+        // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
+        holdTabs()
         rule.onNodeWithTag("tab:$firstTitle").performClick()
         waitUntil { Browser.shown?.url == gnuHello }
         restartApp()
@@ -1958,8 +1987,8 @@ class BrowseTest : Base() {
         waitUntil { Browser.shown === private }
         assertEquals(tabsBefore, ui.tabs.map { it.id })
         assertEquals("no page lost or added", pagesBefore, Browser.pages.keys.toSet())
-        tabs()
-        rule.onNodeWithText("Tabs 2").performClick()
+        // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
+        holdTabs()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
         assertEquals("the page wasn't reloaded from scratch", gnuHello, first.url)

@@ -94,6 +94,25 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
         private set
     /** Tabs, the page of every tab (the tab button), and ☰'s sheet. */
     var showTabs by mutableStateOf(false)
+    /** The mode Tabs shows: incognito tabs or your own, one at a time [111–115]. */
+    var tabsIncognito by mutableStateOf(false)
+        private set
+
+    /** Whether the tab button counts incognito tabs now: Tabs' mode, or the tab in sight's. */
+    val incognitoMode: Boolean get() = if (showTabs) tabsIncognito else (screen as? Screen.Web)?.incognito == true
+
+    /** A tap on the tab button: Tabs, in the mode of the tab in sight; again, back to that tab. */
+    fun toggleTabs() {
+        if (!showTabs) tabsIncognito = (screen as? Screen.Web)?.incognito == true
+        showTabs = !showTabs
+    }
+
+    /** A long press on the tab button, from any tab: Tabs in the other mode, normal ↔ incognito both ways [111]. */
+    fun switchTabsMode() {
+        tabsIncognito = !incognitoMode
+        showTabs = true
+        model.showNote(t(if (tabsIncognito) "tabs.nowIncognito" else "tabs.nowNormal"))
+    }
     var menu by mutableStateOf(false)
     private var nextTab = 1L
     var ask by mutableStateOf<Ask?>(null)
