@@ -221,7 +221,8 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         }
         val chosen = keptName ?: name.trim().ifEmpty { null }
         if (plan == null) {
-            val p = model.core.planAdd(url, chosen, folder, size)
+            // Asked as it's added: a stream's sound is saved as .m4a, and that's the name a clash is about.
+            val p = model.core.planAdd(url, chosen, folder, size, stream && soundOnly, soundOnly)
             if (p is AddPlan.Clash) { clash = Clash(p, start); return }
         }
         val token = if (soundOnly) null else early
@@ -298,7 +299,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
     clash?.let { c ->
         TopAlertDialog(
             onDismissRequest = { clash = null },
-            title = { Text(t("sheets.alreadyThere", "name" to name.ifEmpty { c.plan.keptName })) },
+            title = { Text(t("sheets.alreadyThere", "name" to c.plan.name)) },
             text = { Text(if (c.plan.finished) t("sheets.clashFile", "kept" to c.plan.keptName) else t("sheets.clashDownload", "kept" to c.plan.keptName)) },
             confirmButton = { Button(onClick = { clash = null; add(c.start, c.plan, c.plan.keptName) }) { Text(t("sheets.keepBoth")) } },
             dismissButton = {

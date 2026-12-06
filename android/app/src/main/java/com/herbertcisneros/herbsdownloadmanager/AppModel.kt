@@ -234,7 +234,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     ): AddResult? {
         var chosen = name
         if (name == null) {
-            val plan = core.planAdd(url, null, folder, size)
+            val plan = core.planAdd(url, null, folder, size, stream, soundOnly)
             if (plan is AddPlan.Clash) when (settings.value.whenFileExists) {
                 WhenFileExists.SKIP -> { early?.let { core.cancelEarly(it) }; return null }
                 WhenFileExists.REPLACE -> {
