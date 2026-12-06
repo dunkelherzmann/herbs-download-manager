@@ -8,8 +8,8 @@ server or from several mirrors of the same file, and pauses and resumes without 
   connections are spread over all of them.
 - **Pause and resume**, across quits, crashes and restarts.
 - **A queue and a scheduler**: waiting downloads start oldest first, a few at a time, by hand or at set times.
-- **Streamed video and sound** (HLS and DASH), joined into one MP4 by its own joiner, never re-encoded, in the
-  quality and sound track you choose. DRM-protected streams are refused.
+- **Streamed video and audio** (HLS and DASH), joined into one MP4 by its own joiner, never re-encoded, in the
+  quality and audio track you choose. DRM-protected streams are refused.
 - **Find the files on a web page**: paste or drop a page's address and pick from what it holds.
 - **A browser extension** that hands the browser's downloads to the app and lists the media a page plays.
 - A simple window, light or dark to match your system: a toolbar, status filters and the download list, with every
@@ -117,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1
 ## Privacy
 
 The app connects only to the addresses you give it: the files, pages and
-links you add, paste or drop (and links you copy while Watch the clipboard is on), their mirrors, and the sites you
+links you add, paste or drop (and links you copy while Monitor the clipboard is on), their mirrors, and the sites you
 sign in to through it. It has no update check, no analytics, no crash reports and no account. When it opens, it tells
 Microsoft Edge where to find its extension on Edge Add-ons, and Edge downloads it from Microsoft. The browser
 extension's own privacy policy is [PRIVACY.md](PRIVACY.md).

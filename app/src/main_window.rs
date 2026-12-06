@@ -1294,7 +1294,7 @@ impl MainWindow {
         match name {
             "add" | "add-as-mirrors" | "add-sound-only" => {
                 // New Download and Add Links end in the same add; Add Links' "Treat as mirrors" makes one link with
-                // mirrors, and "Only the sound of streamed videos" marks each stream.
+                // mirrors, and "Audio only, for streamed videos" marks each stream.
                 let manager = self.manager.clone().ok_or("no download list")?;
                 let [folder, start, links @ ..] = args else { return Err(format!("{name} needs a folder, start or wait, and links")) };
                 let pending: Vec<PendingLink> = match name {

@@ -126,15 +126,15 @@
   const FORMAT_WORDS = {
     mp4: ["extension.format.mp4", "MP4 video"],
     mkv: ["extension.format.mkv", "MKV video"],
-    aac: ["extension.format.aac", "AAC sound"],
-    mp3: ["extension.format.mp3", "MP3 sound"],
+    aac: ["extension.format.aac", "AAC audio"],
+    mp3: ["extension.format.mp3", "MP3 audio"],
   };
   // Each format's hover text.
   const FORMAT_TIPS = {
     mp4: ["extension.format.mp4Tip", "Save the video as MP4"],
-    mkv: ["extension.format.mkvTip", "Save the video as MKV: the same picture and sound, never re-encoded"],
-    aac: ["extension.format.aacTip", "Save only its sound, as AAC"],
-    mp3: ["extension.format.mp3Tip", "Save only its sound as an MP3, converted at the sound's own quality when it isn't MP3"],
+    mkv: ["extension.format.mkvTip", "Save the video as MKV: the same video and audio, never re-encoded"],
+    aac: ["extension.format.aacTip", "Save only its audio, as AAC"],
+    mp3: ["extension.format.mp3Tip", "Save only its audio as an MP3, converted at the audio's own quality when it isn't MP3"],
   };
   // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
   // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (Herbert, 2026-12-04).
@@ -331,7 +331,7 @@
   const LABEL = {
     video: VIDEO,
     stream: VIDEO,
-    audio: ["extension.button.sound", "Download this sound with Herb's Download Manager"],
+    audio: ["extension.button.sound", "Download this audio with Herb's Download Manager"],
     image: ["extension.button.picture", "Download this picture with Herb's Download Manager"],
   };
   const label = (t) => say(...(LABEL[t.kind] || ["extension.button.file", "Download this file with Herb's Download Manager"]));

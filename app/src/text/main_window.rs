@@ -25,7 +25,7 @@ pub const SETTINGS: &str = "Settings";
 pub const SETTINGS_MENU: &str = "Settings…";
 pub const SETTINGS_HOVER: &str = "Settings: the folder, connections, queue, scheduler and the rest";
 pub const SEARCH: &str = "Search";
-pub const SEARCH_HOVER: &str = "Search: show only downloads whose name, link or note contains some text";
+pub const SEARCH_HOVER: &str = "Search: show only downloads whose name, link or description contains some text";
 pub const KEEP_ON_TOP: &str = "Keep on Top";
 pub const KEEP_ON_TOP_HOVER: &str = "Keep on Top: keep Herb's DM above every other app's windows";
 // Keep on Top on GNOME, which needs a helper of the app's own (app/packaging/linux/gnome-extension).
@@ -103,8 +103,8 @@ pub const RENAME: &str = "Rename…";
 pub const RENAME_HOVER: &str = "Rename the finished file";
 pub const MOVE_TO: &str = "Move To…";
 pub const MOVE_TO_HOVER: &str = "Move the finished file to another folder";
-pub const NOTE: &str = "Note…";
-pub const NOTE_HOVER: &str = "Note: your own words on this download, shown in the Note column and found by the search";
+pub const NOTE: &str = "Description…";
+pub const NOTE_HOVER: &str = "Description: your own words on this download, shown in the Description column and found by the search";
 pub const DELETE_SELECTED: &str = "Selected";
 pub const DELETE_FINISHED: &str = "All Finished";
 pub const DELETE_FINISHED_HOVER: &str = "Remove every finished download from the list, after asking";
@@ -204,7 +204,7 @@ pub const COUNT_LABEL: &str = "{title}, {count}";
 
 // ── The list ─────────────────────────────────────────────────────────────────────────────────────────────────
 pub const COLUMN_NAME: &str = "Name";
-pub const COLUMN_NOTE: &str = "Note";
+pub const COLUMN_NOTE: &str = "Description";
 pub const COLUMN_STATUS: &str = "Status";
 pub const COLUMN_SIZE: &str = "Size";
 pub const COLUMN_SPEED: &str = "Speed";
@@ -233,7 +233,7 @@ pub const NO_MATCH_HINT: &str = "Nothing here matches the filter or the search";
 
 // ── The find bar ─────────────────────────────────────────────────────────────────────────────────────────────
 pub const FIND_FIELD: &str = "Search downloads";
-pub const FIND_FIELD_HOVER: &str = "Show only downloads whose name, link or note contains this text";
+pub const FIND_FIELD_HOVER: &str = "Show only downloads whose name, link or description contains this text";
 pub const SHOWN: &str = "{shown} of {total} shown";
 pub const DONE: &str = "Done";
 pub const DONE_HOVER: &str = "Done: hide the search and show every download (Esc)";
@@ -299,17 +299,17 @@ pub const WINDOW_PROPERTIES: &str = "Properties";
 pub const WINDOW_DOWNLOAD: &str = "Download window";
 pub const WINDOW_RENAME: &str = "Rename";
 pub const WINDOW_MOVE_TO: &str = "Move To";
-pub const WINDOW_NOTE: &str = "Note";
+pub const WINDOW_NOTE: &str = "Description";
 pub const WINDOW_SETTINGS: &str = "Settings";
 pub const WINDOW_ABOUT: &str = "About Herb's Download Manager";
 pub const WINDOW_OPEN_WITH: &str = "Open With";
 pub const WINDOW_HIDE: &str = "Hide Herb's DM";
 
-pub const NOTE_HEADING: &str = "Note on “{name}”";
-pub const NOTE_BODY: &str = "Shown in the Note column and found by the search. Leave it blank to remove it.";
-pub const NOTE_FIELD: &str = "Note";
+pub const NOTE_HEADING: &str = "Description of “{name}”";
+pub const NOTE_BODY: &str = "Shown in the Description column and found by the search. Leave it blank to remove it.";
+pub const NOTE_FIELD: &str = "Description";
 pub const NOTE_HINT: &str = "What it's for, where it came from…";
-pub const NOTE_FIELD_HOVER: &str = "Your note on this download";
+pub const NOTE_FIELD_HOVER: &str = "Your description of this download";
 pub const SAVE: &str = "Save";
 pub const RENAME_HEADING: &str = "Rename “{name}”";
 pub const RENAME_BODY: &str = "The file keeps its folder and stays in the list.";

@@ -280,7 +280,7 @@
     const { videos, sounds } = choices(response);
     const video = soundOnly ? null : videos.find((v) => !lines || v.lines <= lines) || videos[videos.length - 1];
     const sound = sounds[0];
-    if (!sound || (!soundOnly && !video)) throw new Error("This video has no MP4 picture and sound to download.");
+    if (!sound || (!soundOnly && !video)) throw new Error("This video has no MP4 video and audio to download.");
     const tracks = [video, sound].map((f, i) => f && { format: f, index: i, init: false, initDone: false, last: 0, endMs: 0, startMs: 0, end: 0, bytes: 0 });
     const active = tracks.filter(Boolean);
 

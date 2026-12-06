@@ -32,8 +32,8 @@ import java.io.File
 class MainScreenTest : Base() {
     @Test fun anEmptyListSaysHowToAddDownloads() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
-        rule.onNodeWithText("Tap + to add a link, Browse to find files on a page, or share a link from another app").assertIsDisplayed()
-        rule.onNodeWithText("Browse").assertIsDisplayed()
+        rule.onNodeWithText("Tap + to add a link, Browser to find files on a page, or share a link from another app").assertIsDisplayed()
+        rule.onNodeWithText("Browser").assertIsDisplayed()
         rule.searchField().assertIsDisplayed()
         rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
         // The only tab: the tab button reads 1, and ‹ is dimmed (layout.md [100]).
@@ -49,7 +49,7 @@ class MainScreenTest : Base() {
             val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
             val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
             // The search hint and Browse beside it: the pill grows to a second line instead of cutting the hint.
-            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browse", useUnmergedTree = true))) assertWhole(node)
+            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browser", useUnmergedTree = true))) assertWhole(node)
             val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
             assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
             val label = chip.fetchSemanticsNode().boundsInRoot
@@ -181,20 +181,20 @@ class MainScreenTest : Base() {
     @Test fun atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd() {
         fontScale(2f) {
             narrowPhone {
-                // Downloads' own empty screen, and Sign-ins' with a heading that wraps: centred, as its text.
+                // Downloads' own empty screen, and Site Logins' with a heading that wraps: centred, as its text.
                 rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo().let(::assertWhole)
                 assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No downloads yet", useUnmergedTree = true)).layoutInput.style.textAlign)
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("No sign-ins yet")
+                waitFor("No site logins yet")
                 val text = rule.onNodeWithTag("empty-text", useUnmergedTree = true)
                 text.performScrollTo()
                 assertWhole(text)
-                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No sign-ins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
+                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No site logins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
             }
         }
     }
 
-    /** At the largest text, in Spanish, History's search hint and Sign-ins' commands are whole. */
+    /** At the largest text, in Spanish, History's search hint and Site Logins' commands are whole. */
     @Test fun atTheLargestTextHistorysHintAndSignInsCommandsAreWholeInSpanish() {
         fontScale(2f) {
             try {
@@ -277,15 +277,15 @@ class MainScreenTest : Base() {
         }
     }
 
-    /** At the largest text on a narrow phone, the locked Sign-ins explanation is whole. */
+    /** At the largest text on a narrow phone, the locked Site Logins explanation is whole. */
     @Test fun atTheLargestTextTheLockedSignInsExplanationIsWhole() {
         model.core.createAdminPassword("correct horse")
         model.core.lockSignIns()
         fontScale(2f) {
             narrowPhone {
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Saved sign-ins are locked")
-                assertWhole(rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true))
+                waitFor("Saved site logins are locked")
+                assertWhole(rule.onNodeWithText("Saved site logins are locked", substring = true, useUnmergedTree = true))
             }
         }
     }
@@ -306,7 +306,7 @@ class MainScreenTest : Base() {
             try {
                 size("1080x1300") { it < 520 }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Saved sign-ins are locked")
+                waitFor("Saved site logins are locked")
                 rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("Delete"))
                 // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
                 val delete = rule.onNodeWithText("Delete").fetchSemanticsNode()
@@ -326,7 +326,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Lock").performClick()
         waitFor("locked")
         rule.waitForIdle()
-        rule.onNodeWithText("Saved sign-ins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
+        rule.onNodeWithText("Saved site logins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
     }
 
     /** A new window (the phone turned) keeps the place in a long list of sign-ins. */
@@ -417,7 +417,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Delete").performClick()
         rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
         rule.onNodeWithText("Delete the files for good").assertIsSelected()
-        rule.onNodeWithText("Remove only the entries").performClick()
+        rule.onNodeWithText("Remove from list only").performClick()
         rule.onNodeWithTag("confirm-delete").performClick()
         waitFor("1 removed")
         rule.onNodeWithText("small.bin").assertDoesNotExist()

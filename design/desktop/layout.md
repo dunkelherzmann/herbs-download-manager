@@ -19,7 +19,7 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 | `main-drop` | Links dragged over the window |
 | `new-download`, `add-links`, `batch` | The three ways to add |
 | `download-info`, `-connections`, `-mirrors`, `-options` | A download's own window, one per tab |
-| `settings`, `sign-ins` | Settings; Sign-ins (Android only since 2026-12-04) |
+| `settings`, `sign-ins` | Settings; Site Logins (Android only since 2026-12-04) |
 | `dialogs` | The alerts and sheets, each as it sits near the top of its window |
 | `about`, `crash-report` | About; the crash report at the next start |
 | `titlebar-compare` | **Choose A or B**: the whole main window with each option on macOS, Linux and Windows, the costs under each |
@@ -94,16 +94,16 @@ is highlighted ("Drop to add as mirrors").
 | Stop All | Stop All: stop the queue and pause every running download (⌥⌘.) | T6 |
 | Delete | Delete: remove the selected downloads from the list (⌘⌫) | T7 |
 | Settings | Settings: the folder, connections, queue, scheduler and the rest (⌘,) | T8 (today only "Settings (⌘,)": a word added) |
-| Search | Search: show only downloads whose name, link or note contains some text (⌘F) | T10 |
+| Search | Search: show only downloads whose name, link or description contains some text (⌘F) | T10 |
 | Keep on Top | Keep on Top: keep Herb's DM above every other app's windows (⌃⌘T); while on: Keep on Top is on: Herb's DM stays above other apps' windows. Click to turn it off (⌃⌘T) | T11 |
 | ☰ | Main Menu: every command, from File, Edit, Tasks, View, Window and Help to Settings and Quit | T9 |
 | A disabled button | its hover text, then why: "Select a download first", "The queue is already running" | new (`product.md`: says in its hover text why it can't) |
 | Sidebar filter or group | Show only downloading downloads (the filter's meaning); a group: "Show only video files among …" | new (today none) |
 | Column title | Sort by Size; click again for the reverse order. Right-click to show or hide columns | today's header behaviour, words new |
 | Name cell | the download's link | today |
-| Status, Location, Note cells cut short | the whole text | today |
+| Status, Location, Description cells cut short | the whole text | today |
 | Segments bar under a name | 47%: 2.8 of 5.9 GB; green parts are done | new |
-| Find bar field | Show only downloads whose name, link or note contains this text | today |
+| Find bar field | Show only downloads whose name, link or description contains this text | today |
 | Done (find bar) | Done: hide the search and show every download (Esc) | today |
 | Footer | the same line, whole, when it's cut short | new |
 | Undo (footer) | Undo: put the 2 downloads back in the list (⌘Z) | new [13] |
@@ -118,7 +118,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 |---|---|
 | File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W |
 | Edit | Undo ⌘Z · Redo ⇧⌘Z · — · Cut ⌘X · Copy ⌘C · Paste ⌘V · Select All ⌘A · — · Find ⌘F. Undo also takes back Delete's Remove [13]; Paste with no text field active opens Add Links (§5.2) |
-| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Note… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) |
+| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) | <!-- humanize: ok -->
 | View | Show Sidebar / Hide Sidebar ⌃⌘S · Keep on Top ⌃⌘T (ticked while on) · Columns ▸ (every column but Name, ticked when shown) · Show Download Window ⌘O |
 | Window | Minimize ⌘M · Zoom · — · Bring All to Front |
 | Help | Herb's Download Manager Help ⌘? (F1) |
@@ -126,7 +126,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 ### Context menu of a download (`main-context`) [12]
 
 Open · Open With ▸ (the system's apps, the default first and marked "(default)"; "No File Yet" / "No Apps";
-Choose Another App… on Windows; Choose an App… on Linux) · Show in Finder · Rename… · Move To… · Note… · — · Resume ·
+Choose Another App… on Windows; Choose an App… on Linux) · Show in Finder · Rename… · Move To… · Description… · — · Resume · <!-- humanize: ok -->
 Pause · Restart… · — · Add Mirror… · Connections ▸ (Add Connection · Remove Connection · "14 of 32 connections in use"
 · one line per live connection) · — · Copy Link · Properties · — · Delete…. Right-clicking a row outside the
 selection selects it first. Items that don't apply are dimmed; Connections is hidden for a finished download.
@@ -144,13 +144,13 @@ selection selects it first. Items that don't apply are dimmed; Connections is hi
 
 Title "New Download". Rows: **Link** (filled from the clipboard when it holds a link) · **Mirrors** (one per line)
 · **Name** (from the server, editable) · **Save to** (folder, Choose…) · **Connections** (1–32) · **Size** [29]
-("5.9 GB, resumable · 120 MB downloaded already") · **Stream: Only the sound** (dimmed unless the link is a stream).
+("5.9 GB, resumable · 120 MB downloaded already") · **Audio only** (dimmed unless the link is a stream).
 Buttons at the bottom right: **Cancel** (Esc) · **Add** · **Download** (default, Return).
 
 Hover texts (today's): Link: the address of the file to download · Mirrors: other servers with the same file, one
 address per line (optional) · Name: the file name to save as · The folder the file is saved to; Choose… picks another
 · Choose the folder to save to · Connections: how many parts of the file download at once (1–32) · For a streamed
-video: save just its sound (.m4a, or .mp3), as the site sends it · Close without adding anything (Esc) · Add: put it
+video: save just its audio (.m4a, or .mp3), as the site sends it · Close without adding anything (Esc) · Add: put it
 in the queue without starting it · Download: start it now (Return).
 
 ## Add Links (`add-links`) [15]
@@ -158,7 +158,7 @@ in the queue without starting it · Download: start it now (Return).
 Title "Add 6 Links" (the count). Top: **Filter** · **Check All** · **Uncheck All**. The list: tick, Name, Size,
 Folder, Link; click a title to sort, again to reverse. Each row's result as it's checked: the real name and size,
 "Checking…", "Scanning page…", "Offline (404 Not Found)" in red and unticked, "Needs a sign-in"; a page's row gives way
-to the files on it. Under it: **Treat as mirrors of one file** (offered when names or sizes match), **Only the sound
+to the files on it. Under it: **Treat as mirrors of one file** (offered when names or sizes match), **Audio only
 of streamed videos** (offered when a stream is ticked), **Save to** with Choose…. Bottom: the summary ("6 links
 checked: 4 downloads, 1 with a mirror"), **Cancel · Add · Download**. Links dropped on it join the list ("Drop
 links to add them" while dragging); one already listed is skipped, a beep when none was new; Add or Download with
@@ -166,7 +166,7 @@ nothing ticked beeps.
 
 Hover texts (today's): Filter: show links whose name or address contains the text · Tick every link shown · Untick
 every link shown · Combine the checked links into one download that uses each of them as a source · Save just the
-sound of each checked stream (.m4a, or .mp3), as the site sends it · The folder the files are saved to; Choose… picks
+audio of each checked stream (.m4a, or .mp3), as the site sends it · The folder the files are saved to; Choose… picks
 another · Links to the same file (same name and size) are added as one download and its mirrors (summary) · each cell:
 its whole text · Sort by name; click again for the reverse order · the three buttons as New Download's, plural.
 
@@ -211,16 +211,16 @@ Settings: one window, each change applied at once, no OK. Groups under small hea
 - **Downloads**: Save downloads to (Choose…, Use Downloads) · When a file exists · Show a notification when a
   download finishes · Keep the server's date for finished files · Look for checksum files next to the link · Watch
   the clipboard for links.
-- **Connections**: Connections per download · Connections per server · Downloads at once · Speed limit (Limit to,
+- **Connections**: Connections per download · Connections per server · Simultaneous downloads · Speed limit (Limit to,
   number, KB/s or MB/s) · Retries per source · Server limits ("2 servers limit connections", Forget).
 - **Scheduler**: Start the queue at · Stop the queue at · On (Mon … Sun) · When the queue is done.
-- **Streamed video**: Video stream quality · Sound language · Subtitles.
+- **Streamed video**: Video stream quality · Audio language · Subtitles.
 - **Browser**: Browser extension (Show Extension Folder, with how to load it under it).
 
-Every control keeps today's hover text (`SettingsWindowController.swift`), for example "Watch the clipboard: links
+Every control keeps today's hover text (`SettingsWindowController.swift`), for example "Monitor the clipboard: links
 copied in other apps open Add Links (what was copied before this was on is left alone)".
 
-No Sign-ins window on the Mac, Linux and Windows: nothing is saved (his decision of 2026-12-04, §9.1). A server that
+No Site Logins window on the Mac, Linux and Windows: nothing is saved (his decision of 2026-12-04, §9.1). A server that
 wants a login is asked for one in an alert, and it is kept until the app quits. The `sign-ins` mockup stays for Android.
 
 ## Alerts and sheets (`dialogs`) [21, 22]
@@ -238,7 +238,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 | Downloads are running. Pause them and quit? | *Cancel* · Pause and Quit |
 | The queue is done (60 s countdown) [22] | *Cancel* · Quit Now / Sleep Now / Shut Down Now |
 | x asks for a user name and password | Cancel · *Sign In*; User name, Password (kept until the app quits, never saved) |
-| Note on “x” | Cancel · *Save* |
+| Description of “x” | Cancel · *Save* | <!-- humanize: ok -->
 | Rename “x” | Cancel · *Rename* (the name before its extension selected) |
 | Add Mirror | Cancel · *Add* (one address per line) |
 | The clipboard has no links. / “x” has no links. / No links found in what was dropped / The links couldn't be saved. / The extension can't be written to the app's folder / an error ("A file named “x” is already there") | *OK* |
@@ -309,7 +309,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Delete (the alert's) | none, on purpose: the alert says so (his choice, 2026-12-04) |
 | Replace (name in use) | the old file is in the Trash |
 | Rename…, Move To… | Rename or Move To again; Edit ▸ Undo (new) |
-| Note… | Note… again, or Edit ▸ Undo (new) |
+| Description… | Description… again, or Edit ▸ Undo (new) |
 | Restart… | none: asked first, Cancel the default (the data is gone, as today) |
 | Pause, Resume, queue, Stop All | the opposite button |
 | A mirror turned off, Make Main Link, Remove a mirror | turn it on; Make Main Link on the old link; Add Mirror… again |
@@ -321,12 +321,12 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | `hdm` / MCP | In the window |
 |---|---|
 | `list` (`--filter`, `--search`) / `list_downloads` | the list, the sidebar's filters, Search |
-| `add LINK…` (`--folder`, `--queue`, `--sound-only`) / `add_downloads` | New Download or Add Links: Save to, Add (= `--queue`) or Download, Only the sound |
+| `add LINK…` (`--folder`, `--queue`, `--sound-only`) / `add_downloads` | New Download or Add Links: Save to, Add (= `--queue`) or Download, Audio only |
 | `add --quality`, `--sound`, `--subtitles` | Settings ▸ Streamed video sets them for every stream; not per link (gap) |
 | `add --from --to` (a section of a stream) | none in the app; the extension's Download Section… (gap) |
 | `pause`, `resume` / `pause_downloads`, `resume_downloads` | Pause, Resume |
 | `remove [--delete-files]` / `remove_downloads` | Delete…: Remove, Trash |
-| `note` / `set_note` | Note… |
+| `note` / `set_note` | Description… |
 | `export` / `export_links` | File ▸ Export Links… |
 | `--json` | Properties (the Info tab) shows a download's fields |
 
@@ -344,30 +344,30 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | List: 11 columns, sort, hide/show (header menu, View ▸ Columns), widths remembered | list [6], same |
 | List: drag a column to another place (AppKit) | same: our own header draws an accent line at the drop place and a lifted chip |
 | Double-click: open a finished file, else its Download window | same |
-| Name cell bar; hover texts on Name (link), Status, Location, Note | same [7] |
+| Name cell bar; hover texts on Name (link), Status, Location, Description | same [7] |
 | Empty "No downloads yet" / "No downloads match" | same, with a hint line [11] |
 | Find bar: field, Done, Esc; ⌘F focuses | [9]: a strip over the column titles instead of floating over the rows |
 | Footer: selected, active, speed, queue text, notice | same [8], plus Undo [13] |
 | Drop on window / on a row (mirrors) / overlay | same [10] (system code) |
 | ⌘V in the main window → Add Links | same |
-| Watch the clipboard (background) | same (Settings) |
+| Monitor the clipboard (background) | same (Settings) |
 | ☰: File, Edit, Tasks, View, Window, Help, Settings…, About, Hide, Quit — every item and shortcut in `MainMenu.swift` | ☰ [4], same items and keys |
 | View ▸ Show/Hide Sidebar (title changes) | same |
 | Mac menu bar app menu (About, Settings, Hide, Hide Others, Show All, Quit) | same [25], Mac-only code |
 | Context menu (all items in `DownloadListViewController.fillContextMenu`, Open With list, Connections list) | same [12] |
 | W: Open With ▸ Choose Another App…; L: Choose an App… | same, per system |
-| Delete alert, Pause-can't-resume alert, Restart alert, Note, Rename, Move To (folder picker), Add Mirror sheet | dialogs [21]; Move To and pickers stay the system's own |
+| Delete alert, Pause-can't-resume alert, Restart alert, Description, Rename, Move To (folder picker), Add Mirror sheet | dialogs [21]; Move To and pickers stay the system's own |
 | Name in use (§5.6) with Do the same for the rest | dialogs [21] |
 | Clipboard has no links / file has no links / export failed / error alerts; W/L: No links found in what was dropped | dialogs, OK |
 | Import Links (open panel), Export Links (save panel) | system pickers |
 | New Download: A1–A7, Choose…, Cancel/Add/Download, Esc/Return, starting early | New Download [14, 29] |
-| Add Links: Filter, Check All, Uncheck All, sortable table, row states, Treat as mirrors, Only the sound, Save to, summary, buttons, drop-to-add, beeps | Add Links [15] |
+| Add Links: Filter, Check All, Uncheck All, sortable table, row states, Treat as mirrors, Audio only, Save to, summary, buttons, drop-to-add, beeps | Add Links [15] |
 | Batch Download: help, pattern, preview, Cancel, Continue… | Batch [16] |
 | Download window: segments bar, numbers, Pause/Resume, Close, 4 tabs and every control in them, sources' right-click menu, ⌘C | Download window [17, 18] |
 | Properties ⌘I (Info tab), Show Download Window ⌘O | same |
 | Settings: S1–S16 (no S11), Q1–Q4, Forget, Show Extension Folder and its help | Settings [19], grouped |
-| L: Settings in groups; sign-ins as a Settings group | groups kept; no saved sign-ins on the desktop (§9.1) |
-| Sign-ins window and every alert in `SignIns.swift` | dropped on the desktop (§9.1); the login alert in dialogs |
+| L: Settings in groups; site logins as a Settings group | groups kept; no saved site logins on the desktop (§9.1) |
+| Site Logins window and every alert in `SignIns.swift` | dropped on the desktop (§9.1); the login alert in dialogs |
 | Queue done countdown (Quit/Sleep/Shut Down Now) | dialogs [22] |
 | Quit with downloads running | dialogs [21] |
 | About panel | About window [23] |

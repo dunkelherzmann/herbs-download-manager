@@ -211,7 +211,7 @@ pub struct FoundFile {
     pub url: String,
     pub name: String,
     pub size: Option<u64>,
-    /// "Video stream", "Video", "Sound", "Picture", "Archive", "Document", "Program" or "File".
+    /// "Video stream", "Video", "Audio", "Picture", "Archive", "Document", "Program" or "File".
     pub kind: String,
     /// A stream: add it with `stream` and `name`, so it's joined into one MP4 under this name.
     pub stream: bool,
@@ -693,7 +693,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 return Answer::error("Give one download's id.");
             }
             manager.set_note(r.ids[0], &r.text);
-            Answer::message(if r.text.trim().is_empty() { "Note removed." } else { "Note saved." })
+            Answer::message(if r.text.trim().is_empty() { "Description removed." } else { "Description saved." })
         }
         other => Answer::error(format!("No command “{other}”.")),
     }

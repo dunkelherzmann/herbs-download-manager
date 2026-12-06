@@ -287,7 +287,7 @@ class ShotsTest : Base() {
                 screen("es-history-large-narrow", history)
                 screen("es-signins-large-narrow", signIns)
                 screen("es-favorites-large-empty-narrow", favorites)
-                // Sign-ins scrolled to the end of its text.
+                // Site Logins scrolled to the end of its text.
                 onMain { ui().go(signIns) }
                 Thread.sleep(800)
                 repeat(3) { rule.onNodeWithTag("empty-text", useUnmergedTree = true).performTouchInput { swipeUp() }; rule.waitForIdle() }
@@ -306,7 +306,7 @@ class ShotsTest : Base() {
     }
 
     /** The large-text lows left from #142, in English and Spanish (SHOTS_TEST=largeTextLowsPictures): the header's
-     *  status line, a History row, an empty filter, the locked Sign-ins, and the empty screens' headings. */
+     *  status line, a History row, an empty filter, the locked Site Logins, and the empty screens' headings. */
     @Test fun largeTextLowsPictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
@@ -779,7 +779,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -797,7 +797,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -825,7 +825,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -849,7 +849,7 @@ class ShotsTest : Base() {
         for ((url, title) in listOf("https://ubuntu.com/download/desktop" to "Download Ubuntu Desktop", "https://www.debian.org/" to "Debian",
                                     "https://archive.org/" to "Internet Archive")) model.places.visit(url, title)
         model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
@@ -924,7 +924,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
@@ -959,7 +959,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/features.html") }
@@ -1012,7 +1012,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Search engine").performClick()
         shot("settings-browser-engine")
         back()
-        // Its pages and question: Site permissions, Delete Browsing Data…, Sign-ins.
+        // Its pages and question: Site permissions, Delete Browsing Data…, Site Logins.
         rule.onNodeWithText("Site permissions").performScrollTo().performClick()
         waitFor("none yet")
         shot("site-permissions")
@@ -1021,7 +1021,7 @@ class ShotsTest : Base() {
         waitFor("Delete browsing data?")
         shot("delete-browsing-data")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        rule.onNodeWithText("Sign-ins").performScrollTo().performClick()
+        rule.onNodeWithText("Site Logins").performScrollTo().performClick()
         Thread.sleep(800)
         shot("sign-ins")
         rule.onNodeWithContentDescription("Back").performClick()
@@ -1125,7 +1125,7 @@ class ShotsTest : Base() {
         val places = model.places
         val now = System.currentTimeMillis()
         val day = 86_400_000L
-        rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/shots.html") }
