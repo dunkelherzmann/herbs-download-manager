@@ -209,16 +209,13 @@ child=""
 pending=""
 lanes=""
 # The lock on the run's results. A holder keeps it for milliseconds and lets it go on the way out (its traps call
-# release); one left by a holder killed outright is broken after MUTANTS_LOCK_WAIT seconds.
+# release); one left by a holder killed outright is broken once it is MUTANTS_LOCK_WAIT seconds old. Its age, not how
+# long this one waited: two waiters breaking it at once must not take a lock one of them has just taken again.
 holding=""
 lock() {
-    waited=0
     until mkdir "$OUT/adding" 2>/dev/null; do
-        waited=$(( waited + 1 ))
-        if [ "$waited" -gt "${MUTANTS_LOCK_WAIT:-120}" ]; then
+        perl -e '@s = stat $ARGV[0]; exit !(@s && time - $s[9] > $ARGV[1])' "$OUT/adding" "${MUTANTS_LOCK_WAIT:-120}" &&
             rmdir "$OUT/adding" 2>/dev/null
-            waited=0
-        fi
         sleep 1
     done
     holding=1
@@ -242,6 +239,8 @@ collect() {
     [ -z "$pending" ] && ck="$(knum "$OUT/mac.k")" && pending="$OUT/chunks/$ck"
     [ -n "$pending" ] || return 0
     add_results "$pending"
+    # Gone before pending is: a stop between the two must not add this chunk again through mac.k.
+    rm -f "$OUT/mac.k"
     pending=""
 }
 # The workers' lanes (PID:MACHINE each) stop their runs there and remove their checkouts.
@@ -369,7 +368,6 @@ mac_lane() {
             code=$?
         fi
         collect
-        rm -f "$OUT/mac.k"
         echo mac >"$dir/machine"
         # cargo-mutants exits 2 when mutants were missed and 3 on timeouts; that's a report, not a failure.
         case $code in
