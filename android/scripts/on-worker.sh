@@ -45,7 +45,8 @@ else
 fi
 # The commit by its id: FETCH_HEAD is per worktree, so the clone's fetch leaves none in $DIR.
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
-run="cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH && git worktree prune \
+# The last run's log goes first: a run that dies before writing one would bring the old one back as its own.
+run="rm -f /tmp/hdm-android-$script.log; cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH && git worktree prune \
 && { [ -d $DIR ] || git worktree add -q --detach $DIR $COMMIT; } && cd $DIR && git checkout -q -f --detach $COMMIT \
 && $test; s=\$?; cp $DIR/$log /tmp/hdm-android-$script.log 2>/dev/null; exit \$s"
 status=0

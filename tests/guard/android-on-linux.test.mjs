@@ -148,3 +148,8 @@ test('test-app.sh --on linux tests the pushed commit in its own folder on Linux,
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, new RegExp(r.head));
 });
+
+test('test-app.sh --on linux removes the last run\'s log on Linux first: a run that dies early brings no old log back', () => {
+  const r = onLinux({ status: 1 });
+  assert.match(r.mc.split('\n')[0], /rm -f \/tmp\/hdm-android-test-app\.log;.*git fetch/);
+});
