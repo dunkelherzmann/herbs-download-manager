@@ -1,9 +1,0 @@
-- [x] **The extension's quality list: Highest by default, no Auto quality.** *Requested 2026-12-06 · extension, all platforms (Android's helper shares its pop-up).* Herbert, to W4: the extension's quality list offers both "Auto quality" and "Highest", which he finds redundant. He wants Highest as the default everywhere, with lower qualities as the only other choices. Shipped in #178 (extension 1.52): live in a test Edge on the Mac and in real Edge with a copy of his profile on Linux; Windows ticked from the same extension code, not a live try; Android from BrowseTest.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
-  - [x] Android
-- [x] **The extension's pop-up: Download as MP4 or MP3 only; the MP3 keeps the source's quality.** *Requested 2026-12-06 · extension on Mac, Linux and Windows (Android's helper and Found sheet keep their four formats).* His words: "Simplify the extension download as MP4 and MP3 only, keep quality selection and keep highest as default, MP3 should keep the quality of the original source". Shipped in #178 (extension 1.52): live on the Mac (pop-up, and an MP3 whose every frame is at or above its AAC source's 160 kb/s) and on Linux in real Edge (pop-up); Windows ticked from the same extension and core code, not a live try.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows

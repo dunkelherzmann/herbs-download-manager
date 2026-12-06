@@ -589,3 +589,31 @@ No bugs reported yet.
   - [x] Mac
 - [x] **Android: ShotsTest's loaded-page pictures needed the internet** (*found in review* 2026-12-06, on #170). hd-mock's `browse/shots.html`, the picture runs' page, linked GNU Hello's two releases on ftp.gnu.org, so Found on this page (its files, their sizes) depended on the emulator's internet and on ftp.gnu.org answering. hd-mock now serves stand-ins under the same names at the releases' real sizes (`/browse/shots/hello-2.12.1.tar.gz`, `hello-2.10.tar.gz`) and the page links those; a new hd-mock test fails when the page links anything hd-mock doesn't serve (it failed on the old page). The other pictures that open real sites on purpose (Wikimedia Commons, GNU Coreutils, Wikipedia) still need the internet.
   - [x] Android
+- [x] **"downloading from tiktok on desktop with extension 1.50 and the lastest desktop app version of H's DM is broken again"** (Herbert, 2026-12-06, Edge on the Mac: the page's button turned into a red "!" over the video): https://www.tiktok.com/@delgadilloesq/video/7715923057365323026 Fixed in #174. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **"Note that the thumbnails for the detected media in the page didn't show either"** (Herbert, 2026-12-06, trying the 1.51 test copy on his TikTok link). Fixed in #174. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a").
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [x] **TikTok: two downloads of the page itself, with no extension** (*found* 2026-12-06, in Herbert's try of the 1.51 test copy: "7715923057365323026", 414 KB, and "0b489e0d-…", 5.1 KB, both TikTok's HTML). Not the extension: New Download (its Link filled from the clipboard) downloaded the page when Download was pressed before its check said "A web page", and took the https part of a copied `blob:` video address as a link. Fixed: Download waits for the answer, so a page lists its files in Add Links; a `blob:` address is no link. Fixed in #174. Linux and Windows ticked from shared code (the same app code; tests run by check.sh), not a live try.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **TikTok: a stale carried file could stand for the current video** (*found* 2026-12-06, the Reviewer of #174, low). Files carried over on a move within the same site are carried again on every move, so when the current video's file isn't listed, an older one of nearly the same length could match its player.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [x] **extension-everywhere.sh: a new version's first run fails on Windows** (*found* 2026-12-06, W1 after #174: "FileNotFoundError: … install.ps1", "windows: FAILED"; a second run copied it). The Mac copies replaced `$WORK` with a folder of their own and removed it, so the Windows step wrote its install.ps1 into a folder that no longer existed. Fixed: they unpack in folders inside `$WORK`. Fixed in #178. Proven with a stubbed mc-exec: the old script failed the Windows copy, the new one sent install.ps1; it runs on the Mac and reaches Linux and Windows from there.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Android: a hold on the tab button right after New Tab did nothing** (*found* 2026-12-06, in this PR's relaunch test: a new tab's address field asks for the focus a few times until the keyboard shows; a request during the hold took the button row, which goes while typing, from under the finger). Fixed in #177: a touch on the tab stops those requests.
+  - [x] Android
+- [ ] **Android: Tabs' Trash, Favorites and History rows have no second line** (*found* 2026-12-06, the Designer on #177's pictures, low; from main, not this PR): layout.md gives every Tabs row a line under its name (Trash's count, and so on), but `TabsScreen.kt` gives these three "".
+  - [ ] Android
