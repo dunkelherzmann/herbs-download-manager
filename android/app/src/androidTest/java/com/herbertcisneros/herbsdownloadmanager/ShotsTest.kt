@@ -859,8 +859,10 @@ class ShotsTest : Base() {
         waitFor("Search with")
         shot("new-tab-typing")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        rule.runOnUiThread { page.go("$L/browse/page.html") }
-        waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } && page.items.size >= 3 && page.files.isNotEmpty() }
+        // hd-mock's picture page (shots.html): page.html holds only BrowseTest's guards, with too little to draw.
+        rule.runOnUiThread { page.go("$L/browse/shots.html") }
+        runCatching { waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } && page.items.size >= 3 && page.files.isNotEmpty() } }
+            .onFailure { throw AssertionError("shots.html's finds: items ${page.items.map { it.optString("kind") + " " + it.optString("url") }}, scanning ${page.scanning}, files ${page.files.map { it.name }}, at ${page.url}, loading ${page.loading}", it) }
         Thread.sleep(1500)
         rule.onNodeWithTag("shield").performClick()
         waitFor("blocked on this page")
@@ -882,13 +884,13 @@ class ShotsTest : Base() {
         shot("browser-found-emptied", wait = 300)
         rule.onNode(hasText("Undo") and hasClickAction()).performClick()
         waitGone("Found list emptied", 15)
-        rule.runOnUiThread { page.session.loadUri("$L/browse/page.html#download") }
+        rule.runOnUiThread { page.session.loadUri("$L/browse/shots.html#download") }
         waitFor("resumable", 60)
         shot("browser-download")
         androidx.test.espresso.Espresso.pressBack()
         // The page on a named site (the phone itself, as BrowseTest maps it): uBlock Origin hides its ADVERT box there,
         // as it doesn't on a bare address.
-        rule.runOnUiThread { page.go("http://www.example.net:8480/browse/page.html") }
+        rule.runOnUiThread { page.go("http://www.example.net:8480/browse/shots.html") }
         waitUntil(60) { page.url.contains("example.net") && page.blocked > 0 }
         Thread.sleep(3000)
         // (The page's guarded clip answers this site name with a sign-in request: not this picture's subject.)
@@ -1125,9 +1127,9 @@ class ShotsTest : Base() {
         rule.onNode(hasText("Browse") and hasClickAction()).performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
-        rule.runOnUiThread { page.go("$L/browse/page.html") }
+        rule.runOnUiThread { page.go("$L/browse/shots.html") }
         waitUntil(60) { page.title == "Ubuntu 24.04.2 LTS" }
-        runCatching { waitUntil(20) { page.items.size >= 3 } } // its finds may not come (bugs.md)
+        waitUntil(60) { page.items.size >= 3 }
         Thread.sleep(1500)
         menu()
         waitFor("Add to Favorites")
@@ -1154,7 +1156,7 @@ class ShotsTest : Base() {
             Triple("https://www.blender.org/download/", "Blender 4.3", now - day - 600_000L),
             Triple("https://www.google.com/search?q=ubuntu+24.04+iso", "ubuntu 24.04 iso - Google Search", now - 3_000_000L),
             Triple("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop", now - 1_200_000L),
-            Triple("$L/browse/page.html", "Ubuntu 24.04.2 LTS", now - 60_000L),
+            Triple("$L/browse/shots.html", "Ubuntu 24.04.2 LTS", now - 60_000L),
         ).withIndex()) places.visit(v.first, v.second, v.third + i)
         menu()
         rule.onNodeWithText("History").performClick()
@@ -1191,7 +1193,7 @@ class ShotsTest : Base() {
         rule.onNodeWithContentDescription("Back").performClick()
 
         // Favorites.
-        places.removeFavorite("$L/browse/page.html")
+        places.removeFavorite("$L/browse/shots.html")
         for ((url, name) in listOf(
             "https://releases.ubuntu.com/" to "Ubuntu releases", "https://www.debian.org/distrib/" to "Debian downloads",
             "https://archive.org/" to "Internet Archive", "https://www.blender.org/download/" to "Blender downloads",
@@ -1228,10 +1230,9 @@ class ShotsTest : Base() {
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         shot("incognito-new-nokeyboard")
         val private = B.shown!!
-        rule.runOnUiThread { private.go("$L/browse/page.html") }
+        rule.runOnUiThread { private.go("$L/browse/shots.html") }
         waitUntil(60) { private.title == "Ubuntu 24.04.2 LTS" }
-        // Its finds, when they come (hd-mock's page.html finds nothing in ShotsTest: bugs.md); Tabs' pictures go on without.
-        runCatching { waitUntil(20) { private.items.size >= 3 } }
+        waitUntil(60) { private.items.size >= 3 }
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         Thread.sleep(1500)
         shot("incognito")

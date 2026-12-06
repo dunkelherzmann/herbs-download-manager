@@ -50,12 +50,13 @@ class BrowseTest : Base() {
     companion object {
         /**
          * hd-mock's pages answer over plain http at 127.0.0.1: Gecko preferences for the tests only (Gecko.kt reads the
-         * file in debug builds).
+         * file in debug builds). www.example.net is the phone itself for ShotsTest's ad-blocker picture: uBlock Origin
+         * hides no ad box on a bare address. One file for every class, since Gecko reads it once per test process.
          */
         @org.junit.BeforeClass @JvmStatic fun geckoPrefs() {
             val ctx = InstrumentationRegistry.getInstrumentation().targetContext
             File(ctx.filesDir, "geckoview-config.yaml").writeText(
-                "prefs:\n  dom.security.https_first: false\n  dom.security.https_first_schemeless: false\n"
+                "prefs:\n  network.dns.localDomains: \"www.example.net\"\n  dom.security.https_first: false\n  dom.security.https_first_schemeless: false\n"
             )
         }
     }

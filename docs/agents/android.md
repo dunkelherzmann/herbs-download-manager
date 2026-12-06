@@ -123,7 +123,9 @@
   on $L, a player on $M1) stay only where no public page shows the case signed out, each test's comment saying why: a
   guard (the page's cookie and Referer, a player's token: they answer 401 without it), Instagram's feed and stories,
   Facebook's stories, WhatsApp's files. A real page found later for one of those replaces it. A move to a real page
-  must still fail on the fault it guards (check with the fault put back). Real pages put their videos far down: the
+  must still fail on the fault it guards (check with the fault put back). ShotsTest's pictures of a loaded page use
+  `browse/shots.html`, a page of their own with everything browser.svg draws: change it, not page.html, for a picture
+  (cutting page.html to the guards left the pictures waiting for finds that never came, 2026-12-06). Real pages put their videos far down: the
   tests scroll to them as a finger does (`bringIntoView`, slow swipes near the view's edge), and place a video in a
   frame that can't see where it is (another site's, a sandboxed one) by its frame (`videoAt`, `hdm-player`'s
   `iframes`). The ad blocker's test reads whether a page's ad box shows through `hdm-probe`'s `css`. **The helper's button** (content.js's icon on a video) is tested with real taps:

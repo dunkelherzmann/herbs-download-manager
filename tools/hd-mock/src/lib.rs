@@ -522,6 +522,7 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
     };
     for (name, text) in [
         ("page.html", include_str!("../browse/page.html")),
+        ("shots.html", include_str!("../browse/shots.html")),
         ("player.html", include_str!("../browse/player.html")),
         ("feed.html", include_str!("../browse/feed.html")),
         ("story.html", include_str!("../browse/story.html")),
@@ -556,6 +557,12 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
     download.headers = vec!["Content-Disposition: attachment; filename=\"guarded.bin\"".into()];
     first.put("/browse/guarded.bin", download);
     first.put("/browse/clip.mp4", guard(clip.clone(), &page_url, true));
+    // shots.html (ShotsTest's pictures): its own copies, guarded the same way by its own address.
+    let shots_url = first.url("/browse/shots.html");
+    let mut download = guard(pattern(2 << 20, 4), &shots_url, true);
+    download.headers = vec!["Content-Disposition: attachment; filename=\"guarded.bin\"".into()];
+    first.put("/browse/shots/guarded.bin", download);
+    first.put("/browse/shots/clip.mp4", guard(clip.clone(), &shots_url, true));
     other.put("/browse/framed.mp4", guard(clip, &other.url("/browse/frame.html"), false));
     // The player's stream: its playlist at /m3u8/abc (no .m3u8 file in the address) and its pieces, each wanting the
     // player's token.
