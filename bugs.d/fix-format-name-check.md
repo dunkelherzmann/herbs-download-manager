@@ -1,0 +1,4 @@
+- [ ] **Android: a stream saved in a format is still asked about its link's name** (*found* 2026-12-06, in #199). The desktop's add session now asks about the name a stream is saved under (`Manager::plan_add_link`), but Android's New Download calls ffi `planAdd` without the stream or its format (`Sheets.kt:224`, `AppModel.kt:204`), so it still asks about `Rain.mp4` when the file is saved as `Rain.mkv`, `.m4a` or `.mp3`.
+  - [ ] Android
+- [ ] **Three mutants missed in `core/src/app_trash.rs`** (*found* 2026-12-06, mutation run of #196, older code): `trash_items` (lines 134 and 135) and `new_item_dir` (line 316) can be changed without a test failing.
+  - [ ] Mac
