@@ -1034,9 +1034,11 @@ change for a test. HTTP and SOCKS proxies are both used.
   suspend on Linux (through its portal, in the Flatpak), and `SetThreadExecutionState` on Windows. When nothing is
   downloading, it sleeps as usual. Closing a laptop's lid or choosing Sleep still sleeps it.
 
-- **Delete** asks whether to remove only the list entry (the default) or to move the file to the Trash as well (the
-  Recycle Bin on Windows), so it can be put back; nothing is ever erased. A file that can't go to the Trash (a drive
-  without one) stays where it is, and the footer says so.
+- **Delete** asks what to do, with four buttons: Cancel · **Remove** (the default) · **Trash** · **Delete** (red).
+  Remove takes the downloads off the list and leaves their files (Undo brings them back); Trash also moves the files
+  to the Trash (the Recycle Bin on Windows, where the button reads "Recycle Bin"), so they can be put back; Delete
+  erases the files at once, which can't be undone. Each button's hover text says this in a line. A file that can't go
+  to the Trash (a drive without one) stays where it is, and the footer says so.
 
 ## 11. Queue
 
