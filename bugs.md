@@ -523,7 +523,7 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [x] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`). Reproduced in `core/tests/app_trash.rs` (Undo with the same name and with a case-only one, Restore with a case-only one). Undo and Restore now ask the list as adding does, and the one put back takes "name (2).ext" (#PR).
+- [x] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`). Reproduced in `core/tests/app_trash.rs` (Undo with the same name and with a case-only one, Restore with a case-only one). Undo and Restore now ask the list as adding does, and the one put back takes "name (2).ext" (#196).
   - [x] Mac
   - [x] Linux
   - [x] Windows
