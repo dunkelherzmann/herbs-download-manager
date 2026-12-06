@@ -93,11 +93,7 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     var cameFrom by mutableStateOf<Long?>(null)
         private set
     /** Tabs, the page of every tab (the tab button), and ☰'s sheet. */
-    private var showTabsState by mutableStateOf(false)
-    var hideTrace: Throwable? = null // TEMP DEBUG
-    var showTabs: Boolean
-        get() = showTabsState
-        set(v) { if (showTabsState && !v) hideTrace = Throwable("hid Tabs"); showTabsState = v }
+    var showTabs by mutableStateOf(false)
     /** The mode Tabs shows: incognito tabs or your own, one at a time [111–115]. */
     var tabsIncognito by mutableStateOf(false)
         private set
