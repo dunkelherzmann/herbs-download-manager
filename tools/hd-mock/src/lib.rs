@@ -563,6 +563,12 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
     download.headers = vec!["Content-Disposition: attachment; filename=\"guarded.bin\"".into()];
     first.put("/browse/shots/guarded.bin", download);
     first.put("/browse/shots/clip.mp4", guard(clip.clone(), &shots_url, true));
+    // Its file links: stand-ins for GNU Hello's releases at their real sizes, so Found shows what ftp.gnu.org would.
+    for (name, len, seed) in [("hello-2.12.1.tar.gz", 1_033_297, 5), ("hello-2.10.tar.gz", 725_946, 6)] {
+        let mut file = MockFile::new(pattern(len, seed));
+        file.headers = vec!["Content-Type: application/gzip".into()];
+        first.put(&format!("/browse/shots/{name}"), file);
+    }
     other.put("/browse/framed.mp4", guard(clip, &other.url("/browse/frame.html"), false));
     // The player's stream: its playlist at /m3u8/abc (no .m3u8 file in the address) and its pieces, each wanting the
     // player's token.
@@ -643,6 +649,34 @@ mod tests {
         let head = String::from_utf8_lossy(&out[..split]).to_string();
         let status = head.lines().next().unwrap().to_string();
         (status, head, out[split + 4..].to_vec())
+    }
+
+    /// ShotsTest's picture page loads and links only what hd-mock serves, so the picture run needs no internet: its
+    /// GNU Hello links went to ftp.gnu.org (bugs.md, 2026-12-06). The two ads are never asked for (uBlock Origin blocks
+    /// them, which is what the shield's picture shows): the ad network's script, the one outside address, and the banner.
+    #[tokio::test]
+    async fn the_picture_page_needs_no_internet() {
+        let servers = feature_servers(None).await.unwrap();
+        let text = include_str!("../browse/shots.html");
+        let mut linked = Vec::new();
+        for attr in ["href=\"", "src=\"", "fetch(\""] {
+            for part in text.split(attr).skip(1) {
+                linked.push(part.split('"').next().unwrap().to_string());
+            }
+        }
+        assert!(linked.len() >= 6, "{linked:?}");
+        for url in linked {
+            if url == "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" || url == "/browse/banner-ad.png" {
+                continue;
+            }
+            let (server, path) = match url.strip_prefix("{{OTHER}}") {
+                Some(path) => (&servers[1], path.to_string()),
+                None => (&servers[0], url.clone()),
+            };
+            assert!(path.starts_with('/'), "shots.html reaches outside hd-mock: {url}");
+            let (status, _, _) = get(server, &path, &[("Referer", &servers[0].url("/browse/shots.html")), ("Cookie", "hdm=page")]).await;
+            assert!(status.contains("200"), "{url}: {status}");
+        }
     }
 
     #[tokio::test]
