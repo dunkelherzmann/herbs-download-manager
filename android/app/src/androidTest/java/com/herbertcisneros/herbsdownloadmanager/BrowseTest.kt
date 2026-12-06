@@ -1647,10 +1647,21 @@ class BrowseTest : Base() {
     /** A hold on the tab button: Tabs in the other mode (your tabs ↔ incognito). */
     private fun holdTabs() {
         val was = ui.incognitoMode
-        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        val dbg = StringBuilder()
+        fun snap(at: String) {
+            val n = rule.onNodeWithTag("tabs-button").fetchSemanticsNode()
+            val addr = runCatching { rule.onNodeWithTag("address").fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Focused) { null } }.getOrNull()
+            dbg.append("[$at: bounds ${n.boundsInRoot} keyboard ${keyboardShown()} addressFocused $addr showTabs ${ui.showTabs}] ")
+        }
+        snap("before")
+        rule.onNodeWithTag("tabs-button").performTouchInput { down(center) }
+        Thread.sleep(300); rule.waitForIdle(); snap("down+300ms")
+        rule.onNodeWithTag("tabs-button").performTouchInput { advanceEventTime(1000); up() }
+        rule.waitForIdle(); snap("up")
+        android.util.Log.i("HDMTEST", "hold debug: $dbg")
         runCatching { waitUntil(10) { ui.showTabs && ui.tabsIncognito != was } }.onFailure {
             throw AssertionError("after the hold: showTabs ${ui.showTabs}, tabsIncognito ${ui.tabsIncognito} (was $was), " +
-                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}, hid by ${ui.hideTrace?.stackTraceToString()?.take(3000)}", it)
+                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}, hid by ${ui.hideTrace?.stackTraceToString()?.take(3000)}, DEBUG $dbg", it)
         }
         rule.waitForIdle()
     }
