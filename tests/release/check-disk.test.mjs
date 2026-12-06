@@ -94,8 +94,8 @@ test("check.sh caps the shared build folder and checks the free space on both wo
 test("mutants.sh's worker lanes keep cargo-mutants' copies in their own folder and remove it", () => {
     const text = fs.readFileSync(mutantsSh, "utf8");
     // Linux: TMPDIR; Windows: TMP and TEMP (GetTempPath reads TMP first).
-    assert.match(text, /rtpl="cd \$base && TMPDIR=\$base\.tmp PATH=/);
-    assert.match(text, /rtpl="cd \/d \$base && set TMP=\$base\.tmp&& set TEMP=\$base\.tmp&& set PATH=/);
+    assert.match(text, /rtpl="\$\{gone\}cd \$base && TMPDIR=\$base\.tmp PATH=/);
+    assert.match(text, /rtpl="\$\{gone\}cd \/d \$base && set TMP=\$base\.tmp&& set TEMP=\$base\.tmp&& set PATH=/);
     assert.match(text, /clean="cd ~\/Projects\/herbs-download-manager && git worktree remove --force \$base; rm -rf \$base \$base\.out \$base\.tmp \$base\.diff; git worktree prune"/);
     assert.match(text, /\(if exist \$base\.tmp rmdir \/s \/q \$base\.tmp\)/);
 });
