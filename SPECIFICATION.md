@@ -182,6 +182,10 @@ name. Replace moves the existing file to the Trash and removes its download from
 mirrors of the kept or replacing download, or skipped too. A link to the same file as an unfinished download is
 not a clash: it becomes its mirror (§7.1 M5).
 
+A stream saved in a format other than its link's (MKV, sound only as `.m4a`, MP3, a section) is asked about the
+name it is saved under (`Rain.mkv`), not the link's (`Rain.mp4`): Replace puts away the file of that name, and Keep
+Both numbers it.
+
 ### 5.7 Import Links
 
 File ▸ Import Links… chooses one or more files and opens the Add Links window with every link in them. It reads any

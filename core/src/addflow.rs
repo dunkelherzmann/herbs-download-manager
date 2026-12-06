@@ -184,7 +184,8 @@ impl AddSession {
         while self.waiting.is_none() && self.next < self.links.len() {
             let link = self.links[self.next].clone();
             self.next += 1;
-            let name = name_of(&link);
+            let stream = link.stream || crate::media::download::is_stream_link(&link.url);
+            let name = if stream { manager.saved_name(&link.url, link.name.as_deref(), &self.folder, true, link.choice.as_ref()) } else { name_of(&link) };
             let key = format!("{name}\u{0}{}", link.size.map(|s| s.to_string()).unwrap_or_default());
             if let Some(earlier) = self.decided.get(&key) {
                 if let Some(token) = link.early {
@@ -201,7 +202,7 @@ impl AddSession {
                 }
                 continue;
             }
-            match manager.plan_add(&link.url, link.name.as_deref(), &self.folder, link.size) {
+            match manager.plan_add_link(&link.url, link.name.as_deref(), &self.folder, link.size, link.stream, link.choice.as_ref()) {
                 Plan::Clash(clash) => match self.remembered {
                     Some(choice) => self.apply(manager, link, clash, key, choice),
                     None => {

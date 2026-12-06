@@ -699,6 +699,54 @@ fn an_add_session_gathers_mirrors_and_asks_about_a_name_in_use() {
     assert_eq!(m.rows().len(), 2);
 }
 
+/// A stream added in a format (MKV, sound only, MP3, a section) is asked about the name it will be saved under, not
+/// the one its link came with: a file there under the link's name ("Rain.mp4") is no clash for "Rain.mkv", and one
+/// under the saved name is asked about, Keep Both numbering the saved name (bugs.md 2026-12-05).
+#[test]
+fn an_add_session_asks_about_the_name_a_stream_is_saved_under() {
+    use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
+    let mkv = StreamChoice { mkv: true, ..Default::default() };
+    let sound = StreamChoice { sound_only: true, ..Default::default() };
+    let mp3 = StreamChoice { mp3: true, ..Default::default() };
+    let part = StreamChoice { mkv: true, section: Some((0, 60)), ..Default::default() };
+    for (i, (choice, saved, kept)) in [
+        (mkv, "Rain.mkv", "Rain 2.mkv"),
+        (sound, "Rain.m4a", "Rain 2.m4a"),
+        (mp3, "Rain.mp3", "Rain 2.mp3"),
+        (part, "Rain (0m00s\u{2013}1m00s).mkv", "Rain (0m00s\u{2013}1m00s) 2.mkv"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = folder(&format!("addflow-saved-{i}"));
+        let files = dir.join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        let m = Manager::open(&dir).unwrap();
+        let link = || PendingLink {
+            url: format!("http://127.0.0.1:9/{i}/rain.m3u8"),
+            name: Some("Rain.mp4".into()),
+            stream: true,
+            choice: Some(choice.clone()),
+            ..Default::default()
+        };
+        // The link's own name is a file there: the stream is saved beside it, under its own name, unasked.
+        std::fs::write(files.join("Rain.mp4"), b"TEST video already here").unwrap();
+        let mut session = AddSession::new(&m, vec![link()], &files, 4, false);
+        let Step::Done(summary) = session.step(&m) else { panic!("{saved}: asked about Rain.mp4") };
+        assert_eq!(summary.new, 1, "{saved}");
+        assert!(files.join("Rain.mp4").exists(), "{saved}: Rain.mp4 was left alone");
+        assert_eq!(m.rows()[0].name, saved);
+        // Now its saved name is held (by that download): the next one is asked about it, and Keep Both numbers it.
+        let mut session = AddSession::new(&m, vec![PendingLink { url: format!("http://127.0.0.1:9/{i}/other.m3u8"), ..link() }], &files, 4, false);
+        let Step::Ask(question) = session.step(&m) else { panic!("{saved}: not asked about its saved name") };
+        assert_eq!(question.name, saved);
+        assert_eq!(question.clash.kept_name, kept);
+        session.answer(&m, Choice::KeepBoth, false);
+        let Step::Done(_) = session.step(&m) else { panic!() };
+        assert_eq!(m.rows()[0].name, kept, "{saved}: Keep Both saves it under the name it was shown");
+    }
+}
+
 #[test]
 fn link_files_are_read_as_text_and_binary_files_are_refused() {
     let dir = folder("linkfiles");
