@@ -80,6 +80,7 @@ test('emulator.sh stop flushes the phone\'s disk (adb shell sync) before it shut
     assert.ok(alive(s.pid()), 'the emulator stand-in runs');
     const stop = spawnSync('sh', ['android/scripts/emulator.sh', 'stop'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 60000 });
     assert.equal(stop.status, 0, stop.stdout + stop.stderr);
+    assert.doesNotMatch(stop.stdout + stop.stderr, /Terminated/, 'the stop says nothing when all is well');
     const calls = s.adbCalls().split('\n');
     const sync = calls.findIndex((c) => /(^| )shell sync$/.test(c));
     const kill = calls.findIndex((c) => /emu kill$/.test(c));

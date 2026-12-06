@@ -29,10 +29,11 @@ settle() {
 flush() {
     adb shell sync </dev/null >/dev/null 2>&1 &
     syncing=$!
-    (sleep 20 && kill $syncing) >/dev/null 2>&1 &
+    # The timer ends by itself once the sync has (killing it made sh print "Terminated" on every stop).
+    (n=0; while [ $n -lt 20 ] && kill -0 $syncing 2>/dev/null; do sleep 1; n=$((n + 1)); done; kill $syncing 2>/dev/null) &
     timer=$!
     wait $syncing 2>/dev/null || true
-    kill $timer 2>/dev/null || true
+    wait $timer 2>/dev/null || true
 }
 if [ "${1:-}" = stop ]; then
     settle
