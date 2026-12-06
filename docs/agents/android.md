@@ -71,6 +71,17 @@
   Mac's that `emulator.sh` makes the first time (KVM; not the crew's 320x640 `crew-test`, too small for the tests); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
   split a longer run by class. Pictures (`shots.sh`) and the release-build check stay on the Mac's arm64 emulator,
   as phones are arm64.
+- **The Windows worker's emulator** (2026-12-06): `test-app.sh --on windows …` and `test-core.sh --on windows` work as
+  on Linux, in the `emulator-windows` slot. Windows' shell is `cmd`, so `on-worker.sh` hands the run to Git's `sh`
+  (`C:\Program Files\Git\bin\sh.exe`) as base64, past `cmd`'s quoting; the Mac holds the slot, so the run there takes
+  none (`SLOT_HELD=1`), and its log comes back from `%TEMP%`. There `env.sh` picks the SDK in
+  `%LOCALAPPDATA%\Android\Sdk` (cmdline-tools 24, build-tools 36, NDK 28.2.13676358, the android-36 google_apis x86_64
+  image), the JDK 21 that `JAVA_HOME` names, x86_64 (WHPX), the crew's AVD `crew-test` (a Pixel 7, 1080x2400 at 420
+  dpi), `python` for `python3` (Windows' `python3` is the Microsoft Store's stand-in) and `-gpu swiftshader_indirect`
+  (`HDM_EMU_ARGS`): with the host's GPU the headless emulator stopped answering a minute after it booted, and `adb emu`
+  then hung for good. `emulator.sh` finds its AVD with `emulator -list-avds` (`avdmanager` is a `.bat` there), and
+  `fetch-ubo.sh` takes `sha256sum` (Git's `sh` has no `shasum`). `cargo-ndk` and the `x86_64-linux-android` target are
+  in `%USERPROFILE%\.cargo`. A first build there takes about 10 minutes.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on

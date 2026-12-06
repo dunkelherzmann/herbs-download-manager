@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs hd-core's tests on an Android device or emulator (adb's default, or ANDROID_SERIAL): builds them for the
-# machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux), copies them and the sample files they read into
+# machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux and Windows), copies them and the sample files they read into
 # /data/local/tmp/hdm, runs each, and exits 1 if any test failed. Starts no emulator: android/scripts/emulator.sh does.
-# `test-core.sh --on linux` starts the Linux worker's emulator and runs them there (on-worker.sh).
+# `test-core.sh --on linux|windows` starts that worker's emulator and runs them there (on-worker.sh).
 set -eu
 if [ "${1:-}" = --on ]; then
   [ -n "${2:-}" ] || { echo "test-core: --on needs a machine (linux or windows)" >&2; exit 2; }
