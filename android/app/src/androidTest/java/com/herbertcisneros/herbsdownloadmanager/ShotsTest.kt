@@ -618,7 +618,7 @@ class ShotsTest : Base() {
         rule.onNode(hasText("Options") and hasClickAction()).performClick()
         shot("detail-options")
         rule.onNodeWithText("Info").performClick()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         menu()
         // Save to is Download, as on a phone, for these pictures only.
         val settingsBefore = model.settings.value
@@ -639,7 +639,7 @@ class ShotsTest : Base() {
         repeat(2) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
         Thread.sleep(800)
         shot("settings-4")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))
         model.pause(listOf(id))
         model.rememberFolder(dl.path)
@@ -653,7 +653,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Empty trash").performClick()
         shot("trash-empty")
         rule.onNodeWithText("Cancel").performClick()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         menu()
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         shot("about")

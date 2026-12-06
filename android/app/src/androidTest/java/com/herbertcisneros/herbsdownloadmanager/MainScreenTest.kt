@@ -86,7 +86,7 @@ class MainScreenTest : Base() {
         fun chipsTop() = rule.onNodeWithText("All 1").fetchSemanticsNode().boundsInRoot.top
         val before = chipsTop()
         val search = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot
-        val back = rule.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot
+        val back = rule.onNodeWithTag("button-row").fetchSemanticsNode().boundsInRoot
         val dp = ctx.resources.displayMetrics.density
         assertTrue("the search field ends at the button row: $search, $back", back.top - search.bottom < 1.5f * dp)
         val id = model.rows.value.single().id
@@ -433,7 +433,7 @@ class MainScreenTest : Base() {
         selectRow("small.bin")
         // Trash asks nothing: Undo and ☰ ▸ Trash bring it back.
         rule.onNodeWithText("Trash").performClick()
-        waitFor("1 moved to the Trash")
+        waitFor("1 moved to the trash")
         assertFalse(File(dl, "small.bin").exists())
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Trash").performClick()
@@ -447,7 +447,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Undo").performClick()
         waitFor("1 put back")
         assertTrue(File(dl, "small.bin").exists())
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("small.bin").assertIsDisplayed()
     }
 
@@ -472,7 +472,7 @@ class MainScreenTest : Base() {
             waitFor("Trash")
         }
         noteFor5sThenGo("Made in the Trash") {
-            rule.onNodeWithContentDescription("Back").performClick()
+            rule.onNodeWithContentDescription("Navigate up").performClick()
             waitFor("No downloads yet")
         }
     }
@@ -579,8 +579,8 @@ class MainScreenTest : Base() {
         // (Its title row goes back to Tasks.)
         rule.onNodeWithText("Move to trash").performClick()
         rule.onNodeWithText("Delete").performClick()
-        rule.onNodeWithText("All Finished…").assertIsDisplayed()
-        // (The tab's own ‹ is dimmed: Downloads is the only tab.)
+        rule.onNodeWithText("All finished…").assertIsDisplayed()
+        // (Downloads has no ‹ of its own now: this is the submenu's.)
         rule.onAllNodes(hasContentDescription("Back") and hasClickAction()).filterToOne(androidx.compose.ui.test.isEnabled()).performClick()
         rule.onNodeWithText("Start queue").assertIsNotEnabled()
     }
@@ -609,7 +609,7 @@ class MainScreenTest : Base() {
         assertTrue(File(dl, "sum.bin").exists())
         rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
         rule.onNodeWithText("Move to trash").performClick()
-        waitFor("1 moved to the Trash")
+        waitFor("1 moved to the trash")
         assertFalse(File(dl, "sum.bin").exists())
         waitUntil { model.trash.value.size == 1 }
     }

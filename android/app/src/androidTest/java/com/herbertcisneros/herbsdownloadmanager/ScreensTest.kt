@@ -126,7 +126,7 @@ class ScreensTest : Base() {
         waitFor("$M1/slow.bin (main link)")
         rule.onNodeWithText("Options").performClick()
         rule.onNodeWithText("Speed limit").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
         // The last tab is remembered.
         assertEquals(3, model.detailTab)
