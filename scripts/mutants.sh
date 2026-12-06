@@ -20,7 +20,7 @@
 # windows): each checks out the pushed commit and takes the next chunk no one has taken, so a long run ends sooner, and
 # their results join the Mac's in the one report. A machine takes its chunk only once it has its slot, so one whose slot
 # is busy holds none back; once every chunk is taken, a lane still waiting for its slot is stopped. Each machine runs its own baseline (its own time limit). A worker
-# that can't be reached or fails a chunk leaves the run and gives the chunk back. Workers need the branch pushed as it
+# that can't be reached or fails a chunk leaves the run and gives the chunk back; one marked down (slot.py down) is skipped. Workers need the branch pushed as it
 # is here and the same cargo-mutants as the Mac; MUTANTS_REMOTE=0 keeps the run on the Mac. Linux runs this script's
 # chunk with its watchdog; Windows runs scripts/mutants-job.py, whose job object caps each process at MUTANTS_MEM_GB.
 set -u
@@ -391,6 +391,8 @@ remote_lane() {
     m=$1 kind=$2
     shift 2
     say() { printf 'mutants: %s %s\n' "$m" "$*"; } # printf: Windows paths hold backslashes
+    # A machine marked down (crew-slots.json gives it 0) isn't tried: mutation runs are reports, so nothing is owed.
+    if python3 "$SLOT" down "$m" >/dev/null 2>&1; then say "skipped: marked down"; return; fi
     name="hdm-mutants-$(printf '%s' "$branch" | tr -c 'A-Za-z0-9' '-')"
     if [ "$kind" = windows ]; then
         tmp="$(mc-exec "$m" "echo %TEMP%" 2>/dev/null | tr -d '\r' | tail -1)"

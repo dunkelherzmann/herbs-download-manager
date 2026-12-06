@@ -88,8 +88,12 @@ case "$*" in *ww*) width=1- ;; *) width=1-\${COLUMNS:-} ;; esac
 `;
 
 // BUSY names a slot someone else holds for a minute, far longer than the run: whoever queues for it waits.
+// DOWN names machines marked down (slot.py down MACHINE exits 0 for them).
 const slot = `import os, subprocess, sys, time
 log = os.environ["LOG"]
+if sys.argv[1] == "down":
+    open(log, "a").write("asked down %s\\n" % sys.argv[2])
+    sys.exit(0 if sys.argv[2] in os.environ.get("DOWN", "").split() else 1)
 if os.environ.get("BUSY") == sys.argv[2]:
     open(log, "a").write("busy %s\\n" % sys.argv[2])
     time.sleep(60)
@@ -169,7 +173,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
             }
         }
         const fake = path.join(dir, "workers");
-        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
+        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", DOWN: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
         for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS", "MUTANTS_REMOTE", "MUTANTS_LOCK_WAIT"]) if (!(name in env)) delete clean[name];
         const start = (vars) => spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: vars, timeout: 120e3 });
         const snapshots = () => fs.readdirSync(tmp).filter((name) => name.startsWith("hdm-mutants.")).sort();
@@ -471,6 +475,16 @@ test("a lock on the results left by a killed holder is broken, and the run ends 
         assert.equal(r.caught.length + r.missed.length, 60, r.log.join("\n"));
         assert.equal(new Set([...r.caught, ...r.missed]).size, 60);
     }
+});
+
+test("a worker marked down is skipped without being reached, and the others take its chunks", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.1", DOWN: "windows" } });
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.log.includes("asked down windows"), r.log.join("\n"));
+    assert.ok(!r.log.some((l) => l.startsWith("windows ")), `windows was reached:\n${r.log.join("\n")}`);
+    assert.ok(ran(r).some((l) => l.startsWith("linux ")), r.log.join("\n"));
+    assert.equal(r.caught.length + r.missed.length, 60);
+    assert.match(r.out, /windows skipped: marked down/);
 });
 
 test("a run of one chunk leaves the workers alone", posix, () => {
