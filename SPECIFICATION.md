@@ -294,7 +294,7 @@ the file, that mirror becomes its link.
   Slow connections are handed off only as far as other sources have places free for them (a source's first one may
   always go), and a place freed for a server that turned a connection away goes to that connection first. A
   connection handed off for what a finished source's connections were getting goes to that source first; several due
-  at once spread over the finished sources, the fastest first. One that is no faster there tries one more; if it is
+  at once spread over the finished sources with a place free, the fastest first. One that is no faster there tries one more; if it is
   no faster at that one either, or a speed limit changes, what the finished sources were getting is forgotten: the
   line itself is slower. A finished source that refuses or fails the connection sent to it is tried after the
   others.
