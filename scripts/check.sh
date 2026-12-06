@@ -8,7 +8,8 @@
 # - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout.
 # - Linux and Windows, through Master Control (mc-exec): `cargo test --workspace` in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
-#   ~/.cache/hdm-check-target.
+#   ~/.cache/hdm-check-target. Before building, scripts/worker-disk.py removes that folder once it is over DISK_CAP_GB
+#   and stops the machine's check with "disk low on MACHINE" unless DISK_NEED_GB are free there.
 # - On every machine, after the tests: `cargo clippy --workspace --all-targets`. It fails only on clippy's deny-level
 #   lints (real bugs); warnings are left alone, so there is no `-D warnings`.
 # - First, without running anything: if the branch changed extension/, it must raise "version" in
@@ -90,6 +91,12 @@ is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
     && cargo audit 2>&1) >"$LOGS/security.log" 2>&1
 echo $? >"$LOGS/security.status"
 
+# The workers' disks: one check build there took 18 GB on Linux and 15.4 GB on Windows, and the shared build folder grew
+# to 65 GB one branch after another until Linux's disk was full (2026-12-06). Over the cap it goes whole, so the next
+# build starts cold; a build needs DISK_NEED_GB free beside it, or the machine's check fails naming the cause.
+DISK_CAP_GB=25
+DISK_NEED_GB=20
+
 # Each branch checks in its own folder: sessions check their branches at the same time, and one run deleting the
 # shared folder under another's tests failed them (2026-11-10).
 DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
@@ -101,6 +108,7 @@ if is_down linux; then echo down >"$LOGS/linux.status"; else
 (in_slot linux 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
+    && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo test --workspace 2>&1 \
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo clippy --workspace --all-targets 2>&1" \
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
@@ -119,6 +127,7 @@ if is_down windows; then echo down >"$LOGS/windows.status"; else
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
+    && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
     && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\hdm-check-target&& cargo test --workspace 2>&1 \
     && cargo clippy --workspace --all-targets 2>&1" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
@@ -144,7 +153,7 @@ for m in security mac linux windows; do
         # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
         kept="$(sh "$ROOT/scripts/keep-failed-log.sh" "$LOGS/$m.log" "$m" "$COMMIT")" || kept="$LOGS/$m.log"
         echo "$m: FAILED ($COMMIT), see $kept"
-        grep -E "panicked|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
+        grep -E "disk low on|panicked|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
     fi
 done
 exit $failed

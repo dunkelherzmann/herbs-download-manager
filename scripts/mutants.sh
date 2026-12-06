@@ -36,6 +36,10 @@ done
 LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
 
+# Free space a worker needs for a chunk, on the disk of its folders: one chunk's build of hd-core's tests took 4.3 GB
+# on Linux, whose /tmp is a 12 GB tmpfs (2026-12-06).
+LANE_NEED_GB=6
+
 # NAME VALUE LEAST: stops unless VALUE is a whole number, LEAST or more (no leading zero: the shell reads it as octal).
 whole() {
     case $2 in
@@ -180,8 +184,9 @@ if ! VERSION="$(cargo mutants --version 2>/dev/null)"; then
 fi
 # Claimed before anything is written in $OUT: a second run must leave the first one's diff and results alone.
 # The pid counts only while it is still this script: after a force-killed run another program can get the number.
+is_run() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && ps -ww -p "$1" -o command= | grep -q 'mutants\.sh'; }
 owner="$(cat "$OUT/run.pid" 2>/dev/null)"
-if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && ps -ww -p "$owner" -o command= | grep -q 'mutants\.sh'; then
+if is_run "$owner"; then
     echo "mutants: a run is already going in this worktree (pid $owner); wait for it or stop it"
     exit 2
 fi
@@ -256,7 +261,11 @@ stop_lanes() {
     wait $pids 2>/dev/null
     lanes=""
 }
-trap 'release; stop_lanes; collect; rm -rf "$OUT/run.pid" ${SNAPSHOT:+"$SNAPSHOT"}' EXIT
+# The workers' folders of the runs going on this Mac, by name (hdm-mutants-NAME there), each file holding its run's pid:
+# a lane removes there what runs that have gone left behind (scripts/worker-disk.py).
+LANES="$HOME/.cache/hdm-mutants-lanes"
+lane_name=""
+trap 'release; stop_lanes; collect; rm -rf "$OUT/run.pid" ${SNAPSHOT:+"$SNAPSHOT"}; [ -n "$lane_name" ] && rm -f "$LANES/$lane_name"' EXIT
 trap '[ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null; exit 130' INT TERM HUP
 case "${1:-}" in
     --all) shift ;;
@@ -393,7 +402,11 @@ remote_lane() {
     say() { printf 'mutants: %s %s\n' "$m" "$*"; } # printf: Windows paths hold backslashes
     # A machine marked down (crew-slots.json gives it 0) isn't tried: mutation runs are reports, so nothing is owed.
     if python3 "$SLOT" down "$m" >/dev/null 2>&1; then say "skipped: marked down"; return; fi
-    name="hdm-mutants-$(printf '%s' "$branch" | tr -c 'A-Za-z0-9' '-')"
+    name="hdm-mutants-$lane_name"
+    # Everything the lane makes there is in $base, $base.out, $base.tmp (cargo-mutants' copies of the tree and their
+    # builds, and the tests' temporary files) and $base.diff, which it removes when it ends or is stopped. Before its
+    # first chunk the worker must have LANE_NEED_GB free for a chunk's build, or the lane leaves saying so.
+    disk() { printf -- '--need-gb %s --on %s.tmp --sweep %s --prefix hdm-mutants- --keep=%s --dead=%s' "$LANE_NEED_GB" "$base" "$1" "$lanes_keep" "$lanes_dead"; }
     if [ "$kind" = windows ]; then
         tmp="$(mc-exec "$m" "echo %TEMP%" 2>/dev/null | tr -d '\r' | tail -1)"
         case $tmp in
@@ -402,13 +415,13 @@ remote_lane() {
         esac
         base="$tmp\\$name" sep='\'
         repo='%USERPROFILE%\Projects\herbs-download-manager'
-        setup="cd /d $repo && git fetch -q origin $branch & (if exist $base rmdir /s /q $base) & (if exist $base.out rmdir /s /q $base.out) & git worktree prune & git worktree add -q --detach $base $commit && mkdir $base.out && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& cargo mutants --version"
+        setup="cd /d $repo && git fetch -q origin $branch & (if exist $base rmdir /s /q $base) & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & git worktree prune & git worktree add -q --detach $base $commit && mkdir $base.out $base.tmp && python $base\\scripts\\worker-disk.py --machine $m $(disk "$tmp") && git worktree prune && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& cargo mutants --version"
         # The skill junctions a Windows worktree may get come off first, each as a link only (as in scripts/check.sh).
-        clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.diff del /q $base.diff) & git worktree prune"
+        clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & (if exist $base.diff del /q $base.diff) & git worktree prune"
     else
         base="/tmp/$name" sep=/
-        setup="cd ~/Projects/herbs-download-manager && git fetch -q origin $branch; rm -rf $base $base.out; git worktree prune; git worktree add -q --detach $base $commit && mkdir -p $base.out && PATH=\$HOME/.cargo/bin:\$PATH cargo mutants --version"
-        clean="cd ~/Projects/herbs-download-manager && git worktree remove --force $base; rm -rf $base $base.out $base.diff; git worktree prune"
+        setup="cd ~/Projects/herbs-download-manager && git fetch -q origin $branch; rm -rf $base $base.out $base.tmp; git worktree prune; git worktree add -q --detach $base $commit && mkdir -p $base.out $base.tmp && python3 $base/scripts/worker-disk.py --machine $m $(disk /tmp) && git worktree prune && PATH=\$HOME/.cargo/bin:\$PATH cargo mutants --version"
+        clean="cd ~/Projects/herbs-download-manager && git worktree remove --force $base; rm -rf $base $base.out $base.tmp $base.diff; git worktree prune"
     fi
     kfile="$OUT/$m.k" rtpl="" rjob=""
     # A chunk it was running is stopped there by its command: the template with the number its KFILE holds.
@@ -423,7 +436,9 @@ remote_lane() {
     ver="$(printf '%s\n' "$said" | tr -d '\r' | tail -1)"
     if [ "$code" != 0 ]; then
         printf '%s\n' "$said" >"$OUT/$m-left.log"
-        say "left the run: its checkout of $commit failed (exit $code; see $OUT/$m-left.log)"
+        low="$(printf '%s\n' "$said" | tr -d '\r' | grep -m1 '^disk low on ')"
+        if [ -n "$low" ]; then say "left the run: $low"
+        else say "left the run: its checkout of $commit failed (exit $code; see $OUT/$m-left.log)"; fi
         stop_remote
         return
     fi
@@ -448,9 +463,9 @@ remote_lane() {
         if [ -n "$t" ]; then limit="--baseline skip --timeout $t"; else limit="--timeout-multiplier 3"; fi
         rout="$base.out$sep@K@"
         if [ "$kind" = windows ]; then
-            rtpl="cd /d $base && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
+            rtpl="cd /d $base && set TMP=$base.tmp&& set TEMP=$base.tmp&& set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
         else
-            rtpl="cd $base && PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
+            rtpl="cd $base && TMPDIR=$base.tmp PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
         fi
         rm -f "$kfile"
         MUTANTS_OWNER=$$ python3 "$SLOT" run "$m" --who "mutants.sh $branch $m" -- \
@@ -506,6 +521,18 @@ if [ "$chunks" -gt 1 ] && [ "${MUTANTS_REMOTE:-1}" != 0 ]; then
         echo "mutants: on the Mac only: $why"
     else
         commit="$(git rev-parse HEAD)"
+        # This run's name there, and the other runs' names: those still going are kept, those gone are removed.
+        lane_name="$(printf '%s' "$branch" | tr -c 'A-Za-z0-9' '-')"
+        mkdir -p "$LANES"
+        lanes_keep="" lanes_dead=""
+        for f in "$LANES"/*; do
+            [ -f "$f" ] || continue
+            n=${f##*/}
+            [ "$n" = "$lane_name" ] && continue
+            if is_run "$(cat "$f" 2>/dev/null)"; then lanes_keep="$lanes_keep,$n"; else lanes_dead="$lanes_dead,$n"; rm -f "$f"; fi
+        done
+        lanes_keep=${lanes_keep#,} lanes_dead=${lanes_dead#,}
+        echo $$ >"$LANES/$lane_name"
         remote_lane "$LINUX_MACHINE" linux "$@" &
         lanes="$!:$LINUX_MACHINE"
         remote_lane "$WINDOWS_MACHINE" windows "$@" &
