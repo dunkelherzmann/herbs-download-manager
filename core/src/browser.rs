@@ -236,8 +236,7 @@ mod tests {
 
     #[test]
     fn the_extension_is_written_once() {
-        let dir = std::env::temp_dir().join(format!("hd-browser-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::Scratch::path("hd-browser", "");
         let folder = extension_folder(&dir).unwrap();
         assert!(folder.join("icons/icon-128.png").is_file());
         let before = std::fs::metadata(folder.join("manifest.json")).unwrap().modified().unwrap();
@@ -249,6 +248,5 @@ mod tests {
             let firefox: serde_json::Value = serde_json::from_slice(&manifest(Path::new("/x/hdm"), true)).unwrap();
             assert_eq!((firefox["path"].as_str(), firefox["allowed_extensions"][0].as_str()), (Some("/x/hdm"), Some(FIREFOX_ID)));
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

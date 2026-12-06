@@ -360,11 +360,8 @@ fn tidy(trash: &Path) {
 mod tests {
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("hdm-app-trash-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> crate::scratch::Scratch {
+        crate::scratch::Scratch::dir(&format!("hdm-app-trash-{name}"))
     }
 
     // A read-only folder keeps its files on Unix (Android, the Mac, Linux); Windows' read-only mark on a folder doesn't,
@@ -386,7 +383,6 @@ mod tests {
         assert!(result.is_err());
         assert!(!dir.join("moved.bin").exists() && !dir.join("moved.bin.partial").exists());
         assert_eq!(std::fs::read(locked.join("f.bin")).unwrap(), b"data");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -397,7 +393,6 @@ mod tests {
         copy_then_remove(&dir.join("parts"), &dir.join("moved")).unwrap();
         assert_eq!(std::fs::read(dir.join("moved").join("1")).unwrap(), b"one");
         assert!(!dir.join("parts").exists() && !dir.join("moved.partial").exists());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -412,7 +407,6 @@ mod tests {
         tidy(&dir);
         assert!(!dir.join("1").exists());
         assert!(dir.join("2").join("f.bin").exists() && !dir.join("2").join("f.bin.partial").exists());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -422,7 +416,6 @@ mod tests {
         std::fs::write(dir.join("7"), b"x").unwrap();
         tidy(&dir);
         assert!(dir.join("notes").exists() && dir.join("7").exists());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -439,7 +432,6 @@ mod tests {
         });
         ids.sort();
         assert_eq!(ids, (1..=400).collect::<Vec<_>>());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
@@ -454,7 +446,6 @@ mod tests {
         let result = receive.recv_timeout(std::time::Duration::from_secs(5));
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(result.expect("it gave up"), Err(std::io::ErrorKind::PermissionDenied));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -470,7 +461,6 @@ mod tests {
         writer.join().unwrap();
         result.unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"data");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

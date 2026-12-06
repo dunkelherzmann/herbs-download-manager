@@ -563,9 +563,8 @@ mod tests {
         f64::from_be_bytes(d[e.body..e.end].try_into().unwrap())
     }
 
-    fn spool(name: &str) -> (std::path::PathBuf, Spool) {
-        let dir = std::env::temp_dir().join(format!("hd-mkv-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+    fn spool(name: &str) -> (crate::scratch::Scratch, Spool) {
+        let dir = crate::scratch::Scratch::dir(&format!("hd-mkv-{name}"));
         let s = Spool::create(&dir.join("spool")).unwrap();
         (dir, s)
     }
@@ -706,7 +705,6 @@ mod tests {
             assert_eq!(seg.body + uint_of(&d, one(&d, positions, 0xF1)) as usize, c.at, "pointing at its cluster");
             assert_eq!(uint_of(&d, one(&d, *p, 0xB3)), uint_of(&d, one(&d, *c, 0xE7)));
         }
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// Without key frames for a while, a cluster still ends every 5 s; a sound track that starts with a lead-in
@@ -743,7 +741,6 @@ mod tests {
         assert!(entry.iter().all(|e| e.id != 0x56BB), "no seek pre-roll: that's Opus'");
         // No cues without a picture: the seek head points at none.
         assert!(parts.iter().all(|e| e.id != CUES));
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -785,7 +782,6 @@ mod tests {
         // The duration: the sound's end as it plays (49 blocks of 21.3 ms less the lead-in), past the video's (1 s).
         let info = parts.iter().copied().find(|e| e.id == INFO).unwrap();
         assert_eq!(float_of(&d, one(&d, info, 0x4489)), 1003.0);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// A whole file's edit list that ends inside its sound's last block (the encoder's padding): that block goes in a
@@ -829,7 +825,6 @@ mod tests {
         assert_eq!((lead_in(&plain), padding(&plain)), (0, 1014), "an edit's length counts from the first sample without a start");
         plain.shown = None;
         assert_eq!(padding(&plain), 0);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -867,7 +862,6 @@ mod tests {
         assert!(blocks.windows(2).all(|w| w[0].1 <= w[1].1), "{blocks:?}");
         let info = parts.iter().copied().find(|e| e.id == INFO).unwrap();
         assert_eq!(float_of(&d, one(&d, info, 0x4489)), 1000.0, "the video's 1 s, the sound ending before it");
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

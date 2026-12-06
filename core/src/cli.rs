@@ -381,8 +381,9 @@ fn preview(r: &Request) -> Answer {
 /// `preview` with the sign-ins of a vault given: Android's in-app browser asks with the app's own list's.
 pub fn preview_with(r: &Request, vault: &crate::vault::Vault) -> Answer {
     let manifest_file = r.manifest.as_ref().map(|text| {
-        let path = std::env::temp_dir().join(format!("hdm-preview-{}-{}.mpd", std::process::id(), crate::media::download::preview_number()));
-        (path.clone(), std::fs::write(&path, text))
+        let path = crate::scratch::Scratch::path("hdm-preview", ".mpd"); // gone when this returns, however it does
+        let written = std::fs::write(&*path, text);
+        (path, written)
     });
     let url = match &manifest_file {
         Some((path, Ok(()))) => reqwest::Url::from_file_path(path).map(|u| u.to_string()).unwrap_or_default(),
@@ -414,9 +415,6 @@ pub fn preview_with(r: &Request, vault: &crate::vault::Vault) -> Answer {
                     .unwrap_or_else(|_| Err("The stream didn't answer in time".into()))
             })
         });
-    if let Some((path, _)) = manifest_file {
-        let _ = std::fs::remove_file(path);
-    }
     match made {
         Ok(p) => Answer {
             ok: true,

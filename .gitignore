@@ -30,6 +30,8 @@ design/desktop/*.png
 # egui_kittest leaves these beside a snapshot that differs (app/tests/snapshots).
 *.new.png
 *.diff.png
+# The control list a test found different from the committed one (app/tests/common check_controls).
+*.controls.new.json
 *.old.png
 app/packaging/linux/.build/
 # The extension's mockups' PNGs, rendered from their SVGs (sh design/extension/render.sh).

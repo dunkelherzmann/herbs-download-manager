@@ -336,45 +336,9 @@ pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
 mod tests {
     use super::*;
 
-    /// An empty folder of the calling test's own, in the system's temp folder.
-    fn temp() -> PathBuf {
-        let dir = temp_path();
-        let _ = std::fs::remove_dir_all(&dir); // left by a failed run whose process id came round again
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    /// Numbered, not timed: two threads can read the same time from the clock.
-    fn temp_path() -> PathBuf {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        std::env::temp_dir().join(format!("hdm-lang-{}-{n}", std::process::id()))
-    }
-
-    /// Tests running side by side must never share a folder: one removes its own at its end, under the other's feet
-    /// (Windows then answers "Access is denied", PR #122's run). Many rounds of threads released together, as a
-    /// clash is rare in each.
-    #[test]
-    fn folders_asked_for_at_once_are_each_their_own() {
-        const ROUNDS: usize = 5000;
-        let start = std::sync::Barrier::new(8);
-        let paths: Vec<PathBuf> = std::thread::scope(|s| {
-            let threads: Vec<_> = (0..8)
-                .map(|_| {
-                    s.spawn(|| {
-                        (0..ROUNDS)
-                            .map(|_| {
-                                start.wait();
-                                temp_path()
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
-        });
-        let own: BTreeSet<&PathBuf> = paths.iter().collect();
-        assert_eq!(paths.len() - own.len(), 0, "folders given out twice");
+    /// An empty folder of the calling test's own, in the system's temp folder, gone when the test ends.
+    fn temp() -> crate::scratch::Scratch {
+        crate::scratch::Scratch::dir("hdm-lang")
     }
 
     #[test]
@@ -505,7 +469,6 @@ mod tests {
         assert!(remove(&dir.join("languages"), "../x").is_err(), "a code that isn't one is refused");
         assert!(dir.join("x.json").exists());
         set(&dir, "en");
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -519,7 +482,6 @@ mod tests {
         assert_eq!(import(&dir, r#"{"language.code": "xx", "status.waiting": 3}"#).unwrap_err(),
                    text_with("language.error.notText", &[("key", "status.waiting")]));
         assert!(!dir.join("languages").exists() || std::fs::read_dir(dir.join("languages")).unwrap().next().is_none());
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -533,7 +495,6 @@ mod tests {
         remove(&dir, "es").unwrap();
         let es = list(&dir).into_iter().find(|l| l.code == "es").unwrap();
         assert!(!es.imported && es.translated == es.total);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -545,7 +506,6 @@ mod tests {
         assert_eq!(choose(&dir, None, &sys(&["fr-FR"])), "en");
         assert_eq!(choose(&dir, Some("en"), &sys(&["es-ES"])), "en");
         assert_eq!(choose(&dir, Some("de"), &sys(&["es-ES"])), "es", "a picked language that's gone follows the system");
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -558,7 +518,6 @@ mod tests {
         set(&dir, "en");
         assert_eq!(text("status.waiting"), "Waiting");
         assert_eq!(text("no.such.key"), "no.such.key");
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

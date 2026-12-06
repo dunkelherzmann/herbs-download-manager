@@ -117,13 +117,11 @@ mod tests {
 
     #[test]
     fn limits_are_kept_between_runs_and_forgotten() {
-        let dir = std::env::temp_dir().join(format!("hd-hosts-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-hosts");
         let a = Learned::open(Some(&dir));
         a.learn("example.com:443", 2);
         assert_eq!(Learned::open(Some(&dir)).get("example.com:443"), Some(2));
         a.forget();
         assert_eq!(Learned::open(Some(&dir)).get("example.com:443"), None);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

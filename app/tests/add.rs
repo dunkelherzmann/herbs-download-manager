@@ -23,6 +23,8 @@ struct World {
     server: MockServer,
     manager: Manager,
     downloads: PathBuf,
+    /// Last, so it goes after the engine has stopped: gone when the test ends, passed or failed.
+    _root: hd_core::scratch::Scratch,
 }
 
 fn world(name: &str) -> World {
@@ -41,8 +43,7 @@ fn world(name: &str) -> World {
     server.put("/files/report.pdf", MockFile::new(pattern(1_000_000, 1)));
     server.put("/mirror/report.pdf", MockFile::new(pattern(1_000_000, 1)));
     server.put("/files/notes.txt", MockFile::new(pattern(20_000, 2)));
-    let root = std::env::temp_dir().join(format!("hdm-app-add-{name}"));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = hd_core::scratch::Scratch::dir(&format!("hdm-app-add-{name}"));
     let downloads = root.join("Downloads");
     // Paths under the scratch folder read as the user's own: "~/Downloads".
     hdm_app::list::set_home_for_this_thread(Some(root.clone()));
@@ -52,7 +53,7 @@ fn world(name: &str) -> World {
     let mut s = manager.settings();
     s.save_to = Some(downloads.display().to_string());
     manager.set_settings(s);
-    World { _rt: rt, server, manager, downloads }
+    World { _rt: rt, server, manager, downloads, _root: root }
 }
 
 struct App(MainWindow);
@@ -140,13 +141,13 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
         }
         {
             h.snapshot(&format!("add/{name}_{}_{suffix}", common::SYSTEM));
-            common::write_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));
+            common::check_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));
             common::assert_no_overlaps(&h, name);
             results.extend(h.take_snapshot_results());
             h.get_by_role_and_label(egui::accesskit::Role::Button, hover).hover();
             h.run_steps(8);
             h.snapshot(&format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
-            common::write_controls(&h, &format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
+            common::check_controls(&h, &format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
             results.extend(h.take_snapshot_results());
         }
     }

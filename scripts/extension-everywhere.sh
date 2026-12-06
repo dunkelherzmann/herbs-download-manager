@@ -16,7 +16,10 @@ git -C "$ROOT" fetch -q origin main || { echo "extension-everywhere: can't fetch
 VERSION="$(git -C "$ROOT" show origin/main:extension/manifest.json | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)"
 [ -n "$VERSION" ] || { echo "extension-everywhere: no version in extension/manifest.json" >&2; exit 1; }
 NAME="Herb's DM extension $VERSION"
-TAR="$(mktemp -t hdm-extension).tar"
+# mktemp made an empty file beside each name it gave, left behind every run: one folder now, gone at the end.
+WORK="$(mktemp -d -t hdm-extension)"
+trap 'rm -rf "$WORK"' EXIT
+TAR="$WORK/extension.tar"
 git -C "$ROOT" archive --format=tar origin/main extension >"$TAR"
 failed=0
 
@@ -49,7 +52,7 @@ mc-exec "$LINUX_MACHINE" "D=\"\$(xdg-user-dir DOWNLOAD 2>/dev/null)\"; [ -n \"\$
     || { echo "linux: FAILED"; failed=1; }
 
 # Windows: the shell's Downloads folder. The name has an apostrophe, so the steps go in a .ps1 (docs/agents/linux-windows.md).
-PS1="$(mktemp -t hdm-extension).ps1"
+PS1="$WORK/install.ps1"
 cat >"$PS1" <<PS
 \$downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
 \$dest = Join-Path \$downloads "$NAME"
@@ -67,5 +70,4 @@ PS
 WIN_HOME="$(mc-exec "$WINDOWS_MACHINE" "echo %USERPROFILE%" | tr -d '\r\n')" && [ -n "$WIN_HOME" ] &&
 mc-exec "$WINDOWS_MACHINE" --put "$TAR" "$WIN_HOME\\hdm-extension.tar" && mc-exec "$WINDOWS_MACHINE" --put "$PS1" "$WIN_HOME\\hdm-extension.ps1" &&
 mc-exec "$WINDOWS_MACHINE" "powershell -NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\hdm-extension.ps1\"" | tr -d '\r' || { echo "windows: FAILED"; failed=1; }
-rm -f "$TAR" "$PS1"
 exit $failed

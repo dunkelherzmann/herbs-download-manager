@@ -40,14 +40,13 @@ fn preview(message: Value, test: &str) -> (Vec<u8>, Option<f64>) {
     let kinds: Vec<[u8; 4]> = hd_core::media::mp4::boxes(&mp4).into_iter().map(|(k, _)| k).collect();
     assert_eq!(kinds, [*b"ftyp", *b"moov", *b"mdat"], "{test}");
     if let Some(ffmpeg) = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].iter().find(|p| Path::new(p).exists()) {
-        let file = std::env::temp_dir().join(format!("hd-preview-{}-{test}.mp4", std::process::id()));
+        let file = hd_core::scratch::Scratch::path(&format!("hd-preview-{test}"), ".mp4");
         std::fs::write(&file, &mp4).unwrap();
-        let out = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-i"]).arg(&file)
+        let out = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-i"]).arg(&*file)
             .args(["-map", "0", "-f", "framemd5", "-"]).output().unwrap();
         assert!(out.status.success(), "{test}: {}", String::from_utf8_lossy(&out.stderr));
         let frames = String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).count();
         assert_eq!(frames, 1, "{test}: one picture, no sound");
-        let _ = std::fs::remove_file(file);
     }
     (mp4, answer["preview"]["seconds"].as_f64())
 }

@@ -51,7 +51,7 @@ fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut
         {
             let name = format!("download/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
-            common::write_controls(&h, &name);
+            common::check_controls(&h, &name);
             if !name.contains("hover") {
                 common::assert_no_overlaps(&h, &name);
             }

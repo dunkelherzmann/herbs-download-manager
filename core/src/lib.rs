@@ -17,6 +17,7 @@ pub mod manager;
 pub mod media;
 pub mod scenario;
 pub mod schedule;
+pub mod scratch;
 pub mod segments;
 pub mod settings;
 pub mod transfer;
