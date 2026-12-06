@@ -71,7 +71,8 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
         done
         exec "$@"
     }
-    (detach emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot </dev/null > .build/emulator.log 2>&1) &
+    # HDM_EMU_ARGS: env.sh's extra arguments for the machine (software drawing on Windows), left unquoted to split.
+    (detach emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot ${HDM_EMU_ARGS:-} </dev/null > .build/emulator.log 2>&1) &
     until . android/scripts/env.sh && [ -n "${ANDROID_SERIAL:-}" ]; do give_up start; done
 fi
 # Waited for here too when it was already running: a run killed during the boot leaves it booting.

@@ -8,7 +8,8 @@
 # and the crew's 320x640 crew-test left text out of sight (2026-12-06).
 # On the Windows worker (`--on windows`), in Git's sh: the SDK in %LOCALAPPDATA%, the JDK 21 that JAVA_HOME names,
 # x86_64 (WHPX), the crew's crew-test there, a Pixel 7-sized phone, ~/.cache; and python for python3, which on
-# Windows is the Microsoft Store's stand-in.
+# Windows is the Microsoft Store's stand-in. Its emulator draws in software (HDM_EMU_ARGS): with the host's GPU the
+# headless emulator stopped answering a minute after it booted (2026-12-06).
 case "$(uname -s)" in
 Linux)
     export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
@@ -19,7 +20,7 @@ Linux)
 MINGW*|MSYS*)
     sdk="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || printf '%s' "$LOCALAPPDATA")"
     export ANDROID_HOME="$sdk/Android/Sdk" JAVA_HOME
-    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="$HOME/.cache"
+    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="$HOME/.cache" HDM_EMU_ARGS="-gpu swiftshader_indirect"
     export PATH="$HOME/.cargo/bin:$PATH"
     python3() { python "$@"; }
     ;;
