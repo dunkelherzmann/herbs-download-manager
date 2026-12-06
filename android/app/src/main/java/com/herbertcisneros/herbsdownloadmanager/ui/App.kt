@@ -14,7 +14,10 @@ import com.herbertcisneros.herbsdownloadmanager.Background
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
 
-/** The app's screens; each tab holds one or more (layout.md [97]: Settings ▸ Sign-ins is a page of the Settings tab). */
+/**
+ * The app's screens (design/android/phone/layout.md, the grammar): two homes, Downloads and a web page, each a tab;
+ * every other screen is pushed over the one it was opened from, with ← in its top app bar.
+ */
 sealed interface Screen {
     /** The Downloads tab's list. */
     data object Main : Screen
@@ -68,8 +71,8 @@ data class NewRequest(
 }
 
 /**
- * A tab (layout.md [97]): its screens, newest last, and the tab that opened it (Back at its first screen shows that
- * one [100]). A web tab after a restart keeps its page's saved state until it is first shown.
+ * A tab: its home (Downloads, or a web page), the screens pushed over it, newest last, and the tab that opened it (Back
+ * at its home shows that one). A web tab after a restart keeps its page's saved state until it is first shown.
  */
 class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
     val stack = mutableStateListOf(first)
@@ -78,7 +81,7 @@ class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
     var savedTitle: String = ""
     var savedUrl: String = ""
     var savedState: String? = null
-    /** Settings' place in its list, kept while the tab is out of sight, and the group at the middle of the view (its line in Tabs [97]). */
+    /** Settings' place in its list, kept while it's covered, and the group at the middle of the view. */
     val settingsScroll = androidx.compose.foundation.ScrollState(0)
     var settingsGroup by androidx.compose.runtime.mutableStateOf("")
 }
@@ -89,7 +92,7 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     val tabs = mutableStateListOf(AppTab(0, Screen.Main, null))
     var currentId by mutableStateOf(0L)
         private set
-    /** The tab shown before this one (the Downloads tab's ‹ goes back to it [100]). */
+    /** The tab shown before this one (leaving incognito goes back to it). */
     var cameFrom by mutableStateOf<Long?>(null)
         private set
     /** Tabs, the page of every tab (the tab button), and ☰'s sheet. */
@@ -196,23 +199,29 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     fun tabOf(page: Long): AppTab? = tabs.firstOrNull { (it.root as? Screen.Web)?.page == page }
 
     /**
-     * Goes to a screen: Downloads is its tab; Settings, Trash, History, Favorites and a download's own screen switch to
-     * their tab if it's open, or open it just after the tab in sight [99]; Sign-ins is a page of the Settings tab; Add
-     * Links and a new web page open a tab of their own; Browse shows the web tab last in sight, or opens one.
+     * Goes to a screen: Downloads is its home; Browse shows the web tab last in sight, or opens one; every other screen
+     * is pushed over the screen in sight (back to it if it's already open there), and ← or Back returns.
      */
     fun go(s: Screen) {
         showTabs = false
         when (s) {
             Screen.Main -> home()
-            Screen.SignIns, Screen.SitePermissions, Screen.Language -> {
-                if (current.root != Screen.Settings) go(Screen.Settings)
-                current.stack.add(s)
-            }
             Screen.Browse -> browse()
-            is Screen.AddLinks -> switchTo(openTab(s).id)
-            else -> switchTo((tabs.firstOrNull { it.root == s } ?: openTab(s)).id)
+            is Screen.Web -> tabOf(s.page)?.let { switchTo(it.id) }
+            else -> push(s)
         }
     }
+
+    /** A screen pushed over the one in sight; one already open in this tab comes back to the top instead. */
+    private fun push(s: Screen) {
+        val stack = current.stack
+        val at = stack.indexOf(s)
+        if (at > 0) while (stack.size > at + 1) stack.removeAt(stack.lastIndex)
+        else if (at < 0) stack.add(s)
+    }
+
+    /** Whether the screen in sight is pushed over a home (it has ← and no bottom row). */
+    val pushed: Boolean get() = !showTabs && current.stack.size > 1
 
     /** Browse: the web tab last in sight (a normal one), or a new tab. */
     fun browse() {
@@ -259,8 +268,8 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     }
 
     /**
-     * Back [100]: inside the tab first; at a tab's first screen it closes the tab and shows the one that opened it (if
-     * still open); a tab nothing opened shows Downloads and stays; on Downloads, Android's Back leaves the app.
+     * Back (and ←): a pushed screen returns to the one under it; at a web page it closes the tab and shows the one that
+     * opened it (if still open); a tab nothing opened shows Downloads and stays; on Downloads, Back leaves the app.
      */
     fun back() {
         val tab = current
@@ -277,10 +286,7 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
         }
     }
 
-    /** The Downloads tab's ‹: the tab you came from. */
-    fun backFromDownloads() { cameFrom?.takeIf { c -> tabs.any { it.id == c } }?.let { switchTo(it) } }
-
-    /** Downloads (the middle slot, the notification): the Downloads tab. */
+    /** Downloads (a page's middle slot, the notification): the Downloads home, with nothing pushed over it. */
     fun home() {
         showTabs = false
         tabs.first().stack.let { while (it.size > 1) it.removeAt(it.lastIndex) }
@@ -319,9 +325,9 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
         }
     }
 
-    /** Tabs ▸ Close All: every normal tab but Downloads closes, with Undo [57] (Delete Browsing Data: page tabs, no Undo). */
-    fun closeAll(note: Boolean = true, webOnly: Boolean = false) {
-        val gone = tabs.drop(1).filter { (it.root as? Screen.Web)?.incognito != true && (!webOnly || it.root is Screen.Web) }
+    /** Tabs ▸ Close all: every normal page closes, with Undo (Clear browsing data: no Undo). `webOnly` is kept for its callers: every tab but Downloads is a page. */
+    fun closeAll(note: Boolean = true, @Suppress("UNUSED_PARAMETER") webOnly: Boolean = false) {
+        val gone = tabs.filter { (it.root as? Screen.Web)?.incognito == false }
         if (gone.isEmpty()) return
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         val saved = gone.map { tab ->
@@ -359,7 +365,7 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
         model.showNote(t("app.incognitoEnded"))
     }
 
-    /** Every normal tab, in order, with the one in sight, for after a restart [61, 107]. */
+    /** Downloads and every normal page, in order, with the one in sight, for after a restart (pushed screens aren't kept). */
     fun saveTabs() {
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         val list = org.json.JSONArray()
@@ -368,11 +374,6 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
             val o = org.json.JSONObject()
             when (val r = tab.root) {
                 Screen.Main -> o.put("kind", "downloads")
-                Screen.Settings -> o.put("kind", "settings")
-                Screen.Trash -> o.put("kind", "trash")
-                Screen.History -> o.put("kind", "history")
-                Screen.Favorites -> o.put("kind", "favorites")
-                is Screen.Detail -> o.put("kind", "download").put("id", r.id.toLong())
                 is Screen.Web -> {
                     if (r.incognito) continue
                     val page = browser.pages[r.page]
@@ -400,17 +401,12 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     private fun restoreTabs() {
         val saved = runCatching { org.json.JSONObject(tabsFile.readText()) }.getOrNull() ?: return
         val list = saved.optJSONArray("tabs") ?: return
-        val ids = model.rows.value.map { it.id }.toSet()
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         var shownId = 0L
         for (i in 0 until list.length()) {
             val o = list.getJSONObject(i)
+            // An older build kept Settings, Trash, History, Favorites and downloads as tabs: they aren't tabs now.
             val screen = when (o.optString("kind")) {
-                "settings" -> Screen.Settings
-                "trash" -> Screen.Trash
-                "history" -> Screen.History
-                "favorites" -> Screen.Favorites
-                "download" -> Screen.Detail(o.optLong("id").toULong()).takeIf { it.id in ids }
                 "web" -> Screen.Web(browser.newId())
                 else -> null
             }
@@ -441,7 +437,7 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
 
 @Composable
 fun App(ui: Ui) {
-    // Back inside a tab, then to the tab that opened it [100]; on Downloads' list Android's Back leaves the app.
+    // Back from a pushed screen, then to the tab that opened it; on Downloads Android's Back leaves the app.
     BackHandler(enabled = ui.showTabs || ui.current.id != 0L || ui.current.stack.size > 1) { ui.back() }
     FollowShownPage(ui)
     if (ui.showTabs) TabsScreen(ui)

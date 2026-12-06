@@ -76,8 +76,8 @@ class BrowseTest : Base() {
     private fun browse() {
         if (ui.screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) {
             // (A restored tab may be in sight: Browse is on Downloads.)
-            if (ui.screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.onNodeWithContentDescription("Downloads").performClick()
-            rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+            if (ui.screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.runOnUiThread { ui.home() }
+            rule.onNodeWithTag("browser-button").performClick()
         }
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browser didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
@@ -483,7 +483,7 @@ class BrowseTest : Base() {
      * size) from its player, and downloads it. Needs the internet.
      */
     @Test fun aPastedYouTubeLinkListsTheVideoAndDownloadsIt() {
-        rule.onNodeWithContentDescription("New Download").performClick()
+        rule.onNodeWithContentDescription("New download").performClick()
         rule.onNodeWithTag("link").performTextClearance()
         rule.onNodeWithTag("link").performTextInput("https://www.youtube.com/watch?v=jNQXAC9IVRw")
         waitFor("YouTube video ·", 120)
@@ -1501,7 +1501,7 @@ class BrowseTest : Base() {
         }
         fun hidden() {
             rule.onNodeWithTag("address").assertDoesNotExist()
-            rule.onNodeWithContentDescription("Main Menu", substring = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription("Main menu", substring = true).assertDoesNotExist()
             assertTrue(!rule.exists("Found on this page"))
             rule.onNodeWithTag("leave-full-screen").assertExists()
             waitUntil(10) { !barsShown() && pageHeight() > before }
@@ -1511,11 +1511,11 @@ class BrowseTest : Base() {
             rule.onNodeWithTag("leave-full-screen").assertDoesNotExist()
             waitUntil(10) { barsShown() && pageHeight() == before }
         }
-        tile("Full Screen")
+        tile("Full screen")
         hidden()
         rule.onNodeWithTag("leave-full-screen").performClick()
         shown()
-        tile("Full Screen")
+        tile("Full screen")
         hidden()
         Espresso.pressBack()
         shown()
@@ -1531,11 +1531,11 @@ class BrowseTest : Base() {
         val computer = { v: org.json.JSONObject? -> v != null && v.optDouble("width") >= 900 && !v.optString("ua").contains("Mobile") }
         val phone = { v: org.json.JSONObject? -> v != null && v.optDouble("width") < 900 && v.optString("ua").contains("Mobile") }
         runCatching { waitUntil(30) { phone(sees()) } }.onFailure { throw AssertionError("as a phone: ${sees()}", it) }
-        tile("Desktop Site")
+        tile("Desktop site")
         runCatching { waitUntil(60) { !page.loading && computer(sees()) } }.onFailure { throw AssertionError("as a computer: ${sees()}", it) }
         assertTrue(page.desktop && !page.userAgent.contains("Mobile"))
-        rule.onNodeWithContentDescription("Main Menu", substring = true).performClick()
-        rule.onNode(hasTestTag("tile:Desktop Site") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
+        rule.onNodeWithContentDescription("Main menu", substring = true).performClick()
+        rule.onNode(hasTestTag("tile:Desktop site") and androidx.compose.ui.test.SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "On")).performClick()
         runCatching { waitUntil(60) { !page.loading && phone(sees()) } }.onFailure { throw AssertionError("as a phone again: ${sees()}", it) }
         assertTrue(!page.desktop && page.userAgent.contains("Mobile"))
@@ -1663,7 +1663,7 @@ class BrowseTest : Base() {
 
     /** ☰ ▸ a tile of its grid. */
     private fun tile(name: String) {
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithTag("tile:$name").performClick()
     }
 
@@ -1676,7 +1676,7 @@ class BrowseTest : Base() {
     @Test fun aHoldRightAfterANewTabIsntLostToItsField() {
         browse()
         open(gnuHello)
-        tile("New Tab")
+        tile("New tab")
         waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
         assertFalse("the keyboard came before the hold: the case isn't tested", keyboardShown())
         holdTabs()
@@ -1695,14 +1695,14 @@ class BrowseTest : Base() {
         open(gnuHello)
         val first = page
         waitUntil(30) { first.title.isNotEmpty() }
-        tile("New Tab")
+        tile("New tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
         runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("☰ ▸ New Tab's field has no keyboard", it) }
         open(vimeoGuide)
         waitUntil(30) { page.title.contains("Vimeo") }
-        rule.onNodeWithContentDescription("Tabs, 3 open").assertExists()
+        rule.onNodeWithContentDescription("Tabs, 2 open").assertExists()
         tabs()
-        rule.onNodeWithTag("tab:Downloads").assertExists()
+        rule.onNodeWithTag("tab:Downloads").assertDoesNotExist()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
         assertEquals("each tab keeps its page", gnuHello, page.url)
@@ -1717,12 +1717,12 @@ class BrowseTest : Base() {
         waitUntil { ui.tabs.size == 3 }
         rule.onNodeWithTag("tab:$playerTitle").performClick()
         waitUntil(60) { Browser.shown != null && Browser.shown?.url == vimeoGuide && !(Browser.shown?.loading ?: true) }
-        // Close All: Downloads stays, with Undo.
+        // Close all: every page closes (Downloads isn't a tab), with Undo.
         tabs()
-        rule.onNodeWithContentDescription("Close All").performClick()
+        rule.onNodeWithContentDescription("Close all").performClick()
         waitFor("2 tabs closed")
         assertEquals(1, ui.tabs.size)
-        rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
+        rule.onNodeWithContentDescription("Tabs, 0 open").assertExists()
         undo()
         waitUntil { ui.tabs.size == 3 }
     }
@@ -1735,7 +1735,7 @@ class BrowseTest : Base() {
     @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
         browse()
         for (round in 1..3) {
-            if (round > 1) tile("New Tab")
+            if (round > 1) tile("New tab")
             runCatching { waitUntil(10) { keyboardShown() } }
             val opened = Browser.shown!!
             rule.runOnUiThread { opened.go(featuresUrl) }
@@ -1773,7 +1773,7 @@ class BrowseTest : Base() {
         assertFalse(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml("<figure><img src=a.png><figcaption>Film poster</figcaption></figure><p>Text</p>").contains("Film poster"))
         rule.onNodeWithTag("reader-strip").assertExists()
         rule.onNodeWithContentDescription("Text settings").performClick()
-        waitFor("Reader View text")
+        waitFor("Reader view text")
         rule.onNodeWithContentDescription("Larger text").performClick()
         waitFor("110%")
         rule.onNodeWithContentDescription("Smaller text").performClick()
@@ -1852,7 +1852,7 @@ class BrowseTest : Base() {
         // lists flower.webm and flower.mp4, in either order: the one played is the one with a card.)
         val labels = { first.items.filter { it.optString("url").contains("/flower.") }
             .map { it.optString("name").ifEmpty { it.optString("url").substringBefore('?').substringAfterLast('/') } } }
-        tile("New Tab")
+        tile("New tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
         open(vimeoGuide)
         val second = page
@@ -1901,7 +1901,7 @@ class BrowseTest : Base() {
         // what it plays again.)
         val played = flower()!!.optString("url")
         val kept = { first.items.any { it.optString("url") == played } }
-        tile("New Tab")
+        tile("New tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
         open(gnuHello)
         val tab = first.tabId
@@ -1946,12 +1946,12 @@ class BrowseTest : Base() {
         open(gnuHello)
         waitUntil(30) { page.title.isNotEmpty() }
         val firstTitle = page.title
-        tile("New Tab")
+        tile("New tab")
         waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
         open(vimeoGuide)
         waitUntil(30) { page.title.contains("Vimeo") }
         val secondTitle = page.title
-        tile("New Incognito Tab")
+        tile("New incognito tab")
         waitUntil { Browser.shown?.incognito == true }
         // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
         holdTabs()
@@ -1978,7 +1978,7 @@ class BrowseTest : Base() {
         open(gnuHello)
         val first = page
         waitUntil(30) { first.title.isNotEmpty() }
-        tile("New Incognito Tab")
+        tile("New incognito tab")
         waitUntil { Browser.shown?.incognito == true }
         val private = page
         val tabsBefore = ui.tabs.map { it.id }
@@ -2009,7 +2009,7 @@ class BrowseTest : Base() {
         assertTrue(page.foundFiles.none { it.name == "hello-2.10.tar.gz" })
         undo()
         waitUntil { page.foundFiles.any { it.name == "hello-2.10.tar.gz" } }
-        rule.onNodeWithText("Delete All").performClick()
+        rule.onNodeWithText("Delete all").performClick()
         waitFor("Found list emptied")
         rule.onNodeWithText("Found on this page (0)").assertExists()
         assertEquals(0, com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page))
@@ -2017,7 +2017,7 @@ class BrowseTest : Base() {
         waitUntil { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) >= 3 }
         // Taken off again, they come back with Reload; nothing in the download list was touched.
         foundSheet()
-        rule.onNodeWithText("Delete All").performClick()
+        rule.onNodeWithText("Delete all").performClick()
         waitUntil { com.herbertcisneros.herbsdownloadmanager.ui.foundCount(page) == 0 }
         rule.runOnUiThread { page.reload() }
         runCatching { waitUntil(150) { listed() } }.onFailure { throw AssertionError("after Reload: ${page.files.map { it.name }}", it) }
@@ -2037,9 +2037,9 @@ class BrowseTest : Base() {
         val badge = { rule.onAllNodes(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNodes().size }
         fun tapOpensTheSheet() {
             rule.onNodeWithTag("found-button").performClick()
-            waitFor("Delete All")
+            waitFor("Delete all")
             Espresso.pressBack()
-            waitUntil { !rule.exists("Delete All") }
+            waitUntil { !rule.exists("Delete all") }
         }
         // Unfolded (the default): its name, no badge; a tap opens the sheet.
         rule.onNode(named).assertExists()
@@ -2086,13 +2086,13 @@ class BrowseTest : Base() {
     @Test fun findInPageCountsAndStepsThroughMatches() {
         browse()
         open(featuresUrl)
-        tile("Find in Page")
+        tile("Find in page")
         rule.onNodeWithTag("find").performTextInput("needle")
         waitUntil(15) { page.findResult?.total == 3 }
         waitFor("1 of 3")
         rule.onNodeWithContentDescription("Next result").performClick()
         waitFor("2 of 3")
-        rule.onNodeWithContentDescription("Close Find").performClick()
+        rule.onNodeWithContentDescription("Close find").performClick()
         waitUntil { !page.finding }
         rule.onNodeWithTag("address").assertExists()
     }

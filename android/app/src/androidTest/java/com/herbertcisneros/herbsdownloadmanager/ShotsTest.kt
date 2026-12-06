@@ -140,7 +140,7 @@ class ShotsTest : Base() {
         waitUntil { !rule.exists(":") }
     }
 
-    private fun menu() = rule.onNodeWithContentDescription("Main Menu").performClick()
+    private fun menu() = rule.onNodeWithContentDescription("Main menu").performClick()
 
     /**
      * Until the page's finds and the ad blocker's count stop changing (the same for 3 s): light and dark pictures then
@@ -437,6 +437,10 @@ class ShotsTest : Base() {
         shot("es-detail")
         go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
         shot("es-settings")
+        // ←'s tooltip in Spanish: the control's name, then where it goes back to.
+        rule.onNodeWithContentDescription(t("bars.navigateUp")).performTouchInput { longClick() }
+        shot("es-tip-settings-back", wait = 300)
+        waitGone(t("bars.navigateUp") + ":", 15)
         rule.onNodeWithText(t("settings.subtitles")).performScrollTo()
         shot("es-settings-2")
         rule.onNodeWithText(t("settings.serverLimits")).performScrollTo()
@@ -503,10 +507,10 @@ class ShotsTest : Base() {
         waitUntil { model.rows.value.count { it.status.isRunning } >= 2 }
         Thread.sleep(2500)
         shot("main")
-        tip("new", "New Download")
-        tip("menu", "Main Menu")
+        tip("new", "New download")
+        tip("menu", "Main menu")
         tip("row", "Pause ")
-        tip("queue", "Stop Queue")
+        tip("queue", "Stop queue")
         statusBar()
         // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
         model.stopQueue()
@@ -564,17 +568,17 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Help").performClick()
         shot("main-menu-help")
         back()
-        // Quit asks only while something downloads.
+        // Exit asks only while something downloads.
         if (model.rows.value.none { it.status.isRunning }) addDirect("$L/slow.bin")
         waitUntil { model.rows.value.any { it.status.isRunning } }
         menu()
-        rule.onNodeWithText("Quit Herb's DM").performClick()
+        rule.onNodeWithText("Exit").performClick()
         shot("quit")
         rule.onNodeWithText("Cancel").performClick()
         // As on a phone: Save to is Download (the tests' own folder has a long private path).
         val download = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path
         model.rememberFolder(download)
-        rule.onNodeWithContentDescription("New Download").performClick()
+        rule.onNodeWithContentDescription("New download").performClick()
         rule.onNodeWithTag("link").performTextInput("$L/small.bin")
         waitFor("resumable")
         back() // the keyboard
@@ -584,7 +588,7 @@ class ShotsTest : Base() {
         for ((name, label) in listOf("folder" to "Choose folder", "stepper" to "Fewer connections")) {
             rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
             shot("tip-$name", wait = 300)
-            rule.onAllNodesWithText("New Download").onFirst().performClick()
+            rule.onAllNodesWithText("New download").onFirst().performClick()
             waitUntil { !rule.exists("$label: ") }
         }
         rule.onNodeWithText("+ Add").performClick()
@@ -597,7 +601,7 @@ class ShotsTest : Base() {
         back()
         shot("add-sheet-mirrors")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        waitGone("New Download")
+        waitGone("New download")
         File(download, "small.bin").delete()
         // A running download without ranges (one connection, the whole file): a finished one would open its file.
         // Into Download, as on a phone, so Info ▸ Folder and Settings ▸ Save to read "Download"; what it leaves
@@ -618,17 +622,13 @@ class ShotsTest : Base() {
         rule.onNode(hasText("Options") and hasClickAction()).performClick()
         shot("detail-options")
         rule.onNodeWithText("Info").performClick()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         menu()
         // Save to is Download, as on a phone, for these pictures only.
         val settingsBefore = model.settings.value
         model.setSettings(settingsBefore.copy(saveTo = download))
         rule.onNodeWithText("Settings").performClick()
         shot("settings")
-        // Tabs: Downloads, the download's tab and Settings (tabs.png, second).
-        rule.onNodeWithTag("tabs-button").performClick()
-        shot("tabs-app")
-        back()
         // Notifications and Streams, between the first picture and the last.
         rule.onNodeWithText("Subtitles").performScrollTo()
         shot("settings-2")
@@ -639,7 +639,7 @@ class ShotsTest : Base() {
         repeat(2) { rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performTouchInput { swipeUp() } }
         Thread.sleep(800)
         shot("settings-4")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         model.setSettings(model.settings.value.copy(saveTo = settingsBefore.saveTo))
         model.pause(listOf(id))
         model.rememberFolder(dl.path)
@@ -650,10 +650,10 @@ class ShotsTest : Base() {
         waitFor("small.bin")
         rule.onNodeWithText("small.bin").performClick()
         shot("trash")
-        rule.onNodeWithText("Empty Trash").performClick()
+        rule.onNodeWithText("Empty trash").performClick()
         shot("trash-empty")
         rule.onNodeWithText("Cancel").performClick()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         menu()
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         shot("about")
@@ -779,7 +779,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -797,7 +797,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -825,16 +825,16 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.runOnUiThread { page.go("https://en.m.wikipedia.org/wiki/Web_browser") }
         waitUntil(60) { !page.loading && page.url.contains("Web_browser") }
         menu()
-        rule.onNodeWithTag("tile:Full Screen").performScrollTo()
+        rule.onNodeWithTag("tile:Full screen").performScrollTo()
         shot("menu-full-screen")
-        rule.onNodeWithTag("tile:Full Screen").performClick()
+        rule.onNodeWithTag("tile:Full screen").performClick()
         waitUntil(10) { page.immersive }
         shot("full-screen", wait = 1500)
     }
@@ -849,7 +849,7 @@ class ShotsTest : Base() {
         for ((url, title) in listOf("https://ubuntu.com/download/desktop" to "Download Ubuntu Desktop", "https://www.debian.org/" to "Debian",
                                     "https://archive.org/" to "Internet Archive")) model.places.visit(url, title)
         model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
@@ -880,7 +880,7 @@ class ShotsTest : Base() {
         rule.onAllNodesWithContentDescription("Remove framed.mp4 from this list").onFirst().performScrollTo().performClick()
         waitFor("Removed from the list")
         shot("browser-found-removed", wait = 300)
-        rule.onNodeWithText("Delete All").performClick()
+        rule.onNodeWithText("Delete all").performClick()
         waitFor("Found list emptied")
         shot("browser-found-emptied", wait = 300)
         rule.onNode(hasText("Undo") and hasClickAction()).performClick()
@@ -907,7 +907,7 @@ class ShotsTest : Base() {
         waitGone("load this page again", 10)
         // The row's tooltips (bar-tooltips.png), each let go before the next.
         for ((name, label, tip) in listOf(Triple("back", "Back", "Back: "), Triple("downloads", "Downloads", "Downloads: "),
-                                         Triple("menu", "Main Menu", "Main Menu: "))) {
+                                         Triple("menu", "Main menu", "Main menu: "))) {
             rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
             shot("tip-bar-$name", wait = 300)
             waitGone(tip, 15)
@@ -924,7 +924,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
@@ -959,7 +959,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/features.html") }
@@ -992,7 +992,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Noble Numbat").performClick()
         waitUntil(15) { page.title == "Picked noble" }
         menu()
-        rule.onNodeWithTag("tile:Find in Page").performClick()
+        rule.onNodeWithTag("tile:Find in page").performClick()
         rule.onNodeWithTag("find").performTextInput("needle")
         waitFor("1 of 3")
         shot("find")
@@ -1000,7 +1000,7 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("find").performTextInput("zzz")
         waitFor("0 of 0")
         shot("find-none")
-        rule.onNodeWithContentDescription("Close Find").performClick()
+        rule.onNodeWithContentDescription("Close find").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         // Settings ▸ Browser (settings-browser.png).
@@ -1016,34 +1016,34 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Site permissions").performScrollTo().performClick()
         waitFor("none yet")
         shot("site-permissions")
-        rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithText("Delete Browsing Data…").performScrollTo().performClick()
-        waitFor("Delete browsing data?")
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithText("Clear browsing data…").performScrollTo().performClick()
+        waitFor("Clear browsing data?")
         shot("delete-browsing-data")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        rule.onNodeWithText("Site Logins").performScrollTo().performClick()
+        rule.onNodeWithText("Site logins").performScrollTo().performClick()
         Thread.sleep(800)
         shot("sign-ins")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Reader View and its text settings, Translate's question, on a real article (needs the internet).
         val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
         rule.runOnUiThread { ui.openPage("https://en.wikipedia.org/wiki/Big_Buck_Bunny", newTab = true) }
         waitUntil(90) { B.shown?.url?.contains("Big_Buck_Bunny") == true && B.shown?.readable == true }
         menu()
-        rule.onNodeWithTag("tile:Reader View").performClick()
+        rule.onNodeWithTag("tile:Reader view").performClick()
         waitUntil(30) { B.shown?.reader != null }
         foundSettled(B.shown!!)
         Thread.sleep(1000)
         shot("reader")
         rule.onNodeWithContentDescription("Text settings").performClick()
-        waitFor("Reader View text")
+        waitFor("Reader view text")
         shot("reader-text")
         // − and +'s tooltips (find-reader.svg), each let go by a tap on the sheet's title.
         for ((name, label) in listOf("smaller" to "Smaller text", "larger" to "Larger text")) {
             rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
             shot("reader-text-tip-$name", wait = 300, controls = false)
-            rule.onNodeWithText("Reader View text").performClick()
+            rule.onNodeWithText("Reader view text").performClick()
             Thread.sleep(500)
         }
         back()
@@ -1090,11 +1090,11 @@ class ShotsTest : Base() {
             scale("0")
         }
         waitUntil(240) { B.shown?.translation?.state != com.herbertcisneros.herbsdownloadmanager.browser.Translation.State.Working }
-        waitFor("Show Original")
+        waitFor("Show original")
         Thread.sleep(2000) // the page's words replaced
         foundSettled(B.shown!!)
         shot("translate-done")
-        rule.onNode(hasText("Show Original") and hasClickAction()).performClick()
+        rule.onNode(hasText("Show original") and hasClickAction()).performClick()
     }
 
     /** Where the page's view is on the screen, in pixels. */
@@ -1125,7 +1125,7 @@ class ShotsTest : Base() {
         val places = model.places
         val now = System.currentTimeMillis()
         val day = 86_400_000L
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/shots.html") }
@@ -1133,21 +1133,21 @@ class ShotsTest : Base() {
         waitUntil(60) { page.items.size >= 3 }
         Thread.sleep(1500)
         menu()
-        waitFor("Add to Favorites")
+        waitFor("Add to favorites")
         shot("browser-menu")
-        rule.onNodeWithText("Add to Favorites").performClick()
-        waitFor("Added to Favorites")
+        rule.onNodeWithText("Add to favorites").performClick()
+        waitFor("Added to favorites")
         shot("browser-favorite-added")
         // The note's 8 seconds run on the test's clock, which stood still here (it stayed 15 s): the picture is taken, so it goes.
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        waitGone("Added to Favorites", 15)
+        waitGone("Added to favorites", 15)
         menu()
-        waitFor("Remove from Favorites")
+        waitFor("Remove from favorites")
         shot("browser-menu-saved")
         back()
-        rule.onNodeWithContentDescription("Main Menu").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Main menu").performTouchInput { longClick() }
         shot("tip-browser-menu", wait = 300)
-        waitGone("Main Menu:", 15)
+        waitGone("Main menu:", 15)
 
         // History: today's, yesterday's and earlier pages.
         places.clearSince(0)
@@ -1161,16 +1161,16 @@ class ShotsTest : Base() {
         ).withIndex()) places.visit(v.first, v.second, v.third + i)
         menu()
         rule.onNodeWithText("History").performClick()
-        waitFor("Clear History…")
+        waitFor("Clear history…")
         shot("history")
-        rule.onNodeWithContentDescription("Remove Blender 4.3 from History").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Remove Blender 4.3 from history").performScrollTo().performClick()
         waitFor("“Blender 4.3” removed")
         shot("history-removed")
         rule.onNode(hasText("Undo") and hasClickAction()).performClick()
         waitGone("removed", 15)
-        rule.onAllNodesWithContentDescription("from History", substring = true).onFirst().performTouchInput { longClick() }
+        rule.onAllNodesWithContentDescription("from history", substring = true).onFirst().performTouchInput { longClick() }
         shot("tip-history-remove", wait = 300)
-        waitGone("Remove from History:", 15)
+        waitGone("Remove from history:", 15)
         rule.searchField().performTextInput("ubuntu")
         waitFor("hold “ubuntu”")
         shot("history-search")
@@ -1179,10 +1179,10 @@ class ShotsTest : Base() {
         waitGone("Clear search:", 15)
         rule.onNodeWithContentDescription("Clear search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Navigate up").performTouchInput { longClick() }
         shot("tip-history-back", wait = 300)
-        waitGone("Back:", 15)
-        rule.onNodeWithText("Clear History…").performClick()
+        waitGone("back to", 15)
+        rule.onNodeWithText("Clear history…").performClick()
         waitFor("Takes visited pages out")
         shot("history-clear")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
@@ -1191,7 +1191,7 @@ class ShotsTest : Base() {
         waitFor("No pages yet")
         shot("history-empty")
         kept.forEach { places.visit(it.url, it.title, it.at) }
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Favorites.
         places.removeFavorite("$L/browse/shots.html")
@@ -1204,14 +1204,14 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Favorites").performClick()
         waitFor("Wikipedia")
         shot("favorites")
-        rule.onNodeWithContentDescription("Back").performTouchInput { longClick() }
+        rule.onNodeWithContentDescription("Navigate up").performTouchInput { longClick() }
         shot("tip-favorites-back", wait = 300)
-        waitGone("Back:", 15)
+        waitGone("back to", 15)
         rule.onNodeWithContentDescription("Edit Ubuntu releases").performTouchInput { longClick() }
         shot("tip-favorite-edit", wait = 300)
-        waitGone("Edit Favorite:", 15)
+        waitGone("Edit favorite:", 15)
         rule.onNodeWithContentDescription("Edit Ubuntu releases").performClick()
-        waitFor("Edit Favorite")
+        waitFor("Edit favorite")
         shot("favorite-edit")
         rule.onNode(hasText("Remove") and hasClickAction()).performClick()
         waitFor("“Ubuntu releases” removed")
@@ -1221,11 +1221,11 @@ class ShotsTest : Base() {
         waitFor("No favorites yet")
         waitGone("removed", 15)
         shot("favorites-empty")
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Incognito.
         menu()
-        rule.onNodeWithText("New Incognito Tab").performClick()
+        rule.onNodeWithText("New incognito tab").performClick()
         waitFor("You're browsing incognito")
         shot("incognito-new")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -1249,20 +1249,20 @@ class ShotsTest : Base() {
         circleTip("tabs-leave", "delete their cookies", "tabs-tip-leave")
         circleTip("tabs-new-incognito", "isn't kept in History", "tabs-tip-new-incognito")
         back()
-        rule.onNode(hasText("Leave") and hasClickAction()).performClick()
-        waitFor("Incognito ended")
+        rule.onNode(hasText("Close all") and hasClickAction()).performClick()
+        waitFor("Incognito tabs closed")
         shot("incognito-left", wait = 300)
-        // Tabs: Downloads and the pages (tabs.png, second), then ✕ on one with Undo (fifth) and Close All (fourth).
+        // Tabs: the pages only (tabs.png, second), then ✕ on one with Undo (fifth) and Close all (fourth).
         val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
-        // Settings among them, scrolled to its Browser group: its row reads "Settings" over "Browser".
+        // Settings pushed over Downloads stays there, out of Tabs.
         menu()
         rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Delete Browsing Data…").performScrollTo()
+        rule.onNodeWithText("Clear browsing data…").performScrollTo()
         rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
         waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
         // A hold on the tab button from a page: Tabs in incognito, none open (tabs-modes.png, third).
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        waitGone("Incognito ended", 15)
+        waitGone("Incognito tabs closed", 15)
         rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
         waitFor("No incognito tabs")
         waitFor("hold again to go back", substring = true)
@@ -1272,11 +1272,11 @@ class ShotsTest : Base() {
         waitUntil { !ui.showTabs }
         rule.onNodeWithTag("tabs-button").performClick()
         waitFor("Hold the tab button for incognito tabs", substring = true)
-        // Incognito ended's note would still cover the list: its seconds run on the test's clock (see Added to Favorites).
+        // Incognito tabs closed's note would still cover the list: its seconds run on the test's clock (see Added to Favorites).
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        waitGone("Incognito ended", 15)
+        waitGone("Incognito tabs closed", 15)
         shot("tabs")
-        circleTip("tabs-close-all", "close every tab but Downloads", "tabs-tip-close-all")
+        circleTip("tabs-close-all", "close every page tab", "tabs-tip-close-all")
         circleTip("tabs-new", "ready for an address", "tabs-tip-new")
         // Hold the tab button: incognito, none open (tabs-modes.png, fourth); hold again: your tabs (tabs-modes-more.png, first).
         rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
@@ -1288,30 +1288,30 @@ class ShotsTest : Base() {
         waitFor("Your tabs")
         shot("tabs-hold-back")
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        waitGone("Your tabs", 15)
+        waitUntil(15) { rule.onAllNodes(hasText("Your tabs")).fetchSemanticsNodes().isEmpty() } // the note, not the hint that names your tabs
         rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
         waitFor("Tab closed")
         shot("tabs-closed", wait = 300)
-        rule.onNodeWithContentDescription("Close All").performClick()
-        waitFor("tabs closed")
+        rule.onNodeWithContentDescription("Close all").performClick()
+        waitFor("1 tab closed")
         shot("tabs-closed-all", wait = 300)
-        // Tabs with only Downloads: Close All dimmed.
+        // Tabs with no page open: "No open tabs", Close all dimmed (tabs-more.png).
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         rule.onNodeWithTag("tabs-button").performClick()
-        waitFor("Hold the tab button for incognito tabs", substring = true)
+        waitFor("No open tabs")
         rule.onNodeWithTag("tabs-close-all").assertIsNotEnabled()
-        shot("tabs-only-downloads", wait = 300)
+        rule.onNodeWithTag("no-open-tabs").assertExists()
+        shot("tabs-none-open", wait = 300)
         back()
         // Many tabs, at the list's end: the last row and the hint clear of the circles (tabs-modes-more.png, second).
         rule.runOnUiThread {
             model.note.value?.let { model.clearNote(it) }
-            for (s in listOf(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History, com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites,
-                             com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash, com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)) ui.openTab(s)
-            repeat(9) { ui.openPage("$L/browse/shots.html?$it", newTab = true, behind = true) }
+            repeat(13) { ui.openPage("$L/browse/shots.html?$it", newTab = true, behind = true) }
             model.note.value?.let { model.clearNote(it) }
         }
         rule.onNodeWithTag("tabs-button").performClick()
-        rule.onNodeWithTag("tabs").performScrollToIndex(ui.tabs.size)
+        // The list holds the normal pages, then its hint.
+        rule.onNodeWithTag("tabs").performScrollToIndex(ui.tabs.count { (it.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.incognito == false })
         shot("tabs-many", wait = 300)
     }
 
@@ -1386,7 +1386,7 @@ class ShotsTest : Base() {
         val intent = android.content.Intent(ctx, ShareActivity::class.java).setAction(android.content.Intent.ACTION_SEND).setType("text/plain")
             .putExtra(android.content.Intent.EXTRA_TEXT, "$L/My%20Movie.mkv\n$L/small.bin\n$L/sum.bin\n$M1/slow.bin")
         androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
-        waitFor("Add Links")
+        waitFor("Add links")
         Thread.sleep(2500)
         shot("add-links")
     }

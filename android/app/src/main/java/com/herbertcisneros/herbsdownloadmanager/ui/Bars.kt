@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -61,8 +62,9 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Browser
 import androidx.compose.material3.LocalTextStyle
 
 /**
- * A tab that isn't a web page (layout.md [101–104]): the title row at the top, the content, the tab's own things over
- * the bars (`foot`), and the button row every tab has. Notes float just above the bars.
+ * A screen that isn't a web page (design/android/phone/layout.md, the grammar): the top app bar, the content and the
+ * screen's own things at its foot (`foot`). Downloads, a home, has the button row under them; a pushed screen has ← in
+ * its top app bar and no button row. Notes float just above the foot.
  */
 @Composable
 fun TabScaffold(
@@ -78,14 +80,14 @@ fun TabScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        topBar = { TitleRow(title, subtitle, titleColor, titleStart, titleEnd) },
+        topBar = { TitleRow(title, subtitle, titleColor, titleStart ?: if (ui.pushed) { { NavigateUp(ui) } } else null, titleEnd) },
         bottomBar = {
             Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().imePadding()) {
                     foot()
                     // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.)
                     val keyboard = keyboardUp()
-                    if (!(typing && keyboard)) ButtonRow(ui)
+                    if (!(typing && keyboard) && !ui.pushed) ButtonRow(ui)
                 }
             }
         },
@@ -94,7 +96,33 @@ fun TabScaffold(
     )
 }
 
-/** The title row [102]: 52 dp (more when large text needs it) in the bar's colour, the tab's name (20 sp bold) or its name over one line (17 over 12.5 sp). */
+/** A pushed screen's ←: back to the screen it was opened from, named in its tooltip ("back to Downloads"). */
+@Composable
+fun NavigateUp(ui: Ui) {
+    val stack = ui.current.stack
+    val tip = when (val under = stack.getOrNull(stack.lastIndex - 1)) {
+        is Screen.Detail -> t("bars.navigateUpTip.download")
+        is Screen.Web, Screen.Browse, null -> t("bars.navigateUpTip.page")
+        else -> t("bars.navigateUpTip", "screen" to screenName(under))
+    }
+    TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("bars.navigateUp"), tip, modifier = Modifier.testTag("navigate-up")) { ui.back() }
+}
+
+/** The title a screen shows in its top app bar, for ←'s tooltip (Detail and pages have their own words). */
+private fun screenName(s: Screen): String = when (s) {
+    Screen.Main -> t("main.downloads")
+    Screen.Settings -> t("settings.title")
+    Screen.SignIns -> t("settings.signIns")
+    Screen.Language -> t("languages.title")
+    Screen.SitePermissions -> t("settings.sitePermissions")
+    Screen.Trash -> t("trash.title")
+    Screen.History -> t("places.history.title")
+    Screen.Favorites -> t("places.favorites.title")
+    is Screen.AddLinks -> t("addLinks.title")
+    is Screen.Detail, is Screen.Web, Screen.Browse -> ""
+}
+
+/** The top app bar [102]: 52 dp (more when large text needs it) in the bar's colour, the tab's name (20 sp bold) or its name over one line (17 over 12.5 sp). */
 @Composable
 fun TitleRow(
     title: String,
@@ -111,9 +139,9 @@ fun TitleRow(
         ) {
             start?.invoke()
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                if (subtitle == null) Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle == null) Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {
-                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                    Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     // More lines at the largest text sizes, where one can't hold it: the row grows with them.
                     val style = LocalTextStyle.current.copy(fontSize = 12.5.sp, lineHeight = 15.sp)
                     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -127,8 +155,9 @@ fun TitleRow(
 }
 
 /**
- * The button row on every tab [101]: ‹ · › · the middle slot (Downloads, or + New Download on the Downloads tab) · the
- * tab button with its count · ☰. Five slots sharing the width, 48 dp tall, icons only, each with its tooltip.
+ * The button row of the two homes, 48 dp, icons only, each slot with its tooltip, the tab button and ☰ last on both:
+ * Downloads has four slots (Browser · + New download · the tab button · ☰), a page five (‹ · › · Downloads · the tab
+ * button · ☰). Tabs shows the page row.
  */
 @Composable
 fun ButtonRow(
@@ -141,13 +170,15 @@ fun ButtonRow(
 ) {
     val downloads = ui.current.id == 0L && !ui.showTabs
     Row(Modifier.fillMaxWidth().height(48.dp).testTag("button-row"), verticalAlignment = Alignment.CenterVertically) {
-        val back = onBack ?: if (downloads) ui::backFromDownloads else ui::back
-        val canBack = if (onBack != null) backEnabled else !downloads || ui.cameFrom?.let { c -> ui.tabs.any { it.id == c } } == true
-        Slot(Icons.AutoMirrored.Outlined.ArrowBack, t("common.back"), t("bars.backTip"), canBack, onClick = back)
-        Slot(Icons.AutoMirrored.Outlined.ArrowForward, t("bars.forward"), t("bars.forwardTip"), forwardEnabled && onForward != null) { onForward?.invoke() }
-        if (downloads) Slot(Icons.Outlined.Add, t("bars.newDownload"), t("bars.newDownloadTip"), filled = true) { ui.newDownload = NewRequest() }
-        else Slot(Icons.Outlined.MoveToInbox, t("bars.downloads"), t("bars.downloadsTip")) { ui.home() }
-        val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito != true }
+        if (downloads) {
+            Slot(Icons.Outlined.Public, t("bars.browser"), t("bars.browserTip"), tag = "browser-button") { ui.browse() }
+            Slot(Icons.Outlined.Add, t("bars.newDownload"), t("bars.newDownloadTip"), filled = true) { ui.newDownload = NewRequest() }
+        } else {
+            Slot(Icons.AutoMirrored.Outlined.ArrowBack, t("common.back"), t("bars.backTip"), if (onBack != null) backEnabled else true, onClick = onBack ?: ui::back)
+            Slot(Icons.AutoMirrored.Outlined.ArrowForward, t("bars.forward"), t("bars.forwardTip"), forwardEnabled && onForward != null) { onForward?.invoke() }
+            Slot(Icons.Outlined.MoveToInbox, t("bars.downloads"), t("bars.downloadsTip")) { ui.home() }
+        }
+        val count = if (incognito) ui.tabs.count { (it.root as? Screen.Web)?.incognito == true } else ui.tabs.count { (it.root as? Screen.Web)?.incognito == false }
         val label = if (incognito) tn("bars.tabsIncognito", count) else tn("bars.tabsOpen", count)
         // A tap opens Tabs; a hold switches normal ↔ incognito [111] (no tooltip: the hold is the switch).
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current

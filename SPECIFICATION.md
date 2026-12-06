@@ -22,17 +22,17 @@ holds between the desktop systems, not between the desktop and the phone.
 
 **Section numbers name topics** and are the same in every part, since code, tests and the trackers cite them (§5.6,
 §15): §5.3 in Part I says how added links are checked, §5.3 in Part II is the desktop's Add Links window, and §5.3 in
-Part III the Android's Add Links tab. A part leaves out the topics it has nothing to add to. The appendix (§14) summarizes the reference apps this design
+Part III the Android's Add links screen. A part leaves out the topics it has nothing to add to. The appendix (§14) summarizes the reference apps this design
 was drawn from, with sources.
 
 | Topic | Part I, shared core | Part II, desktop only | Part III, Android only |
 |---|---|---|---|
 | §1 Platforms | the engine, its bindings, networking | the egui app, installers, app icon | Jetpack Compose host, Android's certificates |
-| §2 The list | filters, statuses, search | main window, sidebar, columns, footer, Dock or tray | Downloads tab, filter chips, status line |
+| §2 The list | filters, statuses, search | main window, sidebar, columns, footer, Dock or tray | the Downloads home, filter chips, status line |
 | §3 Toolbar | | toolbar, Keep on Top | no toolbar, no Keep on Top |
 | §4 Menus | Rename, Move To, Description | ☰ Main Menu, context menu, alerts | ☰ sheet, long-press menu |
-| §5 Adding downloads | the fields, reading and checking links, batches, names, import and export | windows, shortcuts, drag and drop | New Download sheet, Add Links tab, Android's Sharesheet |
-| §6 A download's details | bar of segments, connections, mirrors, options, checksum | Download window | a download's tab |
+| §5 Adding downloads | the fields, reading and checking links, batches, names, import and export | windows, shortcuts, drag and drop | New download sheet, Add links screen, Android's Sharesheet |
+| §6 A download's details | bar of segments, connections, mirrors, options, checksum | Download window | a download's screen |
 | §7 Mirrors | all of it | drops on a row, where the buttons sit | where the buttons sit |
 | §8 Connections and segments | all of it | | |
 | §9 Settings and site logins | the settings and site logins | Settings window, Monitor the clipboard, the system's proxy | Settings tab, Only on Wi-Fi, the VPN note, Browser |
@@ -1291,9 +1291,9 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
   the core doesn't have.
 - **App icon:** an adaptive icon, a themed icon and a notification icon of its own (`design/android/layout.md`, App icon).
 
-## 2. The Downloads tab
+## 2. The Downloads home
 
-The list is the Downloads tab, the first tab, which never closes (`design/android/layout.md`, Downloads tab): §2's
+The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads tab): §2's
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
 name, a slim bar of segments and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at
 the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
@@ -1301,12 +1301,13 @@ the foot. The desktop's footer is the title row's status line ("2 active · 9.3 
 ## 3. No toolbar, no Keep on Top
 
 A phone has no toolbar row and no Keep on Top (Herbert's decision: the app doesn't compete with the phone's browser):
-the notification shows the progress outside the app, and Start Queue or Stop Queue sits at the end of the Downloads
-tab's title row.
+the notification shows the progress outside the app, and Start Queue or Stop Queue sits at the end of Downloads'
+top app bar.
 
 ## 4. Menus
 
-☰ is a sheet on every tab: a grid of labelled icons, then File, Tasks, Help, Trash, Settings, About and Quit Herb's DM.
+☰ is a sheet on the two homes (Downloads and a page): a grid of labelled icons, then File, Tasks, Help, Trash, Settings,
+About and Exit.
 The desktop's Edit, View and Window menus aren't there, and shortcuts show only with a hardware keyboard attached. A
 long press on a download selects it and opens Open File, Share File, Share Link, Move to Trash and Delete…; selection
 mode's More holds the rest of the desktop's context menu (§4.1).
@@ -1315,16 +1316,16 @@ mode's More holds the rest of the desktop's context menu (§4.1).
 
 - **New Download** is a bottom sheet with §5.1's fields; its buttons are Cancel, **Add to Queue** (the desktop's Add)
   and Download, and Save to starts at Android's Download folder.
-- **Add Links** is a tab of its own (one per share or paste).
+- **Add links** opens over the screen in sight with ← (one per share or paste), as every screen but the two homes (§16).
 - **Links come in through Android's Sharesheet** in place of drag and drop: one link opens its page in a new tab of
   the app's own browser, in sight, since some links work only once a browser has opened them (a site's cookies, a
-  player's token), and the page's files and videos are found there; several links open Add Links. Paste in the
-  Downloads tab (☰ ▸ File ▸ Add from Clipboard) opens Add Links.
+  player's token), and the page's files and videos are found there; several links open Add Links. Paste on
+  Downloads (☰ ▸ File ▸ Add from Clipboard) opens Add links.
 - A name in use (§5.6) asks in a dialog, and Replace's file goes to the app's own Trash (§10).
 
-## 6. A download's tab
+## 6. A download's screen
 
-Each download opens as a tab of its own (one per download) with §6's Info, Connections, Mirrors and Options, and
+A download's screen opens over the list with ← (§16), with §6's Info, Connections, Mirrors and Options, and
 Pause or Resume, Restart, Copy Link, Share and Delete over the button row.
 
 ## 7. Mirrors
@@ -1334,8 +1335,8 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 ## 9. Settings
 
-- Settings is a tab: one scrolling list in groups, each change applied at once; Site Logins and Site permissions are
-  pages inside it.
+- Settings opens over the screen in sight with ← (§16): one scrolling list in groups, each change applied at once; Site
+  Logins, Site permissions and Language open over it the same way.
 - **Left out:** Monitor the clipboard (S16: Android lets only the app in front read it) and the scheduler's when the
   queue is done (Q4: the app can't sleep or shut down the phone).
 - **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data and go on by themselves over Wi-Fi),
@@ -1358,7 +1359,7 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 ## 11. Queue
 
-The queue's state is in the Downloads tab's status line. The scheduler has the start and stop times and the days.
+The queue's state is in Downloads' status line. The scheduler has the start and stop times and the days.
 
 ## 12. No command line
 
@@ -1401,21 +1402,24 @@ The Android version's screens, words and behaviour are specified in `design/andr
 
 - **The in-app browser** (Browser, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
   unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
-- **Every full screen is a tab, in Edge for Android's look** (layout.md [97–107]): Downloads (always first, never
-  closed), each web page, Settings, Trash, History, Favorites, each download's own screen and Add Links. Every tab has
-  the same button row at the bottom (‹ Back · › Forward · the middle slot · the tab button with its count · ☰), 48 dp
-  tall with 24 dp icons (Facebook's top bar's proportions); the middle slot is + New Download on Downloads and
-  Downloads elsewhere. Tabs that aren't web pages have a 52 dp title row at the top; each tab's own things (the
-  address field, Search downloads and Browser, …) sit just over the row. The tab button opens Tabs in the mode of the tab in sight
-  (your tabs or the incognito ones, one at a time; ✕ on each with Undo, and round Close All with Undo and New Tab, or
-  Leave Incognito and New Incognito Tab); holding it, from any tab, switches between your tabs and the incognito ones. Back goes back inside a tab, then closes it and shows the tab
-  that opened it; Settings, Trash, History and Favorites are one tab each. Every normal tab comes back after a
-  restart (`tabs.json` in the data folder), the one in sight in front; incognito tabs never do. ☰ is a sheet: a grid
-  of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,
-  Desktop Site, Reader View, Translate, Save as PDF, Print), then File, Tasks, Help, Trash, Settings, About and Quit.
-  **Approved to change** (Herbert, 2026-12-06; drawn in `design/android/phone/`, not built yet): only Downloads and
-  web pages will be tabs, and Tabs will list only web pages; Settings, Trash, History, Favorites, a download's screen
-  and Add Links will open over them with ← in a top bar, as Chrome and Firefox on phones open theirs.
+- **Two homes, and screens pushed over them** (layout.md [97–107], `design/android/phone/`): only Downloads (always
+  first, never closed) and web pages are tabs. Settings, Trash, History, Favorites, Language, Site logins, Site
+  permissions, Add links and a download's screen open over the screen in sight, as Chrome and Firefox on phones open
+  theirs: a 52 dp top app bar with ← ("Navigate up", its tooltip naming the screen under it) and the title, and no
+  bottom row; ← or Android's Back (predictive back) returns to the screen under it, and one already open comes back to
+  the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
+  Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
+  ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
+  Search downloads, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
+  mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
+  when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito
+  tabs and New incognito tab; holding it, from either home, switches between your tabs and the incognito ones. Back
+  on a page goes back a page, then closes a tab another tab opened and shows that one, else shows Downloads with the
+  tab left open; on Downloads it leaves the app. Every normal page comes back after a restart (`tabs.json` in the
+  data folder), the one in sight in front; incognito pages and pushed screens never do, and an older build's
+  non-page tabs are dropped. ☰ is a sheet: a grid of tiles (New tab, New incognito tab, Favorites, History, and on a
+  page Add to favorites, Find in page, Share, Desktop site, Reader view, Translate, Save as PDF, Print, Full screen),
+  then File, Tasks, Help, Trash, Settings, About and Exit.
 - **Firefox for Android's browser features** (layout.md [62–96], `firefox-features.md`): several pages at once, each
   with its own Found on this page; Find in Page; Desktop Site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader View (Mozilla's Readability);
   Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
@@ -1440,9 +1444,9 @@ The Android version's screens, words and behaviour are specified in `design/andr
   - Both are kept in the app's data folder (`browser-history.json`, `browser-favorites.json`), so they survive
     restarts; History keeps the last 5,000 pages.
   - **Incognito** tabs show pages in Gecko's private browsing, in a violet tint with the strip "Incognito · not kept
-    in History" and **Leave**, which closes every incognito tab. Nothing of it is remembered: no History, not the last page, not the ad blocker's
+    in History" and **Close all**, which closes every incognito tab. Nothing of it is remembered: no History, not the last page, not the ad blocker's
     per-site switch. uBlock Origin and the extension run in it (allowed in private browsing), and a download from it
-    goes with its own cookies, never the normal ones. Leave, Quit or Android closing the app deletes its cookies,
+    goes with its own cookies, never the normal ones. Close all, Exit or Android closing the app deletes its cookies,
     site data and cache and returns to the normal page last in sight; downloads and favorites stay.
 
 # Appendix

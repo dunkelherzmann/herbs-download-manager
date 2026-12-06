@@ -58,7 +58,7 @@ class NotificationTest : Base() {
         assertEquals("ubuntu-24.04.2-desktop-amd64.iso", s.title)
         assertEquals("1.9 GB / 4.0 GB · 6 min left", s.text)
         assertEquals(47, s.percent)
-        assertEquals(listOf("Pause", "Stop All"), s.buttons)
+        assertEquals(listOf("Pause", "Stop all"), s.buttons)
     }
 
     @Test fun severalFoldIntoOneWithBytesDoneOverBytesInAll() {
@@ -71,7 +71,7 @@ class NotificationTest : Base() {
         assertEquals("9.3 MB/s · 6 min left", s.text)
         assertEquals(42, s.percent)
         assertEquals(listOf(ShadeLine("ubuntu-24.04.2-desktop-amd64.iso", 47), ShadeLine("Big Buck Bunny 1080p.mp4", 12)), s.lines)
-        assertEquals(listOf("Pause All", "Stop Queue"), s.buttons)
+        assertEquals(listOf("Pause all", "Stop queue"), s.buttons)
     }
 
     @Test fun aSizeNotKnownLeavesTheSumsAndTheBarWithoutIt() {
@@ -158,7 +158,7 @@ class NotificationTest : Base() {
     @Test fun pauseAndStopAllInTheNotification() {
         val id = addDirect("$L/slow.bin")
         waitUntil { progress()?.notification?.title == "slow.bin" }
-        assertEquals(listOf("Pause", "Stop All"), progress()!!.notification.buttons)
+        assertEquals(listOf("Pause", "Stop all"), progress()!!.notification.buttons)
         progress()!!.notification.actions[0].actionIntent.send()
         waitUntil { model.rows.value.single { it.id == id }.status.isPaused }
         waitUntil { !Background.serviceRunning }
@@ -185,7 +185,7 @@ class NotificationTest : Base() {
         // The speed and time left once both have started.
         waitUntil(60) { progress()?.notification?.let { it.title?.startsWith("2 downloading · ") == true && it.text?.contains("left") == true } == true }
         val n = progress()!!.notification
-        assertEquals(listOf("Pause All", "Stop Queue"), n.buttons)
+        assertEquals(listOf("Pause all", "Stop queue"), n.buttons)
         assertTrue(n.text!!, n.text!!.matches(Regex("""[\d.]+ (KB|MB)/s · .+ left""")))
         // Its one bar (Android's own) is the phone's accent, blue as notification.png draws it: Herbert approved the
         // system accent (design/reviews.md, 2026-12-02), so the notification sets no colour of its own.
@@ -195,8 +195,8 @@ class NotificationTest : Base() {
             .putExtra(MainActivity.EXTRA_ID, model.rows.value.first().id.toLong()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitFor("Connections")
         sendAndWaitResumed(n.contentIntent)
-        waitUntil { shown(androidx.compose.ui.test.hasContentDescription("New Download")) }
-        rule.onNodeWithContentDescription("New Download").assertIsDisplayed()
+        waitUntil { shown(androidx.compose.ui.test.hasContentDescription("New download")) }
+        rule.onNodeWithContentDescription("New download").assertIsDisplayed()
         // Stop Queue: the queue starts nothing more, running ones carry on.
         model.startQueue()
         waitUntil { model.core.queueRunning() }

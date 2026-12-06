@@ -66,15 +66,15 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Browser
 import com.herbertcisneros.herbsdownloadmanager.isRunning
 
 /**
- * Tabs (layout.md [55, 96, 111–115]): one mode at a time. Your tabs, Downloads first, or the incognito tabs under the
- * violet strip (also with none open). A hold on the tab button switches the mode. Close All and New Tab (Leave and New
+ * Tabs (layout.md [55, 96, 111–115]): one mode at a time. Your pages, or the incognito ones under the violet strip;
+ * Downloads isn't a tab (it's the pages' middle slot), so with no page open the list says so. A hold on the tab button switches the mode. Close All and New Tab (Leave and New
  * Incognito Tab in incognito) are circles floating over the list's end, just above the bars. A tap shows a tab; ✕
  * closes it with Undo.
  */
 @Composable
 fun TabsScreen(ui: Ui) {
     val incognito = ui.tabsIncognito
-    val normal = ui.tabs.filter { (it.root as? Screen.Web)?.incognito != true }
+    val normal = ui.tabs.filter { (it.root as? Screen.Web)?.incognito == false }
     val private = ui.tabs.filter { (it.root as? Screen.Web)?.incognito == true }
     val list = if (incognito) private else normal
     // The bars take the incognito tint; the list keeps the theme's colours (tabs-modes.png).
@@ -97,6 +97,7 @@ fun TabsScreen(ui: Ui) {
         ) { pad ->
             MaterialTheme(colorScheme = listScheme) { Box(Modifier.padding(pad).fillMaxSize().background(listScheme.surface)) {
                 if (incognito && private.isEmpty()) NoIncognitoTabs()
+                else if (!incognito && normal.isEmpty()) NoOpenTabs()
                 // The list ends with room under its hint, so its last row scrolls clear of the circles.
                 else LazyColumn(Modifier.fillMaxSize().testTag("tabs"), contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
                     items(list, key = { it.id }) { tab -> TabRow(ui, tab) }
@@ -116,7 +117,7 @@ fun TabsScreen(ui: Ui) {
                             Spacer(Modifier.weight(1f))
                             Circle(Icons.Outlined.Add, t("tabs.newIncognitoTab"), t("tabs.newIncognitoTab.tip"), fill = incognitoScheme().secondaryContainer, tag = "tabs-new-incognito") { ui.newTab(incognito = true) }
                         } else {
-                            Circle(CloseAllIcon, t("tabs.closeAll"), t("tabs.closeAll.tip"), enabled = normal.size > 1, tag = "tabs-close-all") { ui.closeAll() }
+                            Circle(CloseAllIcon, t("tabs.closeAll"), t("tabs.closeAll.tip"), enabled = normal.isNotEmpty(), tag = "tabs-close-all") { ui.closeAll() }
                             Spacer(Modifier.weight(1f))
                             Circle(Icons.Outlined.Add, t("tabs.newTab"), t("tabs.newTab.tip"), fill = MaterialTheme.colorScheme.primary, tag = "tabs-new") { ui.newTab() }
                         }
@@ -125,6 +126,23 @@ fun TabsScreen(ui: Ui) {
                 }
             }}
         }
+    }
+}
+
+/** No page open (tabs-more.png), drawn like No incognito tabs: Downloads is the middle slot, and + opens a page. */
+@Composable
+private fun NoOpenTabs() {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(top = 96.dp).testTag("no-open-tabs"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(80.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(TabsIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(t("tabs.noOpenTabs"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(12.dp))
+        Text(t("tabs.noOpenTabsLine"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
@@ -174,6 +192,21 @@ private fun Circle(icon: ImageVector, label: String, tip: String, enabled: Boole
     }
 }
 
+/** No open tabs' sign: two stacked tabs, Close All's without its ✕. */
+private val TabsIcon: ImageVector by lazy {
+    ImageVector.Builder("Tabs", 24.dp, 24.dp, 24f, 24f).apply {
+        val ink = androidx.compose.ui.graphics.SolidColor(Color.Black)
+        path(stroke = ink, strokeLineWidth = 1.7f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+            moveTo(7.5f, 6f); lineTo(7.5f, 4.5f); quadTo(7.5f, 3f, 9f, 3f); lineTo(19.5f, 3f); quadTo(21f, 3f, 21f, 4.5f)
+            lineTo(21f, 15f); quadTo(21f, 16.5f, 19.5f, 16.5f); lineTo(18f, 16.5f)
+        }
+        path(stroke = ink, strokeLineWidth = 1.7f) {
+            moveTo(4.5f, 7.5f); lineTo(15f, 7.5f); quadTo(16.5f, 7.5f, 16.5f, 9f); lineTo(16.5f, 19.5f); quadTo(16.5f, 21f, 15f, 21f)
+            lineTo(4.5f, 21f); quadTo(3f, 21f, 3f, 19.5f); lineTo(3f, 9f); quadTo(3f, 7.5f, 4.5f, 7.5f); close()
+        }
+    }.build()
+}
+
 /** Close All's sign: two stacked tabs with an ✕ on the front one, apart from a row's plain ✕. */
 private val CloseAllIcon: ImageVector by lazy {
     ImageVector.Builder("CloseAll", 24.dp, 24.dp, 24f, 24f).apply {
@@ -198,7 +231,7 @@ private val CloseAllIcon: ImageVector by lazy {
 /** Leave's sign: an arrow out of a door. */
 private val LeaveIcon: ImageVector get() = Icons.AutoMirrored.Outlined.Logout
 
-/** A tab's row: its kind's icon, its title, a line, ✕ (none on Downloads); the tab in sight tinted, with a bar. */
+/** A page's row: its site's letter, its title, its address and finds, ✕; the tab in sight tinted, with a bar. */
 @Composable
 private fun TabRow(ui: Ui, tab: AppTab) {
     val current = tab.id == ui.currentId
@@ -238,37 +271,19 @@ private fun TabRowContent(ui: Ui, tab: AppTab, current: Boolean, card: Color, ba
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (tab.id != 0L) TipButton(Icons.Outlined.Close, t("tabs.close.label", "title" to title), t("tabs.close.tip", "title" to title)) { ui.close(tab.id) }
-        else Spacer(Modifier.width(48.dp))
+        TipButton(Icons.Outlined.Close, t("tabs.close.label", "title" to title), t("tabs.close.tip", "title" to title)) { ui.close(tab.id) }
     }
 }
 
-/** A tab's icon, title and line in Tabs [97]. */
+/** A page's icon, title and line in Tabs. */
 @Composable
 private fun describe(ui: Ui, tab: AppTab): Triple<ImageVector, String, String> {
-    val rows by ui.model.rows.collectAsState()
-    return when (val r = tab.root) {
-        Screen.Main -> Triple(Icons.Outlined.MoveToInbox, t("tabs.downloads"),
-            tn("tabs.downloadCount", rows.size) + rows.count { it.status.isRunning }.let { if (it > 0) " · " + t("tabs.running", "n" to it) else "" })
-        Screen.Settings -> Triple(Icons.Outlined.Settings, t("tabs.settings"), when (tab.stack.last()) { Screen.SignIns -> t("tabs.signIns"); Screen.SitePermissions -> t("tabs.sitePermissions"); Screen.Language -> t("languages.title"); else -> tab.settingsGroup })
-        Screen.Trash -> Triple(Icons.Outlined.Delete, t("tabs.trash"), "")
-        Screen.History -> Triple(Icons.Outlined.History, t("tabs.history"), "")
-        Screen.Favorites -> Triple(Icons.Outlined.StarOutline, t("tabs.favorites"), "")
-        is Screen.AddLinks -> Triple(Icons.AutoMirrored.Outlined.List, t("tabs.addLinks"), r.from)
-        is Screen.Detail -> {
-            val row = rows.firstOrNull { it.id == r.id }
-            Triple(row?.let { kindIcon(it.kind) } ?: Icons.Outlined.Inbox, row?.name ?: t("tabs.download"),
-                   t("tabs.download") + (row?.fraction?.let { " · ${(it * 100).toInt()}%" } ?: ""))
-        }
-        is Screen.Web -> {
-            val page = Browser.pages[r.page]
-            val url = page?.url ?: tab.savedUrl
-            val host = Uri.parse(url).host.orEmpty()
-            val title = (page?.title ?: tab.savedTitle).ifEmpty { host.ifEmpty { t("tabs.newTabTitle") } }
-            val found = page?.let { foundCount(it) } ?: 0
-            Triple(if (r.incognito) IncognitoIcon else Icons.Outlined.Public, title,
-                   listOf(host, if (found > 0) t("tabs.found", "n" to found) else "").filter { it.isNotEmpty() }.joinToString(" · "))
-        }
-        Screen.SignIns, Screen.SitePermissions, Screen.Language, Screen.Browse -> Triple(Icons.Outlined.Settings, t("tabs.settings"), "")
-    }
+    val r = tab.root as? Screen.Web ?: return Triple(Icons.Outlined.Public, "", "")
+    val page = Browser.pages[r.page]
+    val url = page?.url ?: tab.savedUrl
+    val host = Uri.parse(url).host.orEmpty()
+    val title = (page?.title ?: tab.savedTitle).ifEmpty { host.ifEmpty { t("tabs.newTabTitle") } }
+    val found = page?.let { foundCount(it) } ?: 0
+    return Triple(if (r.incognito) IncognitoIcon else Icons.Outlined.Public, title,
+                  listOf(host, if (found > 0) t("tabs.found", "n" to found) else "").filter { it.isNotEmpty() }.joinToString(" · "))
 }

@@ -19,7 +19,7 @@ class AboutTest {
     private val expected = InstrumentationRegistry.getArguments().getString("expectedVersion")!!
 
     @Test fun aboutShowsTheBuildsVersionForTheAppAndTheCore() {
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         rule.onNodeWithText("Version $expected", substring = true).assertIsDisplayed()
         rule.onNodeWithText("core $expected", substring = true).assertIsDisplayed()
@@ -36,7 +36,7 @@ class AboutTest {
 
     /** The "as is" notice (enhancements.md): About shows its short form, and Licence the full notice and LICENSE. */
     @Test fun aboutShowsTheAsIsNoticeAndLicenceOpensTheFullTextAndLicense() {
-        rule.onNodeWithContentDescription("Main Menu").performClick()
+        rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         rule.onNodeWithText(
             "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; " +

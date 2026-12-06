@@ -138,9 +138,9 @@ open class Base {
     /** Starts a selection with this download: a long press selects it and opens its menu, which Back closes. */
     fun selectRow(name: String) {
         rule.onNodeWithText(name).performTouchInput { longClick() }
-        rule.onNodeWithText("Share Link").assertExists()
+        rule.onNodeWithText("Share link").assertExists()
         androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()).pressBack()
-        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Share Link")).fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Share link")).fetchSemanticsNodes().isEmpty() }
     }
 
     /** Adds a download straight through the model (tests of other screens). */
