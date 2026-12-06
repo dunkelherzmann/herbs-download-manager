@@ -431,8 +431,7 @@ mod tests {
 
     #[test]
     fn encrypted_sign_ins_need_the_administrator_password() {
-        let dir = std::env::temp_dir().join(format!("hd-vault-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-vault");
         let v = Vault::open_with(Some(&dir), 1000);
         assert_eq!(v.state(), State::NotChosen);
         assert!(v.save_sign_in(sign_in("example.com", "pw")).is_err(), "nothing is saved before a choice");
@@ -459,7 +458,6 @@ mod tests {
         again.create_password("new password").unwrap();
         let third = Vault::open_with(Some(&dir), 1000);
         assert!(third.unlock("new password") && !Vault::open_with(Some(&dir), 1000).unlock("test-password"));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -2268,8 +2268,7 @@ mod tests {
 
     #[test]
     fn a_joined_file_goes_under_its_name_unless_that_is_held() {
-        let dir = std::env::temp_dir().join(format!("hd-free-for-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-free-for");
         let (own, other) = (dir.join("a.m4a"), dir.join("a.mp3"));
         // Its own part file doesn't hold its own name; nothing holds the other.
         std::fs::write(part_path(&own), b"").unwrap();
@@ -2280,7 +2279,6 @@ mod tests {
         assert_eq!(free_for(other.clone(), &own), dir.join("a (2).mp3"));
         std::fs::write(&own, b"").unwrap();
         assert_eq!(free_for(own.clone(), &own), dir.join("a (2).m4a"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A job over two sources with three connections receiving: 0 on the first, 1 and 2 on the second, driven tick
@@ -2324,8 +2322,7 @@ mod tests {
     /// Connections 1 and 2 are slow, 2 falling due a tick after 1; 1 is then handed off, which marks its source Slow
     /// and takes it off the source. Returns whether 2 is handed off at the next tick.
     fn second_slow_connection_flagged(label: &str, per_server: u32, on_fast: usize, arrange: impl FnOnce(&Job)) -> bool {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir(&format!("hd-transfer-{label}"));
         let job = job(&folder, per_server);
         job.source(0).active.store(on_fast, Ordering::SeqCst);
         arrange(&job);
@@ -2342,7 +2339,6 @@ mod tests {
         assert!(!flagged(0));
         let second = flagged(2);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
         second
     }
 
@@ -2389,8 +2385,7 @@ mod tests {
 
     #[tokio::test]
     async fn handing_off_a_slow_answer_never_brings_a_dead_source_back() {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-dead-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir("hd-transfer-dead");
         let job = job(&folder, 2);
         job.source(1).set_status(SourceStatus::FileChanged);
         // The other source is full: a dead source's slow connection waits for room like a Slow one's.
@@ -2406,13 +2401,11 @@ mod tests {
         assert_eq!(job.source(0).status(), SourceStatus::Slow);
         assert!(job.source(0).slow_since.lock().unwrap().is_some());
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
     async fn a_dead_source_takes_no_share_and_a_tick_with_nothing_receiving_passes() {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-idle-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir("hd-transfer-idle");
         let job = job(&folder, 32);
         job.allowed.store(8, Ordering::SeqCst);
         job.source(0).set_status(SourceStatus::Checking);
@@ -2421,14 +2414,12 @@ mod tests {
         job.conns.iter().for_each(|c| c.source.store(usize::MAX, Ordering::SeqCst));
         job.tick();
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// The second source's connections 1 and 2 beside the first source's connection 0, which is then gone (its ranges
     /// done) while they go on at `slow` a tick. Returns whether 1 and 2 are handed off within `slow_after`.
     fn after_the_fast_one_left(label: &str, slow: [u64; 2], arrange: impl FnOnce(&Job)) -> [bool; 2] {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-left-{label}-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir(&format!("hd-transfer-left-{label}"));
         let job = job(&folder, 32);
         tick(&job, [100_000, slow[0], slow[1]]);
         job.conns[0].source.store(usize::MAX, Ordering::SeqCst);
@@ -2439,7 +2430,6 @@ mod tests {
         let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
         let result = [flagged(1), flagged(2)];
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
         result
     }
 
@@ -2492,8 +2482,7 @@ mod tests {
         let problems: [(&str, fn() -> Problem); 3] =
             [("dropped", || Problem::Transient("reset".into())), ("refused", || Problem::Refused), ("stalled", || Problem::Stalled)];
         for (label, problem) in problems {
-            let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
-            std::fs::create_dir_all(&folder).unwrap();
+            let folder = crate::scratch::Scratch::dir(&format!("hd-transfer-{label}"));
             let job = job(&folder, 32);
             tick(&job, [100_000, 1_000, 1_000]);
             leave(&job, 0);
@@ -2507,12 +2496,10 @@ mod tests {
             }
             assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst), "{label}");
             drop(job);
-            let _ = std::fs::remove_dir_all(&folder);
         }
         // A connection moved off it for another reason says nothing against it.
         let moved = |job: &Job| job.source(0).each.load(Ordering::SeqCst);
-        let folder = std::env::temp_dir().join(format!("hd-transfer-moved-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir("hd-transfer-moved");
         let job = job(&folder, 32);
         tick(&job, [100_000, 1_000, 1_000]);
         for problem in [Problem::Moved, Problem::Stopped] {
@@ -2520,13 +2507,11 @@ mod tests {
             assert_eq!(moved(&job), 100_000);
         }
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
     async fn what_a_source_gave_each_connection_is_smoothed_over_its_connections_and_ticks() {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-each-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir("hd-transfer-each");
         let job = job(&folder, 32);
         let each = |i: usize| job.source(i).each.load(Ordering::SeqCst);
         job.conns[1].source.store(0, Ordering::SeqCst);
@@ -2545,13 +2530,11 @@ mod tests {
         tick(&job, [24_000, 8_000, 8_000]);
         assert_eq!(job.conns[2].slow_ticks.load(Ordering::SeqCst), 0);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
     async fn a_handed_off_last_connection_is_not_sent_back() {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-back-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir("hd-transfer-back");
         let job = job(&folder, 32);
         tick(&job, [100_000, 1_000, 1_000]);
         leave(&job, 0);
@@ -2565,14 +2548,12 @@ mod tests {
         }
         assert!(!job.conns[1].handoff.load(Ordering::SeqCst));
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// The second source, marked Slow, with its connections 1 and 2 falling due in the same tick. Returns whether
     /// each is handed off.
     fn both_due(label: &str, per_server: u32, status: SourceStatus, on_fast: usize) -> [bool; 2] {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-due-{label}-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir(&format!("hd-transfer-due-{label}"));
         let job = job(&folder, per_server);
         job.source(0).active.store(on_fast, Ordering::SeqCst);
         job.source(1).active.store(2, Ordering::SeqCst);
@@ -2583,7 +2564,6 @@ mod tests {
         let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
         let result = [flagged(1), flagged(2)];
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
         result
     }
 
@@ -2598,8 +2578,7 @@ mod tests {
     #[tokio::test]
     async fn a_slow_connections_own_place_counts_on_a_server_two_sources_share() {
         for (label, per_server, cap) in [("full", 2, None), ("capped", 32, Some(2))] {
-            let folder = std::env::temp_dir().join(format!("hd-transfer-shared-{label}-{}", std::process::id()));
-            std::fs::create_dir_all(&folder).unwrap();
+            let folder = crate::scratch::Scratch::dir(&format!("hd-transfer-shared-{label}"));
             let job = job(&folder, per_server);
             let saved = SavedSource { url: "http://slow.test/other.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
             job.sources.write().unwrap().push(Source::new(saved).unwrap());
@@ -2621,14 +2600,12 @@ mod tests {
             }
             assert!(job.conns[1].handoff.load(Ordering::SeqCst), "{label}");
             drop(job);
-            let _ = std::fs::remove_dir_all(&folder);
         }
     }
 
     #[tokio::test]
     async fn a_connection_a_server_refused_gets_its_next_place_not_a_handed_off_one() {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-gate-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = crate::scratch::Scratch::dir("hd-transfer-gate");
         let job = job(&folder, 32);
         // Connection 0 is turned away by the first source and waits its turn; that wait is then over.
         leave(&job, 0);
@@ -2647,7 +2624,6 @@ mod tests {
         assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst));
         waiting.abort();
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// Three sources with a connection each, all as fast; then the first two are done and the third one's connection
@@ -2675,10 +2651,8 @@ mod tests {
         to
     }
 
-    fn scratch(label: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("hd-transfer-{label}-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        folder
+    fn scratch(label: &str) -> crate::scratch::Scratch {
+        crate::scratch::Scratch::dir(&format!("hd-transfer-{label}"))
     }
 
     #[tokio::test]
@@ -2709,7 +2683,6 @@ mod tests {
         assert!(!job.conns[2].handoff.load(Ordering::SeqCst), "no better at the second: not on to a third");
         assert_eq!(job.source(3).each.load(Ordering::SeqCst), 0);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2728,7 +2701,6 @@ mod tests {
         }
         assert!(job.conns[0].handoff.load(Ordering::SeqCst));
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2744,7 +2716,6 @@ mod tests {
         }
         assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst));
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2765,7 +2736,6 @@ mod tests {
         assert_eq!(job.conns[0].slow_ticks.load(Ordering::SeqCst), 0);
         assert_eq!(job.source(0).each.load(Ordering::SeqCst), 100_000);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2777,7 +2747,6 @@ mod tests {
             job.source(1).active.store(2, Ordering::SeqCst);
             assert!(matches!(job.pick(avoid, usize::MAX), Pick::Use(1)), "{label}");
             drop(job);
-            let _ = std::fs::remove_dir_all(&folder);
         }
     }
 
@@ -2807,7 +2776,6 @@ mod tests {
             assert!(job.conns[2].handoff.load(Ordering::SeqCst), "{label}");
             assert_eq!(moves(&job, 2).await, 1, "{label}");
             drop(job);
-            let _ = std::fs::remove_dir_all(&folder);
         }
     }
 
@@ -2825,7 +2793,6 @@ mod tests {
         assert!(job.conns[2].handoff.load(Ordering::SeqCst));
         assert_eq!(job.source(1).each.load(Ordering::SeqCst), 90_000);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2848,7 +2815,6 @@ mod tests {
             let Pick::Use(next) = job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)) else { panic!("{label}") };
             assert_eq!(next, 1, "{label}");
             drop(job);
-            let _ = std::fs::remove_dir_all(&folder);
         }
     }
 
@@ -2866,7 +2832,6 @@ mod tests {
         job.forget_figures();
         assert!(!let_down());
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2884,7 +2849,6 @@ mod tests {
         assert!(job.conns[2].handoff.load(Ordering::SeqCst));
         assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 0);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -2915,7 +2879,6 @@ mod tests {
         let Pick::Use(to) = job.pick(avoid, job.conns[id].toward.load(Ordering::SeqCst)) else { panic!("nothing to pick") };
         assert_ne!(to, 0);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     /// Connections 1 and 2, on the second source, falling due in the same tick after the first source is done, with a
@@ -2944,7 +2907,6 @@ mod tests {
             assert_eq!(job.conns[id].toward.load(Ordering::SeqCst), to, "{label}");
         }
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
         result
     }
 
@@ -2992,7 +2954,6 @@ mod tests {
         job.hosts.lock().unwrap().insert(job.source(2).host.clone(), limit);
         assert_eq!(job.finished_for(1, 1, &[(0, 100_000), (2, 200_000)], 1_000), 0);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -3008,7 +2969,6 @@ mod tests {
         job.source(0).active.store(1, Ordering::SeqCst);
         assert_eq!(job.finished_for(1, 1, &[(0, 100_000), (2, 50_000)], 20_000), 0);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -3025,7 +2985,6 @@ mod tests {
         job.hosts.lock().unwrap().clear();
         assert!(matches!(job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)), Pick::Use(0)));
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -3042,7 +3001,6 @@ mod tests {
         let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
         assert_eq!([flagged(1), flagged(2)], [true, false]);
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test]
@@ -3060,6 +3018,5 @@ mod tests {
         job.conns[1].handoff.store(true, Ordering::SeqCst);
         assert!(!job.can_take_over(1));
         drop(job);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 }

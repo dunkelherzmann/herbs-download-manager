@@ -289,10 +289,10 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
         (segments, seconds)
     };
     let piece = pieces.into_iter().next().ok_or_else(|| crate::language::text("media.noPieces"))?;
-    // A name of its own: Android's app makes several previews at once in one process.
-    let own = format!("hdm-preview-{}-{}-{}", std::process::id(), preview_number(), piece.sequence);
-    let mut joiner = Joiner::new(&std::env::temp_dir().join(&own))
-        .map_err(|e| e.to_string())?;
+    // Names of their own (Android's app makes several previews at once in one process), gone however this returns:
+    // a failed fetch left its pieces in the temp folder.
+    let (own, out) = (crate::scratch::Scratch::path("hdm-preview", ""), crate::scratch::Scratch::path("hdm-preview", ".mp4"));
+    let mut joiner = Joiner::new(&own).map_err(|e| e.to_string())?;
     joiner.still();
     let source = joiner.source();
     if let Some((map_url, map_range)) = &piece.map {
@@ -305,18 +305,8 @@ pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::
         data = decrypt_aes128(&data, &key, &iv.unwrap_or_else(|| hls::sequence_iv(piece.sequence))).map_err(|e| e.to_string())?;
     }
     joiner.piece(source, &data, false).map_err(|e| e.to_string())?;
-    let out = std::env::temp_dir().join(format!("{own}.mp4"));
-    let made = joiner.finish(&out).map_err(|e| e.to_string());
-    let mp4 = made.and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
-    let _ = std::fs::remove_file(&out);
-    let _ = std::fs::remove_file(std::env::temp_dir().join(&own));
-    Ok(Preview { mp4: mp4?, seconds })
-}
-
-/// A number no other preview in this process has: temp files are named with it (several previews run at once).
-pub fn preview_number() -> u64 {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    joiner.finish(&out).map_err(|e| e.to_string())?;
+    Ok(Preview { mp4: std::fs::read(&*out).map_err(|e| e.to_string())?, seconds })
 }
 
 /// Where a language's subtitles are: an HLS playlist of WebVTT pieces, or one WebVTT file (DASH).
@@ -900,7 +890,7 @@ mod tests {
 
     #[test]
     fn pieces_of_another_quality_are_set_aside() {
-        let parts = std::env::temp_dir().join(format!("hd-versions-{}.hdparts", std::process::id()));
+        let parts = crate::scratch::Scratch::path("hd-versions", ".hdparts");
         std::fs::create_dir_all(&parts).unwrap();
         for f in ["0-init-0", "0-000000000000", "1-000000000000", "spool"] {
             std::fs::write(parts.join(f), b"x").unwrap();
@@ -920,6 +910,5 @@ mod tests {
         set_aside_other_versions(&parts, &["variant h264".into(), "sound en".into()]);
         assert_eq!(left(), ["1-000000000000", "spool", "tracks"]);
         assert_eq!(std::fs::read_to_string(parts.join("tracks")).unwrap(), "variant h264\nsound en");
-        std::fs::remove_dir_all(&parts).ok();
     }
 }

@@ -318,9 +318,13 @@ impl Engine for Fake {
     }
 }
 
-/// Writes `tests/snapshots/NAME.controls.json` beside the picture: every control of the window in reading order,
+/// Checks `tests/snapshots/NAME.controls.json` beside the picture: every control of the window in reading order,
 /// its role, label, place and size in points, from the accessibility tree. The Designer judges spacing from it.
-pub fn write_controls<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
+/// Compared like the picture, never rewritten on a plain run: rewriting it each run left a machine whose committed
+/// list was stale with a changed tracked file and no failure (Linux's Keep on Top alert, 2026-12-05). A list that
+/// differs fails, with the new one beside it as `NAME.controls.new.json`; `UPDATE_SNAPSHOTS=1` writes it, as it does
+/// the pictures, and a missing one is written.
+pub fn check_controls<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
     use egui_kittest::kittest::NodeT;
     let quoted = |t: &str| {
         let mut out = String::from("\"");
@@ -356,8 +360,21 @@ pub fn write_controls<S>(h: &egui_kittest::Harness<'_, S>, name: &str) {
     }
     rows.sort();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots").join(format!("{name}.controls.json"));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, format!("[\n{}\n]\n", rows.into_iter().map(|r| r.2).collect::<Vec<_>>().join(",\n"))).unwrap();
+    let list = format!("[\n{}\n]\n", rows.into_iter().map(|r| r.2).collect::<Vec<_>>().join(",\n"));
+    let new = path.with_file_name(format!("{}.controls.new.json", std::path::Path::new(name).file_name().unwrap().to_string_lossy()));
+    let _ = std::fs::remove_file(&new);
+    let update = std::env::var("UPDATE_SNAPSHOTS").is_ok_and(|v| !matches!(v.as_str(), "" | "0" | "false" | "no" | "off"));
+    match std::fs::read_to_string(&path) {
+        Ok(old) if old == list => {}
+        Ok(_) if !update => {
+            std::fs::write(&new, list).unwrap();
+            panic!("{name}: the controls differ from {} (the new list is {}); run with UPDATE_SNAPSHOTS=1 to take it", path.display(), new.display());
+        }
+        _ => {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, list).unwrap();
+        }
+    }
 }
 
 /// Fails when two texts or controls of the window are drawn over each other (Herb's Cash Flow's rule: nothing is cut

@@ -418,14 +418,12 @@ mod tests {
         assert!(is_mp3(&sample("already.mp3")));
         assert!(!is_mp3(&sample("youtube.m4a")));
         assert!(!is_mp3(&sample("missing.mp3")));
-        let dir = std::env::temp_dir().join(format!("hd-mp3-start-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-mp3-start");
         // A bare MPEG-1 layer III frame header; layer II (0xFFFD) and a short file are not.
         for (bytes, mp3) in [(&[0xFF, 0xFB, 0x90, 0x00][..], true), (&[0xFF, 0xFD, 0x90, 0x00], false), (&[0xFF, 0xFB], false), (b"ID3\x04", true)] {
             std::fs::write(dir.join("x"), bytes).unwrap();
             assert_eq!(is_mp3(&dir.join("x")), mp3, "{bytes:02x?}");
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -524,9 +522,7 @@ mod tests {
 
     #[test]
     fn a_refused_sound_named_mp3_is_kept_as_m4a() {
-        let dir = std::env::temp_dir().join(format!("hd-mp3-refused-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-mp3-refused");
         std::fs::copy(sample("surround.m4a"), dir.join("Show.mp3")).unwrap();
         assert_eq!(finish(&dir.join("Show.mp3")), Err(text("media.mp3.tooManyChannels")));
         assert!(!dir.join("Show.mp3").exists(), "no MP4 left under an .mp3 name");
@@ -535,7 +531,6 @@ mod tests {
         std::fs::copy(sample("opus.webm"), dir.join("Song.m4a")).unwrap();
         assert!(finish(&dir.join("Song.m4a")).is_err());
         assert!(dir.join("Song.m4a").exists() && !dir.join("Song.mp3").exists());
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -640,9 +635,7 @@ mod tests {
     /// A file whose sound is mostly damaged is refused and kept, never turned into a mostly silent MP3.
     #[test]
     fn a_mostly_damaged_sound_is_refused_and_kept() {
-        let dir = std::env::temp_dir().join(format!("hd-mp3-scrambled-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-mp3-scrambled");
         // After 10 good ADTS frames, every one keeps its header and the first two bytes of its sound; the rest is zeros.
         let mut bytes = std::fs::read(sample("adts.aac")).unwrap();
         let (mut at, mut frame) = (0, 0);
@@ -660,7 +653,6 @@ mod tests {
         assert!(refused.contains("78 of 88 blocks can't be decoded"), "{refused}");
         assert_eq!(std::fs::read(&path).unwrap(), bytes, "the source is kept");
         assert!(!dir.join("TEST scrambled.mp3").exists());
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A unit with too few bits gives no sound, and counts as one that couldn't be decoded.
@@ -689,8 +681,7 @@ mod tests {
     /// seen SBR or PS, may not be at the sound's rate or channels.
     #[test]
     fn a_damaged_first_unit_doesnt_refuse_he_aac() {
-        let dir = std::env::temp_dir().join(format!("hd-mp3-first-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-mp3-first");
         for name in ["he-aac.aac", "he-aac-v2.aac"] {
             for fill in [0u8, 0xFF] {
                 let mut bytes = std::fs::read(sample(name)).unwrap();
@@ -703,7 +694,6 @@ mod tests {
                 assert_eq!(s, Ok((44_100, 2)), "{name} filled with {fill}");
             }
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A reel's MP4 holds its video too, in front of the sound: only the sound's packets reach the decoder.

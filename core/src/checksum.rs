@@ -231,12 +231,10 @@ mod tests {
     fn values_are_checked_and_files_hashed() {
         assert_eq!(Algorithm::of_value(A), Some(Algorithm::Sha256));
         assert!(Checksum::new(Algorithm::Md5, A).is_err());
-        let dir = std::env::temp_dir().join(format!("hd-checksum-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-checksum");
         std::fs::write(dir.join("t"), b"test").unwrap();
         assert_eq!(hash_file(&dir.join("t"), Algorithm::Sha256).unwrap(), A);
         assert_eq!(hash_file(&dir.join("t"), Algorithm::Md5).unwrap(), "098f6bcd4621d373cade4e832627b4f6");
         assert_eq!(hash_file(&dir.join("t"), Algorithm::Sha1).unwrap(), "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

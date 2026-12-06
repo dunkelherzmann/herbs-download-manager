@@ -82,7 +82,7 @@ fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, Ap
 fn picture(h: &mut Harness<'_, App>, name: &str, results: &mut SnapshotResults) {
     {
         h.snapshot(name);
-        common::write_controls(h, name);
+        common::check_controls(h, name);
         if !["menu", "hover", "alert", "drop"].iter().any(|w| name.contains(w)) {
             common::assert_no_overlaps(h, name);
         }
@@ -534,8 +534,7 @@ fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
     hover(&mut h);
     h.input_mut().hovered_files.clear();
     // A dropped file without links says so.
-    let dir = std::env::temp_dir().join(format!("hdm-drop-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hd_core::scratch::Scratch::dir("hdm-drop");
     let file = dir.join("nothing.txt");
     std::fs::write(&file, "no addresses in here").unwrap();
     #[derive(Debug)]
@@ -585,27 +584,28 @@ fn note_shows_the_old_note_and_save_sets_the_new_one() {
     assert_eq!(fake.calls(), ["set_note 3 Anna's trip, part 2"]);
 }
 
-/// The sample list with report.pdf on disk, so Rename… and Move To… are offered.
-fn with_report_on_disk() -> Vec<hd_core::manager::Row> {
-    let folder = std::env::temp_dir().join("hdm-app-window-rename");
-    std::fs::create_dir_all(&folder).unwrap();
+/// The sample list with report.pdf on disk, so Rename… and Move To… are offered; its folder goes with the guard.
+fn with_report_on_disk() -> (hd_core::scratch::Scratch, Vec<hd_core::manager::Row>) {
+    let folder = hd_core::scratch::Scratch::dir("hdm-app-window-rename");
     std::fs::write(folder.join("report.pdf"), b"%PDF").unwrap();
     let mut rows = sample();
     let r = rows.iter_mut().find(|r| r.name == "report.pdf").unwrap();
     r.folder = folder.clone();
     r.path = Some(folder.join("report.pdf"));
-    rows
+    (folder, rows)
 }
 
 #[test]
 fn rename_selects_the_name_and_says_why_a_bad_one_fails() {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        let mut h = harness(&Fake::with(with_report_on_disk()), theme);
+        let (_folder, rows) = with_report_on_disk();
+        let mut h = harness(&Fake::with(rows), theme);
         from_menu(&mut h, "report.pdf", t::RENAME);
         picture(&mut h, &format!("main_window/rename_alert_{}_{suffix}", common::SYSTEM), &mut results);
     }
-    let fake = Fake::with(with_report_on_disk());
+    let (_folder, rows) = with_report_on_disk();
+    let fake = Fake::with(rows);
     let mut h = harness(&fake, Theme::Light);
     from_menu(&mut h, "report.pdf", t::RENAME);
     h.get_by_label(&hdm_app::text::fill(t::RENAME_HEADING, &[("name", "report.pdf")]));
@@ -645,10 +645,9 @@ fn add_mirror_takes_one_address_a_line_and_says_how_many_were_added() {
     assert_eq!(h.state().notice_text(), Some("Added 2 mirrors to “ubuntu-24.04-desktop-amd64.iso”"));
 }
 
-/// A crash report as the panic hook writes it.
-fn crash_report() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join("hdm-app-window-crash");
-    std::fs::create_dir_all(&dir).unwrap();
+/// A crash report as the panic hook writes it, shown in the window; its folder goes once it's read.
+fn show_crash(h: &mut Harness<'_, App>) {
+    let dir = hd_core::scratch::Scratch::dir("hdm-app-window-crash");
     let path = dir.join("2026-12-03 09-41-07.txt");
     // As crash.rs writes it on each system (fixed numbers, so the pictures stay put).
     let system = match common::SYSTEM {
@@ -657,25 +656,25 @@ fn crash_report() -> std::path::PathBuf {
         _ => "Linux 6.17.0-8-generic, x86_64",
     };
     std::fs::write(&path, format!("Herb's Download Manager 0.1.30 (core 0.1.30), {system}\n2026-12-03 09:41:07 +01:00\npanicked at core/src/segments.rs:412:9:\nrange 0..4096 out of bounds for length 2048\n0: hd_core::segments::Pool::take\n1: hd_core::download::Download::next_range\n2: tokio::runtime::task::harness::poll\n")).unwrap();
-    path
+    h.state_mut().0.crashed(path);
 }
 
 #[test]
 fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
     let mut pictures = both("crash_alert", |h| {
-        h.state_mut().0.crashed(crash_report());
+        show_crash(h);
         h.run_steps(3);
     });
     for (name, button) in [("hover_crash_show", S.show_in_folder()), ("hover_crash_copy", t::COPY_REPORT), ("hover_crash_ok", t::OK)] {
         pictures.extend(both(name, |h| {
-            h.state_mut().0.crashed(crash_report());
+            show_crash(h);
             h.run_steps(3);
             h.get_by_role_and_label(Role::Button, button).hover();
             h.run_steps(4);
         }));
     }
     let mut h = harness(&Fake::with(sample()), Theme::Light);
-    h.state_mut().0.crashed(crash_report());
+    show_crash(&mut h);
     h.run_steps(3);
     h.get_by_label(t::CRASHED);
     h.get_by_label_contains("crashes/2026-12-03 09-41-07.txt");
@@ -686,7 +685,7 @@ fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
     assert!(copied, "Copy Report puts the whole report on the clipboard");
     h.run_steps(1);
     assert!(h.state().dialog().is_none());
-    h.state_mut().0.crashed(crash_report());
+    show_crash(&mut h);
     h.run_steps(2);
     h.key_press(egui::Key::Escape);
     h.run_steps(2);

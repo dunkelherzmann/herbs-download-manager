@@ -48,6 +48,12 @@ reinstall your build (theirs may have replaced it) and run again.
 - A test that moves the scheduler's clock (`advance_clock`) must move it to exact times worked out from
   `scheduler_now()`, never by fixed amounts: real time keeps running under the offset, so a test that starts late in a
   minute overshoots the next event (the scheduler test failed on Linux, #59).
+- **A test's scratch file or folder comes from `hd_core::scratch::Scratch`** (`::dir` makes an empty folder, `::path`
+  only a name), declared before what uses it: it goes when the test ends, failed ones too. Folders made by hand and
+  removed on a test's last line left about 5,000 in the Mac's temp folder (2026-12-06).
+- **A window picture's `*.controls.json` is compared, like the picture:** a list that differs fails with
+  `NAME.controls.new.json` beside it; `UPDATE_SNAPSHOTS=1` takes the new pictures and lists. Never commit a list from
+  another machine's run.
 - A core test that removes downloads with their files must give its Manager a Trash folder of its own
   (`use_trash_folder`), or their files go to Herbert's real Trash (one test's empty pieces folder did, #87).
 - A test that fails now and then: run it 30–60 times on the machine where it fails to get the real error first

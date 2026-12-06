@@ -8,6 +8,7 @@ use egui::Theme;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotResults};
 use hd_core::manager::Manager;
+use hd_core::scratch::Scratch;
 use hd_core::settings::WhenFileExists;
 use hdm_app::text::settings as t;
 use hdm_app::windows::settings::SettingsWindow;
@@ -29,16 +30,28 @@ impl eframe::App for Alone {
     }
 }
 
+/// An engine on a scratch folder of its own, gone when the test ends; the engine stops first (fields drop in order).
+struct Engine {
+    manager: Manager,
+    _root: Scratch,
+}
+
+impl std::ops::Deref for Engine {
+    type Target = Manager;
+    fn deref(&self) -> &Manager {
+        &self.manager
+    }
+}
+
 /// An engine on a scratch folder, its downloads going to a fixed folder so the picture reads the same everywhere.
-fn manager(name: &str) -> Manager {
-    let root = std::env::temp_dir().join(format!("hdm-app-settings-{name}"));
-    let _ = std::fs::remove_dir_all(&root);
+fn manager(name: &str) -> Engine {
+    let root = Scratch::dir(&format!("hdm-app-settings-{name}"));
     let manager = Manager::open(&root.join("data")).unwrap();
     hdm_app::list::set_home_for_this_thread(Some("/Users/test".into()));
     let mut s = manager.settings();
     s.save_to = Some("/Users/test/Downloads".into());
     manager.set_settings(s);
-    manager
+    Engine { manager, _root: root }
 }
 
 fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
@@ -71,7 +84,7 @@ fn both(name: &str, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'
         {
             let name = format!("settings/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
-            common::write_controls(&h, &name);
+            common::check_controls(&h, &name);
             if !name.contains("hover") {
                 common::assert_no_overlaps(&h, &name);
             }

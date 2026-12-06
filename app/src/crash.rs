@@ -91,16 +91,7 @@ mod tests {
 
     #[test]
     fn a_crash_leaves_a_report_that_is_shown_once() {
-        let dir = std::env::temp_dir().join(format!("hdm-crash-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        // Removed when the test ends, passed or failed.
-        struct Gone(std::path::PathBuf);
-        impl Drop for Gone {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let _gone = Gone(dir.clone());
+        let dir = hd_core::scratch::Scratch::path("hdm-crash", ""); // removed when the test ends, passed or failed
         assert_eq!(last(&dir), None);
         let hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));

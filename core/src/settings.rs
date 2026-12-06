@@ -163,8 +163,7 @@ mod tests {
 
     #[test]
     fn saved_settings_come_back_and_missing_ones_take_defaults() {
-        let dir = std::env::temp_dir().join(format!("hd-settings-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-settings");
         assert_eq!(Settings::load(&dir), None);
         let s = Settings {
             retries: 7,
@@ -184,6 +183,5 @@ mod tests {
             (s.retries, s.when_file_exists, s.connections),
             (20, WhenFileExists::Skip, 32)
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

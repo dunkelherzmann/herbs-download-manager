@@ -778,7 +778,7 @@ mod tests {
         assert_eq!(runs(&[(1, 1), (3, 1), (2, 1)], 3), None);
         assert_eq!(runs(&[(1, 1), (1, 2)], 3), None);
         // A whole file's tracks together: its two samples are refused within one, read within two.
-        let path = std::env::temp_dir().join(format!("hdm-whole-most-{}.mp4", std::process::id()));
+        let path = crate::scratch::Scratch::path("hdm-whole-most", ".mp4");
         std::fs::write(&path, whole_file(b"ftyp")).unwrap();
         assert!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 1).is_err());
         assert_eq!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 2).unwrap()[0].samples.len(), 2);
@@ -786,7 +786,6 @@ mod tests {
         std::fs::write(&path, whole_file_of(b"ftyp", 2)).unwrap();
         assert!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 3).is_err());
         assert_eq!(read_whole_within(&mut std::fs::File::open(&path).unwrap(), 4).unwrap().len(), 2);
-        std::fs::remove_file(&path).ok();
     }
 
     /// A whole file by hand: its file type, its media in a box with a 64-bit size, and its index last, sized "to the
@@ -817,7 +816,7 @@ mod tests {
 
     #[test]
     fn a_whole_files_index_is_read_with_64_bit_sizes_and_times() {
-        let path = std::env::temp_dir().join(format!("hdm-whole-{}.mp4", std::process::id()));
+        let path = crate::scratch::Scratch::path("hdm-whole", ".mp4");
         std::fs::write(&path, whole_file(b"ftyp")).unwrap();
         let tracks = read_whole(&mut std::fs::File::open(&path).unwrap()).expect("the file's index");
         assert_eq!(tracks.len(), 1);
@@ -835,7 +834,6 @@ mod tests {
         let huge = [mp4_box(b"ftyp", b"isom\0\0\0\0"), 1u32.to_be_bytes().to_vec(), b"free".to_vec(), (u64::MAX - 15).to_be_bytes().to_vec()].concat();
         std::fs::write(&path, huge).unwrap();
         assert!(read_whole(&mut std::fs::File::open(&path).unwrap()).is_err());
-        std::fs::remove_file(&path).ok();
     }
 
     #[test]
@@ -858,8 +856,7 @@ mod tests {
         let init = include_bytes!("../../tests/media/h264-fmp4/init.mp4");
         let mut tracks = read_init(init).unwrap();
         let id = tracks[0].id;
-        let dir = std::env::temp_dir().join(format!("hd-mp4-fragments-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::Scratch::dir("hd-mp4-fragments");
         let mut spool = Spool::create(&dir.join("spool")).unwrap();
         // Three samples said to last 33 each, but the next fragment starts at 100 (33.33 rounded down, as YouTube's).
         read_fragments(&fragment(id, 0, 3, 33), &mut tracks, &mut spool).unwrap();
@@ -874,6 +871,5 @@ mod tests {
             assert_eq!(s.dts, at, "the durations add up to the fragments' own starts");
             at += s.duration as i64;
         }
-        std::fs::remove_dir_all(&dir).ok();
     }
 }

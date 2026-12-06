@@ -48,7 +48,7 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
         {
             let name = format!("about/about_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
-            common::write_controls(&h, &name);
+            common::check_controls(&h, &name);
             common::assert_no_overlaps(&h, &name);
             results.extend(h.take_snapshot_results());
         }
