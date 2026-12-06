@@ -50,7 +50,8 @@ while read -r exe; do
   name=$(basename "$exe")
   adb push -q "$exe" "$dev/bin/" </dev/null
   # adb shell would eat the list from standard input; a test program hung for 10 minutes is killed and fails.
-  out=$(adb shell "cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
+  # chmod: a file pushed from Windows has no execute bit, and the phone refused to run it (exit 126).
+  out=$(adb shell "chmod 755 $dev/bin/$name && cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
   echo "$out" | grep -E '^test result|^test .* FAILED$' | sed "s/^/$name: /"
   [ "$(echo "$out" | tail -1)" = hdm-exit=0 ] || { echo "$name: exited $(echo "$out" | tail -1)" >&2; failed=1; }
 done < .build/android-tests.txt
