@@ -240,8 +240,8 @@ fun TabCount(count: Int) {
     }
 }
 
-/** Where the row's tooltips go: above the slot, inside the screen with a 16 px margin. */
-private object AboveInside : androidx.compose.ui.window.PopupPositionProvider {
+/** Where the row's and Tabs' circles' tooltips go: above the control, inside the screen with a 16 px margin. */
+internal object AboveInside : androidx.compose.ui.window.PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: androidx.compose.ui.unit.IntRect,
         windowSize: androidx.compose.ui.unit.IntSize,

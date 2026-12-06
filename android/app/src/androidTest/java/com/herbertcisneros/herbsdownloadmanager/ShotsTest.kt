@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -1259,6 +1260,16 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Delete Browsing Data…").performScrollTo()
         rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
         waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
+        // A hold on the tab button from a page: Tabs in incognito, none open (tabs-modes.png, third).
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        waitGone("Incognito ended", 15)
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        waitFor("No incognito tabs")
+        waitFor("hold again to go back", substring = true)
+        shot("tabs-hold-from-page")
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        back()
+        waitUntil { !ui.showTabs }
         rule.onNodeWithTag("tabs-button").performClick()
         waitFor("Hold the tab button for incognito tabs", substring = true)
         // Incognito ended's note would still cover the list: its seconds run on the test's clock (see Added to Favorites).
@@ -1284,6 +1295,13 @@ class ShotsTest : Base() {
         rule.onNodeWithContentDescription("Close All").performClick()
         waitFor("tabs closed")
         shot("tabs-closed-all", wait = 300)
+        // Tabs with only Downloads: Close All dimmed.
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        rule.onNodeWithTag("tabs-button").performClick()
+        waitFor("Hold the tab button for incognito tabs", substring = true)
+        rule.onNodeWithTag("tabs-close-all").assertIsNotEnabled()
+        shot("tabs-only-downloads", wait = 300)
+        back()
         // Many tabs, at the list's end: the last row and the hint clear of the circles (tabs-modes-more.png, second).
         rule.runOnUiThread {
             model.note.value?.let { model.clearNote(it) }

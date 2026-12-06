@@ -155,7 +155,7 @@ private fun NoIncognitoTabs() {
 @Composable
 private fun Circle(icon: ImageVector, label: String, tip: String, enabled: Boolean = true, fill: Color? = null, tag: String, onClick: () -> Unit) {
     androidx.compose.material3.TooltipBox(
-        positionProvider = androidx.compose.material3.TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = AboveInside, // inside the screen: the circles sit at its edges
         tooltip = { PlainTooltip { Column { Text(label, fontWeight = FontWeight.Bold); Text(tip) } } },
         state = androidx.compose.material3.rememberTooltipState(),
     ) {
