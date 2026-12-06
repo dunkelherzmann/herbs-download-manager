@@ -523,11 +523,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`). Reproduced in `core/tests/app_trash.rs` (Undo with the same name and with a case-only one, Restore with a case-only one). Undo and Restore now ask the list as adding does, and the one put back takes "name (2).ext" (#PR).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review). Fixed: before two names are compared, their accents are spelled one way, their case is folded, and the accents are spelled one way again.
   - [x] Mac
   - [x] Linux
