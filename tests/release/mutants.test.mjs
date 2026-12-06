@@ -27,6 +27,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 echo "run $shard baseline=\${skip:-run} source=$(cat src.rs)" >>"$LOG"
+[ -n "$SLOW" ] && sleep "$SLOW"
 if [ -n "$WATCH" ]; then
     # Three oversized processes of this run: one in its copy of the tree, one built into a target folder outside it,
     # and one left without its parent in a process group of its own (as cargo-mutants gives each cargo it starts).
@@ -86,7 +87,7 @@ case "$*" in *ww*) width=1- ;; *) width=1-\${COLUMNS:-} ;; esac
 
 const slot = `import os, subprocess, sys
 log = os.environ["LOG"]
-open(log, "a").write("take %s\\n" % sys.argv[sys.argv.index("--who") + 1])
+open(log, "a").write("take %s %s\\n" % (sys.argv[2], sys.argv[sys.argv.index("--who") + 1]))
 if os.environ.get("ORPHAN"):  # the script is force-killed while this chunk still waits for the slot
     import signal, time
     os.kill(os.getppid(), signal.SIGKILL)
@@ -96,7 +97,41 @@ open(log, "a").write("release\\n")
 sys.exit(code)
 `;
 
-function mutants(count, { withSlot = true, branch = false, env = {}, then = null, before = () => {} } = {}) {
+// Master Control's mc-exec for the workers "linux" and "windows": files put and got live in $FAKE/MACHINE by name; a
+// chunk runs the stand-in cargo here with the chunk's shard and time limit and packs its results as the worker does.
+// FAIL_MACHINE can't be reached (exit 255); FAIL_CHUNK ("linux 1/12", or "linux *" for any) fails those chunks there.
+const mcExec = `#!/bin/sh
+m=$1; shift
+[ "$1" = --timeout ] && shift 2
+[ "$m" = "$FAIL_MACHINE" ] && { echo "mc-exec: can't reach $m" >&2; exit 255; }
+store="$FAKE/$m"; mkdir -p "$store"
+name() { printf '%s' "$1" | sed 's/.*[\\\\/]//'; }
+case $1 in
+    --put) cp "$2" "$store/$(name "$3")"; exit ;;
+    --get) cp "$store/$(name "$2")" "$3"; exit ;;
+esac
+case $1 in
+    *"echo %TEMP%"*) echo 'C:\\Users\\t\\AppData\\Local\\Temp'; exit 0 ;;
+    *"worktree remove"*) echo "$m clean" >>"$LOG"; exit 0 ;;
+    *"worktree add"*) echo "$m setup $(printf '%s' "$1" | sed -n 's/.*--detach [^ ]* \\([0-9a-f]*\\).*/\\1/p')" >>"$LOG"; cargo mutants --version; exit 0 ;;
+    *"--chunk "*)
+        shard=$(printf '%s' "$1" | sed -n 's/.*--shard \\([0-9]*\\/[0-9]*\\).*/\\1/p')
+        limit=$(printf '%s' "$1" | sed -n 's/.*\\(--baseline skip --timeout [0-9]*\\).*/\\1/p')
+        case $1 in *'"--in-diff"'*) [ -f "$store/$(name "$(printf '%s' "$1" | sed -n 's/.*"--in-diff" "\\([^"]*\\)".*/\\1/p')")" ] || exit 9 ;; esac
+        echo "$m $shard" >>"$LOG"
+        case "$m $shard" in $FAIL_CHUNK) exit 1 ;; esac
+        d=$(mktemp -d)
+        (cd "$WORKTREE" && cargo mutants --output "$d" --shard "$shard" $limit)
+        code=$?
+        tar -cf "$store/\${shard%/*}.tar" -C "$d" .
+        rm -rf "$d"
+        exit $code ;;
+esac
+echo "mc-exec stand-in: unknown command: $1" >&2
+exit 7
+`;
+
+function mutants(count, { withSlot = true, branch = false, pushed = false, workers = false, env = {}, then = null, before = () => {} } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-mutants-test-"));
     try {
         // Named after its own temporary folder: a watchdog test running at the same time elsewhere must not match it.
@@ -109,6 +144,8 @@ function mutants(count, { withSlot = true, branch = false, env = {}, then = null
         write(path.join(home, ".cargo/bin/cargo"), cargo, 0o755);
         if (env.WATCH || env.COLUMNS) write(path.join(home, ".cargo/bin/ps"), ps, 0o755);
         if (withSlot) write(path.join(home, ".agents/library/herberts-preferences/scripts/slot.py"), slot);
+        // Without workers, an mc-exec that fails the test if called: the Mac's real one must never be reached.
+        write(path.join(home, ".cargo/bin/mc-exec"), workers ? mcExec : `#!/bin/sh\necho "mc-exec $1" >>"$LOG"\nexit 99\n`, 0o755);
         const git = (...args) => spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
         spawnSync("git", ["init", "-q", repo]);
         if (branch) {
@@ -117,9 +154,17 @@ function mutants(count, { withSlot = true, branch = false, env = {}, then = null
             write(path.join(repo, ".gitignore"), ".build/\n");
             git("add", ".gitignore", "src.rs", "scripts/mutants.sh"); git("commit", "-qm", "base"); git("branch", "base");
             write(path.join(repo, "src.rs"), "original\n"); git("commit", "-qam", "change");
+            if (pushed) {
+                // The branch as on GitHub: the workers check out the commit the Mac has.
+                spawnSync("git", ["init", "-q", "--bare", path.join(dir, "origin.git")]);
+                git("remote", "add", "origin", path.join(dir, "origin.git"));
+                git("push", "-q", "origin", "HEAD");
+                git("fetch", "-q", "origin");
+            }
         }
-        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", MUTANTS_BASE: "base", ...env };
-        for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS"]) if (!(name in env)) delete clean[name];
+        const fake = path.join(dir, "workers");
+        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
+        for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS", "MUTANTS_REMOTE"]) if (!(name in env)) delete clean[name];
         const start = (vars) => spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: vars });
         const snapshots = () => fs.readdirSync(tmp).filter((name) => name.startsWith("hdm-mutants.")).sort();
         const run = start(clean);
@@ -127,7 +172,7 @@ function mutants(count, { withSlot = true, branch = false, env = {}, then = null
         const again = then && start({ ...clean, ...then });
         const read = (file) => { try { return fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return []; } };
         return {
-            name: path.basename(repo), status: run.status, out: run.stdout + run.stderr, log: read(log), left,
+            name: path.basename(repo), head: git("rev-parse", "HEAD").stdout.toString().trim(), status: run.status, out: run.stdout + run.stderr, log: read(log), left,
             againStatus: again?.status, againLeft: then ? snapshots() : undefined,
             memory: read(path.join(repo, ".build/mutants/memory.log")),
             caught: read(path.join(repo, ".build/mutants/mutants.out/caught.txt")),
@@ -337,5 +382,90 @@ test("a snapshot whose run has gone but a chunk still uses is left alone", posix
         assert.deepEqual(r.left, [used]);
     } finally {
         chunk?.kill("SIGKILL");
+    }
+});
+
+// Chunks on the workers too (merge-order 31): each worker checks out the pushed commit and takes the next chunk no one
+// has taken, in its own slot, so the run ends sooner; the report is the one the Mac prints.
+const ran = (r) => r.log.filter((l) => /^(linux|windows) \d+\/\d+$/.test(l));
+const macRuns = (r) => r.log.filter((l) => /^take mac /.test(l));
+
+test("with the workers, every chunk runs once on the Mac, Linux or Windows, each in its own slot", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.3" } });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.caught.length + r.missed.length, 60, r.log.join("\n"));
+    assert.equal(new Set([...r.caught, ...r.missed]).size, 60);
+    const shards = [...ran(r).map((l) => l.split(" ")[1]), ...macRuns(r).map((l) => l.split(" ").pop())];
+    assert.equal(shards.length, 12, r.log.join("\n"));
+    for (const machine of ["linux", "windows"]) {
+        assert.ok(ran(r).some((l) => l.startsWith(machine + " ")), `no chunk on ${machine}:\n${r.log.join("\n")}`);
+        assert.ok(r.log.some((l) => l.startsWith(`take ${machine} mutants.sh `)), `${machine}'s slot never taken`);
+        assert.ok(r.log.includes(`${machine} setup ${r.head}`), `${machine} didn't check out ${r.head}:\n${r.log.join("\n")}`);
+        assert.ok(r.log.includes(`${machine} clean`), `${machine}'s checkout left behind`);
+    }
+    assert.ok(macRuns(r).length > 0, "no chunk on the Mac");
+    assert.match(r.out, /40 caught, 20 missed, 0 timed out, 0 unviable/);
+    assert.match(r.out, /chunks: mac \d+, linux \d+, windows \d+/);
+});
+
+test("each worker runs its own baseline first and keeps its time limit after", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.3" } });
+    // One baseline per machine that ran a chunk: a worker's speed sets its own limit.
+    const baselines = r.log.filter((l) => / baseline=run /.test(l)).length;
+    assert.equal(baselines, 3, r.log.join("\n"));
+});
+
+test("a worker that can't be reached leaves the run, and the others take its chunks", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.1", FAIL_MACHINE: "windows" } });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.caught.length + r.missed.length, 60);
+    assert.ok(!ran(r).some((l) => l.startsWith("windows ")));
+    assert.match(r.out, /windows/);
+});
+
+test("a chunk that fails on a worker goes back to the queue, and that worker leaves the run", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.3", FAIL_CHUNK: "linux *" } });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.caught.length + r.missed.length, 60, r.log.join("\n"));
+    assert.equal(new Set([...r.caught, ...r.missed]).size, 60);
+    assert.equal(ran(r).filter((l) => l.startsWith("linux ")).length, 1, `linux took more chunks after failing:\n${r.log.join("\n")}`);
+    assert.match(r.out, /linux left the run/);
+});
+
+test("the workers aren't used for a branch that isn't pushed as it is here, nor with MUTANTS_REMOTE=0", posix, () => {
+    for (const [options, why] of [[{ branch: true, workers: true }, /isn't pushed/], [{ branch: true, pushed: true, workers: true, env: { MUTANTS_REMOTE: "0" } }, null]]) {
+        const r = mutants(12, options);
+        assert.equal(r.status, 0, r.out);
+        assert.deepEqual(r.log.filter((l) => /^(linux|windows) /.test(l)), [], r.log.join("\n"));
+        assert.equal(r.caught.length + r.missed.length, 12);
+        if (why) assert.match(r.out, why);
+    }
+});
+
+test("a run of one chunk leaves the workers alone", posix, () => {
+    const r = mutants(4, { branch: true, pushed: true, workers: true });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.log.filter((l) => /^(linux|windows) /.test(l)), []);
+});
+
+test("the Windows chunk runner runs the command with its output folder, keeps its log and status, and packs the folder", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-mutants-job-"));
+    try {
+        const chunk = path.join(dir, "3");
+        const job = fileURLToPath(new URL("../../scripts/mutants-job.py", import.meta.url));
+        // Stands in for cargo mutants: its last two arguments are the --output the runner adds.
+        const r = spawnSync("python3", [job, "--mem-gb", "4", "--chunk", chunk, "--", "sh", "-c",
+            'echo building; mkdir -p "$3/mutants.out"; echo "m1 $1" >"$3/mutants.out/caught.txt"; exit 2', "sh", "--shard"], { encoding: "utf8" });
+        assert.equal(r.status, 2, r.stderr);
+        assert.match(fs.readFileSync(path.join(chunk, "run.log"), "utf8"), /building/);
+        const listed = spawnSync("tar", ["-tf", chunk + ".tar"], { encoding: "utf8" }).stdout;
+        assert.match(listed, /mutants\.out\/caught\.txt/);
+        assert.match(listed, /memory\.log/);
+        const out = path.join(dir, "got");
+        fs.mkdirSync(out);
+        spawnSync("tar", ["-xf", chunk + ".tar", "-C", out]);
+        assert.equal(fs.readFileSync(path.join(out, "mutants.out/caught.txt"), "utf8"), "m1 --shard\n");
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 });
