@@ -102,7 +102,15 @@ impl Manager {
             let ok = match r.item {
                 Some(item) => self.restore_from_trash(&[item]).is_empty(),
                 None => {
-                    self.put_back(r.entry, r.state);
+                    let (mut entry, mut state) = (r.entry, r.state);
+                    // Its files went to the system's Trash or were kept: only the list can hold its name now.
+                    let dest = entry.dest.clone().or_else(|| entry.name.as_ref().map(|n| entry.folder.join(n)));
+                    if let Some(dest) = dest
+                        && let Some(free) = self.name_for_put_back(&dest, false)
+                    {
+                        rename_entry(&mut entry, &mut state, &dest, &free);
+                    }
+                    self.put_back(entry, state);
                     true
                 }
             };
@@ -151,17 +159,19 @@ impl Manager {
                 continue;
             };
             let originals = item.files.clone();
-            // A name taken meanwhile: the download and its files take a free one.
+            // A name taken meanwhile, on the disk or by a download in the list: the download and its files take a
+            // free one.
             let dest = item.entry.as_ref().and_then(|e| e.dest.clone()).or_else(|| originals.first().cloned());
             if let Some(dest) = dest {
-                let taken = item.files.iter().any(|f| f.exists()) || dest.exists() || transfer::part_path(&dest).exists();
-                if taken && let (Some(folder), Some(name)) = (dest.parent(), dest.file_name()) {
-                    let free = folder.join(free_name(folder, &name.to_string_lossy()));
+                let on_disk = item.files.iter().any(|f| f.exists()) || dest.exists() || transfer::part_path(&dest).exists();
+                if let Some(free) = self.name_for_put_back(&dest, on_disk) {
                     item.files = item.files.iter().map(|f| renamed(f, &dest, &free)).collect();
-                    item.state = item.state.map(|s| s.replace(&json_text(&dest), &json_text(&free)));
-                    if let Some(e) = item.entry.as_mut() {
-                        e.name = Some(free.file_name().unwrap().to_string_lossy().into_owned());
-                        e.dest = Some(free);
+                    match item.entry.as_mut() {
+                        Some(e) => {
+                            rename_entry(e, &mut item.state, &dest, &free);
+                            e.dest = Some(free);
+                        }
+                        None => item.state = item.state.map(|s| s.replace(&json_text(&dest), &json_text(&free))),
                     }
                 }
             }
@@ -212,6 +222,29 @@ impl Manager {
     /// Undo can't bring back what was erased.
     fn forget_trashed(&self, ids: &[u64]) {
         self.inner.last_removed.lock().unwrap().retain(|r| !r.item.is_some_and(|i| ids.contains(&i)));
+    }
+
+    /// Where a download put back under `dest` goes instead, when that name is taken: on the disk (`on_disk`, as
+    /// the caller found it), or by a download in the list, its file or the name it will be saved under, as adding
+    /// asks (a stream added since holds its name before anything is on the disk; names that differ only in case are
+    /// one place on most disks). None when the name is free. The free name, "name (2).ext" and on, is free of both.
+    fn name_for_put_back(&self, dest: &Path, on_disk: bool) -> Option<PathBuf> {
+        let slots = self.inner.slots.lock().unwrap();
+        let in_list = |path: &Path| {
+            slots.iter().any(|s| {
+                let held = |other: &Path| crate::names::same_place(other, path);
+                s.entry.dest.as_deref().is_some_and(held) || s.entry.name.as_ref().is_some_and(|n| held(&s.entry.folder.join(n)))
+            })
+        };
+        if !on_disk && !in_list(dest) {
+            return None;
+        }
+        let (folder, name) = (dest.parent()?, dest.file_name()?.to_string_lossy().into_owned());
+        let (stem, ext) = match name.rsplit_once('.') {
+            Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+            _ => (name.clone(), String::new()),
+        };
+        (2..).map(|i| folder.join(format!("{stem} ({i}){ext}"))).find(|p| !p.exists() && !transfer::part_path(p).exists() && !in_list(p))
     }
 
     /// Puts a removed download back in the list, under a new number when its own was taken meanwhile.
@@ -499,6 +532,13 @@ fn renamed(file: &Path, dest: &Path, free: &Path) -> PathBuf {
         Some(suffix) => PathBuf::from(format!("{}{suffix}", free.to_string_lossy())),
         None => file.to_path_buf(),
     }
+}
+
+/// A download put back under `free` in place of `dest`: its name, its file and its resume state's file.
+fn rename_entry(entry: &mut Entry, state: &mut Option<String>, dest: &Path, free: &Path) {
+    entry.name = free.file_name().map(|n| n.to_string_lossy().into_owned());
+    entry.dest = entry.dest.as_ref().map(|_| free.to_path_buf());
+    *state = state.take().map(|s| s.replace(&json_text(dest), &json_text(free)));
 }
 
 /// A path as it is written inside a JSON string (the resume state names its file).

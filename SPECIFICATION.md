@@ -409,6 +409,9 @@ hand-written list alone until it's changed there.
   platform; quitting pauses them, and they resume at the next launch if they were running.
 - **Delete** takes downloads off the list, and their files too when asked, through the core's Trash
   (`Manager::trash`): the system's Trash on the desktop (Part II §10), the app's own on Android (Part III §10).
+  A download put back (Undo, or Restore from the app's Trash) whose name was taken meanwhile, by a file there or by a
+  download in the list (a stream holds its name from the moment it's added; names that differ only in case count as
+  one), comes back under a free one, "name (2).ext", its files with it.
 
 ## 11. Queue
 

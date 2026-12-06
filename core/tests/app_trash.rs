@@ -408,3 +408,82 @@ fn undo_puts_entries_back_without_an_app_trash() {
     assert_eq!(m.undo_remove(), 1);
     assert!(m.rows().iter().any(|r| r.id == id && r.name == "f.bin"), "its entry is back");
 }
+
+/// A stream that waits in the list under the name it will be saved under: it holds that name from the start.
+fn idle_stream(m: &Manager, dir: &std::path::Path, name: &str) -> u64 {
+    m.add(NewDownload {
+        stream: true,
+        name: Some(name.into()),
+        choice: Some(Default::default()),
+        start: false,
+        ..new(format!("http://127.0.0.1:9/{name}"), dir)
+    })
+}
+
+/// Whether two rows' names are one place on a disk that ignores case (the Mac's, Windows').
+fn same_name(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+/// Undo after a Delete whose files went to the system's Trash: a stream added since may hold the name, even spelled
+/// in another case. The one put back takes a free name, as adding does, so two downloads never share a name (nor a
+/// stream's folder of pieces).
+#[test]
+fn undo_takes_a_free_name_when_a_newer_stream_holds_it() {
+    for (old, newer) in [("Show.mp4", "Show.mp4"), ("Show.mp4", "show.mp4")] {
+        let dir = folder(&format!("undo-held-{newer}"));
+        let m = Manager::open(&dir).unwrap();
+        m.use_trash_folder(&dir.join("system-trash"));
+        let id = idle_stream(&m, &dir, old);
+        m.remove(&[id], true);
+        let newer_id = idle_stream(&m, &dir, newer);
+        assert_eq!(m.rows()[0].name, newer, "the newer stream has the name");
+        assert_eq!(m.undo_remove(), 1);
+        let rows = m.rows();
+        let back = rows.iter().find(|r| r.id != newer_id).unwrap();
+        let other = rows.iter().find(|r| r.id == newer_id).unwrap();
+        assert_eq!(other.name, newer, "the newer stream keeps its name");
+        assert!(!same_name(&back.name, newer), "{old} came back as {}, beside {newer}", back.name);
+        assert_eq!(back.name, "Show (2).mp4");
+    }
+}
+
+/// Restore from the app's Trash, while a stream added since holds the name in another case and has nothing on the
+/// disk yet: the download restored takes a free name, its file with it.
+#[test]
+fn restore_takes_a_free_name_when_a_newer_stream_holds_it_in_another_case() {
+    let data = pattern(MIB, 14);
+    let (_rt, s) = server(&data, None);
+    let dir = folder("restore-held");
+    let m = open(&dir);
+    let id = m.add(new(s.url("/f.bin"), &dir));
+    wait(&m, id, |s| *s == Status::Finished);
+    m.remove(&[id], true);
+    let newer = idle_stream(&m, &dir, "F.bin");
+    let item = m.trash_items()[0].id;
+    assert!(m.restore_from_trash(&[item]).is_empty());
+    let rows = m.rows();
+    let back = rows.iter().find(|r| r.id != newer).unwrap();
+    assert_eq!(rows.iter().find(|r| r.id == newer).unwrap().name, "F.bin");
+    assert!(!same_name(&back.name, "F.bin"), "f.bin came back as {} beside F.bin", back.name);
+    assert_eq!(back.name, "f (2).bin");
+    assert_eq!(std::fs::read(back.path.as_ref().unwrap()).unwrap(), data);
+}
+
+/// Undo, while the name is held by a download waiting in the list that hasn't been given its file yet (only its name
+/// holds the place), and "name (2)" is a file already there: it comes back as "name (3)".
+#[test]
+fn undo_skips_a_name_held_by_a_waiting_download_and_a_file_on_the_disk() {
+    let dir = folder("undo-held-waiting");
+    let m = Manager::open(&dir).unwrap();
+    m.use_trash_folder(&dir.join("system-trash"));
+    let id = idle_stream(&m, &dir, "Clip.mp4");
+    m.remove(&[id], true);
+    let waiting = m.add(NewDownload { name: Some("clip.mp4".into()), start: false, ..new("http://127.0.0.1:9/clip.mp4".into(), &dir) });
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    std::fs::write(dir.join("files").join("Clip (2).mp4"), b"TEST already here").unwrap();
+    assert_eq!(m.undo_remove(), 1);
+    let rows = m.rows();
+    assert_eq!(rows.iter().find(|r| r.id == waiting).unwrap().name, "clip.mp4");
+    assert_eq!(rows.iter().find(|r| r.id != waiting).unwrap().name, "Clip (3).mp4");
+}
