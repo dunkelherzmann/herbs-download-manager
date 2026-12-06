@@ -1,0 +1,4 @@
+- [ ] **The extension's list gets an On/Off switch for the tab's site: off, nothing on that site is captured.** *Requested 2026-12-06 · Mac, Linux, Windows (the browser extension).* His words: "give the extension a On/Off toggle, some pages I don't want it capturing anything from and I'd like to have a way to be able to turn it off momentarily without disabling the extension".
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
