@@ -2,10 +2,10 @@
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **"Navigating the menu with arrow keys and pressing enter to "select" is not working"** (Herbert, 2026-12-06; he meant the app's Delete dialog: "the arrow key fix was meant for navigating the pc app's delete menu, not tiktok"). The app's alerts (Delete and the rest) gave no button the keys when they opened, so the arrows did nothing and Return always pressed the default. Now the first arrow puts the keys on the default button and moves them along the row from there; Return or Space presses the button that has them.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **"Navigating the menu with arrow keys and pressing enter to "select" is not working"** (Herbert, 2026-12-06; he meant the app's Delete dialog: "the arrow key fix was meant for navigating the pc app's delete menu, not tiktok"). The app's alerts (Delete and the rest) gave no button the keys when they opened, so the arrows did nothing and Return always pressed the default. Now the first arrow puts the keys on the default button and moves them along the row from there; Return or Space presses the button that has them. Proved on the Mac in a test copy's Delete dialog (Cancel · Remove · Trash · Delete): Right, Right reached Delete, three Lefts reached Cancel, and Return, then Space, pressed Cancel (the item stayed; the default would have removed it). Linux and Windows run the same alert code; their check is the window test in scripts/check.sh.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first."
   - [ ] Mac
   - [ ] Linux
