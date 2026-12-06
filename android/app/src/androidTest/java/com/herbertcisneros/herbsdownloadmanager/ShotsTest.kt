@@ -1306,7 +1306,8 @@ class ShotsTest : Base() {
             model.note.value?.let { model.clearNote(it) }
         }
         rule.onNodeWithTag("tabs-button").performClick()
-        rule.onNodeWithTag("tabs").performScrollToIndex(ui.tabs.size)
+        // The list holds the normal pages, then its hint.
+        rule.onNodeWithTag("tabs").performScrollToIndex(ui.tabs.count { (it.root as? com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)?.incognito == false })
         shot("tabs-many", wait = 300)
     }
 
