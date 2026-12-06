@@ -30,6 +30,8 @@ serde_json = "1.0.154"
 sha1 = "0.11.0"
 sha2 = "0.11.1"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+# Two spellings of one accented name are one place (names::same_place); already built in for reqwest's URLs.
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 # Import Links reads .docx and .odt (zip, deflate only) and .webloc and web archives (plists), §5.7.
 plist = { version = "1.10.4", default-features = false }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }

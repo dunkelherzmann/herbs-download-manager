@@ -47,12 +47,22 @@ pub fn fit(folder: &Path, name: &str) -> String {
     format!("{}{ext}", stem[..keep.min(stem.len())].trim_end_matches(['.', ' ']))
 }
 
-/// Whether two paths name one place on a disk that ignores case, as the Mac's and Windows' do. Asked of a name the
-/// list holds, on every system: a disk that keeps case loses only a number by it.
+/// Whether two paths name one place on a disk that ignores case, as the Mac's and Windows' do, or that keeps one
+/// name for two spellings of an accent ("é" as one letter or as "e" and its accent), as the Mac's does. Asked of a
+/// name the list holds, on every system: a disk that tells them apart loses only a number by it.
 pub fn same_place(a: &Path, b: &Path) -> bool {
-    // Upper case first, so letters with two lower-case forms ("σ" and "ς") match.
+    // Unicode's canonical caseless match: accents spelled one way, then the case folded, then spelled one way again.
+    // Lower, upper, then lower, so letters with two lower-case forms ("σ" and "ς") and the capital sharp s match.
+    let nfd = icu_normalizer::DecomposingNormalizerBorrowed::new_nfd();
     let fold = |p: &Path| -> Vec<String> {
-        p.components().map(|c| c.as_os_str().to_string_lossy().chars().flat_map(char::to_uppercase).flat_map(char::to_lowercase).collect()).collect()
+        p.components()
+            .map(|c| {
+                let name = nfd.normalize(&c.as_os_str().to_string_lossy()).into_owned();
+                let folded: String =
+                    name.chars().flat_map(char::to_lowercase).flat_map(char::to_uppercase).flat_map(char::to_lowercase).collect();
+                nfd.normalize(&folded).into_owned()
+            })
+            .collect()
     };
     fold(a) == fold(b)
 }
@@ -83,6 +93,20 @@ mod tests {
         assert!(same("/d/ΟΔΟΣ", "/d/οδος") && same("/d/Été", "/d/éTÉ"));
         assert!(!same("/d/Show.mkv", "/d/Show 2.mkv"));
         assert!(!same("/d/e/Show.mkv", "/d/Show.mkv"));
+    }
+
+    #[test]
+    fn two_spellings_of_one_accented_name_are_one_place() {
+        let same = |a: &str, b: &str| same_place(Path::new(a), Path::new(b));
+        // "Été" written with precomposed letters and with combining accents: one name to the Mac's disk.
+        assert!(same("/d/\u{c9}t\u{e9}.mkv", "/d/E\u{301}te\u{301}.mkv"));
+        assert!(same("/d/\u{e9}t\u{e9}.mkv", "/d/E\u{301}TE\u{301}.MKV"), "case and spelling together");
+        assert!(same("/\u{c9}t\u{e9}/a.mkv", "/E\u{301}te\u{301}/a.mkv"), "in a folder's name too");
+        // The capital sharp s is the small one's capital.
+        assert!(same("/d/Stra\u{df}e.mkv", "/d/STRA\u{1e9e}E.mkv"));
+        // A different accent is a different name.
+        assert!(!same("/d/\u{e9}t\u{e9}.mkv", "/d/e\u{300}te\u{300}.mkv"));
+        assert!(!same("/d/ete.mkv", "/d/e\u{301}te\u{301}.mkv"));
     }
 
     #[test]

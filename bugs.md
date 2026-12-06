@@ -528,11 +528,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review). Fixed: names are compared by Unicode's canonical caseless match (accents spelled one way, case folded, spelled one way again).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **Slow-mirror handoff: a line that slows at a download's end can still cost two reconnects** (*found in review* 2026-12-05, #145's Adversary; low). With no change of speed limit, a connection tries two finished sources before their figures are forgotten (once per finished source before #145). No data is lost.
   - [ ] Mac
   - [ ] Linux
