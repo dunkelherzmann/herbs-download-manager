@@ -1409,6 +1409,9 @@ The Android version's screens, words and behaviour are specified in `design/andr
   restart (`tabs.json` in the data folder), the one in sight in front; incognito tabs never do. ☰ is a sheet: a grid
   of tiles (New Tab, New Incognito Tab, Favorites, History, and on a page Add to Favorites, Find in Page, Share,
   Desktop Site, Reader View, Translate, Save as PDF, Print), then File, Tasks, Help, Trash, Settings, About and Quit.
+  **Approved to change** (Herbert, 2026-12-06; drawn in `design/android/phone/`, not built yet): only Downloads and
+  web pages will be tabs, and Tabs will list only web pages; Settings, Trash, History, Favorites, a download's screen
+  and Add Links will open over them with ← in a top bar, as Chrome and Firefox on phones open theirs.
 - **Firefox for Android's browser features** (layout.md [62–96], `firefox-features.md`): several pages at once, each
   with its own Found on this page; Find in Page; Desktop Site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader View (Mozilla's Readability);
   Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
