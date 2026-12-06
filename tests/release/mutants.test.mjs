@@ -132,6 +132,14 @@ case $1 in
         shard=$(printf '%s' "$1" | sed -n 's/.*--shard \\([0-9]*\\/[0-9]*\\).*/\\1/p')
         limit=$(printf '%s' "$1" | sed -n 's/.*\\(--baseline skip --timeout [0-9]*\\).*/\\1/p')
         case $1 in *'"--in-diff"'*) [ -f "$store/$(name "$(printf '%s' "$1" | sed -n 's/.*"--in-diff" "\\([^"]*\\)".*/\\1/p')")" ] || exit 9 ;; esac
+        case " $GONE " in *" $m "*)
+            # The worker's checkout emptied under the lane (Windows, 2026-12-06 18:46): its guard reports and exits 86.
+            case $1 in *"mutants: checkout gone: "*) ;; *) exit 9 ;; esac
+            echo "mutants: checkout gone: $(printf '%s' "$1" | sed -n 's/.*checkout gone: \\([^"]*\\)".*/\\1/p')"
+            echo "worktree list: main only"
+            echo "$m gone" >>"$LOG"
+            exit 86 ;;
+        esac
         echo "$m $shard" >>"$LOG"
         [ -n "$STOP_RUN" ] && { kill -TERM "$(cat "$WORKTREE/.build/mutants/run.pid")"; sleep 2; }
         case "$m $shard" in $FAIL_CHUNK) exit 1 ;; esac
@@ -178,7 +186,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
             }
         }
         const fake = path.join(dir, "workers");
-        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", DOWN: "", LOW_DISK: "", STOP_RUN: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
+        const clean = { ...process.env, HOME: home, LOG: log, TMPDIR: tmp, MUTANTS: String(count), WORKTREE: repo, FAIL_SHARD: "", FAIL_LIST: "", SECOND: "", STOP: "", ORPHAN: "", WATCH: "", KILLTOP: "", SLOW: "", BUSY: "", STALE_LOCK: "", DOWN: "", LOW_DISK: "", STOP_RUN: "", GONE: "", FAKE: fake, FAIL_MACHINE: "", FAIL_CHUNK: "", HDM_LINUX_HOST: "linux", HDM_WINDOWS_HOST: "windows", MUTANTS_BASE: "base", ...env };
         for (const name of ["SLOT_HELD", "MUTANTS_CHUNK", "MUTANTS_JOBS", "MUTANTS_REMOTE", "MUTANTS_LOCK_WAIT"]) if (!(name in env)) delete clean[name];
         const start = (vars) => spawnSync("sh", [path.join(repo, "scripts/mutants.sh"), ...(branch ? [] : ["--all"])], { encoding: "utf8", env: vars, timeout: 120e3 });
         const snapshots = () => fs.readdirSync(tmp).filter((name) => name.startsWith("hdm-mutants.")).sort();
@@ -188,6 +196,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
         const read = (file) => { try { return fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return []; } };
         return {
             name: path.basename(repo), head: git("rev-parse", "HEAD").stdout.toString().trim(), status: run.status, out: run.stdout + run.stderr, log: read(log), left,
+            windowsLeft: (() => { try { return fs.readFileSync(path.join(repo, ".build/mutants/windows-left.log"), "utf8"); } catch { return ""; } })(),
             lanes: fs.existsSync(path.join(home, ".cache/hdm-mutants-lanes")) ? fs.readdirSync(path.join(home, ".cache/hdm-mutants-lanes")).sort() : [],
             againStatus: again?.status, againLeft: then ? snapshots() : undefined,
             memory: read(path.join(repo, ".build/mutants/memory.log")),
@@ -560,4 +569,23 @@ test("a worker whose disk is low leaves the run saying so, and the others take i
     assert.ok(!ran(r).some((l) => l.startsWith("linux ")), r.log.join("\n"));
     assert.match(r.out, /mutants: linux left the run: disk low on linux: 1\.2 GB free on \/tmp, a build here needs 8 GB/);
     assert.ok(r.log.includes("linux clean"), r.log.join("\n"));
+});
+
+test("a worker whose checkout is gone leaves at once, naming it, and logs what it found there", posix, () => {
+    const r = mutants(60, { branch: true, pushed: true, workers: true, env: { SLOW: "0.1", GONE: "windows" } });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.caught.length + r.missed.length, 60);
+    // The stand-in's echo makes the fake path's "\t" a tab; real Windows paths keep their backslashes.
+    assert.equal(r.log.filter((l) => l === "windows gone").length, 1, `windows tried again after its checkout went:\n${r.log.join("\n")}`);
+    assert.match(r.out, /mutants: windows left the run: its checkout C:\\Users.*\\Temp\\hdm-mutants-main is gone \(chunk \d+\/12 goes back; what was there and git worktree list: .*windows-left\.log\)/);
+    assert.match(r.windowsLeft, /mutants: checkout gone: C:\\Users.*\\Temp\\hdm-mutants-main/);
+    assert.match(r.windowsLeft, /worktree list: main only/);
+});
+
+test("each worker's chunk first checks its checkout is there, and lists the folders and worktrees when not", () => {
+    const text = fs.readFileSync(script, "utf8");
+    assert.match(text, /gone="\[ -f \$base\/scripts\/mutants\.sh \] \|\| \{ echo \\"mutants: checkout gone: \$base\\"; date; ls -la --time-style=full-iso \$base \$base\.out \$base\.tmp 2>&1; cd ~\/Projects\/herbs-download-manager && git worktree list; exit 86; \}; "/);
+    assert.match(text, /gone="\(if not exist \$base\\\\scripts\\\\mutants-job\.py \(echo mutants: checkout gone: \$base& echo %DATE% %TIME%& dir \/a \/t:c \$base\*& dir \/a \/t:w \$base& cd \/d \$repo& git worktree list& exit 86\)\) & "/);
+    assert.match(text, /rtpl="\$\{gone\}cd \/d \$base && /);
+    assert.match(text, /rtpl="\$\{gone\}cd \$base && /);
 });

@@ -423,6 +423,14 @@ remote_lane() {
         setup="cd ~/Projects/herbs-download-manager && git fetch -q origin $branch; rm -rf $base $base.out $base.tmp; git worktree prune; git worktree add -q --detach $base $commit && mkdir -p $base.out $base.tmp && python3 $base/scripts/worker-disk.py --machine $m $(disk /tmp) && git worktree prune && PATH=\$HOME/.cargo/bin:\$PATH cargo mutants --version"
         clean="cd ~/Projects/herbs-download-manager && git worktree remove --force $base; rm -rf $base $base.out $base.tmp $base.diff; git worktree prune"
     fi
+    # Each chunk first checks the checkout is still there: on Windows one emptied under its lane between two chunks
+    # (2026-12-06 18:46, cause not found), and the chunk failed on a missing script. Without it, the chunk lists the
+    # folders with their times and git's worktrees, which go to the left log, and exits 86.
+    if [ "$kind" = windows ]; then
+        gone="(if not exist $base\\scripts\\mutants-job.py (echo mutants: checkout gone: $base& echo %DATE% %TIME%& dir /a /t:c $base*& dir /a /t:w $base& cd /d $repo& git worktree list& exit 86)) & "
+    else
+        gone="[ -f $base/scripts/mutants.sh ] || { echo \"mutants: checkout gone: $base\"; date; ls -la --time-style=full-iso $base $base.out $base.tmp 2>&1; cd ~/Projects/herbs-download-manager && git worktree list; exit 86; }; "
+    fi
     kfile="$OUT/$m.k" rtpl="" rjob=""
     # A chunk it was running is stopped there by its command: the template with the number its KFILE holds.
     stop_remote() {
@@ -463,9 +471,9 @@ remote_lane() {
         if [ -n "$t" ]; then limit="--baseline skip --timeout $t"; else limit="--timeout-multiplier 3"; fi
         rout="$base.out$sep@K@"
         if [ "$kind" = windows ]; then
-            rtpl="cd /d $base && set TMP=$base.tmp&& set TEMP=$base.tmp&& set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
+            rtpl="${gone}cd /d $base && set TMP=$base.tmp&& set TEMP=$base.tmp&& set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
         else
-            rtpl="cd $base && TMPDIR=$base.tmp PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
+            rtpl="${gone}cd $base && TMPDIR=$base.tmp PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
         fi
         rm -f "$kfile"
         MUTANTS_OWNER=$$ python3 "$SLOT" run "$m" --who "mutants.sh $branch $m" -- \
@@ -493,7 +501,11 @@ remote_lane() {
             mv "$d/worker.log" "$OUT/$m-left.log"
             rm -rf "$d"
             rmdir "$OUT/claims/$k"
-            say "left the run: chunk $(( k + 1 ))/$chunks ended with exit $code there (see $OUT/$m-left.log); the others take it"
+            if [ "$code" = 86 ] && grep -q '^mutants: checkout gone: ' "$OUT/$m-left.log"; then
+                say "left the run: its checkout $base is gone (chunk $(( k + 1 ))/$chunks goes back; what was there and git worktree list: $OUT/$m-left.log)"
+            else
+                say "left the run: chunk $(( k + 1 ))/$chunks ended with exit $code there (see $OUT/$m-left.log); the others take it"
+            fi
             stop_remote
             rm -f "$kfile"
             trap - TERM INT HUP
