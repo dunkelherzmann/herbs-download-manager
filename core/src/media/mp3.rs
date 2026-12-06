@@ -452,6 +452,17 @@ mod tests {
         assert!(!panic_is_caught(), "nor after a caught one");
     }
 
+    #[test]
+    fn the_sources_bitrate_is_read_from_an_m4a_and_a_bare_adts_file() {
+        // ffprobe's packets: 225.3 kb/s and 130.4 kb/s. A bare ADTS file (an HLS stream's sound) has a floor too:
+        // without a time base `source_kbps` would give none (the Reviewer of #178).
+        let near = |k: Option<u32>, want: f64| k.is_some_and(|k| (f64::from(k) - want).abs() < want * 0.03);
+        let m4a = source_kbps(&sample("256k.m4a"));
+        assert!(near(m4a, 225.3), "{m4a:?}");
+        let adts = source_kbps(&sample("adts.aac"));
+        assert!(near(adts, 130.4), "{adts:?}");
+    }
+
     fn sample(name: &str) -> PathBuf {
         crate::test_crate_dir().join("tests/media/mp3").join(name)
     }
