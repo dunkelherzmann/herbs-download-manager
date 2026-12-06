@@ -1,5 +1,6 @@
-// android/scripts/test-app.sh and test-core.sh can run on the Linux worker (`--on linux`): the Mac's one emulator was
-// the crew's bottleneck (2026-12-06) while Linux, with KVM, sat idle. The run takes the emulator-linux slot, tests the
+// android/scripts/test-app.sh and test-core.sh can run on the Linux or Windows worker (`--on linux|windows`): the
+// Mac's one emulator was the crew's bottleneck (2026-12-06) while Linux (KVM) and Windows (WHPX) sat idle. On Windows
+// the shell is cmd: the run goes to Git's sh. The run takes the emulator-linux slot, tests the
 // pushed branch in a folder of its own on Linux through Master Control (mc-exec), and fails as the run there fails.
 // env.sh picks Linux's SDK, JDK 21, the x86_64 ABI and its own hdm-test emulator there. Stand-ins for mc-exec, slot.py,
 // uname and adb: no worker or emulator is needed.
@@ -25,14 +26,15 @@ const git = (cwd, ...args) => {
 };
 
 // What env.sh sets on a system that `uname -s` names.
-function envOn(system) {
+function envOn(system, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'android-env-'));
   try {
     const bin = join(dir, 'bin');
     exe(join(bin, 'uname'), `[ "$1" = -s ] && echo ${system} || echo x86_64`);
-    exe(join(bin, 'adb'), 'exit 0');
-    const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin` };
-    const r = spawnSync('sh', ['-c', `. '${join(ROOT, 'android/scripts/env.sh')}'; echo "$HDM_ABI|$HDM_AVD|$ANDROID_HOME|$JAVA_HOME|$HDM_CACHE"`], { env, encoding: 'utf8' });
+    exe(join(bin, 'adb'), '[ "$1" = push ] && echo "${MSYS_NO_PATHCONV:-converted}"; exit 0');
+    exe(join(bin, 'python'), 'echo "python $*"');
+    const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin`, ...extra };
+    const r = spawnSync('sh', ['-c', `. '${join(ROOT, 'android/scripts/env.sh')}'; echo "$HDM_ABI|$HDM_AVD|$ANDROID_HOME|$JAVA_HOME|$HDM_CACHE|$(python3 -V)|\${HDM_EMU_ARGS:-}|$(adb push a /data/local/tmp/b)"`], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim().split('|').map((v) => v.replace(env.HOME, '~'));
   } finally {
@@ -41,7 +43,7 @@ function envOn(system) {
 }
 
 test('env.sh on Linux: its SDK in ~/Android/Sdk, JDK 21, the x86_64 ABI, a phone-sized hdm-test (not the crew\'s 320x640 crew-test), ~/.cache', () => {
-  assert.deepEqual(envOn('Linux'), ['x86_64', 'hdm-test', '~/Android/Sdk', '/usr/lib/jvm/java-21-openjdk-amd64', '~/.cache']);
+  assert.deepEqual(envOn('Linux').slice(0, 5), ['x86_64', 'hdm-test', '~/Android/Sdk', '/usr/lib/jvm/java-21-openjdk-amd64', '~/.cache']);
 });
 
 test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
@@ -50,11 +52,23 @@ test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
   assert.match(jdk, /openjdk@21/);
 });
 
+test('env.sh in Windows\' Git sh: the SDK in %LOCALAPPDATA%, its JDK 21, x86_64, the crew-test Pixel 7, ~/.cache, python for python3', () => {
+  // Windows' python3 is the Microsoft Store's stand-in, which runs nothing.
+  // Its emulator draws in software: with the host's GPU the headless emulator stopped answering after a minute.
+  const [abi, avd, sdk, jdk, cache, py, emu] = envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local', JAVA_HOME: 'C:\\jdk-21' });
+  assert.deepEqual([abi, avd, sdk, jdk, cache, py, emu], ['x86_64', 'crew-test', '/c/Users/u/AppData/Local/Android/Sdk', 'C:\\jdk-21', '~/.cache', 'python -V', '-gpu swiftshader_indirect']);
+  assert.equal(envOn('Linux')[6], '', 'Linux and the Mac keep the emulator\'s own drawing');
+  // Git's sh rewrites an argument like /data/local/tmp/x into C:/Program Files/Git/data/local/tmp/x for a Windows
+  // program: adb pushed there, and the push of core/tests/media ran 24 minutes, then adb died of bad_alloc.
+  assert.equal(envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local' })[7], '1', 'adb gets the phone\'s paths as written (MSYS_NO_PATHCONV=1)');
+  assert.equal(envOn('Darwin')[6], '');
+});
+
 // A scratch clone whose branch `feat/x` is pushed to a bare origin (unless `pushed` is false: one more commit stays
 // local), with the scripts under test and stand-ins for mc-exec (answers `status`, prints `said`) and slot.py.
 // With `worker`, mc-exec runs the command for real in a stand-in worker home whose clone came from origin, the test
 // script swapped for `git rev-parse HEAD`, so the run shows which commit the worker's folder tested.
-function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false } = {}) {
+function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'android-on-linux-'));
   try {
     const repo = join(dir, 'repo');
@@ -85,7 +99,7 @@ function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0,
     const real = worker
       ? `case "$2" in *hdm-android-run*) HOME='${workerHome}' exec sh -c "$(printf '%s' "$2" | sed 's#sh android/scripts/test-[a-z]*\\.sh[^;]*;#git rev-parse HEAD;#')";; esac\n`
       : '';
-    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; esac\n${real}echo '${said}'\nexit ${status}`);
+    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; 'echo %TEMP%') echo 'C:\\Temp'; exit 0;; esac\n${real}echo '${said}'\nexit ${status}`);
     const home = join(dir, 'home');
     const slotCalls = join(dir, 'slot-calls');
     exe(join(home, '.agents/library/herberts-preferences/scripts/slot.py'), [
@@ -97,7 +111,7 @@ function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0,
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` };
     if (slotHeld) env.SLOT_HELD = '1';
     else delete env.SLOT_HELD;
-    const r = spawnSync('sh', [join(repo, 'android/scripts', script), '--on', 'linux', ...args], { cwd: repo, env, encoding: 'utf8', timeout: 30000 });
+    const r = spawnSync('sh', [join(repo, 'android/scripts', script), '--on', machine, ...args], { cwd: repo, env, encoding: 'utf8', timeout: 30000 });
     const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
     return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls), head: git(repo, 'rev-parse', 'HEAD') };
   } finally {
@@ -152,4 +166,71 @@ test('test-app.sh --on linux tests the pushed commit in its own folder on Linux,
 test('test-app.sh --on linux removes the last run\'s log on Linux first: a run that dies early brings no old log back', () => {
   const r = onLinux({ status: 1 });
   assert.match(r.mc.split('\n')[0], /rm -f \/tmp\/hdm-android-test-app\.log;.*git fetch/);
+});
+
+// The run that Windows' cmd hands to Git's sh: base64, past cmd's quoting.
+const shOnWindows = (line) => {
+  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -o pipefail -c "\[ \$\{#1\} -gt 0 \] && echo \$1 \| base64 -d \| sh" _ ([A-Za-z0-9+/=]+)$/);
+  assert.ok(m, line);
+  return Buffer.from(m[1], 'base64').toString();
+};
+
+test('test-app.sh --on windows runs the pushed branch in Git\'s sh on Windows, with its arguments, in the emulator-windows slot', () => {
+  const r = onLinux({ machine: 'windows', slotHeld: false, args: ['-Pa=b', "it's"] });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.slot, /^run emulator-windows /);
+  const run = shOnWindows(r.mc.split('\n').find((l) => l.includes('sh.exe')));
+  assert.match(run, /git fetch -q origin feat\/x/);
+  assert.match(run, new RegExp(`git checkout -q -f --detach ${r.head}`));
+  assert.match(run, /android\/scripts\/test-app\.sh '-Pa=b' 'it'\\''s'/);
+  // The Mac holds the slot: the run there takes none of its own.
+  assert.match(run, /SLOT_HELD=1/);
+  assert.match(r.mc, /--get C:\\Temp\\hdm-android-test-app\.log /);
+});
+
+// cmd stops a command line at 8191 characters, cutting its end. Split as Windows' C runtime splits one: "…" keeps
+// spaces, and a cut leaves the last quote open.
+const splitCmd = (line) => [...line.matchAll(/"([^"]*)"?|(\S+)/g)].map((x) => x[1] ?? x[2]);
+// Runs the line Windows' cmd would hand to Git's sh, with bash for sh.exe, in a scratch HOME.
+const runCut = (line) => {
+  const [, ...args] = splitCmd(line);
+  const home = mkdtempSync(join(tmpdir(), 'cut-run-'));
+  const res = spawnSync('bash', args, { env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+  rmSync(home, { recursive: true, force: true });
+  return res;
+};
+// A run cut on its way runs none of itself and fails, wherever the cut falls: in the encoded run, before it, or in
+// the command that decodes it; and a run whose decoded text is cut doesn't parse, so none of it runs.
+test('test-app.sh --on windows: a run cut on its way runs none of it and fails', () => {
+  const r = onLinux({ machine: 'windows' });
+  const line = r.mc.split('\n').find((l) => l.includes('sh.exe')).replace(/^windows /, '');
+  const [b64] = line.match(/[A-Za-z0-9+/=]{200,}/) ?? [];
+  assert.ok(b64, line);
+  const at = line.indexOf(b64);
+  for (const n of [at + Math.floor(b64.length / 2), at + 8, at, at - 6, line.indexOf(' -c ') + 12]) {
+    const res = runCut(line.slice(0, n));
+    assert.notEqual(res.status, 0, `cut at ${n} of ${line.length} passed: ${line.slice(0, n)}`);
+  }
+  // The decoded run cut after its first command, with a stand-in that leaves a mark.
+  const run = Buffer.from(b64, 'base64').toString();
+  const mark = join(mkdtempSync(join(tmpdir(), 'cut-mark-')), 'ran');
+  const first = run.indexOf('rm -f ');
+  assert.ok(first > 0, run);
+  const res = runCut(line.replace(b64, Buffer.from(`${run.slice(0, first)}touch '${mark}'; `).toString('base64')));
+  const ran = existsSync(mark);
+  rmSync(dirname(mark), { recursive: true, force: true });
+  assert.notEqual(res.status, 0, 'the cut run passed');
+  assert.ok(!ran, 'part of the cut run ran');
+});
+
+test('test-app.sh --on windows fails as the run on Windows fails', () => {
+  const r = onLinux({ machine: 'windows', status: 1, said: 'FAIL AboutTest.shows' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FAIL AboutTest\.shows/);
+});
+
+test('test-app.sh --on refuses a machine without a test emulator', () => {
+  const r = onLinux({ machine: 'mac' });
+  assert.equal(r.status, 2, r.out);
+  assert.equal(r.mc, '');
 });

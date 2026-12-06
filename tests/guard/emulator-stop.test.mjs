@@ -62,7 +62,8 @@ open(sys.argv[1], "w").write(str(os.getpid()))
 if not os.environ.get("STANDIN_UNLISTED"): open(sys.argv[2], "w").close()
 signal.signal(signal.SIGTERM, lambda *a: (time.sleep(3), sys.exit(0)))
 time.sleep(300)`;
-  exe(join(sdk, 'emulator/emulator'), `echo x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test`);
+  // `emulator -list-avds` (emulator.sh's AVD check) only lists, as the real one does.
+  exe(join(sdk, 'emulator/emulator'), `[ "$1" = -list-avds ] && { echo hdm-stop-test; exit 0; }\necho x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test`);
   exe(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), 'echo hdm-stop-test');
   const env = { HOME: home, HDM_AVD: 'hdm-stop-test', PATH: `/usr/bin:/bin:/usr/sbin:/sbin`, XDG_CACHE_HOME: join(home, '.cache') };
   const pid = () => (existsSync(state) ? Number(readFileSync(state, 'utf8').trim()) : 0);

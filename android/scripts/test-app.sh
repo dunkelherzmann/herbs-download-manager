@@ -4,7 +4,7 @@
 # `test-app.sh --on linux …` runs them on the Linux worker's emulator instead (on-worker.sh).
 set -u
 if [ "${1:-}" = --on ]; then
-    [ -n "${2:-}" ] || { echo "test-app: --on needs a machine (linux)" >&2; exit 2; }
+    [ -n "${2:-}" ] || { echo "test-app: --on needs a machine (linux or windows)" >&2; exit 2; }
     machine=$2
     shift 2
     exec sh "$(dirname "$0")/on-worker.sh" "$machine" test-app "$@"
