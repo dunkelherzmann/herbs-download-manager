@@ -23,14 +23,14 @@ TAR="$WORK/extension.tar"
 git -C "$ROOT" archive --format=tar origin/main extension >"$TAR"
 failed=0
 
-# Mac (here).
+# Mac (here). Its copies unpack in folders inside $WORK: a fresh WORK of their own, removed after, left the Windows
+# step's install.ps1 nowhere on a first run (2026-12-06).
 DEST="$HOME/Downloads/$NAME"
 if [ -d "$DEST" ]; then
     echo "mac: $VERSION already there"
 else
-    WORK="$(mktemp -d)"
-    tar -xf "$TAR" -C "$WORK" && mkdir -p "$HOME/Downloads" && mv "$WORK/extension" "$DEST" && echo "mac: $VERSION copied" || { echo "mac: FAILED"; failed=1; }
-    rm -rf "$WORK"
+    X="$WORK/mac" && mkdir "$X"
+    tar -xf "$TAR" -C "$X" && mkdir -p "$HOME/Downloads" && mv "$X/extension" "$DEST" && echo "mac: $VERSION copied" || { echo "mac: FAILED"; failed=1; }
 fi
 # The Edge Add-ons package beside it (what Partner Center takes: no `key`, no Firefox `background.scripts`, files at
 # the zip's top level). A zip made by hand from the folder fails the store's check (2026-11-25).
@@ -38,10 +38,9 @@ STORE="$HOME/Downloads/$NAME - Edge store.zip"
 if [ -f "$STORE" ]; then
     echo "mac: $VERSION Edge store zip already there"
 else
-    WORK="$(mktemp -d)"
-    tar -xf "$TAR" -C "$WORK" && PACKAGE="$STORE" SOURCE="$WORK/extension" sh "$ROOT/scripts/edge-store-package.sh" --zip-only >/dev/null \
+    X="$WORK/store" && mkdir "$X"
+    tar -xf "$TAR" -C "$X" && PACKAGE="$STORE" SOURCE="$X/extension" sh "$ROOT/scripts/edge-store-package.sh" --zip-only >/dev/null \
         && echo "mac: $VERSION Edge store zip copied" || { echo "mac: Edge store zip FAILED"; failed=1; }
-    rm -rf "$WORK"
 fi
 
 # Linux: its Downloads folder by xdg-user-dir.

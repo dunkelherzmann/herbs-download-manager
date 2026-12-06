@@ -1,0 +1,4 @@
+- [ ] **extension-everywhere.sh: a new version's first run fails on Windows** (*found* 2026-12-06, W1 after #174: "FileNotFoundError: … install.ps1", "windows: FAILED"; a second run copied it). The Mac copies replaced `$WORK` with a folder of their own and removed it, so the Windows step wrote its install.ps1 into a folder that no longer existed. Fixed: they unpack in folders inside `$WORK`. Fixed in #PR.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
