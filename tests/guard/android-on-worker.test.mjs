@@ -170,7 +170,7 @@ test('test-app.sh --on linux removes the last run\'s log on Linux first: a run t
 
 // The run that Windows' cmd hands to Git's sh: base64, past cmd's quoting.
 const shOnWindows = (line) => {
-  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -c "echo ([A-Za-z0-9+/=]+) \| base64 -d \| sh"$/);
+  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -o pipefail -c "echo ([A-Za-z0-9+/=]+) \| base64 -d \| sh"$/);
   assert.ok(m, line);
   return Buffer.from(m[1], 'base64').toString();
 };
@@ -186,6 +186,28 @@ test('test-app.sh --on windows runs the pushed branch in Git\'s sh on Windows, w
   // The Mac holds the slot: the run there takes none of its own.
   assert.match(run, /SLOT_HELD=1/);
   assert.match(r.mc, /--get C:\\Temp\\hdm-android-test-app\.log /);
+});
+
+// A run cut short on its way to Windows (cmd stops a command at 8191 characters) runs nothing and fails: Git's sh
+// reads the whole run before it starts it, and a cut one doesn't parse. Run here in a scratch HOME, with the line
+// Windows' cmd would hand to Git's sh (its options kept), cut after the run's first command.
+test('test-app.sh --on windows: a run cut on its way runs none of it and fails', () => {
+  const r = onLinux({ machine: 'windows' });
+  const line = r.mc.split('\n').find((l) => l.includes('sh.exe'));
+  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" (.*)-c "echo ([A-Za-z0-9+/=]+) \| base64 -d \| sh"$/);
+  assert.ok(m, line);
+  const run = Buffer.from(m[2], 'base64').toString();
+  const home = mkdtempSync(join(tmpdir(), 'cut-run-'));
+  const mark = join(home, 'ran');
+  // The cut keeps the start of the run, with a stand-in first command that leaves a mark.
+  const at = run.indexOf('rm -f ');
+  assert.ok(at > 0, run);
+  const cut = Buffer.from(`${run.slice(0, at)}touch '${mark}'; `).toString('base64');
+  const res = spawnSync('bash', [...m[1].split(' ').filter(Boolean), '-c', `echo ${cut} | base64 -d | sh`], { env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+  const ran = existsSync(mark);
+  rmSync(home, { recursive: true, force: true });
+  assert.notEqual(res.status, 0, 'the cut run passed');
+  assert.ok(!ran, 'part of the cut run ran');
 });
 
 test('test-app.sh --on windows fails as the run on Windows fails', () => {

@@ -54,8 +54,10 @@ if [ "$machine" = windows ]; then
     # cmd would mangle the run's quotes: it goes to Git's sh as base64. The Mac holds the slot, so the run there takes
     # none of its own (slot.py there would need a python3, which on Windows is the Store's stand-in). Git's sh keeps
     # /tmp in %TEMP%, where the log is fetched from.
-    run="$(printf 'SLOT_HELD=1; export SLOT_HELD; %s' "$run" | base64 | tr -d '\n')"
-    run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -c \"echo $run | base64 -d | sh\""
+    # The run is one { } block, so a run cut on its way (cmd stops a command at 8191 characters) doesn't parse and none
+    # of it runs; pipefail fails it when base64 can't decode it.
+    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s\n}\n' "$run" | base64 | tr -d '\n')"
+    run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -o pipefail -c \"echo $run | base64 -d | sh\""
     clean="exit 0"
     log="$(mc-exec windows 'echo %TEMP%' | tr -d '\r')\\hdm-android-$script.log"
 fi
