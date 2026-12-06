@@ -1,0 +1,4 @@
+- [ ] **Slow-mirror handoff: two handed off for different reasons in one tick can both open on the faster finished source** (*found in review* 2026-12-06, #151's Reviewer; low, from reading the code). One far slower than the live average (so not sent anywhere in particular) and one slow only against the finished sources: if the first picks first it can take the same source the second was sent to; the evening-out then moves one. The same can happen to two sent to a server whose refusal wait has just ended, which takes one of them.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
