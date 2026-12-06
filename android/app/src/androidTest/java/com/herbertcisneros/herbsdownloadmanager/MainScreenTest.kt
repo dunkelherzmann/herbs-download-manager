@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** The main screen (design/android/layout.md): list, chips, search, selection, Delete with Undo, the footer. */
@@ -464,7 +465,8 @@ class MainScreenTest : Base() {
         val offMain = java.util.concurrent.atomic.AtomicInteger()
         val seen = java.util.concurrent.atomic.AtomicInteger()
         val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
-            model.rows.collect {
+            // drop(1): the value a collector gets as it starts comes on the thread that starts it (this one).
+            model.rows.drop(1).collect {
                 seen.incrementAndGet()
                 if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) offMain.incrementAndGet()
             }
