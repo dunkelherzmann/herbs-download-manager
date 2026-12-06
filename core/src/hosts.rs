@@ -124,4 +124,33 @@ mod tests {
         a.forget();
         assert_eq!(Learned::open(Some(&dir)).get("example.com:443"), None);
     }
+
+    #[test]
+    fn a_limit_is_kept_for_a_week_then_forgotten() {
+        let dir = crate::scratch::Scratch::dir("hd-hosts-week");
+        let day = 24 * 60 * 60;
+        let stored = format!(
+            r#"{{"recent.example:443":{{"connections":3,"learned":{}}},"old.example:443":{{"connections":2,"learned":{}}}}}"#,
+            now() - 6 * day,
+            now() - 8 * day
+        );
+        std::fs::write(dir.join("host-limits.json"), stored).unwrap();
+        let limits = Learned::open(Some(&dir));
+        assert_eq!(limits.get("recent.example:443"), Some(3), "six days old is still within the week");
+        assert_eq!(limits.get("old.example:443"), None, "eight days old is past the week");
+        let hosts: Vec<String> = limits.all().into_iter().map(|(h, _)| h).collect();
+        assert_eq!(hosts, ["recent.example:443"], "the list drops limits past the week");
+    }
+
+    #[test]
+    fn a_limit_is_dated_when_learned() {
+        let limits = Learned::default();
+        let before = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        limits.learn("example.com:443", 0);
+        let after = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let all = limits.all();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].1.connections, 1, "a server takes one connection at least");
+        assert!((before..=after).contains(&all[0].1.learned), "learned at {}, not between {before} and {after}", all[0].1.learned);
+    }
 }
