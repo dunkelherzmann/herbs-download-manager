@@ -121,7 +121,7 @@ import java.io.File
 
 /**
  * The Downloads tab (layout.md): the title row with the status line and the queue button, the chips, the VPN note,
- * the list, then Search downloads and Browse over the button row (+ New Download in its middle slot).
+ * the list, then Search downloads over the button row (Browser · + New download · the tab button · ☰).
  */
 @Composable
 fun MainScreen(ui: Ui) {
@@ -170,12 +170,6 @@ fun MainScreen(ui: Ui) {
                     clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
                     modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
                 )
-                // Browse, a globe and its word: the labelled way into the browser [41, 103].
-                FilledTonalButton(onClick = { ui.go(Screen.Browse) }, modifier = Modifier.height(fieldButtonHeight()), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                    Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(t("main.browse"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
             }
         },
     ) { pad ->

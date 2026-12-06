@@ -129,15 +129,19 @@ fun TabsScreen(ui: Ui) {
     }
 }
 
-/** No page open (tabs-more.png): Downloads is the middle slot, and + opens a page. */
+/** No page open (tabs-more.png), drawn like No incognito tabs: Downloads is the middle slot, and + opens a page. */
 @Composable
 private fun NoOpenTabs() {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(top = 96.dp).testTag("no-open-tabs"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(t("tabs.noOpenTabs"), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
+        Box(Modifier.size(80.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(TabsIcon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(t("tabs.noOpenTabs"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(12.dp))
         Text(t("tabs.noOpenTabsLine"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
@@ -186,6 +190,21 @@ private fun Circle(icon: ImageVector, label: String, tip: String, enabled: Boole
             Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = if (enabled) on else on.copy(alpha = 0.38f))
         }
     }
+}
+
+/** No open tabs' sign: two stacked tabs, Close All's without its ✕. */
+private val TabsIcon: ImageVector by lazy {
+    ImageVector.Builder("Tabs", 24.dp, 24.dp, 24f, 24f).apply {
+        val ink = androidx.compose.ui.graphics.SolidColor(Color.Black)
+        path(stroke = ink, strokeLineWidth = 1.7f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+            moveTo(7.5f, 6f); lineTo(7.5f, 4.5f); quadTo(7.5f, 3f, 9f, 3f); lineTo(19.5f, 3f); quadTo(21f, 3f, 21f, 4.5f)
+            lineTo(21f, 15f); quadTo(21f, 16.5f, 19.5f, 16.5f); lineTo(18f, 16.5f)
+        }
+        path(stroke = ink, strokeLineWidth = 1.7f) {
+            moveTo(4.5f, 7.5f); lineTo(15f, 7.5f); quadTo(16.5f, 7.5f, 16.5f, 9f); lineTo(16.5f, 19.5f); quadTo(16.5f, 21f, 15f, 21f)
+            lineTo(4.5f, 21f); quadTo(3f, 21f, 3f, 19.5f); lineTo(3f, 9f); quadTo(3f, 7.5f, 4.5f, 7.5f); close()
+        }
+    }.build()
 }
 
 /** Close All's sign: two stacked tabs with an ✕ on the front one, apart from a row's plain ✕. */

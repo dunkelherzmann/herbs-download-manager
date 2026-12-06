@@ -1407,7 +1407,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
   Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
   ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
-  Search downloads and Browser, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
+  Search downloads, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito
   tabs and New incognito tab; holding it, from either home, switches between your tabs and the incognito ones. Back

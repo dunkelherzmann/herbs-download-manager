@@ -139,9 +139,9 @@ fun TitleRow(
         ) {
             start?.invoke()
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                if (subtitle == null) Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle == null) Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {
-                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                    Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     // More lines at the largest text sizes, where one can't hold it: the row grows with them.
                     val style = LocalTextStyle.current.copy(fontSize = 12.5.sp, lineHeight = 15.sp)
                     val color = MaterialTheme.colorScheme.onSurfaceVariant
