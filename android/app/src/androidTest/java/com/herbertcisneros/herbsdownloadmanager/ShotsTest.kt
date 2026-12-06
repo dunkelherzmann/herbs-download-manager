@@ -563,7 +563,9 @@ class ShotsTest : Base() {
         statusBar()
         // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
         model.stopQueue()
-        val paused = model.rows.value.first { it.status.isRunning }.id
+        // The tooltips' waits can let every download finish first: then one more is started to pause.
+        val paused = model.rows.value.firstOrNull { it.status.isRunning }?.id
+            ?: addDirect("$L/slow.bin").also { id -> waitUntil { model.rows.value.first { it.id == id }.status.isRunning } }
         model.pause(listOf(paused))
         addDirect("$L/no-such-file.bin")
         addDirect("$L/slow.bin", start = false)
