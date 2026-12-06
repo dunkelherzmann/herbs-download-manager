@@ -720,7 +720,7 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
     through `content.js` and the background script to `hdm`, whose `feed` command stores it in the download's
     `.hdparts` folder (asked again for a minute while the app opens or the download hasn't started); at the end the
     app joins the picture and audio into one MP4, as any stream's. The YouTube tab must stay open until it's done.
-  - Pause or Cancel in the app tells the page to stop. A fed download can't continue where it stopped (its pieces
+  - Pause, Cancel or Delete in the app tells the page to stop, also before the download has begun. A fed download can't continue where it stopped (its pieces
     come only from its page): resumed, or when the page sends nothing for 90 seconds (its tab was closed), it fails
     with "The browser stopped sending it: download it again from its page". YouTube's own errors are shown as they
     come ("YouTube refused the stream (403).").

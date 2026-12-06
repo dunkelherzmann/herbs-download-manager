@@ -6,7 +6,7 @@
 //! as WhatsApp Web plays them) is fed the same way under an id starting with `WHOLE`: its pieces, all on track 0, are
 //! the file as it is, saved without joining.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -54,6 +54,28 @@ struct State {
 }
 
 static FEEDS: LazyLock<Mutex<HashMap<String, Arc<Feed>>>> = LazyLock::new(Default::default);
+/// Fed downloads paused or deleted before their engine began, so before they had a feed: the browser's pieces are told
+/// to stop at once instead of to wait (it would keep offering them for a minute). Each leaves when its download runs.
+static STOPPED_EARLY: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// A fed download was paused or deleted: if it has no feed yet, the browser's pieces are told to stop (one that runs
+/// stops its own feed). Does nothing for other links.
+pub fn stop(url: &str) {
+    if !is_feed_link(url) {
+        return;
+    }
+    let (id, _) = parse(url);
+    if !FEEDS.lock().unwrap().contains_key(&id) {
+        STOPPED_EARLY.lock().unwrap().insert(id);
+    }
+}
+
+/// A fed download was started again: until its engine begins, the browser's pieces wait instead of stopping.
+pub fn started(url: &str) {
+    if is_feed_link(url) {
+        STOPPED_EARLY.lock().unwrap().remove(&parse(url).0);
+    }
+}
 
 /// Whether a link is a fed download's.
 pub fn is_feed_link(url: &str) -> bool {
@@ -118,7 +140,9 @@ pub fn put(id: &str, track: usize, init: bool, data: &[u8]) -> Result<(), String
     if track > 3 {
         return Err(crate::language::text("media.feed.noTrack"));
     }
-    let Some(feed) = FEEDS.lock().unwrap().get(id).cloned() else { return Err(WAITING.into()) };
+    let Some(feed) = FEEDS.lock().unwrap().get(id).cloned() else {
+        return Err(if STOPPED_EARLY.lock().unwrap().contains(id) { STOPPED } else { WAITING }.into());
+    };
     let mut state = feed.state.lock().unwrap();
     if state.stopped || state.failed.is_some() {
         return Err(STOPPED.into());
@@ -185,6 +209,7 @@ pub async fn run(url: &str, folder: &Path, name: &str, choice: &super::StreamCho
         expected: AtomicU64::new(0),
         state: Mutex::new(State { last: Some(Instant::now()), ..Default::default() }) });
     FEEDS.lock().unwrap().insert(id.clone(), feed.clone());
+    STOPPED_EARLY.lock().unwrap().remove(&id);
     let forget = || {
         FEEDS.lock().unwrap().remove(&id);
     };
