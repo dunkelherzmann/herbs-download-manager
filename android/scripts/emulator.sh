@@ -1,13 +1,14 @@
 #!/bin/sh
-# Starts the headless test emulator (no window on the Mac's screen), creating it the first time, and waits until
-# Android has booted. `emulator.sh stop` shuts it down.
+# Starts the headless test emulator (no window on the screen; env.sh's HDM_AVD, hdm-test: arm64 on the Mac, x86_64
+# with KVM on the Linux worker), creating it the first time as a Pixel 8, and waits until Android has booted.
+# `emulator.sh stop` shuts it down.
 set -eu
 cd "$(dirname "$0")/../.."
 . android/scripts/env.sh
-avd=hdm-test image="system-images;android-36;google_apis;arm64-v8a"
+avd=$HDM_AVD image="system-images;android-36;google_apis;$HDM_ABI"
 if [ "${1:-}" = stop ]; then [ -z "${ANDROID_SERIAL:-}" ] || adb emu kill >/dev/null 2>&1 || true; exit 0; fi
 if [ -n "${ANDROID_SERIAL:-}" ]; then echo "emulator: already running ($ANDROID_SERIAL)"; exit 0; fi
-[ -d "$ANDROID_HOME/system-images/android-36" ] || sdkmanager "$image"
+[ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
 avdmanager list avd -c | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
 mkdir -p .build
 nohup emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot > .build/emulator.log 2>&1 &

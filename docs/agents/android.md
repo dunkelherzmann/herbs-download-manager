@@ -54,6 +54,17 @@
 - **Tests use the phone's real folders**: the list and the Trash in the app's internal storage, downloads on shared
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
+- **The Linux worker's emulator** (2026-12-06; the Mac's one emulator was the crew's bottleneck): `test-app.sh --on
+  linux …` and `test-core.sh --on linux` (`android/scripts/on-worker.sh`) take the `emulator-linux` slot, then through
+  Master Control (`mc-exec`) test the branch as pushed to origin (a commit not pushed yet is refused) in
+  `~/.cache/hdm-android-run` on Linux, a worktree of its clone kept between runs so Gradle and cargo build only what
+  changed, and exit as the run there exits; its log comes back as `android/app/build/test-app-linux.log`. There
+  `env.sh` picks `~/Android/Sdk` (platform-tools, emulator, cmdline-tools 24 (10.0 knew no `pixel_8`), build-tools
+  36, NDK 28.2.13676358, the android-36 google_apis x86_64 image), Ubuntu's JDK 21 and the x86_64 ABI (`HDM_ABI`: `build-core.sh`, `test-core.sh` and the
+  app's `abiFilters` follow it; arm64 stays the default everywhere else) and its own AVD `hdm-test`, a Pixel 8 like the
+  Mac's that `emulator.sh` makes the first time (KVM; not the crew's 320x640 `crew-test`, too small for the tests); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
+  split a longer run by class. Pictures (`shots.sh`) and the release-build check stay on the Mac's arm64 emulator,
+  as phones are arm64.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on

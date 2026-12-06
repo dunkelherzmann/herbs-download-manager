@@ -23,7 +23,7 @@ const ONE_TEST = `<testsuite><testcase classname="com.x.AboutTest" name="shows"/
 
 // gradle: what the stand-in Gradle writes to its log; xml: the results it leaves (none when absent); installed: the
 // version code `adb shell dumpsys package` reports (none when absent).
-function run({ gradleLog = '', gradleStatus = 0, xml, installed }) {
+function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'test-app-'));
   try {
     const app = join(dir, 'android/app');
@@ -47,8 +47,11 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed }) {
       installed === undefined ? '' : `case "$*" in *"dumpsys package"*) printf 'Packages:\\r\\n    versionCode=${installed} minSdk=26 targetSdk=36\\r\\n';; esac`,
     ].join('\n'));
     const home = join(dir, 'home');
-    mkdirSync(join(home, 'Library/Caches'), { recursive: true });
+    // On Linux (env.sh's HDM_CACHE) there is no ~/Library/Caches: the lock goes in ~/.cache.
+    if (cache) mkdirSync(join(home, '.cache'), { recursive: true });
+    else mkdirSync(join(home, 'Library/Caches'), { recursive: true });
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, SLOT_HELD: '1' };
+    if (cache) env.HDM_CACHE = join(home, '.cache');
     const r = spawnSync('sh', [join(dir, 'android/scripts/test-app.sh')], { env, encoding: 'utf8', timeout: 30000 });
     return { status: r.status, out: r.stdout + r.stderr, adb: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   } finally {
@@ -90,4 +93,9 @@ test('a failed test still fails the run', () => {
   const r = run({ xml, gradleStatus: 1 });
   assert.notEqual(r.status, 0, r.out);
   assert.match(r.out, /FAIL AboutTest\.shows/);
+});
+
+test('on Linux the emulator lock goes in env.sh\'s cache folder (there is no ~/Library/Caches)', () => {
+  const r = run({ xml: ONE_TEST, cache: true });
+  assert.equal(r.status, 0, r.out);
 });
