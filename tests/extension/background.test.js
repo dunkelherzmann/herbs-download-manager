@@ -289,6 +289,11 @@ test("the same page at a tidied address keeps its list: TikTok drops a parameter
   assert.equal((await b.items()).length, 1, "a parameter taken off: the same page");
   await update(`${video}?is_from_webapp=1#comments`);
   assert.equal((await b.items()).length, 1, "its #part changed: the same page");
+  await update(`${video}?is_from_webapp=1#/video/2`);
+  assert.equal((await b.items()).length, 0, "a #/ route: another page");
+  await b.respond({ url: "https://v16-webapp-prime.tiktok.com/video/tos/a/?mime_type=video_mp4", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5579165" }) });
+  await update(`${video}?is_from_webapp=1#/video/2`);
+  assert.equal((await b.items()).length, 1);
   await update(`${video}?is_from_webapp=1&lang=en`);
   assert.equal((await b.items()).length, 0, "a parameter added: another page");
   await b.respond({ url: "https://cdn.example.com/m.mpd" });

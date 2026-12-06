@@ -771,12 +771,15 @@ api.tabs.onRemoved.addListener((id) => {
 });
 // The same page at a tidied address: only query parameters taken off, or its #part changed. TikTok drops
 // `&sender_device=pc` from a video's address a moment after its player fetched the video, which emptied the list and
-// left its button nothing to download (Herbert, 2026-12-06). A parameter added or changed (YouTube's ?v=) is another page.
+// left its button nothing to download (Herbert, 2026-12-06). A parameter added or changed (YouTube's ?v=), or a #/ route,
+// is another page.
 function samePage(before, now) {
   try {
     const a = new URL(before);
     const b = new URL(now);
     if (a.origin !== b.origin || a.pathname !== b.pathname) return false;
+    // A #part that is a route of the page's own (#/video/2) names another page.
+    if (a.hash !== b.hash && (a.hash.startsWith("#/") || b.hash.startsWith("#/"))) return false;
     for (const key of new Set(b.searchParams.keys())) {
       if (String(a.searchParams.getAll(key)) !== String(b.searchParams.getAll(key))) return false;
     }
