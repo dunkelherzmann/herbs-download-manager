@@ -205,7 +205,8 @@ fn saved_as(mut c: crate::media::StreamChoice) -> crate::media::StreamChoice {
 
 /// The name a stream is joined under, from the name it was asked for: sound only as `.m4a` (`.mp3` when the sound is
 /// MP3, once it's joined), MP3 as `.mp3`, MKV as `.mkv`, a section named after the part it holds, fitted to the folder
-/// (§5.6). A name that is already the saved one (Keep Both's numbered name) stays as it is.
+/// (§5.6), a long one shortened before its part so the part stays. A name that is already the saved one (Keep Both's
+/// numbered name) stays as it is.
 fn stream_saved_name(name: &str, c: &crate::media::StreamChoice, folder: &Path) -> String {
     let c = saved_as(c.clone());
     let name = if c.mp3 {
@@ -219,7 +220,9 @@ fn stream_saved_name(name: &str, c: &crate::media::StreamChoice, folder: &Path) 
     };
     let name = match c.section {
         Some((from, to)) if !name.contains(&format!("({}\u{2013}{})", crate::media::clock(from), crate::media::clock(to))) => {
-            crate::media::section_name(&name, (from, to))
+            // Fitted after, a long title would lose its part (cut from the end), and Keep Both's name would get it again.
+            let over = crate::media::section_name(&name, (from, to)).len().saturating_sub(crate::names::room(folder));
+            crate::media::section_name(&crate::names::shorten(&name, over), (from, to))
         }
         _ => name,
     };
@@ -580,7 +583,7 @@ impl Manager {
         let wanted = name.map(str::to_string).unwrap_or_else(|| name_from_url(url));
         // A stream is saved under the name of its format (`Rain.mkv` from `Rain.mp4`): that's the name a clash is
         // about, the file Replace puts away and the one Keep Both numbers.
-        let saved = if stream || crate::media::download::is_stream_link(url) { self.saved_name(url, name, folder, true, choice) } else { wanted.clone() };
+        let saved = self.saved_name(url, name, folder, stream, choice);
         let slots = self.inner.slots.lock().unwrap();
         let name_of = |e: &Entry| e.name.clone().unwrap_or_else(|| name_from_url(&e.url));
         let unfinished = |s: &&Slot| s.entry.status != Status::Finished && output_of(s.entry.choice.as_ref()) == format;

@@ -748,6 +748,61 @@ fn an_add_session_asks_about_the_name_a_stream_is_saved_under() {
 }
 
 #[test]
+fn a_long_titled_section_keeps_its_part_and_the_name_keep_both_showed() {
+    use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
+    let dir = folder("addflow-long-section");
+    let files = dir.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let part = "(0m00s\u{2013}1m00s)";
+    let link = |n: u32| PendingLink {
+        url: format!("http://127.0.0.1:9/long/{n}.m3u8"),
+        name: Some(format!("{}.mp4", "Rain ".repeat(60))),
+        stream: true,
+        choice: Some(StreamChoice { mkv: true, section: Some((0, 60)), ..Default::default() }),
+        ..Default::default()
+    };
+    let mut session = AddSession::new(&m, vec![link(1)], &files, 4, false);
+    let Step::Done(_) = session.step(&m) else { panic!("asked about a free name") };
+    let saved = m.rows()[0].name.clone();
+    assert!(saved.ends_with(&format!(" {part}.mkv")), "the part is kept, the title shortened: {saved}");
+    assert!(saved.len() <= 230, "{saved}");
+    let mut session = AddSession::new(&m, vec![link(2)], &files, 4, false);
+    let Step::Ask(question) = session.step(&m) else { panic!("not asked about {saved}") };
+    assert_eq!(question.name, saved);
+    let shown = question.clash.kept_name.clone();
+    session.answer(&m, Choice::KeepBoth, false);
+    let Step::Done(_) = session.step(&m) else { panic!() };
+    assert_eq!(m.rows()[0].name, shown, "Keep Both saves it under the name it showed");
+    assert_eq!(shown.matches(part).count(), 1, "{shown}");
+}
+
+#[test]
+fn a_stream_is_known_by_its_flag_or_its_address() {
+    use hd_core::addflow::{AddSession, PendingLink, Step};
+    // Marked as a stream with an address that doesn't say so, or a playlist's address not marked: either way the
+    // question is about the name the stream is saved under.
+    for (i, (url, stream)) in [("http://127.0.0.1:9/a/master", true), ("http://127.0.0.1:9/b/rain.m3u8", false)].into_iter().enumerate() {
+        let dir = folder(&format!("addflow-stream-kind-{i}"));
+        let files = dir.join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("Rain.mkv"), b"TEST video already here").unwrap();
+        let m = Manager::open(&dir).unwrap();
+        let link = PendingLink {
+            url: url.into(),
+            name: Some("Rain.mp4".into()),
+            stream,
+            choice: Some(StreamChoice { mkv: true, ..Default::default() }),
+            ..Default::default()
+        };
+        assert_eq!(m.saved_name(url, Some("Rain.mp4"), &files, stream, link.choice.as_ref()), "Rain.mkv", "{url}");
+        let mut session = AddSession::new(&m, vec![link], &files, 4, false);
+        let Step::Ask(question) = session.step(&m) else { panic!("{url}: not asked about Rain.mkv") };
+        assert_eq!(question.name, "Rain.mkv", "{url}");
+    }
+}
+
+#[test]
 fn link_files_are_read_as_text_and_binary_files_are_refused() {
     let dir = folder("linkfiles");
     let utf16: Vec<u8> = [0xFF, 0xFE].into_iter().chain("see https://example.com/a.zip".encode_utf16().flat_map(|u| u.to_le_bytes())).collect();

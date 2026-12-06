@@ -184,7 +184,8 @@ not a clash: it becomes its mirror (§7.1 M5).
 
 A stream saved in a format other than its link's (MKV, sound only as `.m4a`, MP3, a section) is asked about the
 name it is saved under (`Rain.mkv`), not the link's (`Rain.mp4`): Replace puts away the file of that name, and Keep
-Both numbers it.
+Both numbers it. A section's name too long for the folder keeps its part (`(0m00s–1m00s)`): the title before it is
+shortened.
 
 ### 5.7 Import Links
 
