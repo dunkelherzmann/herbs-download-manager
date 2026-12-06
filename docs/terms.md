@@ -5,7 +5,8 @@ the apps that do the same job use, or the industry standard where they differ. N
 HDM's words in `core/languages/en.json` and `es.json` (shared by Android and parts of the desktop), the desktop's
 `app/src/text/` (menus, windows, Settings) and the extension's pop-up and options page against those apps.
 
-"Keep" means the word already matches. "Change" is a proposal: no string changes in this PR.
+"Keep" means the word already matches. "Change" is approved and lands as one rename PR after #175 and #177; this
+PR changes no strings. Verdicts by the Commander in Herbert's name, 2026-12-06.
 
 ## Sources (all read 2026-12-06)
 
@@ -46,11 +47,11 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 | Properties / Propiedades | desktop menu, Android | IDM, JD, AB Properties / Propiedades | keep |
 | Info, Connections, Mirrors, Options (its tabs) | Properties | AB Info; PD Threads, Mirrors | keep |
 | Name, Status, Size, Speed, Time Left, Date Added, Date Finished, Location | columns | AB the same eight; JD ETA, Added Date, Finished Date | keep |
-| Note / Nota (a download's own text) | desktop, Android | IDM Description (its column and Properties); JD Comment / Comentario | **change** to Description / Descripción (IDM's word, in its main list) |
+| Note / Nota (a download's own text) | desktop, Android | IDM Description (its column and Properties); JD Comment / Comentario | **change** (approved) to Description / Descripción (IDM's word, in its main list) |
 | Open With / Show in Finder, Show in Folder | desktop | AB Open With; CR Show in folder, Show in Finder; FF the same | keep |
 | Copy Link / Copiar enlace | all | AB Copy link / Copiar enlace; FF Copy Download Link | keep |
-| Delete the files for good / Remove only the entries | Android delete question | FDM only remove from list; AB Also delete file from disk; FF Remove From History | **change** "Remove only the entries" to "Remove from list only" / "Quitar solo de la lista" |
-| Main Menu / Menú principal (☰) | desktop header, Android bar | AB Menu / Menú | **change** to Menu / Menú |
+| Delete the files for good / Remove only the entries | Android delete question | FDM only remove from list; AB Also delete file from disk; FF Remove From History | **change** (approved) "Remove only the entries" to "Remove from list only" / "Quitar solo de la lista" |
+| Main Menu / Menú principal (☰) | desktop header, Android bar | AB Menu / Menú | kept: "Main Menu" is his name for ☰ in all his apps (product.md, new-project.md) |
 | Quit / Exit | desktop | each system's own word; AB Exit on Windows | keep |
 
 ## Adding downloads
@@ -75,18 +76,18 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 | Settings / Ajustes | all | AB Settings / Ajustes; JD Settings; IDM Options | keep |
 | Connections per download / Conexiones por descarga | Settings, Properties | IDM connections; JD Max. Chunks per Download, Chunks/Connections / Conexiones; PD Maximum thread count; AB Thread Count / Partes; 1DM parts | keep (IDM and JD) |
 | Connections per server | Settings | IDM's Connection tab sets connections per server in its Exceptions list | keep |
-| Downloads at once / Descargas simultáneas | Settings | AB Maximum Concurrent Downloads / Máximo número de descargas simultáneas; FDM Maximum number of simultaneous downloads; IDM "Download N files at the same time"; 1DM simultaneous downloads | **change** English to "Simultaneous downloads" (Spanish already matches) |
+| Downloads at once / Descargas simultáneas | Settings | AB Maximum Concurrent Downloads / Máximo número de descargas simultáneas; FDM Maximum number of simultaneous downloads; IDM "Download N files at the same time"; 1DM simultaneous downloads | **change** (approved) English to "Simultaneous downloads" (Spanish already matches) |
 | Speed limit / Límite de velocidad | Settings, Properties | AB, JD Speed Limit / Límite de velocidad; 1DM Speed limiter; FDM Traffic Limits | keep |
 | Retries per source / Reintentos por origen | Settings | IDM Number of retries for each file; AB Maximum Download Retries | keep (per source is what it counts) |
 | Server limits | Settings | no app shows learned limits; AB Per Host Settings are typed by hand | keep (no match) |
-| Watch the clipboard for links | desktop Settings | IDM URL clipboard monitoring; JD Clipboard Observer | **change** to "Monitor the clipboard for links" (IDM) |
+| Watch the clipboard for links | desktop Settings | IDM URL clipboard monitoring; JD Clipboard Observer | **change** (approved) to "Monitor the clipboard for links" (IDM) |
 | Show a notification when a download finishes | Settings | IDM Download Complete dialog; AB Show Download Completion Dialog | keep |
 | Keep the server's date | Settings | AB Use Server's Last-Modified Time | keep (plain words for the same thing) |
 | Scheduler / Programador | Settings | IDM, AB Scheduler; AB Programador; 1DM Download scheduler | keep |
 | Start the queue at, Stop the queue at | Settings | IDM Start download at, Stop download at; AB Auto Start Time, Auto Stop Time | keep |
 | When the queue is done: Do nothing, Quit, Sleep, Shut down | Settings | IDM Turn off computer when done; AB On Completion, Shutdown System On Completion | keep |
 | Only on Wi-Fi / Solo con Wi-Fi | Android | 1DM Wifi only download; ADM downloading only through Wi-Fi | keep |
-| Sign-ins / Inicios de sesión (saved user names, passwords, cookies) | Settings | IDM Site Logins; FDM Site Manager; JD Accounts | **change** English to "Site Logins" (IDM); Spanish stays |
+| Sign-ins / Inicios de sesión (saved user names, passwords, cookies) | Settings | IDM Site Logins; FDM Site Manager; JD Accounts | **change** (approved) English to "Site Logins" (IDM); Spanish stays |
 | Administrator Password | Settings | his rule (no Keychain); no download manager has one | keep |
 | Browser extension, Show Extension Folder | desktop Settings | IDM, AB Browser Integration | keep (it is the extension itself) |
 
@@ -96,7 +97,7 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 |---|---|---|---|
 | Compressed, Documents, Music, Pictures, Video, Programs, Other | sidebar, Android | AB Compressed, Programs, Videos, Music, Pictures, Documents; IDM Music, Video, Programs, Documents | keep |
 | Picture / Imagen (one item) | Found, media kind | JD Image / Imagen | keep (Pictures is AB's category) |
-| Sound / Sonido (one item, badge SOUND) | Found, extension, media kind | JD Audio File / Archivo de sonido; FDM Audio & video; 1DM, ADM music | **change** English to Audio (AUDIO, "Audio only", "AAC audio", "MP3 audio", "Audio language"); Spanish Sonido stays (JD) |
+| Sound / Sonido (one item, badge SOUND) | Found, extension, media kind | JD Audio File / Archivo de sonido; FDM Audio & video; 1DM, ADM music | **change** (approved) English to Audio (AUDIO, "Audio only", "AAC audio", "MP3 audio", "Audio language"); Spanish Sonido stays (JD) |
 | Video stream / Transmisión de video, Streamed video | Found, Settings | 1DM HTTP Live Streaming; no app names the setting | keep |
 | Video stream quality, Highest | Settings, extension | no surveyed app shows the words | keep (no match) |
 
@@ -106,7 +107,7 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 |---|---|---|---|
 | Download this video with Herb's Download Manager | the page button | FDM Download video with FDM; IDM's video download panel | keep |
 | Files on this page, Found on this page | pop-up, Android | no surveyed app names the list | keep (no match) |
-| Take downloads (the pop-up switch) | pop-up | IDM "file types that will be taken over from a browser", "take over all downloads"; AB Accept downloads from browsers; ADM interception of links | **change** to "Take over downloads" (IDM) |
+| Take downloads (the pop-up switch) | pop-up | IDM "file types that will be taken over from a browser", "take over all downloads"; AB Accept downloads from browsers; ADM interception of links | **change** (approved) to "Take over downloads" (IDM) |
 | Naming Rules | extension options | JD's Packagizer rules (its own name, not a general word) | keep (no match) |
 | Download as, Quality | pop-up | no surveyed app | keep (no match) |
 
@@ -114,25 +115,23 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 
 | Our word | Where | What the industry says | Verdict |
 |---|---|---|---|
-| Browse / Navegar (the destination) | Android | AB Browser / Navegador; 1DM Built-in web browser; ADM Built-in ADM Browser | **change** to Browser / Navegador |
-| Favorites / Favoritos | Android | AB Bookmarks / Marcadores; 1DM, ADM bookmarks; CR Bookmarks | **change** to Bookmarks / Marcadores |
+| Browse / Navegar (the destination) | Android | AB Browser / Navegador; 1DM Built-in web browser; ADM Built-in ADM Browser | **change** (approved) to Browser / Navegador |
+| Favorites / Favoritos | Android | AB Bookmarks / Marcadores; 1DM, ADM bookmarks; CR Bookmarks; Edge Favorites / Favoritos | kept: matches Edge, the browser it follows |
 | History / Historial | Android | AB, 1DM, ADM History | keep |
 | Incognito / Incógnito | Android | 1DM Incognito browsing mode; CR Incognito | keep |
 | New Tab / Nueva pestaña, Tabs | Android | AB New Tab / Nueva pestaña, Tabs / Pestañas | keep |
 | HTTPS-Only Mode / Modo solo HTTPS | Android Settings | FF HTTPS-Only Mode | keep |
 
-## Changes proposed
+## Changes approved
 
 1. Note → Description / Descripción (IDM).
-2. Main Menu → Menu / Menú (AB).
-3. Downloads at once → Simultaneous downloads (AB, FDM, 1DM).
-4. Watch the clipboard for links → Monitor the clipboard for links (IDM).
-5. Sign-ins → Site Logins (IDM), English only.
-6. Sound → Audio (JD), English only.
-7. Take downloads → Take over downloads (IDM).
-8. Remove only the entries → Remove from list only / Quitar solo de la lista (FDM).
-9. Browse → Browser / Navegador (AB, 1DM, ADM), Android.
-10. Favorites → Bookmarks / Marcadores (AB, 1DM, ADM, CR), Android.
+2. Downloads at once → Simultaneous downloads (FDM, 1DM, AB's Spanish; AB's English says Concurrent).
+3. Watch the clipboard for links → Monitor the clipboard for links (IDM).
+4. Sign-ins → Site Logins (IDM), English only.
+5. Sound → Audio (JD), English only.
+6. Take downloads → Take over downloads (IDM).
+7. Remove only the entries → Remove from list only / Quitar solo de la lista (FDM).
+8. Browse → Browser / Navegador (AB, 1DM, ADM), Android.
 
-Each change also renames the word in hover texts, messages, the spec and the help. None is made here: #175 and #177 are
-open on `en.json` and `extension/`.
+Each rename also covers the word in hover texts, messages, the spec and the help, in one PR after #175 and #177 merge
+(they are open on `en.json` and `extension/`).
