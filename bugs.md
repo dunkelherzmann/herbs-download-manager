@@ -551,8 +551,8 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **A check stopped as it starts its run on a worker can miss it** (*found in review* 2026-12-06, #149's Reviewer; low). A TERM that reaches only `scripts/check-worker.sh` just after it launched `mc-exec`, before Master Control lists the job, finds nothing to stop and frees the slot; the surviving `mctl` call can still start the run. The next check holding the slot stops it. Look a second time after a moment when no job matches.
-  - [ ] Mac
+- [x] **A check stopped as it starts its run on a worker can miss it** (*found in review* 2026-12-06, #149's Reviewer; low). A TERM that reaches only `scripts/check-worker.sh` just after it launched `mc-exec`, before Master Control lists the job, finds nothing to stop and frees the slot; the surviving `mctl` call can still start the run. The next check holding the slot stops it. Look a second time after a moment when no job matches.
+  - [x] Mac
 - [ ] **Slow-mirror handoff: two handed off for different reasons in one tick can both open on the faster finished source** (*found in review* 2026-12-06, #151's Reviewer; low, from reading the code). One far slower than the live average (so not sent anywhere in particular) and one slow only against the finished sources: if the first picks first it can take the same source the second was sent to; the evening-out then moves one. The same can happen to two sent to a server whose refusal wait has just ended, which takes one of them.
   - [ ] Mac
   - [ ] Linux
