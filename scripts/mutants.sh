@@ -225,13 +225,16 @@ release() {
     holding=""
 }
 # DIR: adds a chunk's results and logs to the run's, one chunk at a time (the workers' lanes add theirs meanwhile).
+# A chunk is added once: the mark is made under the lock, so a stop that calls this again for it adds nothing.
 add_results() {
     lock
+    if [ -f "$1/added" ]; then release; return; fi
     for list in caught missed timeout unviable; do
         [ -f "$1/mutants.out/$list.txt" ] && cat "$1/mutants.out/$list.txt" >>"$R/$list.txt"
     done
     [ -f "$1/run.log" ] && cat "$1/run.log" >>"$OUT/run.log"
     [ -f "$1/memory.log" ] && cat "$1/memory.log" >>"$OUT/memory.log"
+    : >"$1/added"
     release
 }
 # The Mac's chunk: after it, and on the way out of a stopped one (the one its mac.k names).
@@ -239,7 +242,6 @@ collect() {
     [ -z "$pending" ] && ck="$(knum "$OUT/mac.k")" && pending="$OUT/chunks/$ck"
     [ -n "$pending" ] || return 0
     add_results "$pending"
-    # Gone before pending is: a stop between the two must not add this chunk again through mac.k.
     rm -f "$OUT/mac.k"
     pending=""
 }
