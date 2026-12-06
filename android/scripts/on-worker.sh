@@ -43,8 +43,10 @@ else
     test="sh android/scripts/emulator.sh >/dev/null && sh android/scripts/test-core.sh$quoted"
     log=.build/android-build.log
 fi
+# The commit by its id: FETCH_HEAD is per worktree, so the clone's fetch leaves none in $DIR.
+COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
 run="cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH && git worktree prune \
-&& { [ -d $DIR ] || git worktree add -q --detach $DIR FETCH_HEAD; } && cd $DIR && git checkout -q -f --detach FETCH_HEAD \
+&& { [ -d $DIR ] || git worktree add -q --detach $DIR $COMMIT; } && cd $DIR && git checkout -q -f --detach $COMMIT \
 && $test; s=\$?; cp $DIR/$log /tmp/hdm-android-$script.log 2>/dev/null; exit \$s"
 status=0
 sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" true || status=$?

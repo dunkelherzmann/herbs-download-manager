@@ -52,7 +52,9 @@ test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
 
 // A scratch clone whose branch `feat/x` is pushed to a bare origin (unless `pushed` is false: one more commit stays
 // local), with the scripts under test and stand-ins for mc-exec (answers `status`, prints `said`) and slot.py.
-function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true } = {}) {
+// With `worker`, mc-exec runs the command for real in a stand-in worker home whose clone came from origin, the test
+// script swapped for `git rev-parse HEAD`, so the run shows which commit the worker's folder tested.
+function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'android-on-linux-'));
   try {
     const repo = join(dir, 'repo');
@@ -75,7 +77,15 @@ function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0,
     }
     const bin = join(dir, 'bin');
     const calls = join(dir, 'mc-calls');
-    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; esac\necho '${said}'\nexit ${status}`);
+    const workerHome = join(dir, 'worker');
+    if (worker) {
+      mkdirSync(join(workerHome, 'Projects'), { recursive: true });
+      git(join(workerHome, 'Projects'), 'clone', '-q', join(dir, 'origin.git'), 'herbs-download-manager');
+    }
+    const real = worker
+      ? `case "$2" in *hdm-android-run*) HOME='${workerHome}' exec sh -c "$(printf '%s' "$2" | sed 's#sh android/scripts/test-[a-z]*\\.sh[^;]*;#git rev-parse HEAD;#')";; esac\n`
+      : '';
+    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; esac\n${real}echo '${said}'\nexit ${status}`);
     const home = join(dir, 'home');
     const slotCalls = join(dir, 'slot-calls');
     exe(join(home, '.agents/library/herberts-preferences/scripts/slot.py'), [
@@ -89,7 +99,7 @@ function onLinux({ script = 'test-app.sh', args = [], pushed = true, status = 0,
     else delete env.SLOT_HELD;
     const r = spawnSync('sh', [join(repo, 'android/scripts', script), '--on', 'linux', ...args], { cwd: repo, env, encoding: 'utf8', timeout: 30000 });
     const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
-    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls) };
+    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls), head: git(repo, 'rev-parse', 'HEAD') };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -130,4 +140,11 @@ test('test-core.sh --on linux starts the emulator there and runs the core tests'
   const r = onLinux({ script: 'test-core.sh', said: 'test-core: passed' });
   assert.equal(r.status, 0, r.out);
   assert.match(r.mc.split('\n')[0], /android\/scripts\/emulator\.sh .*&& .*android\/scripts\/test-core\.sh/);
+});
+
+test('test-app.sh --on linux tests the pushed commit in its own folder on Linux, run after run', () => {
+  // FETCH_HEAD is per worktree: the clone's fetch leaves none in the run folder, where checking it out failed (2026-12-06).
+  const r = onLinux({ worker: true });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, new RegExp(r.head));
 });
