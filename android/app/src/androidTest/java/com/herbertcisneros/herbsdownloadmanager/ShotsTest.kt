@@ -775,7 +775,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -793,7 +793,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -821,7 +821,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         androidx.test.espresso.Espresso.closeSoftKeyboard()
@@ -845,7 +845,7 @@ class ShotsTest : Base() {
         for ((url, title) in listOf("https://ubuntu.com/download/desktop" to "Download Ubuntu Desktop", "https://www.debian.org/" to "Debian",
                                     "https://archive.org/" to "Internet Archive")) model.places.visit(url, title)
         model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).
@@ -920,7 +920,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
@@ -955,7 +955,7 @@ class ShotsTest : Base() {
         uiMode(mode == "dark")
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/features.html") }
@@ -1121,7 +1121,7 @@ class ShotsTest : Base() {
         val places = model.places
         val now = System.currentTimeMillis()
         val day = 86_400_000L
-        rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+        rule.onNodeWithTag("browser-button").performClick()
         waitUntil(90) { com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         rule.runOnUiThread { page.go("$L/browse/shots.html") }

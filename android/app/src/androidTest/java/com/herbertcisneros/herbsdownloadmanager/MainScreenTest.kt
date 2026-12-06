@@ -33,7 +33,7 @@ class MainScreenTest : Base() {
     @Test fun anEmptyListSaysHowToAddDownloads() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
         rule.onNodeWithText("Tap + to add a link, the globe to find files on a page, or share a link from another app.").assertIsDisplayed()
-        rule.onNodeWithText("Browser").assertIsDisplayed()
+        rule.onNodeWithTag("browser-button").assertIsDisplayed()
         rule.searchField().assertIsDisplayed()
         rule.onNodeWithContentDescription("New download").assertIsDisplayed()
         // No page open: the tab button reads 0, and Downloads' row has no ‹ (home-tooltips.png).
@@ -48,8 +48,8 @@ class MainScreenTest : Base() {
             val title = rule.onNodeWithText("Downloads", useUnmergedTree = true)
             val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
             val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
-            // The search hint and Browse beside it: the pill grows to a second line instead of cutting the hint.
-            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true), rule.onNodeWithText("Browser", useUnmergedTree = true))) assertWhole(node)
+            // The search hint: the pill grows to a second line instead of cutting it.
+            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true))) assertWhole(node)
             val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
             assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
             val label = chip.fetchSemanticsNode().boundsInRoot

@@ -64,7 +64,7 @@ class BrowserHistoryTest : Base() {
         if (screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) {
             // (A restored tab may be in sight: Browse is on Downloads.)
             if (screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.runOnUiThread { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.home() }
-            rule.onNode(hasText("Browser") and hasClickAction()).performClick()
+            rule.onNodeWithTag("browser-button").performClick()
         }
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browser didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}", it)
