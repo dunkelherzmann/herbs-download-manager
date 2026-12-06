@@ -537,10 +537,10 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Slow-mirror handoff: slow connections due at once all try the same finished source first** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). Several handed off in one tick towards two empty finished mirrors all open on the faster one, and the evening-out then moves some to the other: extra reconnects, or refusals if the first takes only a few. New with #145: before it they spread over both.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Slow-mirror handoff: slow connections due at once all try the same finished source first** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). Several handed off in one tick towards two empty finished mirrors all open on the faster one, and the evening-out then moves some to the other: extra reconnects, or refusals if the first takes only a few. New with #145: before it they spread over both. Fixed: each is sent to the finished source with the fewest connections on it or on their way to it, then the fastest.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Slow-mirror handoff: a count of let-downs can outlive its episode on another source** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). A connection let down once, then sent to a third source where it does well, keeps the count; its next handoff to a finished source that is no faster forgets the figures without the one more try, and the last range can stay on a trickling source.
   - [ ] Mac
   - [ ] Linux

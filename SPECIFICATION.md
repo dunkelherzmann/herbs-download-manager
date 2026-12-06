@@ -293,9 +293,11 @@ the file, that mirror becomes its link.
   connections was getting, so the last slow one isn't left to finish alone.
   Slow connections are handed off only as far as other sources have places free for them (a source's first one may
   always go), and a place freed for a server that turned a connection away goes to that connection first. A
-  connection handed to a finished source that is no faster there tries one more; if it is no faster at that one
-  either, or a speed limit changes, what the finished sources were getting is forgotten: the line itself is slower.
-  A finished source that refuses or fails the connection sent to it is tried after the others.
+  connection handed off for what a finished source's connections were getting goes to that source first; several due
+  at once spread over the finished sources, the fastest first. One that is no faster there tries one more; if it is
+  no faster at that one either, or a speed limit changes, what the finished sources were getting is forgotten: the
+  line itself is slower. A finished source that refuses or fails the connection sent to it is tried after the
+  others.
 - The link counts no more than a mirror. At a fresh start every source is asked at once, so one that hangs or fails
   never holds up the others; the earliest in the list that answers with ranges and a size (within a moment of the
   first) is used. A server that sends no answer for 30 s counts as not answering, at the start and on every later

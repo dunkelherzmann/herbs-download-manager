@@ -1820,19 +1820,17 @@ impl Job {
             // At a download's end the faster connections run out of ranges first, and the slow ones left would only
             // be compared with each other (a lone one with itself): a working source with none receiving any more
             // counts with what each of its connections got.
-            let (mut finished, mut from) = (0, usize::MAX);
+            let mut done: Vec<(usize, u64)> = Vec::new();
             for (i, s) in self.sources.read().unwrap().iter().enumerate() {
                 let (count, sum) = judged().filter(|r| r.1 == i).fold((0, 0), |(n, sum), r| (n + 1, sum + r.2));
                 if count > 0 {
                     let old = s.each.load(Ordering::SeqCst);
                     s.each.store(if old == 0 { sum / count } else { (old + sum / count) / 2 }, Ordering::SeqCst);
                 } else if !rates.iter().any(|r| r.1 == i) && s.enabled.load(Ordering::SeqCst) && s.status() == SourceStatus::Working {
-                    let each = s.each.load(Ordering::SeqCst);
-                    if each > finished {
-                        (finished, from) = (each, i);
-                    }
+                    done.push((i, s.each.load(Ordering::SeqCst)));
                 }
             }
+            let finished = done.iter().map(|d| d.1).max().unwrap_or(0);
             let reference = average.max(finished);
             let needed = (self.tuning.slow_after.as_secs_f64() / secs).ceil() as u32;
             let mut stale = false;
@@ -1861,7 +1859,8 @@ impl Job {
                         if let_down || !on_the_figure {
                             c.let_down.store(let_down, Ordering::SeqCst);
                         }
-                        c.toward.store(if on_the_figure { from } else { usize::MAX }, Ordering::SeqCst);
+                        let toward = if on_the_figure { self.finished_for(id, &done, delta) } else { usize::MAX };
+                        c.toward.store(toward, Ordering::SeqCst);
                         c.handoff.store(true, Ordering::SeqCst);
                     }
                 } else {
@@ -1877,6 +1876,27 @@ impl Job {
         self.rebalance();
         self.publish_sources();
         self.changed.notify_waiters();
+    }
+
+    /// Where to send connection `id`, which got `delta` this tick, of the finished sources (`done`, each with what its
+    /// connections got) whose figure shows it slow: the one with the fewest connections on it or sent to it, so
+    /// several falling due at once spread out, then the fastest.
+    fn finished_for(&self, id: usize, done: &[(usize, u64)], delta: u64) -> usize {
+        let taken = |i: usize| {
+            // The others sent to it that haven't left their source yet: once they pick it, they are among its own.
+            let sent = |(n, c): &(usize, &ConnStat)| {
+                *n != id
+                    && c.handoff.load(Ordering::SeqCst)
+                    && c.source.load(Ordering::SeqCst) != usize::MAX
+                    && c.toward.load(Ordering::SeqCst) == i
+            };
+            let sent = self.conns.iter().enumerate().filter(sent).count();
+            self.source(i).active.load(Ordering::SeqCst) + sent
+        };
+        done.iter()
+            .filter(|d| delta * 4 < d.1)
+            .min_by_key(|d| (taken(d.0), std::cmp::Reverse(d.1)))
+            .map_or(usize::MAX, |d| d.0)
     }
 
     /// Forgets what each source's connections gave, and so which of them let a connection down.
@@ -2879,6 +2899,42 @@ mod tests {
         assert_ne!(to, 0);
         drop(job);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// Connections 1 and 2, on the second source, falling due in the same tick after the first source is done, with a
+    /// third, done too, that gave `third` a tick and has `connecting` on their way to it. Returns where each goes.
+    async fn two_due_with_two_sources_done(label: &str, third: u64, connecting: usize) -> [usize; 2] {
+        let folder = scratch(label);
+        let job = job(&folder, 32);
+        spare(&job);
+        job.source(1).active.store(2, Ordering::SeqCst);
+        tick(&job, [100_000, 1_000, 1_000]);
+        leave(&job, 0);
+        job.source(2).each.store(third, Ordering::SeqCst);
+        job.source(2).active.store(connecting, Ordering::SeqCst);
+        for _ in 0..4 {
+            tick(&job, [0, 1_000, 1_000]);
+        }
+        assert!(job.conns[1].handoff.load(Ordering::SeqCst) && job.conns[2].handoff.load(Ordering::SeqCst), "{label}");
+        let result = [moves(&job, 1).await, moves(&job, 2).await];
+        // Each is judged where it went: that is the finished source it was sent to.
+        for (id, to) in [(1, result[0]), (2, result[1])] {
+            assert_eq!(job.conns[id].toward.load(Ordering::SeqCst), to, "{label}");
+        }
+        drop(job);
+        let _ = std::fs::remove_dir_all(&folder);
+        result
+    }
+
+    #[tokio::test]
+    async fn slow_connections_due_at_once_spread_over_the_finished_sources() {
+        // The faster of the two first, the other for the second one.
+        assert_eq!(two_due_with_two_sources_done("spread", 80_000, 0).await, [0, 2]);
+        assert_eq!(two_due_with_two_sources_done("faster", 200_000, 0).await, [2, 0]);
+        // One already on its way to a finished source counts for it.
+        assert_eq!(two_due_with_two_sources_done("busy", 200_000, 1).await, [0, 2]);
+        // One that gave too little to show these slow is no place to send them for what it gave.
+        assert_eq!(two_due_with_two_sources_done("little", 4_000, 0).await, [0, 0]);
     }
 
     #[tokio::test]
