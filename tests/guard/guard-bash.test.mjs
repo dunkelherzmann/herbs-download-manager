@@ -1,4 +1,4 @@
-// scripts/guard-bash.mjs, the PreToolUse hook that blocks commands CLAUDE.md forbids: one blocked and some allowed
+// scripts/guard-bash.mjs, the PreToolUse hook that blocks commands the agent notes forbid: one blocked and some allowed
 // commands per rule, in plain and RTK-rewritten form, then the hook itself run as Claude Code runs it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
