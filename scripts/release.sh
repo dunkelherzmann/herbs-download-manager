@@ -13,6 +13,8 @@
 # Every build runs in a throwaway worktree of that commit, so no checkout changes and Herbert's running copies are
 # never touched. The notes are scripts/release-notes.md with VERSION and EXTENSION filled in.
 # HDM_RELEASE_REF=origin/BRANCH builds a pushed branch instead, to try the files before merging (never with --publish).
+# Before it builds main it folds the tracker fragments merged PRs left in bugs.d/ and enhancements.d/ (tracker-fold.py
+# settle, from Herbert's ~/.agents library: a PR it lands on main), and builds nothing if that fails or has to wait.
 # Needs gh signed in to GitHub with rights to start workflows.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,8 +29,19 @@ PUBLISH=0
 [ "${1:-}" = "--publish" ] && PUBLISH=1
 REF="${HDM_RELEASE_REF:-origin/main}"
 if [ "$PUBLISH" = 1 ] && [ "$REF" != "origin/main" ]; then echo "release.sh: only main is published" >&2; exit 2; fi
+# The fold is a merge, so it raises the version: it goes before main is read. A branch being tried folds nothing.
+if [ "$REF" = "origin/main" ]; then
+    python3 "$HOME/.agents/library/herberts-preferences/scripts/tracker-fold.py" settle "$ROOT" \
+        || { echo "release.sh: the trackers aren't settled (see above); nothing built" >&2; exit 1; }
+fi
 git -C "$ROOT" fetch -q origin
 COMMIT="$(git -C "$ROOT" rev-parse "$REF")"
+if [ "$REF" = "origin/main" ]; then
+    FILES="$(git -C "$ROOT" ls-tree -r --name-only "$COMMIT" -- bugs.d enhancements.d)"
+    # Only what settle folds: a .md right in either folder.
+    LEFT="$(printf '%s\n' "$FILES" | grep -E '^(bugs|enhancements)\.d/[^/]+\.md$' || true)"
+    [ -z "$LEFT" ] || { echo "release.sh: main still has unfolded fragments, run it again: $LEFT" >&2; exit 1; }
+fi
 WT="$(mktemp -d -t hdm-release)/wt"
 git -C "$ROOT" worktree add -q --detach "$WT" "$COMMIT"
 cleanup() { git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null || true; }
