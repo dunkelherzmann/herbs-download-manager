@@ -466,7 +466,7 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   button at the view's foot). Over a video it offers **Quality**, when the stream or YouTube video has more than one
   (a drop-down list: a stream's Auto quality, the one Settings asks for, first, then Highest and each quality with its
   bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video, MKV
-  video, AAC sound, MP3 sound (each with its hover text; a sound format takes no quality); a format the video can't
+  video, M4A sound, MP3 sound (each with its hover text; a sound format takes no quality); a format the video can't
   have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
   frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
   still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies); one that
@@ -564,7 +564,7 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   stream is): Matroska as `.mkv`, or its first sound track as `.m4a` (`.mp3` when it is MP3), the MP4 then removed. The
   new name never replaces a file: one in use gets a number ("Rain (2).mkv"). A file that isn't an MP4 (WebM, MPEG-TS),
   or one that can't be written so (a codec Matroska doesn't take, no sound), is kept as it came.
-- **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound Only**,
+- **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound as M4A**,
   `hdm add --sound-only`) downloads just its sound track and saves it as it came, never re-encoded: AAC as an `.m4a`
   file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
   the start and becomes `.mp3` when the sound turns out to be MP3. A separate sound track (HLS's chosen as above, or
@@ -681,7 +681,7 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   - On a watch page (`/watch`, `/shorts/`, `/live/`; live streams aren't offered), the list shows the video first as
     a card: YouTube's own picture of it with its length, the badge YOUTUBE, its title, "YouTube video · <channel> ·
     <length>", and a quality picker with each size ("720p · 99.9 MB"; MP4 pictures only, H.264 before AV1 at the
-    same size, the best chosen). **Download** adds it, **Sound Only** (under ▾) takes just the sound as `.m4a`. The
+    same size, the best chosen). **Download** adds it, **Sound as M4A** (under ▾) takes just the sound as `.m4a`. The
     page's own download button on YouTube's player does the same with the best quality. The video is the one the
     page's address names (`watch?v=`, `/shorts/`, `/live/`), from the player that plays it: Shorts play in their own
     player (`#shorts-player`), watch pages in `#movie_player`. The site's naming rule
@@ -1112,7 +1112,7 @@ downloads to the app. The browser keeps a download the app doesn't take.
   **Replace** pairs (`find => with`, one a line, applied in order, plain text); **Longest name** (characters, before
   the extension); a **Sub-folder** inside the folder S1 saves to (`hdm` makes it, and its `..` parts are left out so
   it can't leave that folder); and **A click in the list**: Download (add it to the queue), Ask for a name first (a
-  field under the item with the rule's name, to change, then Add), Sound only (streams; files are added as they
+  field under the item with the rule's name, to change, then Add), Sound as M4A (streams; files are added as they
   are), or Copy the address. The right-click menu follows the action too (Ask adds under the rule's name). The
   name is made fit for a file (characters files can't hold become spaces, spaces gathered, no leading dots,
   "no-name" when nothing is left) and gets the item's extension: `.mp4` for a stream, else the file's own. Without a
@@ -1209,7 +1209,7 @@ browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no
   a field with the name it would get, to change, then Download), what it is as a chip (format and quality or size),
   and **Download** with **▾** beside it. Download starts it at once in the app, with the page's cookies and address,
   or does what its site's rule says (§13: ask for a name first, sound only, or Copy Address); ▾ opens **Add to
-  Queue**, **Download Now** (when the rule does something else), **Sound Only** (streams) and **Copy Address**. A
+  Queue**, **Download Now** (when the rule does something else), **Sound as M4A** and **Sound as MP3** (streams) and **Copy Address**. A
   stream with more than one quality or sound track shows them as chips instead: **Auto quality** (as in Settings),
   **Highest** and each picture size with its bit rate ("720p · 2.8 Mb/s", one per size, HDR left out as above); and
   **Auto sound**, **The stream's own sound** and each sound track by name and language ("English (en)"). What they
@@ -1232,7 +1232,7 @@ when the page fetches it again; a video read from the page's own data is noted b
 tab starts a fresh list; the same page at a tidied address (query parameters only taken off, or its `#` part changed,
 as TikTok drops `&sender_device=pc` once its video is fetched) keeps it.
 **Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Sound
-Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
+as M4A** (under ▾, streams) adds just its sound (see Sound only in Part I).
 
 # Part III: Android only
 
@@ -1343,13 +1343,13 @@ Naming Rules.
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
   filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
 - **Format** (Herbert, 2026-12-04): a found video's card has a **Format** picker beside its Quality: **MP4 video**
-  (the default), **MKV video** (Matroska, Part I), **AAC sound** (Sound only in Part I: the sound as the site sent
-  it, never re-encoded) or **MP3 sound** (Part I's MP3: kept as it came when it is MP3, else converted by the app at
-  the sound's own quality). A format the video can't have is dimmed, its reason under it: AAC when the sound is MP3,
+  (the default), **MKV video** (Matroska, Part I), **M4A sound** (Sound only in Part I: the sound as the site sent
+  it, never re-encoded, in an `.m4a` file; Herbert, 2026-12-06: "then rename the extension to say m4a and not aac") or **MP3 sound** (Part I's MP3: kept as it came when it is MP3, else converted by the app at
+  the sound's own quality). A format the video can't have is dimmed, its reason under it: M4A when the sound is MP3,
   and all but MP4 for a whole video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's
   saved as the site sent it"). A stream's sound codec comes from the master playlist's `CODECS` (`mp4a.40.34`,
   `mp4a.6B`, `mp4a.69` are MP3; YouTube's is AAC); unknown counts as AAC, as a whole MP4 file's sound does (Part I: it
-  is written again once downloaded), and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound format the
+  is written again once downloaded), and an MP3 sound chosen as M4A is still saved as `.mp3`. With a sound format the
   Quality picker goes. A sound or picture has no Format.
 - **The helper's pop-up** (the button on a page's picture, video or sound, Part I §13) opens with a tap, as a
   click opens it on a computer: the same Quality, Download as (two rows, the dimmed ones tapped show their reason in

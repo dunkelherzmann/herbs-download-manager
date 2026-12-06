@@ -1,0 +1,5 @@
+- [ ] **"aac files are being saved as m4a"** (*reported* 2026-12-06). The sound-only choice was named AAC (the extension's pop-up **AAC sound**, the app's Format picker) but saved an `.m4a` file. That file is right: the same AAC sound, never re-encoded, in an MP4 box that carries tags, length and seeking in every player. Herbert's answer: "then rename the extension to say m4a and not aac". The choice is now named for the file it makes: **M4A sound** in the extension's pop-up and Android's Format picker, **Sound as M4A** in the extension's list menu (▾) and its naming rules' click action, with hover text saying the sound is kept as the site sent it. MKV and MP3 are unchanged, and the sound is still never re-encoded.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

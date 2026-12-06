@@ -100,7 +100,7 @@
     #ask button { box-sizing: border-box; min-width: 72px; height: 36px; padding: 0 10px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.55);
       border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" aria-label="Quality" title="Quality to download (Auto: as in Settings)"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
+  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" aria-label="Quality" title="Quality to download (Auto: as in Settings)"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="M4A sound">M4A sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
@@ -109,14 +109,14 @@
   const FORMAT_WORDS = {
     mp4: ["extension.format.mp4", "MP4 video"],
     mkv: ["extension.format.mkv", "MKV video"],
-    aac: ["extension.format.aac", "AAC sound"],
+    aac: ["extension.format.aac", "M4A sound"],
     mp3: ["extension.format.mp3", "MP3 sound"],
   };
   // Each format's hover text.
   const FORMAT_TIPS = {
     mp4: ["extension.format.mp4Tip", "Save the video as MP4"],
     mkv: ["extension.format.mkvTip", "Save the video as MKV: the same picture and sound, never re-encoded"],
-    aac: ["extension.format.aacTip", "Save only its sound, as AAC"],
+    aac: ["extension.format.aacTip", "Save only its sound, as M4A (its AAC sound as the site sent it, never re-encoded)"],
     mp3: ["extension.format.mp3Tip", "Save only its sound as an MP3, converted at the sound's own quality when it isn't MP3"],
   };
   // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
@@ -545,7 +545,7 @@
 
   // The button's pop-up (Herbert, 2026-12-04: "make the menu the default when tapping on media"): a click, or a tap on
   // a touch screen, opens it on a computer and a phone alike. Over a video it offers the stream's Quality (when it has
-  // more than one) and Download as (MP4 or MKV, or its sound alone as AAC or MP3; a format it can't have is dimmed,
+  // more than one) and Download as (MP4 or MKV, or its sound alone as M4A or MP3; a format it can't have is dimmed,
   // and pressing it says why); over a picture, a sound or another file a plain Download; then Cancel (first) and
   // Hide, which takes the button off that element until the page loads again.
   const dismissed = new WeakSet();
@@ -803,7 +803,7 @@
     };
   }
 
-  // Downloads what the button stands for, in `format` (MP4, MKV, AAC, MP3; "" for the usual) and `lines` of picture
+  // Downloads what the button stands for, in `format` (MP4, MKV, M4A (`aac`), MP3; "" for the usual) and `lines` of picture
   // ("720", "highest"; "" for the quality Settings asks for).
   async function download(format, lines) {
     if (!target || button.classList.contains("busy")) return;

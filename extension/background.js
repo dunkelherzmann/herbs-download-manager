@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.50";
+const SCRIPT_VERSION = "1.51";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -1112,7 +1112,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 // The formats a found video can be saved in (Android's format choice, Herbert 2026-12-04), each true or false: MP4
-// and MKV (a stream joined into either, or a whole MP4 file written again, never re-encoded), AAC or MP3 (the sound
+// and MKV (a stream joined into either, or a whole MP4 file written again, never re-encoded), M4A or MP3 (the sound
 // alone, as the site sent it: MP3 only when a stream's playlist says MP3; a whole MP4's sound is AAC, and if it turns
 // out MP3 it's saved as .mp3). Any other whole file (WebM, a page's own copy) is saved as the site sent it.
 function formatsOf(item) {
@@ -1136,7 +1136,7 @@ async function formatRefusal(format, item) {
   return say("extension.format.notAac", "Its sound is MP3: it's saved as MP3, as the site sent it.");
 }
 
-// A format choice as add options: `mkv`, `aac` or `mp3` (`mp4`, or none, is the default).
+// A format choice as add options: `mkv`, `aac` (M4A sound) or `mp3` (`mp4`, or none, is the default).
 function formatOptions(format) {
   return { mkv: format === "mkv", soundOnly: format === "aac", mp3: format === "mp3" };
 }

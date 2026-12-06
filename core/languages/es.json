@@ -1031,7 +1031,7 @@
   "extension.format.title": "Descargar como",
   "extension.format.mp4": "Video MP4",
   "extension.format.mkv": "Video MKV",
-  "extension.format.aac": "Sonido AAC",
+  "extension.format.aac": "Sonido M4A",
   "extension.format.mp3": "Sonido MP3",
   "extension.format.wholeFile": "Este video es un solo archivo: se guarda tal como lo envía el sitio.",
   "extension.format.notAac": "Su sonido es MP3: se guarda como MP3, tal como lo envía el sitio.",
@@ -1045,9 +1045,9 @@
   "extension.quality.highest": "La más alta",
   "extension.format.mp4Tip": "Guardar el video como MP4",
   "extension.format.mkvTip": "Guardar el video como MKV: la misma imagen y sonido, nunca recodificados",
-  "extension.format.aacTip": "Guardar solo su sonido, como AAC",
+  "extension.format.aacTip": "Guardar solo su sonido, como M4A (su sonido AAC tal como lo envía el sitio, sin recodificar)",
   "extension.format.mp3Tip": "Guardar solo su sonido como MP3, convertido a la calidad del propio sonido cuando no es MP3",
-  "found.formatTip": "Guárdalo como video MP4 o MKV, o solo su sonido, en AAC o MP3. Solo un MP3 hecho de otro sonido se recodifica, con la misma calidad de ese sonido.",
+  "found.formatTip": "Guárdalo como video MP4 o MKV, o solo su sonido, en M4A o MP3. Solo un MP3 hecho de otro sonido se recodifica, con la misma calidad de ese sonido.",
   "found.formatLabel": "Formato: {format}",
   "extension.ask.formatsLabel": "Descargar este video como, u ocultar aquí el botón de Herb's Download Manager"
 }

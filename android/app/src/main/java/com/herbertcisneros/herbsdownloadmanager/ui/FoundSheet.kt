@@ -142,7 +142,7 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        // The format chosen (Part III, Format): MKV, the sound alone as AAC (as the site sent it), or as MP3 (kept
+        // The format chosen (Part III, Format): MKV, the sound alone as M4A (`aac`: its AAC as the site sent it), or as MP3 (kept
         // as it came when it is MP3, else converted by the app at the sound's own quality, Part I §15).
         when (format) {
             "mkv" -> message.put("mkv", true)
@@ -316,7 +316,7 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
     var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
-    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as AAC or MP3, never re-encoded; one it
+    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as M4A or MP3, never re-encoded; one it
     // can't have is shown dimmed with the reason. A sound's file has nothing to choose.
     val formats = remember(key, item.optString("audio")) { formatsOf(item) }
     var format by remember(key) { mutableStateOf("mp4") }
@@ -433,7 +433,7 @@ private fun AtLeast(min: Long, onChoose: (Long) -> Unit) {
 }
 
 /** A chip that drops down a list of choices. */
-/** The formats MP4, MKV, AAC and MP3, each with the reason it can't be had (`null` when it can). */
+/** The formats MP4, MKV, M4A (`aac`) and MP3, each with the reason it can't be had (`null` when it can). */
 private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
 
 /**

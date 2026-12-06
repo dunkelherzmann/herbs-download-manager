@@ -107,7 +107,7 @@ def helper_menu(c):
     X += WW + 40
     window(p, X, Y, m.cap(c, "A whole WebM file: a click on MKV says why; hover texts"))
     bx, by = video(p, X, Y)
-    o = m.helper_popup(p, X, bx + 11, by + 28, explained=True, dim=("MKV video", "AAC sound", "MP3 sound"), lim=lim())
+    o = m.helper_popup(p, X, bx + 11, by + 28, explained=True, dim=("MKV video", "M4A sound", "MP3 sound"), lim=lim())
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     mx, my = o["marks"]["MP4 video"]
     tooltip(p, mx + 30, my + 48, "Save the video as MP4")

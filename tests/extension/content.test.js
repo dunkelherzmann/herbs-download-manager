@@ -180,6 +180,24 @@ test("a click on the button over a video opens its pop-up with Quality and Downl
   assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mkv", "720"]]);
 });
 
+// The sound alone is named for the file it makes, .m4a (Herbert, 2026-12-06: "aac files are being saved as m4a", then
+// "then rename the extension to say m4a and not aac"), in the app's words and in the pop-up's own English alike.
+test("the sound-only format reads M4A sound, in the app's words and in the extension's own", async () => {
+  const words = JSON.parse(fs.readFileSync(path.join(__dirname, "../../core/languages/en.json"), "utf8"));
+  const answers = (m) => (m.type === "words" ? { words }
+    : m.type === "page-formats" ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true }, qualities: [] } : { ok: true });
+  const { parts, fire, click } = loadContent({ answers });
+  await settle();
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  assert.deepEqual(["mp4", "mkv", "aac", "mp3"].map((f) => parts[f].textContent), ["MP4 video", "MKV video", "M4A sound", "MP3 sound"]);
+  assert.match(parts.aac.title, /^Save only its sound, as M4A /);
+  const own = fs.readFileSync(path.join(__dirname, "../../extension/content.js"), "utf8");
+  assert.match(own, /data-format="aac" title="M4A sound">M4A sound</, "the pop-up's English before the app answers");
+  assert.doesNotMatch(own, /["'>]AAC sound["'<]/, "no label left saying AAC");
+});
+
 test("a sound format is downloaded with no quality: the sound has only one", async () => {
   const answers = (m) => (m.type === "page-formats"
     ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true }, qualities: [{ lines: 1080 }, { lines: 720 }] } : { ok: true });

@@ -430,7 +430,7 @@ function thumbnail(tab, item, streamed) {
 
 // One item as a card (§13): its picture with its length, a badge for its kind, its name, what it is (size, site) or
 // how adding it went; then ✏ (name it first), its quality and sound, and Download with ▾ for the other ways (Add to
-// Queue, Sound Only, Sound as MP3, Copy Address). × takes it off the list.
+// Queue, Sound as M4A, Sound as MP3, Copy Address). × takes it off the list.
 function row(tab, item, label, facts) {
   const li = document.createElement("li");
   li.className = "card";
@@ -638,7 +638,7 @@ function row(tab, item, label, facts) {
   main.title = {
     download: "Download it now",
     ask: "Name it, then download it now",
-    sound: "Download only its sound now (.m4a, or .mp3), as the site sends it",
+    sound: "Download only its sound now as an M4A (an MP3 when the site sends MP3), as the site sends it",
     copy: "Copy its address",
   }[action] || "Download it now";
   main.setAttribute("aria-label", `${main.title}: ${label}`);
@@ -646,7 +646,7 @@ function row(tab, item, label, facts) {
   const more = document.createElement("button");
   more.className = "more";
   more.append(icon("chevron"));
-  more.title = "More ways: Add to Queue, Sound Only, Sound as MP3, Copy Address";
+  more.title = "More ways: Add to Queue, Sound as M4A, Sound as MP3, Copy Address";
   more.setAttribute("aria-label", `More ways to add ${label}`);
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
@@ -669,7 +669,7 @@ function row(tab, item, label, facts) {
   if (action !== "download") entry("Download Now", "Download it now, as it is", () => add({ start: true }));
   // A streamed video's sound alone, as the site sends it (never re-encoded); a page's video with no sound gets none.
   if (streamed && !(item.kind === "page-dash" && item.sound === false)) {
-    entry("Sound Only", "Download only its sound (.m4a, or .mp3), as the site sends it", () => add({ start: true, soundOnly: true }));
+    entry("Sound as M4A", "Download only its sound as an M4A (an MP3 when the site sends MP3), as the site sends it, never re-encoded", () => add({ start: true, soundOnly: true }));
     // Its sound as an MP3: kept as it came when it is MP3, else converted by the app at the sound's own quality.
     entry("Sound as MP3", "Download only its sound as an MP3, converted by the app at the sound's own quality when it isn't MP3", () => add({ start: true, mp3: true }));
   }

@@ -3326,7 +3326,7 @@ def settings_browser_more(c):
 # --------------------------------------------------------------------------------------------------------
 # Format (spec Part III §15, Herbert 2026-12-04): a found video saved as MP4 or MKV video, or as its sound only
 
-FORMATS = ["MP4 video", "MKV video", "AAC sound", "MP3 sound"]
+FORMATS = ["MP4 video", "MKV video", "M4A sound", "MP3 sound"]
 MP3_WHY = "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
 
 
@@ -3434,10 +3434,10 @@ def found_format(c):
     format_sheet(p, X, Y, menu=True)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "AAC sound chosen: no Quality"))
+    phone(p, X, Y, cap(c, "M4A sound chosen: no Quality"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
-    format_sheet(p, X, Y, fmt="AAC sound")
+    format_sheet(p, X, Y, fmt="M4A sound")
     gesture_bar(p, X, Y)
     save(p, "found-format")
 
@@ -3573,7 +3573,7 @@ def helper_formats(c):
     X = px(1)
     phone(p, X, Y, cap(c, "A whole WebM file: a tap on MKV says why"))
     bx, by = video_page(p, X, Y)
-    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "AAC sound", "MP3 sound"))
+    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "M4A sound", "MP3 sound"))
     p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     gesture_bar(p, X, Y)
