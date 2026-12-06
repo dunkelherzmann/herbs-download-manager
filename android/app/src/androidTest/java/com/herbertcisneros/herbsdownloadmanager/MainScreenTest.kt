@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -197,6 +198,38 @@ class MainScreenTest : Base() {
         waitFor("All 2")
         rule.onNodeWithTag("search").assertDoesNotExist()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
+    }
+
+    /** While the search field has the keyboard the button row goes under it, at the normal and the largest text, in
+     *  English and Spanish, empty and typed (search.png; the Designer saw it over the keyboard at the largest text). */
+    @Test fun whileSearchingTheButtonRowGoesUnderTheKeyboard() {
+        addDirect("$L/small.bin", start = false)
+        waitFor("small.bin")
+        fun check(what: String) {
+            waitUntil(10) { !rule.onAllNodesWithTag("button-row").fetchSemanticsNodes().any() }
+            assertTrue(what, rule.onAllNodesWithTag("button-row").fetchSemanticsNodes().isEmpty())
+        }
+        try {
+            for (scale in listOf(1f, 2f)) fontScale(scale) {
+                for (lang in listOf(null, "es")) {
+                    onMain { Words.pick(ctx, model.dataDir.path, lang) }
+                    // A new window, as after a change of language (the pictures' run).
+                    relaunch()
+                    rule.waitForIdle()
+                    rule.searchField()
+                    rule.waitForIdle()
+                    check("empty, at $scale, $lang")
+                    rule.searchField().performTextInput("small")
+                    rule.waitForIdle()
+                    check("typed, at $scale, $lang")
+                    rule.onNodeWithTag("close-search").performClick()
+                    androidx.test.espresso.Espresso.closeSoftKeyboard()
+                    rule.waitForIdle()
+                }
+            }
+        } finally {
+            onMain { Words.pick(ctx, model.dataDir.path, null) }
+        }
     }
 
     /** The search hint is one whole line: at the largest text on a 320 dp phone (it was cut beside Browse, “Buscar

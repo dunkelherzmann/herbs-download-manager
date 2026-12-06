@@ -327,6 +327,12 @@ class ShotsTest : Base() {
             rule.runOnUiThread { ui().back() }
             rule.waitForIdle()
             narrowPhone {
+                // Downloads' search on a 320 dp phone: the hint whole on one line (bugs.md).
+                rule.searchField()
+                shot("es-downloads-large-search-narrow")
+                rule.onNodeWithTag("close-search").performClick()
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                rule.waitForIdle()
                 screen("es-history-large-narrow", history)
                 screen("es-signins-large-narrow", signIns)
                 screen("es-favorites-large-empty-narrow", favorites)
@@ -581,6 +587,11 @@ class ShotsTest : Base() {
         model.dismissVpnNote()
         rule.searchField().performTextInput("slow")
         shot("search")
+        // ←'s tooltip in the open search (a tap on the chips' row lets it go).
+        rule.onNodeWithTag("close-search").performTouchInput { longClick() }
+        shot("tip-search-close", wait = 300)
+        rule.onAllNodesWithText("All", substring = true).onFirst().performClick()
+        waitUntil { !rule.exists("Close search:") }
         rule.onNodeWithContentDescription("Clear search").performClick()
         rule.onNodeWithTag("close-search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()

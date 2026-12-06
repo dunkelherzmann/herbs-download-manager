@@ -149,6 +149,8 @@ fun MainScreen(ui: Ui) {
     val queueText by model.queueText.collectAsState()
     val active = rows.filter { it.status.isRunning }
     val status = footerText(active.size, speedText(active.sumOf { it.speed }), rows.count { it.status.isWaiting }, running, queueText)
+        // A count and its word stay on one line when the line wraps at large text ("1 waiting", never "1" / "waiting").
+        .replace(Regex("(\\d) (?=\\p{L})"), "$1\u00A0")
 
     LaunchedEffect(shown) { ui.shown = shown.map { it.id } }
     val allShown = shown.isNotEmpty() && ui.selection.containsAll(shown.map { it.id })
