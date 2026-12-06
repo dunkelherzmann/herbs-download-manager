@@ -931,7 +931,7 @@ the app's windows (Close Window and Minimize act on the window in front), Cut, C
 | Herb's DM (macOS menu bar only) | About Herb's Download Manager · Settings… ⌘, · Hide Herb's DM / Hide Others / Show All · Quit Herb's DM ⌘Q |
 | File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W · (Linux: Exit) |
 | Edit | standard (Undo, Cut, Copy, Paste, Select All) · Find ⌘F (opens the find bar) |
-| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫, All Finished, All Unfinished, All Missing Files, Entire List) |
+| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫, All Finished, All Unfinished, All Missing Files, Entire List) | <!-- humanize: ok -->
 | View | Show Sidebar ⌃⌘S · Keep on Top ⌃⌘T (checkmark while on: every window of the app stays above other apps' windows, full-screen ones included; remembered) · Columns ▸ · Show Download Window ⌘O |
 | Window | standard (macOS); Minimize ⌘M · Zoom · — · Bring All to Front (Windows, Linux) |
 | Help | Herb's Download Manager Help ⌘? (F1 on Linux and Windows): opens the guide, `HELP.md`, on the project's page |
@@ -950,7 +950,7 @@ the default on the right, more stacked with the default on top), in the light or
 
 ### 4.1 Download context menu
 
-Right-clicking downloads shows: Open · Open With ▸ · Show in Finder (Show in Folder) · Rename… · Move To… · Description… · — · Resume · Pause ·
+Right-clicking downloads shows: Open · Open With ▸ · Show in Finder (Show in Folder) · Rename… · Move To… · Description… · — · Resume · Pause · <!-- humanize: ok -->
 Restart · — · **Add Mirror…** · **Connections ▸** (Add Connection, Remove Connection, the live list) · — ·
 Copy Link · Properties · — · Delete. Items that don't apply are hidden (Connections for finished downloads) or
 disabled. Open With ▸ lists the apps the system suggests for the file, the default one first and marked "(default)";

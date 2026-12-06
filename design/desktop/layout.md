@@ -118,7 +118,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 |---|---|
 | File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W |
 | Edit | Undo ⌘Z · Redo ⇧⌘Z · — · Cut ⌘X · Copy ⌘C · Paste ⌘V · Select All ⌘A · — · Find ⌘F. Undo also takes back Delete's Remove [13]; Paste with no text field active opens Add Links (§5.2) |
-| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) |
+| Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫ · All Finished · All Unfinished · All Missing Files · Entire List) | <!-- humanize: ok -->
 | View | Show Sidebar / Hide Sidebar ⌃⌘S · Keep on Top ⌃⌘T (ticked while on) · Columns ▸ (every column but Name, ticked when shown) · Show Download Window ⌘O |
 | Window | Minimize ⌘M · Zoom · — · Bring All to Front |
 | Help | Herb's Download Manager Help ⌘? (F1) |
@@ -126,7 +126,7 @@ Manager · — · Hide Herb's DM ⌘H · Quit Herb's DM ⌘Q**. Quit is last: **
 ### Context menu of a download (`main-context`) [12]
 
 Open · Open With ▸ (the system's apps, the default first and marked "(default)"; "No File Yet" / "No Apps";
-Choose Another App… on Windows; Choose an App… on Linux) · Show in Finder · Rename… · Move To… · Description… · — · Resume ·
+Choose Another App… on Windows; Choose an App… on Linux) · Show in Finder · Rename… · Move To… · Description… · — · Resume · <!-- humanize: ok -->
 Pause · Restart… · — · Add Mirror… · Connections ▸ (Add Connection · Remove Connection · "14 of 32 connections in use"
 · one line per live connection) · — · Copy Link · Properties · — · Delete…. Right-clicking a row outside the
 selection selects it first. Items that don't apply are dimmed; Connections is hidden for a finished download.
@@ -238,7 +238,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 | Downloads are running. Pause them and quit? | *Cancel* · Pause and Quit |
 | The queue is done (60 s countdown) [22] | *Cancel* · Quit Now / Sleep Now / Shut Down Now |
 | x asks for a user name and password | Cancel · *Sign In*; User name, Password (kept until the app quits, never saved) |
-| Description of “x” | Cancel · *Save* |
+| Description of “x” | Cancel · *Save* | <!-- humanize: ok -->
 | Rename “x” | Cancel · *Rename* (the name before its extension selected) |
 | Add Mirror | Cancel · *Add* (one address per line) |
 | The clipboard has no links. / “x” has no links. / No links found in what was dropped / The links couldn't be saved. / The extension can't be written to the app's folder / an error ("A file named “x” is already there") | *OK* |

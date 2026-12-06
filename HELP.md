@@ -142,7 +142,7 @@ hdm scan PAGE [--add]
 - **"The stream's link expired":** open the video's page again and add it anew from the extension.
 - **"403 Forbidden" on a stream:** add it again from the extension on the same computer, after playing the video, so
   the app asks for it as your browser did.
-- **"The server asks for a user name and password":** enter them when asked, or add them under Settings ▸ Site Logins.
+- **"The server asks for a user name and password":** enter them when asked, or add them under Settings ▸ Site Logins. <!-- humanize: ok -->
 - **macOS won't open the app:** it isn't notarized by Apple. Right-click it and choose Open, or click Open Anyway in
   System Settings ▸ Privacy & Security.
 - **Windows says "Windows protected your PC" when you open the installer:** that's SmartScreen, because the installer
