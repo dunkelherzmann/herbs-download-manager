@@ -128,15 +128,7 @@ impl AddLinks {
             let u = url.clone();
             self.asking.push((url, Job::spawn(ctx, move || Answer::Probe(manager.probe(&u)))));
         }
-        let mut answers = Vec::new();
-        self.asking.retain(|(url, job)| match job.look() {
-            Ok(a) => {
-                answers.push((url.clone(), a));
-                false
-            }
-            Err(error) => error == std::sync::mpsc::TryRecvError::Empty,
-        });
-        for (url, answer) in answers {
+        for (url, answer) in crate::work::answers(&mut self.asking) {
             match answer {
                 // A web page: what's on it takes its place (§15).
                 Answer::Probe(Ok(p)) if p.page => {

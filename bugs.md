@@ -490,10 +490,10 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **The Add Links fix's test wouldn't catch the fault coming back** (*found in review* 2026-12-05, #144's Reviewer; low). `app/tests/work.rs` tests `work::Job::look`, not `AddLinks::poll`, so a second look put back in `poll` would still pass. Moving the poll loop into `work.rs` and stressing it there would cover it. The loop is now `work::answers`, which `AddLinks::poll` calls; a test there has 3,000 answers land while it looks. With the second look put back it lost 23 to 35 answers in each of 5 runs; as it is, 20 runs out of 20 passed.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
   - [ ] Android
 - [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).

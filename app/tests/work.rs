@@ -36,3 +36,36 @@ fn one_look_gives_the_answer_or_says_the_work_is_waiting_or_lost() {
     let panicked: Job<u8> = Job::spawn(&ctx, || panic!("TEST: the work failed"));
     assert_eq!(settled(&panicked), Err(TryRecvError::Disconnected));
 }
+
+/// Add Links' poll loop (`work::answers`), looking while thousands of answers land: each comes out once, with its key,
+/// and a job whose thread panicked goes without one. A second look per job, put back, loses answers here.
+#[test]
+fn the_poll_loop_loses_no_answer_while_they_arrive() {
+    let ctx = egui::Context::default();
+    const JOBS: usize = 3000;
+    let mut asking: Vec<(usize, Job<usize>)> = Vec::new();
+    let mut got = Vec::new();
+    for round in 0..JOBS / 300 {
+        // A round's threads wait for the loop below to start looking, then answer at once.
+        let start = std::sync::Arc::new(std::sync::Barrier::new(301));
+        for i in round * 300..(round + 1) * 300 {
+            let start = start.clone();
+            asking.push((i, Job::spawn(&ctx, move || {
+                start.wait();
+                if i == 7 { panic!("TEST: the work failed") }
+                i
+            })));
+        }
+        let begun = Instant::now();
+        let looker = { let start = start.clone(); std::thread::spawn(move || { start.wait(); }) };
+        while !asking.is_empty() {
+            got.extend(hdm_app::work::answers(&mut asking));
+            assert!(begun.elapsed() < Duration::from_secs(30), "jobs never ended: {}", asking.len());
+        }
+        looker.join().unwrap();
+    }
+    got.sort();
+    let want: Vec<(usize, usize)> = (0..JOBS).filter(|&i| i != 7).map(|i| (i, i)).collect();
+    assert_eq!(got.len(), want.len(), "answers lost: {}", want.len() - got.len());
+    assert_eq!(got, want);
+}
