@@ -53,7 +53,8 @@ class El {
   addEventListener() {}
   getBoundingClientRect() { return RECT; }
   // The keys: the shadow root's activeElement, as the browser keeps it.
-  focus() { shadow.activeElement = this; }
+  // A page that takes the focus back at once (TikTok) sets `shadow.focusTaken`: the focus never arrives.
+  focus() { if (!shadow.focusTaken) shadow.activeElement = this; }
   blur() { if (shadow.activeElement === this) shadow.activeElement = null; }
 }
 // The shadow root of the content script loaded last.
@@ -391,6 +392,33 @@ test("the pop-up's choices follow the keys: arrows move, Return or Space presses
   assert.deepEqual(pageButtons(sent).map((m) => m.format), ["mkv"]);
   assert.equal(keysOn(), null, "the keys left the closed pop-up");
   // Closed, its keys are the page's again.
+  assert.equal(press("ArrowDown").stopped, false, "with the pop-up shut the page has its arrows");
+});
+
+test("the keys still move and press its choices when the page takes the focus straight back (TikTok)", async () => {
+  const answers = (m) => (m.type === "page-formats"
+    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true }, qualities: [] }
+    : m.type === "page-button" ? { ok: true } : {});
+  const { sent, parts, fire, click, press, keysOn } = loadContent({ answers });
+  shadow.focusTaken = true;
+  const ringed = () => ["mp4", "mkv", "aac", "mp3", "keep", "drop"].filter((k) => parts[k].classList.contains("keys"));
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  assert.equal(keysOn(), null, "the page has the focus");
+  assert.deepEqual(ringed(), ["mp4"], "its first choice is ringed");
+  const down = press("ArrowDown");
+  assert.ok(down.stopped && down.prevented, "the page never sees the arrow");
+  assert.deepEqual(ringed(), ["mkv"], "Down rings the next, one at a time");
+  press("ArrowUp");
+  assert.deepEqual(ringed(), ["mp4"]);
+  const enter = press("Enter");
+  assert.ok(enter.stopped && enter.prevented, "Return is the pop-up's");
+  await settle();
+  await settle();
+  assert.deepEqual(pageButtons(sent).map((m) => m.format), ["mp4"], "Return pressed the ringed MP4");
+  assert.equal(parts.ask.classList.contains("open"), false);
+  assert.deepEqual(ringed(), [], "no ring left on the closed pop-up");
   assert.equal(press("ArrowDown").stopped, false, "with the pop-up shut the page has its arrows");
 });
 

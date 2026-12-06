@@ -389,7 +389,8 @@ fn delete_answers_follow_the_arrow_keys_and_return() {
     let fake = Fake::with(sample());
     let mut h = harness(&fake, Theme::Light);
     ask_to_delete(&mut h, "report.pdf");
-    let focused = |h: &Harness<'_, App>, label: &str| h.get_by_role_and_label(Role::Button, label).accesskit_node().is_focused();
+    // Any button so named: the toolbar may have a Delete of its own, which never has the keys here.
+    let focused = |h: &Harness<'_, App>, label: &str| h.get_all_by_role_and_label(Role::Button, label).any(|n| n.accesskit_node().is_focused());
     // The arrows start from Remove from List, the default answer, and move along the row.
     h.key_press(Key::ArrowRight);
     h.run_steps(2);

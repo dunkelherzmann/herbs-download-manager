@@ -64,7 +64,7 @@
     #dm.shown { display: grid; }
     /* Only where a pointer really hovers: a finger's tap left the button blue on a phone. */
     @media (hover: hover) { #dm:hover { background: rgba(0,122,255,0.95); } }
-    #dm:focus-visible, #ask button:focus-visible, #ask select:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
+    #dm:focus-visible, #ask button.keys, #ask select:focus-visible { outline: 2px solid #0a84ff; outline-offset: 1px; }
     img { width: 16px; height: 16px; display: block; pointer-events: none; }
     span { display: none; color: #fff; font: 700 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
     #dm[data-touch] { width: 44px; height: 44px; } #dm[data-touch] img { width: 30px; height: 30px; }
@@ -553,8 +553,19 @@
   let heldOpen = false;
   // What had the keys before the pop-up took them: given back when it closes.
   let keysBefore = null;
+  // The choice the keys are on, ringed. It is kept here, not only as the browser's focus: TikTok takes the focus
+  // straight back to its own player whenever it leaves (2026-12-06), and the keys still have to move and press.
+  let lit = null;
+  function light(el) {
+    if (lit) lit.classList.remove("keys");
+    lit = el;
+    if (!el) return;
+    el.classList.add("keys");
+    try { el.focus({ preventScroll: true }); } catch {}
+  }
   function closeAsk() {
     ask.classList.remove("open");
+    light(null);
     if (ask.contains(root.activeElement)) {
       root.activeElement.blur();
       if (keysBefore && keysBefore.isConnected && keysBefore !== document.body) {
@@ -637,10 +648,17 @@
   // The keys go to its first choice once its choices are known, unless they are in it already (Herbert, 2026-12-06:
   // arrow keys and Return did nothing, and on TikTok the arrows went on to the next video).
   function takeKeys() {
-    if (!ask.classList.contains("open") || ask.contains(root.activeElement)) return;
+    if (!ask.classList.contains("open") || ask.contains(root.activeElement) || choices().includes(lit)) return;
     keysBefore = document.activeElement;
-    try { choices()[0].focus({ preventScroll: true }); } catch {}
+    light(choices()[0]);
   }
+  // Tab moves the focus as anywhere, and the ring goes with it.
+  on(ask, "focusin", () => {
+    const el = root.activeElement;
+    if (!el || el === lit) return;
+    if (choices().includes(el)) light(el);
+    else light(null);
+  });
   function openAsk() {
     clearTimeout(hideTimer);
     if (!target || button.classList.contains("busy")) return;
@@ -783,25 +801,27 @@
     }
     const focused = ask.contains(root.activeElement) ? root.activeElement : null;
     if (focused === pick && /^Arrow/.test(e.key)) return;
+    const all = choices();
+    // The choice the keys are on: the focused one, or the one ringed when the page has taken the focus away.
+    const here = focused || (all.includes(lit) ? lit : null);
     const move = MOVES[e.key];
-    const pressing = (e.key === "Enter" || e.key === " ") && focused && focused.closest("button");
+    const pressing = (e.key === "Enter" || e.key === " ") && here && here.closest("button");
     if (move === undefined && !pressing) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (pressing) {
-      if (!e.repeat) pressAsk({ type: "click", preventDefault() {} }, focused);
+      if (!e.repeat) pressAsk({ type: "click", preventDefault() {} }, here);
       return;
     }
-    const all = choices();
-    const at = all.indexOf(focused);
+    const at = all.indexOf(here);
     const next = move === "first" ? 0 : move === "last" ? all.length - 1
       : at < 0 ? (move > 0 ? 0 : all.length - 1) : (at + move + all.length) % all.length;
-    if (!focused) keysBefore = document.activeElement;
-    try { all[next].focus({ preventScroll: true }); } catch {}
+    if (!here) keysBefore = document.activeElement;
+    light(all[next]);
   }, { capture: true });
   // A key let go on it is its own too: Space presses a button as it's let go, which was done on the way down.
   on(window, "keyup", (e) => {
-    if (!e.isTrusted || !ask.classList.contains("open") || !ask.contains(root.activeElement)) return;
+    if (!e.isTrusted || !ask.classList.contains("open") || !(lit || ask.contains(root.activeElement))) return;
     if (e.key === " " || e.key === "Enter" || MOVES[e.key] !== undefined) {
       if (e.key === " " || e.key === "Enter") e.preventDefault();
       e.stopImmediatePropagation();
