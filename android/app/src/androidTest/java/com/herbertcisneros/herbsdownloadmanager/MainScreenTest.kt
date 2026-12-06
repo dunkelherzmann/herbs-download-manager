@@ -373,6 +373,36 @@ class MainScreenTest : Base() {
         assertTrue("\"$words\" is clipped: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1)
     }
 
+    /** A long file name wraps to more lines rather than end in …, each line breaking after a - . or _
+     *  (design/android/phone/layout.md, spanish-large.png): in the list and in the Trash, at the normal size and at
+     *  the largest text. */
+    @Test fun aLongNameWrapsAfterItsDashesDotsAndUnderscores() {
+        val name = "ubuntu-24.04.2-desktop-amd64_live-server_with-extra-packages.iso"
+        model.core.add("$L/small.bin", emptyList(), dl.path, name, null, 4u, true, null, false, false)
+        model.refresh()
+        waitUntil { model.rows.value.single().status.isFinished }
+        waitFor(name)
+        fun check(where: String) {
+            val node = rule.onNodeWithText(name, useUnmergedTree = true)
+            assertWhole(node)
+            val text = layoutOf(node)
+            val shown = text.layoutInput.text.text
+            assertTrue("$where: \"$name\" is on one line", text.lineCount > 1)
+            for (i in 0 until text.lineCount - 1) {
+                val line = shown.substring(text.getLineStart(i), text.getLineEnd(i)).trimEnd('​', ' ')
+                assertTrue("$where: line ${i + 1} (\"$line\") doesn't end after - . _", line.last() in "-._")
+            }
+        }
+        check("the list")
+        fontScale(2f) { check("the list at the largest text") }
+        model.trashNow(listOf(model.rows.value.single().id))
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash)
+        waitFor(name)
+        check("the Trash")
+        fontScale(2f) { check("the Trash at the largest text") }
+    }
+
     @Test fun aDownloadShowsInTheListAndFinishes() {
         addDirect("$L/small.bin")
         waitFor("small.bin")
