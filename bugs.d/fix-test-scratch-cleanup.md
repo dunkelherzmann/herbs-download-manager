@@ -1,8 +1,0 @@
-- [x] **The tests left their scratch files and folders in the temp folder** (*found while cleaning up* 2026-12-06: about 5,000 `hd-*`/`hdm-*` entries and 1 GB in the Mac's `$TMPDIR`, about 120 in Linux's `/tmp`). Most core and app tests made their folder by hand and removed it only on their last line, so every failed or killed test left it (`hdm-lang-*` 2,696, `hd-mkv-*` 1,900, `hdm-whole-*` 320, `hdm-app-add-*`, `hdm-app-settings-*`…), and a stream preview that failed partway left its pieces (`hdm-preview-*`) in the app too. Every one now comes from one guard, `hd_core::scratch::Scratch`, removed when it's dropped, a failing test unwinding included (its test proves both). `scripts/extension-everywhere.sh` also left two empty `hdm-extension.*` files each run. A whole `cargo test --workspace` on the Mac now leaves nothing behind (#157).
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
-- [x] **A test run rewrote the committed control lists beside the window pictures** (*found while cleaning up* 2026-12-06: a Linux check's worktree had `keep_on_top_failed_alert_linux_{dark,light}.controls.json` changed). The app tests wrote each `*.controls.json` on every run instead of comparing it, so a stale list never failed and left a tracked file changed on the machine that ran it (the same pair was refreshed by hand on 2026-12-05). They're now checked like the pictures: a list that differs fails, with the new one beside it as `NAME.controls.new.json` (ignored by git), and `UPDATE_SNAPSHOTS=1` takes it (#157).
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows

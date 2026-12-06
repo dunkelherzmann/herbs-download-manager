@@ -1,2 +1,0 @@
-- [x] 2026-12-06 (Mac): Requested (Herbert, "Apply proposals" and "adopt 1 to 6", item 5): path-scoped agent rules. `.claude/rules/{checking,extension,linux-windows,testing,android}.md` each name the files they cover (`paths:`) and point to the matching `docs/agents/*.md`, so Claude Code loads the pointer when an agent reads or edits those files rather than relying on it remembering. `CLAUDE.md` keeps its own pointers for Codex. Checked: a probe rule loaded in a desktop-app session on the first Read of a matching file; every glob matches files in the repo.
-  - [x] Mac
