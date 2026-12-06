@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.53";
+const SCRIPT_VERSION = "1.54";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -63,7 +63,7 @@ async function showState() {
 // The list's second switch, for the tab's site (Herbert, 2026-12-06: "some pages I don't want it capturing anything
 // from"): a site turned off (its host without "www.", kept in `offSites`) gets nothing noted in the list, no button
 // on its pages, no page scan and no media in the right-click menu, and its tabs show "off" on the toolbar button.
-// "Take downloads" is apart: the browser's downloads from it still go to the app while that switch is on.
+// "Take over downloads" is apart: the browser's downloads from it still go to the app while that switch is on.
 function hostOf(url) {
   try {
     return web(url) ? new URL(url).hostname.replace(/^www\./, "") : "";
@@ -104,7 +104,7 @@ async function setSite(tabId, on) {
   return on !== false;
 }
 
-// "Take downloads" is changed only by its switch: set to the switch's own state, never flipped, so a message that
+// "Take over downloads" is changed only by its switch: set to the switch's own state, never flipped, so a message that
 // arrives twice (or from a list that showed an old state) can't turn it off.
 async function setOn(on) {
   await api.storage.local.set({ on: on !== false });
@@ -1255,7 +1255,7 @@ async function formatRefusal(format, item) {
   const words = await appWords();
   const say = (key, english) => words[key] || english;
   if (!(STREAMED.includes(item.kind) || item.stream === true || wholeMp4(item))) return say("extension.format.wholeFile", "This video is one whole file: it's saved as the site sent it.");
-  return say("extension.format.notAac", "Its sound is MP3: it's saved as MP3, as the site sent it.");
+  return say("extension.format.notAac", "Its audio is MP3: it's saved as MP3, as the site sent it.");
 }
 
 // A format choice as add options: `mkv`, `aac` or `mp3` (`mp4`, or none, is the default).
@@ -1576,7 +1576,7 @@ async function refreshMenu() {
   items.forEach((item, i) => {
     const streamed = ["stream", "dash", "page-dash"].includes(item.kind);
     const name = streamed ? (tab.title || "Video") : decodeURIComponent(pathOf(item.url).split("/").pop() || item.url);
-    const kind = { stream: "Video stream", dash: "Video stream", "page-dash": "Video", video: "Video", audio: "Sound" }[item.kind] || "File";
+    const kind = { stream: "Video stream", dash: "Video stream", "page-dash": "Video", video: "Video", audio: "Audio" }[item.kind] || "File";
     const quality = item.quality || (item.qualities && item.qualities[0] ? `${item.qualities[0].lines}p` : "");
     api.contextMenus.create({ id: `hdm-media-${i}`, parentId: "hdm-media", title: [name.slice(0, 60), kind, quality].filter(Boolean).join(" · "), contexts });
     api.contextMenus.create({ id: `hdm-media-${i}-now`, parentId: `hdm-media-${i}`, title: "Download Now", contexts });

@@ -23,7 +23,7 @@
 {"role": "TextRun", "label": "Size:", "x": 81.0, "y": 271.8, "w": 30.9, "h": 16.5},
 {"role": "Label", "label": "1.0 MB, resumable · the whole file is already in the folder", "x": 120.0, "y": 271.8, "w": 359.0, "h": 16.5},
 {"role": "TextRun", "label": "1.0 MB, resumable · the whole file is already in the folder", "x": 120.0, "y": 271.8, "w": 359.0, "h": 16.5},
-{"role": "CheckBox", "label": "Only the sound", "x": 120.0, "y": 313.0, "w": 117.5, "h": 22.0},
+{"role": "CheckBox", "label": "Audio only", "x": 120.0, "y": 313.0, "w": 88.7, "h": 22.0},
 {"role": "Label", "label": "Stream:", "x": 63.0, "y": 315.8, "w": 49.0, "h": 16.5},
 {"role": "TextRun", "label": "Stream:", "x": 63.0, "y": 315.8, "w": 48.9, "h": 16.5},
 {"role": "Label", "label": "Download: start it now (Enter)", "x": 383.5, "y": 340.0, "w": 189.7, "h": 16.5},

@@ -129,7 +129,7 @@ pub struct AddSession {
     summary: Summary,
 }
 
-/// Sound only, with Settings' quality and sound language (S13, S14): what the add windows' "Only the sound" gives.
+/// Sound only, with Settings' quality and sound language (S13, S14): what the add windows' "Audio only" gives.
 pub fn sound_only_choice(manager: &Manager) -> crate::media::StreamChoice {
     crate::media::StreamChoice { sound_only: true, ..manager.settings().stream_choice() }
 }

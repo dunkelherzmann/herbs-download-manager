@@ -1359,7 +1359,7 @@ impl Manager {
         *self.inner.trash_dir.lock().unwrap() = Some(dir.to_path_buf());
     }
 
-    /// Start Queue (T4): starts waiting downloads, oldest first, while fewer than "Downloads at once" run.
+    /// Start Queue (T4): starts waiting downloads, oldest first, while fewer than "Simultaneous downloads" run.
     pub fn start_queue(&self) {
         self.set_queue(|q| q.running = true);
     }

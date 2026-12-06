@@ -6,7 +6,7 @@
 const ACTIONS = [
   ["download", "Download"],
   ["ask", "Ask for a name first"],
-  ["sound", "Sound as MP3"],
+  ["sound", "Audio as MP3"],
   ["copy", "Copy the address"],
 ];
 

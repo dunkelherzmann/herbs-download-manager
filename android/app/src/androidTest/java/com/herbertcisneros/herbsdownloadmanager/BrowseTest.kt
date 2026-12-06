@@ -77,10 +77,10 @@ class BrowseTest : Base() {
         if (ui.screen !is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web) {
             // (A restored tab may be in sight: Browse is on Downloads.)
             if (ui.screen != com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main) rule.onNodeWithContentDescription("Downloads").performClick()
-            rule.onNode(hasText("Browse") and hasClickAction()).performClick()
+            rule.onNode(hasText("Browser") and hasClickAction()).performClick()
         }
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
-            throw AssertionError("Browse didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
+            throw AssertionError("Browser didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
         }
         settleKeyboard()
     }
@@ -365,7 +365,7 @@ class BrowseTest : Base() {
         open("$L/browse/story.html")
         waitUntil(30) { page.items.any { it.optString("kind") == "page-dash" } }
         foundSheet()
-        rule.onNode(hasText("Video with sound · 90p · 0:06", substring = true) and hasAnyAncestor(hasTestTag("played:Story"))).assertExists()
+        rule.onNode(hasText("Video with audio · 90p · 0:06", substring = true) and hasAnyAncestor(hasTestTag("played:Story"))).assertExists()
         inCard("Story", "Download").performClick()
         finished(1)
         assertTrue(File(dl, "Story.mp4").length() > 50_000)
@@ -1156,7 +1156,7 @@ class BrowseTest : Base() {
             Thread.sleep(500)
             picture("found-format-tip")
             rule.onNode(hasText("Found on this page", substring = true) and !hasTestTag("found-button")).performClick()
-            runCatching { waitUntil(10) { !shown(hasText("Only an MP3 made from other sound", substring = true)) } }
+            runCatching { waitUntil(10) { !shown(hasText("Only an MP3 made from other audio", substring = true)) } }
                 .onFailure { throw AssertionError("the tooltip stays", it) }
         }
         rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()

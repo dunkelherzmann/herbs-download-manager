@@ -41,7 +41,7 @@ impl Kind {
         match self {
             Kind::Stream => "Video stream",
             Kind::Video => "Video",
-            Kind::Audio => "Sound",
+            Kind::Audio => "Audio",
             Kind::Image => "Picture",
             Kind::Archive => "Archive",
             Kind::Document => "Document",
