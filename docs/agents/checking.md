@@ -15,6 +15,8 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and `cargo test --workspace` on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
+  To stop your own run's remote jobs, use `scripts/stop-check-jobs.py MACHINE --command TEXT`: without `--command`
+  it stops every check job on that machine, another session's too (one was stopped on Windows that way, 2026-12-06).
   Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),
   and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
   Merge only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which
