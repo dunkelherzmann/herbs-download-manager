@@ -1205,8 +1205,8 @@ impl Job {
     }
 
     /// Chooses a source for a new connection: a working, enabled one whose host has room, with the fewest
-    /// connections on its host, then the best speed. Slow sources and `avoid` come last; `toward`, the finished source
-    /// a slow connection was handed off for, comes before the other working ones.
+    /// connections on its host (counting those on their way there), then the best speed. Slow sources and `avoid` come
+    /// last; `toward`, the finished source a slow connection was handed off for, comes before the other working ones.
     fn pick(&self, avoid: Option<usize>, toward: usize) -> Pick {
         let _guard = self.pick_lock.lock().unwrap();
         let sources = self.sources.read().unwrap();
@@ -1214,6 +1214,16 @@ impl Job {
         let mut per_host: HashMap<&str, usize> = HashMap::new();
         for s in sources.iter() {
             *per_host.entry(s.host.as_str()).or_default() += s.active.load(Ordering::SeqCst);
+        }
+        // Connections asked to go that haven't left yet are on their way to where they were sent: they count there
+        // too, so one handed off in the same tick for another reason doesn't open on the same source.
+        let mut coming = per_host.clone();
+        for c in self.conns.iter() {
+            let (from, to) = (c.source.load(Ordering::SeqCst), c.toward.load(Ordering::SeqCst));
+            if c.handoff.load(Ordering::SeqCst) && from < sources.len() && to < sources.len() {
+                coming.entry(sources[from].host.as_str()).and_modify(|n| *n = n.saturating_sub(1));
+                coming.entry(sources[to].host.as_str()).and_modify(|n| *n += 1);
+            }
         }
         let share = self.share(&sources);
         let mut hosts = self.hosts.lock().unwrap();
@@ -1229,7 +1239,7 @@ impl Job {
             if status == SourceStatus::Checking {
                 continue;
             }
-            let on_host = per_host[s.host.as_str()];
+            let on_host = per_host[s.host.as_str()].max(coming[s.host.as_str()]);
             if !self.has_room(s, s.active.load(Ordering::SeqCst), on_host, share, &hosts, now) {
                 continue;
             }
@@ -1865,8 +1875,9 @@ impl Job {
                     }
                 } else {
                     c.slow_ticks.store(0, Ordering::SeqCst);
-                    // The source it went to does well by it: should it slow later, that is judged afresh.
-                    if c.toward.load(Ordering::SeqCst) == src {
+                    // The source it went to does well by it (the one it was sent to, or another it ended up on): should
+                    // it slow later, that is judged afresh. One asked to go that hasn't left yet keeps where it was sent.
+                    if !c.handoff.load(Ordering::SeqCst) {
                         c.toward.store(usize::MAX, Ordering::SeqCst);
                         c.let_down.store(false, Ordering::SeqCst);
                     }
@@ -1887,22 +1898,30 @@ impl Job {
         // where they were sent.
         let mut active: Vec<usize> = sources.iter().map(|s| s.active.load(Ordering::SeqCst)).collect();
         active[src] = active[src].saturating_sub(1);
+        let mut coming = vec![0; sources.len()];
         for (n, c) in self.conns.iter().enumerate() {
             let from = c.source.load(Ordering::SeqCst);
             if n == id || !c.handoff.load(Ordering::SeqCst) || from >= sources.len() {
                 continue;
             }
             active[from] = active[from].saturating_sub(1);
-            if let Some(there) = active.get_mut(c.toward.load(Ordering::SeqCst)) {
+            if let Some(there) = coming.get_mut(c.toward.load(Ordering::SeqCst)) {
                 *there += 1;
             }
+        }
+        let settled = active.clone();
+        for (n, more) in active.iter_mut().zip(&coming) {
+            *n += more;
         }
         let share = self.share(&sources);
         let now = Instant::now();
         let hosts = self.hosts.lock().unwrap();
         let full = |i: usize| {
-            let on_host = (0..sources.len()).filter(|&j| sources[j].host == sources[i].host).map(|j| active[j]).sum();
-            !self.has_room(&sources[i], active[i], on_host, share, &hosts, now)
+            let on_host = |of: &[usize]| (0..sources.len()).filter(|&j| sources[j].host == sources[i].host).map(|j| of[j]).sum::<usize>();
+            let on = on_host(&active);
+            // Past a refusal's wait the server takes one more than it has (or may have), so only one is sent there.
+            let one_more_taken = hosts.get(&sources[i].host).is_some_and(|l| now >= l.until && on > l.cap.max(on_host(&settled)));
+            !self.has_room(&sources[i], active[i], on, share, &hosts, now) || one_more_taken
         };
         // One far behind the best of them isn't spread to: it would look no good once the best is done again.
         let best = done.iter().map(|d| d.1).max().unwrap_or(0);
@@ -3000,6 +3019,69 @@ mod tests {
         }
         let flagged = |id: usize| job.conns[id].handoff.load(Ordering::SeqCst);
         assert_eq!([flagged(1), flagged(2)], [true, false]);
+        drop(job);
+    }
+
+    #[tokio::test]
+    async fn two_handed_off_for_different_reasons_in_one_tick_open_on_different_finished_sources() {
+        for first in [1, 2] {
+            let folder = scratch(&format!("reasons-{first}"));
+            let job = job(&folder, 32);
+            spare(&job);
+            job.source(1).active.store(2, Ordering::SeqCst);
+            tick(&job, [100_000, 100_000, 100_000]);
+            leave(&job, 0);
+            // Connection 1 is far slower than the one left beside it; 2 is slow only against the finished source.
+            for _ in 0..4 {
+                tick(&job, [0, 1_000, 20_000]);
+            }
+            assert!(job.conns[1].handoff.load(Ordering::SeqCst) && job.conns[2].handoff.load(Ordering::SeqCst));
+            assert_eq!(job.conns[1].toward.load(Ordering::SeqCst), usize::MAX);
+            assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 0);
+            let mut went = [0; 3];
+            for id in [first, 3 - first] {
+                job.unuse(1);
+                went[id] = moves(&job, id).await;
+            }
+            assert_eq!([went[1], went[2]], [2, 0], "{first} first");
+            drop(job);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_server_past_its_refusal_wait_is_sent_one_slow_connection() {
+        // The finished first source's server turned connections away and has one on another of its sources; its wait
+        // is over, so it takes one more, not two.
+        let refused = |job: &Job| {
+            add_source(job, "http://fast.test/other.bin");
+            job.source(3).set_status(SourceStatus::Slow);
+            job.source(3).active.store(1, Ordering::SeqCst);
+            job.source(2).active.store(1, Ordering::SeqCst);
+            host_cap(job, 1, Instant::now());
+        };
+        assert_eq!(two_due_with_two_sources_done("past-wait", 32, "http://spare.test/f.bin", 80_000, refused).await, [0, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_does_well_where_it_ended_up_starts_its_let_downs_over() {
+        let folder = scratch("episode");
+        let job = job(&folder, 32);
+        went_to_the_faster_finished_one(&job).await;
+        // Let down there: handed on toward the other finished source, but it ends up back on the spare one, and does
+        // well.
+        for _ in 0..6 {
+            tick(&job, [0, 0, 0]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst) && job.conns[2].let_down.load(Ordering::SeqCst));
+        assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 1);
+        job.conns[2].source.store(usize::MAX, Ordering::SeqCst);
+        job.unuse(0);
+        job.conns[2].join(2);
+        for _ in 0..3 {
+            tick(&job, [0, 0, 100_000]);
+        }
+        assert!(!job.conns[2].let_down.load(Ordering::SeqCst));
+        assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), usize::MAX);
         drop(job);
     }
 
