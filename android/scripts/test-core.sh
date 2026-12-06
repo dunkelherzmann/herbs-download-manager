@@ -1,17 +1,25 @@
 #!/bin/sh
-# Runs hd-core's tests on an Android device or emulator (adb's default, or ANDROID_SERIAL): builds them for arm64,
-# copies them and the sample files they read into /data/local/tmp/hdm, runs each, and exits 1 if any test failed.
-# Starts no emulator: android/scripts/emulator.sh does.
+# Runs hd-core's tests on an Android device or emulator (adb's default, or ANDROID_SERIAL): builds them for the
+# machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux), copies them and the sample files they read into
+# /data/local/tmp/hdm, runs each, and exits 1 if any test failed. Starts no emulator: android/scripts/emulator.sh does.
+# `test-core.sh --on linux` starts the Linux worker's emulator and runs them there (on-worker.sh).
 set -eu
+if [ "${1:-}" = --on ]; then
+  [ -n "${2:-}" ] || { echo "test-core: --on needs a machine (linux)" >&2; exit 2; }
+  machine=$2
+  shift 2
+  exec sh "$(dirname "$0")/on-worker.sh" "$machine" test-core "$@"
+fi
 cd "$(dirname "$0")/../.."
 . android/scripts/env.sh
 mkdir -p .build
 adb get-state >/dev/null 2>&1 || { echo "test-core: no device: start one with android/scripts/emulator.sh" >&2; exit 2; }
-cargo ndk -t arm64-v8a test -p hd-core --no-run > .build/android-build.log 2>&1 \
+cargo ndk -t "$HDM_ABI" test -p hd-core --no-run > .build/android-build.log 2>&1 \
   || { tail -20 .build/android-build.log >&2; echo "test-core: the tests didn't build (.build/android-build.log)" >&2; exit 2; }
 # cargo-ndk drops cargo's JSON output: take the newest build of each test program (the library's and core/tests/*),
 # and stop if any is missing rather than run fewer.
-deps=target/aarch64-linux-android/debug/deps
+case "$HDM_ABI" in x86_64) triple=x86_64-linux-android ;; *) triple=aarch64-linux-android ;; esac
+deps=target/$triple/debug/deps
 : > .build/android-tests.txt
 for name in hd_core $(cd core/tests && /bin/ls *.rs | sed 's/\.rs$//'); do
   exe=$(/bin/ls -t "$deps/$name"-* 2>/dev/null | grep -E -- "-[0-9a-f]{16}$" | head -1)
@@ -20,7 +28,7 @@ for name in hd_core $(cd core/tests && /bin/ls *.rs | sed 's/\.rs$//'); do
 done
 dev=/data/local/tmp/hdm
 # One run at a time on the emulator, as test-app.sh: another session's run of this script would share (and remove) $dev.
-lock="$HOME/Library/Caches/hdm-test-emulator.lock"
+lock="$HDM_CACHE/hdm-test-emulator.lock"
 until mkdir "$lock" 2>/dev/null; do
   if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi
   sleep 5
