@@ -1289,12 +1289,12 @@ class ShotsTest : Base() {
         waitFor("Tab closed")
         shot("tabs-closed", wait = 300)
         rule.onNodeWithContentDescription("Close all").performClick()
-        waitFor("tabs closed")
+        waitFor("1 tab closed")
         shot("tabs-closed-all", wait = 300)
         // Tabs with no page open: "No open tabs", Close all dimmed (tabs-more.png).
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         rule.onNodeWithTag("tabs-button").performClick()
-        waitFor("Hold the tab button for incognito tabs", substring = true)
+        waitFor("No open tabs")
         rule.onNodeWithTag("tabs-close-all").assertIsNotEnabled()
         rule.onNodeWithTag("no-open-tabs").assertExists()
         shot("tabs-none-open", wait = 300)
