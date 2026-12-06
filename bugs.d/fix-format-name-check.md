@@ -6,3 +6,5 @@
   - [x] Mac
 - [x] **Three mutants missed on one repeated check** (*found* 2026-12-06, mutation run of #199): `stream || is_stream_link(url)` can become `&&` unnoticed in `AddSession::step` (`core/src/addflow.rs:187`), `Manager::plan_add_as` (`core/src/manager.rs:583`) and `Manager::saved_name` (`core/src/manager.rs:558`). The callers check the link themselves, or `saved_name` does it again, so no test sees the change; keep the check in `saved_name` alone and drop the others. Fixed in #202: `saved_name` alone checks the link, and a test covers a stream known by its flag or by its address.
   - [x] Mac
+- [ ] **Android: New Download names a stream link after its playlist** (*found* 2026-12-07, writing the test for the item above). Typed or pasted, `…/clip/index.m3u8` fills Name with `index.m3u8`: `Sheets.kt` takes `probe`'s name, which comes from the server's answer (`http::file_name`), not the stream's name (`stream_name`: `clip.mp4`), so the download and its clash question go by `index.m3u8`.
+  - [ ] Android
