@@ -437,6 +437,10 @@ class ShotsTest : Base() {
         shot("es-detail")
         go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
         shot("es-settings")
+        // ←'s tooltip in Spanish: the control's name, then where it goes back to.
+        rule.onNodeWithContentDescription(t("bars.navigateUp")).performTouchInput { longClick() }
+        shot("es-tip-settings-back", wait = 300)
+        waitGone(t("bars.navigateUp") + ":", 15)
         rule.onNodeWithText(t("settings.subtitles")).performScrollTo()
         shot("es-settings-2")
         rule.onNodeWithText(t("settings.serverLimits")).performScrollTo()
