@@ -394,6 +394,44 @@ fn remove_from_list_can_be_undone_from_the_footer() {
 }
 
 #[test]
+fn delete_answers_follow_the_arrow_keys_and_return() {
+    let fake = Fake::with(sample());
+    let mut h = harness(&fake, Theme::Light);
+    ask_to_delete(&mut h, "report.pdf");
+    // Any button so named: the toolbar may have a Delete of its own, which never has the keys here.
+    let focused = |h: &Harness<'_, App>, label: &str| h.get_all_by_role_and_label(Role::Button, label).any(|n| n.accesskit_node().is_focused());
+    // The arrows start from Remove, the default answer, and move along the row.
+    h.key_press(Key::ArrowRight);
+    h.run_steps(2);
+    assert!(focused(&h, &trash_too()), "Right from the default: Trash");
+    h.key_press(Key::ArrowRight);
+    h.run_steps(2);
+    assert!(focused(&h, t::DELETE_FOR_GOOD), "Right: Delete");
+    for _ in 0..3 {
+        h.key_press(Key::ArrowLeft);
+        h.run_steps(2);
+    }
+    assert!(focused(&h, t::CANCEL), "Left three times: Cancel");
+    h.key_press(Key::ArrowRight);
+    h.run_steps(2);
+    h.key_press(Key::ArrowRight);
+    h.run_steps(2);
+    assert!(focused(&h, &trash_too()));
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["remove [6] files true"], "Return presses the button that has the keys, not the default");
+    // Space presses it too.
+    ask_to_delete(&mut h, "README.md");
+    h.key_press(Key::ArrowLeft);
+    h.run_steps(2);
+    assert!(focused(&h, t::CANCEL), "Left from the default: Cancel");
+    h.key_press(Key::Space);
+    h.run_steps(3);
+    assert!(h.state().dialog().is_none(), "Space on Cancel closes it");
+    assert_eq!(fake.calls().len(), 1, "and changes nothing");
+}
+
+#[test]
 fn move_to_trash_too_moves_the_files_to_the_systems_bin() {
     let fake = Fake::with(sample());
     let mut h = harness(&fake, Theme::Light);

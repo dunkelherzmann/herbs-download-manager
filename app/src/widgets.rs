@@ -106,7 +106,8 @@ pub fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
 
 /// An alert near the top of its window (design/desktop/dialogs.png): the app's icon, the bold question, its
 /// explanation, `extra` (a field, a tick), then the buttons side by side and centred, the first at the left. Return
-/// presses `default`; Esc answers `cancel` when there is one. Returns the button pressed.
+/// presses `default`; Esc answers `cancel` when there is one. The arrow keys move the keys along the row, starting
+/// from `default`, and Return or Space presses the button that has them. Returns the button pressed.
 #[allow(clippy::too_many_arguments)]
 pub fn alert(
     ctx: &egui::Context,
@@ -149,6 +150,7 @@ pub fn alert_sized(
                 .collect();
             let total: f32 = widths.iter().sum::<f32>() + spacing * (buttons.len().saturating_sub(1)) as f32;
             ui.set_width(total.max(min_width));
+            let mut default_id = None;
             ui.vertical_centered(|ui| {
                 if let Some(icon) = app_icon(ui.ctx()) {
                     ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(48.0, 48.0)));
@@ -176,12 +178,29 @@ pub fn alert_sized(
                             Style::Plain => button(ui, label),
                         };
                         let r = if hover.is_empty() { r } else { r.on_hover_text(crate::text::keyed(hover)) };
+                        if i == default {
+                            default_id = Some(r.id);
+                        }
                         if r.clicked() {
                             answer = Some(i);
                         }
                     }
                 });
             });
+            // An arrow while nothing in the alert has the keys puts them on its default button, and egui then moves
+            // them from there along the row, the same arrow first (nothing had them when it opened, so the arrows did
+            // nothing: Herbert, 2026-12-06). A field of its own that has them (a note's) keeps its arrows.
+            let arrows = [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowDown];
+            if let Some(id) = default_id
+                && ui.input(|i| i.modifiers.is_none() && arrows.iter().any(|k| i.key_pressed(*k)))
+            {
+                let layer = ui.layer_id();
+                let ctx = ui.ctx();
+                let inside = ctx.memory(|m| m.focused()).and_then(|f| ctx.read_response(f)).is_some_and(|r| r.layer_id == layer);
+                if !inside {
+                    ctx.memory_mut(|m| m.request_focus(id));
+                }
+            }
             if answer.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
                 answer = Some(default);
             }

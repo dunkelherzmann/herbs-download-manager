@@ -476,7 +476,8 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   menu does. Cancel, a second click on the button, a press elsewhere or Escape closes it. Hide takes the button off
   that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or sound follows its site's naming rule, which applies to videos, sounds and streams only). A video played
-  through a `blob:` address is matched against what the tab fetched, as §15 says, or taken from the page's own copy;
+  through a `blob:` address is matched against what the tab fetched, as §15 says (never a live stream when the video has a
+  length), or taken from the page's own copy;
   with nothing to match the button
   turns red with "Nothing to download yet: play it first." The button turns green with a ✓ for 2 seconds when the
   app took it, red with "!" and the reason for 5 seconds when not. It sits in its own closed shadow root, so the
@@ -923,8 +924,8 @@ the app's windows (Close Window and Minimize act on the window in front), Cut, C
 Mirrors · Streams", "By dunkelherzmann" and the project's address as a link that opens it in the browser.
 
 **Alerts and sheets** (Delete, a name in use, sign-ins, the scheduler's countdown…) answer the keyboard on the Mac as
-on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons, Return or
-Enter presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
+on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons (the first arrow
+starts from the default button), Return, Enter or Space presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
 text field in an alert keeps Tab and the arrows for itself. Linux's dialogs do this on their own. Windows draws its
 alerts as the Mac's (the app's icon above a bold question and its explanation, centred; two buttons side by side with
 the default on the right, more stacked with the default on top), in the light or dark look, with the same keys.
@@ -1228,7 +1229,8 @@ can't be shown (a DASH quality kept as one file with no index, a protected or br
 can't draw, a refused address) shows its kind's mark instead, with the video's length when it's known.
 Each item has a **×** in its corner that removes it from the list. It stays out while the tab shows that page, even
 when the page fetches it again; a video read from the page's own data is noted by its manifest. Another page in the
-tab starts a fresh list.
+tab starts a fresh list; the same page at a tidied address (query parameters only taken off, or its `#` part changed,
+as TikTok drops `&sender_device=pc` once its video is fetched) keeps it.
 **Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Sound
 Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
 

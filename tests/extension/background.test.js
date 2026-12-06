@@ -278,6 +278,48 @@ test("another page in the tab forgets what the last one played", async () => {
   assert.equal((await b.items()).length, 0);
 });
 
+test("the same page at a tidied address keeps its list: TikTok drops a parameter once its video is fetched", async () => {
+  const video = "https://www.tiktok.com/@someone/video/77";
+  const b = load({ tabs: [{ ...PAGE, url: video }] });
+  const update = async (url) => { b.chrome.tabs.onUpdated.fire(1, { url }); await b.get("noting"); };
+  await update(`${video}?is_from_webapp=1&sender_device=pc`);
+  await b.respond({ url: "https://v16-webapp-prime.tiktok.com/video/tos/a/?mime_type=video_mp4", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5579165" }) });
+  assert.equal((await b.items()).length, 1);
+  await update(`${video}?is_from_webapp=1`);
+  assert.equal((await b.items()).length, 1, "a parameter taken off: the same page");
+  await update(`${video}?is_from_webapp=1#comments`);
+  assert.equal((await b.items()).length, 1, "its #part changed: the same page");
+  await update(`${video}?is_from_webapp=1#/video/2`);
+  assert.equal((await b.items()).length, 0, "a #/ route: another page");
+  await b.respond({ url: "https://v16-webapp-prime.tiktok.com/video/tos/a/?mime_type=video_mp4", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5579165" }) });
+  await update(`${video}?is_from_webapp=1#/video/2`);
+  assert.equal((await b.items()).length, 1);
+  await update(`${video}?is_from_webapp=1&lang=en`);
+  assert.equal((await b.items()).length, 0, "a parameter added: another page");
+  await b.respond({ url: "https://cdn.example.com/m.mpd" });
+  await update("https://www.youtube.com/watch?v=b");
+  await b.respond({ url: "https://cdn.example.com/n.mpd" });
+  await update("https://www.youtube.com/watch?v=c");
+  assert.equal((await b.items()).length, 0, "another ?v=: another page");
+  await b.respond({ url: "https://cdn.example.com/o.mpd" });
+  await update("https://www.tiktok.com/@someone/video/78");
+  assert.equal((await b.items()).length, 0, "another path: another page");
+});
+
+test("the page's button never takes a live stream for a video with a length", async () => {
+  const b = load({ tabs: [TIKTOK] });
+  await b.chrome.storage.session.set({ "media-1": [{ url: "https://pull.example.com/live/index.m3u8", kind: "stream", live: true, size: 0, seen: 1, hidden: false }] });
+  const player = { src: "blob:https://www.tiktok.com/1", kind: "video", seconds: 88.16, width: 1080, height: 1920 };
+  assert.deepEqual(plain(await b.ask({ type: "page-formats", player }, { tab: TIKTOK })), { ok: false });
+  const answer = await b.ask({ type: "page-button", player, format: "mp4" }, { tab: TIKTOK });
+  assert.equal(answer.ok, false);
+  assert.match(answer.error, /play it first/);
+  assert.equal(b.sent.filter((m) => m.command === "add").length, 0, "nothing handed to the app");
+  // A live player (no length) still gets it.
+  const live = await b.ask({ type: "page-formats", player: { ...player, seconds: 0 } }, { tab: TIKTOK });
+  assert.equal(live.ok, true);
+});
+
 // ---- Refresh (§15) ----------------------------------------------------------------------------------------------
 
 // A tiny MP4 whose index comes first: `seconds` long, its picture `width` × `height`.
