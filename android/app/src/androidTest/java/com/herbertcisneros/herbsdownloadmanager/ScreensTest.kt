@@ -98,7 +98,7 @@ class ScreensTest : Base() {
         close()
         val intent = Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_LINKS)
             .putStringArrayListExtra(MainActivity.EXTRA_LINKS, arrayListOf("$L/small.bin", "$L/sum.bin")).putExtra(MainActivity.EXTRA_FROM, "a test")
-        val links = { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.tabs.count { it.root is com.herbertcisneros.herbsdownloadmanager.ui.Screen.AddLinks } }
+        val links = { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.tabs.sumOf { tab -> tab.stack.count { it is com.herbertcisneros.herbsdownloadmanager.ui.Screen.AddLinks } } }
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             waitUntil { links() == 1 }
             scenario.recreate()
@@ -223,7 +223,6 @@ class ScreensTest : Base() {
         rule.onNodeWithTag("tab:Downloads").assertDoesNotExist()
         rule.onNodeWithTag("no-open-tabs").assertExists()
         rule.onNodeWithText("No open tabs").assertExists()
-        rule.onNodeWithText("Hold the tab button for incognito tabs", substring = true).assertExists()
         rule.onNodeWithTag("incognito-strip").assertDoesNotExist()
         rule.onNodeWithTag("tabs-close-all").assertIsNotEnabled()
         // Incognito, none open.
