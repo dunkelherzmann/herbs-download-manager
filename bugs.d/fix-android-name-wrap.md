@@ -1,0 +1,2 @@
+- [ ] **Android: a long download name shows on one line ending in … instead of wrapping** (*found in review* 2026-12-07, W2's design check). `design/android/phone/layout.md` and `spanish-large.png` say a long file name wraps to more lines, breaking after - . _, at any text size; the Downloads list and the Trash cut it to one line with … (`MainScreen.kt`, `TrashScreen.kt`), worst at large text.
+  - [ ] Android
