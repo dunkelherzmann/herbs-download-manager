@@ -31,7 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** New Download, sharing, Add Links, the Download screen, Settings, the VPN note, Only on Wi-Fi and Sign-ins. */
+/** New Download, sharing, Add Links, the Download screen, Settings, the VPN note, Only on Wi-Fi and Site Logins. */
 class ScreensTest : Base() {
     private fun openNewDownload() = rule.onNodeWithContentDescription("New Download").performClick()
 
@@ -142,7 +142,7 @@ class ScreensTest : Base() {
         waitFor("whole file")
     }
 
-    /** Designer, 2026-12-02: Settings' Network group comes last, after Sign-ins and servers. */
+    /** Designer, 2026-12-02: Settings' Network group comes last, after Site Logins and servers. */
     @Test fun settingsEndWithTheNetworkGroup() {
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Settings").performClick()
@@ -159,7 +159,7 @@ class ScreensTest : Base() {
     @Test fun settingsRowInTabsNamesTheGroupInSight() {
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Downloads at once").assertIsDisplayed()
+        rule.onNodeWithText("Simultaneous downloads").assertIsDisplayed()
         rule.onNodeWithTag("tabs-button").performClick()
         rule.onNode(hasText("Downloads") and hasAnyAncestor(hasTestTag("tab:Settings")), useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("tab:Settings").performClick()
@@ -284,7 +284,7 @@ class ScreensTest : Base() {
         model.core.createAdminPassword("correct horse")
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Sign-ins").performScrollTo().performClick()
+        rule.onNodeWithText("Site Logins").performScrollTo().performClick()
         rule.onNodeWithText("Administrator Password").performClick()
         rule.onNode(hasText("Current password") and hasSetTextAction()).performTextInput("correct horse")
         rule.onNodeWithText("Change Password").performClick()

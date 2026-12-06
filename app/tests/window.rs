@@ -176,7 +176,7 @@ fn a_column_title_drags_to_another_place() {
         h.drop_at(egui::pos2(note.left() + 6.0, size.y));
         h.run_steps(3);
         let columns = h.state().layout.columns();
-        assert_eq!(&columns[..3], &[Column::Name, Column::Size, Column::Note], "Size goes before Note");
+        assert_eq!(&columns[..3], &[Column::Name, Column::Size, Column::Note], "Size goes before Description");
         assert_eq!(h.state().layout.sort, hdm_app::list::Sort::default(), "a drag doesn't sort");
         // The titles follow the new order, and it's remembered.
         let size_now = h.get_by_role_and_label(Role::Button, Column::Size.title()).rect().left();

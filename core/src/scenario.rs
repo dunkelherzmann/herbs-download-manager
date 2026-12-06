@@ -9,7 +9,7 @@
 //! feature NAME                     starts a feature; its steps stop at the first failure
 //! add FOLDER [start|queue] URL…    the app's add flow, each link its own download (names in use follow S7)
 //! add-as-mirrors FOLDER URL…       Add Links' "Treat as mirrors of one file", started
-//! add-sound-only FOLDER URL…       Add Links' "Only the sound of streamed videos", started
+//! add-sound-only FOLDER URL…       Add Links' "Audio only, for streamed videos", started
 //! do COMMAND [ROW] [ARG…]          an app command with ROW selected: resume, pause, restart, delete,
 //!                                  delete-files, add-mirror (ARG: links), set-checksum (ARG: algorithm, value),
 //!                                  rename (ARG: new name), move (ARG: a folder under $DL), note (ARG: text),

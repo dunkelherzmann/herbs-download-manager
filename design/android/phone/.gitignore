@@ -1,0 +1,2 @@
+# The PNGs are rendered from the SVGs (sh render.sh): only the SVGs are kept.
+*.png

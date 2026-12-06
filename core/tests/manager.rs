@@ -411,7 +411,7 @@ fn the_queue_runs_waiting_downloads_a_few_at_a_time_oldest_first() {
     assert!(started.contains(&ids[0]) && started.contains(&ids[1]), "oldest first: {started:?}");
     let until = Instant::now() + Duration::from_secs(30);
     while m.rows().iter().any(|r| r.status != Status::Finished) {
-        assert!(running(&m) <= 2, "never more than downloads at once");
+        assert!(running(&m) <= 2, "never more than Simultaneous downloads");
         assert!(Instant::now() < until);
         std::thread::sleep(Duration::from_millis(10));
     }
