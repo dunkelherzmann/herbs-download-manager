@@ -361,6 +361,42 @@ fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// bugs.md 2026-12-06: TikTok sends some videos as a picture track and a sound track, each a file that answers only
+/// with the site's cookie. The browser extension hands the two over as a manifest with the picture's address and the
+/// browser's cookies: the cookies are kept for that address's site before the manifest takes its place, so both
+/// tracks download and are joined.
+#[test]
+fn a_manifest_handed_over_with_its_address_keeps_the_browsers_cookies_for_that_site() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let media = hd_core::test_crate_dir().join("tests/media/dash-ondemand");
+    for name in ["video.mp4", "audio.mp4"] {
+        let mut f = MockFile::new(std::fs::read(media.join(name)).unwrap());
+        f.ranges = true;
+        f.requires = vec![("cookie".into(), "tt_chain_token=secret".into())];
+        s.put(&format!("/tt/{name}"), f);
+    }
+    let (video, audio) = (s.url("/tt/video.mp4"), s.url("/tt/audio.mp4"));
+    let manifest = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT6.000S"><Period><AdaptationSet contentType="video" mimeType="video/mp4"><Representation id="video" bandwidth="60000" width="160" height="90"><BaseURL>{video}</BaseURL><SegmentBase indexRange="797-908"><Initialization range="0-796"/></SegmentBase></Representation></AdaptationSet><AdaptationSet contentType="audio" mimeType="audio/mp4"><Representation id="audio" bandwidth="32000"><BaseURL>{audio}</BaseURL><SegmentBase indexRange="728-803"><Initialization range="0-727"/></SegmentBase></Representation></AdaptationSet></Period></MPD>"#
+    );
+    let dir = folder("browser-tracks");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+    let added = ask(json!({"command": "add", "urls": [video], "manifest": manifest, "check": true, "stream": true, "name": "tt.mp4",
+                          "cookies": "tt_chain_token=secret", "referer": "https://www.tiktok.com/foryou"}));
+    assert!(added.ok, "{added:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    while !m.rows().iter().any(|r| r.name == "tt.mp4" && matches!(r.status, hd_core::manager::Status::Finished)) {
+        assert!(Instant::now() < until, "never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let file = std::fs::read(dir.join("files/tt.mp4")).unwrap();
+    let text = String::from_utf8_lossy(&file);
+    assert!(text.contains("vide") && text.contains("soun"), "a picture track and a sound track");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 // Android's app makes the list's previews in one process, several at once: each must get its own temp files.
 #[test]
 fn previews_made_at_once_in_one_process_each_get_their_own() {

@@ -1,0 +1,16 @@
+- [x] **"downloading from tiktok on desktop with extension 1.50 and the lastest desktop app version of H's DM is broken again"** (Herbert, 2026-12-06, Edge on the Mac: the page's button turned into a red "!" over the video): https://www.tiktok.com/@delgadilloesq/video/7715923057365323026 Fixed in #PR.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **"Note that the thumbnails for the detected media in the page didn't show either"** (Herbert, 2026-12-06, trying the 1.51 test copy on his TikTok link). Fixed in #PR.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a").
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [x] **TikTok: two downloads of the page itself, with no extension** (*found* 2026-12-06, in Herbert's try of the 1.51 test copy: "7715923057365323026", 414 KB, and "0b489e0d-…", 5.1 KB, both TikTok's HTML). Not the extension: New Download (its Link filled from the clipboard) downloaded the page when Download was pressed before its check said "A web page", and took the https part of a copied `blob:` video address as a link. Fixed: Download waits for the answer, so a page lists its files in Add Links; a `blob:` address is no link. Fixed in #PR.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

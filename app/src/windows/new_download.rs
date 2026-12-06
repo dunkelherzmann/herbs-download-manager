@@ -43,6 +43,9 @@ pub struct NewDownload {
     /// The early download and the size line it adds to.
     early: Option<(u64, String)>,
     focus: bool,
+    /// Add (false) or Download (true) pressed while the link was still being asked about: done once it answers,
+    /// so a web page lists its files rather than being downloaded itself.
+    waiting: Option<bool>,
 }
 
 impl NewDownload {
@@ -65,6 +68,7 @@ impl NewDownload {
             probe: None,
             early: None,
             focus: true,
+            waiting: None,
         };
         if let Some(l) = link {
             w.link = l;
@@ -80,6 +84,7 @@ impl NewDownload {
     /// The link changed: forget what was asked and what was fetched for it.
     fn link_changed(&mut self) {
         self.page = false;
+        self.waiting = None;
         self.probe = None;
         self.drop_early();
         self.changed = Some(Instant::now());
@@ -169,6 +174,11 @@ impl NewDownload {
         if hd_core::links::find(&url).is_empty() {
             self.size_text = t::ENTER_A_LINK.into();
             self.focus = true;
+            return None;
+        }
+        // Not answered yet: wait for it (the size line says "Checking…").
+        if self.changed.is_some() || self.probe.is_some() {
+            self.waiting = Some(start);
             return None;
         }
         if self.page {
@@ -269,6 +279,10 @@ impl NewDownload {
         // Return downloads (in Mirrors it starts a new line: that field takes the key first).
         if action.is_none() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             action = self.submit(true);
+        }
+        // Pressed while the link was being asked about: done now that it has answered.
+        if action.is_none() && self.changed.is_none() && self.probe.is_none() && let Some(start) = self.waiting.take() {
+            action = self.submit(start);
         }
         action
     }

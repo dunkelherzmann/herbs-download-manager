@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.50";
+const SCRIPT_VERSION = "1.51";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -345,10 +345,15 @@ function kindOf(d) {
   const range = headerOf(d, "content-range");
   const total = /\/\s*(\d+)\s*$/.exec(range);
   const size = total ? Number(total[1]) : d.statusCode === 206 ? 0 : Number(headerOf(d, "content-length")) || 0;
-  // A <video>'s or <audio>'s own file comes in ranges; a script's fetch of a range or a small file is a piece.
-  if (d.type !== "media" && (d.statusCode === 206 || range || size < FETCHED_MIN)) return null;
-  if (d.type === "media" && size > 0 && size < SOUND_MIN) return null;
   const audio = mime.startsWith("audio/") || (!mime.startsWith("video/") && /\.(mp3|m4a|ogg|oga|opus|flac|wav)$/i.test(named || path));
+  // A <video>'s or <audio>'s own file comes in ranges. So does a script's when the answer gives the whole file's size
+  // (TikTok's player fetches a video in ranges, and opened from a profile it asks only for the rest of one it fetched
+  // there); a range of no known size, or a small file, is a piece.
+  if (d.type !== "media" && ((d.statusCode === 206 || range) && !total)) return null;
+  // A short MP4 sound a script fetches is a picture's sound track (TikTok's media-audio): kept out of sight, for the
+  // picture's track to be joined with (soundFor).
+  if (d.type !== "media" && size < FETCHED_MIN) return mime === "audio/mp4" && size >= SOUND_MIN ? { kind: "audio", size, mime, name: named, track: true } : null;
+  if (d.type === "media" && size > 0 && size < SOUND_MIN) return null;
   return { kind: audio ? "audio" : "video", size, mime, name: named };
 }
 
@@ -511,8 +516,8 @@ async function fetchForPage(url, page, init = {}) {
   }
 }
 
-// A preview in the list (a <video> or <img> in the extension's own page) asks for the file as its page would, for two
-// minutes: the rule stays while the browser reads the picture and length.
+// A preview in the list (a <video> or <img> in the extension's own page, or its fetch of a video's start) asks for the
+// file as its page would, for two minutes: the rule stays while the browser reads the picture and length.
 let mediaRuleId = 10000;
 async function mediaAccess(url, page) {
   const dnr = api.declarativeNetRequest;
@@ -526,7 +531,7 @@ async function mediaAccess(url, page) {
   await dnr.updateSessionRules({
     removeRuleIds: [id],
     addRules: [{ id, priority: 1, action: { type: "modifyHeaders", requestHeaders: forced },
-                 condition: { urlFilter: `|${url}|`, resourceTypes: ["media", "image"] } }],
+                 condition: { urlFilter: `|${url}|`, resourceTypes: ["media", "image", "xmlhttprequest"] } }],
   }).catch(() => {});
   const timer = setTimeout(() => dnr.updateSessionRules({ removeRuleIds: [id] }).catch(() => {}), 120000);
   // (In the tests' Node, the timer mustn't keep the run alive.)
@@ -566,7 +571,8 @@ function mp4Facts(b) {
     }
     return out;
   };
-  const moov = boxes(0, b.length).find(([t, , end]) => t === "moov" && end <= b.length);
+  const top = boxes(0, b.length);
+  const moov = top.find(([t, , end]) => t === "moov" && end <= b.length);
   if (!moov) return null;
   const inside = boxes(moov[1], moov[2]);
   const mvhd = inside.find(([t]) => t === "mvhd");
@@ -577,6 +583,7 @@ function mp4Facts(b) {
   const duration = v1 ? u32(at + 24) * 2 ** 32 + u32(at + 28) : u32(at + 16);
   let width = 0;
   let height = 0;
+  let sound = false;
   for (const [t, start, end] of inside) {
     if (t !== "trak") continue;
     const tkhd = boxes(start, end).find(([k]) => k === "tkhd");
@@ -584,13 +591,21 @@ function mp4Facts(b) {
     // Its last two fields: the picture's width and height (16.16 fixed point); a sound track's are 0.
     const w = u32(tkhd[2] - 8) >>> 16;
     const h = u32(tkhd[2] - 4) >>> 16;
-    if (w && h) {
+    if (w && h && !width) {
       width = w;
       height = h;
-      break;
-    }
+    } else if (!w && !h) sound = true;
   }
-  return scale ? { seconds: duration / scale, width, height } : null;
+  if (!scale) return null;
+  const facts = { seconds: duration / scale, width, height, sound };
+  // A track as a DASH player fetches it (fragments, their index right after the moov): where its init section and
+  // index lie, for a manifest of it (soundFor).
+  const sidx = top.find(([t]) => t === "sidx");
+  if (sidx && sidx[2] <= b.length && sidx[1] - 8 === moov[2]) {
+    facts.init = [0, moov[2] - 1];
+    facts.index = [moov[2], sidx[2] - 1];
+  }
+  return facts;
 }
 
 // Files' lengths and picture sizes (`mp4Facts`), by address; null when unknown.
@@ -615,7 +630,9 @@ async function itemForPlayer(tab, player, frame = null) {
   if (youtube) return youtube;
   const page = web(tab.url) ? tab.url : "";
   const items = await listed(tab.id, tab, await orderSetting());
-  const files = items.filter((i) => (i.kind === "video" || i.kind === "audio") && i.url);
+  // What the list shows, then the files carried from the site's last page in this tab.
+  const carried = (await itemsOf(tab.id)).filter((i) => i.carried && !i.removed);
+  const files = [...items, ...carried].filter((i) => (i.kind === "video" || i.kind === "audio") && i.url);
   const unknown = files.filter((f) => !factsOf.has(f.url));
   await Promise.all(unknown.map(async (f) => factsOf.set(f.url, await fileFacts(f.url, page))));
   while (factsOf.size > 200) factsOf.delete(factsOf.keys().next().value);
@@ -628,7 +645,7 @@ async function itemForPlayer(tab, player, frame = null) {
   // The closest in length (a player's own length runs a little over its file's: 10.20 s for 10.08), then the newest.
   const off = (f) => Math.abs(factsOf.get(f.url).seconds - player.seconds);
   const file = same.sort((a, b) => off(a) - off(b) || (b.seen || 0) - (a.seen || 0))[0];
-  if (file) return file;
+  if (file) return (await soundFor(tab, file, page)) || file;
   // A whole file the page holds itself (content.js read its size): the page's copy, sent to the app by the page. A
   // video WhatsApp Web decrypted is only there: what the tab fetched is encrypted.
   if (player.blob && player.blob.size > 0) {
@@ -647,6 +664,32 @@ async function itemForPlayer(tab, player, frame = null) {
   // video with a length: a feed's live preview isn't the video pressed (TikTok's For You).
   const timed = player.seconds ? streams.filter((i) => i.seconds > 0 && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
   return timed[0] || streams.find((i) => (i.kind !== "page-dash" || !player.seconds) && !(i.live && player.seconds)) || null;
+}
+
+// A picture-only track (TikTok's media-video) with the sound track of its length the tab fetched (its media-audio,
+// kept out of sight): one item, handed to the app as a DASH manifest of the two, which it downloads and joins. null
+// when it has its sound, or none of its length was fetched.
+async function soundFor(tab, file, page) {
+  const facts = factsOf.get(file.url);
+  if (!facts || facts.sound || !facts.width || !facts.index) return null;
+  const sounds = (await itemsOf(tab.id)).filter((i) => i.kind === "audio" && i.url && !i.removed);
+  await Promise.all(sounds.filter((s) => !factsOf.has(s.url)).map(async (s) => factsOf.set(s.url, await fileFacts(s.url, page))));
+  const off = (s) => Math.abs(factsOf.get(s.url).seconds - facts.seconds);
+  const sound = sounds
+    .filter((s) => { const f = factsOf.get(s.url); return f && f.sound && !f.width && f.index && off(s) < 0.5; })
+    .sort((a, b) => off(a) - off(b) || Math.abs((a.seen || 0) - (file.seen || 0)) - Math.abs((b.seen || 0) - (file.seen || 0)))[0];
+  if (!sound) return null;
+  const xml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const rep = (kind, item, f) => {
+    const bits = f.seconds > 0 && item.size > 0 ? Math.round((item.size * 8) / f.seconds) : 1;
+    const size = f.width ? ` width="${f.width}" height="${f.height}"` : "";
+    return `<AdaptationSet contentType="${kind}" mimeType="${kind}/mp4"><Representation id="${kind}" bandwidth="${bits}"${size}>`
+      + `<BaseURL>${xml(item.url)}</BaseURL><SegmentBase indexRange="${f.index[0]}-${f.index[1]}"><Initialization range="${f.init[0]}-${f.init[1]}"/></SegmentBase>`
+      + "</Representation></AdaptationSet>";
+  };
+  const manifest = `<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" mediaPresentationDuration="PT${facts.seconds.toFixed(3)}S">`
+    + `<Period>${rep("video", file, facts)}${rep("audio", sound, factsOf.get(sound.url))}</Period></MPD>`;
+  return { ...file, kind: "page-dash", manifest, size: file.size + sound.size, seconds: facts.seconds };
 }
 
 // The page's own copy of what plays at `player.src` (content.js read its size: `player.blob`), sent by the page.
@@ -674,7 +717,16 @@ function note(d, found) {
   // One at a time: two answers at once would both read the old list.
   noting = noting.then(async () => {
     const items = await itemsOf(d.tabId);
-    if (items.some((i) => i.url === d.url)) return;
+    const known = items.find((i) => i.url === d.url);
+    if (known) {
+      // Carried from the last page and fetched again on this one: this page's own.
+      if (known.carried) {
+        delete known.carried;
+        known.hidden = Boolean(found.track);
+        await setItems(d.tabId, items);
+      }
+      return;
+    }
     if (found.maybe) {
       const n = probes.get(d.tabId) || 0;
       if (n >= 20) return;
@@ -686,6 +738,7 @@ function note(d, found) {
     if (asked) item.asked = { headers: asked.all || asked.headers, all: asked.all || [] };
     if (found.name) item.name = found.name;
     if (found.seconds) item.seconds = found.seconds;
+    if (found.track) item.hidden = true;
     const dashPage = found.kind === "dash" || items.some((i) => i.kind === "dash");
     if (dashPage && pieceOfDash(item)) item.hidden = true;
     if (found.kind === "dash") for (const i of items) if (pieceOfDash(i)) i.hidden = true;
@@ -800,7 +853,19 @@ api.tabs.onUpdated.addListener((id, change) => {
       await api.storage.session.set({ [at]: change.url });
       if (samePage(before, change.url)) return;
       probes.delete(id);
-      await setItems(id, []);
+      // Another page of the same site may play what the last one fetched: TikTok's player, moving from a profile to
+      // one of its videos, plays the file it fetched there and fetches nothing again (Herbert, 2026-12-06). Its video
+      // and sound files stay, out of sight, for the page's button only.
+      let carried = [];
+      try {
+        if (before && new URL(before).origin === new URL(change.url).origin) {
+          carried = (await itemsOf(id)).filter((i) => (i.kind === "video" || i.kind === "audio") && i.url && !i.removed)
+            .map((i) => ({ ...i, hidden: true, carried: true })).slice(-MAX_ITEMS);
+        }
+      } catch {
+        // an address that isn't one
+      }
+      await setItems(id, carried);
       await api.storage.session.remove(`removed-${id}`);
     }).catch(() => {});
     keeping = keeping.then(async () => {
@@ -1177,6 +1242,10 @@ async function addItem(tab, item, message) {
   } else if (item.kind === "youtube") {
     // YouTube: the page streams it and hands it over piece by piece; the app makes the download and joins it.
     answer = await addYouTube(tab, item, options, message);
+  } else if (item.kind === "page-dash" && item.url) {
+    // A picture's track joined with its sound's (soundFor): handed over with the picture's address, so the app has
+    // the site's cookie and the player's headers for both.
+    answer = await send(item.url, tab && tab.url, { ...options, manifest: item.manifest }, tab ? tab.id : -1, message.frame);
   } else if (item.kind === "page-dash") {
     // A manifest from the page itself: the app keeps it and downloads the video and its sound from it.
     try {

@@ -282,28 +282,52 @@ test("the same page at a tidied address keeps its list: TikTok drops a parameter
   const video = "https://www.tiktok.com/@someone/video/77";
   const b = load({ tabs: [{ ...PAGE, url: video }] });
   const update = async (url) => { b.chrome.tabs.onUpdated.fire(1, { url }); await b.get("noting"); };
+  const shown = async () => (await b.items()).filter((i) => !i.hidden);
   await update(`${video}?is_from_webapp=1&sender_device=pc`);
   await b.respond({ url: "https://v16-webapp-prime.tiktok.com/video/tos/a/?mime_type=video_mp4", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5579165" }) });
-  assert.equal((await b.items()).length, 1);
+  assert.equal((await shown()).length, 1);
   await update(`${video}?is_from_webapp=1`);
-  assert.equal((await b.items()).length, 1, "a parameter taken off: the same page");
+  assert.equal((await shown()).length, 1, "a parameter taken off: the same page");
   await update(`${video}?is_from_webapp=1#comments`);
-  assert.equal((await b.items()).length, 1, "its #part changed: the same page");
+  assert.equal((await shown()).length, 1, "its #part changed: the same page");
   await update(`${video}?is_from_webapp=1#/video/2`);
-  assert.equal((await b.items()).length, 0, "a #/ route: another page");
+  assert.equal((await shown()).length, 0, "a #/ route: another page");
   await b.respond({ url: "https://v16-webapp-prime.tiktok.com/video/tos/a/?mime_type=video_mp4", responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5579165" }) });
   await update(`${video}?is_from_webapp=1#/video/2`);
-  assert.equal((await b.items()).length, 1);
+  assert.equal((await shown()).length, 1);
   await update(`${video}?is_from_webapp=1&lang=en`);
-  assert.equal((await b.items()).length, 0, "a parameter added: another page");
+  assert.equal((await shown()).length, 0, "a parameter added: another page");
   await b.respond({ url: "https://cdn.example.com/m.mpd" });
   await update("https://www.youtube.com/watch?v=b");
   await b.respond({ url: "https://cdn.example.com/n.mpd" });
   await update("https://www.youtube.com/watch?v=c");
-  assert.equal((await b.items()).length, 0, "another ?v=: another page");
+  assert.equal((await shown()).length, 0, "another ?v=: another page");
   await b.respond({ url: "https://cdn.example.com/o.mpd" });
   await update("https://www.tiktok.com/@someone/video/78");
-  assert.equal((await b.items()).length, 0, "another path: another page");
+  assert.equal((await shown()).length, 0, "another path: another page");
+});
+
+test("a video fetched on the site's last page in the tab stays for the page's button: TikTok's from a profile", async () => {
+  const profile = "https://www.tiktok.com/@someone";
+  const b = load({ tabs: [{ ...TIKTOK, url: profile }], native: () => ({ ok: true }), fetch: () => ({ status: 206, body: mp4(107.089, 576, 1024) }) });
+  const update = async (url) => { b.chrome.tabs.onUpdated.fire(1, { url }); await b.get("noting"); };
+  await update(profile);
+  await b.respond({ url: clip("v"), responseHeaders: headers({ "content-type": "video/mp4", "content-length": "3326696" }) });
+  await b.respond({ url: "https://cdn.example.com/m.mpd" });
+  // Its video, opened in the page: the player plays the file it fetched on the profile, and fetches nothing again.
+  const video = `${profile}/video/77`;
+  b.chrome.tabs.get = async () => ({ ...TIKTOK, url: video });
+  await update(video);
+  assert.deepEqual((await b.items()).map((i) => [i.kind, i.hidden, i.carried]), [["video", true, true]], "out of sight; the stream is gone");
+  const answer = await b.ask({ type: "page-button", player: { src: "blob:https://www.tiktok.com/1", kind: "video", seconds: 107.25, width: 576, height: 1024 } }, { tab: { ...TIKTOK, url: video } });
+  assert.equal(answer.ok, true);
+  assert.equal(b.sent.find((m) => m.command === "add").urls[0], clip("v"));
+  // Fetched again on this page: this page's own, in the list.
+  await b.respond({ url: clip("v"), statusCode: 206, responseHeaders: headers({ "content-type": "video/mp4", "content-range": "bytes 1933279-3326695/3326696" }) });
+  assert.deepEqual((await b.items()).map((i) => [i.hidden, i.carried]), [[false, undefined]]);
+  // Another site: nothing is carried.
+  await update("https://www.example.com/watch");
+  assert.equal((await b.items()).length, 0);
 });
 
 test("the page's button never takes a live stream for a video with a length", async () => {
@@ -318,6 +342,78 @@ test("the page's button never takes a live stream for a video with a length", as
   // A live player (no length) still gets it.
   const live = await b.ask({ type: "page-formats", player: { ...player, seconds: 0 } }, { tab: TIKTOK });
   assert.equal(live.ok, true);
+});
+
+// A track as a DASH player fetches it (TikTok's media-video and media-audio): a fragmented MP4 whose index (sidx)
+// follows its moov; `width` 0 is a sound track.
+function track(seconds, width = 720, height = 1280) {
+  const box = (type, ...parts) => {
+    const body = Buffer.concat(parts);
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length + 8);
+    head.write(type, 4, "latin1");
+    return Buffer.concat([head, body]);
+  };
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12);
+  mvhd.writeUInt32BE(Math.round(seconds * 1000), 16);
+  const tkhd = Buffer.alloc(84);
+  tkhd.writeUInt32BE(width << 16, 76);
+  tkhd.writeUInt32BE(height << 16, 80);
+  const head = Buffer.concat([box("ftyp", Buffer.from("iso50000")), box("moov", box("mvhd", mvhd), box("trak", box("tkhd", tkhd)))]);
+  return new Uint8Array(Buffer.concat([head, box("sidx", Buffer.alloc(36)), box("moof", Buffer.alloc(8)), box("mdat", Buffer.alloc(16))]));
+}
+
+test("a script's ranged fetch names its whole file when the answer gives the file's size", () => {
+  const b = load();
+  const kind = (url, h, statusCode = 206) => b.get("kindOf")({ tabId: 1, url, type: "xmlhttprequest", statusCode, responseHeaders: headers(h) });
+  // TikTok's player, opened from a profile: the rest of a video it had fetched there, from byte 1933279.
+  assert.deepEqual(plain(kind("https://v16.tiktok.com/v/a/?mime_type=video_mp4", { "content-type": "video/mp4", "content-range": "bytes 1933279-3326695/3326696" })),
+    { kind: "video", size: 3326696, mime: "video/mp4", name: "" });
+  assert.equal(kind("https://a.com/v.mp4", { "content-type": "video/mp4", "content-range": "bytes 0-99/*" }), null, "no size: a piece");
+  assert.equal(kind("https://a.com/v.mp4", { "content-type": "video/mp4", "content-range": "bytes 0-99/500000" }), null, "a small file");
+  // A sound track of a picture's (TikTok's media-audio): kept out of sight, for its picture's track.
+  assert.deepEqual(plain(kind("https://v16.tiktok.com/a/media-audio-und-mp4a/?x=1", { "content-type": "audio/mp4", "content-range": "bytes 196608-740578/740579" })),
+    { kind: "audio", size: 740579, mime: "audio/mp4", name: "", track: true });
+  assert.equal(kind("https://a.com/ding.m4a", { "content-type": "audio/mp4", "content-length": "30000" }, 200), null, "a short sound");
+});
+
+const TRACK = (n) => `https://v16-webapp-prime.tiktok.com/video/tos/alisg/${n}/?mime_type=video_mp4&a=1&b=2`;
+
+test("the page's button joins a picture-only track with the sound track of its length", async () => {
+  const files = { pic: track(74.434), snd: track(74.444, 0, 0), other: track(31, 0, 0) };
+  const b = load({ tabs: [TIKTOK], cookies: [{ name: "tt_chain_token", value: "secret" }], native: () => ({ ok: true }),
+                   fetch: (url) => ({ status: 206, body: files[url.split("/")[6]] }) });
+  const range = (n) => `bytes 638976-${n - 1}/${n}`;
+  await b.respond({ url: TRACK("other"), responseHeaders: headers({ "content-type": "audio/mp4", "content-range": range(500000) }) });
+  await b.respond({ url: TRACK("pic"), responseHeaders: headers({ "content-type": "video/mp4", "content-range": range(5940907) }) });
+  await b.respond({ url: TRACK("snd"), responseHeaders: headers({ "content-type": "audio/mp4", "content-range": range(740579) }) });
+  assert.deepEqual((await b.items()).map((i) => [i.kind, i.hidden]), [["audio", true], ["video", false], ["audio", true]], "sound tracks out of sight");
+  const player = { src: "blob:https://www.tiktok.com/1", kind: "video", seconds: 74.47, width: 720, height: 1280 };
+  assert.equal((await b.ask({ type: "page-formats", player }, { tab: TIKTOK })).formats.mkv, true);
+  const answer = await b.ask({ type: "page-button", player, format: "mp4" }, { tab: TIKTOK });
+  assert.equal(answer.ok, true);
+  const add = b.sent.find((m) => m.command === "add");
+  // Handed over as a manifest of the two, with the picture's address for the site's cookie and the page's headers.
+  assert.equal(add.urls[0], TRACK("pic"));
+  assert.equal(add.cookies, "tt_chain_token=secret");
+  assert.equal(add.stream, true);
+  assert.equal(add.name, "Funny dog | TikTok.mp4");
+  const at = (xml, url) => xml.indexOf(`<BaseURL>${url.replace(/&/g, "&amp;")}</BaseURL>`);
+  assert.ok(at(add.manifest, TRACK("pic")) > 0 && at(add.manifest, TRACK("snd")) > 0, "both tracks");
+  assert.equal(at(add.manifest, TRACK("other")), -1, "not a sound of another length");
+  // Each track's init section and index, where they lie in its file.
+  const head = (8 + 8) + (8 + (8 + 100) + (8 + (8 + 84))); // ftyp, then moov(mvhd, trak(tkhd))
+  assert.match(add.manifest, new RegExp(`<SegmentBase indexRange="${head}-${head + 43}"><Initialization range="0-${head - 1}"/>`));
+});
+
+test("a picture-only track with no sound of its length is saved as it is", async () => {
+  const b = load({ tabs: [TIKTOK], native: () => ({ ok: true }), fetch: () => ({ status: 206, body: track(74.434) }) });
+  await b.respond({ url: TRACK("pic"), responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5940907" }) });
+  const answer = await b.ask({ type: "page-button", player: { src: "blob:https://www.tiktok.com/1", kind: "video", seconds: 74.47, width: 720, height: 1280 } }, { tab: TIKTOK });
+  assert.equal(answer.ok, true);
+  const add = b.sent.find((m) => m.command === "add");
+  assert.deepEqual([add.urls[0], add.manifest], [TRACK("pic"), undefined]);
 });
 
 // ---- Refresh (§15) ----------------------------------------------------------------------------------------------
@@ -347,7 +443,7 @@ const clip = (n) => `https://v16-webapp-prime.tiktok.com/video/tos/${n}/?mime_ty
 
 test("an MP4's length and picture size are read from its index", () => {
   const b = load();
-  assert.deepEqual(plain(b.get("mp4Facts")(mp4(12.5))), { seconds: 12.5, width: 720, height: 1280 });
+  assert.deepEqual(plain(b.get("mp4Facts")(mp4(12.5))), { seconds: 12.5, width: 720, height: 1280, sound: true });
   assert.equal(b.get("mp4Facts")(new Uint8Array(64)), null, "no index: unknown");
 });
 
@@ -607,8 +703,10 @@ test("a file's preview in the list is asked for with the page's cookies and addr
   const b = load({ tabs: [TIKTOK], cookies: [{ name: "tt_chain_token", value: "secret" }] });
   await b.ask({ type: "media-access", url: clip("a"), page: TIKTOK.url });
   const [rule] = b.rules.added;
-  assert.deepEqual(plain(rule.condition), { urlFilter: `|${clip("a")}|`, resourceTypes: ["media", "image"] });
-  assert.deepEqual(plain(rule.action.requestHeaders).map((h) => h.header), ["cookie", "referer"]);
+  // The list's own fetch of the file's start too: the browser sends a <video>'s request in an extension page without
+  // the rule's Referer, and TikTok answers that 403 (Herbert, 2026-12-06: no thumbnails).
+  assert.deepEqual(plain(rule.condition), { urlFilter: `|${clip("a")}|`, resourceTypes: ["media", "image", "xmlhttprequest"] });
+  assert.deepEqual(plain(rule.action.requestHeaders).map((h) => [h.header, h.operation]), [["cookie", "set"], ["referer", "set"]]);
 });
 
 test("a picture's thumbnail in the list is asked for as its page would, like a video's preview", async () => {
@@ -617,7 +715,7 @@ test("a picture's thumbnail in the list is asked for as its page would, like a v
   await b.ask({ type: "media-access", url: photo, page: PAGE.url });
   const [rule] = b.rules.added;
   assert.ok(plain(rule.condition).resourceTypes.includes("image"), "an <img> in the list gets the rule too");
-  assert.deepEqual(plain(rule.action.requestHeaders), [
+  assert.deepEqual(plain(rule.action.requestHeaders).slice(0, 2), [
     { header: "cookie", operation: "set", value: "session=s1" }, { header: "referer", operation: "set", value: PAGE.url }]);
 });
 

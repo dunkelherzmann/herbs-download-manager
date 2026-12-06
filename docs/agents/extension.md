@@ -50,7 +50,8 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   folder): copy `~/.config/microsoft-edge` whole, `Default/Service Worker` included. A copy without `ScriptCache`
   (an rsync excluding `*Cache*`) never starts the extension's worker ("Receiving end does not exist"). Point the
   copy's unpacked extension at a test folder by editing `extensions.settings.<id>.path` in its `Preferences`, and its
-  host through a `NativeMessagingHosts` folder in the copy. Edge kept running a stale cached `background.js` in his
+  host through a `NativeMessagingHosts` folder in the copy. On the Mac a copied profile is signed out: Edge drops every cookie it can't decrypt
+  (a copy of `Profile 3` kept 78 of 1,885, none of TikTok's), so a signed-in test there needs Herbert (2026-12-06). Edge kept running a stale cached `background.js` in his
   profile after an update (bugs.md, 2026-11-16): in the worker, `typeof SCRIPT_VERSION` tells which script runs.
 - Embedded content needs its own cases (bugs.md, 2026-11-16): a frame a page writes itself (`srcdoc`, `about:blank`)
   gets content scripts only with `match_about_blank`/`match_origin_as_fallback`, and the page's `document.open` there

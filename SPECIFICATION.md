@@ -113,7 +113,7 @@ The note is saved with the list.
 
 | Id | Field | Behaviour |
 |---|---|---|
-| A1 | Link | the address; filled from the clipboard when it holds a link |
+| A1 | Link | the address; filled from the clipboard when it holds a link (a page's own `blob:` address isn't one) |
 | A2 | Mirrors | one address per line: other servers that hold the same file (§7). Optional. |
 | A3 | Name | taken from the server's `Content-Disposition` or the URL, editable |
 | A4 | Save to | folder, with a Choose… button; defaults to the Downloads folder |
@@ -122,7 +122,9 @@ The note is saved with the list.
 | A7 | Stream: Only the sound | for a streamed video's link (`.m3u8`, `.mpd`): saves just its sound (§15); off and dimmed for any other link |
 
 Buttons: **Cancel**, **Add** (adds the download to the queue, paused if the queue is stopped) and **Download** (the
-default: starts it now). A file of that name in the list or the folder is handled as §5.6 says.
+default: starts it now). A file of that name in the list or the folder is handled as §5.6 says. Pressed while the Size
+line still says "Checking…", they wait for the server's answer, so a web page's address opens Add Links with the files
+on it (§5.3) rather than downloading the page itself.
 
 **Starting early.** Once the link proves resumable (and the file fits), it starts downloading into the folder shown,
 while the window is still open, so no time is lost choosing the folder and name; the Size line adds "120 MB downloaded
@@ -625,8 +627,12 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
 - **The browser extension's list:** the extension notes what each tab loads that can be downloaded, in the order
   seen: stream playlists (HLS by an `.m3u8` address or an `mpegurl` type; DASH by `.mpd` or `dash+xml`) and whole
   video and sound files (by a `video/` or `audio/` type, or a media file's extension with no type). Left out:
-  stream pieces (`.ts`, `.m4s`, `video/mp2t`…), ranges and files under 1 MB that a page's script fetched (pieces
-  of a player's stream), sounds under 64 KB a page plays (clicks, chimes), scripts, styles and pages. On a page
+  stream pieces (`.ts`, `.m4s`, `video/mp2t`…), files under 1 MB that a page's script fetched and ranges of a
+  size the answer doesn't give (pieces of a player's stream), sounds under 64 KB a page plays (clicks, chimes),
+  scripts, styles and pages. A range a script fetched whose answer gives the whole file's size names that file, listed
+  at that size (TikTok's player fetches its videos so, and opened from a profile asks only for the rest of one it
+  fetched there). An `audio/mp4` file from 64 KB to 1 MB a script fetched is a picture's sound track (TikTok's
+  `media-audio`): kept out of sight, for the page's button. On a page
   that plays a DASH stream, video and sound files under 20 MB are left out too (its pieces), those seen before the
   manifest included. A file is named by its Content-Disposition (`filename*=` first, then `filename=`) when the
   server gives one, and counts as media by that name when its link says nothing (`/dl?id=7` sent as
@@ -638,11 +644,16 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   (`player.vimeo.com`, usually framed by another site's page) plays from a JSON playlist of its own (`playlist.json`),
   which isn't listed; its HLS master, which its settings in its frame name with the video's length, is, once the
   player's frame has loaded (before it plays) and when it reads its playlist. The list is forgotten when the tab goes
-  to another page.
+  to another page; on another page of the same site (a profile's video opened in place, as TikTok does) its video and
+  sound files are kept out of sight for the page's button, as the player may not fetch them again, and show once
+  the new page fetches them.
 **The page's own download button** (§13) finds the file a video plays through a `blob:` address (sites that fetch
 the next videos before they're shown and play them through one, as TikTok and reels do) by its length (within half a
 second; the closest wins) and picture size, against each file the tab fetched, read from its index in its first
-512 KB with the page's cookies; then the video in the page's data closest to it in length (within 1.5 s); then the
+512 KB with the page's cookies. A file with a picture and no sound that is a DASH track (its index right after its
+`moov`, as TikTok's `media-video`) is joined with the sound track of its length the tab fetched (within half a
+second): the two go to the app as a DASH manifest, with the picture's address and the browser's cookies for its
+site, and the app downloads and joins them. Then the video in the page's data closest to it in length (within 1.5 s); then the
 tab's stream that the list shows first. Before length, a video in the page's data whose post or story the page names
 wins: the button hands over the parts of the page's address (`/stories/<user>/<id>/`) and of the links to posts
 around the video (`/p/<code>/`, `/reel/<code>/`), so stories of the same length (many are 15 s) are told apart. When no
@@ -1224,7 +1235,9 @@ cookies: the first whole picture of its smallest quality's first piece, as a tin
 the playlist or manifest (none for a live stream). Three are made at a time and kept while the browser runs. A whole
 video file's picture and length, and a picture, are read by the browser, which asks for them as their page would
 (the site's cookies and the page as Referer, set by a browser rule for that address, for videos and pictures, for two
-minutes: TikTok's server refuses its files to anyone without its `tt_chain_token` cookie). A video or picture that
+minutes: TikTok's server refuses its files to anyone without its `tt_chain_token` cookie). The browser sends a video's
+own request from the list without that Referer, and TikTok refuses it: then the list fetches the file's first 2 MB
+itself (the rule reaches that) and shows the picture and length from them. A video or picture that
 can't be shown (a DASH quality kept as one file with no index, a protected or broken stream, a format the browser
 can't draw, a refused address) shows its kind's mark instead, with the video's length when it's known.
 Each item has a **×** in its corner that removes it from the list. It stays out while the tab shows that page, even
