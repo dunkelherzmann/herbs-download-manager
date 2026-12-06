@@ -525,4 +525,3 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [x] **The checking and merging notes in a file of their own, so a session loads them only when it checks or merges.** *Requested 2026-12-06 · agent notes, all platforms.* The section moved word for word from `CLAUDE.md` to `docs/agents/checking.md`; `CLAUDE.md` keeps a pointer and four one-line hard stops (no `cargo fmt`, own worktree, no shell script edited under a running check, no check judged through `tail`), and is about half its size (9.2 KB before, 4.7 KB now). In #PR.
