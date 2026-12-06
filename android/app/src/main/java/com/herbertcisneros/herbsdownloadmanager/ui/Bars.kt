@@ -96,10 +96,31 @@ fun TabScaffold(
     )
 }
 
-/** A pushed screen's ←: back to the screen it was opened from. */
+/** A pushed screen's ←: back to the screen it was opened from, named in its tooltip ("back to Downloads"). */
 @Composable
-fun NavigateUp(ui: Ui) =
-    TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("bars.navigateUp"), t("bars.navigateUpTip"), modifier = Modifier.testTag("navigate-up")) { ui.back() }
+fun NavigateUp(ui: Ui) {
+    val stack = ui.current.stack
+    val tip = when (val under = stack.getOrNull(stack.lastIndex - 1)) {
+        is Screen.Detail -> t("bars.navigateUpTip.download")
+        is Screen.Web, Screen.Browse, null -> t("bars.navigateUpTip.page")
+        else -> t("bars.navigateUpTip", "screen" to screenName(under))
+    }
+    TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("bars.navigateUp"), tip, modifier = Modifier.testTag("navigate-up")) { ui.back() }
+}
+
+/** The title a screen shows in its top app bar, for ←'s tooltip (Detail and pages have their own words). */
+private fun screenName(s: Screen): String = when (s) {
+    Screen.Main -> t("main.downloads")
+    Screen.Settings -> t("settings.title")
+    Screen.SignIns -> t("settings.signIns")
+    Screen.Language -> t("languages.title")
+    Screen.SitePermissions -> t("settings.sitePermissions")
+    Screen.Trash -> t("trash.title")
+    Screen.History -> t("places.history.title")
+    Screen.Favorites -> t("places.favorites.title")
+    is Screen.AddLinks -> t("addLinks.title")
+    is Screen.Detail, is Screen.Web, Screen.Browse -> ""
+}
 
 /** The top app bar [102]: 52 dp (more when large text needs it) in the bar's colour, the tab's name (20 sp bold) or its name over one line (17 over 12.5 sp). */
 @Composable
