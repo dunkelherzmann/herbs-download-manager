@@ -3004,6 +3004,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn two_handed_off_for_different_reasons_in_one_tick_open_on_different_finished_sources() {
+        for first in [1, 2] {
+            let folder = scratch(&format!("reasons-{first}"));
+            let job = job(&folder, 32);
+            spare(&job);
+            job.source(1).active.store(2, Ordering::SeqCst);
+            tick(&job, [100_000, 100_000, 100_000]);
+            leave(&job, 0);
+            // Connection 1 is far slower than the one left beside it; 2 is slow only against the finished source.
+            for _ in 0..4 {
+                tick(&job, [0, 1_000, 20_000]);
+            }
+            assert!(job.conns[1].handoff.load(Ordering::SeqCst) && job.conns[2].handoff.load(Ordering::SeqCst));
+            assert_eq!(job.conns[1].toward.load(Ordering::SeqCst), usize::MAX);
+            assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 0);
+            let mut went = [0; 3];
+            for id in [first, 3 - first] {
+                job.unuse(1);
+                went[id] = moves(&job, id).await;
+            }
+            assert_eq!([went[1], went[2]], [2, 0], "{first} first");
+            drop(job);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_server_past_its_refusal_wait_is_sent_one_slow_connection() {
+        // The finished first source's server turned connections away and has one on another of its sources; its wait
+        // is over, so it takes one more, not two.
+        let refused = |job: &Job| {
+            add_source(job, "http://fast.test/other.bin");
+            job.source(3).set_status(SourceStatus::Slow);
+            job.source(3).active.store(1, Ordering::SeqCst);
+            job.source(2).active.store(1, Ordering::SeqCst);
+            host_cap(job, 1, Instant::now());
+        };
+        assert_eq!(two_due_with_two_sources_done("past-wait", 32, "http://spare.test/f.bin", 80_000, refused).await, [0, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_does_well_where_it_ended_up_starts_its_let_downs_over() {
+        let folder = scratch("episode");
+        let job = job(&folder, 32);
+        went_to_the_faster_finished_one(&job).await;
+        // Let down there: handed on toward the other finished source, but it ends up back on the spare one, and does
+        // well.
+        for _ in 0..6 {
+            tick(&job, [0, 0, 0]);
+        }
+        assert!(job.conns[2].handoff.load(Ordering::SeqCst) && job.conns[2].let_down.load(Ordering::SeqCst));
+        assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), 1);
+        job.conns[2].source.store(usize::MAX, Ordering::SeqCst);
+        job.unuse(0);
+        job.conns[2].join(2);
+        for _ in 0..3 {
+            tick(&job, [0, 0, 100_000]);
+        }
+        assert!(!job.conns[2].let_down.load(Ordering::SeqCst));
+        assert_eq!(job.conns[2].toward.load(Ordering::SeqCst), usize::MAX);
+        drop(job);
+    }
+
+    #[tokio::test]
     async fn a_connection_that_can_no_longer_be_placed_frees_nothing_for_the_next() {
         let folder = scratch("stuck");
         let job = job(&folder, 32);
