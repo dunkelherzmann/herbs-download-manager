@@ -151,10 +151,13 @@ open class Base {
     }
 }
 
-/** The text field of a 40 dp field over the bars (Search downloads, Search History: `FieldPill`, tagged "search"). */
-fun SemanticsNodeInteractionsProvider.searchField() = onNode(
-    androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search"))
-)
+/** The text field of a search field (`FieldPill`, tagged "search"): Downloads' opens from its 🔍 first, History's sits
+ *  over the bars. */
+fun SemanticsNodeInteractionsProvider.searchField(): SemanticsNodeInteraction {
+    val button = androidx.compose.ui.test.hasTestTag("search-button")
+    if (onAllNodes(button).fetchSemanticsNodes().isNotEmpty()) onNode(button).performClick()
+    return onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search")))
+}
 
 /** Scrolls the node into view when its dialog scrolls; a dialog that fits has nothing to scroll (no scroll action). */
 fun SemanticsNodeInteraction.inSight(): SemanticsNodeInteraction = apply { runCatching { performScrollTo() } }

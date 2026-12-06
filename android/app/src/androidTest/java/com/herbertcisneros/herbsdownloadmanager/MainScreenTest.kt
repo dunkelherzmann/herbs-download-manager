@@ -2,6 +2,7 @@ package com.herbertcisneros.herbsdownloadmanager
 
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.filterToOne
@@ -36,7 +37,9 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
         rule.onNodeWithText("Tap + to add a link, the globe to find files on a page, or share a link from another app.").assertIsDisplayed()
         rule.onNodeWithTag("browser-button").assertIsDisplayed()
-        rule.searchField().assertIsDisplayed()
+        // Search is a 🔍 in the title row: no field until it's tapped (search.png).
+        rule.onNodeWithTag("search-button").assertIsDisplayed()
+        rule.onNodeWithTag("search").assertDoesNotExist()
         rule.onNodeWithContentDescription("New download").assertIsDisplayed()
         // No page open: the tab button reads 0, and Downloads' row has no ‹ (home-tooltips.png).
         rule.onNodeWithContentDescription("Tabs, 0 open").assertIsDisplayed()
@@ -50,8 +53,7 @@ class MainScreenTest : Base() {
             val title = rule.onNodeWithText("Downloads", useUnmergedTree = true)
             val line = rule.onNodeWithTag("subtitle", useUnmergedTree = true)
             val chip = rule.onNodeWithText("All 0", useUnmergedTree = true)
-            // The search hint: the pill grows to a second line instead of cutting it.
-            for (node in listOf(title, line, chip, rule.onNodeWithText("Search downloads", useUnmergedTree = true))) assertWhole(node)
+            for (node in listOf(title, line, chip)) assertWhole(node)
             val chips = rule.onNodeWithText("All 0").fetchSemanticsNode().boundsInRoot
             assertTrue("the status line ends above the chips", line.fetchSemanticsNode().boundsInRoot.bottom <= chips.top)
             val label = chip.fetchSemanticsNode().boundsInRoot
@@ -80,17 +82,22 @@ class MainScreenTest : Base() {
         }
     }
 
-    /** At the normal text size nothing grew: the chips stay put when a selection starts, and the search row sits right on
-     *  the bottom bar's buttons (#142's Reviewer: the title row grew 4 dp in selection, the search row 8 dp). */
+    /** At the normal text size nothing grew: the chips stay put when a selection starts or the search opens (#142's
+     *  Reviewer: the title row grew 4 dp in selection), and nothing sits over the button row any more. */
     @Test fun atTheNormalTextSizeNoRowGrew() {
         addDirect("$NR/test.bin", start = false)
         waitFor("test.bin")
         fun chipsTop() = rule.onNodeWithText("All 1").fetchSemanticsNode().boundsInRoot.top
         val before = chipsTop()
-        val search = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot
-        val back = rule.onNodeWithTag("button-row").fetchSemanticsNode().boundsInRoot
-        val dp = ctx.resources.displayMetrics.density
-        assertTrue("the search field ends at the button row: $search, $back", back.top - search.bottom < 1.5f * dp)
+        val list = rule.onNodeWithText("test.bin").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag("button-row").fetchSemanticsNode().boundsInRoot
+        assertTrue("the list runs down to the button row: $list, $row", row.top > list.bottom)
+        rule.onNodeWithTag("search-button").performClick()
+        rule.waitForIdle()
+        assertEquals("the chips moved when the search opened", before, chipsTop(), 1f)
+        rule.onNodeWithTag("close-search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.waitForIdle()
         val id = model.rows.value.single().id
         InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
         waitFor("1 selected")
@@ -133,14 +140,96 @@ class MainScreenTest : Base() {
         assertEquals(1, layoutOf(rule.onNodeWithTag("subtitle", useUnmergedTree = true)).lineCount)
     }
 
-    /** At the largest text the search pill keeps its height as typing starts: its two-line hint held it taller. */
+    /** At the largest text the search field keeps its height as typing starts: its two-line hint held it taller. */
     @Test fun atTheLargestTextTheSearchPillKeepsItsHeightWhileTyping() {
         fontScale(2f) {
+            rule.searchField()
             fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
             val before = height()
-            rule.onNodeWithContentDescription("Search downloads").performTextInput("a")
+            rule.searchField().performTextInput("a")
             rule.waitForIdle()
             assertEquals(before, height(), 1f)
+        }
+    }
+
+    /** At the largest text the search field keeps its height after the window is made anew mid-search (a turn of the
+     *  phone): the hint's measured height was lost and the field jumped when cleared (bugs.md). */
+    @Test fun atTheLargestTextTheSearchFieldKeepsItsHeightAfterTheWindowIsMadeAnew() {
+        fontScale(2f) {
+            rule.searchField()
+            fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
+            val before = height()
+            rule.searchField().performTextInput("a")
+            rule.waitForIdle()
+            recreate()
+            rule.waitForIdle()
+            // Still open with its word after the turn.
+            rule.onNodeWithText("a", useUnmergedTree = true).assertExists()
+            rule.onNodeWithContentDescription("Clear search").performClick()
+            rule.waitForIdle()
+            assertEquals(before, height(), 1f)
+        }
+    }
+
+    /** 🔍 turns the title row into the field, with the keyboard: the chips count only what matches; ← and Back each
+     *  close it and show every download again, and it opens empty the next time. */
+    @Test fun theSearchButtonTurnsTheTitleRowIntoTheField() {
+        addDirect("$L/small.bin", start = false)
+        addDirect("$L/sum.bin", start = false)
+        waitFor("sum.bin")
+        rule.onNodeWithTag("search-button").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Downloads").assertDoesNotExist()
+        rule.searchField().assertIsFocused()
+        rule.searchField().performTextInput("sum")
+        waitFor("All 1")
+        rule.onNodeWithText("small.bin").assertDoesNotExist()
+        rule.onNodeWithTag("close-search").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        waitFor("All 2")
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
+        assertEquals("the field opens empty", "", rule.searchField().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+        rule.searchField().performTextInput("sum")
+        waitFor("All 1")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        androidx.test.espresso.Espresso.pressBack()
+        waitFor("All 2")
+        rule.onNodeWithTag("search").assertDoesNotExist()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+    }
+
+    /** The search hint is one whole line: at the largest text on a 320 dp phone (it was cut beside Browse, “Buscar
+     *  desca…”), and in Spanish History on a 360 dp phone at the normal size (it took two lines there) (bugs.md). */
+    @Test fun theSearchHintIsOneWholeLine() {
+        fun assertOneWholeLine(hint: String) {
+            val node = rule.onNodeWithText(hint, useUnmergedTree = true)
+            assertWhole(node)
+            assertEquals("\"$hint\" takes more than one line", 1, layoutOf(node).lineCount)
+        }
+        try {
+            fontScale(2f) {
+                narrowPhone {
+                    for (lang in listOf(null, "es")) {
+                        onMain { Words.pick(ctx, model.dataDir.path, lang) }
+                        rule.searchField()
+                        val hint = com.herbertcisneros.herbsdownloadmanager.t("main.searchDownloads")
+                        waitFor(hint)
+                        assertOneWholeLine(hint)
+                        rule.onNodeWithTag("close-search").performClick()
+                        androidx.test.espresso.Espresso.closeSoftKeyboard()
+                        rule.waitForIdle()
+                    }
+                }
+            }
+            narrowPhone(360) {
+                onMain { Words.pick(ctx, model.dataDir.path, "es") }
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Buscar en el historial")
+                assertOneWholeLine("Buscar en el historial")
+            }
+        } finally {
+            onMain { Words.pick(ctx, model.dataDir.path, null) }
         }
     }
 
@@ -150,7 +239,7 @@ class MainScreenTest : Base() {
         waitFor("small.bin")
         fontScale(2f) {
             narrowPhone {
-                rule.onNodeWithContentDescription("Search downloads").performTextInput("a long search word")
+                rule.searchField().performTextInput("a long search word")
                 rule.waitForIdle()
                 assertWhole(rule.onNodeWithText("a long search word”", substring = true, useUnmergedTree = true))
             }
@@ -435,6 +524,7 @@ class MainScreenTest : Base() {
         waitFor("sum.bin")
         rule.searchField().performTextInput("sum")
         waitFor("1 of 2 downloads hold “sum”")
+        rule.onNodeWithText("All 1").assertIsDisplayed()
         rule.onNodeWithText("small.bin").assertDoesNotExist()
         rule.onNodeWithContentDescription("Clear search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()

@@ -304,9 +304,11 @@ class ShotsTest : Base() {
             screen("en-detail-large", detail)
             language("es")
             val downloadsHint = com.herbertcisneros.herbsdownloadmanager.t("main.searchDownloads")
-            rule.onNodeWithContentDescription(downloadsHint).performTextInput("test")
+            rule.searchField().performTextInput("test")
             shot("es-downloads-large-typed")
             rule.onNodeWithContentDescription(downloadsHint).performTextClearance()
+            shot("es-downloads-large-search")
+            rule.onNodeWithTag("close-search").performClick()
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             rule.waitForIdle()
             screen("es-detail-large", detail)
@@ -552,6 +554,7 @@ class ShotsTest : Base() {
         tip("menu", "Main menu")
         tip("row", "Pause ")
         tip("queue", "Stop queue")
+        tip("search", "Search downloads")
         statusBar()
         // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
         model.stopQueue()
@@ -578,6 +581,7 @@ class ShotsTest : Base() {
         rule.searchField().performTextInput("slow")
         shot("search")
         rule.onNodeWithContentDescription("Clear search").performClick()
+        rule.onNodeWithTag("close-search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
         selectRow("test.bin")

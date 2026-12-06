@@ -132,7 +132,8 @@ Top to bottom:
    - The list ends just above the bars (`main-end.png`, left): nothing floats over it any more, so the extra room of [35] is gone.
 5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every tab ("Added as a
    mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
-6. **Search downloads** [32] (a 40 dp field where Edge keeps its search field) and **Browse** [41] (a globe and its word, the labelled way to the browser: it shows the last page's tab, or opens a new tab).
+6. (Search downloads and Browse are no longer here: Search is a 🔍 in the title row, Browser a slot of the row;
+   `phone/layout.md`.)
 7. **The button row** [101]: ‹ · › · **+ New Download** [8] (the middle slot, filled) · the tab button · ☰.
 8. Android's gesture bar.
 
@@ -158,8 +159,8 @@ VPN settings) · **✕** at the right, on that second line.
 
 ### Search (`search.png`) [32]
 
-- Tapping **Search downloads** focuses it: the field rides on the keyboard (the button row goes under the keyboard,
-  as Edge's field does), with ✕ to clear it. The status line stays in the title row.
+- 🔍 in the title row turns the row into the field (`phone/search.png`): ← closes it, ✕ clears it; the button row
+  goes under the keyboard.
 - The chips count only what matches, and the list shows only the downloads whose name, link or note holds the text, with "2 of 12 downloads hold “ubuntu”" under them.
 - Back closes the search and shows every download again.
 

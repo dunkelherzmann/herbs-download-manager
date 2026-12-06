@@ -74,13 +74,15 @@ fun TabScaffold(
     titleColor: Color = bandColor(),
     titleStart: (@Composable () -> Unit)? = null,
     titleEnd: @Composable RowScope.() -> Unit = {},
+    /** Something in the title row's place (Downloads' search field [32]). */
+    topBar: (@Composable () -> Unit)? = null,
     foot: @Composable ColumnScope.() -> Unit = {},
-    /** A field over the row has the keyboard: the field rides on it and the row goes under it [32, 63]. */
+    /** A field has the keyboard: the row goes under it, and a field over the row rides on it [32, 63]. */
     typing: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        topBar = { TitleRow(title, subtitle, titleColor, titleStart ?: if (ui.pushed) { { NavigateUp(ui) } } else null, titleEnd) },
+        topBar = { if (topBar != null) topBar() else TitleRow(title, subtitle, titleColor, titleStart ?: if (ui.pushed) { { NavigateUp(ui) } } else null, titleEnd) },
         bottomBar = {
             Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().imePadding()) {
