@@ -400,13 +400,13 @@ fn delete_answers_follow_the_arrow_keys_and_return() {
     ask_to_delete(&mut h, "report.pdf");
     // Any button so named: the toolbar may have a Delete of its own, which never has the keys here.
     let focused = |h: &Harness<'_, App>, label: &str| h.get_all_by_role_and_label(Role::Button, label).any(|n| n.accesskit_node().is_focused());
-    // The arrows start from Remove from List, the default answer, and move along the row.
+    // The arrows start from Remove, the default answer, and move along the row.
     h.key_press(Key::ArrowRight);
     h.run_steps(2);
-    assert!(focused(&h, &trash_too()), "Right from the default: Move to Trash Too");
+    assert!(focused(&h, &trash_too()), "Right from the default: Trash");
     h.key_press(Key::ArrowRight);
     h.run_steps(2);
-    assert!(focused(&h, t::DELETE_FOR_GOOD), "Right: Delete Files for Good");
+    assert!(focused(&h, t::DELETE_FOR_GOOD), "Right: Delete");
     for _ in 0..3 {
         h.key_press(Key::ArrowLeft);
         h.run_steps(2);
