@@ -1,0 +1,42 @@
+# Checking and merging
+
+Part of this project's agent notes (`CLAUDE.md` points here); these rules are as binding as that file.
+
+- The repository is public (since 2026-11-10). Releases: `scripts/release.sh` builds and checks the four files from
+  origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
+  publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The two Windows
+  files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them),
+  with `app/packaging/windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't
+  code-signed: SignPath Foundation declined, and paid signing isn't wanted). On Linux, run a command in a build folder with `flatpak build build CMD`, not
+  `flatpak-builder --run`: since fusermount3 3.18 on the Linux machine, `--run` fails with "Failure spawning rofiles-fuse"
+  (2026-11-20; it also exits 1 even for `true`).
+
+- GitHub Actions checks every pull request again (free since the repo went public, 2026-11-10;
+  `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and `cargo test --workspace` on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
+  Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
+  as it goes, and an edit made a failed Windows run report as passed.
+  Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),
+  and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
+  Merge only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which
+  returns tail's status (#89 merged with Linux and Windows failing, 2026-11-10).
+  Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
+  on #101 (2026-11-10).
+  Every merge to main raises the version (`scripts/version.sh`), a docs-only one too: merge bookkeeping PRs (bugs.md
+  ticks, notes) before building the installs, or the installed copies are one behind main (2026-11-17). A build from
+  anything but main shows main's number plus `+branch.N`.
+  After `gh pr merge`, confirm the PR says MERGED before removing its worktree or branch: a merge refused for a
+  conflict, then the branch deleted, closed #100 unmerged and the installs built main without it (2026-11-10).
+- `scripts/mutants.sh` runs mutation testing (cargo-mutants) on `hd-core`'s code that the branch changes against `origin/main` (`-f FILE` for one file, `--all` for everything, which takes hours). It reports the mutants the tests missed in `.build/mutants/`; it doesn't block a merge. It takes the Mac's slot five mutants at a time (`MUTANTS_CHUNK`), so a waiting `scripts/check.sh` goes next; keep it that way. It runs one job and kills any of its build or test processes above 4 GB (`MUTANTS_JOBS`, `MUTANTS_MEM_GB`): five jobs beside the emulator took the Mac past 139 GB (2026-12-05); raise them only with the emulator idle. Run it before merging a change to `hd-core`'s logic and add tests for the missed mutants that matter. With `scripts/check.sh` waiting on the same Mac slot the two can pass 45 minutes: watch the run with a Monitor that prints each new missed mutant, so the wait isn't silent. Run it in the background: `hd-core`'s tests take about 70 s per mutant, so a changed file takes about 10 minutes.
+- Other sessions often work in this same folder: do your own work in a worktree of your own from the start (`git
+  worktree add ~/Projects/wt-hdm-<topic> -b <branch> origin/main`), and run `scripts/check.sh` there. In the shared
+  checkout, another session switched the branch under a running task: a commit landed on local main and the check
+  tested the other session's commit (#64).
+- Never run `cargo fmt`: there is no `rustfmt.toml` and the code isn't rustfmt-formatted (about 120-column lines);
+  it rewrites the whole workspace.
+- These rules are hard stops too: `scripts/guard-bash.mjs`, a PreToolUse hook in `.claude/settings.json`, blocks
+  `cargo fmt`, `scripts/check.sh` piped into tail or head, `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'`, commits, PR merges and
+  branch switches (other than back to `main`) in the shared checkout, and ssh or mc-exec commands with an unquoted "Herb's"
+  (tests in `tests/guard`, run by `scripts/test.sh`). It applies to sessions opened in this folder or a worktree of
+  it; a session started elsewhere (`~/Projects`) doesn't load it. `scripts/check.sh` also fails a branch that
+  changed `extension/` without raising the manifest's version, and one that raised it with nothing else in
+  `extension/` changed (a new version only for a real difference, his rule, 2026-11-26).

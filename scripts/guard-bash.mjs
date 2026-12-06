@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Claude Code PreToolUse hook (.claude/settings.json, matcher Bash): turns the hard-won rules in CLAUDE.md into hard
-// stops. It reads the hook's JSON on stdin and exits 2 with a one-line reason when the command would
+// Claude Code PreToolUse hook (.claude/settings.json, matcher Bash): turns the hard-won rules in CLAUDE.md and
+// docs/agents/checking.md into hard stops. It reads the hook's JSON on stdin and exits 2 with a one-line reason when
+// the command would
 //   - run `cargo fmt` (no rustfmt.toml: it rewrites the whole workspace);
 //   - pipe scripts/check.sh into tail or head (the pipe's status is tail's: #89 merged with machines failing);
 //   - run `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'` (the remote shell's command line matches the
