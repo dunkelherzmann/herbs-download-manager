@@ -40,8 +40,8 @@
   the slots wrap `TooltipBox` in a weighted `Box`, since `TooltipBox` doesn't pass a `weight` on (the row drew one slot
   across the whole width). The main window's `Ui` lives for the process (`Ui.forMain`):
   turning the phone or a theme change makes a new activity, which takes the same tabs and live pages (a new `Ui` reloaded
-  every tab and left the old pages, incognito ones too, running with no tab; reviewer, 2026-12-03). The share window
-  makes a `Ui(main = false)`, which neither takes the browser's callbacks nor touches `tabs.json`. A test that means an
+  every tab and left the old pages, incognito ones too, running with no tab; reviewer, 2026-12-03). The share entry
+  (`ShareActivity`) has no Ui: it hands the shared links to MainActivity, whose `Ui` is the only one. A test that means an
   app restart calls `Base.restartApp()` (no pages, `Ui.forget()`, a new window); `Base.recreate()` is a new window in
   the same process. Tests reach the tabs through `Ui.last` and the page in sight through `Browser.shown`; ☰'s
   grid tiles have `tile:NAME` tags, Tabs' rows `tab:TITLE`, the tab button `tabs-button`.
