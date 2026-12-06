@@ -137,3 +137,49 @@ test("check.sh gives both machines --alone only where there are slots, and its r
     assert.equal(text.match(/^ *\$ALONE \\$/gm)?.length, 2);
     assert.equal(text.match(/hdm-check-target(&&)? cargo test --workspace/g)?.length, 2);
 });
+
+// scripts/stop-check-jobs.py by hand: a bare machine name once stopped every check there, another session's with them
+// (Windows job 6788, 2026-12-06). Stopping all needs --all now; a branch or a command stops only its own.
+const stop = fileURLToPath(new URL("../../scripts/stop-check-jobs.py", import.meta.url));
+const OF = (branch) => `cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin ${branch} `
+    + `&& git worktree add -q --detach %TEMP%\\hdm-check-${branch.replace(/[^A-Za-z0-9]/g, "-")} FETCH_HEAD `
+    + `&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\hdm-check-target&& cargo test --workspace 2>&1`;
+const checks = () => [
+    { id: 1, state: "running", command: OF("fix/a") },
+    { id: 2, state: "running", command: OF("fix/a-b") },
+    { id: 3, state: "running", command: RUN.replace("hdm-check-mine", "hdm-check-fix-a") },
+    { id: 4, state: "running", command: "cargo build --release" },
+];
+
+for (const [args, code, stopped] of [
+    [[], 2, []],
+    [["--branch"], 2, []],
+    [["--branch", ""], 2, []],
+    [["--all", "x"], 2, []],
+    [["--every"], 2, []],
+    [["--branch", "fix/a"], 0, [1, 3]],
+    [["--branch", "fix/a-b"], 0, [2]],
+    [["--branch", "fix/c"], 0, []],
+    [["--command", OF("fix/a-b")], 0, [2]],
+    [["--all"], 0, [1, 2, 3]],
+]) {
+    test(`stop-check-jobs.py windows ${args.join(" ").slice(0, 30) || "(nothing more)"} stops ${stopped.join(", ") || "nothing"}`, { skip }, () => {
+        const m = machine(checks());
+        try {
+            const out = spawnSync("python3", [stop, "windows", ...args], { encoding: "utf8", env: m.env });
+            assert.equal(out.status, code, out.stdout + out.stderr);
+            if (code === 2) assert.match(out.stderr, /--branch BRANCH/);
+            const states = m.states();
+            for (const id of [1, 2, 3, 4]) assert.equal(states[id], stopped.includes(id) ? "killed" : "running", `job ${id}`);
+        } finally {
+            m.remove();
+        }
+    });
+}
+
+test("check-worker.sh stops everything only with --alone, and by its own command when stopped", () => {
+    const text = fs.readFileSync(script, "utf8");
+    assert.deepEqual(text.match(/python3 "\$jobs" "\$machine"[^|]*/g).map((s) => s.trim()),
+        ['python3 "$jobs" "$machine" --command "$run"', 'python3 "$jobs" "$machine" --all']);
+    assert.match(text, /if \[ "\$alone" = --alone \]; then\n\s*python3 "\$jobs" "\$machine" --all/);
+});

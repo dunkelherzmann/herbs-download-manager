@@ -34,7 +34,7 @@ stopped() {
 trap stopped TERM INT HUP
 
 if [ "$alone" = --alone ]; then
-    python3 "$jobs" "$machine" || { echo "check-worker: not building beside a check that may still be running on $machine"; exit 1; }
+    python3 "$jobs" "$machine" --all || { echo "check-worker: not building beside a check that may still be running on $machine"; exit 1; }
 fi
 # In the background: sh runs a trap only once a foreground command has ended.
 mc-exec "$machine" "$run" &
