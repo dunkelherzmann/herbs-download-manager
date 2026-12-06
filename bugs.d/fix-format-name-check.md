@@ -2,3 +2,7 @@
   - [ ] Android
 - [ ] **Three mutants missed in `core/src/app_trash.rs`** (*found* 2026-12-06, mutation run of #196, older code): `trash_items` (lines 134 and 135) and `new_item_dir` (line 316) can be changed without a test failing.
   - [ ] Mac
+- [ ] **A long stream title saved as a section can be saved under another name than the one asked about** (*found in review* 2026-12-06, #199's Reviewer, low). The name is fitted to the length limit before its part (`(0m00s–1m00s)`) is added, so a very long title loses the part; Keep Both's numbered name then gets the part again when it is added, and the download differs from the name the question showed. A title that already holds the same part text never gets its own. Nothing is overwritten. Add the part before fitting, and let Keep Both's name be final.
+  - [ ] Mac
+- [ ] **A mutant missed in `AddSession::step`** (*found* 2026-12-06, mutation run of #199): `link.stream || is_stream_link(url)` at `core/src/addflow.rs:187` can become `&&` unnoticed. It only changes the batch key when one batch holds the same stream link both marked as a stream and not; `saved_name` already checks the link itself, so the line can go.
+  - [ ] Mac
