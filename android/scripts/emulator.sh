@@ -1,20 +1,78 @@
 #!/bin/sh
 # Starts the headless test emulator (no window on the screen; env.sh's HDM_AVD, hdm-test: arm64 on the Mac, x86_64
 # with KVM on the Linux worker), creating it the first time as a Pixel 8, and waits until Android has booted.
-# `emulator.sh stop` shuts it down.
+# `emulator.sh stop` shuts it down, after the phone has written its disk (adb shell sync): killed outright, the
+# emulator loses the phone's last seconds of writes (Immich2 lost a sync step the server had counted as received so,
+# 2026-12-06). The emulator runs in a session of its own, so a run that is killed (stopping a task sends SIGKILL to its
+# whole process group) leaves it running instead of cutting it off mid-write; the next run reuses it, and the crew's
+# emulator guard stops it, flushed, once its slot has been free 20 minutes.
 set -eu
 cd "$(dirname "$0")/../.."
 . android/scripts/env.sh
 avd=$HDM_AVD image="system-images;android-36;google_apis;$HDM_ABI"
-if [ "${1:-}" = stop ]; then [ -z "${ANDROID_SERIAL:-}" ] || adb emu kill >/dev/null 2>&1 || true; exit 0; fi
-if [ -n "${ANDROID_SERIAL:-}" ]; then echo "emulator: already running ($ANDROID_SERIAL)"; exit 0; fi
-[ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
-avdmanager list avd -c | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
-mkdir -p .build
-nohup emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot > .build/emulator.log 2>&1 &
+# The AVD's emulator process (qemu-system, with -avd in its arguments): after `adb emu kill` adb drops it in 2 s, but it
+# takes about 2 minutes to exit (the Mac, 2026-12-06), and a start meanwhile would boot a second copy of the AVD.
+# Without pgrep (Git's sh on Windows) only adb's list is looked at.
+avd_running() { command -v pgrep >/dev/null 2>&1 && pgrep -f "qemu-system.*-avd $avd( |\$)" >/dev/null 2>&1; }
+# Waits while the emulator's process runs and adb doesn't list it: one still exiting after a stop, or one booting
+# that adb doesn't list yet (a run killed during the boot leaves it running). Returns once the process has gone, or
+# adb lists it (ANDROID_SERIAL is then set); gives up after 4 minutes.
+settle() {
+    waited=0
+    while [ -z "${ANDROID_SERIAL:-}" ] && avd_running; do
+        [ $waited -lt 240 ] || { echo "emulator: $avd's emulator has run 4 minutes without adb listing it: stop its qemu-system process" >&2; exit 1; }
+        sleep 2; waited=$((waited + 2))
+        . android/scripts/env.sh
+    done
+}
+# adb shell sync, given 20 s: a frozen phone would hang it, and the stop must still come.
+flush() {
+    adb shell sync </dev/null >/dev/null 2>&1 &
+    syncing=$!
+    # The timer ends by itself once the sync has (killing it made sh print "Terminated" on every stop).
+    (n=0; while [ $n -lt 20 ] && kill -0 $syncing 2>/dev/null; do sleep 1; n=$((n + 1)); done; kill $syncing 2>/dev/null) &
+    timer=$!
+    wait $syncing 2>/dev/null || true
+    wait $timer 2>/dev/null || true
+}
+if [ "${1:-}" = stop ]; then
+    settle
+    [ -n "${ANDROID_SERIAL:-}" ] || exit 0
+    flush
+    adb emu kill </dev/null >/dev/null 2>&1 || true
+    # Back once adb no longer lists it (30 s at most) and its process has exited, so a start right after finds it gone.
+    for _ in $(seq 1 30); do
+        adb devices </dev/null 2>/dev/null | awk -v s="$ANDROID_SERIAL" '$1 == s { f = 1 } END { exit !f }' || break
+        sleep 1
+    done
+    ANDROID_SERIAL=
+    settle
+    [ -z "${ANDROID_SERIAL:-}" ] || { echo "emulator: $avd ($ANDROID_SERIAL) didn't stop" >&2; exit 1; }
+    exit 0
+fi
 # Gives up after about 3 minutes, with the emulator's last words.
 tries=0
 give_up() { tries=$((tries + 1)); [ $tries -lt 90 ] || { tail -5 .build/emulator.log >&2; echo "emulator: $avd didn't $1" >&2; exit 1; }; sleep 2; }
-until . android/scripts/env.sh && [ -n "${ANDROID_SERIAL:-}" ]; do give_up start; done
+mkdir -p .build
+# One still exiting is let go first; one booting is taken as it is.
+settle
+if [ -z "${ANDROID_SERIAL:-}" ]; then
+    [ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
+    avdmanager list avd -c | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
+    # In a session of its own (setsid, or Python's where there is no setsid command, as on the Mac): out of reach of a
+    # signal sent to this run's process group. Where neither works (Windows) it starts as before.
+    detach() {
+        if command -v setsid >/dev/null 2>&1; then exec setsid "$@"; fi
+        for py in python3 python; do
+            if "$py" -c 'import os; os.setsid' >/dev/null 2>&1; then
+                exec "$py" -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "$@"
+            fi
+        done
+        exec "$@"
+    }
+    (detach emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot </dev/null > .build/emulator.log 2>&1) &
+    until . android/scripts/env.sh && [ -n "${ANDROID_SERIAL:-}" ]; do give_up start; done
+fi
+# Waited for here too when it was already running: a run killed during the boot leaves it booting.
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do give_up boot; done
 echo "emulator: ready (Android $(adb shell getprop ro.build.version.release | tr -d '\r'))"

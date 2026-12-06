@@ -19,7 +19,11 @@
   session holds the emulator or Mac slot (`slot.py status`), or ask the Controller. A corrupt incremental cache ("Storage
   corrupted ... lookups.tab", after a rebase) needs only `rm -rf android/app/build/kotlin` in your worktree (2026-12-05).
 - **Emulator**: `android/scripts/emulator.sh` starts the headless arm64 emulator `hdm-test` (Android 16, Pixel 8; no
-  window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down. The emulator keeps the DNS of
+  window on the Mac's screen) and waits for its boot; `emulator.sh stop` shuts it down. Stop it only that way (or
+  leave it to the crew's emulator guard): the stop flushes the phone's disk (`adb shell sync`) first and returns once
+  the emulator has exited (about 2 minutes on the Mac); killing it loses the phone's last seconds of writes. It runs in
+  a session of its own, so a killed run (a stopped task) leaves it running for the next run (2026-12-06,
+  `tests/guard/emulator-stop.test.mjs`). The emulator keeps the DNS of
   the network it booted on: when internet tests fail with "didn't load: at about:blank", compare netsimd's
   `--host-dns` with `scutil --dns`, and after the Mac changes networks restart it while holding the emulator lock.
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
