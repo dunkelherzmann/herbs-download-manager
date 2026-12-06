@@ -494,12 +494,12 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
-  - [ ] Android
-- [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
-  - [ ] Android
-- [ ] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”.
-  - [ ] Android
+- [x] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill). Fixed: the field keeps one line at every size, its hint shrinking to fit (`MainScreenTest.theSearchHintIsOneWholeLine`).
+  - [x] Android
+- [x] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt). Fixed: the field's height comes from the text size, not from a measurement (`atTheLargestTextTheSearchFieldKeepsItsHeightAfterTheWindowIsMadeAnew`).
+  - [x] Android
+- [x] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”. Fixed: Search is now a field in the top app bar, with only ← beside it, and its hint shrinks to fit (`theSearchHintIsOneWholeLine`, 320 dp, English and Spanish).
+  - [x] Android
 - [ ] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one.
   - [ ] Android
 - [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
