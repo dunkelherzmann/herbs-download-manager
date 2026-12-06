@@ -84,11 +84,7 @@ class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
 }
 
 /** The state every screen shares: the tabs, the one in sight, the question open, the selection, New Download. */
-/**
- * `main` false for the share window's own Ui (New Download over another app): it neither takes over the browser's
- * callbacks nor reads or writes the tabs.
- */
-class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) {
+class Ui(val model: AppModel, var finish: () -> Unit) {
     /** Every tab, Downloads first (it can't be closed [98]). */
     val tabs = mutableStateListOf(AppTab(0, Screen.Main, null))
     var currentId by mutableStateOf(0L)
@@ -111,8 +107,6 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
         if (shown.isNotEmpty() && selection.containsAll(shown)) selection.clear()
         else selection.addAll(shown.filter { it !in selection })
     }
-    /** Called once New Download added its link (the share entry says so in a short message, then closes). */
-    var onAdded: ((name: String, started: Boolean) -> Unit)? = null
     val current: AppTab get() = tabs.firstOrNull { it.id == currentId } ?: tabs.first()
     val screen: Screen get() = current.stack.last()
     /** Set by the activity: asks Android for these permissions, then runs the step whatever the answer. */
@@ -135,14 +129,14 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
          * leave the old pages, incognito ones too, running with no tab). A new list (a test's) makes a new one.
          */
         fun forMain(model: AppModel, finish: () -> Unit): Ui =
-            last?.takeIf { it.main && it.model === model }?.also { it.finish = finish } ?: Ui(model, finish)
+            last?.takeIf { it.model === model }?.also { it.finish = finish } ?: Ui(model, finish)
 
         /** Tests: the next window starts as after a restart of the app (its tabs read back from tabs.json). */
         fun forget() { last = null }
     }
 
     init {
-        if (main) start()
+        start()
     }
 
     /** The main window's start: its tabs read back, the browser's callbacks wired to it. */
@@ -348,7 +342,6 @@ class Ui(val model: AppModel, var finish: () -> Unit, val main: Boolean = true) 
 
     /** Every normal tab, in order, with the one in sight, for after a restart [61, 107]. */
     fun saveTabs() {
-        if (!main) return
         val browser = com.herbertcisneros.herbsdownloadmanager.browser.Browser
         val list = org.json.JSONArray()
         var shown = 0

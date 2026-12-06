@@ -1007,8 +1007,6 @@
   "notification.finished": "Terminada: {name}",
   "notification.finishedText": "{size} · en {folder}",
   "share.sharedText": "un texto compartido",
-  "share.downloading": "Descargando {name}",
-  "share.addedToQueue": "Añadido a la cola: {name}",
   "detail.copyLink": "Copiar",
   "trash.minutesAgo.one": "hace {n} minuto",
   "trash.minutesAgo.other": "hace {n} minutos",

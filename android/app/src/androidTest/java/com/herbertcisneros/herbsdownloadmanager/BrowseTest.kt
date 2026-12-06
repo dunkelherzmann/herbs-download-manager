@@ -33,6 +33,7 @@ import com.herbertcisneros.herbsdownloadmanager.browser.Hidden
 import com.herbertcisneros.herbsdownloadmanager.browser.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -210,6 +211,23 @@ class BrowseTest : Base() {
         browse()
         waitFor("Found on this page")
         assertEquals("leaving the browser keeps the page", vimeoGuide, page.url)
+    }
+
+    /**
+     * enhancements.md 2026-12-06: a link shared to Herb's DM opens its page in a new tab, in sight, not in New Download:
+     * some links work only once a browser has opened them.
+     */
+    @Test fun aSharedLinkOpensItsPageInANewTab() {
+        val before = ui.tabs.size
+        val intent = android.content.Intent(ctx, ShareActivity::class.java).setAction(android.content.Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "Look at this: $vimeoGuide")
+        androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
+        runCatching { waitUntil(90) { Browser.shown?.url == vimeoGuide && !(Browser.shown?.loading ?: true) } }
+            .onFailure { throw AssertionError("the shared page didn't open: at ${Browser.shown?.url}, screen ${ui.screen}, New Download ${ui.newDownload}", it) }
+        assertEquals("one new tab", before + 1, ui.tabs.size)
+        assertTrue("the new tab is in sight", ui.screen is com.herbertcisneros.herbsdownloadmanager.ui.Screen.Web)
+        assertNull("no New Download", ui.newDownload)
+        waitFor("Found on this page")
     }
 
     @Test fun theAddressFieldTakesAnAddressOrWords() {

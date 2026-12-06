@@ -1007,8 +1007,6 @@
   "notification.finished": "Finished: {name}",
   "notification.finishedText": "{size} · in {folder}",
   "share.sharedText": "a shared text",
-  "share.downloading": "Downloading {name}",
-  "share.addedToQueue": "Added to the queue: {name}",
   "detail.copyLink": "Copy Link",
   "trash.minutesAgo.one": "{n} minute ago",
   "trash.minutesAgo.other": "{n} minutes ago",

@@ -76,19 +76,6 @@ class ScreensTest : Base() {
         assertEquals(2, model.rows.value.map { it.name }.distinct().size)
     }
 
-    @Test fun oneSharedLinkOpensNewDownloadOverTheSharingApp() {
-        val intent = Intent(ctx, ShareActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, "Look at this: $NR/test.bin")
-        ActivityScenario.launch<ShareActivity>(intent).use {
-            waitFor("New Download")
-            waitFor("can't resume")
-            rule.onNodeWithTag("link").assertTextContains("$NR/test.bin")
-            rule.onNode(hasText("Add to Queue") and hasClickAction()).performClick()
-            waitUntil { model.rows.value.size == 1 }
-            assertTrue(model.rows.value.single().status.isWaiting)
-        }
-    }
-
     /** android-bugs.md: Add Links named rows by the raw end of the link (Windows). */
     @Test fun severalSharedLinksOpenAddLinksNamedFromTheirAddress() {
         val intent = Intent(ctx, ShareActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")

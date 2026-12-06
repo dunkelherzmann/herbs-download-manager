@@ -53,7 +53,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Herb's DM in the Sharesheet: links and text. One link opens New Download over the app that shared it. -->
+        <!-- Herb's DM in the Sharesheet: links and text, handed to the main window (one link opens its page in a new tab). -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"

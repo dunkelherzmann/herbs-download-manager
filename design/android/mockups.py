@@ -1340,7 +1340,7 @@ def share(c):
     sh = 64 + 30 + 104 + 3 * 40 + 16
     ys = sheet_top(p, X, Y + PH - INSET - sh)
     p.t(X + 20, ys - 20, "Sharing link", 15, bold=True)
-    p.t(X + 20, ys + 2, "releases.example.org/24.04/ubuntu-…iso", 12.5, c["dim"])
+    p.t(X + 20, ys + 2, "releases.example.org/24.04/", 12.5, c["dim"])
     y = ys + 30
     for i, lab in enumerate(["Herb's DM", "Messages", "Mail", "Notes"]):
         cx = X + 52 + i * 86
@@ -1357,12 +1357,8 @@ def share(c):
         p.t(X + 24, y, lab, 14, c["dim"])
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "…opens New Download over the browser"))
-    browser_page(p, X, Y)
-    scrim(p, X, Y)
-    ys = sheet_top(p, X, Y + ADD_TOP, "New Download")
-    add_sheet_body(p, X, ys, "https://releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso", badges=False)
-    p.badge(X + 180, Y + ADD_TOP + 34, 13)
+    phone(p, X, Y, cap(c, "…opens the page in a new tab of Herb's DM"))
+    page_with_bar(p, X, Y)
     gesture_bar(p, X, Y)
     save(p, "share")
 

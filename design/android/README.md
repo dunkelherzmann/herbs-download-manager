@@ -51,7 +51,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `settings-browser-more.png` | Search engine, unlocking Sign-ins, Edit Sign-in, Text size's slider |
 | `bar-tooltips.png` | Long-press tooltips of the button row's ‹ › Downloads ☰, and of ⟳ and the shield |
 | `browse-more.png` | HTTPS-Only Mode's “Secure site not available”, creating the Administrator Password at the first saved password, a link no app opens |
-| `share.png` | Herb's DM in Android's Sharesheet, and New Download opening over the browser |
+| `share.png` | Herb's DM in Android's Sharesheet, and the shared page opening in a new tab of Herb's DM |
 | `about.png` | About, with the "as is" notice and its Licence link; Licence: the full notice and `LICENSE` |
 | `icon.png` | The adaptive app icon, its themed one-colour layer and the notification small icon |
 
@@ -77,7 +77,6 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
   - long press for selection mode, with Resume, Pause, Delete and More
   - menus in a bottom sheet
   - the Start / Stop Queue button at the bottom
-  - the add screens opening over the app that shared the link
 - **A competing download app's VPN banner** (seen in the emulator, 2026-12-02; Herbert's ask): a strip on the main screen
   saying no VPN is connected, with an ✕. We keep the banner and its ✕ (dismiss), and add a switch in Settings to turn the
   check off. We drop the ad: ours names no provider and sells nothing, only "VPN Settings" opens the phone's own page.
