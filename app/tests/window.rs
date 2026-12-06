@@ -25,7 +25,7 @@ fn item(words: &str, c: Command) -> String {
     }
 }
 
-/// Delete's third answer, naming this system's bin.
+/// Delete's third answer, naming this system's bin ("Trash", "Recycle Bin").
 fn trash_too() -> String {
     t::MOVE_TO_TRASH_TOO.replace("{trash}", S.trash())
 }
@@ -341,6 +341,11 @@ fn a_right_click_selects_the_row_and_opens_its_menu() {
     assert!(matches!(h.state().dialog(), Some(Dialog::Delete { ids, .. }) if ids == &vec![6]));
 }
 
+/// The Delete alert's own Delete, the lowest of the buttons so named (the toolbar's is higher up).
+fn alert_delete<'a>(h: &'a Harness<'_, App>) -> egui_kittest::Node<'a> {
+    h.get_all_by_role_and_label(Role::Button, t::DELETE_FOR_GOOD).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap()
+}
+
 fn ask_to_delete(h: &mut Harness<'_, App>, name: &str) {
     row_named!(h, name).click();
     h.run_steps(2);
@@ -356,11 +361,15 @@ fn delete_asks_with_cancel_first_and_four_answers() {
     ask_to_delete(&mut h, "report.pdf");
     h.get_by_label("Delete “report.pdf”?");
     h.get_by_label_contains("can't be undone");
-    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, &trash_too(), t::DELETE_FOR_GOOD]
+    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, &trash_too()]
         .into_iter()
         .map(|label| h.get_by_role_and_label(Role::Button, label).rect().left())
+        .chain([alert_delete(&h).rect().left()])
         .collect();
-    assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove from List, Move to Trash Too, Delete Files for Good: {buttons:?}");
+    assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove, Trash, Delete: {buttons:?}");
+    // His request (2026-12-06): one word each, the hover text saying what each does.
+    assert_eq!([t::REMOVE_FROM_LIST, t::DELETE_FOR_GOOD], ["Remove", "Delete"]);
+    assert_eq!(trash_too(), S.trash());
     h.get_by_label(t::CANCEL).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
@@ -404,7 +413,7 @@ fn delete_files_for_good_leaves_nothing_to_undo() {
     h.get_by_label(t::REMOVE_FROM_LIST).click();
     h.run_steps(3);
     ask_to_delete(&mut h, "report.pdf");
-    h.get_by_label(t::DELETE_FOR_GOOD).click();
+    alert_delete(&h).click();
     h.run_steps(3);
     assert_eq!(fake.calls().last().unwrap(), "remove_for_good [6]");
     assert_eq!(h.state().notice_text(), Some("1 deleted for good"));
@@ -467,6 +476,20 @@ fn every_control_explains_itself_on_hover() {
         h.key_press_modifiers(Modifiers::COMMAND, Key::F);
         h.run_steps(3);
         h.get_by_label(t::DONE).hover();
+        h.run_steps(4);
+    }));
+    // The Delete alert's answers, each with its bubble (his request, 2026-12-06).
+    for (name, label) in [("hover_alert_cancel", t::CANCEL), ("hover_alert_remove", t::REMOVE_FROM_LIST), ("hover_alert_trash", "")] {
+        results.extend(both(name, |h| {
+            ask_to_delete(h, "report.pdf");
+            let label = if label.is_empty() { trash_too() } else { label.to_string() };
+            h.get_by_role_and_label(Role::Button, &label).hover();
+            h.run_steps(4);
+        }));
+    }
+    results.extend(both("hover_alert_delete", |h| {
+        ask_to_delete(h, "report.pdf");
+        alert_delete(h).hover();
         h.run_steps(4);
     }));
     results.extend(both("hover_undo", |h| {

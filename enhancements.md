@@ -526,3 +526,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Windows
   - [x] Android
 - [x] **The checking and merging notes in a file of their own, so a session loads them only when it checks or merges.** *Requested 2026-12-06 · agent notes, all platforms.* The section moved word for word from `CLAUDE.md` to `docs/agents/checking.md`; `CLAUDE.md` keeps a pointer and four one-line hard stops (no `cargo fmt`, own worktree, no shell script edited under a running check, no check judged through `tail`), and is about half its size (9.2 KB before, 4.7 KB now). In #155.
+- [ ] **Shorter buttons in the Delete alert, each with a hover bubble saying what it does.** *Requested 2026-12-06 · Mac, Linux, Windows (Android's Delete is its own question, unchanged).* His words: "Simplify these buttons / Cancel | Remove | Trash | Delete / With hover over bubbles that briefly explain what they do so that there is no confusion." The alert's buttons read Cancel · *Remove* · Trash · Delete (red), in the same order, colours and default as before (Recycle Bin for Trash on Windows, the system's own word); the explanation names them ("Remove takes them off the list and leaves their files. Trash also moves the files there, where they can be put back. Delete erases the files at once: that can't be undone."), and each button's hover bubble says what it does in a line.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
