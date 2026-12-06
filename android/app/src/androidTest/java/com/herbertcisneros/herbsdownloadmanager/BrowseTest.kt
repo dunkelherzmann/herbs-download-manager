@@ -1160,6 +1160,8 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("format:mp3").assertIsEnabled()
         picture("found-format-menu")
         rule.onNodeWithTag("format:aac").assertIsEnabled().performClick()
+        // The app keeps "AAC sound"; only the extension's words say M4A (Herbert, 2026-12-06).
+        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).assert(hasText("AAC sound"))
         // The sound alone needs no quality.
         rule.onAllNodes(hasTestTag("Quality to download") and hasAnyAncestor(card)).assertCountEquals(0)
         picture("found-format-aac")

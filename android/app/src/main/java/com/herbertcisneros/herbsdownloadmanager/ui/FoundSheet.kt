@@ -142,7 +142,7 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        // The format chosen (Part III, Format): MKV, the sound alone as M4A (`aac`: its AAC as the site sent it), or as MP3 (kept
+        // The format chosen (Part III, Format): MKV, the sound alone as AAC (as the site sent it), or as MP3 (kept
         // as it came when it is MP3, else converted by the app at the sound's own quality, Part I §15).
         when (format) {
             "mkv" -> message.put("mkv", true)
@@ -316,7 +316,7 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
     var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
-    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as M4A or MP3, never re-encoded; one it
+    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as AAC or MP3, never re-encoded; one it
     // can't have is shown dimmed with the reason. A sound's file has nothing to choose.
     val formats = remember(key, item.optString("audio")) { formatsOf(item) }
     var format by remember(key) { mutableStateOf("mp4") }
@@ -433,7 +433,13 @@ private fun AtLeast(min: Long, onChoose: (Long) -> Unit) {
 }
 
 /** A chip that drops down a list of choices. */
-/** The formats MP4, MKV, M4A (`aac`) and MP3, each with the reason it can't be had (`null` when it can). */
+/**
+ * A format's name in the Format picker: the extension's words, but the sound alone stays "AAC sound" here, where the
+ * extension now says M4A (Herbert, 2026-12-06: only "the extension buttons and text where acc is mentioned to the user").
+ */
+private fun formatWord(format: String): String = t(if (format == "aac") "found.format.aac" else "extension.format.$format")
+
+/** The formats MP4, MKV, AAC and MP3, each with the reason it can't be had (`null` when it can). */
 private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
 
 /**
@@ -491,8 +497,8 @@ private fun FormatPicker(format: String, formats: Map<String, String?>, onPick: 
     Box {
         TooltipBox(positionProvider = BelowInside, tooltip = { PlainTooltip { Text(t("found.formatTip")) } }, state = rememberTooltipState()) {
             // One width for every format (the longest's), so the button doesn't resize as the choice changes.
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.widthIn(min = 150.dp).testTag("Format to download").semanticsLabel(t("found.formatLabel", "format" to t("extension.format.$format")))) {
-                Text(t("extension.format.$format"), maxLines = 1)
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.widthIn(min = 150.dp).testTag("Format to download").semanticsLabel(t("found.formatLabel", "format" to formatWord(format)))) {
+                Text(formatWord(format), maxLines = 1)
                 Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
             }
         }
@@ -502,7 +508,7 @@ private fun FormatPicker(format: String, formats: Map<String, String?>, onPick: 
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(t("extension.format.$f"))
+                            Text(formatWord(f))
                             if (why != null) Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },

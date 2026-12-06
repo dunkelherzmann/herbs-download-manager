@@ -3326,7 +3326,9 @@ def settings_browser_more(c):
 # --------------------------------------------------------------------------------------------------------
 # Format (spec Part III §15, Herbert 2026-12-04): a found video saved as MP4 or MKV video, or as its sound only
 
-FORMATS = ["MP4 video", "MKV video", "M4A sound", "MP3 sound"]
+FORMATS = ["MP4 video", "MKV video", "AAC sound", "MP3 sound"]
+# The helper's pop-up is the extension's: its sound alone reads M4A (Herbert, 2026-12-06), the app's Format picker AAC.
+HELPER_FORMATS = ["MP4 video", "MKV video", "M4A sound", "MP3 sound"]
 MP3_WHY = "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
 
 
@@ -3434,10 +3436,10 @@ def found_format(c):
     format_sheet(p, X, Y, menu=True)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "M4A sound chosen: no Quality"))
+    phone(p, X, Y, cap(c, "AAC sound chosen: no Quality"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
-    format_sheet(p, X, Y, fmt="M4A sound")
+    format_sheet(p, X, Y, fmt="AAC sound")
     gesture_bar(p, X, Y)
     save(p, "found-format")
 
@@ -3458,7 +3460,7 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
     10 px each side; returns its box. `lim`: the room it has (left, right), the screen's 8 px in by default.
     `titles=False`: a pop-up taller than its frame drops "Quality" and "Download as" (content.js #ask.compact)."""
     pad, gap, bh = 6, 6, 36
-    col = max([tw(f, 13) for f in FORMATS] + [tw(s, 14) for s in ("Cancel", "Hide")]) + 20 + 4
+    col = max([tw(f, 13) for f in HELPER_FORMATS] + [tw(s, 14) for s in ("Cancel", "Hide")]) + 20 + 4
     w = pad * 2 + col * 2 + gap
     lo, hi = lim or (X + 8, X + PW - 8)
     x = max(lo, min(cx - w / 2, hi - w))  # centred under the button, 8 px from the screen's edges (placeAsk)
@@ -3506,7 +3508,7 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
             ty += gap
         for r in range(2):
             for k in range(2):
-                f = FORMATS[r * 2 + k]
+                f = HELPER_FORMATS[r * 2 + k]
                 bx = x + pad + k * (col + gap)
                 off = f in dim
                 p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6, op=0.45 if off else None)

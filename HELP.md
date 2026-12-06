@@ -90,8 +90,7 @@ the file keeps the original quality.
 
 - **Quality, sound and subtitles:** Settings sets the defaults (Highest, the stream's own sound, no subtitles); the
   browser extension lets you choose for each stream.
-- **Sound only** (the extension's **Sound as M4A** and **M4A sound**) saves just the sound track as it came, never
-  re-encoded: an `.m4a` file (`.mp3` when the site sends MP3).
+- **Sound only** saves just the sound track (`.m4a`, or `.mp3`).
 - **Sound as MP3** saves just the sound as an MP3. Sound that is MP3 already is kept as it came; AAC sound (YouTube's,
   YouTube Music's, Facebook reels' HE-AAC) is converted by the app at LAME's best VBR setting, which keeps the quality it came with. It's the
   one time the app re-encodes anything.

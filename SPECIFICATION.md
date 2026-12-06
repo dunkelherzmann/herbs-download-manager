@@ -466,7 +466,7 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   button at the view's foot). Over a video it offers **Quality**, when the stream or YouTube video has more than one
   (a drop-down list: a stream's Auto quality, the one Settings asks for, first, then Highest and each quality with its
   bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video, MKV
-  video, M4A sound, MP3 sound (each with its hover text; a sound format takes no quality); a format the video can't
+  video, M4A sound, MP3 sound (each with its hover text; the sound alone is named for the `.m4a` file it makes, Herbert 2026-12-06: "then rename the extension to say m4a and not aac", in "the extension buttons and text where acc is mentioned to the user"; a sound format takes no quality); a format the video can't
   have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
   frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
   still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies); one that
@@ -1343,13 +1343,13 @@ Naming Rules.
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
   filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
 - **Format** (Herbert, 2026-12-04): a found video's card has a **Format** picker beside its Quality: **MP4 video**
-  (the default), **MKV video** (Matroska, Part I), **M4A sound** (Sound only in Part I: the sound as the site sent
-  it, never re-encoded, in an `.m4a` file; Herbert, 2026-12-06: "then rename the extension to say m4a and not aac") or **MP3 sound** (Part I's MP3: kept as it came when it is MP3, else converted by the app at
-  the sound's own quality). A format the video can't have is dimmed, its reason under it: M4A when the sound is MP3,
+  (the default), **MKV video** (Matroska, Part I), **AAC sound** (Sound only in Part I: the sound as the site sent
+  it, never re-encoded; the extension names the same choice M4A sound, Part I §13) or **MP3 sound** (Part I's MP3: kept as it came when it is MP3, else converted by the app at
+  the sound's own quality). A format the video can't have is dimmed, its reason under it: AAC when the sound is MP3,
   and all but MP4 for a whole video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's
   saved as the site sent it"). A stream's sound codec comes from the master playlist's `CODECS` (`mp4a.40.34`,
   `mp4a.6B`, `mp4a.69` are MP3; YouTube's is AAC); unknown counts as AAC, as a whole MP4 file's sound does (Part I: it
-  is written again once downloaded), and an MP3 sound chosen as M4A is still saved as `.mp3`. With a sound format the
+  is written again once downloaded), and an MP3 sound chosen as AAC is still saved as `.mp3`. With a sound format the
   Quality picker goes. A sound or picture has no Format.
 - **The helper's pop-up** (the button on a page's picture, video or sound, Part I §13) opens with a tap, as a
   click opens it on a computer: the same Quality, Download as (two rows, the dimmed ones tapped show their reason in
