@@ -1644,6 +1644,9 @@ class BrowseTest : Base() {
     /** The tab button: Tabs, every tab. */
     private fun tabs() = rule.onNodeWithTag("tabs-button").performClick()
 
+    /** A hold on the tab button: Tabs in the other mode (your tabs ↔ incognito). */
+    private fun holdTabs() = rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+
     /** Taps the Undo of the note in sight. */
     private fun undo() = rule.onNode(hasText("Undo") and hasClickAction()).performClick()
 
@@ -1921,8 +1924,8 @@ class BrowseTest : Base() {
         val secondTitle = page.title
         tile("New Incognito Tab")
         waitUntil { Browser.shown?.incognito == true }
-        tabs()
-        rule.onNodeWithText("Tabs 3").performClick()
+        // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
+        holdTabs()
         rule.onNodeWithTag("tab:$firstTitle").performClick()
         waitUntil { Browser.shown?.url == gnuHello }
         restartApp()
@@ -1955,8 +1958,8 @@ class BrowseTest : Base() {
         waitUntil { Browser.shown === private }
         assertEquals(tabsBefore, ui.tabs.map { it.id })
         assertEquals("no page lost or added", pagesBefore, Browser.pages.keys.toSet())
-        tabs()
-        rule.onNodeWithText("Tabs 2").performClick()
+        // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
+        holdTabs()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
         assertEquals("the page wasn't reloaded from scratch", gnuHello, first.url)
