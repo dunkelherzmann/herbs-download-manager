@@ -1645,7 +1645,15 @@ class BrowseTest : Base() {
     private fun tabs() = rule.onNodeWithTag("tabs-button").performClick()
 
     /** A hold on the tab button: Tabs in the other mode (your tabs ↔ incognito). */
-    private fun holdTabs() = rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+    private fun holdTabs() {
+        val was = ui.incognitoMode
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        runCatching { waitUntil(10) { ui.showTabs && ui.tabsIncognito != was } }.onFailure {
+            throw AssertionError("after the hold: showTabs ${ui.showTabs}, tabsIncognito ${ui.tabsIncognito} (was $was), " +
+                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}", it)
+        }
+        rule.waitForIdle()
+    }
 
     /** Taps the Undo of the note in sight. */
     private fun undo() = rule.onNode(hasText("Undo") and hasClickAction()).performClick()
