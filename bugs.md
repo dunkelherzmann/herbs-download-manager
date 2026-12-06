@@ -517,7 +517,7 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one.
+- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review).
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
