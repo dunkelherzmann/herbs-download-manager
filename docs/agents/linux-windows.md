@@ -70,6 +70,9 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   what it started on a worker: stop its job with Master Control's `kill`. A check does that for its own run when it is
   stopped, and, holding the machine's slot, for any left there (`scripts/check-worker.sh`, 2026-12-06). So don't run
   your own cargo in `hdm-check-target`: the next check stops it.
+- **Windows test builds use line tables only** (`set CARGO_PROFILE_DEV_DEBUG=line-tables-only`, as `scripts/check.sh`
+  does): full debug info takes about 10 GB more memory and twice the disk across its 24 jobs (2026-12-06). Set it for
+  your own `cargo test` there too, unless you need to inspect variables in a debugger.
 - **Never move the worker checkouts to another branch** (`git reset` there) while a suite runs on them: wait for the
   run's end, or use a second checkout.
 - **Testing a branch that isn't pushed** on Linux or Windows (`scripts/check.sh` tests only pushed branches): `git
