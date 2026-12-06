@@ -47,7 +47,7 @@ Symbols, one colour.
 | Tab button | 22 dp rounded square, the count in 12 sp bold (10.5 sp for two digits, ∞ past 99) |
 | Top app bar | 52 dp, more at large text; ← 24 dp at 16 dp from the edge; title 20 sp bold, or 17 sp bold over 12.5 sp |
 | Commands at a pushed screen's foot | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word; a long word wraps, six commands go 3 + 3 when a word has no room |
-| Address field, search fields | 40 dp, fully rounded, 8 dp from the sides |
+| Address bar, search fields | 40 dp, fully rounded, 8 dp from the sides |
 | Sheets | handle 32 × 4 dp; ☰'s grid tiles 44 × 36 dp with an 11 sp name; text rows 40 dp, 15 sp; a sheet ends at its last line |
 | Notes | 48 dp, 8 dp over the bottom row or the commands; Found on this page and Tabs' circles ride above them |
 | List rows | downloads 76 dp, pages and tabs 64 dp; 15 sp over 12.5 sp |
@@ -74,13 +74,13 @@ Top to bottom:
    right end; tap a finished one to open it, an unfinished one for its screen). The list now runs down to the bottom
    row: the band of Search downloads and Browse (56 dp) is gone.
    - **Long press** (`row-menu.png`) [5]: the row is selected (selection mode, below) and its menu opens beside it:
-     **Open file · Share file · Share link — Move to trash · Delete…** (Delete… with the bin with lines). Closed with
+     **Open file · Share file · Share link | Move to trash · Delete…** (Delete… with the bin with lines). Closed with
      nothing chosen, the row stays selected.
    - **Show thumbnails** (`list-thumbnails.png`, Settings ▸ Files) [3, 12]: pictures, videos and songs show a small
      picture in place of the type's icon; off, the type's icon.
 5. **The VPN note** under the chips when no VPN is on [18] (as before, `vpn.png`).
 6. **The bottom row** [4], four slots: **Browser** (the globe, no word under it: the page last in sight, or a new tab
-   with the address field focused) · **+ New download** (filled; opens the sheet) · **the tab button** (Tabs; hold for
+   with the address bar focused) · **+ New download** (filled; opens the sheet) · **the tab button** (Tabs; hold for
    incognito tabs) · **☰** [6].
 7. Android's gesture bar.
 
@@ -91,7 +91,7 @@ page, or share a link from another app."; the tab button reads 0. A filter with 
 
 ### Search (`search.png`) [19]
 🔍 in the top app bar turns the bar into the search field (Files by Google, ADM): ← closes it, ✕ clears the text,
-the keyboard opens under the list, the chips count what matches, "2 of 12 downloads hold “ubuntu”"; Back closes it.
+the keyboard opens under the list, the chips count what matches, "2 of 12 downloads hold "ubuntu""; Back closes it.
 
 ### Selection mode (`selection.png`) [5]
 - **Top app bar** in the tint: ✕ (Close selection), "2 selected", **Select all** at its right end (Deselect all once
@@ -101,16 +101,16 @@ the keyboard opens under the list, the chips count what matches, "2 of 12 downlo
   apply is dimmed. A long press reaches it with the row's menu open (`row-menu.png`).
 - More opens the sheet with the rest of the context menu (as before).
 
-## ☰ Main Menu (`main-menu.png`, `browser-menu.png`) [6]
+## ☰ Main menu (`main-menu.png`, `browser-menu.png`) [6]
 
 ☰ is only on the two homes (the bottom row's last slot). One sheet, as approved: a grid of labelled icons, then the
 app's menu as text rows, ending at Exit.
 - **Grid, first row everywhere:** New tab · New incognito tab · Favorites · History. **On a page, three more rows:**
-  Add to favorites (Remove from favorites) · Find in page · Share · Desktop site — Reader view · Translate · Save as
-  PDF · Print — Full screen (dimmed on a blank tab; `full-screen.png`).
-- **Text rows:** File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About Herb's Download Manager — **Exit**.
-- **Tasks ▸** (as approved, `main-menu.png`): Resume · Pause — Start queue · Stop queue — Stop all — Add mirror… ·
-  Properties — Rename… · Move to… · Note… — **Move to trash ▸** (Selected · All finished · All unfinished · All
+  Add to favorites (Remove from favorites) · Find in page · Share · Desktop site | Reader view · Translate · Save as
+  PDF · Print | Full screen (dimmed on a blank tab; `full-screen.png`).
+- **Text rows:** File ▸ · Tasks ▸ · Help ▸ | Trash · Settings · About Herb's Download Manager | **Exit**.
+- **Tasks ▸** (as approved, `main-menu.png`): Resume · Pause | Start queue · Stop queue | Stop all | Add mirror… ·
+  Properties | Rename… · Move to… · Description… | **Move to trash ▸** (Selected · All finished · All unfinished · All
   missing files · Entire list; no question, a note with Undo) · **Delete ▸** (Selected… · All finished… · All
   unfinished… · All missing files… · Entire list…; each asks).
 - Trash, Settings, History and Favorites **push their screen** over the home (Back returns). A submenu takes the
@@ -134,14 +134,14 @@ notification of one download opens it over Downloads, so Back shows the list.
 ## Settings (`settings.png`, `language.png`, `settings-browser.png`, `settings-browser-more.png`) [12, 27, 28]
 A **pushed screen**: ← "Settings", one scrolling list in groups, as `settings.png` draws them:
 - **Language** (first): Follow the phone (English).
-- **Downloads:** Download location · Connections per download · Connections per server · Simultaneous downloads ·
+- **Downloads:** Save to · Connections per download · Connections per server · Simultaneous downloads ·
   Speed limit (Off, all downloads) · Retries per source · When a file exists.
 - **Files:** Look for checksum files · Keep the server's date · Show thumbnails.
 - **Notifications:** When a download finishes · Check for a VPN.
-- **Streams:** Video quality · Sound language · Subtitles.
+- **Streams:** Video quality · Audio language · Subtitles.
 - **Scheduler:** Start the queue at · Stop the queue at · Days.
 - **Logins and servers:** Site logins · Server limits.
-- **Network:** Only via Wi-Fi.
+- **Network:** Only on Wi-Fi.
 - **Browser** (last): Search engine · Text size · Passwords · Site permissions · HTTPS-Only mode · Clear browsing data.
 
 Language (`language.png`: Follow the phone chosen, as the Settings row says), Site logins and Site permissions push
@@ -157,7 +157,7 @@ their own pages (← back to Settings).
 ## Questions and notes (`delete.png`, `quit.png`) [14]
 - **Trash** asks nothing: "2 moved to the trash" with **Undo**.
 - **Delete** asks "Delete 2 downloads?": ● **Delete the files for good** (the default choice: "They can't be brought back.
-  Move to trash keeps them instead") ○ **Remove only the entries** ("The files stay in Download"); **Delete** · **Cancel** (filled, the
+  Move to trash keeps them instead") ○ **Remove from list only** ("The files stay in Download"); **Delete** · **Cancel** (filled, the
   default). For good: "2 deleted", no Undo; entries only: "2 removed" with Undo.
 - **Exit** while downloads run asks "Exit while downloads run?" ("They pause, and go on the next time you open
   Herb's DM."), Cancel the default.
@@ -184,7 +184,7 @@ page, pull to reload). GeckoView with uBlock Origin; the shield's panel holds th
 - **Found on this page** (`found-files.png`) [22]: a checkbox, a 40 dp thumbnail (else the type's icon), the type's
   badge before the name, size · server, ✕ per row; Delete all at the top; the At least filter; Add to queue ·
   Download at the foot.
-- **Full screen** (`full-screen.png`) [27]: ☰ ▸ Full screen hides the address field and the bottom row; one small
+- **Full screen** (`full-screen.png`) [27]: ☰ ▸ Full screen hides the address bar and the bottom row; one small
   ⤡ button floats at the right edge (drag it up or down; its tooltip "Leave full screen" over "show the address bar
   and the buttons again"); ⤡, Back, or Android's swipe from an edge (immersive
   mode, as a video in full screen) brings the bars back.
@@ -217,7 +217,7 @@ several open Add links. About is a dialog over the screen in sight.
 
 Every one has an accessible label and a long-press tooltip, the label over what it does, as `../layout.md`'s table,
 plus Downloads' (`home-tooltips.png`): **🔍 Search** in the top app bar, "Search downloads" over "show only the downloads whose name,
-link or note holds a text"; **Browser** over "the page last in sight, or a new tab to find files on a page"; **←**
+link or description holds a text"; **Browser** over "the page last in sight, or a new tab to find files on a page"; **←**
 "Navigate up" over "back to SCREEN". The tab button has no tooltip on either home: its hold is the switch to incognito
 tabs (PR #177); TalkBack reads "Tabs, 3 open" with the action "Switch to incognito tabs".
 

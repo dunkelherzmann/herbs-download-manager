@@ -676,13 +676,17 @@ def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, che
     return list_rows(p, X, y, rows, checked=checked, bottom=Y + PH - NAV - (0 if MODE == "pushed" else EROW) - above)
 
 
-def tooltip(p, x_right, y_bottom, lines):
-    """A long-press tooltip (plain, P5): drawn above its button, right edge at x_right."""
+def tooltip(p, x_right, y_bottom, lines, point=None):
+    """A long-press tooltip (plain, P5): drawn above its button, right edge at x_right; point = the x of a small
+    pointer under it, aimed at its button."""
     c = p.c
     w = max(tw(s, 12.5) for s in lines) + 24
     h = 14 + 18 * len(lines)
     x, y = x_right - w, y_bottom - h
     p.r(x, y, w, h, c["tip"], rx=6)
+    if point is not None:
+        px_ = min(max(point, x + 12), x + w - 12)
+        p.path(f"M{px_-7},{y+h} L{px_+7},{y+h} L{px_},{y+h+7} Z", c["tip"])
     for i, s in enumerate(lines):
         p.t(x + 12, y + 24 + 18 * i, s, 12.5, c["tiptext"], bold=(i == 0))
 
@@ -866,7 +870,7 @@ def main_empty(c):
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "Downloads, empty; no page open"))
     status_bar(p, X, Y)
-    qx, qy = downloads_title(p, X, Y, "Nothing downloading · Queue stopped", "qstart")
+    qx, qy = downloads_title(p, X, Y, "Nothing downloading · Queue stopped", "qstart", search_dim=True)
     p.badge(qx + 18, qy - 14, 9)
     y = Y + SB + TITLE
     chips(p, X, y + 8, [(l, 0) for l, _ in counts(ROWS)], 0)
@@ -1008,7 +1012,7 @@ def selection(c):
     phone(p, X, Y, cap(c, "More: the rest of the context menu"))
     selection_screen(p, X, Y, {3}, SEL_ITEMS_1, "1 selected")
     scrim(p, X, Y)
-    items = [("Open", None, True), ("Rename…", None, True), ("Move to…", None, True), ("Note…",), None,
+    items = [("Open", None, True), ("Rename…", None, True), ("Move to…", None, True), ("Description…",), None,
              ("Add mirror…",), ("Connections", "chev"), ("Restart",), None, ("Copy link",), ("Properties",)]
     sh = 64 + 8 + menu_height(items) + 8
     ys = sheet_top(p, X, Y + PH - INSET - sh)
@@ -1021,7 +1025,7 @@ def selection(c):
 
 TASKS_MENU = [("Resume",), ("Pause", None, True), None, ("Start queue", None, True), ("Stop queue",), None,
               ("Stop all",), None, ("Add mirror…", None, True), ("Properties", None, True), None,
-              ("Rename…", None, True), ("Move to…", None, True), ("Note…", None, True), None, ("Move to trash", "chev"), ("Delete", "chev")]
+              ("Rename…", None, True), ("Move to…", None, True), ("Description…", None, True), None, ("Move to trash", "chev"), ("Delete", "chev")]
 
 
 DELETE_MENU = [("Selected…", None, True), None, ("All finished…",), ("All unfinished…",), ("All missing files…",),
@@ -1064,7 +1068,7 @@ def add_sheet_body(p, X, ys, link, badges=True, origin=None):
     y += 60
     field(p, x, y, w, "Name", "ubuntu-24.04.2-desktop-amd64.iso")
     y += 70
-    field(p, x, y, w, "Download location", "Download", trailing="folder")
+    field(p, x, y, w, "Save to", "Download", trailing="folder")
     if badges:
         p.badge(X + PW - 12, y + 26, 16)
     y += 70
@@ -1131,7 +1135,7 @@ def add_links(c):
         y += 60
         p.l(X + 56, y, X + PW, y, c["line"], 0.8)
     y += 8
-    for lab, on in (("Treat as mirrors of one file", True), ("Only the sound of streamed videos", False)):
+    for lab, on in (("Treat as mirrors of one file", True), ("Audio only", False)):
         p.r(X + PW - 64, y + 6, 44, 24, c["acc"] if on else c["btn"], rx=12)
         p.circ(X + PW - 32 if on else X + PW - 52, y + 18, 9, "#ffffff")
         p.t(X + 20, y + 23, lab, 14)
@@ -1145,7 +1149,7 @@ def add_links(c):
     button(p, X + PW - 16 - 110 - 8 - 124, top + 40, "Add to queue", "outlined", w=124)
     button(p, X + PW - 16 - 110, top + 40, "Download", "filled", w=110)
     o = button_row(p, X, Y, tabs=TABS_N + 1)
-    p.badge(X + PW - 14, top + 6, 104)
+    p.nb(X + PW - 14, top + 6, 8)
     gesture_bar(p, X, Y)
     save(p, "add-links")
 
@@ -1271,7 +1275,7 @@ def detail_info(c):
         y += 52
     p.badge(X + PW - 12, y - 40, 23)
     p.l(X + 16, y + 2, X + PW - 16, y + 2)
-    p.t(X + 16, y + 26, "Note", 12.5, c["dim"])
+    p.t(X + 16, y + 26, "Description", 12.5, c["dim"])
     p.t(X + 16, y + 46, "For the lab laptops", 14.5)
     p.g("edit", X + PW - 32, y + 36, c["text"], 0.9)
     detail_bottom(p, X, Y)
@@ -1316,17 +1320,17 @@ def settings(c):
     p = new_pic(c, 3)
     Y = PY
     groups = [
-        [("Language", "Follow the phone (English)"), ("Downloads", None), ("Download location", "Download"), ("Connections per download", "32"),
+        [("Language", "Follow the phone (English)"), ("Downloads", None), ("Save to", "Download"), ("Connections per download", "32"),
          ("Connections per server", "32"), ("Simultaneous downloads", "3"), ("Speed limit", "Off, all downloads"),
          ("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", None),
          ("Look for checksum files", "sw1"), ("Keep the server's date", "sw0"), ("Show thumbnails", "sw1")],
         [("Notifications", None), ("When a download finishes", "sw1"),
-         ("Check for a VPN", "swd1"), ("Streams", None), ("Video quality", "Highest"), ("Sound language", "The stream's own"),
+         ("Check for a VPN", "swd1"), ("Streams", None), ("Video quality", "Highest"), ("Audio language", "The stream's own"),
          ("Subtitles", "None"), ("Scheduler", None), ("Start the queue at", "Off"), ("Stop the queue at", "Off"),
          ("Days", "Every day")],
         [("Logins and servers", None), ("Site logins", "4 saved, encrypted"),
          ("Server limits", "1 server limits connections"), ("Network", None),
-         ("Only via Wi-Fi", "wifi0"), ("Browser", None), ("Search engine", "Google"),
+         ("Only on Wi-Fi", "wifi0"), ("Browser", None), ("Search engine", "Google"),
          ("Text size", "100%, as the phone's"), ("Passwords", "Filled and saved by the phone's password manager"),
          ("Site permissions", "Answers for 2 sites"),
          ("HTTPS-Only mode", (False, "Loads sites only over a secure connection")),
@@ -1517,7 +1521,7 @@ def notification(c):
 
 
 def web_page(p, X, Y, pressed=False, dy=0, title="Ubuntu 24.04.2 LTS", sub="a web page in Herb's DM's own browser",
-             button_text="Download 64-bit (4.0 GB)"):
+             button_text="Download 64-bit (4.0 GB)", video=True):
     c = p.c
     y = Y + SB + HDR + 24 + dy
     p.t(X + 20, y + 8, title, 20, bold=True, maxw=PW - 40)
@@ -1530,10 +1534,11 @@ def web_page(p, X, Y, pressed=False, dy=0, title="Ubuntu 24.04.2 LTS", sub="a we
     p.r(X + 20, y, 220, 44, c["acc"] if pressed else c["btn"], rx=8)
     p.t(X + 130, y + 28, button_text, 14, "#ffffff" if pressed else c["text"], "middle", bold=True)
     y += 66
-    p.r(X + 20, y, PW - 40, 120, c["surf"], rx=8)
-    p.g("play", X + PW / 2, y + 60, c["faint"], 1.4)
-    p.t(X + 30, y + 112, "release video", 11, c["faint"], italic=True)
-    y += 140
+    if video:
+        p.r(X + 20, y, PW - 40, 120, c["surf"], rx=8)
+        p.g("play", X + PW / 2, y + 60, c["faint"], 1.4)
+        p.t(X + 30, y + 112, "release video", 11, c["faint"], italic=True)
+        y += 140
     for wv in (0.7, 0.9, 0.6, 0.8):
         p.r(X + 20, y, (PW - 40) * wv, 10, c["surf"], rx=4)
         y += 22
@@ -1692,7 +1697,7 @@ def delete(c):
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Delete 2 downloads?", [],
                    [("Delete the files for good", "They can't be brought back. Move to trash keeps them instead", True),
-                    ("Remove only the entries", "The files stay in Download", False)],
+                    ("Remove from list only", "The files stay in Download", False)],
                    [("Delete", "text"), ("Cancel", "filled")])
     p.nb(X + PW - 30, dy + 6, 14)
     gesture_bar(p, X, Y)
@@ -1933,12 +1938,12 @@ def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, 
     return dict(row=row_y, cx=cx, cy=cy)
 
 
-def downloads_title(p, X, Y, status=FOOTER, queue="qstop"):
+def downloads_title(p, X, Y, status=FOOTER, queue="qstop", search_dim=False):
     """The Downloads tab's title row: "Downloads" over the status line [9], Stop / Start queue at its right end."""
     c = p.c
     title_row(p, X, Y, "Downloads", sub=status, right=96, home=True)
     qx, qy = X + PW - 60, Y + SB + TITLE / 2
-    p.g("search", qx - 26, qy, c["text"], 0.9)   # Search downloads, left of Stop / Start queue
+    p.g("search", qx - 26, qy, c["off"] if search_dim else c["text"], 0.9)   # Search downloads (dimmed: nothing to search)
     p.search_at = (qx - 26, qy)
     p.r(qx, qy - 16, 46, 32, stroke=c["frame"], rx=16, sw=1.2)
     p.g(queue, qx + 23, qy, c["text"], 0.8)
@@ -2203,7 +2208,7 @@ def tab_row(p, X, y, icon, title, sub, current=False, incognito=False, closable=
 # --------------------------------------------------------------------------------------------------------
 # Browse in Edge for Android's arrangement (Herbert, 2026-12-03: "rebase ... on Edge for Android, toolbar on the bottom").
 # Measured from Edge 158.0.4370.33's own layouts (APK resources): the button row is 52 dp tall with five equal slots,
-# each button 64 x 52 dp holding a 24 dp icon; the address field is 48 dp tall, fully rounded, 8 dp from the edges;
+# each button 64 x 52 dp holding a 24 dp icon; the address bar is 48 dp tall, fully rounded, 8 dp from the edges;
 # its text is 14 sp; sheets have a 32 x 4 dp handle 12 dp from their top.
 
 HOST = "releases.example.org"
@@ -2223,7 +2228,7 @@ def wrap(s, size, maxw):
 
 
 def strip_row(p, X, y, glyph, text, actions, inc=False):
-    """A strip just above the address field saying which mode the tab is in, with its way out [65]."""
+    """A strip just above the address bar saying which mode the tab is in, with its way out [65]."""
     c = p.c
     fg = c["inctext"] if inc else c["text"]
     p.r(X, y, PW, STRIP, c["inc"] if inc else c["chipsel"])
@@ -2242,7 +2247,7 @@ def strip_row(p, X, y, glyph, text, actions, inc=False):
 
 
 def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=TABS_N, inc=False, found=5, strip=None, fwd=False, note=None):
-    """A web tab's bottom: [Found on this page] over [note] over [strip] over the address field over the button row
+    """A web tab's bottom: [Found on this page] over [note] over [strip] over the address bar over the button row
     ‹ › Downloads [tabs] ☰ [62–65, 101]. Sizes as in layout.md's Sizes. Returns the places of its parts."""
     global MODE
     MODE = "web"
@@ -2998,7 +3003,7 @@ def tabs_modes_more(c):
 # Firefox's browser features in Browse (rows 66–95)
 
 def find_bar(p, X, Y, text="ubuntu", n="2 of 7", none=False):
-    """Find in page: the field, n of m, ▲ ▼ and ✕, riding on the keyboard in place of the address field [67]."""
+    """Find in page: the field, n of m, ▲ ▼ and ✕, riding on the keyboard in place of the address bar [67]."""
     c = p.c
     ky = keyboard(p, X, Y)
     h = EPILL + 16
@@ -3241,7 +3246,7 @@ def prompts_more(c):
     p.badge(X + PW - 14, Y + 40, 81)
     X = px(1)
     phone(p, X, Y, cap(c, "A link to another app"))
-    web_page(p, X, Y, dy=PAGE, title="Our office", sub="contact.example.com", button_text="Show on the map")
+    web_page(p, X, Y, dy=PAGE, title="Our office", sub="contact.example.com", button_text="Show on the map", video=False)
     edge_bar(p, X, Y, url="contact.example.com", blocked=2, found=0)
     scrim(p, X, Y)
     box(p, X, Y, "Open in Maps?", ["This link opens another app.", "You leave Herb's DM's browser."],
@@ -3269,7 +3274,8 @@ def prompts_more(c):
     gesture_bar(p, X, Y)
     X = px(3)
     phone(p, X, Y, cap(c, "A site asks for the location"))
-    web_page(p, X, Y, dy=PAGE, title="Find a mirror near you", sub="maps.example.com", button_text="Use my location")
+    web_page(p, X, Y, dy=PAGE, title="Find a mirror near you", sub="maps.example.com", button_text="Use my location",
+             video=False)
     edge_bar(p, X, Y, url="maps.example.com", blocked=1, found=0)
     scrim(p, X, Y)
     ys = sheet_top(p, X, Y + PH - INSET - 230)
@@ -3321,7 +3327,7 @@ def new_tab(c):
 
 
 def bar_tooltips(c):
-    """Long press on the bottom row's ‹ › Downloads ☰, and on ⟳ and the shield in the address field [38]."""
+    """Long press on the bottom row's ‹ › Downloads ☰, and on ⟳ and the shield in the address bar [38]."""
     p = new_pic(c, 6)
     Y = PY
     tips = [(0, "‹", ["Back", "the page before; from the first, the tab", "that opened this one, or Downloads"]),
@@ -3354,7 +3360,7 @@ def home_tooltips(c):
     phone(p, X, Y, cap(c, "Long press on Search (top app bar)"))
     o = downloads_tab(p, X, Y, badges=False)
     sx, sy = p.search_at
-    lines = ["Search downloads", "show only the downloads whose name,", "link or note holds a text"]
+    lines = ["Search downloads", "show only the downloads whose name,", "link or description holds a text"]
     tooltip(p, min(X + PW - 8, sx + 60), sy + 34 + 14 + 18 * len(lines), lines)
     p.nb(sx - 14, sy - 16, 29)
     gesture_bar(p, X, Y)
@@ -3410,7 +3416,7 @@ def browse_more(c):
     X = px(2)
     phone(p, X, Y, cap(c, "A link no app on the phone opens"))
     web_page(p, X, Y, dy=PAGE, title="Join the chat", sub="chat.example.com", button_text="Open in the chat app",
-             pressed=True)
+             pressed=True, video=False)
     o = edge_bar(p, X, Y, url="chat.example.com", blocked=2, found=0,
                  note=("No app on this phone opens this link", None))
     p.badge(X + PW - 14, o["top"] - 56, 82)
@@ -3472,7 +3478,7 @@ def settings_browser(c):
     X = px(0)
     phone(p, X, Y, cap(c, "Settings, scrolled to Browser"))
     set_rows(p, X, Y + SB + TITLE + 4, [
-        ("Network", None), ("Only via Wi-Fi", (False, "Downloads wait while on mobile data")),
+        ("Network", None), ("Only on Wi-Fi", (False, "Downloads wait while on mobile data")),
         ("Browser", None, 86), ("Search engine", "Google", 87), ("Text size", "100%, as the phone's", 88),
         ("Passwords", "Filled and saved by the phone's password manager", 89),
         ("Site permissions", "Answers for 2 sites", 92),
@@ -3504,7 +3510,7 @@ def settings_browser(c):
     plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
     dx, ey, dw, _ = box(p, X, Y, "Clear browsing data?", ["Favorites, site logins, History and", "downloads stay."],
-                        extra=5 * 50, buttons=[("Delete", "text"), ("Cancel", "filled")])
+                        extra=5 * 50, buttons=[("Clear data", "text"), ("Cancel", "filled")])
     for i, (on, lab, sub) in enumerate(((True, "Cookies and site data", "Signs you out of most sites"),
                                         (True, "Cached pictures and files", "Frees 120 MB"),
                                         (False, "Open tabs", "3 page tabs (not incognito)"),
@@ -3523,7 +3529,7 @@ def settings_browser_more(c):
     phone(p, X, Y, cap(c, "Search engine"))
     plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
-    dy, _ = dialog(p, X, Y, "Search engine", ["For words typed in the address field"],
+    dy, _ = dialog(p, X, Y, "Search engine", ["For words typed in the address bar"],
                    [("Google", "As now", True), ("DuckDuckGo", "", False), ("Bing", "", False),
                     ("Startpage", "", False), ("Ecosia", "", False), ("Wikipedia", "", False)], [("Cancel", "text")])
     p.badge(X + PW - 30, dy + 6, 87)
@@ -3573,8 +3579,8 @@ def settings_browser_more(c):
 # --------------------------------------------------------------------------------------------------------
 # Format (spec Part III §15, Herbert 2026-12-04): a found video saved as MP4 or MKV video, or as its sound only
 
-FORMATS = ["MP4 video", "MKV video", "AAC sound", "MP3 sound"]
-MP3_WHY = "Its sound is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
+FORMATS = ["MP4 video", "MKV video", "AAC audio", "MP3 audio"]
+MP3_WHY = "Its audio is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
 
 
 def picker(p, x, y, label, w=None, h=32):
@@ -3616,7 +3622,7 @@ def format_sheet(p, X, Y, fmt="MP4 video", menu=False):
         button(p, X + PW - 16 - 96, y, "Download", "filled", w=96, h=32)
 
     head(y, "HLS", "Ubuntu 24.04 release video", "Video stream · 1080p · 12 min · cdn.example.org", "play")
-    sound = fmt.endswith("sound")
+    sound = fmt.endswith("audio")
     if not sound:
         picker(p, X + 16, y + 52, "1080p", w=86)
     fw = tw("MKV video", 13) + 44          # one width for every choice: the picker doesn't jump as it changes
@@ -3658,7 +3664,7 @@ def format_sheet(p, X, Y, fmt="MP4 video", menu=False):
                 p.g("check", mx + mw - 26, iy + 24, c["text"], 0.8)
             p.t(mx + 16, iy + 29, f, 14.5)
             iy += 48
-        p.t(mx + 16, iy + 22, "MP3 sound", 14.5, c["off"])
+        p.t(mx + 16, iy + 22, "MP3 audio", 14.5, c["off"])
         for i, ln in enumerate(why):
             p.t(mx + 16, iy + 42 + 17 * i, ln, 12, c["dim"])
         p.badge(mx + mw - 4, iy + 10, 109)
@@ -3681,10 +3687,10 @@ def found_format(c):
     format_sheet(p, X, Y, menu=True)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "AAC sound chosen: no Quality"))
+    phone(p, X, Y, cap(c, "AAC audio chosen: no Quality"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
-    format_sheet(p, X, Y, fmt="AAC sound")
+    format_sheet(p, X, Y, fmt="AAC audio")
     gesture_bar(p, X, Y)
     save(p, "found-format")
 
@@ -3766,7 +3772,7 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
         bx = x + pad + k * (col + gap)
         p.r(bx, ty, col, bh, ASK_BTN, ASK_EDGE, rx=6)
         p.t(bx + col / 2, ty + bh / 2 + 5, s, 14, ASK_TEXT, "middle", bold=True)
-    return dict(x=x, y=y, w=w, h=h, mp3=marks.get("MP3 sound"), marks=marks)
+    return dict(x=x, y=y, w=w, h=h, mp3=marks.get("MP3 audio"), marks=marks)
 
 
 def helper_button(p, bx, by):
@@ -3820,7 +3826,7 @@ def helper_formats(c):
     X = px(1)
     phone(p, X, Y, cap(c, "A whole WebM file: a tap on MKV says why"))
     bx, by = video_page(p, X, Y)
-    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "AAC sound", "MP3 sound"))
+    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "AAC audio", "MP3 audio"))
     p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     gesture_bar(p, X, Y)
@@ -3984,7 +3990,8 @@ def full_screen(c):
             p.t(bx - 30, by + 40, "drag up or down", 11, c["faint"], "end", italic=True)
             p.nb(bx - 22, by - 22, 27)
         else:   # its tooltip, the label over what it does (his convention 9)
-            tooltip(p, X + PW - 8, by - 28, ["Leave full screen", "show the address bar and the buttons again"])
+            tooltip(p, X + PW - 8, by - 30, ["Leave full screen", "show the address bar and the buttons again"],
+                    point=bx)
             p.nb(bx - 22, by + 18, 29)
     X = px(3)
     phone(p, X, Y, cap(c, "⤡, Back or a swipe from an edge: bars back"))
@@ -4048,6 +4055,8 @@ WORDS = {
                rows=[("ubuntu-24.04.2-desktop-amd64.iso", "1.9\u00a0GB / 4.0\u00a0GB · 6.2\u00a0MB/s · 6\u00a0min left", "pause"),
                      ("Big Buck Bunny 1080p.mp4", "84\u00a0MB / 690\u00a0MB · 3.1\u00a0MB/s · 3\u00a0min left", "pause"),
                      ("blender-4.3-linux-x64.tar.xz", "Waiting · 380\u00a0MB", "play")],
+               trashhint="Files stay here until you delete them permanently or empty the trash. Restore puts a file "
+                         "back in its folder and its download back in the list.",
                trash="Trash", trashsub="3\u00a0files · 4.1\u00a0GB",
                trashrows=[("photos-backup-october.zip", "2.1\u00a0GB · from Download · deleted Nov 30"),
                           ("screen-recording-draft.mp4", "1.9\u00a0GB · from Download · deleted Nov 29"),
@@ -4056,11 +4065,13 @@ WORDS = {
                sel="2\u00a0selected", selall="Select all",
                selcmd=[("play", "Resume"), ("pause", "Pause"), ("trash", "Trash"), ("emptytrash", "Delete"),
                        ("share", "Share"), ("more", "More")]),
-    "es": dict(dl="Descargas", status="2 activas · 9,3\u00a0MB/s · 2 en espera",
+    "es": dict(dl="Descargas", status="2 activas · 9,3\u00a0MB/s · 2\u00a0en\u00a0espera",
                chips=[("Todas", 12), ("Descargando", 2), ("En pausa", 4)],
                rows=[("ubuntu-24.04.2-desktop-amd64.iso", "1,9\u00a0GB / 4,0\u00a0GB · 6,2\u00a0MB/s · faltan 6\u00a0min", "pause"),
                      ("Big Buck Bunny 1080p.mp4", "84\u00a0MB / 690\u00a0MB · 3,1\u00a0MB/s · faltan 3\u00a0min", "pause"),
                      ("blender-4.3-linux-x64.tar.xz", "En espera · 380\u00a0MB", "play")],
+               trashhint="Los archivos se quedan aquí hasta que los elimines definitivamente o vacíes la papelera. "
+                         "Restaurar devuelve un archivo a su carpeta y su descarga a la lista.",
                trash="Papelera", trashsub="3\u00a0archivos · 4,1\u00a0GB",
                trashrows=[("photos-backup-october.zip", "2,1\u00a0GB · de Download · eliminado el 30 nov"),
                           ("screen-recording-draft.mp4", "1,9\u00a0GB · de Download · eliminado el 29 nov"),
@@ -4224,7 +4235,11 @@ def spanish_large(c):
             status_bar(p, X, Y)
             y = big_top(p, X, Y, W["trash"], W["trashsub"], f)
             top = big_commands(p, X, Y, W["trashcmd"], f, dim={w for _, w in W["trashcmd"][:2]})   # nothing picked
-            big_rows(p, X, y, [(n, l2, None) for n, l2 in W["trashrows"]], f, top, bar=False)
+            yr = big_rows(p, X, y, [(n, l2, None) for n, l2 in W["trashrows"]], f, top, bar=False)
+            hint = wrap(W["trashhint"], 12.5 * f, PW - 32)
+            if yr + 16 + 12.5 * f * 1.4 * len(hint) < top - 8:   # the hint where it fits above the commands
+                for k, ln in enumerate(hint):
+                    p.t(X + 16, yr + 16 + 12.5 * f + 12.5 * f * 1.4 * k, ln, 12.5 * f, c["faint"], italic=True)
             p.nb(X + PW - 16, top + 8, 30)
         else:
             MODE = "pushed"

@@ -18,19 +18,19 @@ or run). The evidence is in `.investigation/design-refs.cany` (findings fnd_1–
 
 | App | Rating | Ratings | Installs | What was taken, for which screen |
 |---|---|---|---|---|
-| ADM, Advanced Download Manager | 4.1 | 1M | 100M+ | Downloads: status tabs over the list, pause/resume at a row's end, a round + for a new download; Settings as a grouped list; the words Exit, Only via Wi-Fi, Simultaneous downloads, Browser |
+| ADM, Advanced Download Manager | 4.1 | 1M | 100M+ | Downloads: status tabs over the list, pause/resume at a row's end, a round + for a new download; Settings as a grouped list; the words Exit, Only on Wi-Fi (as `docs/terms.md`), Browser |
 | 1DM | 4.8 | 599K | 50M+ | A download's own pushed screen with tabs and ←; filter tabs with counts; "File(s) detected" with checkboxes (Add links, Found on this page); the words Exit, Clear browsing data |
 | 1DM+ | 4.8 | 38.5K | 100K+ | Same app, paid: confirms the above. "IDM+" was its old name; the app named IDM on Play is a small, low-rated one, left out |
 | FDM, Free Download Manager | 4.6 | 59.4K | 5M+ | List under All / Active / Completed, + at the bottom right; a download as a pushed screen with Info / Files tabs and ←; the word Connections |
 | AB Download Manager | not on Play | | | Source only (GitHub), already used for selection mode and menus as sheets |
 | InShot Video Downloader | 4.7 | 2.77M | 100M+ | Browser and downloads one tap apart at the bottom; a found video as a sheet with Download (the page ↔ Downloads switch; Found on this page) |
 | Leap Downloader | 4.8 | 578K | 100M+ | Downloads reached from the browser's bottom row and left with ← back to the page; a quality list, then one Download button |
-| Edge | 4.6 | 1.65M | 100M+ | The page's bottom row ‹ › middle [tabs] ☰ under the address field (kept); its search field at the bottom of the screen; the Hub's Downloads, History and Favorites, and Settings, are full screens with Back and their name, not tabs (its APK layouts, finding E6); the word Favorites |
+| Edge | 4.6 | 1.65M | 100M+ | The page's bottom row ‹ › middle [tabs] ☰ under the address bar (kept); its search field at the bottom of the screen; the Hub's Downloads, History and Favorites, and Settings, are full screens with Back and their name, not tabs (its APK layouts, finding E6); the word Favorites |
 | Samsung Internet | 4.1 | 5.92M | 1B+ | Bottom row with the menu last, the menu as a sheet over it; ad blockers as a pushed screen |
 | Opera | 4.8 | 5.56M | 500M+ | Bottom row; ad blocking as a count and one switch (the shield's panel) |
 | Brave | 4.8 | 4.09M | 100M+ | Shields: a panel naming the site, one switch and the count (the shield's panel, kept); a tinted private mode |
 | Firefox | 4.7 | 6.62M | 500M+ | The browser's features (kept); private tabs as their own mode (PR #177); the words logins, Reader view, HTTPS-Only mode, Site permissions, Close private tabs |
-| Chrome | 4.1 | 49.6M | 10B+ | Tabs list only pages; incognito as its own dark space; the words Incognito, Close Incognito tabs, Download location, Clear browsing data |
+| Chrome | 4.1 | 49.6M | 10B+ | Tabs list only pages; incognito as its own dark space; the words Incognito, Close Incognito tabs, Clear browsing data |
 | DuckDuckGo | 4.7 | 2.48M | 50M+ | Fire Button (tabs and data cleared in one tap) agrees with Close incognito tabs; nothing new taken |
 | Vivaldi | 4.7 | 125K | 5M+ | Its pictures added nothing to the screens drawn |
 | Files by Google | 4.5 | 9.15M | 5B+ | Pushed screens with ← and the title; chips under the bar; selection as a tinted top bar with the count and Select all; the words Trash, Restore, Delete permanently |
@@ -48,16 +48,18 @@ download manager side of the app and the browser side of the app, and any other 
 be treated like tabs are treated in Edge for android". The old set did that: Downloads, Settings, Trash, History and
 the rest were tabs in Tabs. The redraw makes only web pages tabs and every other full screen a pushed screen with ←,
 because the browsers themselves don't treat them as tabs:
-- **Edge**: its own APK layouts, studied 2026-12-03 (old `references.md` rows 96 and 102, finding E6): the Hub's
-  Downloads, History and Favorites, and Settings, are full screens with a top bar holding Back (48 dp) and their name,
-  not tabs.
 - **Chrome**, on phones: History and Downloads open their own activities (Chromium's `HistoryManagerUtils.java` and
-  `DownloadUtils.showDownloadManager`: `HistoryActivity`, `DownloadActivity`). On tablets they open as tabs, so this
-  holds for phones only, which is what we draw.
+  `DownloadUtils.showDownloadManager`: `HistoryActivity`, `DownloadActivity`). On tablets they open as tabs, and with
+  Chrome's desktop-WebUI history flag on, History opens as a tab on phones too; so this is Chrome's default on phones.
 - **Firefox**: History, Bookmarks, Settings and Downloads are screens of the app's navigation graph beside home and
   the browser (fenix `nav_graph.xml`), not tabs.
+- **Edge** adds less than the old wording said. All that remains of its APK study (2026-12-03) are three rows of the
+  old `references.md`; the raw E6 notes are lost. Row 102: Edge's own non-page screens (the Hub's Downloads, History
+  and Favorites; Settings) "keep a top bar with their name (E6)". Row 96's Back (48 dp) is about Edge's tab page (the
+  Hub), and row 104 says Edge keeps the tab page's commands at the foot (HubBottomToolbarView). Nothing in them says
+  whether those screens are tabs.
 
- His rule of 2026-12-06 ("use what makes the most sense and is the most efficient … rather than trying to
+So the pushed-screen grammar rests on Chrome (phones) and Firefox, and on his rule of 2026-12-06 ("use what makes the most sense and is the most efficient … rather than trying to
 port app design conventions from the desktop apps") is the later word; the 2026-12-03 entry stays his to keep or drop.
 
 The old grammar came from the desktop and Edge: every full screen a tab, the same five-slot row with ‹ › on every
@@ -70,7 +72,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   (Browser) is its tooltip and TalkBack label. + stays filled in the middle (as Edge's +; a FAB at the bottom right,
   as ADM and FDM, would sit on the rows' Pause buttons).
 - **Long press** `row-menu.png` (new): the row is selected and its menu opens (Open file, Share file, Share link, Move
-  to trash, Delete…), as decided; closed with nothing chosen, it stays selected. `selection.png`'s first panel is now
+  to trash, Delete…), as decided; closed with nothing chosen, it stays selected. `selection.png`'s first panel is
   captioned selection mode, pointing to this picture.
 - **Selection mode** `selection.png`: the commands **replace** the bottom row (Files by Google, File Manager+);
   **Select all** at the top bar's end, its badge moved off it; **Trash** (plain bin) beside **Delete** (bin with
@@ -93,6 +95,9 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 - **Smaller fixes:** Exit's question is "Exit while downloads run?"; About shows "Version 0.2.N" with "core 0.2.N"
   under it, smaller and grey (as the app's AboutDialog); Full screen's ⤡ has its tooltip ("Leave full screen");
   removing an imported language uses the bin with lines; the long-press menu sits on a row boundary.
+- **Round 5:** "address bar" everywhere (Chrome's and Edge's word); 🔍 dimmed on an empty Downloads, as on an empty
+  History; the Spanish trash shows its hint; the full-screen tooltip points at its button; web pages without a video
+  carry no copied "release video" block.
 - **One form each:** Select all (also in Add links), Username, Empty trash, Follow the phone (`language.png` now has
   it chosen, matching the Settings row); "the trash" lower case in running text, as Files by Google writes it, "Trash"
   only as a name. A finished download's selection dims Resume and Pause and enables Share (`row-menu.png`).
@@ -102,16 +107,17 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 - **A download's screen** `detail*.png`: **Trash** added beside **Delete**, which now has the bin with lines; the long
   title ends in ….
 - **☰**: only on the two homes, still the last slot; its sheet unchanged but for **Exit** and the Full screen tile.
-- **Tabs** `tabs*`: PR #177's design kept whole; **Downloads is no longer a row** (Chrome, Firefox, Edge list only
-  pages), so the count is pages only. New: "No open tabs" (`tabs-more.png`). Close all's tooltip now says "close every
+- **Tabs** `tabs*`: PR #177's design kept whole; **Downloads has no row** (Chrome, Firefox, Edge list only
+  pages), so the count is pages only. New: "No open tabs" (`tabs-more.png`). Close all's tooltip says "close every
   page tab"; badge 24 moved off the Downloads glyph.
 - **Delete** `delete.png`: Trash with Undo and no question; Delete asks, "They can't be brought back. Move to trash
   keeps them instead", Cancel the filled default; "2 deleted" with no Undo.
 - **Site logins** `browse-more.png`: the Administrator password is created at the first login added in Settings ▸
   Site logins ▸ Add, never at a web page's password. `prompts-more.png`: a page's login form is filled by Android's
   autofill, not by Herb's DM (his 2026-12-03 choice); the old "Save password for…?" panel is gone.
-- **Words** (the Terms table below), in the pictures and in `layout.md`: Quit Herb's DM → **Exit**; Downloads at once
-  → **Simultaneous downloads**; Save to → **Download location**; Only on Wi-Fi → **Only via Wi-Fi**; Delete Forever →
+- **Words** (the Terms table below, aligned with `docs/terms.md`), in the pictures and in `layout.md`: Quit Herb's DM
+  → **Exit**; Downloads at once → **Simultaneous downloads**; Note → **Description**; Sound language → **Audio
+  language** (Spanish keeps Sonido); Remove only the entries → **Remove from list only**; Delete Forever →
   **Delete permanently**; Delete Browsing Data → **Clear browsing data**; Sign-ins → **Site logins** (group: Logins and
   servers); Leave (incognito) → **Close all** in the strip and **Close incognito tabs** in Tabs; Browse → **Browser**.
 - **Android fit** (his rule of 2026-12-06: ideas from any system's apps must fit Android's conventions): each screen
@@ -129,26 +135,33 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 
 Herbert's rule of 2026-12-06: words that fit the matching apps or the industry's standard.
 
-| Ours (old) | What the apps say | Chosen | Why |
+Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the source and this table agrees with it.
+
+| Ours (old) | What the apps say | Chosen | Source |
 |---|---|---|---|
-| Quit Herb's DM | ADM, 1DM: Exit | Exit | Both DM apps; Android apps rarely say Quit |
-| Downloads at once | ADM, FDM: Simultaneous downloads | Simultaneous downloads | The niche's word |
-| Save to | Chrome: Download location; ADM: Folder for files; 1DM: Storage path | Download location | The most widely used app's word, plain |
-| Only on Wi-Fi | ADM: Only via Wi-Fi | Only via Wi-Fi | The top DM's word |
-| Delete Forever | Files by Google: Delete permanently | Delete permanently | Android's own file app |
-| Delete Browsing Data | Chrome, 1DM: Clear browsing data | Clear browsing data | Industry standard |
-| Sign-ins | Firefox: Logins (Logins and passwords); ADM: Site manager | Site logins | Firefox's word, with Site so it isn't the phone's |
-| Leave Incognito | Chrome: Close Incognito tabs; Firefox: Close private tabs | Close incognito tabs | Both browsers |
-| Browse | ADM: Browser | Browser | ADM's word; now a tooltip only |
-| Favorites | Edge: Favorites; Chrome, Firefox, Samsung: Bookmarks | Favorites (kept) | His word and Edge's; Bookmarks is the other industry term (decided) |
-| Incognito | Chrome: Incognito; Firefox, Brave, Samsung: Private; Edge: InPrivate | Incognito (kept) | His word; the best-known |
-| Administrator password | Firefox: Primary Password | Administrator password (kept) | His house term across his apps (decided) |
-| Finished | ADM, 1DM: Finished; FDM: Completed | Finished (kept) | Two of three |
-| Connections | FDM: Connections; ADM: threads | Connections (kept) | Plainer |
-| Trash, Restore | Files by Google: Trash, Restore; File Manager+: Recycle bin | Trash, Restore (kept) | Android's word |
-| Select all | Files by Google: Select all | Select all (kept) | Standard |
-| Find in page, Desktop site, Reader view, Site permissions, HTTPS-Only mode | Chrome, Firefox | kept | Already the browsers' words |
-| ← tooltip | Android: Navigate up | Navigate up | Android's own label |
+| Quit Herb's DM | ADM, 1DM: Exit; AB Exit on Windows | Exit | `docs/terms.md` (Quit / Exit, each system's word); ADM, 1DM |
+| Downloads at once | FDM, 1DM: simultaneous downloads; AB: Concurrent | Simultaneous downloads | `docs/terms.md` |
+| Save to | AB, JD: Save to; IDM: Save To | Save to (kept) | `docs/terms.md` |
+| Only on Wi-Fi | 1DM: Wifi only; ADM: only through Wi-Fi | Only on Wi-Fi (kept) | `docs/terms.md` |
+| Note | IDM: Description; JD: Comment | Description | `docs/terms.md` |
+| Sound language, AAC sound | JD: Audio file | Audio language, AAC audio (Spanish keeps Sonido) | `docs/terms.md` |
+| Remove only the entries | FDM: only remove from list | Remove from list only | `docs/terms.md` |
+| Sign-ins | IDM: Site Logins; FDM: Site Manager | Site logins | `docs/terms.md` (sentence case on Android) |
+| Browse | AB: Browser; 1DM, ADM: built-in browser | Browser | `docs/terms.md` |
+| Favorites | Edge: Favorites; Chrome, Firefox, AB, 1DM, ADM: Bookmarks | Favorites (kept) | `docs/terms.md`; Bookmarks is the other industry term |
+| Main menu | AB: Menu | Main menu (kept) | `docs/terms.md` (his name for ☰) |
+| Administrator password | no download manager has one; Firefox: Primary Password | Administrator password (kept) | `docs/terms.md` |
+| Incognito, New tab, History, HTTPS-Only mode | 1DM, Chrome, AB, Firefox | kept | `docs/terms.md` |
+| Finished, Connections, Restart, Retry, Add to queue, Start queue, Stop all | AB, JD, IDM | kept | `docs/terms.md` |
+| Delete Forever | Files by Google: Delete permanently | Delete permanently | Files by Google (not in `docs/terms.md`) |
+| Delete Browsing Data | Chrome, 1DM: Clear browsing data | Clear browsing data | Chrome, 1DM |
+| Leave Incognito | Chrome: Close Incognito tabs; Firefox: Close private tabs | Close incognito tabs | Chrome, Firefox |
+| Trash, Restore, Empty trash | Files by Google | kept | Files by Google |
+| Select all | Files by Google: Select all | Select all (kept) | Files by Google |
+| Find in page, Desktop site, Reader view, Site permissions | Chrome, Firefox | kept | Chrome, Firefox |
+| ← tooltip | Android: Navigate up | Navigate up | Android |
+| address field | Chrome, Edge: address bar | address bar | Chrome, Edge |
+| Watch the clipboard, Take downloads | IDM: clipboard monitoring, take over downloads | Monitor the clipboard for links, Take over downloads | `docs/terms.md` (no phone picture shows them) |
 
 ## Elements (the orange numbers)
 
@@ -165,7 +178,7 @@ Herbert's rule of 2026-12-06: words that fit the matching apps or the industry's
 | 9 | A download's screen with tabs | 1DM, FDM | Change: pushed, not a tab |
 | 10 | Pushed screens: ← and the title, Back returns | Edge, Chrome, Files by Google, File Manager+ | Change: replaces "every screen a tab" |
 | 11 | A pushed screen's commands at its foot, icon over word | File Manager+ | Take |
-| 12 | Settings as one grouped list, Language first, Only via Wi-Fi, Show thumbnails | ADM settings; Android Settings | Take (as before) |
+| 12 | Settings as one grouped list, Language first, Only on Wi-Fi, Show thumbnails | ADM settings; Android Settings | Take (as before) |
 | 13 | The app's own Trash, Restore, Delete permanently, Empty trash | File Manager+ (his choice) | Take, pushed |
 | 14 | Questions near the top, notes with Undo | Files by Google; Material snackbar | Take; Delete to his decision |
 | 15 | Notification with the bar of segments | Android | Leave as is |
@@ -173,7 +186,7 @@ Herbert's rule of 2026-12-06: words that fit the matching apps or the industry's
 | 17 | About and the app icon | Android | Leave as is |
 | 18 | VPN note | a download app's banner, Herbert's ask | Leave as is |
 | 19 | Search: 🔍 in the top app bar, the bar becomes the field | ADM, 1DM, FDM, Files by Google | Change: from the row to the top bar |
-| 20 | A page's bars: address field over ‹ › Downloads Tabs ☰ | Edge, Samsung Internet, Opera | Leave as is |
+| 20 | A page's bars: address bar over ‹ › Downloads Tabs ☰ | Edge, Samsung Internet, Opera | Leave as is |
 | 21 | The shield: count and per-site switch | Brave Shields, Opera | Leave as is |
 | 22 | Found on this page, its ✕, Delete all, formats, the helper | InShot "Video found", 1DM; the extension | Leave as is |
 | 23 | A page's download opens New download | InShot, 1DM | Leave as is |
@@ -195,7 +208,7 @@ page ↔ Downloads switch, the tab button and ☰ sit in the same places on both
 
 - **Sentence case.** Android's own apps and Material 3 write labels, buttons, menu items, settings and titles in
   sentence case, and his rule says ideas must fit Android's conventions: every label in the phone pictures and in
-  `layout.md` is now in sentence case ("Select all", "Add to queue", "Clear browsing data", "Find in page", "Desktop
+  `layout.md` is in sentence case ("Select all", "Add to queue", "Clear browsing data", "Find in page", "Desktop
   site", "Reader view", "Close incognito tabs", "New tab", "Delete permanently", "Move to trash", "Empty trash").
   The app's name and proper nouns keep their capitals (Herb's Download Manager, Wi-Fi, HTTPS-Only, Nearby Share), and
   so do screen names used as names (Settings, History, Downloads). "The trash" is lower case in running text, as
