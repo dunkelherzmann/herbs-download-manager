@@ -581,7 +581,9 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   extension's **Audio as MP3**, `hdm add --mp3` and the add request's `mp3` (MCP `mp3`). It is audio only, named
   `.mp3` from the start. Audio that already is MP3 is kept as it came, never re-encoded. Any other audio is saved
   first as audio only would save it, then converted by the shared core while the row shows Finishing, and the
-  `.m4a` goes (`core/src/media/mp3.rs`). Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
+  `.m4a` goes (`core/src/media/mp3.rs`). A stream's audio is joined and converted in its `.hdparts` folder, and only
+  the finished MP3 takes the name: Pause or Quit during the conversion stops it and keeps the pieces, and Resume (or
+  the next launch) joins and converts them again, with nothing left under the `.mp3` name meanwhile. Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
   version, built into the app from `third-party/fdk-aac`) decodes the AAC, whatever its kind: AAC-LC, and HE-AAC v1
   and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (Herbert, 2026-12-05: "Yes, add
   it"). The audio keeps its level: the loudness and dynamic-range settings AAC can carry aren't applied. LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample

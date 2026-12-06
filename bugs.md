@@ -470,11 +470,11 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)".
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)". Fixed: the sound is joined and converted in the pieces folder and only the finished MP3 takes the name; Pause or Quit stops the conversion and keeps the pieces, and the next run finishes it under its own name.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A pause just as a download starts was lost** (*found in testing* 2026-12-05, a new stream test on the Android emulator). Pause or Quit right after a download was added, before its engine had begun, did nothing: the download ran on, and quitting gave up waiting for it. The engines now keep a pause that came first.
   - [x] Mac
   - [x] Linux
