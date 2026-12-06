@@ -86,3 +86,5 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ f73794b2
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ 0cb22750+changes
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ 494237e4+changes
+- 2026-12-06 · Android Search in Downloads' top bar (PR pending, ShotsTest pictures light and dark) · Designer PASS, 0 high · round 3 · @ 3c603321 · judged at b1bcc9a6 (before the rebase on 78fc8356); lows fixed in the next commit: '·' kept with its figure, field 8 dp from ← and the edge, a picture of ✕'s tooltip
+- 2026-12-06 · Android Search in Downloads' top bar, round-3 pictures · Herbert APPROVED · @ 3c603321+changes · approved by the Commander in his name; round-3 lows checked at the rebased head in pictures (no further visible change)
