@@ -567,7 +567,7 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first." Fixed in #PR: the page's button joins the two tracks. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
+- [x] **TikTok: a video sent as separate picture and sound tracks can't be downloaded by the page's button** (*found* 2026-12-06, while checking the bug above; seen on the For You feed). Some videos come as a video/mp4 and an audio/mp4 file, each fetched by the player in byte ranges (206 answers), which the extension leaves out as pieces of a file; the button then offers a plain Download that says "Nothing to download yet: play it first." Fixed in #174: the page's button joins the two tracks. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
   - [x] Mac
   - [x] Linux
   - [x] Windows
