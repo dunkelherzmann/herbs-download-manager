@@ -170,7 +170,7 @@ test('test-app.sh --on linux removes the last run\'s log on Linux first: a run t
 
 // The run that Windows' cmd hands to Git's sh: base64, past cmd's quoting.
 const shOnWindows = (line) => {
-  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -o pipefail -c "echo ([A-Za-z0-9+/=]+) \| base64 -d \| sh"$/);
+  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -o pipefail -c "\[ \$\{#1\} -gt 0 \] && echo \$1 \| base64 -d \| sh" _ ([A-Za-z0-9+/=]+)$/);
   assert.ok(m, line);
   return Buffer.from(m[1], 'base64').toString();
 };
@@ -188,24 +188,37 @@ test('test-app.sh --on windows runs the pushed branch in Git\'s sh on Windows, w
   assert.match(r.mc, /--get C:\\Temp\\hdm-android-test-app\.log /);
 });
 
-// A run cut short on its way to Windows (cmd stops a command at 8191 characters) runs nothing and fails: Git's sh
-// reads the whole run before it starts it, and a cut one doesn't parse. Run here in a scratch HOME, with the line
-// Windows' cmd would hand to Git's sh (its options kept), cut after the run's first command.
+// cmd stops a command line at 8191 characters, cutting its end. Split as Windows' C runtime splits one: "…" keeps
+// spaces, and a cut leaves the last quote open.
+const splitCmd = (line) => [...line.matchAll(/"([^"]*)"?|(\S+)/g)].map((x) => x[1] ?? x[2]);
+// Runs the line Windows' cmd would hand to Git's sh, with bash for sh.exe, in a scratch HOME.
+const runCut = (line) => {
+  const [, ...args] = splitCmd(line);
+  const home = mkdtempSync(join(tmpdir(), 'cut-run-'));
+  const res = spawnSync('bash', args, { env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+  rmSync(home, { recursive: true, force: true });
+  return res;
+};
+// A run cut on its way runs none of itself and fails, wherever the cut falls: in the encoded run, before it, or in
+// the command that decodes it; and a run whose decoded text is cut doesn't parse, so none of it runs.
 test('test-app.sh --on windows: a run cut on its way runs none of it and fails', () => {
   const r = onLinux({ machine: 'windows' });
-  const line = r.mc.split('\n').find((l) => l.includes('sh.exe'));
-  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" (.*)-c "echo ([A-Za-z0-9+/=]+) \| base64 -d \| sh"$/);
-  assert.ok(m, line);
-  const run = Buffer.from(m[2], 'base64').toString();
-  const home = mkdtempSync(join(tmpdir(), 'cut-run-'));
-  const mark = join(home, 'ran');
-  // The cut keeps the start of the run, with a stand-in first command that leaves a mark.
-  const at = run.indexOf('rm -f ');
-  assert.ok(at > 0, run);
-  const cut = Buffer.from(`${run.slice(0, at)}touch '${mark}'; `).toString('base64');
-  const res = spawnSync('bash', [...m[1].split(' ').filter(Boolean), '-c', `echo ${cut} | base64 -d | sh`], { env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+  const line = r.mc.split('\n').find((l) => l.includes('sh.exe')).replace(/^windows /, '');
+  const [b64] = line.match(/[A-Za-z0-9+/=]{200,}/) ?? [];
+  assert.ok(b64, line);
+  const at = line.indexOf(b64);
+  for (const n of [at + Math.floor(b64.length / 2), at + 8, at, at - 6, line.indexOf(' -c ') + 12]) {
+    const res = runCut(line.slice(0, n));
+    assert.notEqual(res.status, 0, `cut at ${n} of ${line.length} passed: ${line.slice(0, n)}`);
+  }
+  // The decoded run cut after its first command, with a stand-in that leaves a mark.
+  const run = Buffer.from(b64, 'base64').toString();
+  const mark = join(mkdtempSync(join(tmpdir(), 'cut-mark-')), 'ran');
+  const first = run.indexOf('rm -f ');
+  assert.ok(first > 0, run);
+  const res = runCut(line.replace(b64, Buffer.from(`${run.slice(0, first)}touch '${mark}'; `).toString('base64')));
   const ran = existsSync(mark);
-  rmSync(home, { recursive: true, force: true });
+  rmSync(dirname(mark), { recursive: true, force: true });
   assert.notEqual(res.status, 0, 'the cut run passed');
   assert.ok(!ran, 'part of the cut run ran');
 });
