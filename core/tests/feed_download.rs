@@ -271,8 +271,21 @@ fn a_fed_stream_resumed_after_an_early_pause_takes_pieces_again() {
     let id = m.add(NewDownload { url: feed::link("feed-early-3", None), folder: dir.join("files"), name: Some("E.mp4".into()), stream: true, ..NewDownload::default() });
     m.pause(&[id]);
     m.resume(&[id]);
+    // At once, before its engine has begun: the piece waits, it isn't refused.
+    assert_ne!(feed::put("feed-early-3", 0, false, b"a piece"), Err(feed::STOPPED.into()), "told to stop right after Resume");
     put("feed-early-3", 0, false, b"a piece");
     m.pause(&[id]);
     wait(&m, id, |s| matches!(s, Status::Paused));
     assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// A fed download marked stopped and then started again waits for its pieces until its engine begins, as Resume does
+/// (on a slow machine the browser's first piece came before the engine and was told to stop).
+#[test]
+fn a_fed_stream_started_again_waits_instead_of_stopping() {
+    let link = feed::link("feed-early-4", None);
+    feed::stop(&link);
+    assert_eq!(feed::put("feed-early-4", 0, false, b"a piece"), Err(feed::STOPPED.into()));
+    feed::started(&link);
+    assert_eq!(feed::put("feed-early-4", 0, false, b"a piece"), Err(feed::WAITING.into()));
 }

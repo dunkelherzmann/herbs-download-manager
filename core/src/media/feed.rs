@@ -70,6 +70,13 @@ pub fn stop(url: &str) {
     }
 }
 
+/// A fed download was started again: until its engine begins, the browser's pieces wait instead of stopping.
+pub fn started(url: &str) {
+    if is_feed_link(url) {
+        STOPPED_EARLY.lock().unwrap().remove(&parse(url).0);
+    }
+}
+
 /// Whether a link is a fed download's.
 pub fn is_feed_link(url: &str) -> bool {
     url.starts_with(SCHEME)

@@ -699,6 +699,8 @@ impl Manager {
                 return;
             }
             let e = &slot.entry;
+            // Started again, a fed download waits for its page's pieces, not "stopped", until its engine begins.
+            crate::media::feed::started(&e.url);
             let settings = self.inner.settings.lock().unwrap().clone();
             let limiter = Arc::new(Limiter::new(e.speed_limit));
             let req = Request {

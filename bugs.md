@@ -485,7 +485,7 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [x] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up. Fixed in the shared core: a fed download paused or deleted before its engine began now answers the browser's next piece with "stopped", and the extension stops at once. Resumed, it takes pieces again. Tests: three new cases in `core/tests/feed_download.rs` (the pause and delete ones failed first).
+- [x] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up. Fixed in the shared core: a fed download paused or deleted before its engine began now answers the browser's next piece with "stopped", and the extension stops at once. Resumed, it takes pieces again: the browser's next piece waits until the engine begins. Tests: four new cases in `core/tests/feed_download.rs`, each failing first (the resume case failed on the Linux worker only, where the engine began after the first piece).
   - [x] Mac
   - [x] Linux
   - [x] Windows
