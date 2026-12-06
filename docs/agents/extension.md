@@ -46,6 +46,21 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Windows Edge force-install it by policy, which looks like a pass (Dark Reader `ifoakfbpdcdoeenechcleahebpibofpc` is
   live and in no policy). On Windows Edge reads and watches `HKCU\Software\Microsoft\Edge\Extensions`, so a key
   there reaches his running Edge at once: test with an id he wouldn't mind getting, and remove the key after (2026-11-20).
+- **Real Edge with his real profile, on a worker** (his rule, 2026-12-06: "You can use the windows or linux workers to
+  run full tests on my real profile on real edge using master control"): on Linux, build the branch's `hdm` with cargo
+  in the SDK (`cargo build --release -p hd-core --bin hdm`, the target folder in `linux-windows.md`); that binary runs
+  on the host as a native host. Copy `~/.config/microsoft-edge` (his Edge is often running: skip the files it drops
+  mid-copy, then delete the copy's `Default/Service Worker` and its `Singleton*`), set
+  `extensions.settings.clhikpnhhffblbcgfcpebhiholmchidg.path` in the copy's `Default/Preferences` to the branch's
+  `extension/`, put a `NativeMessagingHosts` manifest in the copy pointing at a wrapper that sets `HD_DATA_DIR` and
+  `HD_DOWNLOADS_DIR` to a scratch folder and runs that `hdm`, and start `/usr/bin/microsoft-edge` windowed on his
+  desktop with `--user-data-dir=<copy> --remote-debugging-port=<port>`, driven by a Node script sent with
+  `mc-exec linux --put`. Use a stand-in page served by that script: W3Schools' video page opens a consent dialog that
+  holds the video off screen, and MDN's interactive video example has no video (2026-12-06); a `<video>` of Apple's
+  bipbop example stream (`devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8`:
+  real, six qualities, AAC sound) works. Stop Edge by the pid the script started (`pkill -f` inside `mc-exec` is
+  blocked: start it detached and kill its group), then remove the copy. Write the wrapper with `printf '%s\n'`, so its
+  `"$@"` stays as it is. The same flow on Windows reaches the host through the registry (below).
 - **A signed-in test with Herbert's Edge profile** needs a copy of it (Edge refuses DevTools on its default profile
   folder): copy `~/.config/microsoft-edge` whole, `Default/Service Worker` included. A copy without `ScriptCache`
   (an rsync excluding `*Cache*`) never starts the extension's worker ("Receiving end does not exist"). Point the

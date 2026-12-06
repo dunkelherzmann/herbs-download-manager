@@ -103,6 +103,27 @@ async function show() {
     switching = false;
     if (answer) $("on").checked = answer.on;
   };
+  // The tab's site's own switch: off, nothing on this site is captured (no list, no page button, no scan).
+  $("site-row").hidden = !state.site;
+  if (!switchingSite) $("site-on").checked = state.siteOn !== false;
+  $("site-row").title = state.siteOn === false
+    ? `Off on ${state.site}: nothing on this site is captured. Turn it on to list what its pages play and show the download button on them`
+    : `On for ${state.site}: list what its pages play and show the download button on them. Turn it off to capture nothing on this site`;
+  $("site-on").setAttribute("aria-label", `Capture on ${state.site}`);
+  $("site-on").onchange = async () => {
+    switchingSite = true;
+    await ask({ type: "set-site", on: $("site-on").checked, tabId: tab.id }).catch(() => null);
+    switchingSite = false;
+    shownKey = "";
+    scannedUrl = "";
+    lastFound = [];
+    $("found").replaceChildren();
+    $("found-heading").hidden = true;
+    $("scan-note").hidden = true;
+    show();
+  };
+  $("site-off-note").hidden = state.siteOn !== false;
+  $("site-off-note").textContent = `Off on ${state.site}: nothing on this site is captured.`;
   gone = state.gone || [];
   $("min-size").value = String(state.minSize || 0);
   $("min-size").onchange = async () => {
@@ -157,12 +178,13 @@ async function show() {
     selectionChanged();
     await ask({ type: "remove-all", tabId: tab.id, urls });
   };
-  const key = `${tab.id}|${state.order}|${siteAction}|${state.items.map((i) => i.url || i.manifest.length).join("|")}`;
+  $("scan").disabled = state.siteOn === false;
+  const key = `${tab.id}|${state.siteOn}|${state.order}|${siteAction}|${state.items.map((i) => i.url || i.manifest.length).join("|")}`;
   if (key === shownKey) return;
   shownKey = key;
   const list = $("items");
   list.replaceChildren();
-  $("empty").hidden = state.items.length > 0;
+  $("empty").hidden = state.items.length > 0 || state.siteOn === false;
   for (const item of state.items) {
     const streamed = ["stream", "dash", "page-dash", "youtube"].includes(item.kind);
     const facts = item.kind === "page-dash"
@@ -212,7 +234,7 @@ async function show() {
   };
   // The page is looked through as soon as the list opens (and in the side panel, whenever its tab shows another
   // page), so its files and media are found without playing anything first.
-  if (tab.url !== scannedUrl && /^https?:/.test(tab.url || "")) {
+  if (tab.url !== scannedUrl && /^https?:/.test(tab.url || "") && state.siteOn !== false) {
     scannedUrl = tab.url;
     $("scan").click();
   }
@@ -222,6 +244,7 @@ let scannedUrl = "";
 let lastFound = [];
 let gone = [];
 let switching = false;
+let switchingSite = false;
 
 // The files found on the page (the search results), without those deleted from the list or smaller than the size
 // chosen beside their heading (a file of unknown size always shows).
@@ -295,8 +318,8 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// A stream's quality and sound pickers, when it offers a choice: "As in Settings" first, then each quality (picture
-// lines and bit rate) and each sound language. `chosen()` gives what to send with the stream.
+// A stream's quality and sound pickers, when it offers a choice: Highest first (chosen), then each lower quality
+// (picture lines and bit rate); "As in Settings" first, then each sound language. `chosen()` gives what to send with the stream.
 function pickers(item) {
   const box = document.createElement("div");
   box.className = "pickers";
@@ -314,7 +337,7 @@ function pickers(item) {
   // A YouTube video's qualities with their sizes (the best first, chosen by default); a stream's with its bit rate.
   const quality = qualities.length > 1 && (item.kind === "youtube"
     ? list("Quality to download", qualities.map((q) => [String(q.lines), `${q.lines}p${q.size ? ` · ${size(q.size)}` : ""}`]))
-    : list("Quality to download (Auto: as in Settings)", [["", "Auto quality"], ["highest", "Highest"],
+    : list("Quality to download", [["highest", "Highest"],
       ...qualities.map((q) => [String(q.lines), `${q.lines}p${q.bandwidth ? ` · ${(q.bandwidth / 1e6).toFixed(1)} Mb/s` : ""}`])]));
   const sound = sounds.length > 1 && list("Sound to download (Auto: as in Settings)", [["*", "Auto sound"], ["", "The stream's own sound"],
     ...sounds.map((s) => [s.language, s.name === s.language ? s.language : `${s.name} (${s.language})`])]);
@@ -441,7 +464,7 @@ function thumbnail(tab, item, streamed) {
 
 // One item as a card (§13): its picture with its length, a badge for its kind, its name, what it is (size, site) or
 // how adding it went; then ✏ (name it first), its quality and sound, and Download with ▾ for the other ways (Add to
-// Queue, Sound Only, Sound as MP3, Copy Address). × takes it off the list.
+// Queue, Sound as MP3, Copy Address). × takes it off the list.
 function row(tab, item, label, facts) {
   const li = document.createElement("li");
   li.className = "card";
@@ -606,7 +629,7 @@ function row(tab, item, label, facts) {
   const action = siteAction === "sound" && !streamed ? "download" : siteAction === "copy" && !item.url ? "download" : siteAction;
   const choose = async (start) => {
     const when = start ? { start: true } : {};
-    if (action === "sound") return add({ ...when, soundOnly: true });
+    if (action === "sound") return add({ ...when, mp3: true });
     if (action === "copy") return copy();
     if (action === "ask") return nameFirst(start);
     return add(when);
@@ -657,7 +680,7 @@ function row(tab, item, label, facts) {
   const more = document.createElement("button");
   more.className = "more";
   more.append(icon("chevron"));
-  more.title = "More ways: Add to Queue, Sound Only, Sound as MP3, Copy Address";
+  more.title = "More ways: Add to Queue, Sound as MP3, Copy Address";
   more.setAttribute("aria-label", `More ways to add ${label}`);
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
@@ -678,9 +701,8 @@ function row(tab, item, label, facts) {
   };
   entry("Add to Queue", "Add it to the queue, to download in its turn", () => choose(false));
   if (action !== "download") entry("Download Now", "Download it now, as it is", () => add({ start: true }));
-  // A streamed video's sound alone, as the site sends it (never re-encoded); a page's video with no sound gets none.
+  // A streamed video's sound alone, as an MP3; a page's video with no sound gets none.
   if (streamed && !(item.kind === "page-dash" && item.sound === false)) {
-    entry("Sound Only", "Download only its sound (.m4a, or .mp3), as the site sends it", () => add({ start: true, soundOnly: true }));
     // Its sound as an MP3: kept as it came when it is MP3, else converted by the app at the sound's own quality.
     entry("Sound as MP3", "Download only its sound as an MP3, converted by the app at the sound's own quality when it isn't MP3", () => add({ start: true, mp3: true }));
   }

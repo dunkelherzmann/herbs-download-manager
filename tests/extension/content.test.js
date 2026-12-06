@@ -45,8 +45,9 @@ class El {
   hasAttribute(k) { return this.attrs.has(k); }
   removeAttribute(k) { this.attrs.delete(k); }
   toggleAttribute(k, on) { if (on) this.attrs.set(k, ""); else this.attrs.delete(k); }
-  append(...kids) { for (const k of kids) { k.parent = this; this.children.push(k); } }
-  replaceChildren() { this.children = []; }
+  // A <select>, as a browser's, takes its first option's value until another is chosen.
+  append(...kids) { for (const k of kids) { if (this.tag === "select" && !this.children.length) this.value = k.value; k.parent = this; this.children.push(k); } }
+  replaceChildren() { this.children = []; if (this.tag === "select") this.value = ""; }
   contains(x) { for (let e = x; e; e = e.parent) if (e === this) return true; return false; }
   closest(sel) { for (let e = this; e; e = e.parent) if (sel === "button" && e.tag === "button") return e; return null; }
   matches() { return false; }
@@ -56,8 +57,10 @@ class El {
 
 // Loads content.js over a page holding `under` (a video, a picture) at every point. `answers(message)` is what
 // background.js answers. Returns the window's listeners, what was sent, the shadow root's parts and `fire`.
-function loadContent({ under = "video", answers = () => ({}) } = {}) {
+function loadContent({ under = "video", answers = () => ({}), userAgent = "Mozilla/5.0 (Macintosh)", hello = {} } = {}) {
   const listeners = {};
+  // What background.js sends the page (its onMessage listeners): `tell(message)`.
+  const heard = [];
   const sent = [];
   // Each ResizeObserver content.js makes, with what it watches: `resized(el)` runs those watching el.
   const resizers = [];
@@ -68,8 +71,8 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
   for (const id of ["quality", "formats", "plain"]) ask.append(make("div", id));
   parts.quality.append(make("div", "quality-title"), make("select", "pick"));
   parts.formats.append(make("div", "formats-title"), make("div", "why"));
-  const formatButtons = ["mp4", "mkv", "aac", "mp3"].map((f) => make("button", f, { dataset: { format: f } }));
-  parts.formats.append(...formatButtons);
+  // The format buttons content.js writes into its pop-up.
+  const formatButtons = [];
   parts.plain.append(make("button", "get"));
   ask.append(make("button", "keep"), make("button", "drop"));
   const button = make("button", "dm");
@@ -78,7 +81,10 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
     "#keep": parts.keep, "#drop": parts.drop, img: new El("img", "img") };
   const root = { querySelector: (s) => selectors[s] || anything(), querySelectorAll: (s) => (s === "[data-format]" ? formatButtons : []),
     elementFromPoint: () => parts.pressing, activeElement: null, elementsFromPoint: () => [], append() {} };
-  Object.defineProperty(root, "innerHTML", { set() {} });
+  Object.defineProperty(root, "innerHTML", { set(html) {
+    for (const [, f] of html.matchAll(/data-format="(\w+)"/g)) formatButtons.push(make("button", f, { dataset: { format: f } }));
+    parts.formats.append(...formatButtons);
+  } });
   const host = { style: { setProperty() {} }, attachShadow: () => root, isConnected: true, remove() {} };
 
   class HTMLElement {}
@@ -103,13 +109,13 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
     addEventListener: (type, fn, options) => (listeners[type] ||= []).push({ fn, options }),
     removeEventListener: () => {},
   };
-  const chrome = { runtime: { id: "x", getURL: (p) => p, getManifest: () => ({ version: "1" }), onMessage: { addListener: () => {} },
-    sendMessage: async (m) => { sent.push(m); return m.type === "hello" ? { script: "1" } : answers(m); } } };
+  const chrome = { runtime: { id: "x", getURL: (p) => p, getManifest: () => ({ version: "1" }), onMessage: { addListener: (f) => heard.push(f) },
+    sendMessage: async (m) => { sent.push(m); return m.type === "hello" ? { script: "1", ...hello } : answers(m); } } };
   const context = vm.createContext({
     chrome, console, URL, setTimeout, clearTimeout, setInterval, clearInterval, Promise, document,
     HTMLElement, HTMLMediaElement, HTMLVideoElement, HTMLAudioElement, HTMLImageElement, HTMLEmbedElement, HTMLObjectElement,
     location: { href: "https://example.org/page", hostname: "example.org", pathname: "/page", origin: "https://example.org" },
-    navigator: { userAgent: "Mozilla/5.0 (Macintosh)", maxTouchPoints: 0 },
+    navigator: { userAgent, maxTouchPoints: 0 },
     getComputedStyle: () => ({ backgroundImage: "", pointerEvents: "auto" }), matchMedia: () => ({ matches: false }),
     requestAnimationFrame: (cb) => { cb(); return 0; }, MutationObserver: function () { return { observe() {}, disconnect() {} }; },
     ResizeObserver: function (cb) { const r = { cb, watched: [] }; resizers.push(r); return { observe: (el) => r.watched.push(el), disconnect() {} }; },
@@ -132,7 +138,8 @@ function loadContent({ under = "video", answers = () => ({}) } = {}) {
   };
   // The person clicks `on`: the pointer goes down, up, then the click.
   const click = (on) => { fire("pointerdown", { on }); fire("mousedown", { on }); fire("pointerup", { on }); fire("mouseup", { on }); return fire("click", { on }); };
-  return { listeners, sent, host, parts, fire, click, resized };
+  const tell = (message) => heard.forEach((f) => f(message, {}, () => {}));
+  return { listeners, sent, host, parts, fire, click, resized, tell };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -167,17 +174,33 @@ test("a click on the button over a video opens its pop-up with Quality and Downl
   assert.equal(parts.formats.hidden, false, "Download as is offered");
   assert.equal(parts.quality.hidden, false, "Quality is offered for a stream with more than one");
   assert.deepEqual(parts.pick.children.map((o) => [o.value, o.textContent]),
-    [["", "Auto quality"], ["highest", "Highest"], ["1080", "1080p · 4.2 Mb/s"], ["720", "720p · 2.5 Mb/s"]]);
+    [["highest", "Highest"], ["1080", "1080p · 4.2 Mb/s"], ["720", "720p · 2.5 Mb/s"]]);
+  assert.equal(parts.pick.value, "highest", "Highest is the one chosen at first (enhancements.md 2026-12-06)");
+  assert.deepEqual(parts.formats.children.filter((c) => c.tag === "button").map((b) => b.dataset.format), ["mp4", "mp3"],
+    "Download as: MP4 video and MP3 sound only (enhancements.md 2026-12-06)");
   assert.equal(parts.mp3.getAttribute("aria-disabled"), "true", "a format it can't have is dimmed");
   assert.equal(parts.plain.hidden, true, "no plain Download beside the formats");
 
-  // MKV in 720p: downloaded in that format and quality, and the pop-up closes.
+  // MP4 in 720p: downloaded in that format and quality, and the pop-up closes.
   parts.pick.value = "720";
-  click(parts.mkv);
+  click(parts.mp4);
   await settle();
   await settle();
   assert.equal(parts.ask.classList.contains("open"), false);
-  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mkv", "720"]]);
+  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mp4", "720"]]);
+});
+
+test("Android's helper keeps its four formats: MP4 and MKV video, AAC and MP3 sound", async () => {
+  const answers = (m) => (m.type === "page-formats" ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true } } : { ok: true });
+  const { sent, parts, fire, click } = loadContent({ answers, userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0" });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  assert.deepEqual(parts.formats.children.filter((c) => c.tag === "button").map((b) => b.dataset.format), ["mp4", "mkv", "aac", "mp3"]);
+  click(parts.aac);
+  await settle();
+  await settle();
+  assert.deepEqual(pageButtons(sent).map((m) => m.format), ["aac"]);
 });
 
 test("a sound format is downloaded with no quality: the sound has only one", async () => {
@@ -188,10 +211,10 @@ test("a sound format is downloaded with no quality: the sound has only one", asy
   click(parts.dm);
   await settle();
   parts.pick.value = "720";
-  click(parts.aac);
+  click(parts.mp3);
   await settle();
   await settle();
-  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["aac", ""]]);
+  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mp3", ""]]);
 });
 
 test("YouTube's qualities are listed with their sizes, the best first and chosen, with no Auto", async () => {
@@ -308,10 +331,10 @@ test("a dimmed format's reason that still overflows a compact pop-up takes Quali
   assert.equal(parts.why.textContent, "Its sound is AAC");
   assert.ok(parts.ask.classList.contains("terse"), "the reason takes Quality's place");
   assert.ok(fs.readFileSync(path.join(__dirname, "..", "..", "extension", "content.js"), "utf8").includes("#ask.terse #quality { display: none; }"));
-  click(parts.mkv);
+  click(parts.mp4);
   await settle();
   await settle();
-  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mkv", "720"]], "the quality picked before");
+  assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mp4", "720"]], "the quality picked before");
 });
 
 test("a pop-up that grows while open (the app's words arriving) is placed again, so it keeps its gap from the button", async () => {
@@ -331,4 +354,35 @@ test("a pop-up that grows while open (the app's words arriving) is placed again,
   width = 300;
   resized(parts.ask);
   assert.equal(parts.ask.style.left, closed, "a closed pop-up isn't placed");
+});
+
+test("on a site the list's switch turned off the button never shows, and comes back when it's turned on", async () => {
+  const { parts, fire, tell } = loadContent({ hello: { off: true } });
+  await settle();
+  fire("mousemove");
+  assert.equal(parts.dm.classList.contains("shown"), false, "off when the page starts");
+  tell({ type: "site-state", off: false });
+  fire("mousemove");
+  assert.ok(parts.dm.classList.contains("shown"), "on again: the button shows over the video");
+  tell({ type: "site-state", off: true });
+  assert.equal(parts.dm.classList.contains("shown"), false, "turned off while it showed: it goes at once");
+  fire("mousemove");
+  assert.equal(parts.dm.classList.contains("shown"), false);
+});
+
+test("a download in flight when the site is turned off brings no button back: the refusal that follows stays out of sight", async () => {
+  let answer;
+  const answers = (m) => (m.type === "page-button" ? new Promise((done) => { answer = done; }) : { ok: true });
+  const { parts, fire, click, tell } = loadContent({ under: "image", answers });
+  fire("mousemove");
+  click(parts.dm);
+  await settle();
+  click(parts.get);
+  await settle();
+  await settle();
+  assert.ok(answer, "the download was asked for");
+  tell({ type: "site-state", off: true });
+  answer({ ok: false, error: "turned off on this site" });
+  await settle();
+  assert.equal(parts.dm.classList.contains("shown"), false, "no red button on a site that is off");
 });

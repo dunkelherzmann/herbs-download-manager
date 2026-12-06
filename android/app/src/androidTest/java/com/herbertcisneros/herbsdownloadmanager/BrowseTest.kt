@@ -438,7 +438,9 @@ class BrowseTest : Base() {
      * page streams only the sound and the app converts it on the phone at LAME V0 (Part I §15): an MP3 the phone
      * plays, as long as the song, at the bitrate ffmpeg's own LAME V0 gives the same YouTube AAC (V0's bitrate follows
      * the sound, not the source's 128 kb/s; measured on the Mac, 2026-12-05: 97 kb/s for "Me at the zoo" (0:19), 244
-     * kb/s for Kevin MacLeod's "Monkeys Spinning Monkeys" (CC BY 4.0, 2:05) on YouTube Music). Needs the internet.
+     * kb/s for Kevin MacLeod's "Monkeys Spinning Monkeys" (CC BY 4.0, 2:05) on YouTube Music), but never below the
+     * source's own 128 kb/s (enhancements.md 2026-12-06, "MP3 should keep the quality of the original source": LAME's
+     * hard floor), so "Me at the zoo" gives 128. Needs the internet.
      */
     private data class Mp3Case(val row: Int, val url: String, val seconds: Double, val kbps: Double)
 
@@ -470,7 +472,8 @@ class BrowseTest : Base() {
             val kbps = file.length() * 8 / tracks[0].second / 1000
             android.util.Log.i("HDMTEST", "mp3 ${file.name} ${file.length()} bytes, $tracks, ${kbps.toInt()} kb/s")
             assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && kotlin.math.abs(tracks[0].second - seconds) < 2.0)
-            assertTrue("$kbps kb/s against LAME V0's $reference", kotlin.math.abs(kbps - reference) < reference * 0.1)
+            val expected = maxOf(reference, 128.0) // LAME V0, or the source's 128 kb/s when V0 would give less
+            assertTrue("$kbps kb/s against $expected (LAME V0's $reference, the source's 128)", kbps >= 127.0 && kotlin.math.abs(kbps - expected) < expected * 0.1)
             assertTrue("no .m4a left beside it", file.parentFile!!.listFiles()!!.none { it.name.endsWith(".m4a") })
         }
     }
@@ -1191,7 +1194,7 @@ class BrowseTest : Base() {
 
     /**
      * enhancements.md 2026-12-04 (Herbert): the helper's pop-up on a streamed video offers its formats too, and its
-     * qualities when it has more than one (Auto quality first); MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
+     * qualities when it has more than one (Highest first); MKV downloads it as Matroska. The Vimeo guide's video, in Vimeo's player framed by the page.
      */
     @Test fun theHelpersPopUpSavesAStreamAsMkv() {
         vimeoStreamListed()
@@ -1200,7 +1203,7 @@ class BrowseTest : Base() {
         val formats = askButtons().filter { it.name.length == 3 }.associate { it.name to it.dimmed }
         assertEquals("$tries", mapOf("mp4" to false, "mkv" to false, "aac" to false, "mp3" to false), formats)
         val qualities = askQualities()
-        assertTrue("qualities: $qualities", qualities.isEmpty() || (qualities.size > 2 && qualities[0] == "Auto quality" && qualities[1] == "Highest"))
+        assertTrue("qualities: $qualities", qualities.isEmpty() || (qualities.size > 1 && qualities[0] == "Highest"))
         picture("helper-formats")
         tapAsk("mkv")
         val file = runCatching { theDownload(300) }.getOrElse {
@@ -1644,6 +1647,17 @@ class BrowseTest : Base() {
     /** The tab button: Tabs, every tab. */
     private fun tabs() = rule.onNodeWithTag("tabs-button").performClick()
 
+    /** A hold on the tab button: Tabs in the other mode (your tabs ↔ incognito). */
+    private fun holdTabs() {
+        val was = ui.incognitoMode
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        runCatching { waitUntil(10) { ui.showTabs && ui.tabsIncognito != was } }.onFailure {
+            throw AssertionError("after the hold: showTabs ${ui.showTabs}, tabsIncognito ${ui.tabsIncognito} (was $was), " +
+                                 "keyboard ${keyboardShown()}, tabs ${ui.tabs.map { t -> t.root }}", it)
+        }
+        rule.waitForIdle()
+    }
+
     /** Taps the Undo of the note in sight. */
     private fun undo() = rule.onNode(hasText("Undo") and hasClickAction()).performClick()
 
@@ -1651,6 +1665,24 @@ class BrowseTest : Base() {
     private fun tile(name: String) {
         rule.onNodeWithContentDescription("Main Menu").performClick()
         rule.onNodeWithTag("tile:$name").performClick()
+    }
+
+    /**
+     * A hold on the tab button right after ☰ ▸ New Tab, before its field has the keyboard, switches Tabs' mode: the new
+     * tab's field asks for the focus a few times until the keyboard shows, and a request during the hold took the
+     * button row (it goes while typing) from under the finger, so the hold did nothing (2026-12-06). Once Tabs shows,
+     * the field doesn't take it back.
+     */
+    @Test fun aHoldRightAfterANewTabIsntLostToItsField() {
+        browse()
+        open(gnuHello)
+        tile("New Tab")
+        waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
+        assertFalse("the keyboard came before the hold: the case isn't tested", keyboardShown())
+        holdTabs()
+        assertTrue(ui.tabsIncognito)
+        Thread.sleep(4000) // past the field's last request for the focus
+        assertTrue("Tabs stays, in incognito", ui.showTabs && ui.tabsIncognito)
     }
 
     /**
@@ -1687,7 +1719,7 @@ class BrowseTest : Base() {
         waitUntil(60) { Browser.shown != null && Browser.shown?.url == vimeoGuide && !(Browser.shown?.loading ?: true) }
         // Close All: Downloads stays, with Undo.
         tabs()
-        rule.onNodeWithText("Close All").performClick()
+        rule.onNodeWithContentDescription("Close All").performClick()
         waitFor("2 tabs closed")
         assertEquals(1, ui.tabs.size)
         rule.onNodeWithContentDescription("Tabs, 1 open").assertExists()
@@ -1921,8 +1953,8 @@ class BrowseTest : Base() {
         val secondTitle = page.title
         tile("New Incognito Tab")
         waitUntil { Browser.shown?.incognito == true }
-        tabs()
-        rule.onNodeWithText("Tabs 3").performClick()
+        // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
+        holdTabs()
         rule.onNodeWithTag("tab:$firstTitle").performClick()
         waitUntil { Browser.shown?.url == gnuHello }
         restartApp()
@@ -1955,8 +1987,8 @@ class BrowseTest : Base() {
         waitUntil { Browser.shown === private }
         assertEquals(tabsBefore, ui.tabs.map { it.id })
         assertEquals("no page lost or added", pagesBefore, Browser.pages.keys.toSet())
-        tabs()
-        rule.onNodeWithText("Tabs 2").performClick()
+        // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
+        holdTabs()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
         assertEquals("the page wasn't reloaded from scratch", gnuHello, first.url)

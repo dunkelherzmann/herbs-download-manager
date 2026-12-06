@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -502,7 +504,6 @@ class ShotsTest : Base() {
         Thread.sleep(2500)
         shot("main")
         tip("new", "New Download")
-        tip("tabs", "Tabs, ")
         tip("menu", "Main Menu")
         tip("row", "Pause ")
         tip("queue", "Stop Queue")
@@ -906,7 +907,7 @@ class ShotsTest : Base() {
         waitGone("load this page again", 10)
         // The row's tooltips (bar-tooltips.png), each let go before the next.
         for ((name, label, tip) in listOf(Triple("back", "Back", "Back: "), Triple("downloads", "Downloads", "Downloads: "),
-                                         Triple("tabs", "Tabs, ", "Tabs: "), Triple("menu", "Main Menu", "Main Menu: "))) {
+                                         Triple("menu", "Main Menu", "Main Menu: "))) {
             rule.onAllNodesWithContentDescription(label, substring = true).onFirst().performTouchInput { longClick() }
             shot("tip-bar-$name", wait = 300)
             waitGone(tip, 15)
@@ -1240,10 +1241,13 @@ class ShotsTest : Base() {
         waitFor("History")
         shot("incognito-menu")
         back()
-        // Tabs ▸ Incognito, in the tint (tabs.png, third).
+        // Tabs from an incognito tab: only the incognito ones, in the tint (tabs-modes.png, fifth), and its circles'
+        // tooltips (tabs-modes-more.png, fifth and sixth).
         rule.onNodeWithTag("tabs-button").performClick()
-        waitFor("Leave closes every incognito tab")
+        waitFor("Hold the tab button to go back to your tabs")
         shot("tabs-incognito")
+        circleTip("tabs-leave", "delete their cookies", "tabs-tip-leave")
+        circleTip("tabs-new-incognito", "isn't kept in History", "tabs-tip-new-incognito")
         back()
         rule.onNode(hasText("Leave") and hasClickAction()).performClick()
         waitFor("Incognito ended")
@@ -1256,18 +1260,67 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Delete Browsing Data…").performScrollTo()
         rule.runOnUiThread { ui.openPage("$L/browse/player.html", newTab = true) }
         waitUntil(60) { B.shown?.title?.isNotEmpty() == true && B.shown?.loading == false }
+        // A hold on the tab button from a page: Tabs in incognito, none open (tabs-modes.png, third).
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        waitGone("Incognito ended", 15)
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        waitFor("No incognito tabs")
+        waitFor("hold again to go back", substring = true)
+        shot("tabs-hold-from-page")
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        back()
+        waitUntil { !ui.showTabs }
         rule.onNodeWithTag("tabs-button").performClick()
-        waitFor("Tabs 4")
+        waitFor("Hold the tab button for incognito tabs", substring = true)
         // Incognito ended's note would still cover the list: its seconds run on the test's clock (see Added to Favorites).
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         waitGone("Incognito ended", 15)
         shot("tabs")
+        circleTip("tabs-close-all", "close every tab but Downloads", "tabs-tip-close-all")
+        circleTip("tabs-new", "ready for an address", "tabs-tip-new")
+        // Hold the tab button: incognito, none open (tabs-modes.png, fourth); hold again: your tabs (tabs-modes-more.png, first).
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        waitFor("No incognito tabs")
+        waitFor("hold again to go back", substring = true)
+        shot("tabs-incognito-none")
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        rule.onNodeWithTag("tabs-button").performTouchInput { longClick() }
+        waitFor("Your tabs")
+        shot("tabs-hold-back")
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        waitGone("Your tabs", 15)
         rule.onAllNodesWithContentDescription("Close tab ", substring = true).onLast().performClick()
         waitFor("Tab closed")
         shot("tabs-closed", wait = 300)
-        rule.onNodeWithText("Close All").performClick()
+        rule.onNodeWithContentDescription("Close All").performClick()
         waitFor("tabs closed")
         shot("tabs-closed-all", wait = 300)
+        // Tabs with only Downloads: Close All dimmed.
+        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+        rule.onNodeWithTag("tabs-button").performClick()
+        waitFor("Hold the tab button for incognito tabs", substring = true)
+        rule.onNodeWithTag("tabs-close-all").assertIsNotEnabled()
+        shot("tabs-only-downloads", wait = 300)
+        back()
+        // Many tabs, at the list's end: the last row and the hint clear of the circles (tabs-modes-more.png, second).
+        rule.runOnUiThread {
+            model.note.value?.let { model.clearNote(it) }
+            for (s in listOf(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History, com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites,
+                             com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash, com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)) ui.openTab(s)
+            repeat(9) { ui.openPage("$L/browse/shots.html?$it", newTab = true, behind = true) }
+            model.note.value?.let { model.clearNote(it) }
+        }
+        rule.onNodeWithTag("tabs-button").performClick()
+        rule.onNodeWithTag("tabs").performScrollToIndex(ui.tabs.size)
+        shot("tabs-many", wait = 300)
+    }
+
+    /** A long press on one of Tabs' circles: its tooltip, pictured, then let go. */
+    private fun circleTip(tag: String, words: String, name: String) {
+        rule.onNodeWithTag(tag).performTouchInput { longClick() }
+        waitFor(words, substring = true)
+        shot(name, wait = 300)
+        waitGone(words, 15)
     }
 
     /** The notification shade: one download running beside a finished one, then two folded into one (layout.md). */

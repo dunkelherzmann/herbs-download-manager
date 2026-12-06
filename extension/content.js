@@ -34,7 +34,19 @@
     host.remove();
     return true;
   }
-  api.runtime.sendMessage({ type: "hello" }).then((a) => { if (a && a.aside) { aside = true; orphaned(); } }).catch(() => {});
+  // While the list's switch has the tab's site turned off (background.js, setSite), the button doesn't show; it's told
+  // when that changes.
+  let siteOff = false;
+  api.runtime.sendMessage({ type: "hello" }).then((a) => {
+    if (a && a.aside) { aside = true; orphaned(); }
+    if (a && a.off) turnOff();
+  }).catch(() => {});
+  function turnOff() {
+    siteOff = true;
+    ask.classList.remove("open");
+    button.classList.remove("shown");
+    target = null;
+  }
   // A finger needs more than a pointer: on a touch screen the button is as big as a phone app's toolbar buttons
   // (Herbert, Android, 2026-12-03: "way too small to tap on it with a finger").
   // Asked when the button is placed. Firefox's engine on a phone can answer "(pointer: coarse)" false (W3Schools' pages
@@ -53,6 +65,11 @@
   // The button lives in its own shadow root, so the page's styles can't reach it. The host itself is a custom element
   // the page never defines, and a page may hide those until they're defined (Reddit's `:not(:defined)` rule made the
   // button invisible and untappable, 2026-12-03): its own style, marked important, outranks every rule of the page.
+  // Download as: on a computer MP4 video and MP3 sound (Herbert, 2026-12-06: "Simplify the extension download as MP4
+  // and MP3 only"); Android's helper keeps MKV video and AAC sound too, as its Found on this page sheet does.
+  const ANDROID = /Android/.test(navigator.userAgent);
+  const FORMAT_ROWS = (ANDROID ? [["mp4", "mkv"], ["aac", "mp3"]] : [["mp4", "mp3"]])
+    .map((row) => `<div class="row">${row.map((f) => `<button type="button" data-format="${f}"></button>`).join("")}</div>`).join("");
   const host = document.createElement("herbs-dm-button");
   host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
@@ -100,7 +117,7 @@
     #ask button { box-sizing: border-box; min-width: 72px; height: 36px; padding: 0 10px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.55);
       border-radius: 6px; background: rgb(44,44,46); color: #fff; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
   </style><button type="button" id="dm"><img alt=""><span class="ok">✓</span><span class="bad">!</span></button>
-  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" aria-label="Quality" title="Quality to download (Auto: as in Settings)"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div><div class="row"><button type="button" data-format="mp4" title="MP4 video">MP4 video</button><button type="button" data-format="mkv" title="MKV video">MKV video</button></div><div class="row"><button type="button" data-format="aac" title="AAC sound">AAC sound</button><button type="button" data-format="mp3" title="MP3 sound">MP3 sound</button></div></div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
+  <div id="ask" role="dialog" aria-label="Download with Herb's Download Manager, or hide its button here"><div id="quality" hidden><label class="title" for="pick">Quality</label><select id="pick" aria-label="Quality" title="Quality to download"></select></div><div id="formats" hidden><div class="title">Download as</div><div class="why" role="status"></div>${FORMAT_ROWS}</div><div id="plain" hidden><button type="button" id="get">Download</button></div><div class="row"><button type="button" id="keep">Cancel</button><button type="button" id="drop">Hide</button></div></div>`;
   const button = root.querySelector("#dm");
   button.toggleAttribute("data-touch", SIZE === 44);
   const ask = root.querySelector("#ask");
@@ -133,7 +150,7 @@
     root.querySelector("#get").title = say("extension.ask.downloadTip", "Download it with Herb's Download Manager");
     root.querySelector("#formats .title").textContent = say("extension.format.title", "Download as");
     root.querySelector("#quality .title").textContent = say("extension.quality.title", "Quality");
-    root.querySelector("#pick").title = say("extension.quality.tip", "Quality to download (Auto: as in Settings)");
+    root.querySelector("#pick").title = say("extension.quality.tip", "Quality to download");
     root.querySelector("#pick").setAttribute("aria-label", say("extension.quality.title", "Quality"));
     for (const b of root.querySelectorAll("[data-format]")) {
       b.textContent = say(...FORMAT_WORDS[b.dataset.format]);
@@ -229,6 +246,11 @@
     api.runtime.sendMessage({ type: "feed-end", feed, failed }).catch(() => {});
   }
   api.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message.type === "site-state") {
+      if (message.off) turnOff();
+      else siteOff = false;
+      return false;
+    }
     if (message.type !== "blob-download") return false;
     feedBlob(message.feed, message.src);
     reply({ ok: true });
@@ -489,7 +511,7 @@
   // everything under the pointer is checked, not just the top element.
   let pending = false;
   const lookAt = (e) => {
-    if (pending || orphaned()) return;
+    if (pending || siteOff || orphaned()) return;
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
@@ -545,7 +567,7 @@
 
   // The button's pop-up (Herbert, 2026-12-04: "make the menu the default when tapping on media"): a click, or a tap on
   // a touch screen, opens it on a computer and a phone alike. Over a video it offers the stream's Quality (when it has
-  // more than one) and Download as (MP4 or MKV, or its sound alone as AAC or MP3; a format it can't have is dimmed,
+  // more than one) and Download as (MP4, or its sound alone as MP3; on Android MKV and AAC too; a format it can't have is dimmed,
   // and pressing it says why); over a picture, a sound or another file a plain Download; then Cancel (first) and
   // Hide, which takes the button off that element until the page loads again.
   const dismissed = new WeakSet();
@@ -568,8 +590,7 @@
   const plain = root.querySelector("#plain");
   // What the pop-up's choices were made for: a press on them for another element downloads nothing.
   let choicesFor = null;
-  // A stream's qualities as background.js lists them: Auto (the quality Settings asks for) first, then Highest and
-  // each one with its bit rate; YouTube's with their sizes, the best first (Found on this page's Quality, the list's).
+  // A stream's qualities as background.js lists them: Highest first (chosen), then each lower one with its bit rate; YouTube's with their sizes, the best first (Found on this page's Quality, the list's).
   function fillQualities(answer) {
     const qualities = (answer && Array.isArray(answer.qualities)) ? answer.qualities : [];
     pick.replaceChildren();
@@ -577,7 +598,7 @@
     const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
     const choices = answer.youtube
       ? qualities.map((q) => [String(q.lines), `${q.lines}p${q.size ? ` · ${mb(q.size)}` : ""}`])
-      : [["", say("extension.quality.auto", "Auto quality")], ["highest", say("extension.quality.highest", "Highest")],
+      : [["highest", say("extension.quality.highest", "Highest")],
          ...qualities.map((q) => [String(q.lines), `${q.lines}p${q.bandwidth ? ` · ${(q.bandwidth / 1e6).toFixed(1)} Mb/s` : ""}`])];
     for (const [value, text] of choices) {
       const option = document.createElement("option");
@@ -629,7 +650,6 @@
   }
   // On a phone the app's own Found on this page button floats over the page's foot (above the address field, folded or
   // not), where the page can't see it: the pop-up keeps clear of it in the top frame (the Designer, 2026-12-04).
-  const ANDROID = /Android/.test(navigator.userAgent);
   const FOOT = 56;
   // A pop-up whose size changes while it's open is placed again: the Spanish one grew after it was placed and met
   // its button in Vimeo's frame (the Designer, 2026-12-05). Its own compact switch ends at the size it had.
@@ -803,7 +823,7 @@
     };
   }
 
-  // Downloads what the button stands for, in `format` (MP4, MKV, AAC, MP3; "" for the usual) and `lines` of picture
+  // Downloads what the button stands for, in `format` (MP4, MP3, and on Android MKV and AAC; "" for the usual) and `lines` of picture
   // ("720", "highest"; "" for the quality Settings asks for).
   async function download(format, lines) {
     if (!target || button.classList.contains("busy")) return;
@@ -818,6 +838,8 @@
     } catch {
       answer = { ok: false, error: say("extension.button.updated", "Herb's Download Manager's extension was updated: load the page again.") };
     }
+    // The site turned off while it was asked: the button stays gone (turnOff), and the refusal with it.
+    if (siteOff) { button.className = ""; return; }
     const ok = answer && answer.ok;
     button.className = `shown ${ok ? "ok" : "bad"}`;
     const words = ok ? say("extension.button.downloading", "Downloading with Herb's Download Manager") : (answer && answer.error) || say("extension.button.noAnswer", "Herb's Download Manager didn't answer.");
