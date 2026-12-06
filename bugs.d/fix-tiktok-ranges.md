@@ -1,8 +1,8 @@
-- [x] **"downloading from tiktok on desktop with extension 1.50 and the lastest desktop app version of H's DM is broken again"** (Herbert, 2026-12-06, Edge on the Mac: the page's button turned into a red "!" over the video): https://www.tiktok.com/@delgadilloesq/video/7715923057365323026 Fixed in #PR.
+- [x] **"downloading from tiktok on desktop with extension 1.50 and the lastest desktop app version of H's DM is broken again"** (Herbert, 2026-12-06, Edge on the Mac: the page's button turned into a red "!" over the video): https://www.tiktok.com/@delgadilloesq/video/7715923057365323026 Fixed in #PR. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] **"Note that the thumbnails for the detected media in the page didn't show either"** (Herbert, 2026-12-06, trying the 1.51 test copy on his TikTok link). Fixed in #PR.
+- [x] **"Note that the thumbnails for the detected media in the page didn't show either"** (Herbert, 2026-12-06, trying the 1.51 test copy on his TikTok link). Fixed in #PR. Linux and Windows ticked from shared code (same extension and core; tests run by check.sh), not a live try.
   - [x] Mac
   - [x] Linux
   - [x] Windows
