@@ -466,9 +466,11 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   beside it in a frame too short for either; in a frame too small for that too, against the frame's side with more
   room, the button moving beside it until it closes; on Android it keeps clear of the app's Found on this page
   button at the view's foot). Over a video it offers **Quality**, when the stream or YouTube video has more than one
-  (a drop-down list: a stream's Auto quality, the one Settings asks for, first, then Highest and each quality with its
-  bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video, MKV
-  video, AAC sound, MP3 sound (each with its hover text; a sound format takes no quality); a format the video can't
+  (a drop-down list: a stream's Highest first and chosen, then each lower quality with its
+  bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video and
+  MP3 sound on a computer (Herbert, 2026-12-06: "Simplify the extension download as MP4 and MP3 only"), and on
+  Android MKV video and AAC sound too, as its Found on this page sheet offers (each with its hover text; a sound
+  format takes no quality); a format the video can't
   have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
   frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
   still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies); one that
@@ -566,7 +568,7 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   stream is): Matroska as `.mkv`, or its first sound track as `.m4a` (`.mp3` when it is MP3), the MP4 then removed. The
   new name never replaces a file: one in use gets a number ("Rain (2).mkv"). A file that isn't an MP4 (WebM, MPEG-TS),
   or one that can't be written so (a codec Matroska doesn't take, no sound), is kept as it came.
-- **Sound only:** a stream added with Only the sound (New Download A7, Add Links, the extension's **Sound Only**,
+- **Sound only:** a stream added with Only the sound (New Download A7, Add Links, Android's **AAC sound**,
   `hdm add --sound-only`) downloads just its sound track and saves it as it came, never re-encoded: AAC as an `.m4a`
   file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
   the start and becomes `.mp3` when the sound turns out to be MP3. A separate sound track (HLS's chosen as above, or
@@ -584,7 +586,12 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (Herbert, 2026-12-05: "Yes, add
   it"). The sound keeps its level: the loudness and dynamic-range settings AAC can carry aren't applied. LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
   rate (48 kHz at most, MP3's highest) and channels, with LAME's tag in front. That tag gives the encoder's lead-in
-  and padding, so the MP3 plays exactly as long as the source. "The same quality as the source" is held by the
+  and padding, so the MP3 plays exactly as long as the source. V0 follows the sound and spends little on a plain one
+  (about 80 kb/s for a tone, whatever its source spent), so no frame gets less than the source's own bitrate (its
+  sound's bytes over its length), rounded up to an MP3 rate and at most MP3's highest (320 kb/s; 160 below 32 kHz):
+  a 225 kb/s AAC gives no frame under 256 (Herbert, 2026-12-06: "MP3 should keep the quality of the original
+  source"). V0 is kept rather than a constant rate at the source's: where the sound needs more, as music does, it
+  gives more. "The same quality as the source" is held by the
   core's tests on real YouTube sound (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
   (36.4 dB against 36.5). V0's bitrate follows the sound, as ffmpeg's does: 231 kb/s for a song from YouTube's 128
   kb/s AAC-LC, 97 kb/s for "Me at the zoo"'s plain speech. A stream that offers its sound in several codecs (AAC beside AC-3 or E-AC-3 surround, as Apple's
@@ -692,7 +699,7 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   - On a watch page (`/watch`, `/shorts/`, `/live/`; live streams aren't offered), the list shows the video first as
     a card: YouTube's own picture of it with its length, the badge YOUTUBE, its title, "YouTube video · <channel> ·
     <length>", and a quality picker with each size ("720p · 99.9 MB"; MP4 pictures only, H.264 before AV1 at the
-    same size, the best chosen). **Download** adds it, **Sound Only** (under ▾) takes just the sound as `.m4a`. The
+    same size, the best chosen). **Download** adds it, **Sound as MP3** (under ▾) takes just the sound as an MP3. The
     page's own download button on YouTube's player does the same with the best quality. The video is the one the
     page's address names (`watch?v=`, `/shorts/`, `/live/`), from the player that plays it: Shorts play in their own
     player (`#shorts-player`), watch pages in `#movie_player`. The site's naming rule
@@ -1123,8 +1130,8 @@ downloads to the app. The browser keeps a download the app doesn't take.
   **Replace** pairs (`find => with`, one a line, applied in order, plain text); **Longest name** (characters, before
   the extension); a **Sub-folder** inside the folder S1 saves to (`hdm` makes it, and its `..` parts are left out so
   it can't leave that folder); and **A click in the list**: Download (add it to the queue), Ask for a name first (a
-  field under the item with the rule's name, to change, then Add), Sound only (streams; files are added as they
-  are), or Copy the address. The right-click menu follows the action too (Ask adds under the rule's name). The
+  field under the item with the rule's name, to change, then Add), Sound as MP3 (streams and whole MP4 files; other
+  files are added as they are), or Copy the address. The right-click menu follows the action too (Ask adds under the rule's name). The
   name is made fit for a file (characters files can't hold become spaces, spaces gathered, no leading dots,
   "no-name" when nothing is left) and gets the item's extension: `.mp4` for a stream, else the file's own. Without a
   rule nothing changes: a stream is named after its page's title, a file after its link. The page shows each rule's
@@ -1219,10 +1226,10 @@ browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no
   went ("Added to the queue", "Downloading", or why not), and at the bottom right its tools: **✏** (name it first:
   a field with the name it would get, to change, then Download), what it is as a chip (format and quality or size),
   and **Download** with **▾** beside it. Download starts it at once in the app, with the page's cookies and address,
-  or does what its site's rule says (§13: ask for a name first, sound only, or Copy Address); ▾ opens **Add to
-  Queue**, **Download Now** (when the rule does something else), **Sound Only** (streams) and **Copy Address**. A
-  stream with more than one quality or sound track shows them as chips instead: **Auto quality** (as in Settings),
-  **Highest** and each picture size with its bit rate ("720p · 2.8 Mb/s", one per size, HDR left out as above); and
+  or does what its site's rule says (§13: ask for a name first, sound as MP3, or Copy Address); ▾ opens **Add to
+  Queue**, **Download Now** (when the rule does something else), **Sound as MP3** and **Copy Address**. A
+  stream with more than one quality or sound track shows them as chips instead: **Highest**
+  (chosen at first) and each lower picture size with its bit rate ("720p · 2.8 Mb/s", one per size, HDR left out as above); and
   **Auto sound**, **The stream's own sound** and each sound track by name and language ("English (en)"). What they
   show is what the app downloads.
 Each video, stream and picture shows a **thumbnail** to its left, in both lists (played on this page, and files on
@@ -1245,7 +1252,7 @@ when the page fetches it again; a video read from the page's own data is noted b
 tab starts a fresh list; the same page at a tidied address (query parameters only taken off, or its `#` part changed,
 as TikTok drops `&sender_device=pc` once its video is fetched) keeps it.
 **Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Sound
-Only** (under ▾, streams) adds just its sound (see Sound only in Part I).
+as MP3** (under ▾) adds just its sound as an MP3 (see MP3 in Part I).
 
 # Part III: Android only
 

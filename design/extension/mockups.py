@@ -12,6 +12,7 @@ import mockups as m  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 WW, WH = 620, 560       # a browser window
+DESK = ["MP4 video", "MP3 sound"]  # Download as on a computer (content.js FORMAT_ROWS)
 TOP = 74                # its tab strip and address bar
 
 
@@ -94,20 +95,20 @@ def helper_menu(c):
     m.PW = WW
     window(p, X, Y, m.cap(c, "A click on the helper over a video: Quality, Download as"))
     bx, by = video(p, X, Y)
-    o = m.helper_popup(p, X, bx + 11, by + 28, quality="Auto quality", lim=lim())
+    o = m.helper_popup(p, X, bx + 11, by + 28, quality="Highest", lim=lim(), formats=DESK)
     p.badge(o["x"] + 2, o["y"] + 2, 110)
     qx, qy = o["marks"]["Quality"]
-    tooltip(p, qx + 60, qy + 46, "Quality to download (Auto: as in Settings)")
+    tooltip(p, qx + 60, qy + 46, "Quality to download")
     X += WW + 40
     window(p, X, Y, m.cap(c, "Quality's list open"))
     bx, by = video(p, X, Y)
-    o = m.helper_popup(p, X, bx + 11, by + 28, quality="1080p · 4.2 Mb/s", lim=lim())
-    drop_list(p, o, ["Auto quality", "Highest", "1080p · 4.2 Mb/s", "720p · 2.5 Mb/s", "480p · 1.1 Mb/s"],
+    o = m.helper_popup(p, X, bx + 11, by + 28, quality="1080p · 4.2 Mb/s", lim=lim(), formats=DESK)
+    drop_list(p, o, ["Highest", "1080p · 4.2 Mb/s", "720p · 2.5 Mb/s", "480p · 1.1 Mb/s"],
               "1080p · 4.2 Mb/s")
     X += WW + 40
-    window(p, X, Y, m.cap(c, "A whole WebM file: a click on MKV says why; hover texts"))
+    window(p, X, Y, m.cap(c, "A whole WebM file: a click on MP3 says why; hover texts"))
     bx, by = video(p, X, Y)
-    o = m.helper_popup(p, X, bx + 11, by + 28, explained=True, dim=("MKV video", "AAC sound", "MP3 sound"), lim=lim())
+    o = m.helper_popup(p, X, bx + 11, by + 28, explained=True, dim=("MP3 sound",), lim=lim(), formats=DESK)
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     mx, my = o["marks"]["MP4 video"]
     tooltip(p, mx + 30, my + 48, "Save the video as MP4")

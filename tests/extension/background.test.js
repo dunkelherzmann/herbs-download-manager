@@ -119,6 +119,17 @@ test("the right-click menu lists the active tab's media, each to add to the queu
   assert.deepEqual(b.sent.map((m) => m.open), [true, true, true, true]);
 });
 
+test("a site's rule that takes the sound takes it as an MP3 from the right-click menu, not as AAC (enhancements.md 2026-12-06)", async () => {
+  const b = load({ tabs: [PAGE] });
+  await b.chrome.storage.local.set({ rules: [{ site: "example.com", pattern: "", replace: [], max: 0, folder: "", action: "sound" }] });
+  await b.chrome.storage.session.set({ "media-1": [{ url: "https://cdn.example.com/v/master.m3u8", kind: "stream", seen: 1, hidden: false, size: 0 }] });
+  await b.get("refreshMenu")();
+  b.chrome.contextMenus.onClicked.fire({ menuItemId: "hdm-media-0-now" }, PAGE);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([b.sent[0].mp3, b.sent[0].sound_only], [true, undefined]);
+  assert.deepEqual([...b.get("ACTIONS").find(([a]) => a === "sound")], ["sound", "Sound as MP3"], "the rule's choice says so");
+});
+
 test("a site's naming rule names what's added, gives its sub-folder, and says what a click does", async () => {
   const b = load({ tabs: [PAGE], script: (selector) => `Text of ${selector}` });
   await b.chrome.storage.local.set({ rules: [{ site: "example.com", pattern: "%site - %selector - %title", selector: "h1", replace: [[" | ", " by "]], max: 0, folder: "Music", action: "sound" }] });
