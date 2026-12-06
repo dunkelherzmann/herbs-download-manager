@@ -180,7 +180,8 @@
   that passed the debug tests on the emulator failed on his phone (the crash in Found on this page, Vimeo, YouTube,
   YouTube Music). Before calling an Android fix done, install the release APK on the emulator and try it on the real
   site the fix is for, not on a stand-in page.
-- **Compose test traps**: a `testTag` on a child of a `combinedClickable` row is found only with
+- **Compose test traps**: `assertIsDisplayed` passes for a button with only a few pixels left in view (15 of 140 in a
+  squeezed list, 2026-12-06): to prove it's in reach, compare its `boundsInRoot.height` with its `size.height`. a `testTag` on a child of a `combinedClickable` row is found only with
   `useUnmergedTree = true`. A Material tooltip left up makes `onAllNodes(isRoot())` fail with "No compose
   hierarchies": tap elsewhere and wait for its text to go before the next picture. Material3's `Badge` keeps its count
   `Text` for TalkBack even with `clearAndSetSemantics` on its modifier: wrap the Badge in a `Box` with

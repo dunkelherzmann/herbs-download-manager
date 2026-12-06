@@ -540,3 +540,5 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Android: at the largest font size a History row's two-line title is spaced wider than the lines under it** (*found in review* 2026-12-06, the Designer on #147's pictures; low, noted, not judged a fault). On a 320 dp phone “Example” / “Domain” sit farther apart than the site and time.
+  - [ ] Android
