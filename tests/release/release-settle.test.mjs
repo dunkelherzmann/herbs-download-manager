@@ -14,6 +14,8 @@ const BUILDING = 42;
 
 function release({ settle = 0, left = "", ref = "" } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-release-settle-"));
+    const ours = (folder) => fs.readdirSync(folder).filter((n) => n.startsWith("hdm-release."));
+    const before = new Set(ours(os.tmpdir()));
     try {
         const log = path.join(dir, "calls");
         fs.mkdirSync(path.join(dir, "scripts"));
@@ -34,7 +36,9 @@ esac`);
         });
         const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
         // git rev-parse before settle only looks for hosts.env.
-        return { status: run.status, stderr: run.stderr, calls: calls.filter((c, i) => !(i === 0 && c === "git rev-parse")), root: dir };
+        // Folders the run left in the system's temp folder or its own TMPDIR.
+        const stray = [...ours(os.tmpdir()).filter((n) => !before.has(n)), ...ours(dir)];
+        return { status: run.status, stderr: run.stderr, calls: calls.filter((c, i) => !(i === 0 && c === "git rev-parse")), root: dir, stray };
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -60,6 +64,11 @@ test("fragments still on the commit to build stop the release", () => {
     assert.equal(status, 1, stderr);
     assert.ok(!calls.includes("git worktree"), calls.join("; "));
     assert.match(stderr, /bugs\.d\/fix-x\.md/);
+});
+test("a release that stops leaves no folder in the temp folder", () => {
+    const { status, stray } = release();
+    assert.equal(status, BUILDING);
+    assert.deepEqual(stray, []);
 });
 test("files settle doesn't fold don't stop the release", () => {
     const { status, calls, stderr } = release({ left: "bugs.d/.gitkeep\nenhancements.d/sub/x.md\n" });
