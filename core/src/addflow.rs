@@ -134,27 +134,6 @@ pub fn sound_only_choice(manager: &Manager) -> crate::media::StreamChoice {
     crate::media::StreamChoice { sound_only: true, ..manager.settings().stream_choice() }
 }
 
-/// The name a link is saved under, for finding a clash: a stream's sound alone is joined as `.m4a`; a whole file is
-/// downloaded under its own name (a format chosen for it is applied afterwards, under a free name).
-fn name_of(link: &PendingLink) -> String {
-    let name = plain_name_of(link);
-    let stream = link.stream || crate::media::download::is_stream_link(&link.url);
-    if stream && link.choice.as_ref().is_some_and(|c| c.sound_only) { crate::media::sound_only_name(&name) } else { name }
-}
-
-fn plain_name_of(link: &PendingLink) -> String {
-    link.name.clone().unwrap_or_else(|| {
-        if link.stream || crate::media::download::is_stream_link(&link.url) {
-            return crate::media::download::stream_name(&link.url);
-        }
-        reqwest::Url::parse(&link.url)
-            .ok()
-            .and_then(|u| u.path_segments().and_then(|mut s| s.next_back().map(str::to_string)))
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| link.url.clone())
-    })
-}
-
 impl AddSession {
     /// `start`: Download (now) or Add (to the queue). Settings ▸ When a file exists, when not Ask, answers every
     /// question up front.
@@ -184,8 +163,7 @@ impl AddSession {
         while self.waiting.is_none() && self.next < self.links.len() {
             let link = self.links[self.next].clone();
             self.next += 1;
-            let stream = link.stream || crate::media::download::is_stream_link(&link.url);
-            let name = if stream { manager.saved_name(&link.url, link.name.as_deref(), &self.folder, true, link.choice.as_ref()) } else { name_of(&link) };
+            let name = manager.saved_name(&link.url, link.name.as_deref(), &self.folder, link.stream, link.choice.as_ref());
             let key = format!("{name}\u{0}{}", link.size.map(|s| s.to_string()).unwrap_or_default());
             if let Some(earlier) = self.decided.get(&key) {
                 if let Some(token) = link.early {

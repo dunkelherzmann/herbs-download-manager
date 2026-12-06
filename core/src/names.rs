@@ -67,8 +67,18 @@ pub fn same_place(a: &Path, b: &Path) -> bool {
     fold(a) == fold(b)
 }
 
+/// `name` with `over` bytes cut from the end of its stem, its extension kept ("Rain Rain.mp4" less 5 is "Rain.mp4").
+pub(crate) fn shorten(name: &str, over: usize) -> String {
+    let (stem, ext) = name.rsplit_once('.').map(|(s, e)| (s, format!(".{e}"))).unwrap_or((name, String::new()));
+    let mut keep = stem.len().saturating_sub(over);
+    while !stem.is_char_boundary(keep) {
+        keep -= 1;
+    }
+    format!("{}{ext}", stem[..keep].trim_end_matches(['.', ' ']))
+}
+
 /// Bytes the name may take in `folder`.
-fn room(folder: &Path) -> usize {
+pub(crate) fn room(folder: &Path) -> usize {
     #[cfg(windows)]
     {
         let used = folder.to_string_lossy().encode_utf16().count() + 1 + ".hdparts".len();
@@ -85,6 +95,14 @@ fn room(folder: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortening_cuts_the_stem_and_keeps_the_extension() {
+        assert_eq!(shorten("Rain Rain.mp4", 5), "Rain.mp4");
+        assert_eq!(shorten("Rain Rain.mp4", 0), "Rain Rain.mp4");
+        assert_eq!(shorten("Rainé.mp4", 1), "Rain.mp4", "never inside a letter");
+        assert_eq!(shorten("README", 2), "READ");
+    }
 
     #[test]
     fn places_differing_only_in_case_are_one() {
