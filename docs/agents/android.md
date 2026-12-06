@@ -81,7 +81,11 @@
   (`HDM_EMU_ARGS`): with the host's GPU the headless emulator stopped answering a minute after it booted, and `adb emu`
   then hung for good. `emulator.sh` finds its AVD with `emulator -list-avds` (`avdmanager` is a `.bat` there), and
   `fetch-ubo.sh` takes `sha256sum` (Git's `sh` has no `shasum`). `cargo-ndk` and the `x86_64-linux-android` target are
-  in `%USERPROFILE%\.cargo`. A first build there takes about 10 minutes.
+  in `%USERPROFILE%\.cargo`. A first build there takes about 10 minutes. Git's `sh` rewrites an argument that looks
+  like a path for a Windows program, so `env.sh` wraps `adb` with `MSYS_NO_PATHCONV=1`: without it `/data/local/tmp/x`
+  reached adb as `C:/Program Files/Git/data/local/tmp/x`, and the push of `core/tests/media` ran 24 minutes, then adb
+  died of `bad_alloc`. A file pushed from Windows has no execute bit, so `test-core.sh` makes each test program
+  executable on the phone. `test-core.sh --on windows` takes about 2 minutes once built.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on
