@@ -22,7 +22,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),
   and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
   Merge only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which
-  returns tail's status (#89 merged with Linux and Windows failing, 2026-11-10).
+  returns tail's status (#89 merged with Linux and Windows failing, 2026-11-10). The one exception is a machine marked
+  down (`slot.py down MACHINE`, from the agent queue's `crew-slots.json`): Herbert's rule is to reroute and not hold
+  work for a machine that stops answering, so check.sh skips it with "MACHINE: skipped (down), owed", adds the branch
+  and commit to the queue's `owed-checks.md` (`slot.py owe`), and passes if the machines that ran pass. Run the owed
+  check once the machine answers.
   Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
   on #101 (2026-11-10).
   Every merge to main raises the version (`scripts/version.sh`), a docs-only one too: merge bookkeeping PRs (bugs.md

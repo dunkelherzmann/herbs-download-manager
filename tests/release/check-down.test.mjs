@@ -1,0 +1,101 @@
+// scripts/check.sh skips a machine marked down (`slot.py down`: Herbert's rule, reroute and don't hold work for a
+// machine that stops answering), prints "<machine>: skipped (down), owed", records the owed check (`slot.py owe`) and
+// passes if the machines that answer pass. Run here on a throwaway repository with stand-ins for slot.py, the worker
+// runs, the Mac build, gitleaks and cargo.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const scripts = fileURLToPath(new URL("../../scripts/", import.meta.url));
+
+// The stand-in slot.py: run executes the command, down answers from $DOWN, owe prints and logs.
+const slot = `import os, subprocess, sys
+log = os.environ["LOG"]
+a = sys.argv[1:]
+if a[0] == "run":
+    sys.exit(subprocess.call(a[a.index("--") + 1:]))
+if a[0] == "down":
+    sys.exit(0 if a[1] in os.environ.get("DOWN", "").split() else 1)
+if a[0] == "owe":
+    open(log, "a").write("owe %s %s\\n" % (a[1], os.path.realpath(a[2])))
+    print("%s: skipped (down), owed" % a[1])
+    sys.exit(0)
+sys.exit(2)
+`;
+const worker = `#!/bin/sh
+echo "worker $1" >>"$LOG"
+[ "$1" = "$FAIL_WORKER" ] && { echo "error: failed"; exit 1; }
+exit 0
+`;
+const ok = "#!/bin/sh\nexit 0\n";
+
+function check({ down = "", failWorker = "" } = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-down-test-"));
+    try {
+        const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
+        const bin = path.join(dir, "bin"), log = path.join(dir, "log");
+        const write = (file, text, mode = 0o755) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }); };
+        for (const name of ["check.sh", "keep-failed-log.sh"]) write(path.join(repo, "scripts", name), fs.readFileSync(path.join(scripts, name)));
+        write(path.join(repo, "scripts/check-worker.sh"), worker);
+        write(path.join(repo, "scripts/test.sh"), ok);
+        write(path.join(repo, "app/scripts/build-mac.sh"), ok);
+        write(path.join(repo, ".gitignore"), ".build/\n");
+        for (const name of ["gitleaks", "cargo"]) write(path.join(bin, name), ok);
+        write(path.join(home, ".agents/library/herberts-preferences/scripts/slot.py"), slot);
+        const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+        git("init", "-q", "--bare", origin);
+        git("init", "-q", "-b", "main", repo);
+        git("-C", repo, "add", ".");
+        git("-C", repo, "commit", "-qm", "base");
+        git("-C", repo, "remote", "add", "origin", origin);
+        git("-C", repo, "push", "-q", "origin", "main");
+        git("-C", repo, "checkout", "-qb", "feat/x");
+        git("-C", repo, "push", "-q", "origin", "feat/x");
+        const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker };
+        delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
+        const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
+        let calls = [];
+        try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
+        return { status: run.status, out: run.stdout + run.stderr, calls, repo: fs.realpathSync(repo) };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+test("every machine up: each is checked and passes, nothing is owed", () => {
+    const r = check();
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: passed/m);
+    assert.match(r.out, /^windows: passed/m);
+    assert.deepEqual(r.calls.sort(), ["worker linux", "worker windows"]);
+});
+
+test("Windows down: skipped and owed, and the run passes on the machines that answer", () => {
+    const r = check({ down: "windows" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^security: passed/m);
+    assert.match(r.out, /^mac: passed/m);
+    assert.match(r.out, /^linux: passed/m);
+    assert.match(r.out, /^windows: skipped \(down\), owed$/m);
+    assert.doesNotMatch(r.out, /^windows: (passed|FAILED)/m);
+    assert.deepEqual(r.calls.sort(), [`owe windows ${r.repo}`, "worker linux"].sort());
+});
+
+test("Windows down and Linux failing: the run still fails", () => {
+    const r = check({ down: "windows", failWorker: "linux" });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /^linux: FAILED/m);
+    assert.match(r.out, /^windows: skipped \(down\), owed$/m);
+});
+
+test("Linux down: skipped and owed the same way", () => {
+    const r = check({ down: "linux" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: skipped \(down\), owed$/m);
+    assert.match(r.out, /^windows: passed/m);
+    assert.deepEqual(r.calls.sort(), ["owe linux " + r.repo, "worker windows"].sort());
+});

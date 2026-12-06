@@ -16,7 +16,10 @@
 # - Then, on the Mac only and before the machines: security. `gitleaks detect` scans the whole git history for secrets
 #   and fails on any finding (a false positive goes in .gitleaksignore, with a comment); `cargo audit` checks Cargo.lock
 #   against the RustSec advisories and fails on a vulnerability (warnings such as unmaintained crates are only printed).
-# Prints one line for security and one per machine and exits non-zero if any failed. Logs go to
+# - A machine marked down (`slot.py down`, from the agent queue's crew-slots.json: Herbert's rule, when a machine stops
+#   answering, reroute and don't hold work for it) isn't run: its line reads "<machine>: skipped (down), owed", and
+#   `slot.py owe` adds this branch and commit to the queue's owed-checks.md, to run once it answers.
+# Prints one line for security and one per machine and exits non-zero if any that ran failed. Logs go to
 # .build/check/<machine>.log and security.log, which the next run overwrites; a failed one is also copied to
 # .build/check/failed/<machine>-<YYYYMMDD-HHMMSS>-<commit>.log (scripts/keep-failed-log.sh, the newest ten a machine),
 # and its failure line names that copy.
@@ -79,6 +82,8 @@ in_slot() {
 # going there. Without them another session's check may be running beside this one.
 ALONE=""
 [ -f "$SLOT" ] && ALONE=--alone
+# A machine marked down is skipped, its check owed (slot.py down/owe); without slot.py every machine runs.
+is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
 (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
@@ -92,6 +97,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # Each run removes its folder when it ends, passed or failed (scripts/check-worker.sh, which keeps the check's exit
 # status). A run that was killed leaves it, so each run also first removes check folders over a day old (any
 # branch's). A day leaves alone the checks other sessions are running now.
+if is_down linux; then echo down >"$LOGS/linux.status"; else
 (in_slot linux 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
@@ -100,6 +106,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
     $ALONE \
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
+fi
 
 # Master Control runs Windows commands in cmd. Rust goes in with rustup, into %USERPROFILE%\.cargo\bin.
 # Test and clippy builds there keep only line tables as debug info (panics still name file and line): with full debug
@@ -107,6 +114,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # twice the size (2026-12-06, bugs.md).
 # The skill junctions a Windows worktree may get come off first, each as a link only: removing through one would reach
 # the library it points at.
+if is_down windows; then echo down >"$LOGS/windows.status"; else
 (in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & git worktree prune \
@@ -118,6 +126,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     & git worktree remove --force %TEMP%\\$DIR" \
     $ALONE \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
+fi
 
 (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
 echo $? >"$LOGS/mac.status"
@@ -128,6 +137,8 @@ for m in security mac linux windows; do
     s="$(cat "$LOGS/$m.status" 2>/dev/null || echo 1)"
     if [ "$s" = 0 ]; then
         echo "$m: passed ($COMMIT)"
+    elif [ "$s" = down ]; then
+        python3 "$SLOT" owe "$m" "$ROOT" || failed=1
     else
         failed=1
         # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
