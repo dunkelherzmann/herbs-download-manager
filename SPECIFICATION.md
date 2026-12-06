@@ -599,7 +599,9 @@ picture and sound sample keeps the bytes the site sent, so the file has the site
   far. Pause keeps the pieces already in, and Resume fetches only the rest; once every piece is in, the file is
   joined (Finishing) and the folder goes. Delete with its file sends the folder to the Trash too. A stream is never
   joined over a file: when the name it's saved under (in its format, or `.mp3` once its sound proves to be MP3) is a
-  file's already, or an unfinished download's, it takes a number ("Rain 2.mkv", "Tone (2).mp3").
+  file's already, or an unfinished download's, it takes a number ("Rain 2.mkv", "Tone (2).mp3"). Against the names in
+  the list, case doesn't count, on every system: "show.mp4" after "Show.mp4" takes a number too, since the Mac's and
+  Windows' disks would give both one folder of pieces.
 - **Live streams** (a playlist with no end) are recorded: the playlist is read again about once a piece's length,
   and new pieces are added as they come. A live stream that ends finishes like any other; **Pause** ends the
   recording and saves what was recorded.

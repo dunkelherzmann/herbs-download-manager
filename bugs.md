@@ -513,17 +513,22 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Two streams whose names differ only in case share one folder of pieces** (*found in review* 2026-12-05, reproduced on the Mac; the part of "A stream could replace a file already there" that is still open). MKV streams added as `Show.mp4` and `show.mp4` into one folder get no number, use one `Show.mkv.hdparts` where the disk ignores case, and the second fails with "Can't save a piece". The names are compared with their case (`core/src/manager.rs`, the held check and `kept_name`). Fixed in #148: the names the list holds are compared case aside, on every system, so the second takes a number ("show 2.mkv"); this also covers a restarted stream's name (ae58d44, merged unreviewed). Its two tests failed before the fix on the Mac and on Linux.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since.
+- [ ] **Undo after Delete doesn't check whether a newer stream took the name** (*found in review* 2026-12-05, from reading the code, not tried; low). With the system's Trash, a download put back can share its name with a stream added since. #148's Reviewer: the same holds for Restore and for names differing only in case, since only adding asks the list (`core/src/manager/app_trash.rs`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Two spellings of an accented name can still share a folder of pieces** (*found in review* 2026-12-06, #148's Reviewer; low, not run). `names::same_place` folds case but doesn't normalise: "Été" written with precomposed letters and with combining accents is two names to the list and, on the Mac's disk, one. Likewise the capital "ẞ" doesn't fold to match "ß" (#148's second review).
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
