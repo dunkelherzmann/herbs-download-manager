@@ -75,6 +75,10 @@ in_slot() {
     res=$1 gb=$2; shift 2
     if [ -f "$SLOT" ]; then python3 "$SLOT" run "$res" --gb "$gb" --who "check.sh $BRANCH" -- "$@"; else "$@"; fi
 }
+# With slots, a machine's run has its machine to itself: scripts/check-worker.sh may then stop any check run still
+# going there. Without them another session's check may be running beside this one.
+ALONE=""
+[ -f "$SLOT" ] && ALONE=--alone
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
 (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
@@ -94,6 +98,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo test --workspace 2>&1 \
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo clippy --workspace --all-targets 2>&1" \
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
+    $ALONE \
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
 
 # Master Control runs Windows commands in cmd. Rust goes in with rustup, into %USERPROFILE%\.cargo\bin.
@@ -108,6 +113,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
     & git worktree remove --force %TEMP%\\$DIR" \
+    $ALONE \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 
 (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1

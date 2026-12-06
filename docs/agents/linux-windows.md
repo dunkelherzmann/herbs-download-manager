@@ -65,8 +65,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `git worktree remove --force` then leaves the folder behind. Take each junction off with `cmd /c rmdir <junction>`
   (the link only) and the emptied folders with `rmdir`; never a recursive delete through them, which can reach the
   library they point at (2026-12-05).
-- **A Windows "could not execute process … (os error 32)" in `scripts/check.sh`** means another session's check is
-  using the shared check build folder; it is not a test failure. Run it again.
+- **A Windows "could not execute process … (os error 32)" or LNK1104 in `scripts/check.sh`** means something else is
+  using the shared check build folder; it is not a test failure. Run it again. Killing a command on the Mac never stops
+  what it started on a worker: stop its job with Master Control's `kill`. A check does that for its own run when it is
+  stopped, and, holding the machine's slot, for any left there (`scripts/check-worker.sh`, 2026-12-06). So don't run
+  your own cargo in `hdm-check-target`: the next check stops it.
 - **Never move the worker checkouts to another branch** (`git reset` there) while a suite runs on them: wait for the
   run's end, or use a second checkout.
 - **Testing a branch that isn't pushed** on Linux or Windows (`scripts/check.sh` tests only pushed branches): `git

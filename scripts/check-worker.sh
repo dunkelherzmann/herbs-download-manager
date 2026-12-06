@@ -3,10 +3,42 @@
 # worktree in /tmp or %TEMP% until a later run swept those over a day old, and they piled up (24 on Linux,
 # 2026-12-05). Exits with the check's status. scripts/check.sh runs it inside the machine's slot, so the folder is
 # gone before the next run of the same branch makes it again.
-#   scripts/check-worker.sh MACHINE RUN_COMMAND CLEAN_COMMAND
+#
+# A run on the machine goes on when its mc-exec is killed, so a check stopped on the Mac left cargo running there,
+# beside the next check in the same build folder (a locked test .exe failed #144's link on Windows, 2026-12-06).
+# Stopped with TERM, INT or HUP, this stops its run on the machine before it ends (and frees the slot). A run killed
+# outright can't (nor can it trap an INT it inherited as ignored, as under check.sh's background runs, where the slot
+# then stays held until the run ends), so with --alone (this run holds the machine's slot) it first stops every check run left there, and
+# runs nothing when it can't.
+#   scripts/check-worker.sh MACHINE RUN_COMMAND CLEAN_COMMAND [--alone]
 set -u
-machine=$1
+machine=$1 run=$2 clean=$3 alone=${4:-}
+jobs="$(dirname "$0")/stop-check-jobs.py"
 status=0
-mc-exec "$machine" "$2" || status=$?
-mc-exec "$machine" "$3" || echo "check-worker: the check folder wasn't removed on $machine (a run a day from now sweeps it)"
+pid=""
+
+cleanup() {
+    mc-exec "$machine" "$clean" || echo "check-worker: the check folder wasn't removed on $machine (a run a day from now sweeps it)"
+}
+stopped() {
+    trap '' TERM INT HUP
+    if [ -n "$pid" ]; then
+        # Ours first, so that nothing more is written to the check's log.
+        kill "$pid" 2>/dev/null
+        wait "$pid" 2>/dev/null
+        python3 "$jobs" "$machine" --command "$run" || echo "check-worker: the run may still be going on $machine"
+        cleanup
+    fi
+    exit 143
+}
+trap stopped TERM INT HUP
+
+if [ "$alone" = --alone ]; then
+    python3 "$jobs" "$machine" || { echo "check-worker: not building beside a check that may still be running on $machine"; exit 1; }
+fi
+# In the background: sh runs a trap only once a foreground command has ended.
+mc-exec "$machine" "$run" &
+pid=$!
+wait "$pid" || status=$?
+cleanup
 exit "$status"
