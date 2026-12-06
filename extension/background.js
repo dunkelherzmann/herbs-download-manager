@@ -60,6 +60,50 @@ async function showState() {
   await showBrowserDownloads();
 }
 
+// The list's second switch, for the tab's site (Herbert, 2026-12-06: "some pages I don't want it capturing anything
+// from"): a site turned off (its host without "www.", kept in `offSites`) gets nothing noted in the list, no button
+// on its pages, no page scan and no media in the right-click menu, and its tabs show "off" on the toolbar button.
+// "Take downloads" is apart: the browser's downloads from it still go to the app while that switch is on.
+function hostOf(url) {
+  try {
+    return web(url) ? new URL(url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
+}
+const offSitesSetting = async () => (await api.storage.local.get({ offSites: [] })).offSites;
+async function siteOff(url) {
+  const host = hostOf(url);
+  return !!host && (await offSitesSetting()).includes(host);
+}
+async function tabOff(tabId) {
+  const tab = await api.tabs.get(tabId).catch(() => null);
+  return !!tab && (await siteOff(tab.url));
+}
+
+// Sets the tab's site on or off (to the switch's own state, never flipped). Turned off, what its tabs listed goes;
+// each of its tabs is told, so the page's button goes or comes back at once.
+async function setSite(tabId, on) {
+  const tab = await api.tabs.get(tabId).catch(() => null);
+  const host = tab ? hostOf(tab.url) : "";
+  if (!host) return true; // a tab with no web page has no site to turn off
+  const off = (await offSitesSetting()).filter((h) => h !== host);
+  if (on === false) off.push(host);
+  await api.storage.local.set({ offSites: off });
+  const tabs = (await api.tabs.query({}).catch(() => [])).filter((t) => hostOf(t.url) === host);
+  if (!tabs.some((t) => t.id === tab.id)) tabs.push(tab);
+  for (const t of tabs) {
+    if (on === false) {
+      await (noting = noting.then(() => setItems(t.id, [])).catch(() => {}));
+      await api.storage.session.remove([`manifests-${t.id}`, `manifests-site-${t.id}`]).catch(() => {});
+    }
+    await api.tabs.sendMessage(t.id, { type: "site-state", off: on === false }).catch(() => {});
+    await countFor(t.id).catch(() => {});
+  }
+  await refreshMenu().catch(() => {});
+  return on !== false;
+}
+
 // "Take downloads" is changed only by its switch: set to the switch's own state, never flipped, so a message that
 // arrives twice (or from a list that showed an old state) can't turn it off.
 async function setOn(on) {
@@ -292,9 +336,13 @@ async function setItems(tabId, items) {
   await refreshMenu().catch(() => {});
 }
 
-// The button's number: what the tab has to download (or "off" while the hand-over is off).
+// The button's number: what the tab has to download (or "off" while the hand-over is off, or the tab's site is).
 async function countFor(tabId, items) {
   if (!(await isOn())) return;
+  if (await tabOff(tabId)) {
+    await api.action.setBadgeText({ tabId, text: "off" }).catch(() => {});
+    return;
+  }
   items = items || (await itemsOf(tabId));
   const n = items.filter((i) => !i.hidden && !i.removed).length;
   await api.action.setBadgeText({ tabId, text: n ? String(n) : "" }).catch(() => {});
@@ -716,6 +764,7 @@ let noting = Promise.resolve();
 function note(d, found) {
   // One at a time: two answers at once would both read the old list.
   noting = noting.then(async () => {
+    if (await tabOff(d.tabId)) return;
     const items = await itemsOf(d.tabId);
     const known = items.find((i) => i.url === d.url);
     if (known) {
@@ -945,6 +994,7 @@ async function keptManifests(tabId) {
 let keeping = Promise.resolve();
 function keepManifests(tabId, manifests, url = "") {
   keeping = keeping.then(async () => {
+    if (await siteOff(url)) return;
     const siteKey = `manifests-site-${tabId}`;
     const site = siteOf(url);
     if ((await api.storage.session.get({ [siteKey]: "" }))[siteKey] !== site) {
@@ -1008,7 +1058,8 @@ async function appWords() {
 api.runtime.onMessage.addListener((message, sender, reply) => {
   (async () => {
     if (message.type === "hello") {
-      reply({ script: SCRIPT_VERSION, aside: await steppedAside() });
+      // The page's button asks too: `off` while its tab's site is turned off.
+      reply({ script: SCRIPT_VERSION, aside: await steppedAside(), ...(sender.tab ? { off: await siteOff(sender.tab.url) } : {}) });
     } else if (message.type === "words") {
       reply({ words: await appWords() });
     } else if (message.type === "state") {
@@ -1017,7 +1068,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       const rule = tab ? ruleFor(await rulesSetting(), tab.url) : null;
       reply({ on: await isOn(), aside: await steppedAside(), items: await listed(message.tabId, tab, order), order, panel: await panelSetting(), panelOffered: !!api.sidePanel,
               minSize: await minSizeSetting(), gone: (await removedOf(message.tabId)).filter((k) => /^https?:/.test(k)),
-              action: (rule && rule.action) || "download", site: tab && web(tab.url) ? new URL(tab.url).hostname.replace(/^www\./, "") : "" });
+              action: (rule && rule.action) || "download", site: tab ? hostOf(tab.url) : "", siteOn: !(tab && (await siteOff(tab.url))) });
     } else if (message.type === "name") {
       // The name an item would get, for "Ask for a name first".
       const tab = await api.tabs.get(message.tabId).catch(() => null);
@@ -1060,8 +1111,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
     } else if (message.type === "page-button") {
       // The button on a page's sound, picture or video (content.js): that element's file, downloaded now.
       const tab = sender.tab;
-      if (!tab) {
-        reply({ ok: false });
+      if (!tab || (await siteOff(tab.url))) {
+        reply({ ok: false, error: `${NAME} is turned off on this site.` });
         return;
       }
       const item = await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
@@ -1103,7 +1154,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
     } else if (message.type === "page-formats") {
       // The button's pop-up on a page's video: which formats it can be saved in and which qualities it offers (a
       // stream's or YouTube's, each with its bit rate or size), before one is chosen.
-      const tab = sender.tab;
+      const tab = sender.tab && !(await siteOff(sender.tab.url)) ? sender.tab : null;
       const item = tab && await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
       const qualities = ((item && item.qualities) || []).map((q) => ({ lines: q.lines, size: q.size || 0, bandwidth: q.bandwidth || 0 }));
       reply(item ? { ok: true, formats: formatsOf(item), qualities, youtube: item.kind === "youtube" } : { ok: false });
@@ -1143,6 +1194,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         if (previews.size > 60) previews.delete(previews.keys().next().value);
       }
       reply(answer || { ok: false });
+    } else if (message.type === "set-site") {
+      reply({ siteOn: await setSite(message.tabId, message.on) });
     } else if (message.type === "set-on") {
       await setOn(message.on);
       await countFor(message.tabId);
@@ -1152,6 +1205,10 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       const tab = await api.tabs.get(message.tabId).catch(() => null);
       if (!tab || !web(tab.url)) {
         reply({ ok: false, error: "This tab has no web page to look through." });
+        return;
+      }
+      if (await siteOff(tab.url)) {
+        reply({ ok: false, error: `${NAME} is turned off on this site.` });
         return;
       }
       try {
@@ -1471,6 +1528,7 @@ async function removeAll(tabId, urls, every = false) {
 // then sounds; a finished stream before a live one; the page's own site before others; else the order found.
 // Oldest and Newest go by when each was found.
 async function listed(tabId, tab, order, page = true) {
+  if (tab && (await siteOff(tab.url))) return [];
   const items = (await itemsOf(tabId)).filter((i) => !i.hidden && !i.removed);
   const gone = await removedOf(tabId);
   const seenKeys = new Set();

@@ -103,6 +103,27 @@ async function show() {
     switching = false;
     if (answer) $("on").checked = answer.on;
   };
+  // The tab's site's own switch: off, nothing on this site is captured (no list, no page button, no scan).
+  $("site-row").hidden = !state.site;
+  if (!switchingSite) $("site-on").checked = state.siteOn !== false;
+  $("site-row").title = state.siteOn === false
+    ? `Off on ${state.site}: nothing on this site is captured. Turn it on to list what its pages play and show the download button on them`
+    : `On for ${state.site}: list what its pages play and show the download button on them. Turn it off to capture nothing on this site`;
+  $("site-on").setAttribute("aria-label", `Capture on ${state.site}`);
+  $("site-on").onchange = async () => {
+    switchingSite = true;
+    await ask({ type: "set-site", on: $("site-on").checked, tabId: tab.id }).catch(() => null);
+    switchingSite = false;
+    shownKey = "";
+    scannedUrl = "";
+    lastFound = [];
+    $("found").replaceChildren();
+    $("found-heading").hidden = true;
+    $("scan-note").hidden = true;
+    show();
+  };
+  $("site-off-note").hidden = state.siteOn !== false;
+  $("site-off-note").textContent = `Off on ${state.site}: nothing on this site is captured.`;
   gone = state.gone || [];
   $("min-size").value = String(state.minSize || 0);
   $("min-size").onchange = async () => {
@@ -157,12 +178,13 @@ async function show() {
     selectionChanged();
     await ask({ type: "remove-all", tabId: tab.id, urls });
   };
-  const key = `${tab.id}|${state.order}|${siteAction}|${state.items.map((i) => i.url || i.manifest.length).join("|")}`;
+  $("scan").disabled = state.siteOn === false;
+  const key = `${tab.id}|${state.siteOn}|${state.order}|${siteAction}|${state.items.map((i) => i.url || i.manifest.length).join("|")}`;
   if (key === shownKey) return;
   shownKey = key;
   const list = $("items");
   list.replaceChildren();
-  $("empty").hidden = state.items.length > 0;
+  $("empty").hidden = state.items.length > 0 || state.siteOn === false;
   for (const item of state.items) {
     const streamed = ["stream", "dash", "page-dash", "youtube"].includes(item.kind);
     const facts = item.kind === "page-dash"
@@ -212,7 +234,7 @@ async function show() {
   };
   // The page is looked through as soon as the list opens (and in the side panel, whenever its tab shows another
   // page), so its files and media are found without playing anything first.
-  if (tab.url !== scannedUrl && /^https?:/.test(tab.url || "")) {
+  if (tab.url !== scannedUrl && /^https?:/.test(tab.url || "") && state.siteOn !== false) {
     scannedUrl = tab.url;
     $("scan").click();
   }
@@ -222,6 +244,7 @@ let scannedUrl = "";
 let lastFound = [];
 let gone = [];
 let switching = false;
+let switchingSite = false;
 
 // The files found on the page (the search results), without those deleted from the list or smaller than the size
 // chosen beside their heading (a file of unknown size always shows).

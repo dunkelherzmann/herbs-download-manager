@@ -1062,3 +1062,70 @@ test("the page's button offers a stream's qualities and downloads the one chosen
     assert.equal(add.quality, undefined, `quality ${JSON.stringify(quality)}`);
   }
 });
+
+test("the site switch: off, nothing on the tab's site is listed, scanned or offered, while other sites and Take downloads go on", async () => {
+  const OTHER = { id: 2, active: true, title: "Other", url: "https://other.org/v" };
+  const SAME = { id: 3, active: false, title: "Same site", url: "https://example.com/another" };
+  const b = load({ tabs: [PAGE, OTHER, SAME] });
+  const badges = [];
+  b.chrome.action.setBadgeText = async (o) => { badges.push(o); };
+  const media = (tabId, name) => ({ tabId, url: `https://cdn.example.com/${name}.mp4`, type: "media", statusCode: 200,
+    responseHeaders: headers({ "content-type": "video/mp4", "content-length": "5000000" }) });
+  await b.respond(media(1, "before"));
+  assert.equal((await b.items(1)).length, 1, "listed while the site is on");
+
+  // Turned off, set to the switch's own state: the same message twice leaves it off.
+  assert.equal((await b.ask({ type: "set-site", on: false, tabId: 1 })).siteOn, false);
+  assert.equal((await b.ask({ type: "set-site", on: false, tabId: 1 })).siteOn, false);
+  assert.deepEqual(plain(await b.chrome.storage.local.get({ offSites: [] })).offSites, ["example.com"], "kept once, by host without www.");
+  assert.deepEqual(await b.items(1), [], "what it had listed goes");
+  assert.deepEqual(b.toTabs.filter((m) => m.type === "site-state").map((m) => [m.tabId, m.off]).slice(0, 2), [[1, true], [3, true]],
+    "every tab on the site is told, so its page's button goes");
+  assert.ok(badges.some((o) => o.tabId === 1 && o.text === "off"), "its tab's toolbar button says off");
+
+  // Nothing new is noted on it, on any of its tabs; another site still is.
+  await b.respond(media(1, "after"));
+  await b.respond(media(3, "same"));
+  await b.respond(media(2, "other"));
+  assert.deepEqual([(await b.items(1)).length, (await b.items(3)).length, (await b.items(2)).length], [0, 0, 1]);
+  const state = await b.ask({ type: "state", tabId: 1 });
+  assert.deepEqual([state.site, state.siteOn, state.items.length, state.on], ["example.com", false, 0, true], "Take downloads stays on");
+  assert.equal((await b.ask({ type: "state", tabId: 2 })).siteOn, true);
+
+  // No page scan, no page button, no right-click media, no manifests kept.
+  const scan = await b.ask({ type: "scan", tabId: 1 });
+  assert.equal(scan.ok, false);
+  assert.match(scan.error, /turned off on this site/);
+  const button = await b.ask({ type: "page-button", player: { kind: "video", src: "https://cdn.example.com/x.mp4" } }, { tab: PAGE });
+  assert.equal(button.ok, false);
+  assert.equal((await b.ask({ type: "page-formats", player: { kind: "video", src: "https://cdn.example.com/x.mp4" } }, { tab: PAGE })).ok, false);
+  assert.deepEqual(b.sent, [], "nothing was asked of the app");
+  await b.chrome.storage.session.set({ "media-1": [{ url: "https://cdn.example.com/v/master.m3u8", kind: "stream", seen: 1, hidden: false, size: 0 }] });
+  await b.get("refreshMenu")();
+  assert.equal(b.menus.has("hdm-media"), false, "no media on this page in the right-click menu");
+  await b.ask({ type: "page-manifests", manifests: ["<MPD mediaPresentationDuration=\"PT10S\"></MPD>"] }, { tab: PAGE });
+  assert.deepEqual(plain(await b.chrome.storage.session.get({ "manifests-1": [] }))["manifests-1"], []);
+  assert.equal((await b.ask({ type: "hello" }, { tab: PAGE })).off, true, "the page's button asks when it starts");
+  assert.equal((await b.ask({ type: "hello" }, { tab: OTHER })).off, false);
+
+  // The browser's own downloads still go to the app: Take downloads is its own switch.
+  b.chrome.downloads.search = async () => [{ id: 7, state: "in_progress" }];
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 7, url: "https://www.example.com/file.zip", state: "in_progress", referrer: PAGE.url }));
+  assert.deepEqual(b.sent.map((m) => m.urls[0]), ["https://www.example.com/file.zip"]);
+
+  // On again: listed again, and its tabs are told.
+  assert.equal((await b.ask({ type: "set-site", on: true, tabId: 1 })).siteOn, true);
+  assert.deepEqual(plain(await b.chrome.storage.local.get({ offSites: [] })).offSites, []);
+  assert.deepEqual(b.toTabs.filter((m) => m.type === "site-state" && m.tabId === 1).map((m) => m.off), [true, true, false]);
+  await b.chrome.storage.session.set({ "media-1": [] });
+  await b.respond(media(1, "again"));
+  assert.equal((await b.items(1)).length, 1);
+});
+
+test("the site switch has nothing to turn off on a tab with no web page", async () => {
+  const b = load({ tabs: [{ id: 1, active: true, title: "New Tab", url: "edge://newtab/" }] });
+  const state = await b.ask({ type: "state", tabId: 1 });
+  assert.deepEqual([state.site, state.siteOn], ["", true]);
+  assert.equal((await b.ask({ type: "set-site", on: false, tabId: 1 })).siteOn, true, "nothing to turn off");
+  assert.deepEqual(plain(await b.chrome.storage.local.get({ offSites: [] })).offSites, []);
+});

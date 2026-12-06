@@ -12,9 +12,12 @@ const items = [
   { kind: "video", url: "https://media.example.org/clips/Morning%20walk%20by%20the%20river.mp4", size: 48200000 },
   { kind: "audio", url: "https://media.example.org/talks/interview.mp3", size: 7300000 },
 ];
+// The list's This site switch (`?site=off` starts it off).
+let siteOn = new URLSearchParams(location.search).get("site") !== "off";
 globalThis.chrome = {
   runtime: { getManifest: () => ({ version: "1.30" }), sendMessage: async (m) => {
-    if (m.type === "state") return { on: true, action: "download", order: "smart", panelOffered: true, panel: false, items, site: "example.com" };
+    if (m.type === "state") return { on: true, action: "download", order: "smart", panelOffered: true, panel: false, items: siteOn ? items : [], site: "example.com", siteOn };
+    if (m.type === "set-site") return { siteOn: (siteOn = m.on !== false) };
     if (m.type === "scan") return { ok: true, found: [
       { url: "https://example.com/files/guide.pdf", name: "Travel guide.pdf", size: 2400000, kind: "Document", stream: false },
       { url: `${SAMPLES}/harbour.jpg`, name: "Harbour at dawn.jpg", size: 380000, kind: "Picture", stream: false },
