@@ -115,13 +115,17 @@ fun needsService(rows: List<DownloadRow>, queueRunning: Boolean, held: Boolean =
 data class Net(val isDefault: Boolean, val wifi: Boolean, val vpn: Boolean, val validated: Boolean)
 
 /**
- * Whether downloads would go over Wi-Fi: the default network is a Wi-Fi (or Ethernet) that Android has seen reach the
- * internet. A Wi-Fi without internet beside mobile data isn't: Android sends the traffic over mobile data. Under a VPN
- * the default is the VPN, so a validated Wi-Fi beneath it counts (Android prefers it to mobile data).
+ * Whether downloads would go over Wi-Fi: the default network is a Wi-Fi (or Ethernet), with or without internet (a
+ * home network with only a NAS: Herbert, "Allow LAN-only Wi-Fi"). A Wi-Fi without internet beside mobile data isn't:
+ * Android makes mobile data the default and sends the traffic over it. Under a VPN the default is the VPN, so the
+ * network beneath it counts: a Wi-Fi that reaches the internet (Android prefers it to mobile data), or a Wi-Fi with no
+ * mobile data beside it.
  */
 fun onWifiNow(nets: List<Net>): Boolean {
     val default = nets.firstOrNull { it.isDefault } ?: return false
-    return if (default.vpn) nets.any { !it.vpn && it.wifi && it.validated } else default.wifi && default.validated
+    if (!default.vpn) return default.wifi
+    val beneath = nets.filter { !it.vpn }
+    return beneath.any { it.wifi && it.validated } || (beneath.isNotEmpty() && beneath.all { it.wifi })
 }
 
 /** Android's notification settings for this app: the way back after "Don't allow". */

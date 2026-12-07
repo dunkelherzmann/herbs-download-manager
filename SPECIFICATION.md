@@ -1368,9 +1368,10 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   Logins, Site permissions and Language open over it the same way.
 - **Left out:** Monitor the clipboard (S16: Android lets only the app in front read it) and the scheduler's when the
   queue is done (Q4: the app can't sleep or shut down the phone).
-- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data or on a Wi-Fi that doesn't reach the
-  internet, and go on by themselves over Wi-Fi, even after Android ended the app meanwhile; the progress notification
-  says Waiting for Wi-Fi and keeps the service, so they go on protected),
+- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait while Android would send them over mobile data, and go
+  on by themselves over Wi-Fi, a Wi-Fi with no internet too (a home network with a NAS on it), even after Android
+  ended the app meanwhile; under a VPN, the network beneath it counts; the progress notification says Waiting for
+  Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show Thumbnails, and the Browser group (§16).
 - **Settings ▸ Language** (first, above the groups): Follow the Phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks

@@ -299,8 +299,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
 
     /**
      * Follows the phone's network: whether a VPN is on (Android says only that some VPN is, never which) and whether
-     * it's on Wi-Fi ([onWifiNow]: the default network, validated). Tests leave it off and say what the network is
-     * themselves.
+     * it's on Wi-Fi ([onWifiNow]: the default network, with or without internet). Tests leave it off and say what the
+     * network is themselves.
      */
     fun watchNetwork() {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)

@@ -37,17 +37,20 @@ class WifiOnlyTest : Base() {
 
     // --- Which network counts as Wi-Fi ----------------------------------------------------------------------------
 
-    @Test fun onlyAValidatedWifiAsTheDefaultNetworkCounts() {
+    @Test fun theDefaultWifiCountsWithOrWithoutInternet() {
         val wifi = Net(isDefault = true, wifi = true, vpn = false, validated = true)
         val cell = Net(isDefault = true, wifi = false, vpn = false, validated = true)
         assertTrue(onWifiNow(listOf(wifi)))
+        // A Wi-Fi with no internet, only the home network (a NAS): downloads from it go over that Wi-Fi.
+        assertTrue(onWifiNow(listOf(wifi.copy(validated = false))))
+        assertFalse(onWifiNow(listOf(cell)))
         // A Wi-Fi without internet beside mobile data: Android sends downloads over mobile data.
         assertFalse(onWifiNow(listOf(cell, wifi.copy(isDefault = false, validated = false))))
-        // A Wi-Fi that hasn't proved it reaches the internet (a hotel's sign-in page).
-        assertFalse(onWifiNow(listOf(wifi.copy(validated = false))))
-        // Under a VPN the default network is the VPN: what counts is the Wi-Fi beneath it.
+        // Under a VPN the default network is the VPN: what counts is the network beneath it.
         val vpn = Net(isDefault = true, wifi = false, vpn = true, validated = true)
         assertTrue(onWifiNow(listOf(vpn, wifi.copy(isDefault = false))))
+        assertTrue(onWifiNow(listOf(vpn, wifi.copy(isDefault = false, validated = false))))
+        assertFalse(onWifiNow(listOf(vpn, cell.copy(isDefault = false))))
         assertFalse(onWifiNow(listOf(vpn, cell.copy(isDefault = false), wifi.copy(isDefault = false, validated = false))))
         assertFalse(onWifiNow(emptyList()))
     }
