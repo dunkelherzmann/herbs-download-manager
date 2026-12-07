@@ -25,11 +25,13 @@ iconutil -c icns -o "$ROOT/app/packaging/mac/AppIcon.icns" "$SET"
 # a slim border at 64 px and up (room for the tile's shadow) and none at 48 px and below.
 sed 's/viewBox="0 0 1024 1024"/viewBox="68 68 888 888"/' icon.svg > "$TMP/slim.svg"
 sed 's/viewBox="0 0 1024 1024"/viewBox="100 100 824 824"/' icon.svg > "$TMP/full.svg"
+# 40 and 48 px take the 16-32 px drawings' flat slate arrow, so one screen never shows two arrows (Overlord, 2026-12-07)
+sed 's/fill="url(#arrow)"/fill="#4A5262"/' "$TMP/full.svg" > "$TMP/flat.svg"
 # At 16, 20, 24 and 32 px the whole drawing blurs (the lid edge and the light melt, the arrow thins), so those sizes
 # have their own simpler drawing on each size's pixel grid, small/<size>.svg (Herbert, 2026-12-07: "Yes, draw it").
 tile() {
   case $2 in 16|20|24|32) "$TMP/render" "small/$2.svg" "$1" "$2" ;;
-  *) if [ "$2" -le 48 ]; then "$TMP/render" "$TMP/full.svg" "$1" "$2"; else "$TMP/render" "$TMP/slim.svg" "$1" "$2"; fi ;;
+  *) if [ "$2" -le 48 ]; then "$TMP/render" "$TMP/flat.svg" "$1" "$2"; else "$TMP/render" "$TMP/slim.svg" "$1" "$2"; fi ;;
   esac > /dev/null
 }
 
