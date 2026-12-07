@@ -91,18 +91,32 @@ pub fn pick(list: &str, scheme: &str) -> Answer {
     }
 }
 
-/// Whether a host is left out of a fixed proxy by Windows' bypass list ("<local>", "*.example.com", "host").
+/// Whether a host is left out of a fixed proxy by Windows' bypass list ("<local>", "*.example.com", "10.*",
+/// "host"): `*` stands for any run of characters, anywhere in an entry, and case is ignored.
 pub fn bypassed(host: &str, bypass: &str) -> bool {
+    let host = host.to_ascii_lowercase();
     bypass.split([';', ' ']).map(str::trim).filter(|b| !b.is_empty()).any(|b| {
         let b = b.to_ascii_lowercase();
         if b == "<local>" {
             return !host.contains('.');
         }
-        match b.strip_prefix('*') {
-            Some(suffix) => host.ends_with(suffix),
-            None => host == b,
-        }
+        wildcard_match(&b, &host)
     })
+}
+
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or("");
+    let Some(mut rest) = text.strip_prefix(first) else { return false };
+    let parts: Vec<&str> = parts.collect();
+    let Some((last, middle)) = parts.split_last() else { return rest.is_empty() };
+    for part in middle {
+        match rest.find(part) {
+            Some(i) => rest = &rest[i + part.len()..],
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
 }
 
 /// The portal's and GIO's answers ("direct://", "http://h:p", "socks://h:p", "socks5://…") as the core takes them:

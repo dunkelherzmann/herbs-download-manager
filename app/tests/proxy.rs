@@ -14,6 +14,12 @@ fn windows_proxy_lists_give_the_proxy_for_the_scheme() {
     assert!(!bypassed("example.com", "<local>"));
     assert!(bypassed("a.example.com", "*.example.com;other"));
     assert!(!bypassed("example.org", "*.example.com"));
+    // Windows' own default list: wildcards at the end and in the middle, any case.
+    assert!(bypassed("10.1.2.3", "10.*;192.168.*;<local>"));
+    assert!(bypassed("192.168.0.7", "192.168.*.*"));
+    assert!(!bypassed("110.1.2.3", "10.*"));
+    assert!(bypassed("files.corp.example", "files.*.example"));
+    assert!(bypassed("a.example.com", "*.EXAMPLE.com"));
 }
 
 #[test]
