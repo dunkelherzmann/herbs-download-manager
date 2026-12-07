@@ -1,0 +1,4 @@
+- [x] **App test `add` fails with "Address already in use" when two runs of it overlap on one machine** (*found* 2026-12-07 by check.sh on the Mac at edde9590, main). `app/tests/add.rs` binds fixed ports 28311 and 28312 for New Download's and Add Links' pictures, so the links in them read the same on every run. A second run of the same tests at the same time (another worktree's `cargo test`, or two check.sh Mac phases) fails `new_download_asks_the_server_and_download_adds_and_starts_it` and `add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest` with os error 48. **Fixed:** a fixed port that's taken is tried again every 200 ms for up to two minutes (the other run holds it for one test), then the test fails naming the port; the ports and pictures are unchanged. Two runs of the two tests at once: both failed with os error 48 before, both pass now.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
