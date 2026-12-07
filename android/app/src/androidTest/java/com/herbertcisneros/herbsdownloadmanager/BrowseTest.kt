@@ -1352,6 +1352,11 @@ class BrowseTest : Base() {
      */
     private fun openTheVimeoHelpersMenu(): String {
         val vimeo = { v: org.json.JSONObject -> v.optString("frame").contains("player.vimeo.com") }
+        // Tapped once the player knows its length, as a person sees it: a tap at 0 s (its 0x0 video not loaded yet)
+        // matched no stream by length, and the guide's 0:27 background clip, listed first, was saved instead
+        // (2026-12-07, Linux emulator).
+        val seconds = { players().optJSONArray("videos")?.let { v -> (0 until v.length()).map { v.getJSONObject(it) }.firstOrNull(vimeo)?.optDouble("seconds") } ?: 0.0 }
+        runCatching { waitUntil(60) { seconds() > 5 } }.onFailure { throw AssertionError("the Vimeo player has no length: ${players()}", it) }
         val tries = openTheHelpersMenu { videoAt({ it.optString("src").contains("player.vimeo.com") }, vimeo) }
         Thread.sleep(1500)
         assertTrue("Vimeo's own menu opened too: ${vimeoMenu()}", vimeoMenu().isEmpty())
