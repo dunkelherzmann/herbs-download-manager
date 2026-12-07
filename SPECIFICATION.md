@@ -895,6 +895,14 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
   were removed on 2026-12-05 (his words: "the egui version of the app should be the only version"). Every line of
   Part II is to be checked again on it (enhancements.md, 2026-12-05).
 
+### 1.1 Opening at login
+
+**Open at login** (S19, Settings ▸ General, off by default) has the system open the app at login, in the background:
+on the Mac a LaunchAgent, in the Flatpak the desktop's Background portal (which may ask first), for the portable Linux
+binary an autostart entry, and on Windows the `Run` value. The checkbox shows what the system has, read each time
+Settings opens, so an entry turned off in the system's own settings shows off, and turning it on points an entry that
+names another copy at this one. A test copy (`HD_DATA_DIR` set) can't open at login: its checkbox is dimmed and says so.
+
 ## 2. Main window
 
 The layout, top to bottom:
@@ -1107,7 +1115,16 @@ is kept".
 
 The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
 of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them, and
-§9.1's Manage… window.
+§9.1's Manage… window. The window has six pages, chosen in a centred row at its top, and is as tall as the page shown
+(`design/desktop/pelican-features/settings-*.png`):
+
+- **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
+  under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
+- **Downloads**: S1, S7, S12 and S8.
+- **Connections**: S2, S3, S5, S6 and S10.
+- **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).
+- **Streamed Video**: S13, S14 and S15.
+- **Browser**: Take over downloads from (S17) and the sites list (S18, §13.1), then the browser extension.
 
 ### 9.2 The system's proxy
 
@@ -1316,6 +1333,16 @@ downloads to the app. The browser keeps a download the app doesn't take.
 - Firefox from a Snap (Ubuntu's) starts `hdm` through the desktop's portal, which asks once whether to allow it.
 - Not yet: Safari, which only keeps extensions signed by an Apple developer; browsers in a Flatpak sandbox, which
   can't start `hdm`.
+
+### 13.1 Which sites are taken over
+
+**Take over downloads from** (S17) is **All sites except these** (the default) or **Only these sites**, over a list of
+sites (S18) in Settings ▸ Browser: **+** adds a row typed in place, **−** removes the selected one, and a site is kept
+as its name alone (`example.com`: a link's scheme, path and `www.` go). A row that isn't a site's name stays red with
+"Not a site" under it until it is one. A site covers its subdomains, and a download counts as from a site when its link
+or the page it came from is. A download the list leaves to the browser stays there, and the extension's "!" says why:
+"*site* is on Herb's Download Manager's list of sites not taken over" or "*site* isn't on Herb's Download Manager's
+list of sites taken over".
 
 ## 15. Streamed video and audio
 
