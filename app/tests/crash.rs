@@ -1,0 +1,71 @@
+//! A crash the panic hook never sees (a bad memory access, an abort) still leaves a report in the crashes folder, and
+//! the process still ends as that crash ends it. Each case runs in a child process: this test binary run again, with
+//! `HDM_CRASH_CHILD` naming the crash and `HDM_CRASH_DIR` the folder.
+
+use std::path::Path;
+use std::process::Command;
+
+/// The child's side: installs the reports, then crashes as asked. Does nothing in a normal test run.
+#[test]
+fn child() {
+    let (Some(how), Some(dir)) = (std::env::var_os("HDM_CRASH_CHILD"), std::env::var_os("HDM_CRASH_DIR")) else { return };
+    hdm_app::crash::install(dir.into());
+    match how.to_str() {
+        // SAFETY: none: this child exists to crash.
+        Some("memory") => unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) },
+        Some("abort") => std::process::abort(),
+        _ => {}
+    }
+}
+
+/// Runs the child crashing `how`; returns the only report it left.
+fn crash(how: &str, dir: &Path) -> String {
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child", "--nocapture", "--test-threads", "1"])
+        .env("HDM_CRASH_CHILD", how)
+        .env("HDM_CRASH_DIR", dir)
+        .status()
+        .unwrap();
+    assert!(!status.success(), "the child crashed ({how}): {status:?}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        let signal = if how == "memory" { [libc::SIGSEGV, libc::SIGBUS] } else { [libc::SIGABRT, libc::SIGABRT] };
+        assert!(status.signal().is_some_and(|s| signal.contains(&s)), "ended by the crash's own signal, as without the report: {status:?}");
+    }
+    let reports: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")).collect();
+    assert_eq!(reports.len(), 1, "one report: {reports:?}");
+    let name = reports[0].file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.len() == "2026-12-03 09-41-07.txt".len() && name.as_bytes()[10] == b' ' && name.as_bytes()[13] == b'-', "named by its time: {name}");
+    std::fs::read_to_string(&reports[0]).unwrap()
+}
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("hdm-crash-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_bad_memory_access_leaves_a_report_with_the_version_and_the_address() {
+    let dir = scratch("memory");
+    let text = crash("memory", &dir);
+    let first: Vec<&str> = text.lines().collect();
+    assert!(first[0].starts_with(&format!("{} {}", hdm_app::APP_NAME, hdm_app::VERSION)) && first[0].ends_with(&hdm_app::crash::system()), "{text}");
+    assert!(first[1].len() == "2026-12-03 09:41:07 +01:00".len() && first[1].as_bytes()[4] == b'-', "the time with its zone: {text}");
+    assert!(text.contains("crashed: ") && text.contains("0x10"), "what and the address it touched: {text}");
+    // The notice at the next start finds it as it finds a panic's.
+    assert!(hdm_app::crash::last(&dir).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Windows ends an abort without asking any handler (__fastfail), so this one is the Mac's and Linux's.
+#[cfg(unix)]
+#[test]
+fn an_abort_leaves_a_report() {
+    let dir = scratch("abort");
+    let text = crash("abort", &dir);
+    assert!(text.contains("crashed: SIGABRT"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

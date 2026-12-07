@@ -1,5 +1,7 @@
 //! Local crash reports: what happened, the version and the stack, in the app's own data folder. They
-//! are never sent anywhere; the next start says where the report is.
+//! are never sent anywhere; the next start says where the report is. A panic writes one through the panic hook; a
+//! native crash the hook never sees (a bad memory access, an abort; on Windows an unhandled exception) writes a short
+//! one from a signal handler or the exception filter (`native`): what, the version and the address.
 
 use std::path::{Path, PathBuf};
 
@@ -7,6 +9,7 @@ use std::path::{Path, PathBuf};
 pub fn install(dir: PathBuf) {
     // Read now, not while panicking: "macOS 27.2, arm64".
     let system = system();
+    native::install(&dir, &header(&system));
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         // One the app catches and goes on from (the AAC decoder's, on a damaged sound) is no crash.
@@ -32,15 +35,14 @@ fn write(dir: &Path, system: &str, what: &str, place: &str, stack: &str) -> std:
         }
         path = dir.join(format!("{stamp} ({n}).txt"));
     }
-    let text = format!(
-        "{} {} (core {}), {system}\n{}\npanicked at {place}:\n{what}\n{stack}\n",
-        crate::APP_NAME,
-        crate::VERSION,
-        hd_core::version(),
-        now.format("%Y-%m-%d %H:%M:%S %:z")
-    );
+    let text = format!("{}{}\npanicked at {place}:\n{what}\n{stack}\n", header(system), now.format("%Y-%m-%d %H:%M:%S %:z"));
     std::fs::write(&path, text)?;
     Ok(path)
+}
+
+/// The report's first line: "Herb's Download Manager 0.2.31 (core 0.9.4), macOS 27.2, arm64".
+fn header(system: &str) -> String {
+    format!("{} {} (core {}), {system}\n", crate::APP_NAME, crate::VERSION, hd_core::version())
 }
 
 /// The system, its version and the processor, as the report's first line ends.
@@ -83,6 +85,360 @@ pub fn last(dir: &Path) -> Option<PathBuf> {
     let kept: Vec<String> = all.iter().map(names).collect();
     let _ = std::fs::write(&shown_file, kept.join("\n") + "\n");
     Some(newest)
+}
+
+/// Native crashes. The handler runs in a crashed process, so everything it needs (the first line, the folder, the
+/// time zone) is made at install, and it only does arithmetic and the system's own file calls (async-signal-safe on
+/// the Mac and Linux). It then hands the crash on as it came, so the process still ends as that crash ends it (and
+/// Rust's own stack overflow message still shows). One report per crash: an overflow that Rust turns into an abort
+/// gives the first.
+mod native {
+    use std::path::Path;
+    use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+
+    /// What the handler writes with, made at install.
+    struct Ready {
+        header: Vec<u8>,
+        /// The folder's path with a separator at its end.
+        #[cfg(unix)]
+        dir: Vec<u8>,
+        #[cfg(windows)]
+        dir: Vec<u16>,
+        /// The local time's offset from UTC, in seconds, and as the report writes it ("+01:00").
+        #[cfg(unix)]
+        offset: i64,
+        zone: Vec<u8>,
+    }
+
+    static READY: AtomicPtr<Ready> = AtomicPtr::new(std::ptr::null_mut());
+    static WRITTEN: AtomicBool = AtomicBool::new(false);
+
+    pub fn install(dir: &Path, header: &str) {
+        let _ = std::fs::create_dir_all(dir);
+        let offset = chrono::Local::now().offset().local_minus_utc() as i64;
+        let zone = chrono::Local::now().format("%:z").to_string().into_bytes();
+        #[cfg(unix)]
+        let dir = {
+            use std::os::unix::ffi::OsStrExt;
+            let mut d = dir.as_os_str().as_bytes().to_vec();
+            d.push(b'/');
+            d
+        };
+        #[cfg(windows)]
+        let dir = {
+            use std::os::windows::ffi::OsStrExt;
+            let mut d: Vec<u16> = dir.as_os_str().encode_wide().collect();
+            d.push(u16::from(b'\\'));
+            d
+        };
+        #[cfg(not(any(unix, windows)))]
+        let _ = dir;
+        #[cfg(not(unix))]
+        let _ = offset;
+        let ready = Box::new(Ready {
+            header: header.as_bytes().to_vec(),
+            #[cfg(any(unix, windows))]
+            dir,
+            #[cfg(unix)]
+            offset,
+            zone,
+        });
+        // A later install (a test's) points the handler at its own folder; the old one is left, as the handler may
+        // be reading it.
+        READY.store(Box::into_raw(ready), Ordering::SeqCst);
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(handle);
+    }
+
+    /// A report in a fixed buffer: nothing in a crashed process allocates.
+    struct Text {
+        buf: [u8; 1024],
+        len: usize,
+    }
+
+    impl Text {
+        fn new() -> Text {
+            Text { buf: [0; 1024], len: 0 }
+        }
+        fn push(&mut self, bytes: &[u8]) {
+            let n = bytes.len().min(self.buf.len() - self.len);
+            self.buf[self.len..self.len + n].copy_from_slice(&bytes[..n]);
+            self.len += n;
+        }
+        /// `n` in decimal, at least `width` digits.
+        fn num(&mut self, mut n: u64, width: usize) {
+            let mut digits = [b'0'; 20];
+            let mut i = digits.len();
+            while n > 0 || digits.len() - i < width.max(1) {
+                i -= 1;
+                digits[i] = b'0' + (n % 10) as u8;
+                n /= 10;
+            }
+            self.push(&digits[i..]);
+        }
+        fn hex(&mut self, mut n: u64) {
+            let mut digits = [b'0'; 16];
+            let mut i = digits.len();
+            while n > 0 || i == digits.len() {
+                i -= 1;
+                digits[i] = b"0123456789abcdef"[(n % 16) as usize];
+                n /= 16;
+            }
+            self.push(b"0x");
+            self.push(&digits[i..]);
+        }
+        fn bytes(&self) -> &[u8] {
+            &self.buf[..self.len]
+        }
+    }
+
+    /// The time as the reports have it: (year, month, day, hour, minute, second).
+    type Stamp = (u64, u64, u64, u64, u64, u64);
+
+    /// The file's name: "2026-12-03 09-41-07.txt", or "… (2).txt" when that one is there.
+    fn name(t: Stamp, n: u64) -> Text {
+        let mut name = Text::new();
+        name.num(t.0, 4);
+        name.push(b"-");
+        name.num(t.1, 2);
+        name.push(b"-");
+        name.num(t.2, 2);
+        name.push(b" ");
+        name.num(t.3, 2);
+        name.push(b"-");
+        name.num(t.4, 2);
+        name.push(b"-");
+        name.num(t.5, 2);
+        if n > 1 {
+            name.push(b" (");
+            name.num(n, 1);
+            name.push(b")");
+        }
+        name.push(b".txt");
+        name
+    }
+
+    /// The report: the first line, the time, then "crashed: WHAT at address 0x10".
+    fn report(ready: &Ready, t: Stamp, what: &[u8], address: Option<u64>) -> Text {
+        let mut text = Text::new();
+        text.push(&ready.header);
+        text.num(t.0, 4);
+        text.push(b"-");
+        text.num(t.1, 2);
+        text.push(b"-");
+        text.num(t.2, 2);
+        text.push(b" ");
+        text.num(t.3, 2);
+        text.push(b":");
+        text.num(t.4, 2);
+        text.push(b":");
+        text.num(t.5, 2);
+        text.push(b" ");
+        text.push(&ready.zone);
+        text.push(b"\ncrashed: ");
+        text.push(what);
+        if let Some(a) = address {
+            text.push(b" at address ");
+            text.hex(a);
+        }
+        text.push(b"\n");
+        text
+    }
+
+    /// Days since 1970-01-01 to (year, month, day) (Howard Hinnant's civil_from_days).
+    #[cfg(unix)]
+    fn civil(days: i64) -> (u64, u64, u64) {
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + i64::from(m <= 2);
+        (y as u64, m as u64, d as u64)
+    }
+
+    #[cfg(unix)]
+    const SIGNALS: [libc::c_int; 4] = [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGABRT];
+
+    /// Each signal's action before ours, handed the crash after the report.
+    #[cfg(unix)]
+    static BEFORE: std::sync::OnceLock<[libc::sigaction; 4]> = std::sync::OnceLock::new();
+
+    #[cfg(unix)]
+    fn handle() {
+        // SAFETY: plain sigaction calls with zeroed, then filled, structs.
+        unsafe {
+            let mut before: [libc::sigaction; 4] = std::mem::zeroed();
+            for (i, &sig) in SIGNALS.iter().enumerate() {
+                libc::sigaction(sig, std::ptr::null(), &mut before[i]);
+            }
+            let _ = BEFORE.set(before);
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = crashed as *const () as usize;
+            // On the thread's own signal stack where Rust gave it one, so a stack overflow can be written down too.
+            action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
+            libc::sigemptyset(&mut action.sa_mask);
+            for sig in SIGNALS {
+                libc::sigaction(sig, &action, std::ptr::null_mut());
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    extern "C" fn crashed(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
+        // SAFETY: async-signal-safe calls only (time, open, write, close, sigaction, raise); `info` is the
+        // system's.
+        unsafe {
+            let ready = READY.load(Ordering::SeqCst);
+            if !ready.is_null() && !WRITTEN.swap(true, Ordering::SeqCst) {
+                let what: &[u8] = match sig {
+                    libc::SIGSEGV => b"SIGSEGV (bad memory access)",
+                    libc::SIGBUS => b"SIGBUS (bad memory access)",
+                    libc::SIGILL => b"SIGILL (illegal instruction)",
+                    _ => b"SIGABRT (aborted)",
+                };
+                let address = (sig != libc::SIGABRT && !info.is_null()).then(|| (*info).si_addr() as u64);
+                write(&*ready, what, address);
+            }
+            let i = SIGNALS.iter().position(|&s| s == sig).unwrap_or(0);
+            if let Some(before) = BEFORE.get() {
+                libc::sigaction(sig, &before[i], std::ptr::null_mut());
+            }
+            // A fault comes back by itself on return, to the old action with its own details (Rust's stack overflow
+            // message); an abort, or a signal sent from outside (kill), is sent again.
+            if sig == libc::SIGABRT || info.is_null() || (*info).si_code <= 0 {
+                libc::raise(sig);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    unsafe fn write(ready: &Ready, what: &[u8], address: Option<u64>) {
+        let secs = unsafe { libc::time(std::ptr::null_mut()) } as i64 + ready.offset;
+        let (y, mo, d) = civil(secs.div_euclid(86_400));
+        let s = secs.rem_euclid(86_400) as u64;
+        let t = (y, mo, d, s / 3600, s / 60 % 60, s % 60);
+        let text = report(ready, t, what, address);
+        for n in 1..=20 {
+            let mut path = Text::new();
+            path.push(&ready.dir);
+            path.push(name(t, n).bytes());
+            path.push(b"\0");
+            let fd = unsafe { libc::open(path.bytes().as_ptr().cast(), libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, 0o644) };
+            if fd >= 0 {
+                let mut done = 0;
+                while done < text.len {
+                    let wrote = unsafe { libc::write(fd, text.bytes()[done..].as_ptr().cast(), text.len - done) };
+                    if wrote <= 0 {
+                        break;
+                    }
+                    done += wrote as usize;
+                }
+                unsafe { libc::close(fd) };
+                return;
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn handle() {
+        use windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter;
+        // SAFETY: sets the process's filter to a function that lives as long as it.
+        unsafe { SetUnhandledExceptionFilter(Some(crashed)) };
+    }
+
+    /// Windows asks this before it ends a process for an exception nothing caught; it then goes on as before
+    /// (Windows Error Reporting, the exit code).
+    #[cfg(windows)]
+    unsafe extern "system" fn crashed(pointers: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+        use windows::Win32::Foundation::EXCEPTION_ACCESS_VIOLATION;
+        // EXCEPTION_CONTINUE_SEARCH: Windows ends the process as it would have.
+        const ON: i32 = 0;
+        let ready = READY.load(Ordering::SeqCst);
+        if ready.is_null() || pointers.is_null() || WRITTEN.swap(true, Ordering::SeqCst) {
+            return ON;
+        }
+        // SAFETY: the record is the system's, valid during the call.
+        let record = unsafe { &*(*pointers).ExceptionRecord };
+        let code = record.ExceptionCode.0 as u32;
+        let mut what = Text::new();
+        what.push(b"exception ");
+        what.hex(u64::from(code));
+        // An access violation's second detail is the address it touched; otherwise the code's own address.
+        let address = if record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2 {
+            what.push(b" (bad memory access)");
+            record.ExceptionInformation[1] as u64
+        } else {
+            record.ExceptionAddress as u64
+        };
+        unsafe { write(&*ready, what.bytes(), Some(address)) };
+        ON
+    }
+
+    #[cfg(windows)]
+    unsafe fn write(ready: &Ready, what: &[u8], address: Option<u64>) {
+        use windows::Win32::Foundation::{CloseHandle, GENERIC_WRITE};
+        use windows::Win32::Storage::FileSystem::{CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, WriteFile};
+        use windows::Win32::System::SystemInformation::GetLocalTime;
+        let now = unsafe { GetLocalTime() };
+        let t = (now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+        let t = (u64::from(t.0), u64::from(t.1), u64::from(t.2), u64::from(t.3), u64::from(t.4), u64::from(t.5));
+        let text = report(ready, t, what, address);
+        for n in 1..=20 {
+            let mut path = [0u16; 1024];
+            let name = name(t, n);
+            let len = ready.dir.len() + name.len;
+            if len + 1 > path.len() {
+                return;
+            }
+            path[..ready.dir.len()].copy_from_slice(&ready.dir);
+            for (i, &b) in name.bytes().iter().enumerate() {
+                path[ready.dir.len() + i] = u16::from(b);
+            }
+            let file = unsafe { CreateFileW(windows_core::PCWSTR(path.as_ptr()), GENERIC_WRITE.0, FILE_SHARE_NONE, None, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, None) };
+            if let Ok(file) = file {
+                let _ = unsafe { WriteFile(file, Some(text.bytes()), None, None) };
+                let _ = unsafe { CloseHandle(file) };
+                return;
+            }
+        }
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    fn handle() {}
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_report_and_its_name_are_written_without_allocating() {
+            let ready = Ready { header: b"HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n".to_vec(), #[cfg(unix)] dir: b"/x/".to_vec(), #[cfg(windows)] dir: vec![], #[cfg(unix)] offset: 0, zone: b"+01:00".to_vec() };
+            let t = (2026, 12, 3, 9, 41, 7);
+            assert_eq!(name(t, 1).bytes(), b"2026-12-03 09-41-07.txt");
+            assert_eq!(name(t, 2).bytes(), b"2026-12-03 09-41-07 (2).txt");
+            let text = report(&ready, t, b"SIGSEGV (bad memory access)", Some(0x10));
+            assert_eq!(String::from_utf8_lossy(text.bytes()), "HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n2026-12-03 09:41:07 +01:00\ncrashed: SIGSEGV (bad memory access) at address 0x10\n");
+            assert_eq!(String::from_utf8_lossy(report(&ready, t, b"SIGABRT (aborted)", None).bytes()).lines().last(), Some("crashed: SIGABRT (aborted)"));
+            let mut zero = Text::new();
+            zero.hex(0);
+            zero.num(0, 1);
+            assert_eq!(zero.bytes(), b"0x00");
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn days_become_dates_across_years_and_leap_days() {
+            assert_eq!(civil(0), (1970, 1, 1));
+            assert_eq!(civil(-1), (1969, 12, 31));
+            assert_eq!(civil(19_782), (2024, 2, 29));
+            assert_eq!(civil(20_605), (2026, 6, 1));
+            assert_eq!(civil(11_016), (2000, 2, 29));
+        }
+    }
 }
 
 #[cfg(test)]

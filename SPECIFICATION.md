@@ -1097,6 +1097,11 @@ change for a test. HTTP and SOCKS proxies are both used.
 
 - **Damaged data is said once:** when the list or the settings were set aside at launch (Part I §10), the window
   says so once in a message that names the file kept and whether the last good copy came back.
+- **Crash reports stay on the computer:** a crash leaves a report in the data folder's `crashes/`, named by its time
+  (`2026-12-03 09-41-07.txt`), never sent anywhere. A panic's report has what happened, the version and the stack.
+  A native crash (a bad memory access or an abort on the Mac and Linux, an exception nothing caught on Windows) has
+  what happened, the version and the address. The process still ends as that crash would end it. At the next start
+  the window says there is a report, shows where it is, and offers Copy Report. The ten newest are kept.
 - **One copy per list:** the app holds a lock on its data folder (`instance.lock`) while it runs. A second launch,
   even one at the same moment, finds the first copy, brings its window back (unless it came `--background`) and
   quits, so two copies never write the same list. A test copy (`HD_DATA_DIR`) is a list of its own: it never reaches
