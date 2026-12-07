@@ -433,7 +433,7 @@ mod wayland {
             // Whether it holds links is read off the window's thread: the copy sign is taken back when it doesn't.
             let (conn, serial) = (self.conn.clone(), self.serial);
             std::thread::spawn(move || {
-                let take = receive(&conn, &offer, &kind).is_some_and(|w| super::super::takes(&w));
+                let take = receive(&conn, &offer, &kind).is_some_and(|w| super::takes(&w));
                 if !take {
                     offer.accept_mime_type(serial, None);
                     offer.set_actions(DndAction::empty(), DndAction::empty());
