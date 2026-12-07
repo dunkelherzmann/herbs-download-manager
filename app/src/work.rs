@@ -50,3 +50,76 @@ pub fn answers<K, T: Send + 'static>(asking: &mut Vec<(K, Job<T>)>) -> Vec<(K, T
 pub fn background(work: impl FnOnce() + Send + 'static) {
     std::thread::spawn(work);
 }
+
+/// The last text this app put on the clipboard (Copy Link, a download's Copy, Copy Report), which Monitor the
+/// clipboard leaves alone.
+static OWN_COPY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Notes what this frame put on the clipboard; each window calls it after drawing.
+pub fn note_own_copies(ctx: &egui::Context) {
+    let copied = ctx.output(|o| {
+        o.commands.iter().rev().find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+    });
+    if let Some(text) = copied {
+        *OWN_COPY.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+    }
+}
+
+/// Whether the clipboard's text (with any HTML after it) starts with what this app last copied.
+fn own_copy(text: &str) -> bool {
+    OWN_COPY.lock().unwrap_or_else(|e| e.into_inner()).as_deref().is_some_and(|own| text == own || text.starts_with(&format!("{own}\n")))
+}
+
+/// Monitor the clipboard (S16): a thread reads the clipboard every `every` and hands on each copy that differs from
+/// the last; what it held when the watch began is left alone. Dropping the watch stops its thread.
+pub struct ClipboardWatch {
+    copies: Receiver<String>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl ClipboardWatch {
+    pub fn spawn(ctx: &egui::Context, read: std::sync::Arc<dyn Fn() -> Option<String> + Send + Sync>, every: std::time::Duration) -> ClipboardWatch {
+        use std::sync::atomic::Ordering;
+        let (tx, rx) = channel();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = stop.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut last = read();
+            loop {
+                std::thread::sleep(every);
+                if stopped.load(Ordering::Relaxed) {
+                    return;
+                }
+                // A read that fails (another app holding the clipboard) keeps the last copy, so the same text
+                // read again afterwards isn't taken for a new copy.
+                let Some(now) = read() else { continue };
+                if last.as_ref() != Some(&now) {
+                    last = Some(now.clone());
+                    if own_copy(&now) {
+                        continue;
+                    }
+                    if tx.send(now).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                }
+            }
+        });
+        ClipboardWatch { copies: rx, stop }
+    }
+
+    /// The copies made since the last look, oldest first.
+    pub fn copies(&self) -> Vec<String> {
+        self.copies.try_iter().collect()
+    }
+}
+
+impl Drop for ClipboardWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
