@@ -23,7 +23,7 @@ pictures show the Mac. Linux and Windows differ only in the title bar and their 
 | `update-cant-replace` | The alert near its top when this copy can't replace itself: a folder it can't write, and a Mac copy opened where the browser saved it |
 | `update-none` | Check for Updates… when this is the newest version |
 | `update-flatpak` | Linux Flatpak only: the app can't replace itself, so it downloads the checked `.flatpak`; a fixed-size dialog with only GNOME's close button |
-| `update-portable-linux` | The portable Linux binary: Skip This Version · Later · Show Release Page (default) |
+| `update-portable-linux` | Superseded: the portable Linux binary replaces itself like the others (its archive ships), so it shows `update-available` |
 | `systems` | Linux and Windows: their title bars (fixed-size windows keep only close) and their own words in Settings ▸ General and Software Update |
 | `main-retry` | The footer and the failed rows while they wait for a retry; a 404 stays failed with no retry |
 | `main-update` | The footer's "Version 0.2.40 is available" with Update…, and ☰ ▸ Help ▸ Check for Updates… |

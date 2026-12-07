@@ -1991,6 +1991,7 @@ dependencies = [
  "egui",
  "egui_extras",
  "egui_kittest",
+ "flate2",
  "hd-core",
  "hd-mock",
  "ksni",
@@ -2003,6 +2004,7 @@ dependencies = [
  "raw-window-handle",
  "reqwest",
  "rfd",
+ "serde_json",
  "smithay-clipboard",
  "sys-locale",
  "tokio",
@@ -2010,6 +2012,7 @@ dependencies = [
  "windows-core",
  "winresource",
  "zbus",
+ "zip",
 ]
 
 [[package]]

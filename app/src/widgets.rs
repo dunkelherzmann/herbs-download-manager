@@ -133,10 +133,31 @@ pub fn alert_sized(
     min_width: f32,
     extra: impl FnOnce(&mut Ui),
 ) -> Option<usize> {
+    alert_placed(ctx, heading, body, buttons, default, cancel, min_width, 40.0, extra)
+}
+
+/// As `alert`, `top` points below the window's top: a small window with no header (Software Update) has its alert
+/// just under the title bar, covering the icon behind it.
+pub fn alert_at(ctx: &egui::Context, top: f32, heading: &str, body: &str, buttons: &[(&str, &str, Style)], default: usize, cancel: Option<usize>) -> Option<usize> {
+    alert_placed(ctx, heading, body, buttons, default, cancel, 360.0, top, |_| {})
+}
+
+#[allow(clippy::too_many_arguments)]
+fn alert_placed(
+    ctx: &egui::Context,
+    heading: &str,
+    body: &str,
+    buttons: &[(&str, &str, Style)],
+    default: usize,
+    cancel: Option<usize>,
+    min_width: f32,
+    top: f32,
+    extra: impl FnOnce(&mut Ui),
+) -> Option<usize> {
     let id = egui::Id::unique("hdm-alert");
     let mut answer = None;
     let modal = egui::Modal::new(id)
-        .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 40.0)))
+        .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, top)))
         .frame(egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::symmetric(20, 18)))
         .show(ctx, |ui| {
             // As wide as its buttons need, at least `min_width`, before anything is centred on it.

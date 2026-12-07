@@ -291,6 +291,8 @@ struct Running {
     restart: std::sync::atomic::AtomicBool,
     /// The scheduler stopped it (§11.1): once paused, it waits in the queue again instead of staying Paused.
     to_queue: std::sync::atomic::AtomicBool,
+    /// An update stopped before the pause it asked for landed (Part II §18): once paused, it starts again.
+    go_on: std::sync::atomic::AtomicBool,
     control: Control,
     progress: Arc<Progress>,
     meter: Mutex<Meter>,
@@ -853,6 +855,7 @@ impl Manager {
             let running = Arc::new(Running {
                 restart: std::sync::atomic::AtomicBool::new(false),
                 to_queue: std::sync::atomic::AtomicBool::new(false),
+                go_on: std::sync::atomic::AtomicBool::new(false),
                 control: transfer::control(),
                 progress,
                 meter: Mutex::new(Meter { at: Instant::now(), bytes: e.downloaded, speed: 0.0 }),
@@ -913,6 +916,7 @@ impl Manager {
     /// The engine is done with a download: record how it ended.
     fn finished(&self, id: u64, running: &Arc<Running>, outcome: Outcome) {
         let mut promoted: Option<String> = None;
+        let paused = matches!(outcome, Outcome::Paused);
         if running.restart.load(Ordering::SeqCst) {
             {
                 let mut slots = self.inner.slots.lock().unwrap();
@@ -995,7 +999,7 @@ impl Manager {
                 e.used_sources = Some(e.used_sources.unwrap_or(0).max(gave));
             }
             // Only a download that quitting paused starts again at launch.
-            e.resume_at_launch &= matches!(outcome, Outcome::Paused);
+            e.resume_at_launch &= paused;
             match outcome {
                 Outcome::Finished(path) => {
                     // Marked as from the internet, as a browser marks what it saves (§10).
@@ -1021,6 +1025,9 @@ impl Manager {
             self.edit_state(id, |s| s.url = new);
         }
         self.save();
+        if paused && running.go_on.load(Ordering::SeqCst) {
+            self.resume(&[id]);
+        }
         self.pump();
     }
 
@@ -1102,11 +1109,54 @@ impl Manager {
         let slots = self.inner.slots.lock().unwrap();
         for slot in slots.iter().filter(|s| ids.contains(&s.entry.id)) {
             if let Some(r) = &slot.running {
+                r.go_on.store(false, Ordering::SeqCst);
                 r.control.pause();
             }
             // One fed by the browser that hasn't begun tells it to stop sending.
             crate::media::feed::stop(&slot.entry.url);
         }
+    }
+
+    /// Before an update replaces the app (Part II §18): pauses every running download and marks it to start again
+    /// at the next launch, as Quit does; like Quit, nothing new starts meanwhile, and the queue keeps its state for
+    /// the next launch. Returns the downloads paused, for `resume_after_update` when the update doesn't happen.
+    pub fn pause_for_update(&self) -> Vec<u64> {
+        self.inner.queue.lock().unwrap().quitting = true;
+        let ids: Vec<u64> = {
+            let mut slots = self.inner.slots.lock().unwrap();
+            slots
+                .iter_mut()
+                .filter(|s| s.running.is_some())
+                .map(|s| {
+                    s.entry.resume_at_launch = true;
+                    s.entry.id
+                })
+                .collect()
+        };
+        self.pause(&ids);
+        self.save();
+        ids
+    }
+
+    /// The update stopped (a failure, Cancel): the queue goes on, and so do the downloads `pause_for_update` paused,
+    /// unmarked. One whose pause hasn't landed yet (the update failed at once) starts again when it does; one that
+    /// failed meanwhile is left as it is.
+    pub fn resume_after_update(&self, ids: &[u64]) {
+        self.inner.queue.lock().unwrap().quitting = false;
+        let mut again = Vec::new();
+        for slot in self.inner.slots.lock().unwrap().iter_mut().filter(|s| ids.contains(&s.entry.id)) {
+            // Still marked: the pause `pause_for_update` asked for, landed or not; any other end unmarked it.
+            if !std::mem::take(&mut slot.entry.resume_at_launch) {
+                continue;
+            }
+            if let Some(r) = &slot.running {
+                r.go_on.store(true, Ordering::SeqCst);
+            }
+            again.push(slot.entry.id);
+        }
+        self.resume(&again);
+        self.save();
+        self.pump();
     }
 
     /// Stop All (T6): stops the queue and pauses every running download.
@@ -1770,6 +1820,7 @@ impl Manager {
         let slots = self.inner.slots.lock().unwrap();
         for r in slots.iter().filter_map(|s| s.running.as_ref()) {
             r.to_queue.store(true, Ordering::SeqCst);
+            r.go_on.store(false, Ordering::SeqCst);
             r.control.pause();
         }
     }
