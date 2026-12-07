@@ -40,6 +40,7 @@
   - [ ] Linux
   - [ ] Windows
   - [x] Android
+  - Desktop: a failed download is announced (Download failed, its name and why); the one summary per batch is still open.
 - [x] **Android: no wake lock and no Wi-Fi lock while downloading** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The manifest has no WAKE_LOCK and nothing takes either lock, so with the screen off Wi-Fi power saving can slow long downloads (not measured on a device). Fix: hold a partial wake lock and a Wi-Fi lock from the first download to the last.
   - [x] Android
 - [ ] **Add-on: Firefox containers get the default container's cookies** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `cookies.getAll({ url })` is called without `storeId` (extension/background.js), so a download from a Multi-Account Containers tab is sent with the wrong session and a login page or a 403 is saved as the file. Fix: pass the tab's `cookieStoreId`.

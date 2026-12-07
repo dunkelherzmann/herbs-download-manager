@@ -1,0 +1,7 @@
+- [x] **Windows: Ctrl+Q hid the main window or closed New Download, and the app kept running** (*found in testing* 2026-12-07, HDM W1 during M3; the installed 0.2.389 does it too). Windows' Exit has no key (design rule 2), but egui has its own Ctrl+Q, which closes the window in front: over the main window it hid it to the notification area, over New Download it closed only New Download, and nothing quit. On Linux the same egui key closed New Download (or any other window in front) instead of quitting, while Ctrl+Q over the main window and ⌘Q on the Mac quit. Fixed in #237: egui's own key is off: Ctrl+Q does nothing on Windows, and on Linux it quits from every window, as ⌘Q does on the Mac. `ctrl_q_in_new_download_does_nothing_on_windows_where_exit_has_no_key` and `ctrl_q_in_new_download_quits_on_linux_and_the_mac` (app/tests/add.rs) failed on main and pass; Linux checked live (Ctrl+Q in New Download quits), Windows live (nothing happens), the Mac by the tests (its menu bar takes ⌘Q, unchanged).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **Linux and Windows: the main window's shortcuts do nothing in the app's other windows** (*found in testing* 2026-12-07, while fixing Ctrl+Q). The spec says every shortcut works from any of the app's windows, but with New Download in front Ctrl+N and Ctrl+H do nothing on Windows (0d871052): each window gets its own keys, and only the main window reads the menu's. On the Mac the menu bar takes them from every window. Quit's key is the one exception, fixed above.
+  - [ ] Linux
+  - [ ] Windows
