@@ -23,6 +23,7 @@ pub mod settings;
 pub mod transfer;
 pub mod trash;
 pub mod vault;
+pub mod web_mark;
 
 const VERSION_MARK: &str = "app-version:";
 

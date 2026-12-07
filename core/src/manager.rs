@@ -919,6 +919,8 @@ impl Manager {
             e.resume_at_launch &= matches!(outcome, Outcome::Paused);
             match outcome {
                 Outcome::Finished(path) => {
+                    // Marked as from the internet, as a browser marks what it saves (§10).
+                    crate::web_mark::mark(&path, &e.url, e.dress.as_ref().and_then(|d| d.referer.as_deref()));
                     e.verified = running.progress.verified.lock().unwrap().clone();
                     e.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).or(e.name.take());
                     // The file's own size: a stream's pieces add up to more than the file joined from them.
