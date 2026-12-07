@@ -57,7 +57,12 @@ impl eframe::App for App {
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn harness(fake: &Fake, desktop: &Recorder) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT)
+    harness_as(fake, desktop, System::CURRENT)
+}
+
+/// The window as it is on `system`; the windows it opens are drawn inside it, as the harness can't open windows.
+fn harness_as(fake: &Fake, desktop: &Recorder, system: System) -> Harness<'static, App> {
+    let window = MainWindow::new(Box::new(fake.clone()), system)
         .with_clipboard(|| None)
         .with_clock(noon)
         .with_desktop(desktop.clone());
@@ -66,7 +71,10 @@ fn harness(fake: &Fake, desktop: &Recorder) -> Harness<'static, App> {
         .with_theme(Theme::Light)
         .with_os(common::OS)
         .with_step_dt(0.25)
-        .with_context_setup(hdm_app::theme::install)
+        .with_context_setup(|ctx| {
+            hdm_app::theme::install(ctx);
+            ctx.set_embed_viewports(true);
+        })
         .build_eframe(|_| App(window));
     h.run_steps(3);
     h
@@ -126,6 +134,25 @@ fn quit_asked_from_the_icon_quits_or_asks_first_while_downloads_run() {
     hdm_app::desktop::ask(hdm_app::desktop::Asked::Quit);
     h.run_steps(2);
     assert!(h.state().0.quitting());
+}
+
+#[test]
+fn quit_keys_in_another_window_ask_first_in_the_main_window_brought_forward() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    let mut h = harness_as(&fake, &desktop, System::Linux);
+    h.state_mut().0.windows.push(hdm_app::windows::Open::new(hdm_app::windows::Kind::Batch(hdm_app::windows::batch::Batch::new())));
+    h.run_steps(2);
+    desktop.clear();
+    let modifiers = common::as_pressed(egui::Modifiers::COMMAND);
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Q, physical_key: None, pressed, repeat: false, modifiers });
+        h.step();
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().0.dialog(), Some(&Dialog::Quit), "downloads run: Pause and Quit is asked");
+    assert!(desktop.calls().contains(&"show".to_string()), "the main window comes forward to ask: {:?}", desktop.calls());
+    assert!(!h.state().0.quitting());
 }
 
 #[test]

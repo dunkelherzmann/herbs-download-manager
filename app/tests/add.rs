@@ -65,7 +65,15 @@ impl eframe::App for App {
 }
 
 fn main_window(w: &World) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None);
+    main_window_as(w, System::CURRENT)
+}
+
+/// The main window as it is on `system`, whatever system the tests run on.
+fn main_window_as(w: &World, system: System) -> Harness<'static, App> {
+    harness(MainWindow::new(Box::new(w.manager.clone()), system).with_manager(w.manager.clone()).with_clipboard(|| None))
+}
+
+fn harness(window: MainWindow) -> Harness<'static, App> {
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
     let builder = builder.wgpu();
@@ -209,6 +217,42 @@ fn download_pressed_while_the_link_is_checked_waits_for_the_answer() {
     assert!(w.manager.rows().is_empty(), "the page itself is never downloaded");
 }
 
+/// Presses Ctrl+Q (⌘Q on the Mac) with New Download open and returns every window command sent meanwhile.
+fn quit_keys_over_new_download(h: &mut Harness<'static, App>, w: &World) -> Vec<egui::ViewportCommand> {
+    h.state_mut().0.windows.push(Open::new(Kind::NewDownload(hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), None))));
+    h.run_steps(2);
+    // The press and the release one frame each, read after each: the output keeps only the last frame's commands.
+    let modifiers = common::as_pressed(egui::Modifiers::COMMAND);
+    let mut sent = Vec::new();
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Q, physical_key: None, pressed, repeat: false, modifiers });
+        h.step();
+        sent.extend(h.output().viewport_output.values().flat_map(|v| v.commands.clone()));
+    }
+    h.run_steps(2);
+    sent
+}
+
+#[test]
+fn ctrl_q_in_new_download_does_nothing_on_windows_where_exit_has_no_key() {
+    let w = world("ctrlq-windows");
+    let mut h = main_window_as(&w, System::Windows);
+    let sent = quit_keys_over_new_download(&mut h, &w);
+    assert!(!sent.contains(&egui::ViewportCommand::Close), "no window closes or hides: {sent:?}");
+    assert!(!h.state().0.quitting());
+    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD], "New Download stays open");
+}
+
+#[test]
+fn ctrl_q_in_new_download_quits_on_linux_and_the_mac() {
+    for system in [System::Linux, System::Mac] {
+        let w = world(&format!("ctrlq-{system:?}"));
+        let mut h = main_window_as(&w, system);
+        quit_keys_over_new_download(&mut h, &w);
+        assert!(h.state().0.quitting(), "{system:?}: Quit quits from any window");
+    }
+}
+
 #[test]
 fn new_download_cancel_adds_nothing_and_enter_without_a_link_says_so() {
     let w = world("cancel");
@@ -317,4 +361,50 @@ fn a_name_in_use_is_asked_about_and_keep_both_adds_it_under_a_new_name() {
     assert!(w.manager.wait_idle(Duration::from_secs(20)));
     assert_eq!(rows_named(&w.manager), vec!["notes 2.txt"]);
     assert_eq!(std::fs::read(w.downloads.join("notes.txt")).unwrap(), b"a different file");
+}
+
+/// Monitor the clipboard (S16), in the window: off, copies are left alone; on, what was copied before is left alone,
+/// a copied link opens Add Links with it, and text without links opens nothing; off again, copies are left alone.
+#[test]
+fn monitor_the_clipboard_opens_add_links_for_links_copied_while_it_is_on() {
+    use std::sync::{Arc, Mutex};
+    let w = world("watch");
+    let clip: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(w.server.url("/files/notes.txt"))));
+    let read = { let c = clip.clone(); move || c.lock().unwrap().clone().map(|text| hdm_app::work::Copied { text, html: String::new() }) };
+    let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None).with_clipboard_watch(read);
+    let mut h = harness(window);
+    let set_watch = |on: bool| {
+        let mut s = w.manager.settings();
+        s.watch_clipboard = on;
+        w.manager.set_settings(s);
+    };
+    let steps_for = |h: &mut Harness<'_, App>, ms: u64| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(ms) {
+            std::thread::sleep(Duration::from_millis(50));
+            h.step();
+        }
+    };
+
+    *clip.lock().unwrap() = Some(w.server.url("/files/report.pdf"));
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "off: nothing is read");
+
+    set_watch(true);
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "what was copied before it was on is left alone");
+    *clip.lock().unwrap() = Some("TEST words without a link".into());
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "a copy without links opens nothing");
+    *clip.lock().unwrap() = Some(format!("TEST see {}", w.server.url("/files/notes.txt")));
+    wait(&mut h, "Add Links", |m| !m.windows.is_empty());
+    let Kind::AddLinks(a) = window_mut(&mut h) else { panic!("Add Links") };
+    assert_eq!(a.items.iter().map(|i| i.url.clone()).collect::<Vec<_>>(), vec![w.server.url("/files/notes.txt")]);
+
+    set_watch(false);
+    h.state_mut().0.windows.clear();
+    steps_for(&mut h, 1500);
+    *clip.lock().unwrap() = Some(w.server.url("/files/report.pdf"));
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "off again: copies are left alone");
 }

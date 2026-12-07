@@ -10,7 +10,9 @@ finish-args:
   - --share=ipc
   - --share=network
   - --socket=wayland
-  - --socket=fallback-x11
+  # X11 beside Wayland: GNOME offers no Wayland way to read the clipboard while another app is in front, and Xwayland
+  # passes every copy on, so Monitor the clipboard and Add from Clipboard read it there (the window stays Wayland).
+  - --socket=x11
   - --device=dri
   # Downloads go to the Downloads folder by default, or any folder chosen in Settings.
   - --filesystem=home

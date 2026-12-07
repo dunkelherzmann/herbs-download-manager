@@ -139,6 +139,9 @@ pub struct MainWindow {
     pasted: Option<String>,
     /// Reads the clipboard's text (the tests give their own).
     clipboard: Box<dyn Fn() -> Option<String>>,
+    /// Monitor the clipboard (S16): the thread reading it while the setting is on, and how it reads (text and HTML).
+    watch: Option<crate::work::ClipboardWatch>,
+    watch_read: std::sync::Arc<dyn Fn() -> Option<crate::work::Copied> + Send + Sync>,
     /// `--features`: the scenario's steps, run at the start of a frame.
     features: Option<crate::features::Bridge>,
     /// Downloads already asked about a login, so a cancelled prompt isn't shown again until the download runs again.
@@ -187,6 +190,8 @@ impl MainWindow {
             adds: Default::default(),
             pasted: None,
             clipboard: Box::new(clipboard_text),
+            watch: None,
+            watch_read: std::sync::Arc::new(clipboard_text_and_html),
             features: None,
             asked_login: Default::default(),
             logic_done: false,
@@ -212,6 +217,12 @@ impl MainWindow {
     /// Where the clipboard's text comes from (the tests fix it).
     pub fn with_clipboard(mut self, read: impl Fn() -> Option<String> + 'static) -> MainWindow {
         self.clipboard = Box::new(read);
+        self
+    }
+
+    /// How Monitor the clipboard reads it (the tests give their own).
+    pub fn with_clipboard_watch(mut self, read: impl Fn() -> Option<crate::work::Copied> + Send + Sync + 'static) -> MainWindow {
+        self.watch_read = std::sync::Arc::new(read);
         self
     }
 
@@ -337,9 +348,16 @@ impl MainWindow {
     /// countdown, a server's login).
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.logic_done = true;
+        // egui's own Ctrl+Q closes the window in front, which quits nothing: on Windows it hid the main window to the
+        // notification area or closed New Download, the app left running. Quit is the app's command, with each
+        // system's key (none on Windows, where Exit has none).
+        if ctx.options(|o| !o.quit_shortcuts.is_empty()) {
+            ctx.options_mut(|o| o.quit_shortcuts.clear());
+        }
         self.refresh(ctx);
         self.feature_steps(ctx);
         self.step_adds();
+        self.watch_clipboard(ctx);
         let ctx = ctx.clone();
         // A second launch or the status area's icon: Show brings the window back; Quit asks first while downloads run.
         match crate::desktop::take_asked() {
@@ -487,6 +505,7 @@ impl MainWindow {
             self.keep_on_top_went(outcome);
         }
         self.drops(ui);
+        crate::work::note_own_copies(&ctx);
     }
 
     /// Files dragged over the window dim it and say "Drop links here"; dropped, their links open Add Links (§5.4).
@@ -1527,6 +1546,23 @@ impl MainWindow {
         self.windows.push(Open::new(Kind::AddLinks(windows::add_links::AddLinks::new(manager, links))));
     }
 
+    /// Monitor the clipboard (S16): started and stopped with the setting; a copy with links, made in another app,
+    /// brings the window back with Add Links.
+    fn watch_clipboard(&mut self, ctx: &egui::Context) {
+        let on = self.engine.watch_clipboard();
+        if on != self.watch.is_some() {
+            self.watch = on.then(|| crate::work::ClipboardWatch::spawn(ctx, self.watch_read.clone(), WATCH_EVERY));
+        }
+        let copies = self.watch.as_ref().map(|w| w.copies()).unwrap_or_default();
+        for text in copies {
+            let links = hd_core::links::find(&text);
+            if !links.is_empty() {
+                self.desktop.show(ctx);
+                self.add_links(links);
+            }
+        }
+    }
+
     fn note(&mut self, text: String) {
         self.notice = Some(Notice { text, at: Instant::now(), undo: false });
     }
@@ -1626,10 +1662,11 @@ impl MainWindow {
     /// Draws the windows open over this one and does what they ask.
     fn show_windows(&mut self, ctx: &egui::Context) {
         let on_top = self.layout.keep_on_top;
+        let quit = Command::Quit.key(self.system);
         let mut actions = Vec::new();
         let opened = self.windows.len() > self.windows_shown;
         for (i, open) in self.windows.iter_mut().enumerate() {
-            if let Some(a) = open.show(ctx, on_top) {
+            if let Some(a) = open.show(ctx, on_top, quit) {
                 actions.push((i, a));
             }
             if let Kind::AddLinks(w) = &mut open.kind
@@ -1660,6 +1697,7 @@ impl MainWindow {
                 }
                 Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
                 Action::AddLinks(links) => self.add_links(links),
+                Action::Quit => self.queued = Some(Command::Quit),
             }
         }
         self.windows_shown = self.windows.len();
@@ -1751,7 +1789,11 @@ impl MainWindow {
             Settings => self.open_window(Window::Settings),
             About => self.open_window(Window::About),
             Hide => self.open_window(Window::Hide),
-            Quit if self.engine.any_running() => self.dialog = Some(Dialog::Quit),
+            // The question is the main window's: brought forward, as it may be behind another window or hidden.
+            Quit if self.engine.any_running() => {
+                self.dialog = Some(Dialog::Quit);
+                self.desktop.show(ctx);
+            }
             Quit => {
                 self.quitting = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1820,6 +1862,18 @@ fn beep() {
 fn clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }
+
+/// The clipboard's text and, for a copied part of a web page, its HTML, whose links' addresses the text may lack
+/// (§5.4); none when it holds neither.
+fn clipboard_text_and_html() -> Option<crate::work::Copied> {
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    let text = clipboard.get_text().ok();
+    let html = clipboard.get().html().ok();
+    (text.is_some() || html.is_some()).then(|| crate::work::Copied { text: text.unwrap_or_default(), html: html.unwrap_or_default() })
+}
+
+/// How often Monitor the clipboard reads it.
+const WATCH_EVERY: Duration = Duration::from_millis(500);
 
 /// Opens a file with its app.
 pub fn open_path(path: &std::path::Path) {

@@ -590,8 +590,9 @@ Copilot, sign-in, rewards and news feed are left out.
     that can't shows a page of its own in the tab (`browse-more.png`, left): a lock, "Secure site not available",
     "SITE has no secure (https) version. HTTPS-Only Mode is on in Settings." and what that risks, **Go Back** (filled,
     the default) and **Continue to HTTP Site** (text). Continuing is remembered for that site in this tab only.
-  - **DNS over HTTPS** is left out (decided 2026-12-03): Android's own Private DNS (Settings ▸ Network) already covers
-    every app, Browse and the downloads alike.
+  - **DNS over HTTPS** isn't in Browse's settings: Android's own Private DNS (Settings ▸ Network) covers every app.
+    The app's Settings ▸ Network has **Secure DNS** for its downloads (off by default; approved 2026-12-07,
+    `design/desktop/mdm-features/spec-proposal.md` §9.3, `design/android/mdm-features/settings-network.png`).
   - **Delete Browsing Data** [95]: a dialog: Cookies and site data (on) · Cached pictures and files (on, with the size) ·
     Open tabs · Site permissions · Translation languages, each with what it means; "Favorites, sign-ins, History and
     downloads stay." **Delete** · **Cancel** (filled, the default). It can't be undone, so it asks; then "Browsing data

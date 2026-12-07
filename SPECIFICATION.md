@@ -225,7 +225,7 @@ Each download has a view of its own (the desktop's Download window, Part II §6;
     Downloading, Idle, Retrying in 5 s, Failed: reason). Buttons **+** and **−** add or remove a connection now.
   - **Mirrors**: the sources list (§7.3), with **Add Mirror…** and **Remove**.
   - **Options**: connections for this download, speed limit for this download ("Limit to [500] [KB/s ▾]", applied
-    at once and remembered; the number takes one decimal, such as 1.5 MB/s, and is dimmed while the box is off;
+    at once, to connections already waiting under the old limit too, and remembered; the number takes one decimal, such as 1.5 MB/s, and is dimmed while the box is off;
     ticking the box with no number puts 500 in it; both are dimmed once the download has finished), checksum to verify at the end (algorithm MD5, SHA-1, SHA-256 or SHA-512, and the
     expected value; a pasted value picks its algorithm by its length). The whole file is checked before it gets its
     name; a mismatch fails the download ("The SHA-256 checksum doesn't match…") and keeps its data, so Restart fetches
@@ -354,7 +354,7 @@ the file, that mirror becomes its link.
 | S13 | Video stream quality | Highest | Highest, 2160p, 1440p, 1080p, 720p, 480p, 360p (§15) |
 | S14 | Audio language | The stream's own | the stream's own, or one of 24 languages, each named in its own language (§15) |
 | S15 | Subtitles | None | None, All, or one of the same 24 languages: the stream's subtitles kept in its file (§15) |
-| S16 | Monitor the clipboard for links | Off | links copied in other apps open Add Links (§5.3); what was copied before it was on, and copies made in this app (Copy Link), are left alone. Hover text: "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)" |
+| S16 | Monitor the clipboard for links | Off | links copied in other apps open Add Links (§5.3); what was copied before it was on, and copies made in this app (Copy Link), are left alone. The clipboard is read twice a second, its text and a copied web page's HTML; the same text copied twice in a row counts once. On Linux under Wayland it is read through the compositor's data-control protocol where there is one (KDE, wlroots), else through Xwayland, which GNOME keeps up to date with every copy (the Flatpak has X11 access for this). Hover text: "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)" |
 
 Settings opens with ⌘, (Ctrl+, on Linux and Windows) as one window, and each change applies at once, with no OK
 button. They are kept in `settings.json` in the app's data folder, the same file on every platform; a missing or
@@ -952,6 +952,7 @@ Manager's File / Tasks / Tools / Help fitted to each platform's conventions (Edi
 then Settings…, About Herb's Download Manager, Hide Herb's DM (macOS) and Quit Herb's DM. On macOS the system menu bar
 keeps only the app menu (Herb's DM), which macOS always shows there. On every platform the shortcuts work from any of
 the app's windows (Close Window and Minimize act on the window in front), Cut, Copy and Paste in text fields included.
+Windows' Exit has no key, so Ctrl+Q does nothing there.
 
 | Menu | Items |
 |---|---|
