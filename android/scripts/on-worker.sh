@@ -86,8 +86,8 @@ for rec in "$RECORDS"/*; do
     [ -f "$rec/command" ] || continue
     owner="$(cat "$rec/owner" 2>/dev/null)"
     # A live on-worker.sh for this machine owns its record (a pid since taken by another program, or by a run for the
-    # other machine, doesn't).
-    if [ -n "$owner" ] && ps -p "$owner" -o command= 2>/dev/null | grep -q "on-worker\\.sh $machine "; then
+    # other machine, or by this very run, doesn't).
+    if [ -n "$owner" ] && [ "$owner" != $$ ] && ps -p "$owner" -o command= 2>/dev/null | grep -q "on-worker\\.sh $machine "; then
         echo "on-worker: another run is going on $machine (${rec##*/}, Mac pid $owner): not testing beside it" >&2
         exit 1
     fi
