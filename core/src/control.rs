@@ -814,7 +814,6 @@ pub fn open_app(dir: &Path, wait: Duration, background: bool) -> Result<(), Stri
     Err("Herb's Download Manager was opened but didn't answer in time".into())
 }
 
-/// A stream's quality and sound track from an add request, over Settings' (S13, S14); `None` when it gives neither.
 /// A site as the sites list keeps it: lower case, without `www.`; a whole link keeps only its site. A name in its own
 /// letters (`bücher.de`) becomes the one links carry (`xn--bcher-kva.de`), and a port is left out.
 fn site_of(text: &str) -> String {
@@ -841,6 +840,7 @@ fn left_to_browser(takeover: &crate::settings::Takeover, urls: &[String], refere
     }
 }
 
+/// A stream's quality and sound track from an add request, over Settings' (S13, S14); `None` when it gives neither.
 fn stream_choice(settings: &crate::settings::Settings, r: &Request) -> Result<Option<crate::media::StreamChoice>, String> {
     if r.quality.is_none() && r.sound.is_none() && r.subtitles.is_none() && !r.sound_only && !r.mp3 && !r.mkv && r.from.is_none() && r.to.is_none() {
         return Ok(None);
