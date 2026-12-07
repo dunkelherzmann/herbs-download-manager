@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const posix = { skip: process.platform === "win32" };
 const VERSION = "0.2.9";
 
-function portable({ selfCheck = 0, glibc = "2.39", version = VERSION } = {}) {
+function portable({ selfCheck = 0, glibc = "2.39", version = VERSION, objdump = null } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-portable-"));
     try {
         for (const file of ["app/scripts/build-linux.sh", "scripts/version-check.sh", "LICENSE", "THIRD-PARTY-NOTICES.md"]) {
@@ -34,7 +34,7 @@ function portable({ selfCheck = 0, glibc = "2.39", version = VERSION } = {}) {
     *) exit 3 ;;
 esac`);
         stub("strip", "exit 0");
-        stub("objdump", `echo "0000 DF *UND* GLIBC_2.17 memcpy"; echo "0000 DF *UND* GLIBC_${glibc} f"`);
+        stub("objdump", objdump ?? `echo "0000 DF *UND* GLIBC_2.17 memcpy"; echo "0000 DF *UND* GLIBC_${glibc} f"`);
         const out = path.join(dir, "out", `Herbs-Download-Manager-${VERSION}-Linux-x86_64.tar.gz`);
         const run = spawnSync("sh", [path.join(dir, "app/scripts/build-linux.sh"), "--portable", out], {
             encoding: "utf8",
@@ -99,4 +99,12 @@ test("release.sh checksums and publishes the same files, the portable Linux arch
     assert.match(text, /shasum -a 256 \$ASSETS >SHA256SUMS\.txt/);
     assert.match(text, /gh release create [^\n]*(?:\n[^\n]*)*?\$ASSETS SHA256SUMS\.txt\)?$/m);
     assert.match(text, /build-linux\.sh --portable ~\/\$LINPORT/);
+});
+
+test("a glibc that can't be read writes no archive", posix, () => {
+    for (const objdump of ["exit 1", "echo 'no symbols'"]) {
+        const { status, output, listing } = portable({ objdump });
+        assert.notEqual(status, 0, output);
+        assert.equal(listing, null);
+    }
 });
