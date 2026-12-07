@@ -246,6 +246,34 @@ fn check_now_is_handed_to_the_main_window_and_dimmed_while_it_checks() {
     h.get_by_label(t::CHECKING);
 }
 
+/// The window as the main window holds it: Check Now asks the main window to check, and Settings stays open.
+struct Held {
+    open: hdm_app::windows::Open,
+    actions: Vec<hdm_app::windows::Action>,
+}
+
+impl eframe::App for Held {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(a) = self.open.ui(ui) {
+            self.actions.push(a);
+        }
+    }
+}
+
+#[test]
+fn check_now_asks_the_main_window_to_check_and_settings_stays_open() {
+    let m = manager("check-held");
+    let window = SettingsWindow::with_login(m.manager.clone(), std::env::temp_dir().join("hdm-app-settings-ext"), login(true));
+    let open = hdm_app::windows::Open::new(hdm_app::windows::Kind::Settings(window));
+    let mut h = Harness::builder().with_size(hdm_app::windows::settings::SIZE).build_eframe(|_| Held { open, actions: Vec::new() });
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, t::CHECK_NOW).click();
+    h.run_steps(2);
+    let actions = &h.state().actions;
+    assert!(matches!(actions.as_slice(), [hdm_app::windows::Action::CheckForUpdates]), "{actions:?}");
+    assert!(!actions[0].closes(), "Settings stays open while the main window checks");
+}
+
 #[test]
 fn retry_failed_downloads_saves_and_dims_its_pickers_while_off() {
     let m = manager("retry");

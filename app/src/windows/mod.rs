@@ -30,12 +30,14 @@ pub enum Action {
     AddMirror(u64),
     /// Quit's key pressed in this window: the app quits as from the main window (Linux; the Mac's menu has it).
     Quit,
+    /// Settings' Check Now: the main window asks GitHub and shows the answer in its Software Update window.
+    CheckForUpdates,
 }
 
 impl Action {
     /// Whether the window closes once the main window has done it.
     pub fn closes(&self) -> bool {
-        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_) | Action::Quit)
+        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_) | Action::Quit | Action::CheckForUpdates)
     }
 }
 
@@ -59,13 +61,15 @@ pub struct Open {
     overflow: f32,
     /// Grown once to fit its content; after that the window keeps the size its user gives it.
     fitted: bool,
+    /// Settings: the size last asked for, so the window takes each page's height once, when it changes.
+    sized: Option<Vec2>,
 }
 
 impl Open {
     pub fn new(kind: Kind) -> Open {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Open { id: ViewportId::from_hash_of(("hdm window", n)), kind, shown_title: None, focus: false, overflow: 0.0, fitted: false }
+        Open { id: ViewportId::from_hash_of(("hdm window", n)), kind, shown_title: None, focus: false, overflow: 0.0, fitted: false, sized: None }
     }
 
     pub fn title(&self) -> String {
@@ -96,7 +100,7 @@ impl Open {
             Kind::AddLinks(_) => egui::vec2(560.0, 320.0),
             Kind::Batch(_) => batch::SIZE * egui::vec2(0.8, 1.0),
             Kind::Download(_) => egui::vec2(560.0, 380.0),
-            Kind::Settings(_) => egui::vec2(480.0, 360.0),
+            Kind::Settings(_) => egui::vec2(480.0, 200.0),
             Kind::About => about::SIZE,
         }
     }
@@ -112,7 +116,7 @@ impl Open {
             Kind::Download(w) => w.ui(ui),
             Kind::Settings(w) => {
                 inner = w.ui(ui);
-                None
+                w.take_check_now().then_some(Action::CheckForUpdates)
             }
             Kind::About => about::ui(ui),
         };
@@ -169,7 +173,16 @@ impl Open {
             crate::work::note_own_copies(ui.ctx());
             // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls. (Drawn
             // inside the main window, as in the tests, the command would resize the main window instead.)
-            if self.overflow > 0.5 && !self.fitted && class != ViewportClass::EmbeddedWindow {
+            // Settings is as tall as the page shown, and takes the next page's height when the page changes.
+            if let Kind::Settings(w) = &self.kind
+                && class != ViewportClass::EmbeddedWindow
+            {
+                let size = w.size();
+                if self.sized != Some(size) {
+                    self.sized = Some(size);
+                    ui.ctx().send_viewport_cmd(ViewportCommand::InnerSize(size));
+                }
+            } else if self.overflow > 0.5 && !self.fitted && class != ViewportClass::EmbeddedWindow {
                 self.fitted = true;
                 let size = ui.ctx().input(|i| i.viewport().inner_rect).map(|r| r.size()).unwrap_or(self.size());
                 let grown = size + egui::vec2(0.0, self.overflow.ceil());

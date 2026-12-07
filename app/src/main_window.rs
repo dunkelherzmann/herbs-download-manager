@@ -158,6 +158,9 @@ pub struct MainWindow {
     columns_fitted: bool,
     /// The column whose title is being dragged.
     column_drag: Option<Column>,
+    /// Software Update: the daily check, Check Now's answer and its window (main.rs gives it; the tests leave it out,
+    /// so none asks GitHub).
+    updater: Option<crate::update::window::Updater>,
 }
 
 impl MainWindow {
@@ -200,6 +203,7 @@ impl MainWindow {
             queued: None,
             columns_fitted: false,
             column_drag: None,
+            updater: None,
         }
     }
 
@@ -229,6 +233,12 @@ impl MainWindow {
     /// The engine the add windows use.
     pub fn with_manager(mut self, manager: Manager) -> MainWindow {
         self.manager = Some(manager);
+        self
+    }
+
+    /// The app's Software Update (main.rs only).
+    pub fn with_updater(mut self, updater: crate::update::window::Updater) -> MainWindow {
+        self.updater = Some(updater);
         self
     }
 
@@ -1665,6 +1675,26 @@ impl MainWindow {
         let mut actions = Vec::new();
         let opened = self.windows.len() > self.windows_shown;
         let drop_words = self.drop_words();
+        if let (Some(updater), Some(manager)) = (self.updater.as_mut(), self.manager.as_ref())
+            && updater.frame(ctx, manager, on_top) == Some(crate::update::window::UpdateAction::Quit)
+        {
+            self.queued = Some(Command::Quit);
+        }
+        // Settings shows a check under way and the newer version found.
+        if let Some(updater) = &self.updater {
+            use crate::update::window::State;
+            let checking = matches!(updater.state, State::Checking);
+            let newer = match &updater.state {
+                State::Available(r) | State::AskPause(r) => Some(r.version.clone()),
+                _ => updater.offered().map(str::to_string),
+            };
+            for open in &mut self.windows {
+                if let Kind::Settings(w) = &mut open.kind {
+                    w.checking = checking;
+                    w.newer = newer.clone();
+                }
+            }
+        }
         for (i, open) in self.windows.iter_mut().enumerate() {
             if let Some(a) = open.show(ctx, on_top, drop_words, quit) {
                 actions.push((i, a));
@@ -1698,6 +1728,11 @@ impl MainWindow {
                 Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
                 Action::AddLinks(links) => self.add_links(links),
                 Action::Quit => self.queued = Some(Command::Quit),
+                Action::CheckForUpdates => {
+                    if let (Some(updater), Some(manager)) = (self.updater.as_mut(), self.manager.as_ref()) {
+                        updater.check_now(ctx, manager);
+                    }
+                }
             }
         }
         self.windows_shown = self.windows.len();
