@@ -152,7 +152,7 @@ pub fn detail_of(row: Row, segments: Vec<hd_core::segments::Segment>, speed_limi
             .iter()
             .filter(|s| s.owner.is_some())
             .enumerate()
-            .map(|(i, s)| ConnInfo { id: i, source: if i == 1 { mirror.clone() } else { row.url.clone() }, start: s.start, end: s.end, pos: s.pos, bytes: s.pos - s.start, speed: 3_000_000 + 400_000 * i as u64, state: "Downloading".into() })
+            .map(|(i, s)| ConnInfo { id: i, source: if i == 1 { mirror.clone() } else { row.url.clone() }, start: s.start, end: s.end, pos: s.pos, bytes: s.pos - s.start, speed: 3_000_000 + 400_000 * i as u64, state: hd_core::language::text("connection.downloading") })
             .collect()
     } else {
         Vec::new()
