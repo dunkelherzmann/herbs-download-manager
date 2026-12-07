@@ -1,0 +1,48 @@
+- [ ] **A damaged list stops the app from starting** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `downloads.json` is read with `from_slice(...)?` (core/src/manager.rs), and any error makes the app print to stderr and exit; on Windows there is no console, so the app never appears. The list, `queue.json`, `settings.json` and each download's resume state are written as a temporary file then renamed, with no sync of the temporary file, so a power cut can leave a zero-length file; a `settings.json` that fails to read becomes the defaults and the next save overwrites it. Fix: sync before the rename, keep one `.bak`, and when the list can't be read set it aside and say so instead of exiting.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Two launches at once can run two apps over the same list** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). No single-instance lock: the app pings `control.json` and starts serving only after `Manager::open`, and `open_app` (core/src/control.rs) has the same ping-then-start race. Two right-click Download Now clicks while the app is closed start two apps; both write `downloads.json`, the last save wins and downloads vanish. Fix: a lock file held by the running app; a launch that loses hands its command to the one that holds it.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop. C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Android: Only on Wi-Fi loses downloads in the background** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Downloads held for Wi-Fi are kept in memory only, so if the process dies while waiting nothing resumes. Off Wi-Fi the service stops; back on Wi-Fi with the app in the background, Android 12+ refuses to start it again, so the download runs unprotected and can be killed mid-file. "On Wi-Fi" means any Wi-Fi or Ethernet network, so a Wi-Fi without internet beside mobile data downloads over mobile data. Fix: keep the service while anything is held for Wi-Fi, store the held ids, and test the active, validated network.
+  - [ ] Android
+- [ ] **Retry-After is ignored** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A 429 or 503 is always retried after a fixed 60 s (core/src/transfer.rs `refusal_wait`). `503 Retry-After: 300` is retried at 60 s and 120 s, which can extend a ban; `Retry-After: 2` idles 58 s for nothing. Fix: honour Retry-After in seconds or as an HTTP date, capped at 5 minutes.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A non-ASCII Content-Disposition name is dropped** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The header is read with `to_str()` (core/src/http.rs), which fails on any byte above 127, so a raw UTF-8 `filename="Résumé.pdf"` on `/dl.php?id=3` is saved as `dl.php`; `filename*=ISO-8859-1''caf%E9.txt` is decoded as UTF-8 and comes out as `caf�.txt`. Fix: read the bytes as UTF-8, else Latin-1, and honour the charset `filename*` names.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Finishing overwrites a file that appeared meanwhile, and the rename gets one try** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Only the `.hdpart` name is reserved, so the final rename replaces whatever another program saved under that name during the download, and a failed rename fails the download. On Windows, Defender or the indexer briefly holding the finished file fails a complete 8 GB download. Fix: check the name again at the finish and number it if taken; retry the rename, with a copy as the fallback.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Windows: part files aren't sparse** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The part file is set to its full size, then the second connection writes at the halfway mark; NTFS fills everything before that write with zeros, so a 20 GB download sits at 0% while the disk writes 10 GB of zeros. Fix: mark large part files sparse, and clear the mark at the finish.
+  - [ ] Windows
+- [ ] **Lifting a speed limit doesn't wake connections already sleeping** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `take()` (core/src/limit.rs) returns a wait fixed when it was called, and the connection sleeps it out; changing the rate resets only the budget. At a 1 KB/s limit, 8 connections with 16 KB chunks build minutes of waiting that outlast removing the limit. Fix: wake sleeping connections when the rate changes and count their wait again at the new rate.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Failures are silent** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Desktop: only a finished download is announced, one notification per file, so Add Links with 200 files gives 200 notifications and a download that fails while the window is hidden gives none. Android: only finished downloads are announced, and the group has no summary, so Android mutes some; notification permission is asked once ever, and a "Don't allow" leaves no message and no way back. Fix: one summary of finished and failed per batch; failed downloads announced; on Android a group summary and a way to the system's notification settings when they are off.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android: no wake lock and no Wi-Fi lock while downloading** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The manifest has no WAKE_LOCK and nothing takes either lock, so with the screen off Wi-Fi power saving can slow long downloads (not measured on a device). Fix: hold a partial wake lock and a Wi-Fi lock from the first download to the last.
+  - [ ] Android
+- [ ] **Add-on: Firefox containers get the default container's cookies** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `cookies.getAll({ url })` is called without `storeId` (extension/background.js), so a download from a Multi-Account Containers tab is sent with the wrong session and a login page or a 403 is saved as the file. Fix: pass the tab's `cookieStoreId`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

@@ -1,0 +1,22 @@
+- [ ] **Rules for which downloads to take over.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (by file type, site and browser).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **A pop-up of downloads on the browser toolbar.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (the add-on's toolbar button lists the app's downloads and controls them).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Torrents, and unpacking archives.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (torrents and magnet links; unpacking finished archives).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Proxy setup scripts (PAC) and secure DNS (DNS over HTTPS).** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android: opening links and magnet links that other apps hand over.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (http(s) links, `magnet:` and `.torrent`, so a browser's Open with lands in the app).
+  - [ ] Android
+- [ ] **Android: an exact-time scheduler.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (a start time kept with an exact alarm).
+  - [ ] Android
