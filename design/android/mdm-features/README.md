@@ -42,7 +42,7 @@ running text, lower case (`../phone/layout.md`).
 
 ## What didn't fit, and what wasn't looked at
 
-- **The scheduler's line** now uses the spec's words (an hour late, or at the next open), which match Android's page
+- **The scheduler's line** uses the spec's words (an hour late, or at the next open), which match Android's page
   on inexact alarms (fnd_5).
 - **Settings ▸ Scheduler** is groups of one Settings list on the phone, not pages. The pictures scroll
   the list to them.
