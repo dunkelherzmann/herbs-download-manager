@@ -18,7 +18,11 @@ fn folder(name: &str) -> common::Scratch {
 
 /// A list whose downloads give up at the first refusal (S6 is 0), with Q5 on, `times` rounds `wait` minutes apart.
 fn open(dir: &std::path::Path, times: u32, wait: u32) -> Manager {
-    let tuning = Tuning { retry_delays: vec![Duration::from_millis(50)], refusal_wait: Duration::from_millis(50), ..Tuning::default() };
+    open_tuned(dir, times, wait, Tuning::default())
+}
+
+fn open_tuned(dir: &std::path::Path, times: u32, wait: u32, tuning: Tuning) -> Manager {
+    let tuning = Tuning { retry_delays: vec![Duration::from_millis(50)], refusal_wait: Duration::from_millis(50), ..tuning };
     let m = Manager::open_with(dir, tuning).unwrap();
     let mut settings = m.settings();
     settings.retries = 0;
@@ -85,15 +89,18 @@ fn a_busy_server_is_retried_after_the_wait_and_a_missing_file_is_not() {
     let footer = m.queue_text().unwrap_or_default();
     assert!(footer.starts_with("Queue done · 2 failed, 1 to retry · retry 1 of 3 in "), "{footer}");
     assert!(footer.ends_with("5:00") || footer.ends_with("4:59"), "{footer}");
-    assert!(status_text(&m, busy_id).starts_with("Failed · retry 1 of 3 in "), "{}", status_text(&m, busy_id));
+    let row = status_text(&m, busy_id);
+    assert!(row.starts_with("Failed · retry 1 of 3 in ") && (row.ends_with("5:00") || row.ends_with("4:59")), "{row}");
     assert_eq!(status_text(&m, gone_id), "Failed (404 Not Found)", "a missing file isn't retried");
 
     serve(&s, "/busy.bin");
     look(&m, 4 * 60);
     assert!(failed(&m, busy_id), "the round waits Q7");
+    let gone_asked = s.stats("/gone.bin").requests;
     look(&m, 60);
     wait_until("the busy file downloaded in round 1", || status(&m, busy_id) == Status::Finished);
     assert!(failed(&m, gone_id), "the missing file stays failed");
+    assert_eq!(s.stats("/gone.bin").requests, gone_asked, "the missing file isn't asked for in the round");
     look(&m, 1);
     assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "the queue is done after the last round");
     assert_eq!(m.queue_text().unwrap_or_default(), "Queue running, then sleeps");
@@ -150,6 +157,97 @@ fn stop_queue_stop_all_and_stop_retrying_end_the_rounds() {
         look(&m, 3600);
         assert!(failed(&m, id), "{name}: no round runs later");
     }
+}
+
+#[test]
+fn stop_retrying_during_a_round_is_not_undone_when_that_round_fails() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    busy(&s, "/a.bin");
+    busy(&s, "/b.bin");
+    let dir = folder("stop-in-round");
+    let m = open(&dir, 3, 5);
+    let mut settings = m.settings();
+    settings.downloads_at_once = 1;
+    m.set_settings(settings);
+    let a = add(&m, &dir, s.url("/a.bin"));
+    let b = add(&m, &dir, s.url("/b.bin"));
+    m.start_queue();
+    wait_until("both failed", || failed(&m, a) && failed(&m, b));
+    look(&m, 1);
+    // In round 1, a downloads slowly and b waits behind it, still busy, when the rounds end.
+    s.update("/a.bin", |f| {
+        f.max_connections = None;
+        f.rate = Some(1000);
+    });
+    let b_asked = s.stats("/b.bin").requests;
+    look(&m, 5 * 60);
+    wait_until("round 1 is under way", || status(&m, a) == Status::Downloading);
+    assert_eq!(status(&m, b), Status::Waiting, "b waits its turn in round 1");
+    m.stop_retrying();
+    wait_until("round 1 ended", || status(&m, a) == Status::Finished && failed(&m, b) && s.stats("/b.bin").requests > b_asked);
+    look(&m, 1);
+    assert_eq!(m.retry_due(), None, "no round after Stop Retrying");
+    assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "the queue is done");
+    look(&m, 3600);
+    assert!(failed(&m, b), "b stays failed");
+}
+
+#[test]
+fn turning_q5_off_while_the_queue_runs_doesnt_make_it_done() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let mut slow = MockFile::new(pattern(200_000, 3));
+    slow.rate = Some(20_000);
+    s.put("/slow.bin", slow);
+    let dir = folder("q5-off-running");
+    let m = open(&dir, 3, 5);
+    let id = add(&m, &dir, s.url("/slow.bin"));
+    m.start_queue();
+    wait_until("it is under way", || status(&m, id) == Status::Downloading);
+    let mut settings = m.settings();
+    settings.schedule.retry.on = false;
+    m.set_settings(settings);
+    assert_eq!(m.take_queue_done(), None, "Q4 doesn't run while a download does");
+    m.pause_all();
+}
+
+#[test]
+fn with_q5_off_a_failed_download_gets_no_round() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    busy(&s, "/busy.bin");
+    let dir = folder("q5-off");
+    let m = open(&dir, 3, 5);
+    let mut settings = m.settings();
+    settings.schedule.retry.on = false;
+    m.set_settings(settings);
+    let id = add(&m, &dir, s.url("/busy.bin"));
+    m.start_queue();
+    wait_until("it failed", || failed(&m, id));
+    look(&m, 1);
+    assert_eq!(m.retry_due(), None);
+    assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "the queue is done at once");
+}
+
+#[test]
+fn a_round_kept_from_before_q5_was_turned_off_ends() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let (dir, m, id) = one_due("q5-off-kept", &s, 3);
+    assert!(m.quit(Duration::from_secs(10)));
+    drop(m);
+    // settings.json says Q5 is off, but queue.json still holds the round (written by another copy, or by hand).
+    let path = dir.join("settings.json");
+    let mut json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    json["schedule"]["retry"]["on"] = serde_json::Value::Bool(false);
+    std::fs::write(&path, json.to_string()).unwrap();
+    let m = Manager::open_with(&dir, Tuning::default()).unwrap();
+    look(&m, 1);
+    assert_eq!(m.retry_due(), None, "the round ends");
+    assert!(status_text(&m, id).starts_with("Failed (503"), "{}", status_text(&m, id));
+    look(&m, 3600);
+    assert!(failed(&m, id), "no round runs");
 }
 
 #[test]

@@ -1520,7 +1520,7 @@ impl Manager {
     pub fn stop_queue(&self) {
         self.set_queue(|q| {
             q.running = false;
-            q.retry.clear();
+            retry::end(&mut q.retry);
         });
     }
 
@@ -1544,7 +1544,7 @@ impl Manager {
         let q = {
             let mut q = self.inner.queue.lock().unwrap();
             let waiting = retry::next(&q.retry).is_some();
-            q.retry.clear();
+            retry::end(&mut q.retry);
             if waiting && q.running {
                 q.done = true;
             }
@@ -1699,6 +1699,12 @@ impl Manager {
         // in the queue.
         let due = {
             let mut q = self.inner.queue.lock().unwrap();
+            // Q5 off with a round still due (a queue.json kept from before it was turned off): the rounds end.
+            if !schedule.retry.on && retry::next(&q.retry).is_some() {
+                retry::end(&mut q.retry);
+                let saved = q.clone();
+                self.save_queue(&saved);
+            }
             let due = if q.running && !q.quitting && schedule.retry.on { retry::take_due(&mut q.retry, now) } else { Vec::new() };
             (!due.is_empty()).then(|| (due, q.clone()))
         };

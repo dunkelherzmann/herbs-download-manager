@@ -50,6 +50,15 @@ pub(super) fn next(rounds: &Rounds) -> Option<(i64, u32)> {
     Some((due, number))
 }
 
+/// The rounds end (Stop Retrying, Stop Queue, Q5 off): no round is due, and a download whose run is still going
+/// when they end gets none when it fails again; it leaves the rounds when it finishes, or is resumed, restarted or
+/// deleted.
+pub(super) fn end(rounds: &mut Rounds) {
+    for round in rounds.values_mut() {
+        *round = Round { made: u32::MAX, due: None };
+    }
+}
+
 /// Brings every due round forward to `now` (Retry Now).
 pub(super) fn bring_forward(rounds: &mut Rounds, now: i64) {
     for round in rounds.values_mut() {
@@ -68,6 +77,17 @@ pub(super) fn minutes_seconds(seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ended_rounds_are_never_planned_again() {
+        let mut rounds = Rounds::new();
+        rounds.insert(1, Round { made: 0, due: Some(50) });
+        rounds.insert(2, Round { made: 1, due: None });
+        end(&mut rounds);
+        assert_eq!(next(&rounds), None);
+        assert!(!plan(&mut rounds, |_| true, 10, 100));
+        assert_eq!(next(&rounds), None);
+    }
 
     #[test]
     fn a_round_is_planned_only_for_failed_downloads_with_rounds_left() {
