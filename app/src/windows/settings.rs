@@ -1,21 +1,25 @@
-//! Settings (design/desktop/settings.png, layout.md "Settings"): one window, each change applied at once, no OK;
-//! groups under small headings.
+//! Settings (design/desktop/pelican-features, settings-*.png; layout.md "Settings"): one window of six pages chosen
+//! in a segmented row, each change applied at once, no OK. The window is as tall as the page shown.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use egui::{Align, Layout, RichText, Ui, vec2};
 use hd_core::manager::Manager;
-use hd_core::schedule::WhenDone;
-use hd_core::settings::{Settings, WhenFileExists};
+use hd_core::schedule::{RETRY_TIMES, RETRY_WAITS, WhenDone};
+use hd_core::settings::{Settings, TakeoverMode, WhenFileExists};
 
 use crate::text::{fill, settings as t};
 use crate::{theme, widgets};
 
-/// As the mockup draws it, so every group shows without scrolling.
-pub const SIZE: egui::Vec2 = vec2(640.0, 826.0);
+/// The width the mockups draw, and the tallest page's height (Queue), so the window opened at any page fits it.
+pub const SIZE: egui::Vec2 = vec2(680.0, 560.0);
 const LABEL: f32 = 170.0;
 const SUMMARY_COLUMN: f32 = 220.0;
 const TICK_COLUMN: f32 = 150.0;
+/// The sites list's box: its width and the height of the rows it shows without scrolling.
+const SITES_WIDTH: f32 = 340.0;
+const SITES_HEIGHT: f32 = 150.0;
 
 const EXISTS: [(&str, WhenFileExists); 4] = [
     (t::EXISTS_ASK, WhenFileExists::Ask),
@@ -25,23 +29,106 @@ const EXISTS: [(&str, WhenFileExists); 4] = [
 ];
 const DONE: [(&str, WhenDone); 4] =
     [(t::DONE_NOTHING, WhenDone::Nothing), (t::DONE_QUIT, WhenDone::Quit), (t::DONE_SLEEP, WhenDone::Sleep), (t::DONE_SHUT_DOWN, WhenDone::ShutDown)];
+const TAKEOVER: [(&str, TakeoverMode); 2] = [(t::ALL_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE, TakeoverMode::Only)];
+
+/// Settings' pages, in the order of their row (P1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    General,
+    Downloads,
+    Connections,
+    Queue,
+    Streams,
+    Browser,
+}
+
+impl Page {
+    pub const ALL: [Page; 6] = [Page::General, Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::General => t::PAGE_GENERAL,
+            Page::Downloads => t::PAGE_DOWNLOADS,
+            Page::Connections => t::PAGE_CONNECTIONS,
+            Page::Queue => t::PAGE_QUEUE,
+            Page::Streams => t::PAGE_STREAMS,
+            Page::Browser => t::PAGE_BROWSER,
+        }
+    }
+
+    fn hover(self) -> &'static str {
+        match self {
+            Page::General => t::PAGE_GENERAL_HOVER,
+            Page::Downloads => t::PAGE_DOWNLOADS_HOVER,
+            Page::Connections => t::PAGE_CONNECTIONS_HOVER,
+            Page::Queue => t::PAGE_QUEUE_HOVER,
+            Page::Streams => t::PAGE_STREAMS_HOVER,
+            Page::Browser => t::PAGE_BROWSER_HOVER,
+        }
+    }
+}
+
+/// Open at login as Settings sees it: whether this copy may (not a test copy), what the system has, and how to change
+/// it. The tests give their own, so no test ever writes a real login entry.
+pub struct Login {
+    pub allowed: bool,
+    pub on: bool,
+    pub set: fn(bool) -> Result<(), String>,
+}
+
+impl Login {
+    /// This copy's, read from the system each time Settings opens (an entry turned off in the system's settings shows off).
+    pub fn system() -> Login {
+        use crate::desktop_native::login;
+        Login { allowed: login::allowed(), on: login::opens_at_login(), set: login::set_open_at_login }
+    }
+}
+
+/// A site being typed in the sites list (P5): its row (one past the last for a new one) and its text.
+struct Editing {
+    row: usize,
+    text: String,
+    /// Focused once, when it starts.
+    focused: bool,
+}
 
 pub struct SettingsWindow {
     manager: Manager,
     data_dir: PathBuf,
     pub s: Settings,
+    pub page: Page,
     limit_on: bool,
     limit_text: String,
     limit_mb: bool,
     start_text: String,
     stop_text: String,
-    /// The last thing that went wrong (the extension folder), shown under its row.
+    login: Login,
+    /// Open at login's answer, from the thread that changes it (the Flatpak's portal may ask first).
+    login_answer: Arc<Mutex<Option<Result<bool, String>>>>,
+    login_busy: bool,
+    /// The sites list's selected row and the row being typed.
+    selected: Option<usize>,
+    editing: Option<Editing>,
+    /// Check Now was pressed: the main window takes it (`take_check_now`) and asks GitHub.
+    check_now: bool,
+    /// Set by the main window each frame: a check is under way, and the newer version found (None: none newer).
+    pub checking: bool,
+    pub newer: Option<String>,
+    /// The last thing that went wrong (the extension folder, open at login), shown under its row.
     pub error: Option<String>,
+    /// The page's content height in the last frame, for the window's height.
+    content: f32,
 }
 
 impl SettingsWindow {
     pub fn new(manager: Manager, data_dir: PathBuf) -> SettingsWindow {
-        let s = manager.settings();
+        SettingsWindow::with_login(manager, data_dir, Login::system())
+    }
+
+    pub fn with_login(manager: Manager, data_dir: PathBuf, login: Login) -> SettingsWindow {
+        let mut s = manager.settings();
+        s.open_at_login = login.on;
         let (limit_on, limit_text, limit_mb) = match s.speed_limit {
             Some(l) => {
                 let mb = l >= 1_000_000 && l % 100_000 == 0;
@@ -59,11 +146,21 @@ impl SettingsWindow {
             stop_text: time(s.schedule.stop, 7 * 60),
             manager,
             data_dir,
+            page: Page::General,
             limit_on,
             limit_text,
             limit_mb,
             s,
+            login,
+            login_answer: Arc::default(),
+            login_busy: false,
+            selected: None,
+            editing: None,
+            check_now: false,
+            checking: false,
+            newer: None,
             error: None,
+            content: 0.0,
         }
     }
 
@@ -71,25 +168,116 @@ impl SettingsWindow {
         self.manager.set_settings(self.s.clone());
     }
 
+    /// Whether Check Now was pressed since the last call: the main window asks GitHub (its Software Update window).
+    pub fn take_check_now(&mut self) -> bool {
+        std::mem::take(&mut self.check_now)
+    }
+
+    /// The window's size for the page shown: as tall as its content, never shorter than a page's least.
+    pub fn size(&self) -> egui::Vec2 {
+        let margins = 32.0;
+        vec2(SIZE.x, (self.content + margins).max(200.0).ceil())
+    }
+
     /// Returns how much taller its content is than the window (0 when it fits).
     pub fn ui(&mut self, ui: &mut Ui) -> f32 {
+        self.login_answered();
         let before = self.s.clone();
+        let top = ui.cursor().top();
+        ui.horizontal(|ui| {
+            ui.add_space(((ui.available_width() - page_row_width(ui)) / 2.0).max(0.0));
+            page_row(ui, &mut self.page);
+        });
+        ui.add_space(6.0);
+        ui.separator();
         let out = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
-            self.downloads(ui);
-            self.connections(ui);
-            self.scheduler(ui);
-            self.streams(ui);
-            self.browser(ui);
+            ui.add_space(6.0);
+            match self.page {
+                Page::General => self.general(ui),
+                Page::Downloads => self.downloads(ui),
+                Page::Connections => self.connections(ui),
+                Page::Queue => self.queue(ui),
+                Page::Streams => self.streams(ui),
+                Page::Browser => self.browser(ui),
+            }
         });
         if self.s != before {
             self.save();
         }
+        self.content = out.inner_rect.top() - top + out.content_size.y;
         (out.content_size.y - out.inner_rect.height()).max(0.0)
     }
 
+    fn general(&mut self, ui: &mut Ui) {
+        row(ui, t::START, |ui| {
+            let hover = if self.login.allowed { t::OPEN_AT_LOGIN_HOVER } else { t::OPEN_AT_LOGIN_TEST_COPY };
+            let mut on = self.s.open_at_login;
+            let tick = ui.add_enabled(self.login.allowed && !self.login_busy, widgets::Tick::new(&mut on, t::OPEN_AT_LOGIN));
+            if tick.on_hover_text(hover).on_disabled_hover_text(hover).changed() {
+                self.set_login(ui.ctx(), on);
+            }
+        });
+        row(ui, t::NOTIFICATIONS, |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.notify_when_finished, t::NOTIFY)).on_hover_text(t::NOTIFY_HOVER);
+        });
+        row(ui, t::CLIPBOARD, |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.watch_clipboard, t::WATCH_CLIPBOARD)).on_hover_text(t::WATCH_CLIPBOARD_HOVER);
+        });
+        ui.add_space(4.0);
+        row(ui, t::UPDATES, |ui| {
+            ui.allocate_ui_with_layout(vec2(TICK_COLUMN + 30.0, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_width(TICK_COLUMN + 30.0);
+                ui.add(widgets::Tick::new(&mut self.s.updates.check, t::CHECK_UPDATES)).on_hover_text(t::CHECK_UPDATES_HOVER);
+            });
+            let button = ui.add_enabled(!self.checking, egui::Button::new(t::CHECK_NOW).min_size(widgets::BUTTON_SIZE));
+            if button.on_hover_text(t::CHECK_NOW_HOVER).on_disabled_hover_text(t::CHECK_NOW_HOVER).clicked() {
+                self.check_now = true;
+            }
+            if self.checking {
+                widgets::dim(ui, t::CHECKING);
+            }
+        });
+        let line = last_checked(self.s.updates.last_checked, chrono::Local::now(), crate::VERSION, self.newer.as_deref());
+        row(ui, "", |ui| {
+            ui.label(RichText::new(line).size(11.0).color(theme::of(ui).secondary));
+        });
+        if let Some(e) = &self.error {
+            row(ui, "", |ui| {
+                ui.label(RichText::new(e).color(theme::of(ui).danger));
+            });
+        }
+    }
+
+    /// Changes open at login off the window's thread (the Flatpak's portal may ask the user first).
+    fn set_login(&mut self, ctx: &egui::Context, on: bool) {
+        self.login_busy = true;
+        self.s.open_at_login = on;
+        let (answer, set, ctx) = (self.login_answer.clone(), self.login.set, ctx.clone());
+        std::thread::spawn(move || {
+            let result = set(on).map(|()| on);
+            *answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Open at login's answer: kept as set, or put back with why under it.
+    fn login_answered(&mut self) {
+        let Some(answer) = self.login_answer.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+        self.login_busy = false;
+        match answer {
+            Ok(on) => {
+                self.s.open_at_login = on;
+                self.error = None;
+            }
+            Err(e) => {
+                self.s.open_at_login = !self.s.open_at_login;
+                self.error = Some(format!("{}: {e}", t::OPEN_AT_LOGIN_FAILED));
+            }
+        }
+    }
+
     fn downloads(&mut self, ui: &mut Ui) {
-        heading(ui, t::DOWNLOADS);
         row(ui, t::SAVE_TO, |ui| {
             let folder = self.s.save_to.clone().map(PathBuf::from).unwrap_or_else(crate::downloads_folder);
             let text = crate::list::tilde(&folder, crate::list::home().as_deref());
@@ -116,10 +304,8 @@ impl SettingsWindow {
             }
         });
         for (on, label, hover) in [
-            (&mut self.s.notify_when_finished, t::NOTIFY, t::NOTIFY_HOVER),
             (&mut self.s.keep_server_date, t::SERVER_DATE, t::SERVER_DATE_HOVER),
             (&mut self.s.look_for_checksum_files, t::CHECKSUM_FILES, t::CHECKSUM_FILES_HOVER),
-            (&mut self.s.watch_clipboard, t::WATCH_CLIPBOARD, t::WATCH_CLIPBOARD_HOVER),
         ] {
             row(ui, "", |ui| {
                 ui.add(widgets::Tick::new(on, label)).on_hover_text(hover);
@@ -128,19 +314,8 @@ impl SettingsWindow {
     }
 
     fn connections(&mut self, ui: &mut Ui) {
-        heading(ui, t::CONNECTIONS);
-        let numbers = |ui: &mut Ui, id: &str, label: &str, hover: &str, value: &mut u32, low: u32, high: u32| {
-            row(ui, label, |ui| {
-                let names: Vec<String> = (low..=high).map(|n| n.to_string()).collect();
-                let mut i = (*value).clamp(low, high).saturating_sub(low) as usize;
-                if combo(ui, id, label, hover, &mut i, &names, 60.0) {
-                    *value = low + i as u32;
-                }
-            });
-        };
         numbers(ui, "per-download", t::PER_DOWNLOAD, t::PER_DOWNLOAD_HOVER, &mut self.s.connections, 1, 32);
         numbers(ui, "per-server", t::PER_SERVER, t::PER_SERVER_HOVER, &mut self.s.connections_per_server, 1, 32);
-        numbers(ui, "at-once", t::AT_ONCE, t::AT_ONCE_HOVER, &mut self.s.downloads_at_once, 1, 10);
         row(ui, t::SPEED_LIMIT, |ui| {
             let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, t::LIMIT_TO)).on_hover_text(t::LIMIT_TO_HOVER).changed();
             ui.add_enabled_ui(self.limit_on, |ui| {
@@ -173,7 +348,8 @@ impl SettingsWindow {
         });
     }
 
-    fn scheduler(&mut self, ui: &mut Ui) {
+    fn queue(&mut self, ui: &mut Ui) {
+        numbers(ui, "at-once", t::AT_ONCE, t::AT_ONCE_HOVER, &mut self.s.downloads_at_once, 1, 10);
         heading(ui, t::SCHEDULER);
         for start in [true, false] {
             let (label, hover, name) = if start { (t::START_AT, t::START_HOVER, t::START_TIME) } else { (t::STOP_AT, t::STOP_HOVER, t::STOP_TIME) };
@@ -215,10 +391,35 @@ impl SettingsWindow {
                 self.s.schedule.when_done = DONE[i].1;
             }
         });
+        heading(ui, t::FAILED);
+        let retry = &mut self.s.schedule.retry;
+        row(ui, "", |ui| {
+            ui.add(widgets::Tick::new(&mut retry.on, t::RETRY_FAILED)).on_hover_text(t::RETRY_FAILED_HOVER);
+        });
+        let on = retry.on;
+        let dimmed = |hover: &str| if on { hover.to_string() } else { format!("{hover}. {}", t::RETRY_DIMMED) };
+        row_dim(ui, t::RETRY_UP_TO, !on, |ui| {
+            ui.add_enabled_ui(on, |ui| {
+                let names: Vec<String> = RETRY_TIMES.map(|n| n.to_string()).collect();
+                let mut i = retry.times.clamp(*RETRY_TIMES.start(), *RETRY_TIMES.end()).saturating_sub(*RETRY_TIMES.start()) as usize;
+                if combo(ui, "retry-times", t::RETRY_UP_TO, &dimmed(t::RETRY_UP_TO_HOVER), &mut i, &names, 60.0) {
+                    retry.times = RETRY_TIMES.start() + i as u32;
+                }
+                ui.label(t::TIMES);
+            });
+        });
+        row_dim(ui, t::RETRY_WAIT, !on, |ui| {
+            ui.add_enabled_ui(on, |ui| {
+                let names: Vec<String> = RETRY_WAITS.iter().map(|m| minutes(*m)).collect();
+                let mut i = RETRY_WAITS.iter().position(|m| *m == retry.wait_minutes).unwrap_or(2);
+                if combo(ui, "retry-wait", t::RETRY_WAIT, &dimmed(t::RETRY_WAIT_HOVER), &mut i, &names, 110.0) {
+                    retry.wait_minutes = RETRY_WAITS[i];
+                }
+            });
+        });
     }
 
     fn streams(&mut self, ui: &mut Ui) {
-        heading(ui, t::STREAMS);
         let qualities: Vec<Option<u32>> = std::iter::once(None).chain(hd_core::media::QUALITIES.iter().copied().map(Some)).collect();
         row(ui, t::QUALITY, |ui| {
             let names: Vec<String> = qualities.iter().map(|q| q.map(|q| format!("{q}p")).unwrap_or_else(|| t::HIGHEST.into())).collect();
@@ -259,7 +460,16 @@ impl SettingsWindow {
     }
 
     fn browser(&mut self, ui: &mut Ui) {
-        heading(ui, t::BROWSER);
+        row(ui, t::TAKE_OVER, |ui| {
+            let mut i = TAKEOVER.iter().position(|(_, m)| *m == self.s.takeover.mode).unwrap_or(0);
+            if combo(ui, "takeover", t::TAKE_OVER, t::TAKE_OVER_HOVER, &mut i, &TAKEOVER.map(|m| m.0.to_string()), 200.0) {
+                self.s.takeover.mode = TAKEOVER[i].1;
+            }
+        });
+        row(ui, "", |ui| {
+            ui.vertical(|ui| self.sites(ui));
+        });
+        ui.add_space(6.0);
         row(ui, t::EXTENSION, |ui| {
             ui.vertical(|ui| {
                 if ui.add(egui::Button::new(t::SHOW_EXTENSION).min_size(widgets::BUTTON_SIZE)).on_hover_text(t::SHOW_EXTENSION_HOVER).clicked() {
@@ -271,13 +481,212 @@ impl SettingsWindow {
                     }
                 }
                 let color = theme::of(ui).secondary;
-                ui.label(RichText::new(t::EXTENSION_HELP).color(color));
+                ui.label(RichText::new(t::EXTENSION_HELP).size(11.0).color(color));
                 if let Some(e) = &self.error {
                     ui.label(RichText::new(e).color(theme::of(ui).danger));
                 }
             });
         });
     }
+
+    /// The sites list (P5): a box of sites, one selected, a double-clicked or new one typed in place; + and − under it.
+    fn sites(&mut self, ui: &mut Ui) {
+        let p = theme::of(ui);
+        let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+        let mut finish = false;
+        egui::Frame::new().stroke(stroke).fill(p.content).corner_radius(4).inner_margin(egui::Margin::same(3)).show(ui, |ui| {
+            ui.set_width(SITES_WIDTH);
+            ui.set_height(SITES_HEIGHT);
+            egui::ScrollArea::vertical().id_salt("sites").auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let rows = self.s.takeover.sites.len() + usize::from(self.editing.as_ref().is_some_and(|e| e.row >= self.s.takeover.sites.len()));
+                if rows == 0 {
+                    let empty = if self.s.takeover.mode == TakeoverMode::Only { t::NO_SITES_ONLY } else { t::NO_SITES_ALL };
+                    ui.add_space(6.0);
+                    ui.add(egui::Label::new(RichText::new(empty).color(p.secondary)).wrap());
+                }
+                for i in 0..rows {
+                    if let Some(editing) = self.editing.as_mut().filter(|e| e.row == i) {
+                        let bad = !editing.text.trim().is_empty() && !is_site(&editing.text);
+                        let mut edit = egui::TextEdit::singleline(&mut editing.text).desired_width(f32::INFINITY);
+                        if bad {
+                            edit = edit.text_color(p.danger);
+                        }
+                        let field = widgets::field(ui, edit, t::SITE_FIELD);
+                        if !editing.focused {
+                            field.request_focus();
+                            editing.focused = true;
+                        }
+                        finish = field.lost_focus();
+                        continue;
+                    }
+                    let site = self.s.takeover.sites[i].clone();
+                    let on = self.selected == Some(i);
+                    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+                    if on {
+                        ui.painter().rect_filled(rect, 3.0, ui.visuals().selection.bg_fill);
+                    }
+                    let color = if on { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    ui.painter().text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, &site, font, color);
+                    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &site));
+                    let response = response.on_hover_text(t::SITE_HOVER);
+                    if response.double_clicked() {
+                        self.editing = Some(Editing { row: i, text: site, focused: false });
+                    } else if response.clicked() {
+                        self.selected = Some(i);
+                    }
+                }
+            });
+        });
+        if finish {
+            self.finish_site();
+        }
+        if self.editing.as_ref().is_some_and(|e| !e.text.trim().is_empty() && !is_site(&e.text)) {
+            ui.label(RichText::new(t::NOT_A_SITE).size(11.0).color(p.danger));
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let small = vec2(26.0, 22.0);
+            let add = ui.add(egui::Button::new("+").min_size(small));
+            add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t::ADD_SITE));
+            if add.on_hover_text(t::ADD_SITE_HOVER).clicked() && self.editing.is_none() {
+                self.editing = Some(Editing { row: self.s.takeover.sites.len(), text: String::new(), focused: false });
+                self.selected = None;
+            }
+            let can_remove = self.selected.is_some_and(|i| i < self.s.takeover.sites.len()) && self.editing.is_none();
+            let remove = ui.add_enabled(can_remove, egui::Button::new("−").min_size(small));
+            remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can_remove, t::REMOVE_SITE));
+            if remove.on_hover_text(t::REMOVE_SITE_HOVER).on_disabled_hover_text(t::REMOVE_SITE_HOVER).clicked()
+                && let Some(i) = self.selected.take()
+            {
+                self.s.takeover.sites.remove(i);
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new(t::SITES_HELP).size(11.0).color(p.secondary));
+        });
+    }
+
+    /// A typed site ends (Return, or clicked away): kept as a site, dropped when empty, left red to fix when it isn't one.
+    fn finish_site(&mut self) {
+        let Some(editing) = self.editing.take() else { return };
+        let text = editing.text.trim();
+        let sites = &mut self.s.takeover.sites;
+        if text.is_empty() {
+            if editing.row < sites.len() {
+                sites.remove(editing.row);
+            }
+            self.selected = None;
+            return;
+        }
+        if !is_site(text) {
+            self.editing = Some(Editing { focused: false, ..editing });
+            return;
+        }
+        let site = site_name(text);
+        if let Some(at) = sites.iter().position(|s| *s == site).filter(|at| *at != editing.row) {
+            if editing.row < sites.len() {
+                sites.remove(editing.row);
+            }
+            self.selected = Some(if at > editing.row && editing.row < sites.len() + 1 { at - 1 } else { at }.min(sites.len().saturating_sub(1)));
+            return;
+        }
+        if editing.row < sites.len() {
+            sites[editing.row] = site;
+            self.selected = Some(editing.row);
+        } else {
+            sites.push(site);
+            self.selected = Some(sites.len() - 1);
+        }
+    }
+}
+
+/// A typed site as the list keeps it: lower case, no `www.`, a whole link's site only (the rule of spec §13.1).
+pub fn site_name(text: &str) -> String {
+    let text = text.trim().to_lowercase();
+    let host = text.split_once("://").map_or(text.as_str(), |(_, rest)| rest);
+    let host = host.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+    let host = host.split(':').next().unwrap_or_default();
+    host.trim_start_matches("www.").trim_end_matches('.').to_string()
+}
+
+/// Whether a typed name is a site: two labels or more of letters, digits and hyphens (example.com, files.example.org).
+pub fn is_site(text: &str) -> bool {
+    let site = site_name(text);
+    let labels: Vec<&str> = site.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.chars().all(|c| c.is_alphanumeric() || c == '-'))
+        && labels.last().is_some_and(|tld| !tld.chars().all(|c| c.is_ascii_digit()) || labels.len() == 4)
+}
+
+/// "5 minutes", "1 minute".
+fn minutes(n: u32) -> String {
+    if n == 1 { t::MINUTE.to_string() } else { fill(t::MINUTES, &[("n", &n.to_string())]) }
+}
+
+/// The dim line under Updates (P3): when GitHub last answered, and what it said.
+pub fn last_checked(when: Option<i64>, now: chrono::DateTime<chrono::Local>, version: &str, newer: Option<&str>) -> String {
+    use chrono::TimeZone;
+    let Some(at) = when.and_then(|w| chrono::Local.timestamp_opt(w, 0).single()) else { return t::NOT_CHECKED.to_string() };
+    let time = at.format("%H:%M").to_string();
+    let day = at.date_naive();
+    let checked = if day == now.date_naive() {
+        fill(t::CHECKED_TODAY, &[("time", &time)])
+    } else if Some(day) == now.date_naive().pred_opt() {
+        fill(t::CHECKED_YESTERDAY, &[("time", &time)])
+    } else {
+        fill(t::CHECKED_ON, &[("date", &at.format("%-d %b").to_string()), ("time", &time)])
+    };
+    let state = match newer {
+        Some(v) => fill(t::NEWER_AVAILABLE, &[("version", v)]),
+        None => fill(t::UP_TO_DATE, &[("version", version)]),
+    };
+    format!("{checked} · {state}")
+}
+
+/// A page's button: as wide as its name in bold, so the row keeps its width whichever is chosen.
+fn page_width(ui: &Ui, page: Page) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    ui.painter().layout_no_wrap(page.title().to_string(), font, egui::Color32::WHITE).size().x * 1.08 + 20.0
+}
+
+/// The page row's width, to centre it: the buttons, the 2 between them and the frame's 2 each side.
+fn page_row_width(ui: &Ui) -> f32 {
+    Page::ALL.iter().map(|p| page_width(ui, *p)).sum::<f32>() + 2.0 * (Page::ALL.len() as f32 - 1.0) + 4.0
+}
+
+/// The pages as one row of joined buttons, as the Download window's tabs (layout.md: no native tab view).
+fn page_row(ui: &mut Ui, page: &mut Page) {
+    let p = theme::of(ui);
+    egui::Frame::new().fill(p.capsule).corner_radius(7).inner_margin(egui::Margin::same(2)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for each in Page::ALL {
+                let width = page_width(ui, each);
+                let on = *page == each;
+                let text = if on { theme::bold(RichText::new(each.title())) } else { RichText::new(each.title()) };
+                let chosen = if ui.visuals().dark_mode { p.capsule_on } else { p.content };
+                let button = egui::Button::new(text).min_size(vec2(width, 22.0)).corner_radius(5).fill(if on { chosen } else { egui::Color32::TRANSPARENT });
+                let response = ui.add(button);
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, each.title()));
+                if response.on_hover_text(each.hover()).clicked() {
+                    *page = each;
+                }
+            }
+        });
+    });
+}
+
+/// A row of numbers to pick from, `low` to `high`.
+fn numbers(ui: &mut Ui, id: &str, label: &str, hover: &str, value: &mut u32, low: u32, high: u32) {
+    row(ui, label, |ui| {
+        let names: Vec<String> = (low..=high).map(|n| n.to_string()).collect();
+        let mut i = (*value).clamp(low, high).saturating_sub(low) as usize;
+        if combo(ui, id, label, hover, &mut i, &names, 60.0) {
+            *value = low + i as u32;
+        }
+    });
 }
 
 /// "07:30" → minutes after midnight.
@@ -322,6 +731,20 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// A row whose label is dimmed with its control.
+fn row_dim(ui: &mut Ui, label: &str, dim: bool, add: impl FnOnce(&mut Ui)) {
+    if !dim {
+        return row(ui, label, add);
+    }
+    let id = egui::Id::unique("settings label column");
+    let width = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(LABEL).max(LABEL);
+    ui.horizontal(|ui| {
+        ui.set_min_height(ui.spacing().interact_size.y);
+        widgets::form_label_dim(ui, label, width);
+        add(ui);
+    });
+}
+
 /// A pop-up menu of `names`; true when another was chosen.
 fn combo(ui: &mut Ui, id: &str, name: &str, hover: &str, index: &mut usize, names: &[String], width: f32) -> bool {
     let before = *index;
@@ -348,5 +771,29 @@ mod tests {
         assert_eq!(super::parse_time(" 1:05 "), Some(65));
         assert_eq!(super::parse_time("24:00"), None);
         assert_eq!(super::parse_time("7"), None);
+    }
+
+    #[test]
+    fn a_typed_site_is_kept_as_its_site() {
+        use super::{is_site, site_name};
+        assert_eq!(site_name(" HTTPS://www.Example.com:8080/a?b "), "example.com");
+        assert_eq!(site_name("user@files.example.org/x"), "files.example.org");
+        for good in ["example.com", "files.example.org", "bücher.de", "www.example.com", "https://a-b.example.net/x"] {
+            assert!(is_site(good), "{good}");
+        }
+        for bad in ["", "nope", "not a site", "-a.com", "a..com", "example.123", "exa_mple.com"] {
+            assert!(!is_site(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_last_check_says_when_and_what_it_found() {
+        use chrono::TimeZone;
+        let now = chrono::Local.with_ymd_and_hms(2026, 12, 7, 15, 0, 0).unwrap();
+        let at = |h: u32, d: u32| chrono::Local.with_ymd_and_hms(2026, 12, d, h, 14, 0).unwrap().timestamp();
+        assert_eq!(super::last_checked(None, now, "0.2.31", None), "Not checked yet");
+        assert_eq!(super::last_checked(Some(at(9, 7)), now, "0.2.31", None), "Last checked today at 09:14 · up to date (0.2.31)");
+        assert_eq!(super::last_checked(Some(at(9, 6)), now, "0.2.31", Some("0.2.40")), "Last checked yesterday at 09:14 · 0.2.40 is available");
+        assert_eq!(super::last_checked(Some(at(9, 1)), now, "0.2.31", None), "Last checked on 1 Dec at 09:14 · up to date (0.2.31)");
     }
 }
