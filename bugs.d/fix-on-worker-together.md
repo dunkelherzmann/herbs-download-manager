@@ -1,0 +1,2 @@
+- [x] **A Linux emulator run held the emulator slot while it waited for the linux slot** (*asked by the Overlord* 2026-12-07). `android/scripts/on-worker.sh` took emulator-linux first and then waited inside it for linux, so the emulator sat idle and its estimate counted the wait as run time. Fixed: it asks `slot.py` for both together (`emulator-linux+linux`), so it holds neither while it waits and its clock starts once it has both.
+  - [x] Linux
