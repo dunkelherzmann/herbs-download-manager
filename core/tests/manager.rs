@@ -373,6 +373,21 @@ fn an_update_that_stops_at_once_lets_the_downloads_go_on_though_their_pause_hadn
 }
 
 #[test]
+fn an_update_that_stops_starts_only_what_it_paused() {
+    let data = pattern(MIB, 7);
+    let (_rt, s) = server(&data, None);
+    let dir = folder("update-only-its-own");
+    let m = Manager::open(&dir).unwrap();
+    let failed = m.add(new(s.url("/later.bin"), &dir, true));
+    wait(&m, failed, |s| matches!(s, Status::Failed(_)));
+    s.put("/later.bin", MockFile::new(data.clone()));
+    // Not one the update paused (it failed on its own): it stays failed.
+    m.resume_after_update(&[failed]);
+    std::thread::sleep(Duration::from_millis(800));
+    assert!(matches!(m.rows()[0].status, Status::Failed(_)), "{:?}", m.rows()[0].status);
+}
+
+#[test]
 fn a_download_without_ranges_says_it_cant_resume() {
     let data = pattern(8 * MIB, 8);
     let rt = tokio::runtime::Runtime::new().unwrap();

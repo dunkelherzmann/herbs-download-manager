@@ -1139,16 +1139,22 @@ impl Manager {
     }
 
     /// The update stopped (a failure, Cancel): the queue goes on, and so do the downloads `pause_for_update` paused,
-    /// unmarked. One whose pause hasn't landed yet (the update failed at once) starts again when it does.
+    /// unmarked. One whose pause hasn't landed yet (the update failed at once) starts again when it does; one that
+    /// failed meanwhile is left as it is.
     pub fn resume_after_update(&self, ids: &[u64]) {
         self.inner.queue.lock().unwrap().quitting = false;
+        let mut again = Vec::new();
         for slot in self.inner.slots.lock().unwrap().iter_mut().filter(|s| ids.contains(&s.entry.id)) {
-            slot.entry.resume_at_launch = false;
+            // Still marked: the pause `pause_for_update` asked for, landed or not; any other end unmarked it.
+            if !std::mem::take(&mut slot.entry.resume_at_launch) {
+                continue;
+            }
             if let Some(r) = &slot.running {
                 r.go_on.store(true, Ordering::SeqCst);
             }
+            again.push(slot.entry.id);
         }
-        self.resume(ids);
+        self.resume(&again);
         self.save();
         self.pump();
     }
@@ -1814,6 +1820,7 @@ impl Manager {
         let slots = self.inner.slots.lock().unwrap();
         for r in slots.iter().filter_map(|s| s.running.as_ref()) {
             r.to_queue.store(true, Ordering::SeqCst);
+            r.go_on.store(false, Ordering::SeqCst);
             r.control.pause();
         }
     }
