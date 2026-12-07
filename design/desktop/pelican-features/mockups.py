@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Rough mockups of the five features approved on 2026-12-07 (ideas seen in another download manager; nothing of
-its code or look): Settings in pages with Open at login, Check for updates, retry rounds and the sites list; the
-update window and its states; the main window's footer during retry rounds and with an update waiting.
+its code or look): Settings in pages with Open at login, Check for updates, retries and the sites list; the
+Software Update window and its alerts; the main window's footer while failed downloads wait for a retry and with an
+update waiting.
 
 Draws with ../mockups.py's helpers and greys, light (NAME.svg) and dark (NAME-dark.svg). Orange "P" numbers point
 to the rows of README.md here; plain numbers to ../references.md.
@@ -13,12 +14,19 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import mockups as base  # noqa: E402  (../mockups.py)
-from mockups import (LIGHT, DARK, Pic, tw, glyph, tbutton, button, field, popup, checkbox, segbar, menu,  # noqa: E402
-                     window, tip, dialog_window, sidebar, table_header, list_rows, toolbar_buttons, right_group,
-                     W, H, HDR, FOOT, SIDE, TB)
+from mockups import (LIGHT, DARK, Pic, tw, glyph, button, field, popup, checkbox, segbar, menu,  # noqa: E402
+                     tip, sidebar, table_header, list_rows, toolbar_buttons, right_group, win_buttons,
+                     W, H, HDR, FOOT, SIDE, TBH)
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 ICON = "../../../icon/icon.svg"
+
+# the words that differ per system (../layout.md, Words per system)
+WORDS = {
+    "mac": dict(where="in the Dock", folder="Show in Finder", ret="Return", cmd="⌘"),
+    "linux": dict(where="in the status area", folder="Show in Folder", ret="Enter", cmd="Ctrl+"),
+    "windows": dict(where="in the notification area", folder="Show in Folder", ret="Enter", cmd="Ctrl+"),
+}
 
 
 def wrap(s, size, width):
@@ -37,12 +45,105 @@ def icon(p, x, y, s):
     p.raw(f'<image href="{ICON}" x="{x}" y="{y}" width="{s}" height="{s}"/>')
 
 
+def frame(p, x, y, w, h, title, system="mac", fixed=True):
+    """A window with the smallest native title bar showing its name. A fixed-size dialog on Linux and Windows has
+    only the close button; the Mac keeps its three lights (zoom dimmed by the system)."""
+    c = p.c
+    tb = TBH[system]
+    rx = 10 if system == "mac" else 8
+    p.r(x, y, w, h, c["bg"], c["frame"], rx=rx)
+    p.raw(f'<path d="M{x} {y + tb} v{-tb + rx} a{rx} {rx} 0 0 1 {rx} -{rx} h{w - 2 * rx} a{rx} {rx} 0 0 1 {rx} {rx} '
+          f'v{tb - rx} Z" fill="{c["title"]}"/>')
+    p.l(x, y + tb, x + w, y + tb, c["line"])
+    if system == "windows":
+        icon(p, x + 9, y + 7, 16)
+        p.t(x + 32, y + 19.5, title, 12)
+    else:
+        p.t(x + w / 2, y + tb / 2 + 4.5, title, 13, bold=True, anchor="middle")
+    if system == "mac" or not fixed:
+        win_buttons(p, x, y, w, tb, system)
+    elif system == "linux":
+        cx = x + w - 24
+        p.ci(cx, y + tb / 2, 12, c["tile"])
+        glyph(p, "x", cx, y + tb / 2, c["text"], 0.8)
+    else:
+        glyph(p, "x", x + w - 23, y + tb / 2, c["text"], 0.9)
+    return y + tb
+
+
+def tip_w(s, width):
+    """The width tip() gives a hover text (the same wrapping)."""
+    words, lines, cur = s.split(" "), [], ""
+    for wd in words:
+        trial = (cur + " " + wd).strip()
+        if tw(trial, 12) * 1.08 > width - 18 and cur:
+            lines.append(cur)
+            cur = wd
+        else:
+            cur = trial
+    lines.append(cur)
+    return min(width, max(tw(ln, 12) * 1.08 for ln in lines) + 18), 8 + 16 * len(lines)
+
+
+def tip_in(p, cx, cy, s, win_x, win_w, width=320, above=None):
+    """A hover text under its control (above it when given and there's no room below), kept inside its window:
+    wrapped to the window's width and moved left only as far as needed."""
+    width = min(width, win_w - 24)
+    w, h = tip_w(s, width)
+    x = min(cx, win_x + win_w - 12 - w)
+    y = cy if above is None else above - h - 4
+    tip(p, x, y, s, width=width)
+
+
 def link_button(p, x, y, label):
     """A footer button drawn as the footer's Undo is: a light chip, the label in the accent colour."""
     w = tw(label, 12) + 18
     p.r(x, y + 4, w, 18, p.c["btn"], rx=5)
     p.t(x + w / 2, y + 17, label, 12, p.c["acc"], "middle")
     return w
+
+
+def popup_dim(p, x, y, w, text, h=24):
+    c = p.c
+    p.r(x, y, w, h, c["btn"], c["frame"] if c["name"] == "light" else None, rx=5, sw=0.6, op=0.55)
+    p.t(x + 8, y + h / 2 + 4.5, text, 12.5, c["faint"])
+    glyph(p, "chevdown", x + w - 12, y + h / 2, c["faint"], 0.8)
+
+
+def alert_card(p, cx, y, w, title, lines, buttons, badge=None):
+    """An alert as ../layout.md's Alerts: the icon, the bold question, the explanation, the buttons side by side
+    (Cancel first at the left, the default filled). Returns its height."""
+    c = p.c
+    lines = [ln for s in lines for ln in wrap(s, 12, w - 50)]
+    h = 134 + 18 * len(lines)
+    x = cx - w / 2
+    p.r(x + 2, y + 4, w, h, "#00000033", rx=12)
+    p.r(x, y, w, h, c["sheet"], c["frame"], rx=12)
+    icon(p, cx - 22, y + 12, 44)
+    p.t(cx, y + 76, title, 13.5, anchor="middle", bold=True)
+    yy = y + 96
+    for ln in lines:
+        p.t(cx, yy, ln, 12, c["dim"], "middle")
+        yy += 18
+    ws = [max(64, tw(b[0]) + 26) for b in buttons]
+    bx = cx - (sum(ws) + 8 * (len(ws) - 1)) / 2
+    places = {}
+    for (lab, kind), bw in zip(buttons, ws):
+        button(p, bx, yy + 2, lab, w=bw, default=kind == "default", danger=kind == "danger")
+        places[lab] = (bx, yy + 2, bw)
+        bx += bw + 8
+    if badge:
+        p.badge(badge, x + w - 10, y + 6)
+    p.badge(21, x + 10, y + 6)
+    return h, places
+
+
+def modal(p, x, top, w, bottom, title, lines, buttons, aw=420, badge=None):
+    """An alert near the top of its window, the window dimmed under it."""
+    r, ww, hh = 9, w - 2, bottom - top - 1      # the dimming follows the window's rounded bottom corners
+    p.raw(f'<path d="M{x + 1} {top} h{ww} v{hh - r} a{r} {r} 0 0 1 -{r} {r} h{-(ww - 2 * r)} '
+          f'a{r} {r} 0 0 1 -{r} -{r} Z" fill="{p.c["scrim"]}"/>')
+    return alert_card(p, x + w / 2, top + 16, aw, title, lines, buttons, badge)
 
 
 # ---------------------------------------------------------------- Settings in pages
@@ -52,17 +153,18 @@ SW = 700
 SEG = 104
 
 
-def settings_page(c, page, sites=True, tips=True, badges=True):
+def settings_page(c, page, sites=True, tips=True, badges=True, system="mac", state=""):
     """Each page's window ends at its last line (the Mac's preference windows change height per page)."""
-    h = settings_body(c, page, sites, False, False, 1000)[1]
-    return settings_body(c, page, sites, tips, badges, h)[0]
+    h = settings_body(c, page, sites, False, False, 1000, system, state)[1]
+    return settings_body(c, page, sites, tips, badges, h, system, state)[0]
 
 
-def settings_body(c, page, sites, tips, badges, h):
+def settings_body(c, page, sites, tips, badges, h, system, state):
     w = SW
-    p, x, top = dialog_window(c, w, h, "Settings")
-    if tips:
-        p.w += 270      # room at the right for hover texts, which may run past the window's edge as tooltips do
+    p = Pic(w + 40, h + 40, c)
+    x = 20
+    top = frame(p, x, 20, w, h, "Settings", system)
+    wd = WORDS[system]
     if not badges:
         p.nobadge = True
     lx, fx = x + 262, x + 272
@@ -76,7 +178,7 @@ def settings_body(c, page, sites, tips, badges, h):
         elif i and PAGES[i - 1] != page:
             p.l(tx + i * SEG, sy + 6, tx + i * SEG, sy + 20, c["line"])
         p.t(tx + SEG / 2 + i * SEG, sy + 17.5, t, 12.5, anchor="middle", bold=t == page)
-    p.badge(19, x + 90, top - 14)
+    p.badge(19, x + w / 2 + 50, top - 14)
     p.badge("P1", tx + SEG * len(PAGES) + 4, sy)
     p.l(x, sy + 40, x + w, sy + 40, c["line"])
     y = sy + 56
@@ -88,10 +190,10 @@ def settings_body(c, page, sites, tips, badges, h):
         p.t(x + 24, y + 14, s.upper(), 11, c["dim"], bold=True)
         y += 22
 
-    def row(label, draw, hgt=24, key=None):
+    def row(label, draw, hgt=24, key=None, dim=False):
         nonlocal y
         if label:
-            p.t(lx, y + 16, label, 13, anchor="end")
+            p.t(lx, y + 16, label, 13, c["faint"] if dim else None, anchor="end")
         ys[key or label] = y
         draw(y)
         y += hgt + 10
@@ -107,16 +209,27 @@ def settings_body(c, page, sites, tips, badges, h):
                                                    "finishes"), 18)
         row("Clipboard:", lambda yy: checkbox(p, fx, yy + 5, False, "Watch the clipboard for links"), 18)
         y += 8
-        row("Updates:", lambda yy: (checkbox(p, fx, yy + 5, True, "Check for updates"),
-                                    button(p, fx + 170, yy - 1, "Check Now", w=100)), 24, "updates")
+        checking = state == "checking"
+
+        def upd(yy):
+            checkbox(p, fx, yy + 5, True, "Check for updates")
+            button(p, fx + 170, yy - 1, "Check Now", w=100, disabled=checking)
+            if checking:      # a small spinner and the word, beside the dimmed button
+                p.ci(fx + 290, yy + 12, 6, None, c["line"], 2)
+                p.p(f"M{fx + 290} {yy + 6} a6 6 0 0 1 6 6", stroke=c["acc"], sw=2)
+                p.t(fx + 304, yy + 16.5, "Checking…", 12.5, c["dim"])
+        row("Updates:", upd, 24, "updates")
         dimline("Last checked today at 09:14 · up to date (0.2.31)")
         p.badge("P2", fx + 20 + tw("Open at login") + 24, ys["login"] + 12)
         p.badge("P3", fx + 20 + tw("Check for updates") + 22, ys["updates"] + 12)
-        if tips:
-            tip(p, fx + 150, ys["login"] - 2, "Opens Herb's DM in the background when you log in, with its icon in "
-                "the Dock", width=560)
-            tip(p, fx + 280, ys["updates"] + 24, "Check Now: ask GitHub at once whether a newer version is out",
-                width=420)
+        if tips and not checking:
+            tip_in(p, fx, ys["login"] + 24, f"Opens Herb's DM in the background when you log in, with its icon "
+                   f"{wd['where']}", x, w, 420)
+            tip_in(p, fx + 170, ys["updates"] + 28, "Check Now: ask GitHub at once whether a newer version is "
+                   "available", x, w, 300)
+        elif tips:
+            tip_in(p, fx + 20, ys["updates"] + 28, "Asks GitHub once a day whether a newer version is available; "
+                   "nothing else is sent", x, w, 400)
     elif page == "Downloads":
         row("Save downloads to:", lambda yy: (p.t(fx, yy + 16, "~/Downloads", 13),
                                               button(p, fx + 100, yy - 1, "Choose…", w=84),
@@ -134,6 +247,7 @@ def settings_body(c, page, sites, tips, badges, h):
         row("Server limits:", lambda yy: (p.t(fx, yy + 16, "2 servers limit connections", 13, c["dim"]),
                                           button(p, fx + 200, yy - 1, "Forget", w=70)))
     elif page == "Queue":
+        on = state != "retry-off"
         row("Downloads at once:", lambda yy: popup(p, fx, yy, 70, "3"), key="once")
         head("Scheduler")
         row("", lambda yy: (checkbox(p, fx, yy + 5, False, "Start the queue at"), field(p, fx + 150, yy, 64, "01:00")))
@@ -143,17 +257,23 @@ def settings_body(c, page, sites, tips, badges, h):
             dx = fx
             for d in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
                 checkbox(p, dx, yy + 5, True, d, size=12)
-                dx += 52
+                dx += 20 + tw(d, 12) * 1.08 + 16     # the same gap after every day's name
         row("On:", days)
         row("When the queue is done:", lambda yy: popup(p, fx, yy, 160, "Do nothing"))
         head("Failed downloads")
-        row("", lambda yy: checkbox(p, fx, yy + 5, True, "Retry failed downloads"), 18, "retry")
-        row("Rounds:", lambda yy: popup(p, fx, yy, 70, "3"))
-        row("Wait between rounds:", lambda yy: popup(p, fx, yy, 120, "5 minutes"), key="wait")
+        row("", lambda yy: checkbox(p, fx, yy + 5, on, "Retry failed downloads"), 18, "retry")
+        row("Retries:", lambda yy: (popup if on else popup_dim)(p, fx, yy, 70, "3"), dim=not on)
+        row("Wait between retries:", lambda yy: (popup if on else popup_dim)(p, fx, yy, 120, "5 minutes"),
+            key="wait", dim=not on)
         p.badge("P4", fx + 20 + tw("Retry failed downloads") + 22, ys["retry"] + 12)
-        if tips:
-            tip(p, fx + 200, ys["retry"] - 2, "When the queue is done, downloads that failed for a reason that may "
-                "pass (the network, a busy server) go back in the queue, up to this many times", width=520)
+        if tips and on:
+            tip_in(p, fx, ys["retry"] + 22, "When the queue is done, downloads that failed for a reason that may "
+                   "pass (the network, a busy server) go back in the queue, up to the number of retries set below",
+                   x, w, 400)
+        elif tips:
+            tip_in(p, fx + 130, 0, "Wait between retries: how long after the queue is done the failed "
+                   "downloads go back in it. Dimmed: turn on Retry failed downloads first", x, w, 280,
+                   above=ys["wait"] + 40)
     elif page == "Streamed Video":
         row("Video stream quality:", lambda yy: popup(p, fx, yy, 120, "Highest"))
         row("Audio language:", lambda yy: popup(p, fx, yy, 160, "The stream's own"))
@@ -189,13 +309,12 @@ def settings_body(c, page, sites, tips, badges, h):
         p.badge("P5", fx + 200, ys["from"])
         p.badge("P5", fx + lw, ys["list"])
         if tips and sites:
-            tip(p, fx + lw + 12, ys["list"] + 6, "Take over downloads from: All sites except these sends the browser's "
-                "downloads to Herb's DM from every site but the listed ones; Only these sites, from the listed ones "
-                "only", 
-                width=370)
+            tip_in(p, fx, ys["from"] + 28, "Take over downloads from: All sites except these sends the browser's "
+                   "downloads to Herb's DM from every site but the listed ones; Only these sites, from the listed "
+                   "ones only", x, w, 400)
         elif tips:
-            tip(p, fx + 182, ys["pm"] + 30, "Add a site: example.com also covers its subdomains", width=360)
-    return p, y + 10 - top + TB
+            tip_in(p, fx, ys["pm"] + 26, "Add a site: example.com also covers its subdomains", x, w, 400)
+    return p, y + 10 - top + TBH[system]
 
 
 def settings_pages(c):
@@ -224,23 +343,24 @@ def settings_pages(c):
     return p
 
 
-# ---------------------------------------------------------------- the update window
+# ---------------------------------------------------------------- the Software Update window
 
 UW, UH = 540, 420
 NOTES = ["• ftp:// links download like any other link",
          "• Settings in pages, one per subject",
-         "• Failed downloads can go back in the queue for more rounds",
+         "• Failed downloads can go back in the queue and be retried",
          "• The browser's downloads can skip chosen sites",
          "• Open at login",
          "• Fixed: the Delete alert's bubbles speak of one file or several"]
 
 
 def update_window(p, x, y, flatpak=False, system="mac"):
+    """The window when a newer version is found. Returns its top, the buttons' row and each button's place."""
     c = p.c
-    top = window(p, x, y, UW, UH, "Software Update", system=system)
+    top = frame(p, x, y, UW, UH, "Software Update", system)
     cx = x + UW / 2
     icon(p, cx - 32, top + 16, 64)
-    p.t(cx, top + 104, "Herb's Download Manager 0.2.40 is out", 15, anchor="middle", bold=True)
+    p.t(cx, top + 104, "Herb's Download Manager 0.2.40 is available", 15, anchor="middle", bold=True)
     if flatpak:
         text = ("You have 0.2.31. The new .flatpak downloads from GitHub, is checked against the SHA-256 GitHub "
                 "publishes and is saved to Downloads: double-click it to install it with GNOME Software.")
@@ -253,87 +373,178 @@ def update_window(p, x, y, flatpak=False, system="mac"):
         yy += 18
     yy += 6
     p.t(x + 24, yy + 12, "WHAT'S NEW", 11, c["dim"], bold=True)
-    bx, by, bw, bh = x + 20, yy + 20, UW - 40, 128
-    p.r(bx, by, bw, bh, c["field"], c["frame"], rx=5)
-    for i, ln in enumerate(NOTES[:6]):
-        p.t(bx + 10, by + 20 + i * 18, ln, 12)
-    p.r(bx + bw - 8, by + 4, 4, 70, c["faint"], rx=2)        # its scroll bar: there is more below
-    yb = top + UH - TB - 46
-    if flatpak:
-        bx_ = x + UW - 20
-        bx_ -= button(p, bx_ - 100, yb, "Download", w=100, default=True) + 8
-        button(p, bx_ - 76, yb, "Later", w=76)
-        p.badge("P6", x + UW - 10, top + 6)
-        return top, yb, bx_ - 76
+    bx, by = x + 20, yy + 20
+    bh = top + UH - TBH[system] - 66 - by
+    p.r(bx, by, UW - 40, bh, c["field"], c["frame"], rx=5)
+    for i, ln in enumerate(NOTES):
+        if by + 20 + i * 18 < by + bh - 6:
+            p.t(bx + 10, by + 20 + i * 18, ln, 12)
+    p.r(bx + UW - 48, by + 4, 4, bh * 0.55, c["faint"], rx=2)        # its scroll bar: there is more below
+    yb = top + UH - TBH[system] - 46
+    places = {"Skip This Version": (x + 20, 140)}
     button(p, x + 20, yb, "Skip This Version", w=140)
-    bx_ = x + UW - 20
-    bx_ -= button(p, bx_ - 90, yb, "Update", w=90, default=True) + 8
-    button(p, bx_ - 76, yb, "Later", w=76)
+    last = "Download" if flatpak else "Update"
+    bx_ = x + UW - 20 - 100
+    button(p, bx_, yb, last, w=100, default=True)
+    places[last] = (bx_, 100)
+    button(p, bx_ - 84, yb, "Later", w=76)
+    places["Later"] = (bx_ - 84, 76)
     p.badge("P6", x + UW - 10, top + 6)
-    return top, yb, x + 20
+    return top, yb, places
 
 
-def update_available(c):
-    p = Pic(UW + 40, UH + 40 + 60, c)
-    top, yb, sx = update_window(p, 20, 20)
-    tip(p, sx, yb + 32, "Skip This Version: don't tell me about 0.2.40 again; a later version is still offered",
-        width=300)
+def update_available(c, system="mac"):
+    p = Pic(UW + 40, UH + 40, c)
+    top, yb, pl = update_window(p, 20, 20, system=system)
+    tip_in(p, pl["Skip This Version"][0], 0, "Skip This Version: don't tell me about 0.2.40 again; a later "
+           "version is still offered", 20, UW, 300, above=yb)
     return p
 
 
 def update_flatpak(c):
-    p = Pic(UW + 40, UH + 40 + 60, c)
-    top, yb, lx_ = update_window(p, 20, 20, flatpak=True, system="linux")
-    tip(p, 20 + UW - 20, yb + 32, "Download: save the checked .flatpak of 0.2.40 to Downloads and show it "
-        "(Enter)", "end", width=300)
+    p = Pic(UW + 40, UH + 40, c)
+    top, yb, pl = update_window(p, 20, 20, flatpak=True, system="linux")
+    tip_in(p, pl["Download"][0], 0, "Download: save the checked .flatpak of 0.2.40 to Downloads and show it "
+           "(Enter)", 20, UW, 300, above=yb)
     return p
 
 
-def update_progress(c):
-    """The update window while it works, and the alert when the check fails."""
-    ph = 296
-    aw = 420
-    p = Pic(UW + aw + 80, ph + 40 + 40, c)
-    x, y = 20, 20
-    top = window(p, x, y, UW, ph, "Software Update")
+PH = 270
+
+
+def progress_window(p, x, y, state="downloading", system="mac"):
+    """The window while updating: the bar, the size, the steps (the current one bold)."""
+    c = p.c
+    top = frame(p, x, y, UW, PH, "Software Update", system)
     icon(p, x + 20, top + 18, 48)
     p.t(x + 84, top + 38, "Updating Herb's Download Manager to 0.2.40", 14, bold=True)
-    p.t(x + 84, top + 58, "12.4 of 38.0 MB", 12.5, c["dim"])
-    segbar(p, x + 84, top + 70, UW - 104, 8, 12.4 / 38.0, "run")
+    done = state != "downloading"
+    p.t(x + 84, top + 58, "38.0 of 38.0 MB" if done else "12.4 of 38.0 MB", 12.5, c["dim"])
+    segbar(p, x + 84, top + 70, UW - 104, 8, 1 if done else 12.4 / 38.0, "run")
     sy = top + 100
-    steps = [("Downloading", "now"), ("Checking SHA-256", "next"), ("Replacing", "next"), ("Restarting", "next")]
-    for i, (s, st) in enumerate(steps):
+    now = {"downloading": 0, "checking": 1, "replacing": 2}[state]
+    for i, s in enumerate(["Downloading", "Checking SHA-256", "Replacing", "Restarting"]):
         ly = sy + i * 22
-        if st == "now":
+        if i < now:
+            glyph(p, "tick", x + 92, ly + 11, c["ok"], 0.8)
+        elif i == now:
             p.ci(x + 92, ly + 11, 4.5, c["acc"])
         else:
             p.ci(x + 92, ly + 11, 4, None, c["faint"], 1.2)
-        p.t(x + 104, ly + 15.5, s, 12.5, c["text"] if st == "now" else c["dim"], bold=st == "now")
-    p.t(x + 84, sy + 4 * 22 + 18, "2 running downloads pause before the restart and go on after it.", 12, c["dim"])
-    yb = top + ph - TB - 44
+        p.t(x + 104, ly + 15.5, s, 12.5, c["text"] if i <= now else c["dim"], bold=i == now)
+    yb = top + PH - TBH[system] - 44
     button(p, x + UW - 20 - 80, yb, "Cancel", w=80)
     p.badge("P7", x + UW - 10, top + 6)
-    tip(p, x + UW - 20, yb + 30, "Cancel: stop updating; this copy stays as it is (Esc)", "end", width=420)
+    return top, yb
 
-    # the failure alert, as every alert: icon, bold, explanation, buttons (the default filled, at the right)
-    ax, ay = x + UW + 40, y + 10
-    lines = wrap("The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was thrown away and "
-                 "this copy is unchanged.", 12, aw - 50)
-    ah = 134 + 18 * len(lines)
-    p.r(ax + 2, ay + 4, aw, ah, "#00000022", rx=12)
-    p.r(ax, ay, aw, ah, c["sheet"], c["frame"], rx=12)
-    icon(p, ax + aw / 2 - 22, ay + 12, 44)
-    p.t(ax + aw / 2, ay + 76, "The update couldn't be checked", 13.5, anchor="middle", bold=True)
-    yy = ay + 96
-    for ln in lines:
-        p.t(ax + aw / 2, yy, ln, 12, c["dim"], "middle")
-        yy += 18
-    total = 150 + 8 + 64
-    bx = ax + (aw - total) / 2
-    button(p, bx, yy + 2, "Show Release Page", w=150)
-    button(p, bx + 158, yy + 2, "OK", w=64, default=True)
-    p.badge("P7", ax + aw - 10, ay + 6)
-    p.badge(21, ax + 10, ay + 6)
+
+def update_progress(c):
+    """The window while it works, and the same window when the downloaded file's SHA-256 doesn't match."""
+    p = Pic(2 * UW + 60, PH + 40, c)
+    top, yb = progress_window(p, 20, 20)
+    tip_in(p, 20 + UW - 100, 0, "Cancel: stop updating; this copy stays as it is (Esc)", 20, UW, 420, above=yb)
+    x2 = 40 + UW
+    top2, _ = progress_window(p, x2, 20, "checking")
+    modal(p, x2, top2, UW, 20 + PH, "The update couldn't be checked",
+          ["The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was thrown away and this "
+           "copy is unchanged."], [("Show Release Page", ""), ("OK", "default")], badge="P7")
+    return p
+
+
+def update_pause(c):
+    """Asked after Update when downloads run, as Quit asks it: Cancel is the default."""
+    p = Pic(UW + 40, UH + 40, c)
+    top, yb, pl = update_window(p, 20, 20)
+    _, places = modal(p, 20, top, UW, 20 + UH, "Downloads are running. Pause them and update?",
+                      ["They go on after Herb's DM restarts."], [("Cancel", "default"), ("Pause and Update", "")],
+                      aw=400, badge="P7")
+    bx, by, bw = places["Pause and Update"]
+    tip_in(p, bx, by + 30, "Pause and Update: pause the 2 running downloads, update and restart; they go on "
+           "after it", 20, UW, 360)
+    return p
+
+
+def update_cant_replace(c):
+    """The checked download is kept when this copy can't replace itself: a folder it can't write (or the Flatpak),
+    and a Mac copy opened where the browser saved it."""
+    p = Pic(2 * UW + 60, PH + 40 + 30, c)
+    for i, (title, text, system) in enumerate([
+            ("0.2.40 is in your Downloads folder, checked",
+             "This copy's folder can't be written to, so it can't replace itself. Open the new one from Downloads "
+             "to install it.", "mac"),
+            ("0.2.40 is in your Downloads folder, checked",
+             "Move Herb's DM to Applications, then update. This copy runs from the folder the browser saved it in, "
+             "where it can't replace itself.", "mac")]):
+        x = 20 + i * (UW + 20)
+        top, _ = progress_window(p, x, 20, "replacing")
+        _, places = modal(p, x, top, UW, 20 + PH, title, [text], [("OK", ""), (WORDS[system]["folder"], "default")],
+                          badge="P7")
+        if i == 1:
+            bx, by, bw = places["Show in Finder"]
+            tip_in(p, bx, by + 30, "Show in Finder: show the checked 0.2.40 in Downloads (Return)", x, UW, 300)
+    return p
+
+
+def update_none(c):
+    """Check for Updates… when this is the newest: the window holds only the answer."""
+    w, h = 400, 186
+    p = Pic(w + 40, h + 40, c)
+    top = frame(p, 20, 20, w, h, "Software Update")
+    cx = 20 + w / 2
+    icon(p, cx - 22, top + 14, 44)
+    p.t(cx, top + 80, "Herb's DM 0.2.31 is the newest version.", 13.5, anchor="middle", bold=True)
+    p.t(cx, top + 100, "Checked just now on GitHub.", 12, c["dim"], "middle")
+    button(p, cx - 32, top + 116, "OK", w=64, default=True)
+    p.badge("P7", 20 + w - 10, top + 6)
+    return p
+
+
+def systems(c):
+    """Linux and Windows: their own title bars (fixed-size windows keep only close) and words, for Settings ▸
+    General and for Software Update."""
+    s = 0.62
+    cols = [lambda sy: settings_page(c, "General", system=sy, badges=False),
+            lambda sy: sw_enter(c, sy),
+            lambda sy: sw_folder(c, sy)]
+    pics = {sy: [f(sy) for f in cols] for sy in ("linux", "windows")}
+    colw = [max(pics[sy][i].w for sy in pics) * s for i in range(3)]
+    rowh = {sy: max(q.h for q in pics[sy]) * s for sy in pics}
+    pad, lab = 20, 30
+    p = Pic(int(sum(colw) + 4 * pad), int(sum(rowh.values()) + 2 * lab + 3 * pad), c)
+    y = pad
+    for sy, name in (("linux", "Linux (GNOME)"), ("windows", "Windows 11")):
+        p.t(pad, y + 16, name, 15, bold=True)
+        p.t(pad + tw(name, 15) * 1.12 + 16, y + 16, {"linux": "Open at login: “…in the status area” · Show in Folder · Enter",
+                                              "windows": "Open at login: “…in the notification area” · Show in Folder "
+                                                         "· Enter"}[sy], 12.5, c["dim"])
+        x = pad
+        for i, q in enumerate(pics[sy]):
+            p.raw(f'<svg x="{x:.1f}" y="{y + lab:.1f}" width="{q.w * s:.1f}" height="{q.h * s:.1f}" '
+                  f'viewBox="0 0 {q.w} {q.h}">{q.inner()}</svg>')
+            x += colw[i] + pad
+        y += lab + rowh[sy] + pad
+    return p
+
+
+def sw_enter(c, system):
+    p = Pic(UW + 40, UH + 40, c)
+    p.nobadge = True
+    top, yb, pl = update_window(p, 20, 20, system=system)
+    tip_in(p, pl["Update"][0], 0, "Update: download 0.2.40 from GitHub, check its SHA-256, replace this copy and "
+           "restart (Enter)", 20, UW, 300, above=yb)
+    return p
+
+
+def sw_folder(c, system):
+    p = Pic(UW + 40, PH + 40, c)
+    p.nobadge = True
+    top, _ = progress_window(p, 20, 20, "replacing", system)
+    text = {"linux": "This Flatpak can't replace itself. Double-click the new .flatpak in Downloads to install it "
+                     "with GNOME Software.",
+            "windows": "This copy's folder can't be written to, so it can't replace itself. Open the new one from "
+                       "Downloads to install it."}[system]
+    modal(p, 20, top, UW, 20 + PH, "0.2.40 is in your Downloads folder, checked", [text],
+          [("OK", ""), ("Show in Folder", "default")])
     return p
 
 
@@ -362,7 +573,7 @@ RETRY_SIDE = [(a, g, {"Downloading": 0, "Paused": 0, "Finished": 6, "Unfinished"
 def main_custom(c, rows, cols, side, dis, sel, menu_open=False):
     p = Pic(W + 40, H + 40, c)
     x0, y0 = 20, 20
-    top = window(p, x0, y0, W, H, "Herb's Download Manager")
+    top = frame(p, x0, y0, W, H, "Herb's Download Manager", fixed=False)
     p.badge(1, x0 + W / 2 + 108, y0 + 14)
     p.r(x0, top, W, HDR, c["bar"])
     p.l(x0, top + HDR, x0 + W, top + HDR, c["line"])
@@ -387,17 +598,18 @@ def main_custom(c, rows, cols, side, dis, sel, menu_open=False):
 
 def main_retry(c):
     p, x0, y0, body, foot_y, xs, lx = main_custom(c, RETRY_ROWS, RETRY_COLS, RETRY_SIDE, {"pause", "startq"}, (3,))
-    text = "1 selected  ·  0 active  ·  Queue done  ·  2 failed  ·  round 2 of 3 in 4:12"
+    text = "1 selected  ·  0 active  ·  Queue done  ·  2 failed  ·  retry 2 of 3 in 4:12"
     p.t(x0 + 12, foot_y + 17, text, 12, c["dim"])
     bx = x0 + 12 + tw(text, 12) + 14
     rw = link_button(p, bx, foot_y, "Retry Now")
-    link_button(p, bx + rw + 6, foot_y, "Stop")
-    p.badge("P8", bx + rw + 60, foot_y + 1)
+    sw = link_button(p, bx + rw + 6, foot_y, "Stop Retrying")
+    p.badge("P8", bx + rw + sw + 18, foot_y + 1)
     status_x = lx + 236 + 86
     p.badge("P8", status_x + 190, body + 27 + 34 + 6)
-    tip(p, status_x + 10, body + 27 + 3 * 34 + 30, "Failed: the connection was reset. Retry 2 of 3 starts in 4:12, "
-        "when the queue's failed downloads go back in it", width=330)
-    tip(p, bx, foot_y - 32, "Retry Now: start round 2 of 3 now instead of waiting", width=420)
+    tip_in(p, status_x + 10, body + 27 + 4 * 34 - 2, "Failed: the connection was reset. Retry 2 of 3 starts in "
+           "4:12, when the queue's failed downloads go back in it", x0, W, 330)
+    tip_in(p, bx + rw + 6, 0, "Stop Retrying: no more retries; the 2 downloads stay failed", x0, W, 420,
+           above=foot_y)
     p.r(x0, y0, W, H, None, c["frame"], rx=10)
     return p
 
@@ -405,15 +617,16 @@ def main_retry(c):
 def main_update(c):
     p, x0, y0, body, foot_y, xs, lx = main_custom(c, base.ROWS, base.COLS, base.SIDE_ITEMS, {"startq"}, (0,),
                                                   menu_open=True)
+    # as the footer's notes are drawn (../mockups.py footer()), without the dot
     text = "1 selected  ·  2 active  ·  10.7 MB/s  ·  Queue running, 1 waiting"
     p.t(x0 + 12, foot_y + 17, text, 12, c["dim"])
-    nx = x0 + 12 + tw(text, 12) + 6
-    note = "·  Version 0.2.40 is out"
+    nx = x0 + 12 + tw(text, 12) + 16
+    note = "Version 0.2.40 is available"
     p.t(nx, foot_y + 17, note, 12, c["text"])
     ux = nx + tw(note, 12) + 10
     link_button(p, ux, foot_y, "Update…")
     p.badge("P9", ux + 86, foot_y + 1)
-    tip(p, ux, foot_y - 32, "Update…: show what's new in 0.2.40 and update")
+    tip_in(p, ux, 0, "Update: show what's new in 0.2.40 and update", x0, W, 420, above=foot_y)
     # ☰ open on Help: Check for Updates… under the guide
     hdr_bottom = body
     items = [("File", "", ">"), ("Edit", "", ">"), ("Tasks", "", ">"), ("View", "", ">"), ("Window", "", ">"),
@@ -425,8 +638,8 @@ def main_update(c):
                                                     ("Check for Updates…", "")], w=300, hl="Check for Updates…")
     p.badge(4, mx + 250, hdr_bottom)
     p.badge("P9", mx - 6, ys2["Check for Updates…"] + 11)
-    tip(p, mx - 296, ys2["Check for Updates…"] + 30, "Check for Updates: ask GitHub now whether a newer version is "
-        "out", width=300)
+    tip_in(p, mx - 296, ys2["Check for Updates…"] + 30, "Check for Updates: ask GitHub now whether a newer version "
+           "is available", x0, W, 300)
     p.r(x0, y0, W, H, None, c["frame"], rx=10)
     return p
 
@@ -435,13 +648,19 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     pics = {
         "settings-general": lambda c: settings_page(c, "General"),
+        "settings-general-checking": lambda c: settings_page(c, "General", state="checking"),
         "settings-queue": lambda c: settings_page(c, "Queue"),
+        "settings-queue-off": lambda c: settings_page(c, "Queue", state="retry-off"),
         "settings-browser": lambda c: settings_page(c, "Browser"),
         "settings-browser-empty": lambda c: settings_page(c, "Browser", sites=False),
         "settings-pages": settings_pages,
         "update-available": update_available,
+        "update-pause": update_pause,
         "update-progress": update_progress,
+        "update-cant-replace": update_cant_replace,
+        "update-none": update_none,
         "update-flatpak": update_flatpak,
+        "systems": systems,
         "main-retry": main_retry,
         "main-update": main_update,
     }
