@@ -129,3 +129,45 @@ fn one_copy_holds_a_list_at_a_time() {
     drop(first);
     assert!(hd_core::manager::lock_list(&dir).unwrap().is_some(), "free again once the first has quit");
 }
+
+/// A test copy (its own data folder) never reaches the copy that holds another list, nor starts the app: its ping and
+/// hand-over go to its own folder only, and with nothing serving it, hdm's open starts only the app beside it.
+#[test]
+fn a_copy_never_reaches_one_that_holds_another_list() {
+    use hd_core::control::{FILE, Request, open_app, send};
+    use std::io::Read;
+    use std::net::TcpListener;
+    let installed = folder("installed");
+    let test_copy = folder("test-copy");
+    // The installed copy, serving its list: its door names a port that counts every knock.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let door = format!(r#"{{"port":{},"token":"t"}}"#, listener.local_addr().unwrap().port());
+    std::fs::write(installed.join(FILE), door).unwrap();
+    let ping = Request { command: "list".into(), filter: Some("downloading".into()), ..Default::default() };
+    assert!(send(&test_copy, &ping).is_err());
+    assert!(send(&test_copy, &Request { command: "show".into(), ..Default::default() }).is_err());
+    // No app beside the test program: nothing is started, by name, bundle or otherwise.
+    assert!(open_app(&test_copy, std::time::Duration::from_millis(300), true).is_err());
+    match listener.accept() {
+        Ok((mut s, _)) => {
+            let mut got = String::new();
+            let _ = s.read_to_string(&mut got);
+            panic!("the installed copy was reached: {got}");
+        }
+        Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock),
+    }
+    // And the same request does reach it through its own folder (the check above can fail): it hangs up unanswered.
+    let knocked = std::thread::spawn(move || {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < until {
+            if listener.accept().is_ok() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    });
+    assert!(send(&installed, &ping).is_err());
+    assert!(knocked.join().unwrap());
+}
