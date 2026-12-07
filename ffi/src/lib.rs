@@ -127,10 +127,12 @@ impl From<Settings> for settings::Settings {
                 stop: s.schedule_stop,
                 days: std::array::from_fn(|i| s.schedule_days.get(i).copied().unwrap_or(true)),
                 when_done: s.when_done.into(),
+                retry: schedule::Retry::default(),
             },
             stream_quality: s.stream_quality,
             sound_languages: s.sound_languages,
             subtitle_languages: s.subtitle_languages,
+            ..settings::Settings::default()
         }
     }
 }
@@ -623,8 +625,15 @@ impl DownloadManager {
     }
 
     /// Saves and applies the settings; numbers out of range are brought into it.
+    /// Settings this record doesn't carry (the retry rounds, Q5–Q7, and the desktop's own) keep their saved values.
     pub fn set_settings(&self, settings: Settings) {
-        self.inner.set_settings(settings.into());
+        let kept = self.inner.settings();
+        let mut settings: settings::Settings = settings.into();
+        settings.schedule.retry = kept.schedule.retry;
+        settings.takeover = kept.takeover;
+        settings.open_at_login = kept.open_at_login;
+        settings.updates = kept.updates;
+        self.inner.set_settings(settings);
     }
 
     /// The checksum to verify (§6), or `None` to clear it. Returns why a value is refused ("A SHA-256 value is 64
