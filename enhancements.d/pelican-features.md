@@ -1,11 +1,11 @@
-- [x] **Lists of sites, editable in the app, that decide whether downloads are taken over.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (per-site lists in the app that decide whether the browser's downloads are taken over). The site part of "Rules for which downloads to take over" (enhancements.d/mdm-features.md): one Settings page holds both.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
-- [x] **Open at login.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (start at login).
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
+- [ ] **Lists of sites, editable in the app, that decide whether downloads are taken over.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (per-site lists in the app that decide whether the browser's downloads are taken over). The site part of "Rules for which downloads to take over" (enhancements.d/mdm-features.md): one Settings page holds both.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Open at login.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (start at login).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
 - [ ] **The app updates itself, the download checked against a published checksum.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study: "See if GitHub can be the source to update from, so we don't rely on an outside cloud service" (docs/self-update.md).
   - [ ] Mac
   - [ ] Linux
