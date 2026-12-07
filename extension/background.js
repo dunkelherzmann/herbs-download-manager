@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.54";
+const SCRIPT_VERSION = "1.55";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -227,10 +227,42 @@ async function send(url, referer, extra = {}, tabId = -1, frame = "") {
   }
 }
 
+// Pages and frames the browser asked for with a form's POST, by address, for two minutes: a download that comes from
+// one stays with the browser, as the app would ask for it again with a plain GET and get the form or its login page
+// in place of the file, while the browser's own copy was erased.
+const posted = new Map();
+if (api.webRequest && api.webRequest.onBeforeRequest) {
+  api.webRequest.onBeforeRequest.addListener(
+    (d) => {
+      if (d.method !== "POST" || !web(d.url)) return;
+      const now = Date.now();
+      for (const [k, at] of posted) if (now - at > 2 * 60 * 1000) posted.delete(k);
+      if (posted.size > 100) posted.delete(posted.keys().next().value);
+      posted.set(d.url, now);
+    },
+    { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
+  );
+}
+
+// The name the browser chose for each download (a page's download="…" among what it weighs), by id: Chrome and Edge
+// settle it here, just after the download starts. The listener only notes it, so the browser goes on choosing.
+const browserNames = new Map();
+if (api.downloads.onDeterminingFilename) {
+  api.downloads.onDeterminingFilename.addListener((item) => {
+    if (item && item.filename) browserNames.set(item.id, item.filename);
+    if (browserNames.size > 50) browserNames.delete(browserNames.keys().next().value);
+  });
+}
+// A path's last part, from either kind of slash ("C:\Users\h\Downloads\a.zip" or "/home/h/a.zip").
+const lastPart = (path) => String(path || "").split(/[\\/]/).pop();
+
 api.downloads.onCreated.addListener(async (item) => {
   const url = item.finalUrl || item.url;
   if (!(await isOn())) return;
-  if (item.incognito || item.state !== "in_progress" || !web(url)) {
+  // Another extension's download is that extension's to finish; a form's answer is the browser's (above).
+  const fresh = (u) => posted.has(u) && Date.now() - posted.get(u) <= 2 * 60 * 1000;
+  const fromForm = fresh(item.url) || fresh(url);
+  if (item.incognito || item.state !== "in_progress" || !web(url) || item.byExtensionId || fromForm) {
     if (item.state === "in_progress") await browserKeeps(item.id);
     return;
   }
@@ -243,7 +275,11 @@ api.downloads.onCreated.addListener(async (item) => {
     await showBrowserDownloads();
     return;
   }
-  const answer = await send(url, item.referrer);
+  // The browser's name for it goes along: Firefox gives it at once as a whole path, Chrome and Edge a moment later.
+  const name = lastPart(paused.filename) || lastPart(item.filename) || lastPart(browserNames.get(item.id));
+  browserNames.delete(item.id);
+  // `takeover`: the app refuses a web page in this file's place, so the browser keeps its download.
+  const answer = await send(url, item.referrer, name ? { takeover: true, name } : { takeover: true });
   const [now] = await api.downloads.search({ id: item.id });
   if (answer && answer.ok) {
     await api.downloads.cancel(item.id).catch(() => {});

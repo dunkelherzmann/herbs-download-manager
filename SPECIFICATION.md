@@ -1136,8 +1136,12 @@ downloads to the app. The browser keeps a download the app doesn't take.
   and the page it came from. If the link works for the app, the browser's download is cancelled and erased from its
   list, and the app downloads it (S1, started now). Otherwise the browser resumes it, and the extension's button
   shows "!" with the reason in its hover text for 15 seconds: the app isn't running, isn't set up for this browser,
-  or the server refused it.
-- Private (incognito) windows' downloads stay in the browser.
+  or the server refused it. The browser's own name for the file (a page's `download="…"` among what it weighs) goes
+  with it, so the app saves it under that name.
+- Private (incognito) windows' downloads stay in the browser, and so do a download that answers a submitted form (a
+  POST: asked again as a plain link, it would give the form or its login page) and one another extension started
+  (that extension finishes it). If the app's check of a taken-over link answers with a web page in place of the file,
+  the app refuses it and the browser keeps its download.
 - **Straight to the app.** In Chrome and Edge, the browser's own downloads panel stays hidden while Take over downloads
   is on (`downloads.setUiOptions`), so a download the app takes never opens it. It shows again while the browser
   keeps a download (the app isn't running, a private window, a page's own `blob:` or `data:` file) until that

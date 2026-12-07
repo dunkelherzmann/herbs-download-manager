@@ -57,7 +57,7 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
       onClicked: event(),
     },
     cookies: { getAll: async () => cookies },
-    downloads: { onCreated: event(), onChanged: event(), pause: async () => {}, resume: async () => {}, cancel: async () => {}, erase: async () => {},
+    downloads: { onCreated: event(), onChanged: event(), onDeterminingFilename: event(), pause: async () => {}, resume: async () => {}, cancel: async () => {}, erase: async () => {},
                  search: async () => [], setUiOptions: async (o) => { ui.push(o.enabled); } },
     runtime: {
       lastError: undefined,
@@ -98,7 +98,7 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
       onRemoved: event(),
       onUpdated: event(),
     },
-    webRequest: { onResponseStarted: event(), onSendHeaders: event(), onCompleted: event(), OnSendHeadersOptions: { EXTRA_HEADERS: "extraHeaders" } },
+    webRequest: { onBeforeRequest: event(), onResponseStarted: event(), onSendHeaders: event(), onCompleted: event(), OnSendHeadersOptions: { EXTRA_HEADERS: "extraHeaders" } },
     declarativeNetRequest: {
       updateSessionRules: async ({ addRules = [], removeRuleIds = [] }) => {
         rules.added.push(...addRules);
