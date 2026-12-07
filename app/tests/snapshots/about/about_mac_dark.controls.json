@@ -9,5 +9,10 @@
 {"role": "TextRun", "label": "By dunkelherzmann", "x": 164.5, "y": 183.0, "w": 111.1, "h": 16.0},
 {"role": "Link", "label": "github.com/dunkelherzmann/herbs-download-manager", "x": 63.2, "y": 205.0, "w": 313.7, "h": 16.0},
 {"role": "TextRun", "label": "github.com/dunkelherzmann/herbs-download-manager", "x": 63.0, "y": 205.0, "w": 313.7, "h": 16.0},
-{"role": "Button", "label": "OK", "x": 178.0, "y": 233.0, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse.", "x": 21.2, "y": 233.0, "w": 397.5, "h": 26.0},
+{"role": "TextRun", "label": "Provided as is, without warranty. You're responsible for what you download and for using ", "x": 21.0, "y": 233.0, "w": 397.5, "h": 13.0},
+{"role": "TextRun", "label": "it lawfully; the author isn't responsible for misuse.", "x": 109.0, "y": 246.0, "w": 222.4, "h": 13.0},
+{"role": "Link", "label": "Licence", "x": 198.1, "y": 265.0, "w": 43.9, "h": 16.0},
+{"role": "TextRun", "label": "Licence", "x": 198.0, "y": 265.0, "w": 43.9, "h": 16.0},
+{"role": "Button", "label": "OK", "x": 178.0, "y": 293.0, "w": 84.0, "h": 28.0}
 ]

@@ -6,6 +6,7 @@ use egui::Theme;
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotResults};
+use hd_core::language::text;
 use hdm_app::text::main_window as t;
 
 struct Alone(Option<hdm_app::windows::Action>);
@@ -55,9 +56,40 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
         h.get_by_label(t::ABOUT_NAME);
         h.get_by_label(t::ABOUT_LINK);
         h.get_by_label_contains("0.1.42");
+        h.get_by_label(&text("about.notice"));
+
+        // Licence: the full notice, then LICENSE word for word; its OK goes back to About, not closed.
+        h.get_by_label(&text("about.licence")).click();
+        h.run_steps(3);
+        {
+            let name = format!("about/about_{}_licence_{suffix}", common::SYSTEM);
+            h.snapshot(&name);
+            common::check_controls(&h, &name);
+            common::assert_no_overlaps(&h, &name);
+            results.extend(h.take_snapshot_results());
+        }
+        h.get_by_label_contains(&text("about.licence.notice"));
+        h.get_by_label_contains(&text("about.licence.mit"));
+        h.get_by_label_contains("Copyright (c) 2026 Herbert Cisneros");
+        assert!(h.query_by_label(t::ABOUT_NAME).is_none(), "Licence replaces About's content");
+        h.get_by_role_and_label(Role::Button, t::OK).click();
+        h.run_steps(2);
+        assert!(h.state().0.is_none(), "Licence's OK goes back to About");
+        h.get_by_label(t::ABOUT_NAME);
+
         h.get_by_role_and_label(Role::Button, t::OK).click();
         h.run_steps(2);
         assert!(matches!(h.state().0, Some(hdm_app::windows::Action::Close)));
-        let _ = suffix;
     }
+}
+
+#[test]
+fn the_licence_is_license_word_for_word_with_its_paragraphs_rejoined() {
+    let paragraphs = hdm_app::windows::about::licence_paragraphs();
+    assert_eq!(paragraphs.len(), 5, "{paragraphs:?}");
+    assert_eq!(paragraphs[0], "MIT License");
+    let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let license = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../LICENSE")).unwrap();
+    assert_eq!(paragraphs.join(" "), words(&license));
+    assert!(paragraphs[4].starts_with("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,"));
 }
