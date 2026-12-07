@@ -297,7 +297,9 @@ the file, that mirror becomes its link.
 - Answers that retrying can't fix (404 Not Found, 403 Forbidden, 410 Gone and other 4xx except 408 and 429) mark
   the source Failed at once.
 - A server that turns away extra connections (429 Too Many Requests, 503, or connections reset as they open) keeps
-  the ones it accepted; the download stops opening more to that host and tries again one at a time after 60 s.
+  the ones it accepted; the download stops opening more to that host and tries again one at a time after 60 s, or
+  when the server's Retry-After says (in seconds or as a date; at least 1 s, at most 5 minutes). A first answer
+  refused with a Retry-After is asked again then too, instead of after the retry delay.
 - A connection that is far slower than the others (under a quarter of the download's average per-connection speed
   for 15 s) gives its remaining range to a faster source; its source is marked Slow. At the end, once a faster
   source's connections have nothing left to fetch, the ones still going are also compared with what each of its
@@ -335,8 +337,15 @@ the file, that mirror becomes its link.
 - **Takeover**: a connection that receives nothing for 20 s is closed, its range goes back to the pool, and the
   connection reconnects (to the same or another source).
 - **Writing**: data goes to `<name>.hdpart` next to the destination, written in place at its offset, and the file
-  is renamed to its final name only once every byte is in and the checksum (if set) matches. The file is
-  preallocated where the file system allows holes; on FAT32 and exFAT it grows in steps so Pause still works.
+  is renamed to its final name only once every byte is in and the checksum (if set) matches. A name is taken when
+  a file, a `.hdpart` or a stream's `.hdparts` folder has it; a file another program saved under the name while the
+  download ran is never written over: the download takes "name (2).ext" instead. A rename refused for a moment (an
+  antivirus or indexer holding the new file) is tried again for about 8 s, then the file is copied to its name. The
+  file is preallocated where the file system allows holes; on Windows (NTFS) a part file of 64 MiB or more is made
+  sparse while it downloads, so a connection starting halfway doesn't wait for zeros to be written up to there, and
+  is an ordinary file again once finished; on FAT32 and exFAT it grows in steps so Pause still works. Each
+  download's resume state is written to a temporary file, synced to the disk and renamed, as the list is, so a
+  power cut never leaves it empty.
 - **No range support**: one connection, no mirrors in use, and the download is marked "can't resume" (§10).
 
 ## 9. Settings
@@ -1101,6 +1110,11 @@ change for a test. HTTP and SOCKS proxies are both used.
 
 - **Damaged data is said once:** when the list or the settings were set aside at launch (Part I §10), the window
   says so once in a message that names the file kept and whether the last good copy came back.
+- **Crash reports stay on the computer:** a crash leaves a report in the data folder's `crashes/`, named by its time
+  (`2026-12-03 09-41-07.txt`), never sent anywhere. A panic's report has what happened, the version and the stack.
+  A native crash (a bad memory access or an abort on the Mac and Linux, an exception nothing caught on Windows) has
+  what happened, the version and the address. The process still ends as that crash would end it. At the next start
+  the window says there is a report, shows where it is, and offers Copy Report. The ten newest are kept.
 - **One copy per list:** the app holds a lock on its data folder (`instance.lock`) while it runs. A second launch,
   even one at the same moment, finds the first copy, brings its window back (unless it came `--background`) and
   quits, so two copies never write the same list. A test copy (`HD_DATA_DIR`) is a list of its own: it never reaches

@@ -31,10 +31,10 @@ SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
     # On Linux the run holds the linux slot too, so no check.sh or mutants builds beside the emulator: with one
     # beside it, real sites in BrowseTest stopped loading (about:blank, still loading); alone, all loaded (2026-12-07).
-    # Both are taken in this order (emulator-linux, then linux), as every run that holds both takes them.
+    # slot.py takes both together (+): it holds neither while it waits, and its estimate clock starts once it has both.
     if [ "$machine" = linux ]; then
-        SLOT_HELD=1 exec python3 "$SLOT" run emulator-linux --who "$script.sh on linux $BRANCH" -- \
-            python3 "$SLOT" run linux --who "$script.sh on linux $BRANCH (the emulator's machine)" -- sh "$0" "$machine" "$script" "$@"
+        SLOT_HELD=1 exec python3 "$SLOT" run emulator-linux+linux --who "$script.sh on linux $BRANCH" -- \
+            sh "$0" "$machine" "$script" "$@"
     fi
     SLOT_HELD=1 exec python3 "$SLOT" run "emulator-$machine" --who "$script.sh on $machine $BRANCH" -- sh "$0" "$machine" "$script" "$@"
 fi
@@ -52,8 +52,10 @@ else
 fi
 # The commit by its id: FETCH_HEAD is per worktree, so the clone's fetch leaves none in $DIR.
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+# Each run has an id of its own (branch, time, pid), set first in its command, so that command names its job alone.
+RUN_ID="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')-$(date +%Y%m%d%H%M%S)-$$"
 # The last run's log goes first: a run that dies before writing one would bring the old one back as its own.
-run="rm -f /tmp/hdm-android-$script.log; cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH && git worktree prune \
+run="HDM_RUN=$RUN_ID; rm -f /tmp/hdm-android-$script.log; cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH && git worktree prune \
 && { [ -d $DIR ] || git worktree add -q --detach $DIR $COMMIT; } && cd $DIR && git checkout -q -f --detach $COMMIT \
 && $test; s=\$?; cp $DIR/$log /tmp/hdm-android-$script.log 2>/dev/null; exit \$s"
 clean=true log="/tmp/hdm-android-$script.log"
@@ -64,13 +66,72 @@ if [ "$machine" = windows ]; then
     # cmd stops a command line at 8191 characters, cutting its end, so the run comes last, and a cut one runs none of
     # itself and fails: missing, it fails the length test; cut short, base64 fails (pipefail) or the { } block of the
     # decoded run doesn't parse.
-    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s\n}\n' "$run" | base64 | tr -d '\n')"
+    # Idle adb clients pile up in the worker's Services session (about 20) and hung test-core.sh after its build for
+    # 25 minutes (2026-12-07); a fresh adb server before each run clears them (env.sh also limits each adb call).
+    kill='a="$(cygpath -u "$LOCALAPPDATA")/Android/Sdk/platform-tools/adb.exe"; timeout 60 "$a" kill-server >/dev/null 2>&1; '
+    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s%s\n}\n' "$kill" "$run" | base64 | tr -d '\n')"
     run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -o pipefail -c \"[ \${#1} -gt 0 ] && echo \$1 | base64 -d | sh\" _ $run"
     clean="exit 0"
     log="$(mc-exec windows 'echo %TEMP%' | tr -d '\r')\\hdm-android-$script.log"
 fi
+# A run on the worker goes on when this script is killed on the Mac, and the next run would then check out and build
+# in the same folder beside it. So each run keeps a record on the Mac, in a folder of its own: the exact command it
+# gives Master Control and this script's pid. The record goes when the run ends or is stopped; one a run killed
+# outright left behind, the next run here stops first (it holds the machine's slot), through Master Control's job of
+# that exact command, whose kill ends the job's whole process tree. Nothing is stopped by a process's name.
+# The build folder stays one per machine: one per run or branch would build cargo and Gradle from nothing each time.
+# The records are state, not cache: they sit in Application Support, since macOS or a clean-up may purge
+# ~/Library/Caches mid-run, and a lost record leaves its job running unseen.
+RECORDS="${HDM_STATE:-$HOME/Library/Application Support}/hdm-on-worker/$machine"
+JOBS="$ROOT/scripts/stop-check-jobs.py"
+for rec in "$RECORDS"/*; do
+    [ -d "$rec" ] || continue
+    # A record killed while it was being written names no run: nothing to stop.
+    [ -s "$rec/command" ] || { rm -rf "$rec"; continue; }
+    owner="$(cat "$rec/owner" 2>/dev/null)"
+    # A live on-worker.sh for this machine owns its record (a pid since taken by another program, or by a run for the
+    # other machine, or by this very run, doesn't).
+    if [ -n "$owner" ] && [ "$owner" != $$ ] && ps -p "$owner" -o command= 2>/dev/null | grep -q "on-worker\\.sh $machine "; then
+        echo "on-worker: another run is going on $machine (${rec##*/}, Mac pid $owner): not testing beside it" >&2
+        exit 1
+    fi
+    python3 "$JOBS" "$machine" --command "$(cat "$rec/command")" || {
+        echo "on-worker: the run ${rec##*/} may still be going on $machine: not testing beside it" >&2
+        exit 1
+    }
+    rm -rf "$rec"
+done
+mkdir -p "$RECORDS/$RUN_ID"
+printf '%s' "$run" >"$RECORDS/$RUN_ID/command"
+echo $$ >"$RECORDS/$RUN_ID/owner"
+# slot.py passes a TERM, INT or HUP on to this script alone: check-worker.sh gets it from here and stops the run on
+# the worker. The record stays when the run may still be going, for the next run to stop.
+checker=""
+stopped() {
+    trap '' TERM INT HUP
+    if [ -n "$checker" ]; then
+        kill -TERM "$checker" 2>/dev/null
+        wait "$checker" 2>/dev/null
+    fi
+    if python3 "$JOBS" "$machine" --command "$run"; then
+        rm -rf "$RECORDS/$RUN_ID"
+    else
+        echo "on-worker: the run may still be going on $machine: the next run stops it first" >&2
+    fi
+    exit 143
+}
+trap stopped TERM INT HUP
 status=0
-sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" "$clean" || status=$?
+# In the background: sh runs a trap only once a foreground command has ended.
+sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" "$clean" &
+checker=$!
+wait "$checker" || status=$?
+# A failed run may only have lost Master Control's link while its job goes on: the record stays until the job is gone.
+if [ "$status" -eq 0 ] || python3 "$JOBS" "$machine" --command "$run"; then
+    rm -rf "$RECORDS/$RUN_ID"
+else
+    echo "on-worker: the run may still be going on $machine: the next run stops it first" >&2
+fi
 mkdir -p "$ROOT/android/app/build"
 mc-exec "$machine" --get "$log" "$ROOT/android/app/build/$script-$machine.log" >/dev/null 2>&1 \
     && echo "on-worker: $machine's log is android/app/build/$script-$machine.log"

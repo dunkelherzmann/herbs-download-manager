@@ -29,7 +29,16 @@ MINGW*|MSYS*)
     # Git's sh rewrites an argument that looks like a path for a Windows program: adb's /data/local/tmp/x became
     # C:/Program Files/Git/data/local/tmp/x, and pushing core/tests/media there ran 24 minutes, then adb died of
     # bad_alloc (2026-12-06). adb gets the phone's paths as written.
-    adb() { MSYS_NO_PATHCONV=1 command adb "$@"; }
+    # Every call has a time limit: idle adb clients piled up (about 20) and hung test-core.sh after its build for 25
+    # minutes (2026-12-07). `adb shell` gets 700 s, past the 600 s a core test may run on the phone; the rest
+    # (pushes of a few MB, getprop, reverse) 120 s. A call stopped at its limit fails the run with a line saying so.
+    adb() {
+        case " $* " in *" shell "*) _adb_t=700 ;; *) _adb_t=120 ;; esac
+        # && || keeps set -e (test-core.sh, emulator.sh) from leaving before the line below says why
+        MSYS_NO_PATHCONV=1 timeout "$_adb_t" adb "$@" && _adb_s=0 || _adb_s=$?
+        [ "$_adb_s" != 124 ] || echo "adb $1: no answer in $_adb_t s, stopped" >&2
+        return "$_adb_s"
+    }
     ;;
 *)
     export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
