@@ -79,6 +79,12 @@ fun SettingsScreen(ui: Ui) {
     var days by remember { mutableStateOf(false) }
     var hosts by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // Read again each time Settings shows: the way back from Android's notification settings comes here.
+    var notificationsOn by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        notificationsOn = com.herbertcisneros.herbsdownloadmanager.Background.notificationsOn(model.ctx)
+        onPauseOrDispose {}
+    }
     fun set(f: Settings.() -> Settings) = model.setSettings(s.f())
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val path = uri?.let { treeUriToPath(it) } ?: return@rememberLauncherForActivityResult
@@ -126,6 +132,9 @@ fun SettingsScreen(ui: Ui) {
             Toggle(t("settings.serverDate"), t("settings.serverDateLine"), s.keepServerDate) { set { copy(keepServerDate = it) } }
             Toggle(t("settings.thumbnails"), t("settings.thumbnailsLine"), thumbnails) { model.setShowThumbnails(it) }
             Group(t("settings.group.notifications"))
+            if (!notificationsOn) Item(t("settings.notificationsOff"), t("settings.notificationsOffLine")) {
+                model.ctx.startActivity(com.herbertcisneros.herbsdownloadmanager.notificationSettingsIntent(model.ctx))
+            }
             Toggle(t("settings.notifyFinished"), t("settings.notifyFinishedLine"), s.notifyWhenFinished) { set { copy(notifyWhenFinished = it) } }
             Toggle(t("settings.vpn"), t("settings.vpnLine"), checkVpn) { model.setCheckVpn(it) }
             Group(t("settings.group.streams"))

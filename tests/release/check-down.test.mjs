@@ -12,12 +12,14 @@ import { fileURLToPath } from "node:url";
 
 const scripts = fileURLToPath(new URL("../../scripts/", import.meta.url));
 
-// The stand-in slot.py: run executes the command, down answers from $DOWN, owe prints and logs.
+// The stand-in slot.py: run takes the first lane not down (lanes joined with |, as slot.py's pooled runs) and puts
+// it in {lane}, down answers from $DOWN, owe prints and logs.
 const slot = `import os, subprocess, sys
 log = os.environ["LOG"]
 a = sys.argv[1:]
 if a[0] == "run":
-    sys.exit(subprocess.call(a[a.index("--") + 1:]))
+    lane = [l for l in a[1].split("|") if l not in os.environ.get("DOWN", "").split()][0]
+    sys.exit(subprocess.call([x.replace("{lane}", lane) for x in a[a.index("--") + 1:]]))
 if a[0] == "down":
     sys.exit(0 if a[1] in os.environ.get("DOWN", "").split() else 1)
 if a[0] == "owe":
@@ -28,6 +30,7 @@ sys.exit(2)
 `;
 const worker = `#!/bin/sh
 echo "worker $1" >>"$LOG"
+echo "hdm-check-machine: $1"
 [ "$1" = "$FAIL_WORKER" ] && { echo "error: failed"; exit 1; }
 exit 0
 `;
@@ -92,8 +95,20 @@ test("Windows down and Linux failing: the run still fails", () => {
     assert.match(r.out, /^windows: skipped \(down\), owed$/m);
 });
 
-test("Linux down: skipped and owed the same way", () => {
+test("every machine up: Linux runs on the Linux worker, the first of its lanes, and its line says so", () => {
+    const r = check();
+    assert.match(r.out, /^linux: passed \(\w+\) on linux$/m);
+});
+
+test("the Linux worker down: the Linux check runs in the Mac's Linux VM instead, nothing owed", () => {
     const r = check({ down: "linux" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
+    assert.deepEqual(r.calls.sort(), ["worker linux-vm", "worker windows"]);
+});
+
+test("Linux down (the worker and the VM): skipped and owed the same way", () => {
+    const r = check({ down: "linux linux-vm" });
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^linux: skipped \(down\), owed$/m);
     assert.match(r.out, /^windows: passed/m);
