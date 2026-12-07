@@ -281,6 +281,56 @@ fn links_dragged_over_add_links_say_drop_links_to_add_them() {
     }
 }
 
+/// The words of every text drawn in `shapes`.
+fn words(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    out
+}
+
+#[test]
+fn add_links_in_a_window_of_its_own_says_drop_links_to_add_them_while_links_are_dragged_over_it() {
+    // Add Links is its own system window on the Mac and Windows, not drawn inside the main one as the other tests have
+    // it: an immediate viewport the system draws through its own pass, as eframe does, with its own input.
+    let w = world("drop-window");
+    let mut h = main_window(&w);
+    h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf")]);
+    h.run_steps(2);
+    // What each pass of a window of its own drew (show_viewport_immediate calls it with ViewportClass::Immediate).
+    let drawn: std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>> = Default::default();
+    for dragged in [false, true] {
+        let seen = drawn.clone();
+        egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
+            let mut ui_cb = viewport.viewport_ui_cb;
+            let input = egui::RawInput {
+                viewport_id: viewport.ids.this,
+                viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo { focused: Some(true), ..Default::default() })).collect(),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(700.0, 420.0))),
+                hovered_files: if dragged { vec![egui::HoveredFile { path: None, mime: "text/uri-list".into() }] } else { Vec::new() },
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| ui_cb(ui));
+            // Nothing is painted: only what was drawn is read.
+            out.textures_delta.clear();
+            seen.lock().unwrap().push(words(&out.shapes));
+        });
+        h.ctx.set_embed_viewports(false);
+        drawn.lock().unwrap().clear();
+        h.run_steps(2);
+        let drawn = drawn.lock().unwrap();
+        let words = drawn.last().expect("Add Links drew itself as a window of its own");
+        assert!(words.iter().any(|w| w == t::CHECK_ALL), "Add Links drew its own content: {words:?}");
+        assert_eq!(words.iter().any(|w| w == t::DROP_LINKS), dragged, "the drop overlay only while links are dragged over it: {words:?}");
+    }
+}
+
 #[test]
 fn two_links_to_one_file_can_be_added_as_one_download_with_a_mirror() {
     let w = world("mirrors");
