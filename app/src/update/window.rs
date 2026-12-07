@@ -585,3 +585,16 @@ fn answer(ui: &mut Ui, heading: &str, body: &str, asking: bool) -> bool {
     }
     close
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_reopening_says_the_update_is_in_place() {
+        let (heading, body, page) = failure_words(&Failure::NotRestarted("No such file".into()), "x.zip");
+        assert_eq!(heading, t::NOT_RESTARTED);
+        assert_eq!(body, "No such file. Quit Herb\u{2019}s DM and open it to use the new version.");
+        assert!(!body.contains("unchanged") && !page);
+    }
+}

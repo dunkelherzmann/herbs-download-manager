@@ -321,7 +321,8 @@ pub fn restart_after_quit(ready: &Ready, pid: u32) -> Result<(), String> {
         #[allow(unreachable_patterns)]
         _ => return Err(t::NOT_REPLACED.to_string()),
     };
-    spawned.map(|_| ()).map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))
+    // The plain error: the new version is already in place, so the alert says so itself.
+    spawned.map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[cfg(unix)]
