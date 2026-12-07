@@ -260,7 +260,8 @@ api.downloads.onCreated.addListener(async (item) => {
   const url = item.finalUrl || item.url;
   if (!(await isOn())) return;
   // Another extension's download is that extension's to finish; a form's answer is the browser's (above).
-  const fromForm = posted.has(item.url) || posted.has(url);
+  const fresh = (u) => posted.has(u) && Date.now() - posted.get(u) <= 2 * 60 * 1000;
+  const fromForm = fresh(item.url) || fresh(url);
   if (item.incognito || item.state !== "in_progress" || !web(url) || item.byExtensionId || fromForm) {
     if (item.state === "in_progress") await browserKeeps(item.id);
     return;

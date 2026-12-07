@@ -1146,6 +1146,12 @@ test("a download from a submitted form or another extension stays with the brows
   await Promise.all(b.chrome.downloads.onCreated.fire({ id: 3, url: "https://a.com/plain.zip", state: "in_progress" }));
   assert.deepEqual(b.sent.map((m) => m.urls[0]), ["https://a.com/plain.zip"], "a link the browser asked for plainly still goes");
   assert.equal(b.sent[0].takeover, true, "the app is told it's the browser's own download, so a page in its place is refused");
+  // Two minutes on, a plain link to the form's address goes to the app again.
+  const now = b.get("Date").now;
+  b.get("Date").now = () => now() + 3 * 60 * 1000;
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 4, url: "https://bank.example.com/statement", state: "in_progress" }));
+  b.get("Date").now = now;
+  assert.deepEqual(b.sent.map((m) => m.urls[0]), ["https://a.com/plain.zip", "https://bank.example.com/statement"]);
 });
 
 test("the browser's own name for a download goes with it", async () => {
