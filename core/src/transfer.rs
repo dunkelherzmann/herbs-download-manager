@@ -997,20 +997,14 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
             _ => return Outcome::Failed(text("checksum.cantReadForCheck")),
         }
     }
-    // Only the `.hdpart` name was held: another program may have saved a file under the name meanwhile, and it is
-    // never written over. The file takes a free numbered name instead.
-    let dest = free_for(dest.clone(), &dest);
     #[cfg(windows)]
     sparse::clear(&job.file);
-    let part = part_path(&job.state.dest);
-    let named = {
-        let (part, dest) = (part.clone(), dest.clone());
-        tokio::task::spawn_blocking(move || give_name(&part, &dest, |from, to| std::fs::rename(from, to), RENAME_WAITS))
-            .await
-            .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())))
-    };
+    let part = part_path(&dest);
+    let named = tokio::task::spawn_blocking(move || name_finished(&part, &dest, |from, to| std::fs::rename(from, to), RENAME_WAITS))
+        .await
+        .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
     match named {
-        Ok(()) => {
+        Ok(dest) => {
             // S12: the server's date for the file, when it gives one.
             if job.keep_server_date
                 && let Some(secs) = job.state.server_date
@@ -1337,11 +1331,12 @@ impl Job {
             .max(1);
         let now = Instant::now();
         let mut hosts = self.hosts.lock().unwrap();
-        let cap = match hosts.get(host) {
-            Some(limit) if limit.until > now => limit.cap.min(accepted),
-            _ => accepted,
+        // A wait still running (a longer Retry-After) is never cut short by a later, shorter one.
+        let (cap, until) = match hosts.get(host) {
+            Some(limit) if limit.until > now => (limit.cap.min(accepted), limit.until.max(now + wait)),
+            _ => (accepted, now + wait),
         };
-        hosts.insert(host.to_string(), HostLimit { cap, until: now + wait });
+        hosts.insert(host.to_string(), HostLimit { cap, until });
         self.learned.learn(host, cap as u32);
     }
 
@@ -2327,26 +2322,59 @@ mod sparse {
 const RENAME_WAITS: &[Duration] =
     &[Duration::from_millis(200), Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)];
 
-/// Gives the finished `part` its name `dest` with `rename`, trying again after each of `waits`; when every try fails,
-/// copies it there (synced) and removes it. A copy that fails is removed, and the part file stays to try again.
+/// Names the finished `part` as `wanted` and returns the name it got. Only the `.hdpart` name was held while it
+/// downloaded: a file another program saved under the name meanwhile is never written over, and the download takes a
+/// free numbered name instead, picked again if one is taken while it is being given.
+fn name_finished(part: &Path, wanted: &Path, rename: impl Fn(&Path, &Path) -> std::io::Result<()>, waits: &[Duration]) -> std::io::Result<PathBuf> {
+    let mut last = None;
+    for _ in 0..10 {
+        let dest = free_for(wanted.to_path_buf(), wanted);
+        match give_name(part, &dest, &rename, waits) {
+            Ok(()) => return Ok(dest),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no free file name")))
+}
+
+/// A rename that may pass in a moment: the file held by an antivirus or the indexer (access denied, a sharing or
+/// lock violation on Windows).
+fn held_for_now(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ResourceBusy)
+        || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+/// Gives the finished `part` the free name `dest` with `rename`. A rename the file is only held from is tried again
+/// after each of `waits`, then the file is copied there (synced) and the part file removed; any other failure is
+/// returned at once. `AlreadyExists` when a file took the name meanwhile: nothing of it is touched, and the part file
+/// stays. A copy that fails leaves no half file and keeps the part file.
 fn give_name(part: &Path, dest: &Path, rename: impl Fn(&Path, &Path) -> std::io::Result<()>, waits: &[Duration]) -> std::io::Result<()> {
+    let taken = || std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} was taken", dest.display()));
     let mut tries = waits.iter();
     loop {
-        match rename(part, dest) {
-            Ok(()) => return Ok(()),
-            Err(e) => match tries.next() {
-                Some(wait) => std::thread::sleep(*wait),
-                None => {
-                    let copied = std::fs::copy(part, dest).and_then(|_| File::open(dest)?.sync_all());
-                    if let Err(copy) = copied {
-                        let _ = std::fs::remove_file(dest);
-                        return Err(std::io::Error::new(e.kind(), format!("{e}; {copy}")));
-                    }
-                    let _ = std::fs::remove_file(part);
-                    return Ok(());
-                }
-            },
+        if std::fs::symlink_metadata(dest).is_ok() {
+            return Err(taken());
         }
+        let e = match rename(part, dest) {
+            Ok(()) => return Ok(()),
+            Err(e) if !held_for_now(&e) => return Err(e),
+            Err(e) => e,
+        };
+        if let Some(wait) = tries.next() {
+            std::thread::sleep(*wait);
+            continue;
+        }
+        // Made new, so a file that took the name since is never written over.
+        let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(dest)?;
+        let copied = File::open(part).and_then(|mut from| std::io::copy(&mut from, &mut out)).and_then(|_| out.sync_all());
+        drop(out);
+        if let Err(copy) = copied {
+            let _ = std::fs::remove_file(dest);
+            return Err(std::io::Error::new(copy.kind(), format!("{e}; {copy}")));
+        }
+        let _ = std::fs::remove_file(part);
+        return Ok(());
     }
 }
 
@@ -2454,6 +2482,62 @@ mod tests {
         assert_eq!(tries.get(), 4, "one try and three more");
         assert_eq!(std::fs::read(&dest).unwrap(), b"data");
         assert!(!part.exists(), "the part file stayed after the copy");
+    }
+
+    #[test]
+    fn a_rename_that_cant_pass_is_not_tried_again_nor_copied() {
+        let dir = crate::scratch::Scratch::dir("give-name-final");
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        let tries = std::cell::Cell::new(0);
+        let no_folder = |_: &Path, _: &Path| {
+            tries.set(tries.get() + 1);
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        };
+        assert_eq!(give_name(&part, &dest, no_folder, &[Duration::ZERO; 5]).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(tries.get(), 1);
+        assert!(!dest.exists() && part.exists());
+    }
+
+    #[test]
+    fn a_file_saved_under_the_name_while_it_is_held_is_kept_and_the_next_number_taken() {
+        let dir = crate::scratch::Scratch::dir("give-name-taken");
+        let (part, wanted) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        // While the finished file is held, another program saves its own file under the name.
+        let held_then_taken = |from: &Path, to: &Path| {
+            if to == wanted.as_path() {
+                std::fs::write(to, b"theirs").unwrap();
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            } else {
+                std::fs::rename(from, to)
+            }
+        };
+        let got = name_finished(&part, &wanted, held_then_taken, &[Duration::ZERO; 5]).unwrap();
+        assert_eq!(got, dir.join("f (2).bin"));
+        assert_eq!(std::fs::read(&wanted).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&got).unwrap(), b"data");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn a_file_saved_under_the_name_before_the_copy_is_never_written_over() {
+        let dir = crate::scratch::Scratch::dir("give-name-copy-taken");
+        let (part, wanted) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        let tries = std::cell::Cell::new(0);
+        // Held every time; on the last try, just before the copy, another program saves under the name.
+        let held = |_: &Path, to: &Path| {
+            tries.set(tries.get() + 1);
+            if tries.get() == 3 && to == wanted.as_path() {
+                std::fs::write(to, b"theirs").unwrap();
+            }
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        let err = give_name(&part, &wanted, held, &[Duration::ZERO; 2]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&wanted).unwrap(), b"theirs");
+        assert!(part.exists());
     }
 
     #[test]
