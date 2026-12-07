@@ -28,12 +28,14 @@ pub enum Action {
     Pause(u64),
     Resume(u64),
     AddMirror(u64),
+    /// Quit's key pressed in this window: the app quits as from the main window (Linux; the Mac's menu has it).
+    Quit,
 }
 
 impl Action {
     /// Whether the window closes once the main window has done it.
     pub fn closes(&self) -> bool {
-        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_))
+        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_) | Action::Quit)
     }
 }
 
@@ -136,14 +138,18 @@ impl Open {
     }
 
     /// Draws it as its own window, above other apps' windows too while Keep on Top is on. While links are dragged
-    /// over the app it dims and says `drop_words`, as the main window does (§5.4).
-    pub fn show(&mut self, ctx: &egui::Context, on_top: bool, drop_words: &str) -> Option<Action> {
+    /// over the app it dims and says `drop_words`, as the main window does (§5.4). `quit` is Quit's key on this system
+    /// (none on Windows): the keys pressed here are this window's, so it answers Quit's itself.
+    pub fn show(&mut self, ctx: &egui::Context, on_top: bool, drop_words: &str, quit: Option<egui::KeyboardShortcut>) -> Option<Action> {
         let builder = self.builder(on_top);
         let id = self.id;
         ctx.show_viewport_immediate(id, builder, |ui, class| {
             let mut action = None;
             if ui.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape)) {
                 action = Some(Action::Close);
+            }
+            if quit.is_some_and(|key| ui.input_mut(|i| i.consume_shortcut(&key))) {
+                action = Some(Action::Quit);
             }
             let fill = theme::of(ui).content;
             let frame = egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(20, 16));
@@ -160,6 +166,7 @@ impl Open {
             if dragged && class != ViewportClass::EmbeddedWindow {
                 crate::main_window::drop_overlay(ui, drop_words);
             }
+            crate::work::note_own_copies(ui.ctx());
             // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls. (Drawn
             // inside the main window, as in the tests, the command would resize the main window instead.)
             if self.overflow > 0.5 && !self.fitted && class != ViewportClass::EmbeddedWindow {
