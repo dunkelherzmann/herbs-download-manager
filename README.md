@@ -307,6 +307,10 @@ Android app with Jetpack Compose and [UniFFI](https://github.com/mozilla/uniffi-
 MP3s it carries Fraunhofer FDK AAC (its own licence), LAME (LGPL) and Symphonia (MPL-2.0); the Linux and Windows apps
 carry the Inter font (SIL OFL 1.1). Each one's licence is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+Herb's Download Manager is free software, provided as is, without warranty of any kind (MIT licence). You alone are
+responsible for what you download with it and how you use it: download only what you have the right to, and follow the
+law and the terms of the sites you use. The author is not responsible for any unlawful use.
+
 MIT licence: use it, change it, share it. See [LICENSE](LICENSE). By dunkelherzmann
 (github.com/dunkelherzmann).
 

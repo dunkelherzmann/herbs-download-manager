@@ -1011,7 +1011,10 @@ Windows' Exit has no key, so Ctrl+Q does nothing there.
 
 **About Herb's Download Manager** shows the app's icon, name, version and core version ("Version 0.1.178 (core
 0.1.178)"), "A download manager · Many connections ·
-Mirrors · Streams", "By dunkelherzmann" and the project's address as a link that opens it in the browser.
+Mirrors · Streams", "By dunkelherzmann", the project's address as a link that opens it in the browser, and the "as is"
+notice's short form, small and dim: "Provided as is, without warranty. You're responsible for what you download and for
+using it lawfully; the author isn't responsible for misuse." Its link **Licence** shows, in About's place, the full
+notice, then "The MIT licence" and the repository's `LICENSE` word for word, scrolling; its OK goes back to About.
 
 **Alerts and sheets** (Delete, a name in use, site logins, the scheduler's countdown…) answer the keyboard on the Mac as
 on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons (the first arrow

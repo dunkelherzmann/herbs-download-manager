@@ -248,7 +248,9 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 ## About (`about`) [23] and the crash report (`crash-report`) [24]
 
 About: its own small window: the icon, "Herb's Download Manager", "Version 0.1.N (core 0.1.N)", "A download manager ·
-Many connections · Mirrors · Streams", "By dunkelherzmann", the project's address as a link, OK.
+Many connections · Mirrors · Streams", "By dunkelherzmann", the project's address as a link, the "as is" notice's short form (small, dim), the link **Licence**,
+OK. Licence shows, in About's place, the title Licence, the full notice, **The MIT licence** and `LICENSE` in a
+scrolling box, and OK at the bottom right, which goes back to About.
 
 Crash report, new: at the first start after a crash, over the main window near its top, once per report: the icon,
 **Herb's DM closed by mistake last time**, "What happened is saved in crashes/<time>.txt in the app's data folder. It
