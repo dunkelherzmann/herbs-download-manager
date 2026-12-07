@@ -421,6 +421,12 @@ hand-written list alone until it's changed there.
   A download put back (Undo, or Restore from the app's Trash) whose name was taken meanwhile, by a file there or by a
   download in the list (a stream holds its name from the moment it's added; names that differ only in case count as
   one), comes back under a free one, "name (2).ext", its files with it.
+- **A damaged list never stops the app.** The list (`downloads.json`), the queue and the settings are saved to a
+  temporary file, synced to the disk, then renamed over the old one, so a power cut leaves the old or the new file,
+  never half of one. Each save of the list and the settings keeps the copy before it as `name.bak`. A file that
+  can't be read at launch is set aside as `name.damaged-YYYYMMDD-HHMMSS`, never overwritten, and its `.bak` is read
+  instead; with no `.bak` the app starts with an empty list or the default settings. The app is told what was set
+  aside (`Manager::damaged`).
 
 ## 11. Queue
 
@@ -1086,6 +1092,13 @@ change for a test. HTTP and SOCKS proxies are both used.
   to the Trash (the Recycle Bin on Windows, where the button reads "Recycle Bin"), so they can be put back; Delete
   erases the files at once, which can't be undone. Each button's hover text says this in a line. A file that can't go
   to the Trash (a drive without one) stays where it is, and the footer says so.
+
+- **Damaged data is said once:** when the list or the settings were set aside at launch (Part I §10), the window
+  says so once in a message that names the file kept and whether the last good copy came back.
+- **One copy per list:** the app holds a lock on its data folder (`instance.lock`) while it runs. A second launch,
+  even one at the same moment, finds the first copy, brings its window back (unless it came `--background`) and
+  quits, so two copies never write the same list. A test copy (`HD_DATA_DIR`) is a list of its own: it never reaches
+  or starts the installed app. A folder that can't be locked (some network drives) runs without the lock.
 
 ## 11. Queue
 

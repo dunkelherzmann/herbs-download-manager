@@ -288,6 +288,13 @@ pub const NOT_BUILT: &str = "Not built yet in the egui version.";
 pub const CRASHED: &str = "Herb's DM closed by mistake last time";
 pub const CRASHED_BODY: &str = "What happened is saved in {path} in the app's data folder. It stays on this computer and is sent nowhere. Your downloads were kept.";
 pub const ANOTHER_COPY: &str = "Herb's Download Manager is already open with this list ({folder}).";
+/// A damaged list or settings set aside at the start (§10), said once.
+pub const DAMAGED: &str = "Herb's DM couldn't read its saved data";
+pub const DAMAGED_LIST_KEPT: &str = "The download list was damaged, so the copy from before its last change was opened.";
+pub const DAMAGED_LIST_EMPTY: &str = "The download list was damaged and no earlier copy was left, so the list starts empty.";
+pub const DAMAGED_SETTINGS_KEPT: &str = "The settings were damaged, so the ones from before their last change are back.";
+pub const DAMAGED_SETTINGS_EMPTY: &str = "The settings were damaged, so they are back to their defaults.";
+pub const DAMAGED_WHERE: &str = "The damaged file is kept as {file} in the app's data folder.";
 
 // The windows of later stages, named in their placeholder.
 pub const WINDOW_ADD_LINKS: &str = "Add Links";
