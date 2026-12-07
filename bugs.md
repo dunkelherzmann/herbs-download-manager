@@ -518,7 +518,7 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [x] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to. **Fixed:** a name whose `.hdparts` folder exists counts as taken, so the whole file takes "name (2).ext". #PR
+- [x] **A whole file can take the part file of a running stream** (*found in review* 2026-12-05, from reading the code, not tried; low). A whole download whose server gives the name a running stream will be saved under can claim that `.hdpart`, which the stream's join then writes to. **Fixed:** a name whose `.hdparts` folder exists counts as taken, so the whole file takes "name (2).ext". #240
   - [x] Mac
   - [x] Linux
   - [x] Windows
