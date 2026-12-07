@@ -67,6 +67,30 @@ test('env.sh in Windows\' Git sh: the SDK in %LOCALAPPDATA%, its JDK 21, x86_64,
   assert.equal(envOn('Darwin')[6], '');
 });
 
+test('env.sh in Windows\' Git sh puts a time limit on every adb call, and a call stopped at it fails the run, saying why', () => {
+  // Idle adb clients piled up on the Windows worker and hung test-core.sh after its build for 25 minutes (2026-12-07).
+  // `adb shell` gets 700 s (a core test may run 600 s on the phone), the rest 120 s.
+  const dir = mkdtempSync(join(tmpdir(), 'android-adb-limit-'));
+  try {
+    const bin = join(dir, 'bin');
+    const log = join(dir, 'timeout-calls');
+    exe(join(bin, 'uname'), '[ "$1" = -s ] && echo MINGW64_NT-10.0-26200 || echo x86_64');
+    exe(join(bin, 'adb'), 'exit 0');
+    exe(join(bin, 'timeout'), `echo "$1 $3" >> '${log}'; [ -n "\${HANG:-}" ] && exit 124; shift; exec "$@"`);
+    const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin`, LOCALAPPDATA: '/c/x', ANDROID_SERIAL: 'emulator-5554' };
+    const src = `set -eu; . '${join(ROOT, 'android/scripts/env.sh')}';`;
+    let r = spawnSync('sh', ['-c', `${src} adb push a /data/b; adb -s emulator-5554 shell ls; adb shell getprop x`], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['120 push', '700 -s', '700 shell']);
+    r = spawnSync('sh', ['-c', `${src} adb push a /data/b; echo not reached`], { env: { ...env, HANG: '1' }, encoding: 'utf8' });
+    assert.equal(r.status, 124, r.stdout + r.stderr);
+    assert.match(r.stderr, /adb push: no answer in 120 s, stopped/);
+    assert.doesNotMatch(r.stdout, /not reached/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // A scratch clone whose branch `feat/x` is pushed to a bare origin (unless `pushed` is false: one more commit stays
 // local), with the scripts under test and stand-ins for mc-exec (answers `status`, prints `said`) and slot.py.
 // With `worker`, mc-exec runs the command for real in a stand-in worker home whose clone came from origin, the test
@@ -149,16 +173,17 @@ test('test-app.sh --on linux refuses a branch with commits not pushed: Linux wou
 test('test-app.sh --on linux waits for the emulator-linux slot, not the Mac emulator', () => {
   const r = onLinux({ slotHeld: false });
   assert.equal(r.status, 0, r.out);
-  assert.match(r.slot, /^run emulator-linux /);
+  assert.match(r.slot, /^run emulator-linux[+ ]/);
   assert.doesNotMatch(r.slot, /^run emulator /m);
 });
 
-test('test-app.sh --on linux also holds the linux slot, taken after emulator-linux, so no build runs beside the emulator', () => {
+test('test-app.sh --on linux also holds the linux slot, taken together with emulator-linux, so no build runs beside the emulator', () => {
   // With check.sh or mutants building on Linux beside the emulator, BrowseTest's real sites stayed at about:blank,
-  // still loading; with the machine to itself, every site loaded (2026-12-07).
+  // still loading; with the machine to itself, every site loaded (2026-12-07). Taken together (slot.py A+B), the run
+  // holds neither while it waits: nested, emulator-linux sat held while the run waited for linux.
   const r = onLinux({ slotHeld: false });
   assert.equal(r.status, 0, r.out);
-  assert.deepEqual(r.slot.trim().split('\n').map((l) => l.split(' ').slice(0, 2).join(' ')), ['run emulator-linux', 'run linux']);
+  assert.deepEqual(r.slot.trim().split('\n').map((l) => l.split(' ').slice(0, 2).join(' ')), ['run emulator-linux+linux']);
   assert.match(r.mc, /hdm-android-run/, 'the run itself still goes to the worker');
   const w = onLinux({ machine: 'windows', slotHeld: false });
   assert.equal(w.status, 0, w.out);
@@ -200,6 +225,10 @@ test('test-app.sh --on windows runs the pushed branch in Git\'s sh on Windows, w
   assert.match(run, /android\/scripts\/test-app\.sh '-Pa=b' 'it'\\''s'/);
   // The Mac holds the slot: the run there takes none of its own.
   assert.match(run, /SLOT_HELD=1/);
+  // A fresh adb server first: idle adb clients piled up there and hung test-core.sh for 25 minutes (2026-12-07). The
+  // SDK's adb is found on Windows (%LOCALAPPDATA% expands there, not on the Mac).
+  assert.match(run, /cygpath -u "\$LOCALAPPDATA"\)\/Android\/Sdk\/platform-tools\/adb\.exe"; timeout 60 "\$a" kill-server/);
+  assert.ok(run.indexOf('kill-server') < run.indexOf('git fetch'), run);
   assert.match(r.mc, /--get C:\\Temp\\hdm-android-test-app\.log /);
 });
 
