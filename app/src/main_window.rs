@@ -141,7 +141,7 @@ pub struct MainWindow {
     clipboard: Box<dyn Fn() -> Option<String>>,
     /// Monitor the clipboard (S16): the thread reading it while the setting is on, and how it reads (text and HTML).
     watch: Option<crate::work::ClipboardWatch>,
-    watch_read: std::sync::Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    watch_read: std::sync::Arc<dyn Fn() -> Option<crate::work::Copied> + Send + Sync>,
     /// `--features`: the scenario's steps, run at the start of a frame.
     features: Option<crate::features::Bridge>,
     /// Downloads already asked about a login, so a cancelled prompt isn't shown again until the download runs again.
@@ -221,7 +221,7 @@ impl MainWindow {
     }
 
     /// How Monitor the clipboard reads it (the tests give their own).
-    pub fn with_clipboard_watch(mut self, read: impl Fn() -> Option<String> + Send + Sync + 'static) -> MainWindow {
+    pub fn with_clipboard_watch(mut self, read: impl Fn() -> Option<crate::work::Copied> + Send + Sync + 'static) -> MainWindow {
         self.watch_read = std::sync::Arc::new(read);
         self
     }
@@ -1850,14 +1850,11 @@ fn clipboard_text() -> Option<String> {
 
 /// The clipboard's text and, for a copied part of a web page, its HTML, whose links' addresses the text may lack
 /// (§5.4); none when it holds neither.
-fn clipboard_text_and_html() -> Option<String> {
+fn clipboard_text_and_html() -> Option<crate::work::Copied> {
     let mut clipboard = arboard::Clipboard::new().ok()?;
     let text = clipboard.get_text().ok();
     let html = clipboard.get().html().ok();
-    match (text, html) {
-        (None, None) => None,
-        (t, h) => Some([t, h].into_iter().flatten().collect::<Vec<_>>().join("\n")),
-    }
+    (text.is_some() || html.is_some()).then(|| crate::work::Copied { text: text.unwrap_or_default(), html: html.unwrap_or_default() })
 }
 
 /// How often Monitor the clipboard reads it.

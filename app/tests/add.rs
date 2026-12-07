@@ -329,7 +329,7 @@ fn monitor_the_clipboard_opens_add_links_for_links_copied_while_it_is_on() {
     use std::sync::{Arc, Mutex};
     let w = world("watch");
     let clip: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(w.server.url("/files/notes.txt"))));
-    let read = { let c = clip.clone(); move || c.lock().unwrap().clone() };
+    let read = { let c = clip.clone(); move || c.lock().unwrap().clone().map(|text| hdm_app::work::Copied { text, html: String::new() }) };
     let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None).with_clipboard_watch(read);
     let mut h = harness(window);
     let set_watch = |on: bool| {

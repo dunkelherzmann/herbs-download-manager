@@ -71,39 +71,48 @@ fn the_poll_loop_loses_no_answer_while_they_arrive() {
 }
 
 /// Monitor the clipboard's thread (S16): what the clipboard held when it began is left alone, each new copy comes out
-/// once, a failed read doesn't make the same text read again a new copy, and this app's own copies are left alone.
+/// once, a failed read (whole, or of the HTML alone) doesn't make the same copy count again, and this app's own copy is
+/// left alone until something else is copied.
 #[test]
 fn the_clipboard_watch_hands_on_new_copies_only() {
-    use hdm_app::work::{ClipboardWatch, note_own_copies};
+    use hdm_app::work::{ClipboardWatch, Copied, note_own_copies};
     use std::sync::{Arc, Mutex};
+    let text = |t: &str| Some(Copied { text: t.into(), html: String::new() });
     let ctx = egui::Context::default();
-    let clip: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("TEST before https://example.com/before.zip".into())));
+    let clip: Arc<Mutex<Option<Copied>>> = Arc::new(Mutex::new(text("TEST before https://example.com/before.zip")));
     let read = { let c = clip.clone(); Arc::new(move || c.lock().unwrap().clone()) };
     let watch = ClipboardWatch::spawn(&ctx, read, Duration::from_millis(5));
-    let settle = || std::thread::sleep(Duration::from_millis(60));
-    settle();
+    let put = |c: Option<Copied>| {
+        *clip.lock().unwrap() = c;
+        std::thread::sleep(Duration::from_millis(60));
+    };
+    put(text("TEST before https://example.com/before.zip"));
     assert_eq!(watch.copies(), Vec::<String>::new(), "what was copied before is left alone");
 
-    *clip.lock().unwrap() = Some("https://example.com/TEST-a.zip".into());
-    settle();
-    *clip.lock().unwrap() = None;
-    settle();
-    *clip.lock().unwrap() = Some("https://example.com/TEST-a.zip".into());
-    settle();
+    put(text("https://example.com/TEST-a.zip"));
+    put(None);
+    put(text("https://example.com/TEST-a.zip"));
     assert_eq!(watch.copies(), vec!["https://example.com/TEST-a.zip".to_string()]);
 
+    // A copied web page: its text and HTML come out together; a read whose HTML failed is the same copy.
+    let page = Some(Copied { text: "TEST page".into(), html: "<a href=\"https://example.com/TEST-b.zip\">b</a>".into() });
+    put(page.clone());
+    put(text("TEST page"));
+    put(page);
+    assert_eq!(watch.copies(), vec!["TEST page\n<a href=\"https://example.com/TEST-b.zip\">b</a>".to_string()]);
+
     // Copy Link in this app: egui puts it on the clipboard at the end of the frame, after the window noted it.
+    let own = "https://example.com/TEST-own.zip";
     let mut out = ctx.run_ui(Default::default(), |ui| {
-        ui.ctx().copy_text("https://example.com/TEST-own.zip".into());
+        ui.ctx().copy_text(own.into());
         note_own_copies(ui.ctx());
     });
     out.textures_delta.clear();
-    *clip.lock().unwrap() = Some("https://example.com/TEST-own.zip".into());
-    settle();
+    put(text(own));
     assert_eq!(watch.copies(), Vec::<String>::new(), "this app's own copy is left alone");
-
-    *clip.lock().unwrap() = Some("TEST no links here".into());
-    settle();
-    assert_eq!(watch.copies(), vec!["TEST no links here".to_string()], "the window decides what has links");
+    // The same link copied in another app after something else counts.
+    put(text("TEST no links here"));
+    put(text(own));
+    assert_eq!(watch.copies(), vec!["TEST no links here".to_string(), own.to_string()], "the window decides what has links");
     drop(watch);
 }
