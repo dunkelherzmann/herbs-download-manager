@@ -1,0 +1,19 @@
+[
+{"role": "Tab", "label": "General", "x": 60.1, "y": 18.0, "w": 73.7, "h": 26.0},
+{"role": "Tab", "label": "Downloads", "x": 135.8, "y": 18.0, "w": 96.8, "h": 26.0},
+{"role": "Tab", "label": "Connections", "x": 234.6, "y": 18.0, "w": 106.8, "h": 26.0},
+{"role": "Tab", "label": "Queue", "x": 343.4, "y": 18.0, "w": 65.4, "h": 26.0},
+{"role": "Tab", "label": "Streamed Video", "x": 410.8, "y": 18.0, "w": 130.2, "h": 26.0},
+{"role": "Tab", "label": "Browser", "x": 543.0, "y": 18.0, "w": 76.9, "h": 26.0},
+{"role": "Button", "label": "Choose…", "x": 305.0, "y": 76.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Use Downloads", "x": 397.0, "y": 76.0, "w": 119.9, "h": 28.0},
+{"role": "Label", "label": "Save downloads to:", "x": 71.5, "y": 80.8, "w": 124.5, "h": 16.5},
+{"role": "TextRun", "label": "Save downloads to:", "x": 71.5, "y": 80.8, "w": 124.4, "h": 16.5},
+{"role": "Label", "label": "~/Downloads", "x": 204.0, "y": 80.8, "w": 84.9, "h": 16.5},
+{"role": "TextRun", "label": "~/Downloads", "x": 204.0, "y": 80.8, "w": 84.9, "h": 16.5},
+{"role": "ComboBox", "label": "When a file exists", "x": 204.0, "y": 110.0, "w": 220.0, "h": 26.0},
+{"role": "Label", "label": "When a file exists:", "x": 80.0, "y": 114.8, "w": 116.0, "h": 16.5},
+{"role": "TextRun", "label": "When a file exists:", "x": 80.0, "y": 114.8, "w": 115.9, "h": 16.5},
+{"role": "CheckBox", "label": "Keep the server's date for finished files", "x": 204.0, "y": 144.0, "w": 271.4, "h": 22.0},
+{"role": "CheckBox", "label": "Look for checksum files next to the link", "x": 204.0, "y": 176.0, "w": 270.9, "h": 22.0}
+]

@@ -1,0 +1,17 @@
+[
+{"role": "Tab", "label": "General", "x": 83.2, "y": 18.0, "w": 67.7, "h": 26.0},
+{"role": "Tab", "label": "Downloads", "x": 153.0, "y": 18.0, "w": 88.7, "h": 26.0},
+{"role": "Tab", "label": "Connections", "x": 243.6, "y": 18.0, "w": 97.8, "h": 26.0},
+{"role": "Tab", "label": "Queue", "x": 343.4, "y": 18.0, "w": 61.0, "h": 26.0},
+{"role": "Tab", "label": "Streamed Video", "x": 406.4, "y": 18.0, "w": 117.8, "h": 26.0},
+{"role": "Tab", "label": "Browser", "x": 526.2, "y": 18.0, "w": 70.6, "h": 26.0},
+{"role": "ComboBox", "label": "Video stream quality", "x": 198.0, "y": 76.0, "w": 120.0, "h": 26.0},
+{"role": "Label", "label": "Video stream quality:", "x": 73.0, "y": 81.0, "w": 117.0, "h": 16.0},
+{"role": "TextRun", "label": "Video stream quality:", "x": 73.0, "y": 81.0, "w": 116.9, "h": 16.0},
+{"role": "ComboBox", "label": "Audio language", "x": 198.0, "y": 108.0, "w": 160.0, "h": 26.0},
+{"role": "Label", "label": "Audio language:", "x": 99.0, "y": 113.0, "w": 91.0, "h": 16.0},
+{"role": "TextRun", "label": "Audio language:", "x": 99.0, "y": 113.0, "w": 90.9, "h": 16.0},
+{"role": "ComboBox", "label": "Subtitles", "x": 198.0, "y": 140.0, "w": 120.0, "h": 26.0},
+{"role": "Label", "label": "Subtitles:", "x": 137.5, "y": 145.0, "w": 52.5, "h": 16.0},
+{"role": "TextRun", "label": "Subtitles:", "x": 137.5, "y": 145.0, "w": 52.4, "h": 16.0}
+]

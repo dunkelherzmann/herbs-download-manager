@@ -215,6 +215,7 @@ fn main() -> eframe::Result {
                 let mut window = MainWindow::new(Box::new(manager.clone()), System::CURRENT)
                     .with_layout(&layout)
                     .with_manager(manager.clone())
+                    .with_updater(hdm_app::update::window::Updater::new())
                     .with_desktop(desktop);
                 // `--features SCRIPT OUT NAME=VALUE…`: the feature tests, each step through the window's own code.
                 if let Some((script, out, vars)) = hdm_app::features::asked() {
