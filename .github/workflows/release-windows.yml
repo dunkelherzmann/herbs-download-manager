@@ -18,7 +18,7 @@ on:
       request:
         description: A name for the run, which release.sh uses to find it
         required: false
-# Read-only by default: the build runs third-party code (cargo build scripts, Inno Setup from Chocolatey), so only
+# Read-only by default: the build runs third-party code (cargo build scripts, Inno Setup), so only
 # the job that attaches files to a release can write.
 permissions:
   contents: read
@@ -57,12 +57,57 @@ jobs:
           ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      # The app, hdm.exe and the installer (Inno Setup 6), in dist\.
+      # Inno Setup at one known version. The runner's own copy is used when it is that version; otherwise Chocolatey's
+      # package of it (the installer is inside the package) is downloaded, checked against its SHA-512 and installed.
+      # To move to a new version: its Version and PackageHash from
+      # https://community.chocolatey.org/api/v2/FindPackagesById()?id='innosetup'
+      - name: Inno Setup, pinned
+        env:
+          INNO_VERSION: 6.7.1
+          INNO_SHA512: QxqfCo1A2V+KBMjZhhfS9uiKwItloBvh8nLWl4w/cmrhGPnX3ATCtSpCnd7D1JE1ihyL8vd97uCr2oYGqXXrYQ==
+        run: |
+          # The order app\scripts\package-windows.ps1 looks for ISCC.exe in.
+          function Find-Iscc {
+            @((Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
+              "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          }
+          # ISCC.exe carries no version of its own (0.0.0.0), so the version is the one its installation registered
+          # (Uninstall\Inno Setup 6_is1, DisplayVersion) for the folder it is in. Chocolatey puts a shim named
+          # ISCC.exe on the PATH: the folder is that of the ISCC.exe it runs.
+          function Iscc-Version($path) {
+            if (-not $path) { return }
+            if ("$((Get-Item $path).VersionInfo.ProductVersion)" -match 'Chocolatey Shim') {
+              $line = & $path --shimgen-noop 2>&1 | Where-Object { "$_" -match 'path to executable:' } | Select-Object -First 1
+              if ("$line" -notmatch 'path to executable:\s*(.+)$') { return 'an unreadable Chocolatey shim' }
+              $path = $Matches[1].Trim()
+            }
+            $dir = (Split-Path (Resolve-Path $path)).TrimEnd('\')
+            $keys = 'HKLM:\SOFTWARE\WOW6432Node', 'HKLM:\SOFTWARE', 'HKCU:\SOFTWARE' |
+              ForEach-Object { "$_\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1" }
+            $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+              Where-Object { "$($_.InstallLocation)".TrimEnd('\') -eq $dir } | Select-Object -First 1
+            if ($entry) { "$($entry.DisplayVersion)".Trim() } else { "unregistered ($dir)" }
+          }
+          $iscc = Find-Iscc
+          if ((Iscc-Version $iscc) -ne $env:INNO_VERSION) {
+            Write-Host "Found: $iscc $(Iscc-Version $iscc); installing Inno Setup $env:INNO_VERSION"
+            $dir = Join-Path $env:RUNNER_TEMP inno
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            $pkg = Join-Path $dir "innosetup.$env:INNO_VERSION.nupkg"
+            Invoke-WebRequest "https://community.chocolatey.org/api/v2/package/innosetup/$env:INNO_VERSION" -OutFile $pkg
+            $sha = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($pkg)))
+            if ($sha -ne $env:INNO_SHA512) { throw "innosetup $env:INNO_VERSION package hash $sha, expected $env:INNO_SHA512" }
+            choco install innosetup --version $env:INNO_VERSION --source $dir --allow-downgrade --force --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $iscc = Find-Iscc
+          }
+          if ((Iscc-Version $iscc) -ne $env:INNO_VERSION) { throw "ISCC.exe is $(Iscc-Version $iscc) ($iscc), not $env:INNO_VERSION" }
+          Write-Host "Inno Setup: $iscc $(Iscc-Version $iscc)"
+      # The app, hdm.exe and the installer, in dist\.
       - name: Build the app, hdm.exe and the installer
         run: |
-          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup --no-progress -y
-          }
           powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content version.txt -Raw).Trim()
