@@ -1,0 +1,84 @@
+// scripts/check.sh runs the Mac phase (build, tests, clippy) only when the branch changed something the Mac checks:
+// a branch that changed only android/, docs/, design/, bugs.d/, enhancements.d/ or top-level .md files prints
+// "mac: skipped (no change the Mac checks)" and leaves the Mac slot to other runs (Setup evaluation rec 3: the mac
+// slot was about 80% busy, and 28% of PRs changed only those). Linux and Windows still run, and so does security.
+// Run here on a throwaway repository with stand-ins for slot.py, the worker runs, the Mac build, gitleaks and cargo.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const scripts = fileURLToPath(new URL("../../scripts/", import.meta.url));
+
+const slot = `import os, subprocess, sys
+a = sys.argv[1:]
+if a[0] == "run":
+    open(os.environ["LOG"], "a").write("slot %s\\n" % a[1])
+    sys.exit(subprocess.call(a[a.index("--") + 1:]))
+if a[0] == "down":
+    sys.exit(1)
+sys.exit(2)
+`;
+const logged = (what) => `#!/bin/sh\necho "${what}" >>"$LOG"\nexit 0\n`;
+const ok = "#!/bin/sh\nexit 0\n";
+
+// Commits CHANGED (file paths) on feat/x over main, pushes it and runs check.sh there.
+function check(changed) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-mac-skip-test-"));
+    try {
+        const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
+        const bin = path.join(dir, "bin"), log = path.join(dir, "log");
+        const write = (file, text, mode = 0o755) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }); };
+        for (const name of ["check.sh", "keep-failed-log.sh"]) write(path.join(repo, "scripts", name), fs.readFileSync(path.join(scripts, name)));
+        write(path.join(repo, "scripts/check-worker.sh"), logged("worker $1"));
+        write(path.join(repo, "scripts/test.sh"), logged("mac test"));
+        write(path.join(repo, "app/scripts/build-mac.sh"), logged("mac build"));
+        write(path.join(repo, ".gitignore"), ".build/\n");
+        for (const name of ["gitleaks", "cargo"]) write(path.join(bin, name), ok);
+        write(path.join(home, ".agents/library/herberts-preferences/scripts/slot.py"), slot);
+        const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+        git("init", "-q", "--bare", origin);
+        git("init", "-q", "-b", "main", repo);
+        git("-C", repo, "add", ".");
+        git("-C", repo, "commit", "-qm", "base");
+        git("-C", repo, "remote", "add", "origin", origin);
+        git("-C", repo, "push", "-q", "origin", "main");
+        git("-C", repo, "checkout", "-qb", "feat/x");
+        for (const f of changed) write(path.join(repo, f), "x\n", 0o644);
+        git("-C", repo, "add", ".");
+        git("-C", repo, "commit", "-qm", "change");
+        git("-C", repo, "push", "-q", "origin", "feat/x");
+        const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log };
+        delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
+        const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
+        let calls = [];
+        try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
+        return { status: run.status, out: run.stdout + run.stderr, calls: calls.sort() };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+test("only Android, docs, designs, tracker fragments and top-level Markdown: the Mac phase is skipped", () => {
+    const r = check(["android/app/src/main/A.kt", "docs/a.md", "design/w.svg", "bugs.d/fix-x.md",
+        "enhancements.d/feat-x.md", "SPECIFICATION.md", "README.md"]);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^mac: skipped \(no change the Mac checks\)$/m);
+    assert.match(r.out, /^security: passed/m);
+    assert.match(r.out, /^linux: passed/m);
+    assert.match(r.out, /^windows: passed/m);
+    assert.deepEqual(r.calls, ["slot linux", "slot windows", "worker linux", "worker windows"]);
+});
+
+for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",
+    "ffi/src/c.rs", "THIRD-PARTY-NOTICES.md", "core/README.md"]) {
+    test(`${file} changed: the Mac phase runs`, () => {
+        const r = check(["android/app/src/main/A.kt", file]);
+        assert.equal(r.status, 0, r.out);
+        assert.match(r.out, /^mac: passed/m);
+        assert.ok(r.calls.includes("slot mac") && r.calls.includes("mac build") && r.calls.includes("mac test"), r.calls.join(", "));
+    });
+}

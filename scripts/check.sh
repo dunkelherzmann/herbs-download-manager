@@ -5,7 +5,8 @@
 #
 #   scripts/check.sh [BRANCH]    (default: the current branch, which must be pushed)
 #
-# - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout.
+# - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout; skipped when the branch changed
+#   only android/, docs/, design/, bugs.d/, enhancements.d/ or top-level .md files ("mac: skipped").
 # - Linux and Windows, through Master Control (mc-exec): `cargo test --workspace` in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
 #   ~/.cache/hdm-check-target. Before building, scripts/worker-disk.py removes that folder once it is over DISK_CAP_GB
@@ -137,8 +138,21 @@ if is_down windows; then echo down >"$LOGS/windows.status"; else
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 fi
 
-(cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
-echo $? >"$LOGS/mac.status"
+# The Mac phase runs only when the branch changed something it checks. A branch that changed only Android, docs,
+# designs, tracker fragments or top-level Markdown would build and test the same Mac code as main, so it leaves the
+# Mac slot to other runs ("mac: skipped"): the slot was about 80% busy, and 28% of PRs changed only those
+# (2026-12-07). THIRD-PARTY-NOTICES.md goes into the Mac app and a test reads it, so it counts. The one Rust test that
+# reads android/ (every_key_is_known_and_used) runs the same on Linux and Windows.
+# A branch with no change at all runs it too.
+CHANGED="$(git -C "$ROOT" diff --name-only "$BASE" HEAD)"
+if [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -x 'THIRD-PARTY-NOTICES.md' \
+    || printf '%s\n' "$CHANGED" | grep -v -E '^(android|docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
+    (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
+    echo $? >"$LOGS/mac.status"
+else
+    echo "no change the Mac checks" >"$LOGS/mac.log"
+    echo skipped >"$LOGS/mac.status"
+fi
 wait
 
 failed=0
@@ -148,6 +162,8 @@ for m in security mac linux windows; do
         echo "$m: passed ($COMMIT)"
     elif [ "$s" = down ]; then
         python3 "$SLOT" owe "$m" "$ROOT" || failed=1
+    elif [ "$s" = skipped ]; then
+        echo "$m: skipped (no change the Mac checks)"
     else
         failed=1
         # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
