@@ -80,6 +80,8 @@ pub struct Updater {
     shown_title: bool,
     /// The address GitHub's API answers on (hd-mock's in the tests).
     url: String,
+    /// The downloads Pause and Update paused, to go on again if the update stops.
+    paused: Vec<u64>,
 }
 
 impl Default for Updater {
@@ -109,6 +111,7 @@ impl Updater {
             focus: false,
             shown_title: false,
             url: url.to_string(),
+            paused: Vec::new(),
         }
     }
 
@@ -170,7 +173,7 @@ impl Updater {
             && let Some(done) = job.take()
         {
             self.work = None;
-            if let Some(quit) = self.finished(done) {
+            if let Some(quit) = self.finished(done, store) {
                 return Some(quit);
             }
         }
@@ -184,7 +187,9 @@ impl Updater {
         self.check = None;
         match answer {
             Ok(checked) => {
-                store.set_updates(checked.updates);
+                // Only what the check learnt: Skip or the setting may have changed while it asked.
+                let learnt = checked.updates;
+                store.set_updates(hd_core::settings::Updates { last_checked: learnt.last_checked, etag: learnt.etag, ..store.updates() });
                 self.answered(checked.found, by_hand);
             }
             Err(e) if by_hand => self.state = State::CheckFailed(e),
@@ -205,8 +210,12 @@ impl Updater {
         }
     }
 
-    fn finished(&mut self, done: Result<Outcome, Failure>) -> Option<UpdateAction> {
+    fn finished(&mut self, done: Result<Outcome, Failure>, store: &dyn Store) -> Option<UpdateAction> {
         let State::Updating { release, progress } = std::mem::replace(&mut self.state, State::Closed) else { return None };
+        let paused = std::mem::take(&mut self.paused);
+        if done.is_err() && !paused.is_empty() {
+            store.resume_after_update(&paused);
+        }
         match done {
             Ok(Outcome::Restart) => return Some(UpdateAction::Quit),
             Ok(Outcome::HandedOver(file)) => self.state = State::HandedOver { release, progress, file },
@@ -227,7 +236,7 @@ impl Updater {
             return;
         }
         if asked {
-            store.pause_all();
+            self.paused = store.pause_for_update();
         }
         let progress = Arc::new(Progress::default());
         let (install, chosen, working) = (self.install.clone(), release.clone(), progress.clone());
@@ -396,6 +405,7 @@ fn run(install: &Install, release: &Release, progress: Arc<Progress>) -> Result<
 fn failure_words(failure: &Failure, file: &str) -> (String, String, bool) {
     match failure {
         Failure::Mismatch => (t::NOT_CHECKED.into(), t::MISMATCH.into(), true),
+        Failure::Disagree => (t::NOT_CHECKED.into(), fill(t::DISAGREE, &[("file", file)]), true),
         Failure::NoChecksum => (t::NOT_CHECKED.into(), fill(t::NO_CHECKSUM, &[("file", file)]), true),
         Failure::NoFile(name) => (t::NOT_DOWNLOADED.into(), fill(t::NO_FILE, &[("file", name)]), true),
         Failure::Replace(e) => (t::NOT_REPLACED.into(), unchanged(e), true),
@@ -589,6 +599,72 @@ fn answer(ui: &mut Ui, heading: &str, body: &str, asking: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Fake {
+        updates: Mutex<hd_core::settings::Updates>,
+        resumed: Mutex<Vec<u64>>,
+    }
+
+    impl Store for Fake {
+        fn updates(&self) -> hd_core::settings::Updates {
+            self.updates.lock().unwrap().clone()
+        }
+        fn set_updates(&self, u: hd_core::settings::Updates) {
+            *self.updates.lock().unwrap() = u;
+        }
+        fn running(&self) -> usize {
+            2
+        }
+        fn pause_for_update(&self) -> Vec<u64> {
+            vec![7, 8]
+        }
+        fn resume_after_update(&self, ids: &[u64]) {
+            self.resumed.lock().unwrap().extend_from_slice(ids);
+        }
+    }
+
+    fn release() -> Release {
+        super::super::parse_release(r#"{"tag_name": "v0.2.40", "html_url": "https://example.invalid", "body": "", "assets": []}"#).unwrap()
+    }
+
+    #[test]
+    fn an_update_that_stops_lets_the_paused_downloads_go_on_and_one_that_restarts_doesnt() {
+        for (done, resumed) in [(Err(Failure::Cancelled), vec![7, 8]), (Err(Failure::Mismatch), vec![7, 8]), (Ok(Outcome::Restart), vec![])] {
+            let store = Fake::default();
+            let mut u = Updater::with(Install::Flatpak, "0.2.31", "http://unused");
+            u.paused = store.pause_for_update();
+            u.state = State::Updating { release: release(), progress: Arc::default() };
+            u.finished(done, &store);
+            assert_eq!(*store.resumed.lock().unwrap(), resumed);
+            assert!(u.paused.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_checks_answer_keeps_a_skip_made_while_it_asked() {
+        let store = Fake::default();
+        let mut u = Updater::with(Install::Flatpak, "0.2.31", "http://unused");
+        let learnt = hd_core::settings::Updates { last_checked: Some(5), etag: Some("e".into()), ..Default::default() };
+        let answer = Checked { found: Found::UpToDate, updates: learnt };
+        u.check = Some((Job::spawn(&egui::Context::default(), move || Ok(answer)), false));
+        store.set_updates(hd_core::settings::Updates { skipped: Some("0.2.40".into()), check: false, ..Default::default() });
+        while u.check.is_some() {
+            u.take_answers(&store);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let now = store.updates();
+        assert_eq!((now.skipped.as_deref(), now.check, now.last_checked, now.etag.as_deref()), (Some("0.2.40"), false, Some(5), Some("e")));
+    }
+
+    #[test]
+    fn published_values_that_disagree_say_nothing_was_downloaded() {
+        let (heading, body, page) = failure_words(&Failure::Disagree, "x.zip");
+        assert_eq!(heading, t::NOT_CHECKED);
+        assert!(body.contains("x.zip") && body.contains("nothing was downloaded") && page);
+        assert!(!failure_words(&Failure::Mismatch, "x.zip").1.contains("nothing was downloaded"));
+    }
 
     #[test]
     fn a_failed_reopening_says_the_update_is_in_place() {

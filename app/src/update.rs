@@ -193,8 +193,10 @@ pub enum Failure {
     NoFile(String),
     /// GitHub's SHA-256 or the release's SHA256SUMS.txt line is missing, so the file can't be checked.
     NoChecksum,
-    /// The two published SHA-256 disagree, or the file doesn't match them: it was thrown away.
+    /// The downloaded file doesn't match the published SHA-256: it was thrown away.
     Mismatch,
+    /// GitHub's SHA-256 and the release's SHA256SUMS.txt line disagree: nothing was downloaded.
+    Disagree,
     Cancelled,
     /// Checked, but it couldn't be put in place of this copy, in words.
     Replace(String),
@@ -228,7 +230,8 @@ pub async fn published_sha256(client: &reqwest::Client, release: &Release, asset
         .map_err(|_| Failure::Other(text::NO_ANSWER.into()))?
         .map_err(|e| Failure::Other(e.to_string()))?;
     if !response.status().is_success() {
-        return Err(Failure::NoChecksum);
+        // There, but not read: GitHub's answer says why.
+        return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED, &[("status", response.status().as_str())])));
     }
     let body = tokio::time::timeout(ASK_TIMEOUT, response.text())
         .await
@@ -238,7 +241,7 @@ pub async fn published_sha256(client: &reqwest::Client, release: &Release, asset
     let named = body.lines().any(|l| l.split_whitespace().nth(1).map(|n| n.trim_start_matches('*')) == Some(asset.name.as_str()));
     let listed = parse(&body, Algorithm::Sha256, &asset.name).filter(|_| named).ok_or(Failure::NoChecksum)?;
     if listed != digest {
-        return Err(Failure::Mismatch);
+        return Err(Failure::Disagree);
     }
     Ok(digest)
 }
@@ -313,7 +316,10 @@ pub trait Store {
     fn set_updates(&self, updates: Updates);
     /// Downloads running now, paused before a copy replaces itself.
     fn running(&self) -> usize;
-    fn pause_all(&self);
+    /// Pauses the running downloads to go on after the restart; returns them.
+    fn pause_for_update(&self) -> Vec<u64>;
+    /// The update stopped: those downloads go on now.
+    fn resume_after_update(&self, ids: &[u64]);
 }
 
 impl Store for hd_core::manager::Manager {
@@ -330,8 +336,12 @@ impl Store for hd_core::manager::Manager {
         self.rows().iter().filter(|r| r.status.is_running()).count()
     }
 
-    fn pause_all(&self) {
-        hd_core::manager::Manager::pause_all(self)
+    fn pause_for_update(&self) -> Vec<u64> {
+        hd_core::manager::Manager::pause_for_update(self)
+    }
+
+    fn resume_after_update(&self, ids: &[u64]) {
+        hd_core::manager::Manager::resume_after_update(self, ids)
     }
 }
 

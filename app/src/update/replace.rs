@@ -183,10 +183,36 @@ fn find_file(folder: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// The new program starts and its engine answers (`--self-check`, as the build scripts check each build).
+/// One that prints nothing (a Windows window program) is named by its exit code; one that hangs is stopped.
 fn check_runs(program: &Path) -> Result<(), String> {
-    let out = Command::new(program).arg("--self-check").output().map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))?;
-    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stdout).trim().to_string()) }
+    use std::process::Stdio;
+    let mut child = Command::new(program)
+        .arg("--self-check")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))?;
+    let deadline = std::time::Instant::now() + SELF_CHECK_TIME;
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(t::SELF_CHECK_HUNG.into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = [&out.stdout, &out.stderr].iter().map(|b| String::from_utf8_lossy(b).trim().to_string()).find(|s| !s.is_empty());
+    let code = out.status.code().map_or_else(|| "none".to_string(), |c| c.to_string());
+    Err(said.unwrap_or_else(|| fill(t::SELF_CHECK_FAILED, &[("code", &code)])))
 }
+
+/// How long a new program gets to answer `--self-check`.
+const SELF_CHECK_TIME: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[cfg(target_os = "macos")]
 fn prepare_app(app: &Path, zip: &Path) -> Result<Ready, String> {
@@ -231,8 +257,15 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
                 let _ = std::fs::rename(&aside, old);
                 return Err(error(e));
             }
-            // The old copy goes to the Trash, so it can still be put back by hand.
-            let _ = hd_core::trash::to_system_trash(&aside);
+            // The old copy goes to the Trash, so it can still be put back by hand; with no Trash it stays beside the
+            // new one as "… (old).app", out of the staging folder the next start removes.
+            if hd_core::trash::to_system_trash(&aside).is_err() {
+                let stem = old.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                let kept = old.with_file_name(format!("{stem} (old).app"));
+                if !kept.exists() {
+                    let _ = std::fs::rename(&aside, &kept);
+                }
+            }
             Ok(())
         }
         Ready::Programs { pairs } => {
@@ -505,6 +538,18 @@ mod tests {
     fn a_powershell_path_doubles_every_kind_of_single_quote() {
         let path = Path::new("C:\\Tools\\Herb\u{2019}s DM\\it's\u{2018}\u{201A}\u{201B}.exe");
         assert_eq!(quoted(path), "'C:\\Tools\\Herb\u{2019}\u{2019}s DM\\it''s\u{2018}\u{2018}\u{201A}\u{201A}\u{201B}\u{201B}.exe'");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_fails_its_self_check_silently_is_named_by_its_exit_code() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("selfcheck");
+        let program = d.join("silent");
+        std::fs::write(&program, "#!/bin/sh\nexit 3\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(check_runs(&program).unwrap_err(), "The downloaded program didn\u{2019}t start (exit code 3)");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[cfg(target_os = "macos")]

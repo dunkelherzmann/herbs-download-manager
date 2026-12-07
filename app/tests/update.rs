@@ -157,9 +157,9 @@ fn a_download_is_used_only_when_it_matches_both_published_sha256() {
     let err = download(&url, name).unwrap_err();
     assert_eq!(err, Failure::Mismatch);
 
-    // The two published values disagree.
+    // The two published values disagree: nothing is downloaded.
     let url = publish(&m, "v0.2.40", &[(name, &data)], true, &[(name, sha256(b"other"))]);
-    assert_eq!(download(&url, name).unwrap_err(), Failure::Mismatch);
+    assert_eq!(download(&url, name).unwrap_err(), Failure::Disagree);
 
     // GitHub publishes no digest (a file from before June 2025), or SHA256SUMS.txt has no line for it.
     let url = publish(&m, "v0.2.40", &[(name, &data)], false, &[(name, sha256(&data))]);
@@ -346,6 +346,7 @@ struct FakeStore {
     updates: Mutex<Updates>,
     running: usize,
     paused: Mutex<bool>,
+    resumed: Mutex<Vec<u64>>,
 }
 
 impl update::Store for FakeStore {
@@ -358,8 +359,12 @@ impl update::Store for FakeStore {
     fn running(&self) -> usize {
         self.running
     }
-    fn pause_all(&self) {
+    fn pause_for_update(&self) -> Vec<u64> {
         *self.paused.lock().unwrap() = true;
+        vec![7, 8]
+    }
+    fn resume_after_update(&self, ids: &[u64]) {
+        self.resumed.lock().unwrap().extend_from_slice(ids);
     }
 }
 

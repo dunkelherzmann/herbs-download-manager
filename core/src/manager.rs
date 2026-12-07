@@ -1109,6 +1109,39 @@ impl Manager {
         }
     }
 
+    /// Before an update replaces the app (Part II §18): pauses every running download and marks it to start again
+    /// at the next launch, as Quit does; like Quit, nothing new starts meanwhile, and the queue keeps its state for
+    /// the next launch. Returns the downloads paused, for `resume_after_update` when the update doesn't happen.
+    pub fn pause_for_update(&self) -> Vec<u64> {
+        self.inner.queue.lock().unwrap().quitting = true;
+        let ids: Vec<u64> = {
+            let mut slots = self.inner.slots.lock().unwrap();
+            slots
+                .iter_mut()
+                .filter(|s| s.running.is_some())
+                .map(|s| {
+                    s.entry.resume_at_launch = true;
+                    s.entry.id
+                })
+                .collect()
+        };
+        self.pause(&ids);
+        self.save();
+        ids
+    }
+
+    /// The update stopped (a failure, Cancel): the queue goes on, and so do the downloads `pause_for_update` paused,
+    /// unmarked.
+    pub fn resume_after_update(&self, ids: &[u64]) {
+        self.inner.queue.lock().unwrap().quitting = false;
+        for slot in self.inner.slots.lock().unwrap().iter_mut().filter(|s| ids.contains(&s.entry.id)) {
+            slot.entry.resume_at_launch = false;
+        }
+        self.resume(ids);
+        self.save();
+        self.pump();
+    }
+
     /// Stop All (T6): stops the queue and pauses every running download.
     pub fn pause_all(&self) {
         self.stop_queue();

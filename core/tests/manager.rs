@@ -312,6 +312,49 @@ fn quitting_pauses_and_the_next_launch_continues() {
 }
 
 #[test]
+fn an_update_pauses_what_runs_holds_the_queue_and_the_next_launch_continues() {
+    let data = pattern(8 * MIB, 7);
+    let (_rt, s) = server(&data, Some(MIB as u64));
+    let dir = folder("update-resume");
+    let m = Manager::open(&dir).unwrap();
+    let running = m.add(new(s.url("/f.bin"), &dir, true));
+    wait(&m, running, |s| *s == Status::Downloading);
+    assert_eq!(m.pause_for_update(), vec![running]);
+    wait(&m, running, |s| *s == Status::Paused);
+    let waiting = m.add(new(s.url("/f.bin"), &dir, false));
+    m.start_queue();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(m.rows().iter().find(|r| r.id == waiting).unwrap().status, Status::Waiting, "nothing new starts while it updates");
+    // The update put in place: the app quits and the new copy opens.
+    assert!(m.quit(Duration::from_secs(10)));
+    drop(m);
+    s.update("/f.bin", |f| f.rate = None);
+    let again = Manager::open(&dir).unwrap();
+    wait(&again, running, |s| *s == Status::Finished);
+}
+
+#[test]
+fn an_update_that_stops_lets_the_paused_downloads_and_the_queue_go_on() {
+    let data = pattern(8 * MIB, 7);
+    let (_rt, s) = server(&data, Some(MIB as u64));
+    let dir = folder("update-stopped");
+    let m = Manager::open(&dir).unwrap();
+    let running = m.add(new(s.url("/f.bin"), &dir, true));
+    wait(&m, running, |s| *s == Status::Downloading);
+    let paused = m.pause_for_update();
+    wait(&m, running, |s| *s == Status::Paused);
+    m.resume_after_update(&paused);
+    wait(&m, running, |s| *s == Status::Downloading);
+    m.pause(&[running]);
+    wait(&m, running, |s| *s == Status::Paused);
+    drop(m);
+    // Paused by hand afterwards: the next launch leaves it paused.
+    let again = Manager::open(&dir).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(again.rows()[0].status, Status::Paused);
+}
+
+#[test]
 fn a_download_without_ranges_says_it_cant_resume() {
     let data = pattern(8 * MIB, 8);
     let rt = tokio::runtime::Runtime::new().unwrap();

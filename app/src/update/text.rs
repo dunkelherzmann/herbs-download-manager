@@ -48,6 +48,7 @@ pub const CHECKING: &str = "Checking GitHub for a newer version\u{2026}";
 // Alerts.
 pub const NOT_CHECKED: &str = "The update couldn\u{2019}t be checked";
 pub const MISMATCH: &str = "The downloaded file\u{2019}s SHA-256 doesn\u{2019}t match the one GitHub publishes, so it was thrown away and this copy is unchanged.";
+pub const DISAGREE: &str = "GitHub\u{2019}s SHA-256 for {file} and the one in the release\u{2019}s SHA256SUMS.txt disagree, so nothing was downloaded and this copy is unchanged.";
 pub const NO_CHECKSUM: &str = "GitHub publishes no SHA-256 for {file}, so it wasn\u{2019}t used and this copy is unchanged.";
 pub const NO_FILE: &str = "The release has no {file} for this copy, so nothing was downloaded and this copy is unchanged.";
 pub const NOT_DOWNLOADED: &str = "The update couldn\u{2019}t be downloaded";
@@ -75,4 +76,6 @@ pub const GITHUB_REFUSED: &str = "GitHub answered {status}";
 pub const NOT_SAME_APP: &str = "The downloaded app isn\u{2019}t Herb\u{2019}s DM";
 pub const BAD_SIGNATURE: &str = "The downloaded app\u{2019}s signature isn\u{2019}t whole";
 pub const BAD_ARCHIVE: &str = "The downloaded archive can\u{2019}t be opened";
+pub const SELF_CHECK_FAILED: &str = "The downloaded program didn\u{2019}t start (exit code {code})";
+pub const SELF_CHECK_HUNG: &str = "The downloaded program didn\u{2019}t answer its self-check";
 pub const NOT_IN_ARCHIVE: &str = "The downloaded archive has no {file}";
