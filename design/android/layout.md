@@ -295,6 +295,12 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
   - Buttons: Pause, Stop All. Tapping it opens (or switches to) that download's tab.
 - **Two running, folded into one** (`notification.png`, right): one notification, "2 downloading · 42%", "9.3 MB/s · 6 min left", a line per file with its own percentage, one bar, and Pause All and Stop Queue. Tapping it opens the list.
 - **Finished:** "Finished: name" with Open. Settings ▸ Notifications turns this off.
+- **Failed:** "Failed: name" with the reason (its own channel, Failed downloads); tapping it opens that download. Finished
+  and Failed notices are one group with a summary.
+- **Waiting for Wi-Fi:** while Only on Wi-Fi holds downloads back, the progress notification says "Waiting for Wi-Fi
+  (Settings ▸ Only on Wi-Fi)", without buttons; tapping it opens the list.
+- **Notifications off:** Settings ▸ Notifications starts with "Notifications are off" over "Turn them on in Android's
+  settings", which opens them; after "Don't allow" at the first add the note says so with Turn on.
 - **How the combined figures are computed:** the percentage is bytes done over bytes in all, summed over the running rows: (1.9 GB + 84 MB) / (4.0 GB + 690 MB) = 1.984 / 4.69 = 42%, not an average of 47% and 12%. The speed is the sum (6.2 + 3.1 = 9.3 MB/s). Time left is that of the download that finishes last (ubuntu, 2.1 GB at 6.2 MB/s = 6 min). `mockups.py` computes all three from the rows.
 - **No Keep on Top window** (decision 1): the notification is the progress shown outside the app.
 

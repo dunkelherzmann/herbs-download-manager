@@ -106,8 +106,18 @@ class WifiOnlyTest : Base() {
         assertFalse(Background.locksHeld)
         val id = addDirect("$L/slow.bin")
         waitUntil { Background.locksHeld }
+        // Android's own record of Wi-Fi locks lists it (on Android 14 and later as the low-latency one).
+        assertTrue(wifiLocks().contains("hdm:downloads"))
         model.pause(listOf(id))
         waitUntil { !Background.locksHeld }
+        waitUntil { !wifiLocks().contains("hdm:downloads") }
+    }
+
+    private fun wifiLocks(): String {
+        val fd = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys wifi")
+        val text = android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText()
+        android.util.Log.i("hdm-test", "dumpsys wifi locks: " + text.lines().filter { "hdm:" in it || "WifiLock" in it }.joinToString(" | "))
+        return text
     }
 
     // --- Failures ---------------------------------------------------------------------------------------------------

@@ -1368,7 +1368,9 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   Logins, Site permissions and Language open over it the same way.
 - **Left out:** Monitor the clipboard (S16: Android lets only the app in front read it) and the scheduler's when the
   queue is done (Q4: the app can't sleep or shut down the phone).
-- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data and go on by themselves over Wi-Fi),
+- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data or on a Wi-Fi that doesn't reach the
+  internet, and go on by themselves over Wi-Fi, even after Android ended the app meanwhile; the progress notification
+  says Waiting for Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show Thumbnails, and the Browser group (§16).
 - **Settings ▸ Language** (first, above the groups): Follow the Phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
@@ -1383,8 +1385,12 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 - **Trash and Delete are two commands:** Move to Trash puts the downloads' files in the app's own Trash (☰ ▸ Trash,
   with Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
   the files for good or remove from the list only. Android's own trash isn't used.
-- **Downloads go on in the background** in a foreground service with its progress notification; nothing else keeps
-  the phone awake. Quit Herb's DM (☰) stops the service, asking first while downloads run.
+- **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
+  wake lock and a Wi-Fi lock from the first running download to the last. Quit Herb's DM (☰) stops the service, asking
+  first while downloads run.
+- **Failed: name** with the reason, beside Finished: name, in one group with a summary; a tap opens the download.
+  With notifications off ("Don't allow" at the first add, or Android's settings) a note says so with Turn on, and
+  Settings ▸ Notifications shows Notifications are off, which opens Android's notification settings for the app.
 
 ## 11. Queue
 
