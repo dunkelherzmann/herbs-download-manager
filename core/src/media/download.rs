@@ -207,6 +207,7 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
     let mut first_failure = None;
     for (i, url) in sources.iter().enumerate() {
         let attempt = StreamRequest { url: url.clone(), ..req.clone() };
+        progress.may_pass.store(false, Ordering::SeqCst);
         states[i] = transfer::SourceStatus::Working;
         show(&states);
         match run(client, &attempt, &progress, &stop).await {
@@ -222,32 +223,39 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
                 }
                 states[i] = transfer::SourceStatus::Failed(reason.clone());
                 show(&states);
-                first_failure.get_or_insert(reason);
+                first_failure.get_or_insert((reason, progress.may_pass.load(Ordering::SeqCst)));
                 progress.downloaded.store(0, Ordering::SeqCst);
             }
         }
     }
-    let reason = first_failure.unwrap_or_else(|| crate::language::text("error.noSource"));
+    // The reason shown is the link's, and so is whether it may pass (§11.2).
+    let (reason, passes) = first_failure.unwrap_or_else(|| (crate::language::text("error.noSource"), false));
+    progress.may_pass.store(passes, Ordering::SeqCst);
     Outcome::Failed(if sources.len() > 1 { crate::language::text_with("error.allSourcesFailed", &[("reason", &reason)]) } else { reason })
 }
 
 async fn text(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, String> {
+    fetch_text(client, url, vault, dress).await.map_err(|(_, reason)| reason)
+}
+
+/// `text`, and on failure whether the reason may pass (§11.2): the network, or a busy server.
+async fn fetch_text(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, (bool, String)> {
     // A manifest the browser extension found in a page, saved by the app (§15).
     if url.scheme() == "file" {
-        let path = url.to_file_path().map_err(|_| crate::language::text("error.notValidLink"))?;
-        return std::fs::read_to_string(&path).map_err(|e| crate::language::text_with("error.cantReadPath", &[("file", &path.display().to_string()), ("error", &e.to_string())]));
+        let path = url.to_file_path().map_err(|_| (false, crate::language::text("error.notValidLink")))?;
+        return std::fs::read_to_string(&path).map_err(|e| (false, crate::language::text_with("error.cantReadPath", &[("file", &path.display().to_string()), ("error", &e.to_string())])));
     }
     let response = crate::http::send_matching(client, url, |c| transfer::signed_as(c.get(url.clone()), url, vault, dress))
         .await
-        .map_err(|e| transfer::error_text(&e))?;
+        .map_err(|e| (true, transfer::error_text(&e)))?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err(transfer::login_needed());
+        return Err((false, transfer::login_needed()));
     }
     if !status.is_success() {
-        return Err(format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_string());
+        return Err((transfer::status_may_pass(status), format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_string()));
     }
-    response.text().await.map_err(|e| transfer::error_text(&e))
+    response.text().await.map_err(|e| (true, transfer::error_text(&e)))
 }
 
 /// A stream's preview for the browser extension's list (§15): one picture from its start, as a tiny MP4 a browser
@@ -429,7 +437,10 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
     let url = Url::parse(&req.url).map_err(|_| crate::language::text("error.notValidLink"))?;
     // The tracks: HLS playlists (the chosen quality and its sound, read again each round, for live streams), or a DASH manifest's best video and its
     // sound, whose pieces are known at once.
-    let first = text(client, &url, &req.vault, req.dress.as_ref()).await?;
+    let first = fetch_text(client, &url, &req.vault, req.dress.as_ref()).await.map_err(|(passes, reason)| {
+        progress.may_pass.store(passes, Ordering::SeqCst);
+        reason
+    })?;
     let mut playlists = Vec::new();
     // What each track is (its quality's codecs, size and rate; its sound's group and name), to tell kept pieces of
     // another version from this one's.
@@ -822,6 +833,8 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
                 }
                 tries += 1;
                 if !retry || tries > req.retries {
+                    // The network, or a busy server, may pass by a later round (§11.2).
+                    progress.may_pass.store(transfer::reason_may_pass(&reason), Ordering::SeqCst);
                     let hint = refusal_hint(&reason, &std::iter::once(piece.url.clone()).chain(Url::parse(&req.url).ok()).collect::<Vec<_>>());
                     return Fetch::Failed(crate::language::text_with("media.pieceFailed", &[("reason", &reason), ("hint", &hint)]));
                 }

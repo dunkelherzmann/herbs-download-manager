@@ -56,6 +56,52 @@ pub struct Settings {
     pub subtitle_languages: Vec<String>,
     /// S16: links copied in other apps open Add Links (off by default).
     pub watch_clipboard: bool,
+    /// S17–S18: which sites' browser downloads are taken over (Part II §13.1).
+    pub takeover: Takeover,
+    /// S19: the app opens at login (Part II §1.1). The checkbox shows what the system has; this is what was last set.
+    pub open_at_login: bool,
+    /// S20 and what checking for updates keeps (Part II §18).
+    pub updates: Updates,
+}
+
+/// S17: which sites S18 lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TakeoverMode {
+    /// All sites except these.
+    #[default]
+    AllExcept,
+    /// Only these sites.
+    Only,
+}
+
+/// Kept in `settings.json` under `takeover`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Takeover {
+    pub mode: TakeoverMode,
+    /// S18: sites as kept (`example.com`, no `www.`).
+    pub sites: Vec<String>,
+}
+
+/// Kept in `settings.json` under `updates`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// S20: check once a day.
+    pub check: bool,
+    /// The version Skip This Version passed over (`0.2.40`); asked again only for a newer one.
+    pub skipped: Option<String>,
+    /// When the last check was answered, in seconds since 1970.
+    pub last_checked: Option<i64>,
+    /// The ETag of the last answer, so an unchanged one comes back "not modified".
+    pub etag: Option<String>,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Updates { check: true, skipped: None, last_checked: None, etag: None }
+    }
 }
 
 impl Default for Settings {
@@ -76,6 +122,9 @@ impl Default for Settings {
             watch_clipboard: false,
             sound_languages: Vec::new(),
             subtitle_languages: Vec::new(),
+            takeover: Takeover::default(),
+            open_at_login: false,
+            updates: Updates::default(),
         }
     }
 }
@@ -108,6 +157,7 @@ impl Settings {
         });
         self.sound_languages.retain(|l| !l.trim().is_empty());
         self.subtitle_languages.retain(|l| !l.trim().is_empty());
+        self.takeover.sites.retain(|s| !s.trim().is_empty());
         if self.speed_limit == Some(0) {
             self.speed_limit = None;
         }
@@ -158,10 +208,17 @@ pub(crate) fn write_kept(dir: &Path, name: &str, bytes: &[u8], keep: bool) -> st
         f.write_all(bytes)?;
         f.sync_all()?;
     }
-    if keep && path.exists() {
+    // A damaged file left in place (copied aside, `read_kept`) is replaced without becoming the kept copy: the good
+    // copy it was read from stays in `.bak`.
+    let left_in_place = || LEFT_IN_PLACE.lock().unwrap_or_else(|e| e.into_inner());
+    let damaged = left_in_place().contains(&path);
+    if keep && !damaged && path.exists() {
         std::fs::rename(&path, dir.join(format!("{name}.bak")))?;
     }
     std::fs::rename(&tmp, &path)?;
+    if damaged {
+        left_in_place().retain(|p| *p != path);
+    }
     // The renames themselves reach the disk with the folder.
     #[cfg(unix)]
     if let Ok(d) = std::fs::File::open(dir) {
@@ -169,6 +226,9 @@ pub(crate) fn write_kept(dir: &Path, name: &str, bytes: &[u8], keep: bool) -> st
     }
     Ok(())
 }
+
+/// Damaged files `read_kept` copied aside but couldn't move: the next `write_kept` of each replaces it without keeping it.
+static LEFT_IN_PLACE: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 /// Reads `name` in `dir` with `parse`. One that can't be read is moved aside as `name.damaged-TIME` (never written
 /// over) and `name.bak` is read instead; a missing one (a crash between `write_kept`'s renames) is `name.bak` too,
@@ -189,9 +249,15 @@ pub(crate) fn read_kept<T>(
             // Set aside, never overwritten: moved, or copied where it can't be moved (held open on Windows). A folder
             // that takes neither (read-only) can't be written over either: the file stays where it is, and the app
             // still starts.
-            let moved_to = match std::fs::rename(&path, &moved_to).or_else(|_| std::fs::copy(&path, &moved_to).map(|_| ())) {
+            let moved_to = match std::fs::rename(&path, &moved_to) {
                 Ok(()) => moved_to,
-                Err(_) => path.clone(),
+                Err(_) => match std::fs::copy(&path, &moved_to) {
+                    Ok(_) => {
+                        LEFT_IN_PLACE.lock().unwrap_or_else(|e| e.into_inner()).push(path.clone());
+                        moved_to
+                    }
+                    Err(_) => path.clone(),
+                },
             };
             let kept = backup();
             let from_backup = kept.is_some();
@@ -213,6 +279,41 @@ mod tests {
         assert_eq!(s.when_file_exists, WhenFileExists::Ask);
         assert!(s.look_for_checksum_files && s.notify_when_finished);
         assert_eq!(s.clone().clamped(), s);
+    }
+
+    #[test]
+    fn blank_takeover_sites_are_dropped_and_the_others_kept() {
+        let mut s = Settings::default();
+        s.takeover.sites = vec!["example.com".into(), "  ".into(), String::new(), "video.example.org".into()];
+        assert_eq!(s.clamped().takeover.sites, ["example.com", "video.example.org"]);
+    }
+
+    #[test]
+    fn the_new_settings_take_their_defaults_and_ranges() {
+        // §11.2 Q5–Q7, Part II §13.1 S17–S18, §1.1 S19, §18 S20.
+        let s = Settings::default();
+        let r = &s.schedule.retry;
+        assert_eq!((r.on, r.times, r.wait_minutes), (false, 3, 5));
+        assert_eq!((s.takeover.mode, s.takeover.sites.len()), (TakeoverMode::AllExcept, 0));
+        assert!(!s.open_at_login);
+        assert!(s.updates.check && s.updates.skipped.is_none() && s.updates.last_checked.is_none() && s.updates.etag.is_none());
+        let mut odd = Settings::default();
+        odd.schedule.retry.times = 0;
+        odd.schedule.retry.wait_minutes = 7;
+        let odd = odd.clamped();
+        assert_eq!((odd.schedule.retry.times, odd.schedule.retry.wait_minutes), (1, 5), "1–10 times; 7 min isn't offered");
+        let mut odd = Settings::default();
+        odd.schedule.retry.times = 50;
+        odd.schedule.retry.wait_minutes = 40;
+        let odd = odd.clamped();
+        assert_eq!((odd.schedule.retry.times, odd.schedule.retry.wait_minutes), (10, 30), "the nearest offered");
+        // Kept under the names the spec gives, and read back from a file written before they existed.
+        let json: serde_json::Value = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["schedule"]["retry"]["times"], 3);
+        assert_eq!(json["takeover"]["mode"], "all_except");
+        assert_eq!(json["updates"]["check"], true);
+        let old: Settings = serde_json::from_str(r#"{"schedule": {"start": 60}}"#).unwrap();
+        assert_eq!((old.schedule.retry, old.takeover, old.updates), (s.schedule.retry.clone(), s.takeover.clone(), s.updates.clone()));
     }
 
     #[test]
