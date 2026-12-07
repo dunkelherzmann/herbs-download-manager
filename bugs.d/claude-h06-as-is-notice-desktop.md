@@ -1,0 +1,4 @@
+- [ ] **About ▸ Licence: three small keyboard rough edges.** *Found in review of #252, 2026-12-07 · Mac, Linux, Windows.* (1) With Tab on the Licence link, holding Space opens Licence and then the key's repeats scroll it a page; Return ignores repeats, Space doesn't yet. (2) With Tab on Licence's OK, the arrow keys scroll the text and egui also moves the focus. (3) Licence's text is painted, so it can't be selected or copied, and a screen reader reads it as one long label. All low: nothing is lost, and the text still scrolls from the keyboard.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
