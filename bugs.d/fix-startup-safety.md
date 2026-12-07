@@ -1,0 +1,5 @@
+- [ ] **A download's resume state is saved without a sync** (*found* 2026-12-07, while fixing the damaged list; misterdownloadmanager study). Each download's resume state in `state/` (core/src/transfer.rs) is written as a temporary file and renamed with no sync first, so a power cut can leave it empty or half written and the download starts over. Fix: sync the temporary file before the rename, as the list and settings now do.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
