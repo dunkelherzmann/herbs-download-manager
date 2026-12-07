@@ -93,3 +93,33 @@ fn the_licence_is_license_word_for_word_with_its_paragraphs_rejoined() {
     assert_eq!(paragraphs.join(" "), words(&license));
     assert!(paragraphs[4].starts_with("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND,"));
 }
+
+#[test]
+fn return_on_the_licence_link_opens_licence_and_the_keys_scroll_it() {
+    let mut h = alone(Theme::Light);
+    // Tab to the Licence link, as a keyboard user does, and press Return: Licence shows and the window stays open.
+    h.get_by_label(&text("about.licence")).focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(h.state().0.is_none(), "Return on the Licence link closed About");
+    h.get_by_label_contains(&text("about.licence.notice"));
+
+    let at = |h: &Harness<'static, Alone>| hdm_app::windows::about::licence_scrolled(&h.ctx);
+    assert_eq!(at(&h), 0.0);
+    h.key_press(egui::Key::PageDown);
+    h.run_steps(3);
+    let page = at(&h);
+    assert!(page > 100.0, "Page Down scrolled {page} pt");
+    h.key_press(egui::Key::ArrowUp);
+    h.run_steps(3);
+    let up = at(&h);
+    assert!(up < page, "Up didn't scroll back");
+    h.key_press(egui::Key::End);
+    h.run_steps(3);
+    let end = at(&h);
+    assert!(end > up && end >= page, "End stopped at {end}");
+    h.key_press(egui::Key::Home);
+    h.run_steps(3);
+    assert_eq!(at(&h), 0.0);
+}

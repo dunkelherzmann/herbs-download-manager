@@ -50,6 +50,7 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
         return None;
     }
     let mut action = None;
+    let mut on_link = false;
     ui.vertical_centered(|ui| {
         ui.add_space(8.0);
         if let Some(icon) = widgets::app_icon(ui.ctx()) {
@@ -64,21 +65,34 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
         ui.add(egui::Label::new(t::ABOUT_WHAT).wrap());
         ui.add_space(6.0);
         ui.label(RichText::new(t::ABOUT_BY).color(secondary));
-        ui.hyperlink_to(t::ABOUT_LINK, t::ABOUT_LINK_URL).on_hover_text(t::ABOUT_LINK_HOVER);
+        let home = ui.hyperlink_to(t::ABOUT_LINK, t::ABOUT_LINK_URL).on_hover_text(t::ABOUT_LINK_HOVER);
         ui.add_space(6.0);
         ui.add(egui::Label::new(RichText::new(text("about.notice")).small().color(secondary)).wrap());
-        if ui.link(text("about.licence")).on_hover_text(LICENCE_HOVER).clicked() {
+        let licence = ui.link(text("about.licence")).on_hover_text(LICENCE_HOVER);
+        if licence.clicked() {
             ui.data_mut(|d| d.insert_temp(showing, true));
         }
+        on_link = home.has_focus() || licence.has_focus();
         ui.add_space(6.0);
         if widgets::default_button(ui, t::OK).on_hover_text(t::ABOUT_OK_HOVER).clicked() {
             action = Some(Action::Close);
         }
     });
-    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+    // Return is OK's, unless a link has the keyboard: then it opens that link, and only that.
+    if !on_link && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
         action = Some(Action::Close);
     }
     action
+}
+
+fn scrolled_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("about licence scrolled", ctx.viewport_id()))
+}
+
+/// How far down Licence's text is scrolled, in points (for the tests).
+pub fn licence_scrolled(ctx: &egui::Context) -> f32 {
+    let id = scrolled_id(ctx);
+    ctx.data(|d| d.get_temp::<f32>(id).unwrap_or(0.0))
 }
 
 /// The Licence view; true when it goes back to About (OK or Return). Esc closes the window, as everywhere.
@@ -96,7 +110,15 @@ fn licence(ui: &mut Ui) -> bool {
     pieces.extend(licence_paragraphs().into_iter().map(|p| (RichText::new(p).small().color(secondary), 4.0)));
     let whole = pieces.iter().map(|(t, _)| t.text()).collect::<Vec<_>>().join("\n\n");
     // Painted, not one label each: a label scrolled out of sight keeps its whole place, which lies under OK.
-    let out = egui::ScrollArea::vertical().max_height((ui.available_height() - button_room).max(60.0)).auto_shrink([false, true]).show(ui, |ui| {
+    let height = (ui.available_height() - button_room).max(60.0);
+    // The keyboard scrolls it too: the arrows by a line, Page Up and Down by a screen, Home and End to the ends.
+    let step = ui.text_style_height(&egui::TextStyle::Body) * 2.0;
+    let keys = [(egui::Key::ArrowDown, -step), (egui::Key::ArrowUp, step), (egui::Key::PageDown, -(height - step)), (egui::Key::PageUp, height - step), (egui::Key::End, -1e6), (egui::Key::Home, 1e6)];
+    let delta: f32 = keys.iter().filter(|(key, _)| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, *key))).map(|(_, d)| d).sum();
+    let out = egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+        if delta != 0.0 {
+            ui.scroll_with_delta_animation(vec2(0.0, delta), egui::style::ScrollAnimation::none());
+        }
         let width = ui.available_width();
         for (piece, gap) in pieces {
             let galley = egui::WidgetText::from(piece).into_galley(ui, Some(egui::TextWrapMode::Wrap), width, egui::TextStyle::Body);
@@ -105,6 +127,8 @@ fn licence(ui: &mut Ui) -> bool {
             ui.add_space(gap);
         }
     });
+    let scrolled = scrolled_id(ui.ctx());
+    ui.data_mut(|d| d.insert_temp(scrolled, out.state.clamped_offset().y));
     // One label for screen readers and the tests: the whole text, where it is seen.
     ui.interact(out.inner_rect, egui::Id::unique(("about licence text", ui.ctx().viewport_id())), egui::Sense::hover())
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &whole));
