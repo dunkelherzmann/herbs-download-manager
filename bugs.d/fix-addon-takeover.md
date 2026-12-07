@@ -10,5 +10,5 @@
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Android test `BrowseTest.whatAPageFoundStaysWithItsTab` can hang for good** (*found in testing* 2026-12-07, Windows worker's emulator `crew-test`, on fix/addon-takeover). On the live MDN `<video>` and Vimeo pages it started at 03:25:56 and never finished. The test has no time limit of its own, so it ran until `mc-exec`'s 3600 s limit and held the emulator, and the next run (on main) couldn't start. The emulator was stopped with `emulator.sh stop` through the `emulator-windows` slot.
+- [ ] **Android test `BrowseTest.whatAPageFoundStaysWithItsTab` can hang for good** (*found in testing* 2026-12-07, Windows worker's emulator `crew-test`, on fix/addon-takeover). On the live MDN `<video>` and Vimeo pages it started at 03:25:56 and never finished. Its own waits have limits, but where it stuck isn't known yet: it ran until `mc-exec`'s 3600 s limit and held the emulator, and the next run (on main) couldn't start. The emulator was stopped with `emulator.sh stop` through the `emulator-windows` slot.
   - [ ] Android
