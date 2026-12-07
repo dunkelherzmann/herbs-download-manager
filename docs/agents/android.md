@@ -78,7 +78,8 @@
   app's `abiFilters` follow it; arm64 stays the default everywhere else) and its own AVD `hdm-test`, a Pixel 8 like the
   Mac's that `emulator.sh` makes the first time (KVM; not the crew's 320x640 `crew-test`, too small for the tests),
   drawn on the host's GPU (`HDM_EMU_ARGS=-gpu host`: on the CPU renderer, lavapipe, BrowseTest ran 37 minutes at a
-  load of 13-16 and its full-screen test timed out; on the GPU, 17 minutes at 3-5); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
+  load of 13-16 and its full-screen test timed out; on the GPU, 17 minutes at 3-5; `emulator.sh` restarts, flushed,
+  one left running without those arguments by a run from an older branch); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
   split a longer run by class. Pictures (`shots.sh`) and the release-build check stay on the Mac's arm64 emulator,
   as phones are arm64.
 - **The Windows worker's emulator** (2026-12-06): `test-app.sh --on windows …` and `test-core.sh --on windows` work as
