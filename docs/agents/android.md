@@ -124,6 +124,15 @@
   the emulator, so it's only an earlier run's leftover. `tests/guard/test-app.test.mjs` proves it with stand-ins.
 - **Test filters built from test names**: match digits too (`[A-Za-z0-9]*`). A letters-only pattern cut
   `theHelpersPopUpSavesAWholeMp4AsItsSound` at `Mp`, so that test never ran and the run reported 18 of 19 without failing.
+- **Proof pictures for a changed screen** (from pbakaus/impeccable, Apache-2.0, in our words): besides the usual light
+  pictures, take one in night mode and one at font scale 1.3. First read both settings (`adb shell cmd uimode night`,
+  `adb shell settings get system font_scale`), set them (`cmd uimode night yes`, `settings put system font_scale 1.3`)
+  only while the run holds the emulator slot, and put both back after; with several devices attached, pass `-s
+  SERIAL` to each. Each picture says whether the emulator or a real phone made it: gestures, refresh rate and speed need
+  a phone. The Designer checks them against `design.md` conventions 15 to 17 (`~/.agents/library/herberts-preferences/
+  references/design.md`): text contrast at least 4.5:1 (3:1 for large text) in light and dark, touch targets at least
+  48 dp with 8 dp between them, type in sp, errors that say what broke and what to do next, and busy states whose label
+  stays readable and whose width stays put.
 - **`ShotsTest` pictures**: the Compose test clock stands still, so a note's seconds never pass and an indeterminate
   bar shows no indicator: clear the note (`model.clearNote`) or advance `rule.mainClock` before the shot. `shots.sh`
   empties `android/app/build/shots` on every run: copy each run's pictures out before the next one.
