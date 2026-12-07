@@ -112,4 +112,32 @@ Settings ▸ Browser:
 
 ## Part II §18 Updating itself (new)
 
-The text depends on `docs/self-update.md`'s findings; drafted after them, below.
+Settings ▸ General:
+
+| Id | Setting | Default |
+|---|---|---|
+| S20 | Check for updates | On |
+
+- **Where from.** GitHub Releases only (`docs/self-update.md`): the newest release through GitHub's API, once a day
+  and at **Check Now** (beside S20, with "Last checked today at 09:14 · up to date (0.2.31)" under it) or ☰ ▸ Help ▸
+  **Check for Updates…**. A request whose answer hasn't changed is answered "not modified" and costs nothing. Only
+  the address and a User-Agent naming the app and its version are sent. A test copy (`HD_DATA_DIR` set) never checks
+  by itself.
+- **Found.** A newer version (by its tag, `v0.2.40`) opens "Herb's Download Manager 0.2.40 is out" over the main
+  window: "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
+  **Update** (the default). Later leaves a footer note "Version 0.2.40 is out" with **Update…** until the app quits;
+  Skip This Version doesn't ask again until a newer one. A check started by hand that finds nothing says "Herb's DM
+  0.2.31 is the newest version."
+- **Update** downloads this copy's own file from the release (the Mac zip, the Windows installer or zip, the Linux
+  binary's archive or the Flatpak bundle), shows its progress ("12.4 of 38.0 MB") with Cancel, and checks it against
+  the SHA-256 GitHub publishes for it and the release's `SHA256SUMS.txt`: both must be there and match. A mismatch
+  throws the file away and says "The update couldn't be checked: the downloaded file's SHA-256 doesn't match the one
+  GitHub publishes, so it was thrown away and this copy is unchanged." with **Show Release Page** · **OK**.
+- **Replacing.** Downloads running are paused first, asked as Quit asks (§10). Then each copy replaces itself and
+  opens again, the downloads resuming as after any quit: on the Mac the new app takes the old one's place (the old
+  one to the Trash); on Windows the installer runs silently for an installed copy (asking for administrator rights
+  only for an all-users install), and a portable `.exe` is swapped; the portable Linux binary is swapped.
+- **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy in
+  a folder the user can't write: the checked file goes to Downloads and the alert says what to do ("Open it to
+  install it over this copy", "Move Herb's DM to Applications, then update"), with **Show in Finder** (Show in Folder).
+- Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).
