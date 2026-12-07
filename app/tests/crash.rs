@@ -31,6 +31,15 @@ fn child() {
         // SAFETY: none: this child exists to crash.
         Some("memory") => unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) },
         Some("abort") => std::process::abort(),
+        // Runs past the thread's stack into its guard page.
+        #[cfg(unix)]
+        Some("overflow") => {
+            fn deeper(n: u64) -> u64 {
+                let pad = std::hint::black_box([n; 64]);
+                deeper(n + 1) + pad[0]
+            }
+            std::hint::black_box(deeper(0));
+        }
         // Sent from outside, as `kill -SEGV` sends it: no fault comes back, so the handler sends it again.
         #[cfg(unix)]
         Some("kill") => {
@@ -51,12 +60,18 @@ fn child() {
 
 /// Runs the child crashing `how`; returns the only report it left.
 fn crash(how: &str, dir: &Path) -> String {
-    let status = Command::new(std::env::current_exe().unwrap())
+    crash_said(how, dir).0
+}
+
+/// The same, with what the child wrote to stderr.
+fn crash_said(how: &str, dir: &Path) -> (String, String) {
+    let output = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child", "--nocapture", "--test-threads", "1"])
         .env("HDM_CRASH_CHILD", how)
         .env("HDM_CRASH_DIR", dir)
-        .status()
+        .output()
         .unwrap();
+    let status = output.status;
     assert!(!status.success(), "the child crashed ({how}): {status:?}");
     #[cfg(unix)]
     {
@@ -64,6 +79,8 @@ fn crash(how: &str, dir: &Path) -> String {
         let signal = match how {
             "memory" => [libc::SIGSEGV, libc::SIGBUS],
             "kill" => [libc::SIGSEGV, libc::SIGSEGV],
+            // Rust's own check ends an overflow with an abort.
+            "overflow" => [libc::SIGABRT, libc::SIGABRT],
             _ => [libc::SIGABRT, libc::SIGABRT],
         };
         assert!(status.signal().is_some_and(|s| signal.contains(&s)), "ended by the crash's own signal, as without the report: {status:?}");
@@ -72,7 +89,7 @@ fn crash(how: &str, dir: &Path) -> String {
     assert_eq!(reports.len(), 1, "one report: {reports:?}");
     let name = reports[0].file_name().unwrap().to_string_lossy().into_owned();
     assert!(name.len() == "2026-12-03 09-41-07.txt".len() && name.as_bytes()[10] == b' ' && name.as_bytes()[13] == b'-', "named by its time: {name}");
-    std::fs::read_to_string(&reports[0]).unwrap()
+    (std::fs::read_to_string(&reports[0]).unwrap(), String::from_utf8_lossy(&output.stderr).into_owned())
 }
 
 fn scratch(name: &str) -> std::path::PathBuf {
@@ -122,5 +139,16 @@ fn a_crash_signal_sent_from_outside_leaves_a_report_and_ends_the_app() {
     let dir = scratch("kill");
     let text = crash("kill", &dir);
     assert!(text.contains("crashed: SIGSEGV"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A stack overflow leaves a report, and Rust's own message about it still shows.
+#[cfg(unix)]
+#[test]
+fn a_stack_overflow_leaves_a_report_and_rusts_message() {
+    let dir = scratch("overflow");
+    let (text, said) = crash_said("overflow", &dir);
+    assert!(text.contains("crashed: SIGSEGV") || text.contains("crashed: SIGBUS"), "{text}");
+    assert!(said.contains("has overflowed its stack"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -138,13 +138,6 @@ mod native {
         PANICKED.store(now(), Ordering::SeqCst);
     }
 
-    /// Whether a signal was sent from outside (kill, raise, sigqueue) rather than raised by a fault: Linux gives those
-    /// a code of 0 or below, the Mac SI_USER (0x10001) and up; a fault's code is small and positive (SEGV_MAPERR 1).
-    #[cfg(unix)]
-    fn sent(code: libc::c_int) -> bool {
-        code <= 0 || (cfg!(target_vendor = "apple") && code >= 0x10000)
-    }
-
     /// Seconds since 1970, safe in a signal handler.
     fn now() -> i64 {
         #[cfg(unix)]
@@ -356,9 +349,9 @@ mod native {
     }
 
     #[cfg(unix)]
-    extern "C" fn crashed(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
-        // SAFETY: async-signal-safe calls only (time, open, write, close, sigaction, raise); `info` is the
-        // system's.
+    extern "C" fn crashed(sig: libc::c_int, info: *mut libc::siginfo_t, context: *mut libc::c_void) {
+        // SAFETY: async-signal-safe calls only (time, open, write, close, sigaction, raise); `info` and `context`
+        // are the system's, handed on as they came; the old handler was a handler of this signal.
         unsafe {
             let ready = READY.load(Ordering::SeqCst);
             let a_panics = sig == libc::SIGABRT
@@ -374,15 +367,28 @@ mod native {
                 let address = (sig != libc::SIGABRT && !info.is_null()).then(|| (*info).si_addr() as u64);
                 write(&*ready, what, address);
             }
-            let i = SIGNALS.iter().position(|&s| s == sig).unwrap_or(0);
+            // The old handler has its say (Rust's stack overflow message, which then aborts); then the signal ends the
+            // process as it would without either. Raised again, not left to the fault coming back: a signal sent
+            // from outside (kill -SEGV) comes back by no fault, and the Mac doesn't say which it was (si_code 2
+            // either way).
             if let Some(before) = BEFORE.get() {
-                libc::sigaction(sig, &before[i], std::ptr::null_mut());
+                let old = &before[SIGNALS.iter().position(|&s| s == sig).unwrap_or(0)];
+                let h = old.sa_sigaction;
+                if h != libc::SIG_DFL && h != libc::SIG_IGN && h != crashed as *const () as usize {
+                    if old.sa_flags & libc::SA_SIGINFO != 0 {
+                        let f: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) = std::mem::transmute(h);
+                        f(sig, info, context);
+                    } else {
+                        let f: extern "C" fn(libc::c_int) = std::mem::transmute(h);
+                        f(sig);
+                    }
+                }
             }
-            // A fault comes back by itself on return, to the old action with its own details (Rust's stack overflow
-            // message); an abort, or a signal sent from outside (kill), is sent again.
-            if sig == libc::SIGABRT || info.is_null() || sent((*info).si_code) {
-                libc::raise(sig);
-            }
+            let mut default: libc::sigaction = std::mem::zeroed();
+            default.sa_sigaction = libc::SIG_DFL;
+            libc::sigaction(sig, &default, std::ptr::null_mut());
+            // Blocked until the handler returns, then ends the process by this signal.
+            libc::raise(sig);
         }
     }
 
