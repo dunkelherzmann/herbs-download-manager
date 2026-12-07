@@ -354,7 +354,7 @@ the file, that mirror becomes its link.
 | S13 | Video stream quality | Highest | Highest, 2160p, 1440p, 1080p, 720p, 480p, 360p (§15) |
 | S14 | Audio language | The stream's own | the stream's own, or one of 24 languages, each named in its own language (§15) |
 | S15 | Subtitles | None | None, All, or one of the same 24 languages: the stream's subtitles kept in its file (§15) |
-| S16 | Monitor the clipboard for links | Off | links copied in other apps open Add Links (§5.3); what was copied before it was on, and copies made in this app (Copy Link), are left alone. Hover text: "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)" |
+| S16 | Monitor the clipboard for links | Off | links copied in other apps open Add Links (§5.3); what was copied before it was on, and copies made in this app (Copy Link), are left alone. The clipboard is read twice a second, its text and a copied web page's HTML; the same text copied twice in a row counts once. On Linux under Wayland it is read through the compositor's data-control protocol where there is one (KDE, wlroots), else through Xwayland, which GNOME keeps up to date with every copy (the Flatpak has X11 access for this). Hover text: "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)" |
 
 Settings opens with ⌘, (Ctrl+, on Linux and Windows) as one window, and each change applies at once, with no OK
 button. They are kept in `settings.json` in the app's data folder, the same file on every platform; a missing or
