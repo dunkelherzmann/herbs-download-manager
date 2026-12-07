@@ -230,6 +230,14 @@ object Background {
     private val unfinished = mutableSetOf<ULong>()
     /** Downloads seen not failed: only these say "Failed" when they fail. */
     private val unfailed = mutableSetOf<ULong>()
+    /**
+     * Every download seen in this list, and when it was first read (seconds): one never seen, added since, is new, so
+     * it says "Failed" or "Finished" even when it got there before any reading (a 404 at once). A restored one was
+     * seen, or was added before.
+     */
+    private val seen = mutableSetOf<ULong>()
+    private var since = 0uL
+    private fun isNew(r: DownloadRow) = r.id !in seen && r.added >= since
     /** While anything downloads: the CPU kept awake and Wi-Fi out of power saving (a screen-off download slows without). */
     private var wake: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -267,9 +275,13 @@ object Background {
      */
     fun update(ctx: Context, model: AppModel, rows: List<DownloadRow>, queueRunning: Boolean, queueText: String?, held: Boolean = false) {
         synchronized(this) {
-            if (forModel !== model) { forModel = model; unfinished.clear(); unfailed.clear() }
+            if (forModel !== model) {
+                forModel = model; unfinished.clear(); unfailed.clear()
+                seen.clear(); seen += rows.map { it.id }; since = (System.currentTimeMillis() / 1000).toULong()
+            }
             announceFinished(ctx, model, rows)
             announceFailed(ctx, rows)
+            seen += rows.map { it.id }
             locks(ctx, rows.any { it.status.isRunning })
             shade = shadeOf(rows, queueText, held)
             val one = shade?.one?.let { id -> rows.firstOrNull { it.id == id } }
@@ -315,6 +327,7 @@ object Background {
             forModel = null
             unfinished.clear()
             unfailed.clear()
+            seen.clear()
         }
     }
 
@@ -411,7 +424,7 @@ object Background {
     }
 
     private fun announceFinished(ctx: Context, model: AppModel, rows: List<DownloadRow>) {
-        val done = rows.filter { it.status.isFinished && it.id in unfinished }
+        val done = rows.filter { it.status.isFinished && (it.id in unfinished || isNew(it)) }
         unfinished.retainAll(rows.map { it.id }.toSet())
         unfinished.removeAll(done.map { it.id }.toSet())
         unfinished += rows.filter { !it.status.isFinished }.map { it.id }
@@ -437,7 +450,7 @@ object Background {
 
     /** "Failed: name" with the reason, for each download that failed since the last reading; a tap opens it. */
     private fun announceFailed(ctx: Context, rows: List<DownloadRow>) {
-        val failed = rows.filter { it.status is DownloadStatus.Failed && it.id in unfailed }
+        val failed = rows.filter { it.status is DownloadStatus.Failed && (it.id in unfailed || isNew(it)) }
         unfailed.retainAll(rows.map { it.id }.toSet())
         unfailed.removeAll(failed.map { it.id }.toSet())
         unfailed += rows.filter { it.status !is DownloadStatus.Failed }.map { it.id }

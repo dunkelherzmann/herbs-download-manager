@@ -157,6 +157,31 @@ class WifiOnlyTest : Base() {
 
     // --- Failures ---------------------------------------------------------------------------------------------------
 
+    @Test fun aDownloadThatFailsOrFinishesBeforeAnyReadingStillSaysSo() {
+        addDirect("$L/missing.bin")
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status is DownloadStatus.Failed || it.status.isFinished } }
+        val failedRow = model.rows.value.single { it.status is DownloadStatus.Failed }
+        val finishedRow = model.rows.value.single { it.status.isFinished }
+        nm.cancelAll()
+        // As when a download is added and fails (or finishes) between two readings: the first reading has it done.
+        val now = (System.currentTimeMillis() / 1000).toULong()
+        val fast = failedRow.copy(id = 900u, name = "fast.bin", added = now)
+        val quick = finishedRow.copy(id = 901u, name = "quick.bin", added = now)
+        // A restored one (from the Trash, added long ago), never seen in this list, says nothing.
+        val old = failedRow.copy(id = 902u, name = "old.bin", added = 1u)
+        val rows = model.rows.value + listOf(fast, quick, old)
+        Background.update(ctx, model, rows, false, null)
+        waitUntil { failed().any { it.title == "Failed: fast.bin" } }
+        assertTrue(nm.activeNotifications.any { it.notification.channelId == Background.FINISHED_CHANNEL && it.title?.contains("quick.bin") == true })
+        assertFalse(failed().any { it.title == "Failed: old.bin" })
+        // Seen once, it isn't announced again.
+        nm.cancelAll()
+        Background.update(ctx, model, rows, false, null)
+        Thread.sleep(500)
+        assertTrue(failed().isEmpty())
+    }
+
     @Test fun aFailedDownloadSaysSoWithItsReason() {
         val id = addDirect("$L/missing.bin")
         waitUntil { model.rows.value.single().status is DownloadStatus.Failed }
