@@ -37,6 +37,8 @@ if [ "$REF" = "origin/main" ]; then
 fi
 git -C "$ROOT" fetch -q origin
 COMMIT="$(git -C "$ROOT" rev-parse "$REF")"
+# A release ships only a commit with a full check on all three machines (scripts/full-check-gate.sh).
+if [ "$PUBLISH" = 1 ]; then sh "$ROOT/scripts/full-check-gate.sh" --rev "$COMMIT" "$ROOT" || exit 1; fi
 if [ "$REF" = "origin/main" ]; then
     FILES="$(git -C "$ROOT" ls-tree -r --name-only "$COMMIT" -- bugs.d enhancements.d)"
     # Only what settle folds: a .md right in either folder.

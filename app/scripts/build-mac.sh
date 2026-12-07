@@ -25,6 +25,8 @@ for a in "$@"; do
     esac
 done
 cd "$ROOT"
+# An install builds only a commit with a full check on all three machines (scripts/full-check-gate.sh).
+if [ "$INSTALL" = 1 ]; then sh "$ROOT/scripts/full-check-gate.sh" "$ROOT" || exit 1; fi
 MACOSX_DEPLOYMENT_TARGET=15.0 "$CARGO" build --quiet --release --target "$TARGET" -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
