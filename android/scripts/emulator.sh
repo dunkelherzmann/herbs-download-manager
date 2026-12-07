@@ -57,6 +57,16 @@ give_up() { tries=$((tries + 1)); [ $tries -lt 90 ] || { tail -5 .build/emulator
 mkdir -p .build
 # One still exiting is let go first; one booting is taken as it is.
 settle
+# One started without env.sh's drawing arguments (by a run from a branch with an older env.sh) is stopped, flushed, and
+# started again with them: reused, the Linux emulator stayed on lavapipe, drawing on the CPU, and 62 of BrowseTest's
+# 67 tests lost window focus (2026-12-07). Without ps listing it (Windows) it is taken as it is.
+if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && avd_running \
+    && ! ps -eo args 2>/dev/null | grep -E "qemu-system.*-avd $avd( |\$)" | grep -qF -- "$HDM_EMU_ARGS"; then
+    echo "emulator: $avd runs without $HDM_EMU_ARGS: restarting it" >&2
+    sh android/scripts/emulator.sh stop || exit 1
+    ANDROID_SERIAL=
+    . android/scripts/env.sh
+fi
 if [ -z "${ANDROID_SERIAL:-}" ]; then
     [ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
     emulator -list-avds 2>/dev/null | tr -d '\r' | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
