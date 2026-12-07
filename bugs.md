@@ -506,7 +506,7 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
   - [ ] Mac
-  - [ ] Linux
+  - [x] Linux (not applicable, 2026-12-07: the desktop has no Administrator Password or saved sign-ins since the decision of 2026-12-04, so nothing can be locked)
   - [ ] Windows
   - [ ] Android
 - [x] **Slow-mirror handoff: a connection moved to even out the sources could go straight back to the finished one** (*found in review* 2026-12-05, #145's second Reviewer, in #145's own change before it merged). Two slow connections handed to the same finished mirror: the one moved off to even things out still put that mirror first, so it reopened its request there about once a second while a third source got nothing. A move now forgets where it was sent (`Job::handle`); `a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was` failed on 693b114. Fixed in #145.
