@@ -307,7 +307,11 @@ impl Desktop for Native {
     fn hide(&mut self, ctx: &egui::Context) {
         self.linux.icon(true);
         match linux::away_as(self.linux.wayland, self.linux.has_icon()) {
-            linux::Away::Minimized => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+            linux::Away::Minimized => {
+                // A close asked for when a status area seemed there (closes_for_real) stays a window here.
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
             linux::Away::Hidden => Plain.hide(ctx),
             linux::Away::Closed => {
                 if !crate::desktop::away() {
