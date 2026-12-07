@@ -1103,7 +1103,10 @@ async function appWords() {
     if (answer && answer.ok && answer.words) words = answer.words;
   } catch {}
   wordsAsked = { at: Date.now(), words };
+  // The right-click menu is made again when they changed (the app's language, or the app answering at last).
+  const before = (await api.storage.session.get({ "app-words": null }).catch(() => ({})))["app-words"];
   await api.storage.session.set({ "app-words": words }).catch(() => {});
+  if (before && JSON.stringify(before) !== JSON.stringify(words)) makeMenu().then(refreshMenu).catch(() => {});
   return words;
 }
 

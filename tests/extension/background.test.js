@@ -1256,6 +1256,12 @@ test("the right-click menu's words come from the app in its language, English wh
   assert.equal(b.menus.get("hdm-media-0").title, "Song | Band · Transmisión de video · 720p");
   assert.equal(b.menus.get("hdm-media-0-now").title, "Descargar ahora");
   assert.equal(b.menus.get("hdm-media-0-queue").title, "Añadir a la cola");
+  // The app's language changed: the next time its words are asked (the list, the page's button), the menu follows.
+  words["extension.menu.downloadNowWith"] = "Download Now, in another language";
+  b.get("wordsAsked = null");
+  await b.ask({ type: "words" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(b.menus.get("hdm-link").title, "Download Now, in another language");
   const english = load({ native: () => { throw new Error("not installed"); } });
   await english.get("makeMenu")();
   assert.equal(english.menus.get("hdm-link").title, "Download Now with Herb's Download Manager");

@@ -815,10 +815,12 @@ pub fn open_app(dir: &Path, wait: Duration, background: bool) -> Result<(), Stri
 }
 
 /// A stream's quality and sound track from an add request, over Settings' (S13, S14); `None` when it gives neither.
-/// A site as the sites list keeps it: lower case, without `www.`; a whole link keeps only its site.
+/// A site as the sites list keeps it: lower case, without `www.`; a whole link keeps only its site. A name in its own
+/// letters (`bücher.de`) becomes the one links carry (`xn--bcher-kva.de`), and a port is left out.
 fn site_of(text: &str) -> String {
     let text = text.trim().to_lowercase();
-    let host = match reqwest::Url::parse(&text) {
+    let link = if text.contains("://") { text.clone() } else { format!("https://{text}") };
+    let host = match reqwest::Url::parse(&link) {
         Ok(url) if url.host_str().is_some() => url.host_str().unwrap_or_default().to_string(),
         _ => text.split(['/', '?', '#']).next().unwrap_or_default().to_string(),
     };
@@ -903,6 +905,9 @@ mod tests {
         assert_eq!(left(&except, "https://notexample.com/a.zip", None), None, "another site that ends the same");
         assert_eq!(left(&except, "https://example.org/a.zip", None), None, "the parent of a listed subdomain");
         assert_eq!(left(&list(TakeoverMode::AllExcept, &[]), "https://example.com/a.zip", None), None, "empty: every site is taken over");
+        let typed = list(TakeoverMode::AllExcept, &["Bücher.de:8080", "192.168.1.5"]);
+        assert_eq!(left(&typed, "https://xn--bcher-kva.de/a", None).as_deref(), Some("xn--bcher-kva.de"), "a name typed in its own letters, with a port");
+        assert_eq!(left(&typed, "http://192.168.1.5:8000/a", None).as_deref(), Some("192.168.1.5"), "an address");
         let only = list(TakeoverMode::Only, &["example.com"]);
         assert_eq!(left(&only, "https://files.example.com/a.zip", None), None);
         assert_eq!(left(&only, "https://cdn.other.net/a.zip", Some("https://example.com/page")), None, "its page is listed");
