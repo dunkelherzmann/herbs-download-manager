@@ -1,0 +1,149 @@
+# Six features from the misterdownloadmanager study: proposed specification text
+
+Herbert approved these on 2026-12-07 (`enhancements.d/mdm-features.md`). This is the text each build piece adds to
+`SPECIFICATION.md`. It stays out of the spec until the piece that builds it lands, so the spec keeps describing the
+present. It builds on the five features of the same day (`../pelican-features/spec-proposal.md`): Settings in pages, and
+Settings ▸ Browser's sites list (S17, S18), which the takeover rules below join as one feature. New ids continue
+after those (S21 on; §19 and §20 are new sections). The wording follows `docs/terms.md` and the apps named in the spec's
+appendix. The pictures are in this folder and in `../../android/mdm-features/` (each folder's `README.md`).
+
+Where each goes:
+
+| Feature | Part I (shared core, built once) | Part II (desktop) | Part III (Android) |
+|---|---|---|---|
+| Rules for which downloads to take over | | §13.1, joined with the sites list | Not used: the in-app browser's downloads always open New Download |
+| A pop-up of downloads on the toolbar | | §13.2 | Not used: Downloads is a tab of the same app |
+| Torrents | §19 | its windows | its screens, and magnet links handed over |
+| Unpacking archives | §20 | Settings ▸ Downloads row | Settings ▸ Files row |
+| PAC and secure DNS | §9.3 secure DNS | PAC: already there (§9.2), nothing new | §9.2 follows the phone's proxy, PAC included |
+| Links other apps hand over | | | §5.1 |
+| An exact-time scheduler | | | §11.1 |
+
+What already exists and isn't specified again: on the Mac, Linux and Windows every request already follows the system's
+proxy, including automatic setup scripts (PAC) and automatic discovery (§9.2, `--pac URL` in a test copy). So for the
+desktop the PAC half of that feature is done, and only secure DNS is new. Android has neither yet.
+
+---
+
+## Part II §13.1 Which downloads are taken over (changed: the sites list gains file types and browsers)
+
+Settings ▸ Browser gets one group, **Take over downloads** (`settings-browser-rules`). It holds three rules, and a
+download is taken over only when all three let it through:
+
+| Id | Setting | Default |
+|---|---|---|
+| S17 | From sites | All sites except these |
+| S18 | The sites | none |
+| S21 | File types | All types except these |
+| S22 | The file types | none |
+| S23 | From browsers | each browser the extension runs in, ticked |
+
+- **Sites (S17, S18)** as the five features' proposal says (in `../pelican-features/spec-proposal.md`).
+- **File types (S21, S22)** work the same way: **All types except these** or **Only these types**, then a list of file
+  extensions with + and −, typed without the dot (`pdf`, `zip`); a row may hold several, separated by spaces or commas,
+  and each becomes its own row. Case doesn't matter. A download's type is the extension of the name the browser gives
+  it; with no extension, its MIME type's usual one (`application/pdf` is `pdf`). A name with neither always counts as
+  passing this rule. Empty, with All types except these, every type is taken over, as today. Empty, with Only these
+  types, none is, and the list says "No file types yet: no download is taken over".
+  The hover text of + is "Add file types: pdf, or several at once: zip rar 7z".
+- **Browsers (S23)**: the browsers in which the extension has answered the app (from their first `ping`), each with a
+  checkbox, named as the extension names its browser (Chrome, Edge, Brave, Vivaldi, Firefox). Unticked, that browser
+  keeps its downloads. This is the same setting as the extension's **Take over downloads** switch in that browser
+  (§13). Either one changes it, and the other shows the change the next time it is shown. The setting lives in the app
+  (`settings.json`), and the extension asks for it when its list opens. A browser in which the extension hasn't answered
+  in 30 days is dropped from the list. With none yet: "The extension hasn't run in any browser yet."
+- The app decides when the extension asks it to take a download (`add` with `takeover`, §13), which now also carries
+  the browser's name and the MIME type. Refused by a rule, the browser keeps the download, and the extension's button
+  shows "!" for 15 seconds, its hover text naming the rule: "Left to the browser: example.com is on Herb's DM's list",
+  "Left to the browser: .pdf files aren't taken over", "Left to the browser: Herb's DM doesn't take over Firefox's
+  downloads".
+- Only Take over downloads follows these rules. Download Now and Add to Queue from the right-click menu, the extension's
+  list and the page's own button are always asked for by the user, and always go to the app.
+- Kept in `settings.json` under `takeover`: `mode`, `sites`, `types_mode`, `types`, and `browsers` (name → on, last
+  seen).
+
+## Part II §13.2 The downloads pop-up on the browser's toolbar (new)
+
+The extension's list (its toolbar button, §13) gets a segmented row at its top: **This Page** (the list as it is today)
+· **Downloads** (`popup-downloads`). The last one shown is remembered.
+
+- **Downloads** lists the app's downloads like the main window's list, in short: first the running ones, then those waiting in
+  the queue, then the 20 that ended last (finished, failed or paused). Each row shows the file's icon, its name, a thin
+  bar, and under it "12.4 of 38.0 MB · 2.1 MB/s · 0:17 left" (finished: "38.0 MB · Today at 09:14"; failed: its reason
+  in red). At the row's right are its buttons (hover texts as in the main window): **Pause** or **Resume**, and for a
+  finished file **Open** and **Show in Finder** (Show in Folder). A click on the row shows it in the app's window.
+- The bottom bar: **Start Queue** or **Stop Queue** and **Stop All** on the left; **Open Herb's DM** on the right,
+  which brings the main window forward.
+- Empty: "No downloads yet". When the app isn't running: "Herb's Download Manager isn't running." with **Open Herb's
+  DM**, as items on This Page offer today.
+- While Downloads is shown, the extension asks the app once a second (a new `list` command through `hdm`, answered
+  only while the list is open). The buttons send a new `control` command (`pause`, `resume`, `open`, `reveal`, `show`,
+  `start-queue`, `stop-queue`, `stop-all`) with the download's id. Native messaging passes on these two commands
+  too (§13), and they are read only (`list`) or the same as the app's own buttons (`control`).
+- In the side panel (Chrome and Edge) the same row is shown, and Downloads works the same way.
+- The toolbar button's badge keeps its meaning ("off"). While downloads run and the site's switch is on, it shows how
+  many are running ("2"), in the app's blue.
+
+## Part I §19 Torrents (new)
+
+(written once the library is chosen: `docs/torrents-and-archives.md`)
+
+## Part I §20 Unpacking archives (new)
+
+(written once the library is chosen: `docs/torrents-and-archives.md`)
+
+## Part I §9.3 Secure DNS (new)
+
+Settings ▸ Connections (the desktop) and Settings ▸ Network (Android) get one row:
+
+| Id | Setting | Default |
+|---|---|---|
+| S24 | Secure DNS | Off (the system's DNS) |
+
+- **Off** uses the system's DNS, as today. A VPN's or the network's own DNS server (a company's names, a hotel's sign-in
+  page) keeps working. The other choices look up names over HTTPS (DNS over HTTPS) at one provider: **Cloudflare
+  (1.1.1.1)**, **Google (8.8.8.8)**, **Quad9 (9.9.9.9)**, or **Custom…**, a field for an `https://` address that
+  is checked with one lookup as it is set ("Couldn't reach dns.example.com: it stays Off" if it fails).
+- When a name can't be looked up over HTTPS (the provider can't be reached, or it answers with an error), the download
+  fails with "Secure DNS (Cloudflare) couldn't look up example.com". It never falls back to the system's DNS without
+  being asked, like a browser's strict mode: a quiet fallback would hide the failure. The hover text of
+  Off says so: "Off: names are looked up by the system, as other apps do. The others ask that provider over HTTPS, so
+  the network can't see or change the names you download from".
+- Through a proxy (§9.2), the proxy looks up the name, so secure DNS applies only to direct connections. The row's
+  hover text says "Not used for downloads that go through a proxy: the proxy looks up their names".
+- This computer's own addresses (localhost, `.local`, private networks typed as numbers) never go to the provider.
+- Kept in `settings.json` under `dns` (`off`, `cloudflare`, `google`, `quad9`, or the custom address).
+
+## Part III §9.2 The phone's proxy (changed: today the Android app sets no proxy)
+
+- The core follows the proxy Android gives the app's network: the Wi-Fi network's proxy (fixed, or by PAC address)
+  and a VPN's. It is read again whenever the network changes. A fixed proxy is used as on the desktop, with its
+  exceptions. A PAC script is run by Android itself: for each address the app asks Android's own PAC resolver, the one
+  its browsers use.
+- With no proxy, downloads go directly, as today.
+
+## Part III §5.1 Links other apps hand over (new)
+
+- Herb's DM appears in Android's **Open with** for web links (`http`, `https`), for `magnet:` links, and for `.torrent`
+  files (`application/x-bittorrent`). It never makes itself the default: Android keeps the browser for web links, so
+  Herb's DM is only in the list when it is asked (a browser's long-press "Open with", or a file manager), and Android's
+  own "Open with" panel for a magnet link or a torrent.
+- A web link handed over is checked as Add Links checks it. If it is a file, New Download opens as a sheet with its name
+  and size. If it is a page, the page opens in a new tab of the app's browser. A magnet link or a `.torrent` file opens
+  New Download for a torrent (§19).
+- Handed over while the app was closed, it opens on Downloads with the sheet over it. Back closes the sheet and leaves
+  the app on Downloads.
+
+## Part III §11.1 The scheduler starts on time (changed)
+
+- The start and stop times (Q1, Q2) set an exact alarm with Android (`AlarmManager.setExactAndAllowWhileIdle`), so
+  the queue starts and stops at its minute even when the app is closed or the phone is idle (Doze). When the alarm
+  goes off, the app starts its download service in the background, and the queue starts (or stops) as at the time on
+  the desktop. The next alarm is set each time the schedule changes, after each alarm, after the phone restarts, and
+  after the app is updated.
+- Android lets an app set exact alarms only with the **Alarms & reminders** permission. While it isn't given and a start or stop time is on, Settings ▸ Scheduler shows a row under the times:
+  "Start on time: not allowed", with **Allow…** opening Android's page for it. Without it, Android may run the time up to 10 minutes late
+  while the phone is idle. The row is gone once it is allowed.
+- The Downloads status line says "Queue starts at 01:00" as today. When the time comes and the network is
+  missing or only mobile data while Only on Wi-Fi is on, the queue starts and its downloads wait, as when started by
+  hand.
