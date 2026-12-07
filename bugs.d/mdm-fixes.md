@@ -11,8 +11,8 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Android: Only on Wi-Fi loses downloads in the background** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Downloads held for Wi-Fi are kept in memory only, so if the process dies while waiting nothing resumes. Off Wi-Fi the service stops; back on Wi-Fi with the app in the background, Android 12+ refuses to start it again, so the download runs unprotected and can be killed mid-file. "On Wi-Fi" means any Wi-Fi or Ethernet network, so a Wi-Fi without internet beside mobile data downloads over mobile data. Fix: keep the service while anything is held for Wi-Fi, store the held ids, and test the active, validated network.
-  - [ ] Android
+- [x] **Android: Only on Wi-Fi loses downloads in the background** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Downloads held for Wi-Fi are kept in memory only, so if the process dies while waiting nothing resumes. Off Wi-Fi the service stops; back on Wi-Fi with the app in the background, Android 12+ refuses to start it again, so the download runs unprotected and can be killed mid-file. "On Wi-Fi" means any Wi-Fi or Ethernet network, so a Wi-Fi without internet beside mobile data downloads over mobile data. Fix: keep the service while anything is held for Wi-Fi, store the held ids, and test the network Android sends downloads over (any Wi-Fi, one with no internet too: Herbert, "Allow LAN-only Wi-Fi").
+  - [x] Android
 - [ ] **Retry-After is ignored** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A 429 or 503 is always retried after a fixed 60 s (core/src/transfer.rs `refusal_wait`). `503 Retry-After: 300` is retried at 60 s and 120 s, which can extend a ban; `Retry-After: 2` idles 58 s for nothing. Fix: honour Retry-After in seconds or as an HTTP date, capped at 5 minutes.
   - [ ] Mac
   - [ ] Linux
@@ -39,10 +39,10 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android
   - Desktop: a failed download is announced (Download failed, its name and why); the one summary per batch is still open.
-- [ ] **Android: no wake lock and no Wi-Fi lock while downloading** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The manifest has no WAKE_LOCK and nothing takes either lock, so with the screen off Wi-Fi power saving can slow long downloads (not measured on a device). Fix: hold a partial wake lock and a Wi-Fi lock from the first download to the last.
-  - [ ] Android
+- [x] **Android: no wake lock and no Wi-Fi lock while downloading** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The manifest has no WAKE_LOCK and nothing takes either lock, so with the screen off Wi-Fi power saving can slow long downloads (not measured on a device). Fix: hold a partial wake lock and a Wi-Fi lock from the first download to the last.
+  - [x] Android
 - [ ] **Add-on: Firefox containers get the default container's cookies** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `cookies.getAll({ url })` is called without `storeId` (extension/background.js), so a download from a Multi-Account Containers tab is sent with the wrong session and a login page or a 403 is saved as the file. Fix: pass the tab's `cookieStoreId`.
   - [ ] Mac
   - [ ] Linux
