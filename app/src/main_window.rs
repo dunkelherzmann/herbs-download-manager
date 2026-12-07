@@ -1756,7 +1756,11 @@ impl MainWindow {
             Settings => self.open_window(Window::Settings),
             About => self.open_window(Window::About),
             Hide => self.open_window(Window::Hide),
-            Quit if self.engine.any_running() => self.dialog = Some(Dialog::Quit),
+            // The question is the main window's: brought forward, as it may be behind another window or hidden.
+            Quit if self.engine.any_running() => {
+                self.dialog = Some(Dialog::Quit);
+                self.desktop.show(ctx);
+            }
             Quit => {
                 self.quitting = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
