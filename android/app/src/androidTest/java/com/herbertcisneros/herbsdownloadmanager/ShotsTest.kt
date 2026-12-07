@@ -238,14 +238,32 @@ class ShotsTest : Base() {
         model.refresh()
         waitUntil { model.rows.value.count { it.status.isFinished } == 2 }
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        shot("en-long-names-normal")
-        fontScale(2f) { shot("en-long-names-large") }
-        model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
-        rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
-        waitFor("Restore")
-        shot("en-trash-long-names-normal")
-        fontScale(2f) { shot("en-trash-long-names-large") }
+        fun language(code: String?) {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, code) }
+            relaunch() // the list drawn anew in the language, as coming back from Settings ▸ Language does
+        }
+        fun trash() {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
+            waitFor("ubuntu-24.04.2-desktop-amd64.iso")
+        }
+        try {
+            for (lang in listOf("en", "es")) {
+                if (lang == "es") language("es")
+                shot("$lang-long-names-normal")
+                fontScale(2f) { shot("$lang-long-names-large") }
+            }
+            language(null)
+            model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
+            rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
+            for (lang in listOf("en", "es")) {
+                if (lang == "es") language("es")
+                trash()
+                shot("$lang-trash-long-names-normal")
+                fontScale(2f) { shot("$lang-trash-long-names-large") }
+            }
+        } finally {
+            language(null)
+        }
     }
 
     /** The other screens large text changes, and the changed rows at the normal size beside them
