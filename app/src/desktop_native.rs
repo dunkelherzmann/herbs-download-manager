@@ -1262,7 +1262,7 @@ pub mod login {
             let plist = launch_agent(LABEL, &exe());
             assert_eq!(launch_agent_program(&plist).as_deref(), Some(exe().to_string_lossy().as_ref()));
             assert!(plist.contains("<string>--background</string>") && plist.contains("<key>RunAtLoad</key>\n\t<true/>"), "{plist}");
-            assert!(plist.contains("&amp; \"Co\""), "the path is escaped for XML: {plist}");
+            assert!(plist.contains("DM &amp; ") && !plist.contains("DM & "), "the path is escaped for XML: {plist}");
         }
 
         #[test]
