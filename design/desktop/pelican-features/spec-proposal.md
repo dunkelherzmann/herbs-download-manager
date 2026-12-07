@@ -13,7 +13,7 @@ the site lists, Open at login and updating itself are the desktop's (Part II). A
 
 ## Part I §11.2 Retrying failed downloads (new)
 
-The queue's Scheduler group gains:
+Settings ▸ Queue gains a **Failed downloads** group under the Scheduler:
 
 | Id | Setting | Default | Range |
 |---|---|---|---|
@@ -38,7 +38,7 @@ The queue's Scheduler group gains:
 - A round due while the app was closed or the computer slept runs when the app next looks, once (like §11.1's times).
   Kept in `queue.json` (each download's round and when the next is due) and `settings.json` under `schedule.retry`.
 
-Part III gets: "§11.2's retries of failed downloads work as on the desktop, set in Settings' Scheduler group."
+Part III gets: "§11.2's retries of failed downloads work as on the desktop, set in Settings' Failed downloads group."
 
 ## Part I §17 FTP (new)
 
@@ -107,7 +107,8 @@ Settings ▸ Browser:
 | S19 | Open at login | Off |
 
 - On, the app opens when the user logs in, in the background as `--background` does (§13): minimized, without the
-  focus, its icon in the Dock, the notification area or the status area, the queue running if it was at quit.
+  focus, its icon in the Dock, the notification area or the status area (minimized where the desktop shows no
+  status icons, Part II §2), the queue running if it was at quit.
 - Each system's own way, so its own settings show and can turn it off: on the Mac a login item for the app
   (`SMAppService.mainApp`), listed in System Settings ▸ General ▸ Login Items; on Windows a `Run` entry for the user
   (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), listed in Settings ▸ Apps ▸ Startup and Task Manager; on Linux
@@ -136,23 +137,27 @@ Settings ▸ General:
   older apps' `v0.1.*` among them, counts as up to date, so a check before the first 0.2.N release says "up to
   date", never an error. Only the SHA-256 GitHub publishes and `SHA256SUMS.txt` are trusted; both were seen on
   v0.1.221's files and are to be proven again on the first 0.2.N release.
-- **Found.** A newer version (by its tag, `v0.2.40`) opens the **Software Update** window (`update-available`): "Herb's Download Manager 0.2.40
-  is available", "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
-  **Update** (the default). Later leaves a footer note "Version 0.2.40 is available" with **Update…** until the app quits;
+- **Found.** A newer version (by its tag, `v0.2.40`) opens the **Software Update** window (`update-available`): "Herb's DM 0.2.40 is available",
+  "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
+  **Update** (the default; **Download** on the Flatpak, `update-flatpak`, which can't replace itself; **Show
+  Release Page** on the portable Linux binary until its archive is published). So Linux replaces nothing in place
+  today. Later leaves a footer note "Version 0.2.40 is available" with **Update…** until the app quits;
   Skip This Version doesn't ask again until a newer one. A check started by hand that finds nothing says "Herb's DM
   0.2.31 is the newest version."
 - **Update** downloads this copy's own file from the release (the Mac zip, the Windows installer or zip, the Flatpak bundle, or the Linux binary's
-  archive once `release.sh` publishes it: until then the portable Linux binary only says a new version is available
-  and opens the release page), shows its progress ("12.4 of 38.0 MB") with Cancel, and checks it against
+  archive once `release.sh` publishes it: until then the portable Linux binary's window offers **Show Release Page** in place of
+  Update, `update-portable-linux`), shows its progress ("12.4 of 38.0 MB") with Cancel, and checks it against
   the SHA-256 GitHub publishes for it and the release's `SHA256SUMS.txt`: both must be there and match. A mismatch
   throws the file away and says "The update couldn't be checked: the downloaded file's SHA-256 doesn't match the one
   GitHub publishes, so it was thrown away and this copy is unchanged." with **Show Release Page** · **OK**.
-- **Replacing.** Downloads running are paused first, asked as Quit asks (§10): "Downloads are running. Pause them
+- **Replacing** (only copies that replace themselves; a download-only copy leaves running downloads alone).
+  Downloads running are paused first, asked as Quit asks (§10): "Downloads are running. Pause them
   and update?" with **Cancel** (the default, as for Quit) and **Pause and Update**. Then each copy replaces itself and
   opens again, the downloads resuming as after any quit: on the Mac the new app takes the old one's place (the old
   one to the Trash); on Windows the installer runs silently for an installed copy (asking for administrator rights
   only for an all-users install), and a portable `.exe` is swapped; the portable Linux binary is swapped once its archive is published.
 - **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy in
-  a folder the user can't write: the checked file goes to Downloads and the alert says what to do ("Open it to
-  install it over this copy", "Move Herb's DM to Applications, then update"), with **Show in Finder** (Show in Folder).
+  a folder the user can't write: the checked file goes to Downloads and the alert "Herb's DM 0.2.40 was downloaded and
+  checked" says what to do ("Open it from Downloads to install it over this copy.", "Move Herb's DM to
+  Applications, open it from there, then update again."), with **Show in Finder** (Show in Folder).
 - Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).

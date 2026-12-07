@@ -24,7 +24,7 @@ ICON = "../../../icon/icon.svg"
 # the words that differ per system (../layout.md, Words per system)
 WORDS = {
     "mac": dict(where="in the Dock", folder="Show in Finder", ret="Return", cmd="⌘"),
-    "linux": dict(where="in the status area", folder="Show in Folder", ret="Enter", cmd="Ctrl+"),
+    "linux": dict(where="in the status area, or minimized where the desktop shows no status icons", folder="Show in Folder", ret="Enter", cmd="Ctrl+"),
     "windows": dict(where="in the notification area", folder="Show in Folder", ret="Enter", cmd="Ctrl+"),
 }
 
@@ -204,7 +204,8 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         y += 20
 
     if page == "General":
-        row("Start:", lambda yy: checkbox(p, fx, yy + 5, False, "Open at login"), 18, "login")
+        test = state == "testcopy"
+        row("Start:", lambda yy: checkbox(p, fx, yy + 5, False, "Open at login", disabled=test), 18, "login")
         row("Notifications:", lambda yy: checkbox(p, fx, yy + 5, True, "Show a notification when a download "
                                                    "finishes"), 18)
         row("Clipboard:", lambda yy: checkbox(p, fx, yy + 5, False, "Watch the clipboard for links"), 18)
@@ -222,7 +223,9 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         dimline("Last checked today at 09:14 · up to date (0.2.31)")
         p.badge("P2", fx + 20 + tw("Open at login") + 24, ys["login"] + 12)
         p.badge("P3", fx + 20 + tw("Check for updates") + 22, ys["updates"] + 12)
-        if tips and not checking:
+        if tips and test:
+            tip_in(p, fx, ys["login"] + 24, "A test copy can't open at login", x, w, 400)
+        elif tips and not checking:
             tip_in(p, fx, ys["login"] + 24, f"Opens Herb's DM in the background when you log in, with its icon "
                    f"{wd['where']}", x, w, 420)
             tip_in(p, fx + 170, ys["updates"] + 28, "Check Now: ask GitHub at once whether a newer version is "
@@ -279,27 +282,46 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         row("Audio language:", lambda yy: popup(p, fx, yy, 160, "The stream's own"))
         row("Subtitles:", lambda yy: popup(p, fx, yy, 120, "None"))
     elif page == "Browser":
-        row("Take over downloads from:", lambda yy: popup(p, fx, yy, 190, "All sites except these"), key="from")
+        sites = {True: "list", False: "empty"}.get(sites, sites)
+        only = sites == "only-empty"
+        row("Take over downloads from:", lambda yy: popup(p, fx, yy, 190, "Only these sites" if only else
+                                                          "All sites except these"), key="from")
         lw, lh = 330, 150
         ys["list"] = y
         p.r(fx, y, lw, lh, c["bg"], c["frame"], rx=4)
-        if sites:
-            for i, s in enumerate(["example.com", "files.example.org", "video.example.net"]):
+        if sites in ("list", "typing", "invalid"):
+            names = ["example.com", "files.example.org", "video.example.net"] if sites == "list" else \
+                ["example.com", "video.example.net"]
+            for i, s in enumerate(names):
                 ry = y + 4 + i * 24
-                if i == 0:
+                if i == 0 and sites == "list":
                     p.r(fx + 3, ry, lw - 6, 22, c["sel"], rx=4)
                 elif i % 2:
                     p.r(fx + 1, ry, lw - 2, 22, c["stripe"])
                 p.t(fx + 10, ry + 15.5, s, 12.5)
+            if sites != "list":       # the new row, typed in place
+                ry = y + 4 + 2 * 24
+                bad = sites == "invalid"
+                p.r(fx + 4, ry, lw - 8, 22, c["field"], c["red"] if bad else c["acc"], rx=4, sw=2)
+                txt = "not a site" if bad else "files.exam"
+                p.t(fx + 10, ry + 15.5, txt, 12.5, c["red"] if bad else None)
+                cx_ = fx + 10 + tw(txt, 12.5) + 1
+                p.l(cx_, ry + 4, cx_, ry + 18, c["text"], 1.2)
+                if bad:
+                    p.t(fx + 10, ry + 40, "Not a site: type a name like example.com", 11.5, c["red"])
+                ys["new"] = ry
         else:
-            p.t(fx + lw / 2, y + lh / 2 - 2, "No sites yet: every site's", 12.5, c["dim"], "middle")
+            first = "No sites yet: no site's" if only else "No sites yet: every site's"
+            p.t(fx + lw / 2, y + lh / 2 - 2, first, 12.5, c["dim"], "middle")
             p.t(fx + lw / 2, y + lh / 2 + 15, "downloads are taken over", 12.5, c["dim"], "middle")
         y += lh + 6
         ys["pm"] = y
-        p.r(fx, y, 26, 22, c["btn"], c["frame"] if c["name"] == "light" else None, rx=4, sw=0.6)
+        pressed = sites == "typing"
+        p.r(fx, y, 26, 22, c["sel"] if pressed else c["btn"], c["frame"] if c["name"] == "light" else None, rx=4,
+            sw=0.6)
         glyph(p, "plus", fx + 13, y + 11, c["text"], 0.8)
         p.r(fx + 28, y, 26, 22, c["btn"], c["frame"] if c["name"] == "light" else None, rx=4, sw=0.6)
-        glyph(p, "minus", fx + 41, y + 11, c["text"] if sites else c["faint"], 0.8)
+        glyph(p, "minus", fx + 41, y + 11, c["text"] if sites == "list" else c["faint"], 0.8)
         p.t(fx + 64, y + 15.5, "example.com covers its subdomains; www. is ignored", 11.5, c["dim"])
         y += 36
         row("Browser extension:", lambda yy: button(p, fx, yy - 1, "Show Extension Folder", w=170), key="ext")
@@ -308,7 +330,11 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         y += 30
         p.badge("P5", fx + 200, ys["from"])
         p.badge("P5", fx + lw, ys["list"])
-        if tips and sites:
+        if tips and only:
+            tip_in(p, fx + 28, ys["pm"] + 26, "Select a site first", x, w, 400)
+        elif tips and sites in ("typing", "invalid"):
+            pass
+        elif tips and sites == "list":
             tip_in(p, fx, ys["from"] + 28, "Take over downloads from: All sites except these sends the browser's "
                    "downloads to Herb's DM from every site but the listed ones; Only these sites, from the listed "
                    "ones only", x, w, 400)
@@ -343,6 +369,25 @@ def settings_pages(c):
     return p
 
 
+def settings_browser_add(c):
+    """Adding a site: + pressed and the new row typed in place; a name that isn't a site; the Only these sites list
+    empty, with − dimmed."""
+    states = [("typing", "1. + pressed: the new row is typed in place"),
+              ("invalid", "2. Return on a name that isn't a site"),
+              ("only-empty", "3. Only these sites, no sites yet")]
+    pics = [settings_page(c, "Browser", sites=s, badges=False) for s, _ in states]
+    sc = 0.8
+    pad, lab = 20, 28
+    pw = pics[0].w * sc
+    p = Pic(int(3 * pw + 4 * pad), int(max(q.h for q in pics) * sc + lab + 2 * pad), c)
+    for i, (q, (_, cap)) in enumerate(zip(pics, states)):
+        x = pad + i * (pw + pad)
+        p.t(x + 16, pad + 14, cap, 14, bold=True)
+        p.raw(f'<svg x="{x:.1f}" y="{pad + lab:.1f}" width="{q.w * sc:.1f}" height="{q.h * sc:.1f}" '
+              f'viewBox="0 0 {q.w} {q.h}">{q.inner()}</svg>')
+    return p
+
+
 # ---------------------------------------------------------------- the Software Update window
 
 UW, UH = 540, 420
@@ -354,19 +399,16 @@ NOTES = ["• ftp:// links download like any other link",
          "• Fixed: the Delete alert's bubbles speak of one file or several"]
 
 
-def update_window(p, x, y, flatpak=False, system="mac"):
+def update_window(p, x, y, kind="replace", system="mac"):
     """The window when a newer version is found. Returns its top, the buttons' row and each button's place."""
     c = p.c
     top = frame(p, x, y, UW, UH, "Software Update", system)
     cx = x + UW / 2
     icon(p, cx - 32, top + 16, 64)
-    p.t(cx, top + 104, "Herb's Download Manager 0.2.40 is available", 15, anchor="middle", bold=True)
-    if flatpak:
-        text = ("You have 0.2.31. The new .flatpak downloads from GitHub, is checked against the SHA-256 GitHub "
-                "publishes and is saved to Downloads: double-click it to install it with GNOME Software.")
-    else:
-        text = ("You have 0.2.31. It downloads from GitHub and is checked against the SHA-256 GitHub publishes "
-                "before it replaces this copy.")
+    p.t(cx, top + 104, "Herb's DM 0.2.40 is available", 15, anchor="middle", bold=True)
+    text = {"replace": "You have 0.2.31.",
+            "flatpak": "You have 0.2.31. The checked .flatpak is saved to Downloads.",
+            "portable": "You have 0.2.31. Download it from its release page on GitHub."}[kind]
     yy = top + 126
     for ln in wrap(text, 12.5, UW - 70):
         p.t(cx, yy, ln, 12.5, c["dim"], "middle")
@@ -383,10 +425,11 @@ def update_window(p, x, y, flatpak=False, system="mac"):
     yb = top + UH - TBH[system] - 46
     places = {"Skip This Version": (x + 20, 140)}
     button(p, x + 20, yb, "Skip This Version", w=140)
-    last = "Download" if flatpak else "Update"
-    bx_ = x + UW - 20 - 100
-    button(p, bx_, yb, last, w=100, default=True)
-    places[last] = (bx_, 100)
+    last = {"replace": "Update", "flatpak": "Download", "portable": "Show Release Page"}[kind]
+    lw_ = 150 if kind == "portable" else 100
+    bx_ = x + UW - 20 - lw_
+    button(p, bx_, yb, last, w=lw_, default=True)
+    places[last] = (bx_, lw_)
     button(p, bx_ - 84, yb, "Later", w=76)
     places["Later"] = (bx_ - 84, 76)
     p.badge("P6", x + UW - 10, top + 6)
@@ -401,9 +444,18 @@ def update_available(c, system="mac"):
     return p
 
 
+def update_portable_linux(c):
+    """The portable Linux binary: it can't tell where it was put, so it points to the release page."""
+    p = Pic(UW + 40, UH + 40, c)
+    top, yb, pl = update_window(p, 20, 20, "portable", system="linux")
+    tip_in(p, pl["Show Release Page"][0], 0, "Show Release Page: open the 0.2.40 page on GitHub in the browser "
+           "(Enter)", 20, UW, 300, above=yb)
+    return p
+
+
 def update_flatpak(c):
     p = Pic(UW + 40, UH + 40, c)
-    top, yb, pl = update_window(p, 20, 20, flatpak=True, system="linux")
+    top, yb, pl = update_window(p, 20, 20, "flatpak", system="linux")
     tip_in(p, pl["Download"][0], 0, "Download: save the checked .flatpak of 0.2.40 to Downloads and show it "
            "(Enter)", 20, UW, 300, above=yb)
     return p
@@ -417,7 +469,7 @@ def progress_window(p, x, y, state="downloading", system="mac"):
     c = p.c
     top = frame(p, x, y, UW, PH, "Software Update", system)
     icon(p, x + 20, top + 18, 48)
-    p.t(x + 84, top + 38, "Updating Herb's Download Manager to 0.2.40", 14, bold=True)
+    p.t(x + 84, top + 38, "Updating Herb's DM to 0.2.40", 14, bold=True)
     done = state != "downloading"
     p.t(x + 84, top + 58, "38.0 of 38.0 MB" if done else "12.4 of 38.0 MB", 12.5, c["dim"])
     segbar(p, x + 84, top + 70, UW - 104, 8, 1 if done else 12.4 / 38.0, "run")
@@ -469,12 +521,10 @@ def update_cant_replace(c):
     and a Mac copy opened where the browser saved it."""
     p = Pic(2 * UW + 60, PH + 40 + 30, c)
     for i, (title, text, system) in enumerate([
-            ("0.2.40 is in your Downloads folder, checked",
-             "This copy's folder can't be written to, so it can't replace itself. Open the new one from Downloads "
-             "to install it.", "mac"),
-            ("0.2.40 is in your Downloads folder, checked",
-             "Move Herb's DM to Applications, then update. This copy runs from the folder the browser saved it in, "
-             "where it can't replace itself.", "mac")]):
+            ("Herb's DM 0.2.40 was downloaded and checked",
+             "Open it from Downloads to install it over this copy.", "mac"),
+            ("Herb's DM 0.2.40 was downloaded and checked",
+             "Move Herb's DM to Applications, open it from there, then update again.", "mac")]):
         x = 20 + i * (UW + 20)
         top, _ = progress_window(p, x, 20, "replacing")
         _, places = modal(p, x, top, UW, 20 + PH, title, [text], [("OK", ""), (WORDS[system]["folder"], "default")],
@@ -492,7 +542,7 @@ def update_none(c):
     top = frame(p, 20, 20, w, h, "Software Update")
     cx = 20 + w / 2
     icon(p, cx - 22, top + 14, 44)
-    p.t(cx, top + 80, "Herb's DM 0.2.31 is the newest version.", 13.5, anchor="middle", bold=True)
+    p.t(cx, top + 80, "Herb's DM 0.2.31 is the newest version", 13.5, anchor="middle", bold=True)
     p.t(cx, top + 100, "Checked just now on GitHub.", 12, c["dim"], "middle")
     button(p, cx - 32, top + 116, "OK", w=64, default=True)
     p.badge("P7", 20 + w - 10, top + 6)
@@ -514,7 +564,8 @@ def systems(c):
     y = pad
     for sy, name in (("linux", "Linux (GNOME)"), ("windows", "Windows 11")):
         p.t(pad, y + 16, name, 15, bold=True)
-        p.t(pad + tw(name, 15) * 1.12 + 16, y + 16, {"linux": "Open at login: “…in the status area” · Show in Folder · Enter",
+        p.t(pad + tw(name, 15) * 1.12 + 16, y + 16, {"linux": "Open at login: “…in the status area, or minimized…” · the Flatpak's Download · Show in Folder "
+                                                       "· Enter",
                                               "windows": "Open at login: “…in the notification area” · Show in Folder "
                                                          "· Enter"}[sy], 12.5, c["dim"])
         x = pad
@@ -529,9 +580,14 @@ def systems(c):
 def sw_enter(c, system):
     p = Pic(UW + 40, UH + 40, c)
     p.nobadge = True
+    if system == "linux":       # the Flatpak
+        top, yb, pl = update_window(p, 20, 20, "flatpak", system=system)
+        tip_in(p, pl["Download"][0], 0, "Download: save the checked .flatpak of 0.2.40 to Downloads and show it "
+               "(Enter)", 20, UW, 300, above=yb)
+        return p
     top, yb, pl = update_window(p, 20, 20, system=system)
-    tip_in(p, pl["Update"][0], 0, "Update: download 0.2.40 from GitHub, check its SHA-256, replace this copy and "
-           "restart (Enter)", 20, UW, 300, above=yb)
+    tip_in(p, pl["Update"][0], 0, "Update: download 0.2.40 from GitHub, check it against the SHA-256 GitHub "
+           "publishes, replace this copy and restart (Enter)", 20, UW, 300, above=yb)
     return p
 
 
@@ -539,11 +595,8 @@ def sw_folder(c, system):
     p = Pic(UW + 40, PH + 40, c)
     p.nobadge = True
     top, _ = progress_window(p, 20, 20, "replacing", system)
-    text = {"linux": "This Flatpak can't replace itself. Double-click the new .flatpak in Downloads to install it "
-                     "with GNOME Software.",
-            "windows": "This copy's folder can't be written to, so it can't replace itself. Open the new one from "
-                       "Downloads to install it."}[system]
-    modal(p, 20, top, UW, 20 + PH, "0.2.40 is in your Downloads folder, checked", [text],
+    modal(p, 20, top, UW, 20 + PH, "Herb's DM 0.2.40 was downloaded and checked",
+          ["Open it from Downloads to install it over this copy."],
           [("OK", ""), ("Show in Folder", "default")])
     return p
 
@@ -558,7 +611,8 @@ RETRY_ROWS = [
     ("photos-2026.zip", "Anna's trip", "Finished", "1.0 GB", "", "", "8", "2 of 2", "Today 08:51", "done", 1, None),
     ("setup-tools.dmg", "", "Failed · retry 2 of 3 in 4:12", "31 MB / 88 MB", "", "", "", "1 of 1", "Today 08:50",
      "fail", .35, None),
-    ("podcast-ep12.mp3", "", "Finished", "48 MB", "", "", "4", "1 of 1", "Yesterday 22:14", "done", 1, None),
+    ("podcast-ep12.mp3", "", "Failed (404 Not Found)", "0 B / Unknown", "", "", "", "0 of 1", "Yesterday 22:14",
+     "fail", 0, None),
     ("report.pdf", "tax 2026", "Finished", "2.4 MB", "", "", "4", "1 of 1", "Yesterday 18:02", "done", 1, None),
     ("README.md", "", "Finished", "4 KB", "", "", "1", "1 of 1", "Yesterday 17:40", "done", 1, None),
     ("archive-part2.rar", "", "Finished", "1.9 GB", "", "", "32", "3 of 3", "2 Dec 11:30", "done", 1, None),
@@ -566,7 +620,7 @@ RETRY_ROWS = [
 # Status widened for "Failed · retry 2 of 3 in 4:12" (taken from Note, Size, Time Left and Date Added)
 RETRY_COLS = [("Name", 236), ("Note", 86), ("Status", 196), ("Size", 112), ("Speed", 64), ("Time Left", 64),
               ("Connections", 84), ("Mirrors", 58), ("Date Added", 99)]
-RETRY_SIDE = [(a, g, {"Downloading": 0, "Paused": 0, "Finished": 6, "Unfinished": 2}.get(a, n), t)
+RETRY_SIDE = [(a, g, {"Downloading": 0, "Paused": 0, "Finished": 5, "Unfinished": 3}.get(a, n), t)
               for a, g, n, t in base.SIDE_ITEMS]
 
 
@@ -597,8 +651,8 @@ def main_custom(c, rows, cols, side, dis, sel, menu_open=False):
 
 
 def main_retry(c):
-    p, x0, y0, body, foot_y, xs, lx = main_custom(c, RETRY_ROWS, RETRY_COLS, RETRY_SIDE, {"pause", "startq"}, (3,))
-    text = "1 selected  ·  0 active  ·  Queue done  ·  2 failed  ·  retry 2 of 3 in 4:12"
+    p, x0, y0, body, foot_y, xs, lx = main_custom(c, RETRY_ROWS, RETRY_COLS, RETRY_SIDE, {"pause", "startq"}, (1,))
+    text = "1 selected  ·  0 active  ·  Queue done  ·  3 failed, 2 to retry  ·  retry 2 of 3 in 4:12"
     p.t(x0 + 12, foot_y + 17, text, 12, c["dim"])
     bx = x0 + 12 + tw(text, 12) + 14
     rw = link_button(p, bx, foot_y, "Retry Now")
@@ -606,8 +660,8 @@ def main_retry(c):
     p.badge("P8", bx + rw + sw + 18, foot_y + 1)
     status_x = lx + 236 + 86
     p.badge("P8", status_x + 190, body + 27 + 34 + 6)
-    tip_in(p, status_x + 10, body + 27 + 4 * 34 - 2, "Failed: the connection was reset. Retry 2 of 3 starts in "
-           "4:12, when the queue's failed downloads go back in it", x0, W, 330)
+    tip_in(p, status_x + 10, body + 27 + 2 * 34 - 4, "Failed: the connection was reset. Retry 2 of 3 starts in "
+           "4:12, when the queue's failed downloads go back in it", x0, W, 700)
     tip_in(p, bx + rw + 6, 0, "Stop Retrying: no more retries; the 2 downloads stay failed", x0, W, 420,
            above=foot_y)
     p.r(x0, y0, W, H, None, c["frame"], rx=10)
@@ -649,10 +703,12 @@ def main():
     pics = {
         "settings-general": lambda c: settings_page(c, "General"),
         "settings-general-checking": lambda c: settings_page(c, "General", state="checking"),
+        "settings-general-test-copy": lambda c: settings_page(c, "General", state="testcopy"),
         "settings-queue": lambda c: settings_page(c, "Queue"),
         "settings-queue-off": lambda c: settings_page(c, "Queue", state="retry-off"),
         "settings-browser": lambda c: settings_page(c, "Browser"),
         "settings-browser-empty": lambda c: settings_page(c, "Browser", sites=False),
+        "settings-browser-add": settings_browser_add,
         "settings-pages": settings_pages,
         "update-available": update_available,
         "update-pause": update_pause,
@@ -660,6 +716,7 @@ def main():
         "update-cant-replace": update_cant_replace,
         "update-none": update_none,
         "update-flatpak": update_flatpak,
+        "update-portable-linux": update_portable_linux,
         "systems": systems,
         "main-retry": main_retry,
         "main-update": main_update,
