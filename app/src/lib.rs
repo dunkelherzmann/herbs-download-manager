@@ -41,6 +41,10 @@ pub fn app_id() -> String {
 pub const VERSION: &str = env!("HDM_VERSION");
 /// The main window's size at its first start (the approved mockup's, design/desktop/main.svg).
 pub const FIRST_SIZE: [f32; 2] = [1200.0, 700.0];
+/// The app's icon for its window, tray, notifications and alerts: the macOS grid's margin on the Mac only.
+#[cfg(target_os = "macos")]
+pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128-mac.png");
+#[cfg(not(target_os = "macos"))]
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128.png");
 
 /// Leaves OpenGL out of the graphics choices on Windows, where Direct3D 12 and Vulkan cover every PC: some OpenGL

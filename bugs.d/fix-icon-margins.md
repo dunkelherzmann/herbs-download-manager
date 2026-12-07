@@ -1,0 +1,3 @@
+- [ ] **Windows and Linux: the app icon looks about a fifth smaller than its neighbours** (*found in review* 2026-12-07, approved by Herbert, item 5). `icon/make.sh` drew the macOS grid (an 824 px tile with ~100 px margin on a 1024 canvas) into the Windows `.ico`, the `.exe`'s icon, the window and tray icon and every Linux hicolor size, so in the Windows taskbar, Start menu and tray and in Linux panels the tile sat in a wide empty border. Now only macOS keeps that grid: elsewhere the tile has a slim border at 64 px and up (room for its shadow) and none at 48 px and below; the Mac's `.icns` and in-app icon are unchanged (`icon-128-mac.png`).
+  - [ ] Windows
+  - [ ] Linux
