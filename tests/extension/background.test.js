@@ -1040,7 +1040,8 @@ test("the helper's texts come from the app in its language, English when it does
     assert.ok(en[key], `en.json has ${key}`);
     assert.ok(es[key], `es.json has ${key}`);
   }
-  for (const [key, text] of Object.entries(en).filter(([k]) => k.startsWith("extension."))) {
+  // (The list's and the Naming Rules page's own texts are checked against their pages in pages-words.test.js.)
+  for (const [key, text] of Object.entries(en).filter(([k]) => k.startsWith("extension.") && !/^extension\.(popup|options)\./.test(k))) {
     assert.ok(src.includes(JSON.stringify(text).slice(1, -1)), `content.js or background.js keeps ${key}'s English as its fallback`);
   }
 });

@@ -79,7 +79,11 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
   can live in a file of their own; Export still saves one whole English file, and a key in two files of a language
   fails a test. `hdm language` lists, exports and imports languages from a terminal (§12). Today the Android app and
   the core use it; the desktop app takes its texts through `text(key)` and follows the system's language once every
-  window has moved (until then it stays in English).
+  window has moved (until then it stays in English). The browser extension speaks the app's language: `hdm`'s `words`
+  answer gives it every `extension.*` text (the page's button and its pop-up, the right-click menu, the list and the
+  Naming Rules page, `extension-*.<code>.json`), and each shows the words the app last gave at once, then the app's
+  own, English until it answers; a page's texts carry their key (`data-word`, `data-word-title`, `data-word-label`,
+  `data-word-placeholder`), and a test checks each key's English against the page's.
 
 ## 2. The download list
 
@@ -1247,7 +1251,9 @@ downloads to the app. The browser keeps a download the app doesn't take.
   name is made fit for a file (characters files can't hold become spaces, spaces gathered, no leading dots,
   "no-name" when nothing is left) and gets the item's extension: `.mp4` for a stream, else the file's own. Without a
   rule nothing changes: a stream is named after its page's title, a file after its link. The page shows each rule's
-  result on an example page, and saves as you type.
+  result on an example page, and saves as you type. Below the rules, small and dim, the "as is" notice's short form:
+  "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author
+  isn't responsible for misuse."
 - **Alt+Shift+H** (Control+Shift+H on the Mac) opens the list; the browser's extension shortcuts page can change it.
 - **Open in the side panel** (Chrome and Edge, under the first switch) opens the list in the browser's side panel
   instead of a popup when the toolbar button is clicked; there it follows the window's active tab.

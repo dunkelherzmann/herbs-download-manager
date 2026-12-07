@@ -2,37 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Naming Rules · Herb's Download Manager</title>
+<title data-word="extension.options.title">Naming Rules · Herb's Download Manager</title>
 <link rel="stylesheet" href="options.css">
 </head>
 <body>
   <header>
     <img src="icons/icon-32.png" alt="" width="24" height="24">
-    <h1>Naming Rules</h1>
+    <h1 data-word="extension.options.heading">Naming Rules</h1>
   </header>
-  <p class="intro">How the videos and sounds a site plays are named and saved, and what a click in the list does there.
+  <p class="intro" data-word="extension.options.intro">How the videos and sounds a site plays are named and saved, and what a click in the list does there.
     Without a rule, a video is named after its page's title.</p>
   <div id="rules"></div>
-  <p id="none" class="dim" hidden>No rules yet.</p>
-  <button id="add" type="button">Add Rule</button>
-  <p class="dim help">In the name: <code>%title</code> the page's title, <code>%site</code> the site's name
+  <p id="none" class="dim" data-word="extension.options.none" hidden>No rules yet.</p>
+  <button id="add" type="button" data-word="extension.options.add">Add Rule</button>
+  <p class="dim help" data-word="extension.options.help">In the name: <code>%title</code> the page's title, <code>%site</code> the site's name
     (<code>youtube</code>), <code>%selector</code> the text of the page element the selector finds (such as
     <code>h1</code> or <code>.channel-name</code>). The extension (<code>.mp4</code>, <code>.mp3</code>…) is added.</p>
   <template id="rule">
     <fieldset class="rule">
-      <div class="row"><label>Site <input name="site" placeholder="youtube.com" required></label>
-        <button type="button" class="remove" title="Delete this rule">Delete</button></div>
-      <div class="row"><label>Name <input name="pattern" placeholder="%title"></label></div>
-      <div class="row"><label>Selector <input name="selector" placeholder="h1"></label></div>
-      <div class="row"><label>Replace <textarea name="replace" rows="2" placeholder="Official Video => (one pair a line, with =>)"></textarea></label></div>
-      <div class="row two"><label>Longest name <input name="max" type="number" min="0" placeholder="no limit"></label>
-        <label>Sub-folder <input name="folder" placeholder="none"></label></div>
-      <div class="row"><label>A click in the list <select name="action"></select></label></div>
+      <div class="row"><label><span data-word="extension.options.site">Site</span> <input name="site" placeholder="youtube.com" required></label>
+        <button type="button" class="remove" data-word="extension.options.delete" data-word-title="extension.options.deleteTip" title="Delete this rule">Delete</button></div>
+      <div class="row"><label><span data-word="extension.options.name">Name</span> <input name="pattern" placeholder="%title"></label></div>
+      <div class="row"><label><span data-word="extension.options.selector">Selector</span> <input name="selector" placeholder="h1"></label></div>
+      <div class="row"><label><span data-word="extension.options.replace">Replace</span> <textarea name="replace" rows="2" data-word-placeholder="extension.options.replaceHint" placeholder="Official Video => (one pair a line, with =>)"></textarea></label></div>
+      <div class="row two"><label><span data-word="extension.options.longest">Longest name</span> <input name="max" type="number" min="0" data-word-placeholder="extension.options.noLimit" placeholder="no limit"></label>
+        <label><span data-word="extension.options.folder">Sub-folder</span> <input name="folder" data-word-placeholder="extension.options.noFolder" placeholder="none"></label></div>
+      <div class="row"><label><span data-word="extension.options.action">A click in the list</span> <select name="action"></select></label></div>
       <p class="example dim"></p>
     </fieldset>
   </template>
+  <p class="dim notice" data-word="extension.options.notice">Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse.</p>
   <script src="fresh.js"></script>
   <script src="naming.js"></script>
+  <script src="words.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

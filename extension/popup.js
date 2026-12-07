@@ -6,7 +6,26 @@ const api = globalThis.browser ?? chrome;
 const $ = (id) => document.getElementById(id);
 const ask = (message) => api.runtime.sendMessage(message);
 
-const KIND = { stream: "Video stream", dash: "Video stream", "page-dash": "Video", youtube: "YouTube video", video: "Video", audio: "Audio" };
+// A kind's name, in the app's language (words.js), as the right-click menu names it.
+const KIND = {
+  stream: () => say("extension.menu.kind.stream", "Video stream"),
+  dash: () => say("extension.menu.kind.stream", "Video stream"),
+  "page-dash": () => say("extension.menu.kind.video", "Video"),
+  youtube: () => say("extension.popup.kind.youtube", "YouTube video"),
+  video: () => say("extension.menu.kind.video", "Video"),
+  audio: () => say("extension.menu.kind.audio", "Audio"),
+};
+// The kind a page's scan gave a file (hdm names it in English: control.rs), in the app's language.
+const FOUND_KIND = {
+  "Video stream": () => say("extension.menu.kind.stream", "Video stream"),
+  Video: () => say("extension.menu.kind.video", "Video"),
+  Audio: () => say("extension.menu.kind.audio", "Audio"),
+  Picture: () => say("extension.popup.kind.picture", "Picture"),
+  Archive: () => say("extension.popup.kind.archive", "Archive"),
+  Document: () => say("extension.popup.kind.document", "Document"),
+  Program: () => say("extension.popup.kind.program", "Program"),
+  File: () => say("extension.menu.kind.file", "File"),
+};
 
 // "2:07", "1:02:03".
 function length(seconds) {
@@ -107,9 +126,9 @@ async function show() {
   $("site-row").hidden = !state.site;
   if (!switchingSite) $("site-on").checked = state.siteOn !== false;
   $("site-row").title = state.siteOn === false
-    ? `Off on ${state.site}: nothing on this site is captured. Turn it on to list what its pages play and show the download button on them`
-    : `On for ${state.site}: list what its pages play and show the download button on them. Turn it off to capture nothing on this site`;
-  $("site-on").setAttribute("aria-label", `Capture on ${state.site}`);
+    ? say("extension.popup.siteOffTip", "Off on {site}: nothing on this site is captured. Turn it on to list what its pages play and show the download button on them", { site: state.site })
+    : say("extension.popup.siteOnTip", "On for {site}: list what its pages play and show the download button on them. Turn it off to capture nothing on this site", { site: state.site });
+  $("site-on").setAttribute("aria-label", say("extension.popup.siteLabel", "Capture on {site}", { site: state.site }));
   $("site-on").onchange = async () => {
     switchingSite = true;
     await ask({ type: "set-site", on: $("site-on").checked, tabId: tab.id }).catch(() => null);
@@ -123,7 +142,7 @@ async function show() {
     show();
   };
   $("site-off-note").hidden = state.siteOn !== false;
-  $("site-off-note").textContent = `Off on ${state.site}: nothing on this site is captured.`;
+  $("site-off-note").textContent = say("extension.popup.siteOff", "Off on {site}: nothing on this site is captured.", { site: state.site });
   gone = state.gone || [];
   $("min-size").value = String(state.minSize || 0);
   $("min-size").onchange = async () => {
@@ -147,7 +166,7 @@ async function show() {
   $("reload").onclick = async () => {
     const b = $("reload");
     b.disabled = true;
-    b.textContent = "Reloading…";
+    b.textContent = say("extension.popup.reloading", "Reloading…");
     $("found").replaceChildren();
     $("found-heading").hidden = true;
     $("scan-note").hidden = true;
@@ -156,7 +175,7 @@ async function show() {
     await ask({ type: "look-again", tabId: tab.id });
     await loaded;
     b.disabled = false;
-    b.textContent = "Reload";
+    b.textContent = say("extension.popup.reload", "Reload");
     shownKey = "";
     scannedUrl = "";
     show();
@@ -188,9 +207,9 @@ async function show() {
   for (const item of state.items) {
     const streamed = ["stream", "dash", "page-dash", "youtube"].includes(item.kind);
     const facts = item.kind === "page-dash"
-      ? [item.sound ? "Video with audio" : "Video", item.quality, length(item.seconds)]
-      : item.kind === "youtube" ? [KIND.youtube, item.author, length(item.seconds)]
-        : [KIND[item.kind], size(item.size)];
+      ? [item.sound ? say("extension.popup.kind.videoWithAudio", "Video with audio") : KIND.video(), item.quality, length(item.seconds)]
+      : item.kind === "youtube" ? [KIND.youtube(), item.author, length(item.seconds)]
+        : [KIND[item.kind] && KIND[item.kind](), size(item.size)];
     const label = item.kind === "youtube" ? item.title : streamed ? tab.title || title(item, tab) : title(item, tab);
     list.append(row(tab, item, label, facts));
   }
@@ -199,7 +218,7 @@ async function show() {
     busy($("scan"), true);
     const note = $("scan-note");
     note.className = "note";
-    note.textContent = "Looking through the page…";
+    note.textContent = say("extension.popup.looking", "Looking through the page…");
     note.hidden = false;
     note.parentElement.querySelectorAll(":scope > button.open").forEach((b) => b.remove());
     const answer = await ask({ type: "scan", tabId: tab.id });
@@ -210,10 +229,10 @@ async function show() {
     $("found-heading").hidden = true;
     if (answer && answer.not_running) {
       // The app reads the page: offer to open it, then look again.
-      note.className = "note";
-      note.textContent = "Herb's Download Manager isn't running.";
+      note.className = "note not-running";
+      note.textContent = say("extension.popup.notRunning", "Herb's Download Manager isn't running.");
       note.hidden = false;
-      note.after(openButton("Open and Look Again", async () => {
+      note.after(openButton(say("extension.popup.openAndLook", "Open and Look Again"), async () => {
         const opened = await ask({ type: "open" });
         if (opened && opened.ok) {
           note.hidden = true;
@@ -225,7 +244,7 @@ async function show() {
     }
     if (!answer || !answer.ok) {
       note.className = "note bad";
-      note.textContent = (answer && answer.error) || "Herb's Download Manager didn't answer.";
+      note.textContent = (answer && answer.error) || say("extension.popup.noAnswer", "Herb's Download Manager didn't answer.");
       note.hidden = false;
       return;
     }
@@ -258,10 +277,12 @@ function showFound(tab) {
   $("found-heading").hidden = !files.length;
   note.hidden = shown.length > 0;
   note.className = "note";
-  note.textContent = files.length ? `No files of ${$("min-size").selectedOptions[0].text} or more on this page.` : "No files or media found on this page.";
+  note.textContent = files.length
+    ? say("extension.popup.noneThatBig", "No files of {size} or more on this page.", { size: $("min-size").selectedOptions[0].text })
+    : say("extension.popup.noneFound", "No files or media found on this page.");
   for (const f of shown) {
     const item = { url: f.url, name: f.name, size: f.size || 0, kind: f.stream ? "stream" : "file", stream: f.stream, found: f.kind };
-    found.append(row(tab, item, f.name, [f.kind, size(f.size)]));
+    found.append(row(tab, item, f.name, [FOUND_KIND[f.kind] ? FOUND_KIND[f.kind]() : f.kind, size(f.size)]));
   }
   selectionChanged();
 }
@@ -290,10 +311,12 @@ function selectionChanged() {
   const boxes = [...document.querySelectorAll(".card .pick input")];
   const picked = boxes.filter((b) => b.checked);
   $("selection").hidden = !picked.length;
-  $("selected-count").textContent = `${picked.length} selected`;
+  $("selected-count").textContent = say("extension.popup.selected", "{count} selected", { count: picked.length });
   const all = boxes.length > 0 && picked.length === boxes.length;
-  $("select-all").textContent = all ? "Select None" : "Select All";
-  $("select-all").title = all ? "Select None: untick every item in the list (⌘A, Ctrl+A)" : "Select All: tick every item in the list (⌘A, Ctrl+A)";
+  $("select-all").textContent = all ? say("extension.popup.selectNone", "Select None") : say("extension.popup.selectAll", "Select All");
+  $("select-all").title = all
+    ? say("extension.popup.selectNoneTip", "Select None: untick every item in the list (⌘A, Ctrl+A)")
+    : say("extension.popup.selectAllTip", "Select All: tick every item in the list (⌘A, Ctrl+A)");
   $("select-all").disabled = !boxes.length;
   $("delete-all").disabled = !document.querySelector(".card");
 }
@@ -335,11 +358,13 @@ function pickers(item) {
   const qualities = item.qualities || [];
   const sounds = item.sounds || [];
   // A YouTube video's qualities with their sizes (the best first, chosen by default); a stream's with its bit rate.
+  const qualityLabel = say("extension.popup.quality", "Quality to download");
   const quality = qualities.length > 1 && (item.kind === "youtube"
-    ? list("Quality to download", qualities.map((q) => [String(q.lines), `${q.lines}p${q.size ? ` · ${size(q.size)}` : ""}`]))
-    : list("Quality to download", [["highest", "Highest"],
+    ? list(qualityLabel, qualities.map((q) => [String(q.lines), `${q.lines}p${q.size ? ` · ${size(q.size)}` : ""}`]))
+    : list(qualityLabel, [["highest", say("extension.popup.highest", "Highest")],
       ...qualities.map((q) => [String(q.lines), `${q.lines}p${q.bandwidth ? ` · ${(q.bandwidth / 1e6).toFixed(1)} Mb/s` : ""}`])]));
-  const sound = sounds.length > 1 && list("Audio to download (Auto: as in Settings)", [["*", "Auto audio"], ["", "The stream's own audio"],
+  const sound = sounds.length > 1 && list(say("extension.popup.audio", "Audio to download (Auto: as in Settings)"), [
+    ["*", say("extension.popup.autoAudio", "Auto audio")], ["", say("extension.popup.ownAudio", "The stream's own audio")],
     ...sounds.map((s) => [s.language, s.name === s.language ? s.language : `${s.name} (${s.language})`])]);
   const chosen = () => {
     const c = {};
@@ -501,10 +526,10 @@ function row(tab, item, label, facts) {
   // Its checkbox, over the picture's corner, for Select All and the selection's Download.
   const tick = document.createElement("label");
   tick.className = "pick";
-  tick.title = "Select this item";
+  tick.title = say("extension.popup.selectItemTip", "Select this item");
   const box = document.createElement("input");
   box.type = "checkbox";
-  box.setAttribute("aria-label", `Select ${label}`);
+  box.setAttribute("aria-label", say("extension.popup.selectItem", "Select {name}", { name: label }));
   box.onchange = selectionChanged;
   tick.append(box);
   li.append(tick, thumb, body);
@@ -515,33 +540,33 @@ function row(tab, item, label, facts) {
   const add = async (extra) => {
     enable(false);
     detail.className = "detail";
-    detail.textContent = "Adding…";
+    detail.textContent = say("extension.popup.adding", "Adding…");
     // Download and Add are a request for the app: it's opened in the background when it isn't running (§13).
     const answer = await ask({ type: "add", tabId: tab.id, item, ...pick.chosen(), ...extra, open: true });
     if (answer && answer.ok) {
       detail.className = "detail ok";
-      detail.textContent = extra.start ? "Downloading" : "Added to the queue";
+      detail.textContent = extra.start ? say("extension.popup.downloading", "Downloading") : say("extension.popup.added", "Added to the queue");
       appAnswered();
     } else if (answer && answer.not_running) {
       // The app isn't open: offer to open it, then download this at once.
       detail.className = "detail";
-      detail.textContent = "Herb's Download Manager isn't running.";
-      body.append(openButton("Open and Download", async () => {
-        detail.textContent = "Opening Herb's Download Manager…";
+      detail.textContent = say("extension.popup.notRunning", "Herb's Download Manager isn't running.");
+      body.append(openButton(say("extension.popup.openAndDownload", "Open and Download"), async () => {
+        detail.textContent = say("extension.popup.opening", "Opening Herb's Download Manager…");
         const opened = await ask({ type: "open" });
         if (!(opened && opened.ok)) return opened;
-        detail.textContent = "Adding…";
+        detail.textContent = say("extension.popup.adding", "Adding…");
         const added = await ask({ type: "add", tabId: tab.id, item, ...pick.chosen(), ...extra, start: true });
         if (added && added.ok) {
           detail.className = "detail ok";
-          detail.textContent = "Downloading";
+          detail.textContent = say("extension.popup.downloading", "Downloading");
           appAnswered();
         }
         return added;
       }, detail));
     } else {
       detail.className = "detail bad";
-      detail.textContent = (answer && answer.error) || "Herb's Download Manager didn't answer.";
+      detail.textContent = (answer && answer.error) || say("extension.popup.noAnswer", "Herb's Download Manager didn't answer.");
       enable(true);
     }
   };
@@ -557,13 +582,13 @@ function row(tab, item, label, facts) {
     form.className = "naming";
     const field = document.createElement("input");
     field.value = proposed || "";
-    field.setAttribute("aria-label", "Name to save it under");
+    field.setAttribute("aria-label", say("extension.popup.nameLabel", "Name to save it under"));
     const ok = document.createElement("button");
     ok.type = "submit";
-    ok.textContent = start ? "Download" : "Add";
+    ok.textContent = start ? say("extension.popup.download", "Download") : say("extension.popup.add", "Add");
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = say("extension.popup.cancel", "Cancel");
     cancel.onclick = () => form.remove();
     form.append(field, ok, cancel);
     form.onsubmit = (e) => {
@@ -587,7 +612,7 @@ function row(tab, item, label, facts) {
       field.placeholder = "0:00:00";
       field.inputMode = "numeric";
       field.setAttribute("aria-label", label);
-      field.title = `${label} (hours, minutes and seconds: 1:02:30)`;
+      field.title = say("extension.popup.timeTip", "{label} (hours, minutes and seconds: 1:02:30)", { label });
       const words = document.createElement("label");
       words.className = "time-label";
       words.textContent = label;
@@ -596,14 +621,14 @@ function row(tab, item, label, facts) {
       return field;
     };
     const clock = (s) => { const t = Math.round(s); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
-    const from = time("From", "0:00:00");
-    const to = time("To", item.seconds ? clock(item.seconds) : "");
+    const from = time(say("extension.popup.from", "From"), "0:00:00");
+    const to = time(say("extension.popup.to", "To"), item.seconds ? clock(item.seconds) : "");
     const ok = document.createElement("button");
     ok.type = "submit";
-    ok.textContent = "Download";
+    ok.textContent = say("extension.popup.download", "Download");
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.textContent = "Cancel";
+    cancel.textContent = say("extension.popup.cancel", "Cancel");
     cancel.onclick = () => form.remove();
     form.append(ok, cancel);
     const valid = (t) => /^\d{1,6}(:[0-5]?\d){0,2}$/.test(t.trim());
@@ -613,7 +638,7 @@ function row(tab, item, label, facts) {
       const bad = [from, to].find((f) => f.value.trim() && !valid(f.value));
       if (bad) {
         detail.className = "detail bad";
-        detail.textContent = `“${bad.value}” isn't a time: give hours, minutes and seconds, such as 1:02:30`;
+        detail.textContent = say("extension.popup.badTime", "“{time}” isn't a time: give hours, minutes and seconds, such as 1:02:30", { time: bad.value });
         bad.focus();
         return;
       }
@@ -637,14 +662,14 @@ function row(tab, item, label, facts) {
   const copy = async () => {
     await navigator.clipboard.writeText(item.url).catch(() => {});
     detail.className = "detail ok";
-    detail.textContent = "Address copied";
+    detail.textContent = say("extension.popup.copied", "Address copied");
   };
   // ✏ Name it first.
   const pencil = document.createElement("button");
   pencil.className = "tool";
   pencil.append(icon("pencil"));
-  pencil.title = "Name it first: change the name it's saved under, then download it";
-  pencil.setAttribute("aria-label", `Name ${label} first, then download it`);
+  pencil.title = say("extension.popup.nameFirstTip", "Name it first: change the name it's saved under, then download it");
+  pencil.setAttribute("aria-label", say("extension.popup.nameFirstLabel", "Name {name} first, then download it", { name: label }));
   pencil.onclick = () => nameFirst(true);
   controls.push(pencil);
   tools.append(pencil);
@@ -668,20 +693,19 @@ function row(tab, item, label, facts) {
   split.className = "split";
   const main = document.createElement("button");
   main.className = "main";
-  main.append(icon("down"), document.createTextNode(action === "copy" ? "Copy Address" : "Download"));
+  main.append(icon("down"), document.createTextNode(action === "copy" ? say("extension.popup.copyAddress", "Copy Address") : say("extension.popup.download", "Download")));
   main.title = {
-    download: "Download it now",
-    ask: "Name it, then download it now",
-    sound: "Download only its audio now (.m4a, or .mp3), as the site sends it",
-    copy: "Copy its address",
-  }[action] || "Download it now";
+    ask: say("extension.popup.askTip", "Name it, then download it now"),
+    sound: say("extension.popup.soundTip", "Download only its audio now (.m4a, or .mp3), as the site sends it"),
+    copy: say("extension.popup.copyTip", "Copy its address"),
+  }[action] || say("extension.popup.downloadTip", "Download it now");
   main.setAttribute("aria-label", `${main.title}: ${label}`);
   main.onclick = () => choose(true);
   const more = document.createElement("button");
   more.className = "more";
   more.append(icon("chevron"));
-  more.title = "More ways: Add to Queue, Audio as MP3, Copy Address";
-  more.setAttribute("aria-label", `More ways to add ${label}`);
+  more.title = say("extension.popup.moreTip", "More ways: Add to Queue, Audio as MP3, Copy Address");
+  more.setAttribute("aria-label", say("extension.popup.moreLabel", "More ways to add {name}", { name: label }));
   more.setAttribute("aria-haspopup", "menu");
   more.setAttribute("aria-expanded", "false");
   const menu = document.createElement("div");
@@ -699,16 +723,23 @@ function row(tab, item, label, facts) {
     };
     menu.append(b);
   };
-  entry("Add to Queue", "Add it to the queue, to download in its turn", () => choose(false));
-  if (action !== "download") entry("Download Now", "Download it now, as it is", () => add({ start: true }));
+  entry(say("extension.popup.addToQueue", "Add to Queue"), say("extension.popup.queueTip", "Add it to the queue, to download in its turn"), () => choose(false));
+  if (action !== "download") {
+    entry(say("extension.popup.downloadNow", "Download Now"), say("extension.popup.downloadNowTip", "Download it now, as it is"), () => add({ start: true }));
+  }
   // A streamed video's sound alone, as an MP3; a page's video with no sound gets none.
   if (streamed && !(item.kind === "page-dash" && item.sound === false)) {
     // Its sound as an MP3: kept as it came when it is MP3, else converted by the app at the sound's own quality.
-    entry("Audio as MP3", "Download only its audio as an MP3, converted by the app at the audio's own quality when it isn't MP3", () => add({ start: true, mp3: true }));
+    entry(say("extension.popup.mp3", "Audio as MP3"),
+      say("extension.popup.mp3Tip", "Download only its audio as an MP3, converted by the app at the audio's own quality when it isn't MP3"),
+      () => add({ start: true, mp3: true }));
   }
   // A part of a long stream: from and to (HLS streams, whose pieces say their length).
-  if (item.kind === "stream") entry("Download Section…", "Download only a part of it: from one time to another (hours, minutes, seconds)", () => section());
-  if (item.url && action !== "copy") entry("Copy Address", "Copy its address", copy);
+  if (item.kind === "stream") {
+    entry(say("extension.popup.section", "Download Section…"),
+      say("extension.popup.sectionTip", "Download only a part of it: from one time to another (hours, minutes, seconds)"), () => section());
+  }
+  if (item.url && action !== "copy") entry(say("extension.popup.copyAddress", "Copy Address"), say("extension.popup.copyTip", "Copy its address"), copy);
   const close = () => {
     menu.hidden = true;
     more.setAttribute("aria-expanded", "false");
@@ -751,8 +782,8 @@ function row(tab, item, label, facts) {
   const remove = document.createElement("button");
   remove.className = "remove";
   remove.append(icon("close"));
-  remove.title = "Remove from this list";
-  remove.setAttribute("aria-label", `Remove ${label} from this list`);
+  remove.title = say("extension.popup.removeTip", "Remove from this list");
+  remove.setAttribute("aria-label", say("extension.popup.removeLabel", "Remove {name} from this list", { name: label }));
   remove.onclick = async () => {
     li.remove();
     selectionChanged();
@@ -770,7 +801,7 @@ function row(tab, item, label, facts) {
 // doesn't stay under a download it just took.
 function appAnswered() {
   const note = $("scan-note");
-  if (note.hidden || !/isn't running/.test(note.textContent)) return;
+  if (note.hidden || !note.classList.contains("not-running")) return;
   note.hidden = true;
   note.parentElement.querySelectorAll(":scope > button.open").forEach((b) => b.remove());
   $("scan").click();
@@ -787,7 +818,7 @@ function openButton(label, then, detail) {
       open.remove();
     } else {
       detail.className = detail.className.replace(/\b(ok)\b/, "") + " bad";
-      detail.textContent = (answer && answer.error) || "Herb's Download Manager didn't answer.";
+      detail.textContent = (answer && answer.error) || say("extension.popup.noAnswer", "Herb's Download Manager didn't answer.");
       open.disabled = false;
     }
   };
@@ -796,8 +827,18 @@ function openButton(label, then, detail) {
 
 // The extension's version beside Naming Rules ("Version 1.17").
 const version = api.runtime.getManifest && api.runtime.getManifest().version;
-$("version").textContent = version ? `Version ${version}` : "";
-show();
+const showVersion = () => { $("version").textContent = version ? say("extension.popup.version", "Version {version}", { version }) : ""; };
+// The app's words first (the last ones it gave, at once); when it answers with others, the list is drawn again in them.
+loadWords(async () => {
+  showVersion();
+  shownKey = "";
+  show();
+  const tab = await currentTab();
+  if (tab && lastFound.length) showFound(tab);
+}, () => {
+  showVersion();
+  show();
+});
 // What the tab finds while the list is open (after Look Again, say) joins it; in the side panel, so does another tab.
 api.storage.session.onChanged.addListener(() => show());
 if (inPanel) {

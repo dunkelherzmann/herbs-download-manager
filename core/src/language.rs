@@ -403,7 +403,7 @@ mod tests {
                 let p = e.path();
                 if p.is_dir() {
                     walk(&p, out);
-                } else if p.extension().is_some_and(|x| x == "kt" || x == "rs" || x == "js") {
+                } else if p.extension().is_some_and(|x| x == "kt" || x == "rs" || x == "js" || x == "html") {
                     out.push_str(&std::fs::read_to_string(&p).unwrap());
                     out.push('\n');
                 }
