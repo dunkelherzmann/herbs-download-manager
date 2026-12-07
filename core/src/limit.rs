@@ -59,6 +59,12 @@ impl Limiter {
     }
 }
 
+/// Pays a received chunk to every limit and sleeps off the longest wait (the old way, kept to show the test fail).
+pub async fn pay(limits: &[std::sync::Arc<Limiter>], bytes: usize) {
+    let wait = limits.iter().map(|l| l.take(bytes)).max().unwrap_or_default();
+    tokio::time::sleep(wait).await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
