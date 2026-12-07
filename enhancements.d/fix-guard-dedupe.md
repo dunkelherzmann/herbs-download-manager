@@ -1,0 +1,2 @@
+- [x] 2026-12-07 (Mac, asked through the Overlord, hook audit): the guard's two rules that only repeated the global guard (`scripts/check.sh` piped into tail or head, `pkill -f` inside ssh or mc-exec) are gone from `scripts/guard-bash.mjs`. The global guard blocks both in every folder, also inside `sh -c`, with no GUARD_OK waiver.
+  - [x] Mac
