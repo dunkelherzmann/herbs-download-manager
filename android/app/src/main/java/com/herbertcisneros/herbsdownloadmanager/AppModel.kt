@@ -319,15 +319,28 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = check()
         } }
         val request = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-        cm.registerNetworkCallback(request, callback())
+        val any = callback()
+        cm.registerNetworkCallback(request, any)
         // The default network changing (mobile data to Wi-Fi) is told here, after activeNetwork has moved.
-        cm.registerDefaultNetworkCallback(callback())
+        val default = callback()
+        cm.registerDefaultNetworkCallback(default)
+        watching = listOf(any, default)
         check()
+    }
+
+    private var watching: List<ConnectivityManager.NetworkCallback> = emptyList()
+
+    /** Stops following the network (Quit, or a test's new list): a let-go list mustn't hear of it any more. */
+    private fun unwatchNetwork() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        watching.forEach { runCatching { cm.unregisterNetworkCallback(it) } }
+        watching = emptyList()
     }
 
     /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10), stops the service and lets the list go. */
     fun quit() {
         closed = true
+        unwatchNetwork()
         poll?.cancel()
         core.quit(5.0)
         Background.stopAll(ctx)
@@ -479,7 +492,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         fun reset(ctx: Context, dataDir: File, downloadsDir: File): AppModel = synchronized(this) {
             // Every job of the old list stops first, and one in the middle of a refresh() finishes it: cancel alone
             // let a refresh call the closed core ("DownloadManager object has already been destroyed", flaky tests).
-            model?.let { it.closed = true; kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
+            model?.let { it.closed = true; it.unwatchNetwork(); kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
             Background.stopAll(ctx)
             ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().clear().commit()
             AppModel(ctx.applicationContext, dataDir.apply { mkdirs() }, downloadsDir.apply { mkdirs() }).also { model = it }

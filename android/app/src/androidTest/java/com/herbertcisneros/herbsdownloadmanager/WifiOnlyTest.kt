@@ -55,6 +55,22 @@ class WifiOnlyTest : Base() {
         assertFalse(onWifiNow(emptyList()))
     }
 
+    @Test fun thePhonesOwnNetworkIsFollowed() {
+        // Android's own readings, not a test's: the emulator's Wi-Fi off (mobile data is then the default) and on again.
+        model.watchNetwork()
+        waitUntil(60) { model.onWifi.value == true }
+        try {
+            shell("svc wifi disable")
+            waitUntil(60) { model.onWifi.value == false }
+        } finally {
+            shell("svc wifi enable")
+        }
+        waitUntil(60) { model.onWifi.value == true }
+    }
+
+    private fun shell(command: String) = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        .uiAutomation.executeShellCommand(command).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
+
     // --- Held for Wi-Fi --------------------------------------------------------------------------------------------
 
     @Test fun theServiceStaysWhileDownloadsWaitForWifiSoTheyGoOnProtected() {
