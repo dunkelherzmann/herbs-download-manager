@@ -280,8 +280,13 @@ fn open_at_login_asks_the_system_and_is_dimmed_in_a_test_copy() {
     let m = manager("login");
     let mut h = alone(&m, Theme::Light);
     click(&mut h, t::OPEN_AT_LOGIN);
-    h.run_steps(4);
-    assert_eq!(LOGIN_ASKED.lock().unwrap().last(), Some(&true));
+    // The switch runs on a thread of its own (the Flatpak's portal may ask first): wait for its answer, not a frame count.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !(LOGIN_ASKED.lock().unwrap().last() == Some(&true) && !h.get_by_label(t::OPEN_AT_LOGIN).accesskit_node().is_disabled()) {
+        assert!(std::time::Instant::now() < deadline, "open at login was not answered: asked {:?}", LOGIN_ASKED.lock().unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+    }
     assert!(m.settings().open_at_login);
     let test_copy = alone_with(&m, Theme::Light, false, Page::General);
     assert!(test_copy.get_by_label(t::OPEN_AT_LOGIN).accesskit_node().is_disabled());
