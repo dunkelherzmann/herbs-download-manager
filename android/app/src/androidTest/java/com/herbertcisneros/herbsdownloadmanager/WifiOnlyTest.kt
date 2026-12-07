@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,17 +108,16 @@ class WifiOnlyTest : Base() {
         assertFalse(Background.locksHeld)
         val id = addDirect("$L/slow.bin")
         waitUntil { Background.locksHeld }
-        // Android's own record of Wi-Fi locks lists it (on Android 14 and later as the low-latency one).
-        assertTrue(wifiLocks().contains("hdm:downloads"))
+        // Android's Wi-Fi service took it (Android 14 and later log it as the low-latency one, type 4). Its log keeps
+        // the line after the release, so the release is checked on the lock itself.
+        assertTrue(wifiLocks().contains("addLock: WifiLock{hdm:downloads"))
         model.pause(listOf(id))
         waitUntil { !Background.locksHeld }
-        waitUntil { !wifiLocks().contains("hdm:downloads") }
     }
 
     private fun wifiLocks(): String {
         val fd = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys wifi")
         val text = android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText()
-        android.util.Log.i("hdm-test", "dumpsys wifi locks: " + text.lines().filter { "hdm:" in it || "WifiLock" in it }.joinToString(" | "))
         return text
     }
 
@@ -147,8 +148,7 @@ class WifiOnlyTest : Base() {
 
     @Test fun notificationsTurnedOffShowAWayBackInSettings() {
         Background.notificationsOn = { false }
-        rule.onNodeWithContentDescription("Main menu").performClick()
-        rule.onNodeWithText("Settings").performClick()
+        openSettings()
         rule.onNodeWithText("Notifications are off").performScrollTo()
         rule.onNodeWithText("Turn them on in Android's settings").performScrollTo()
         val i = notificationSettingsIntent(ctx)
@@ -157,10 +157,20 @@ class WifiOnlyTest : Base() {
         // On again: the row goes when Settings shows next.
         Background.notificationsOn = { true }
         relaunch()
-        rule.onNodeWithContentDescription("Main menu").performClick()
-        rule.onNodeWithText("Settings").performClick()
+        openSettings()
         waitFor("Notifications")
         assertFalse(rule.exists("Notifications are off"))
+    }
+
+    private fun openSettings() {
+        try {
+            waitUntil(10) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Main menu")).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            rule.onRoot(useUnmergedTree = false).printToLog("hdm-tree")
+            throw e
+        }
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
     }
 
     @Test fun notAllowingNotificationsAtTheFirstAddSaysHowToTurnThemOn() {

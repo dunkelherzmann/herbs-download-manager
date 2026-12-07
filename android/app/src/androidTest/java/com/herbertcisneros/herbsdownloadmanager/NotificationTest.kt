@@ -24,7 +24,10 @@ import org.junit.Test
 class NotificationTest : Base() {
     private val nm get() = ctx.getSystemService(NotificationManager::class.java)
     private fun progress(): StatusBarNotification? = nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID }
-    private fun finished(): List<StatusBarNotification> = nm.activeNotifications.filter { it.notification.channelId == Background.FINISHED_CHANNEL }
+    /** The "Finished" notices, without their group's summary. */
+    private fun finished(): List<StatusBarNotification> = nm.activeNotifications.filter {
+        it.notification.channelId == Background.FINISHED_CHANNEL && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+    }
     private val Notification.title get() = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
     private val Notification.text get() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
     private val Notification.buttons get() = actions.orEmpty().map { it.title.toString() }
