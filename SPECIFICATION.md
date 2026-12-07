@@ -889,7 +889,8 @@ name-in-use question, a sign-in prompt) brings it back first. Opening the app ag
 time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
 width and the list's columns and sort are remembered.
 Dropping links, text or `.txt`/`.html` files on the window adds every link found (§5.4); while dragging, the
-window dims and shows "Drop links here". Dropped on an unfinished download in the list (the row is highlighted),
+window dims and shows "Drop links here" ("Drop links to add them" while Add Links is open, whose list they join).
+Dropped on an unfinished download in the list (the row is highlighted),
 they become its mirrors instead (§7.1). The footer also shows a short note for a few seconds after a link becomes a
 mirror ("Added as a mirror of “file.zip”").
 
@@ -1034,9 +1035,10 @@ checked beeps.
 Links, text, a web page's HTML (the addresses of its links), and text-based files (§5.7) dropped on the window or
 the Dock icon open the Add Links window with every link they contain. The pointer shows the copy sign only when what
 is dragged holds links. Copied web pages count too: Add from Clipboard and Monitor the clipboard read their HTML as well
-as their text. On Windows, files handed to the `.exe` (Open with, a drop on its icon or shortcut) open
-Import Links the same way, in the copy already running if there is one; on Linux, text files opened with the
-app from the file manager (Open With) do too.
+as their text. Files handed to the app open Add Links the same way, in the copy already running if there is one:
+on the Mac, Open With in the Finder and a drop on its Dock icon; on Windows, Open With and a drop on the `.exe` or
+its shortcut; on Linux, Open With in the file manager. On Linux under Wayland the window takes links and text
+from a browser itself; under X11 it takes dropped files only.
 
 ### 5.6 A name in use
 

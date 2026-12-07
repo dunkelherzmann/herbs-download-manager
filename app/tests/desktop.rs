@@ -192,6 +192,40 @@ fn a_download_that_finishes_is_announced_once() {
 }
 
 #[test]
+fn links_dragged_from_a_browser_and_files_handed_to_the_app_open_add_links() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    use hdm_app::drops::{self, Handed};
+    let root = hd_core::scratch::Scratch::dir("hdm-desktop-handed");
+    let manager = hd_core::manager::Manager::open(&root.join("data")).unwrap();
+    let window = MainWindow::new(Box::new(manager.clone()), System::CURRENT).with_manager(manager.clone()).with_clipboard(|| None).with_desktop(Recorder::default());
+    let mut h = Harness::builder()
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
+        .with_os(common::OS)
+        .with_context_setup(|ctx| {
+            hdm_app::theme::install(ctx);
+            ctx.set_embed_viewports(true);
+        })
+        .build_eframe(|_| App(window));
+    h.run_steps(2);
+    // Text without links, dropped: said, nothing opened.
+    drops::hand(Handed::Text("just words".into()));
+    h.run_steps(2);
+    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::add::DROP_NO_LINKS));
+    // A link dragged from a browser.
+    drops::hand(Handed::Text("https://example.invalid/one.zip".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().0.window_titles(), vec!["Add 1 Link"]);
+    // A second launch's files (Open With): their links join the open Add Links window, and the window comes back.
+    let file = root.join("links.txt");
+    std::fs::write(&file, "https://example.invalid/two.zip\nhttps://example.invalid/three.zip").unwrap();
+    drops::hand_and_show(vec![file]);
+    h.run_steps(2);
+    assert_eq!(h.state().0.window_titles(), vec!["Add 3 Links"]);
+    assert!(drops::take().is_empty(), "each is taken once");
+    manager.quit(std::time::Duration::from_secs(5));
+}
+
+#[test]
 fn a_download_that_fails_is_announced_once_with_its_reason() {
     let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let failed = |d: &Recorder| -> Vec<String> { d.calls().into_iter().filter(|c| c.starts_with("failed")).collect() };

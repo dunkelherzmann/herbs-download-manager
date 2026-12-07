@@ -357,6 +357,13 @@ impl MainWindow {
         self.refresh(ctx);
         self.feature_steps(ctx);
         self.step_adds();
+        crate::drop_target::cover_windows();
+        for handed in crate::drops::take() {
+            match handed {
+                crate::drops::Handed::Files(paths) => self.drop_files(&paths),
+                crate::drops::Handed::Text(text) => self.drop_text(&text),
+            }
+        }
         self.watch_clipboard(ctx);
         let ctx = ctx.clone();
         // A second launch or the status area's icon: Show brings the window back; Quit asks first while downloads run.
@@ -508,43 +515,25 @@ impl MainWindow {
         crate::work::note_own_copies(&ctx);
     }
 
-    /// Files dragged over the window dim it and say "Drop links here"; dropped, their links open Add Links (§5.4).
-    /// egui sees only files: links and text from a browser come through each system's own code.
+    /// Files dragged over the window dim it and say "Drop links here" ("Drop links to add them" while Add Links is
+    /// open); dropped, their links open Add Links (§5.4).
+    /// egui sees only files, and on Wayland nothing: links and text from a browser come through each system's own
+    /// code (`drop_target`), taken in `logic`.
     fn drops(&mut self, ui: &mut Ui) {
         let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
+        let hovering = hovering || crate::drops::hovering();
         if hovering {
-            let rect = ui.ctx().content_rect();
-            let dark = ui.visuals().dark_mode;
-            let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop")));
-            painter.rect_filled(rect, 0.0, Color32::from_black_alpha(if dark { 110 } else { 45 }));
-            let card = egui::Rect::from_center_size(rect.center(), vec2(330.0, 116.0));
-            let accent = theme::accent(dark);
-            painter.rect_filled(card, 12.0, ui.visuals().window_fill);
-            let edge = card.shrink(1.0);
-            let r = 12.0;
-            let dashes = |a: egui::Pos2, b: egui::Pos2| painter.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, accent), 6.0, 4.0));
-            dashes(edge.left_top() + vec2(r, 0.0), edge.right_top() - vec2(r, 0.0));
-            dashes(edge.left_bottom() + vec2(r, 0.0), edge.right_bottom() - vec2(r, 0.0));
-            dashes(edge.left_top() + vec2(0.0, r), edge.left_bottom() - vec2(0.0, r));
-            dashes(edge.right_top() + vec2(0.0, r), edge.right_bottom() - vec2(0.0, r));
-            for (c, a0) in [(edge.left_top() + vec2(r, r), 180.0_f32), (edge.right_top() + vec2(-r, r), 270.0), (edge.right_bottom() - vec2(r, r), 0.0), (edge.left_bottom() + vec2(r, -r), 90.0)] {
-                let arc: Vec<egui::Pos2> = (0..=8).map(|i| {
-                    let a = (a0 + i as f32 * 90.0 / 8.0).to_radians();
-                    c + vec2(a.cos(), a.sin()) * r
-                }).collect();
-                painter.add(egui::Shape::line(arc, Stroke::new(1.5, accent)));
-            }
-            let arrow = card.center() - vec2(0.0, 22.0);
-            painter.line_segment([arrow - vec2(0.0, 8.0), arrow + vec2(0.0, 8.0)], Stroke::new(1.8, accent));
-            painter.line(vec![arrow + vec2(-5.0, 3.0), arrow + vec2(0.0, 8.0), arrow + vec2(5.0, 3.0)], Stroke::new(1.8, accent));
-            let words = egui::WidgetText::from(theme::bold(RichText::new(t::DROP_LINKS_HERE).size(22.0)))
-                .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-            painter.galley(card.center() + vec2(-words.size().x / 2.0, 2.0), words, ui.visuals().strong_text_color());
+            drop_overlay(ui, self.drop_words());
         }
         let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         if !paths.is_empty() {
             self.drop_files(&paths);
         }
+    }
+
+    /// What the drop overlay says: with Add Links open, what is dropped joins its list (§5.3).
+    pub(crate) fn drop_words(&self) -> &'static str {
+        if self.windows.iter().any(|w| matches!(w.kind, Kind::AddLinks(_))) { ta::DROP_LINKS } else { t::DROP_LINKS_HERE }
     }
 
     /// The links in dropped files: text, web pages, Markdown (§5.7), or a message when there are none.
@@ -553,6 +542,16 @@ impl MainWindow {
         let links = hd_core::links::find(&text);
         if links.is_empty() {
             self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::NO_LINKS_IN_BODY.into() });
+        } else {
+            self.add_links(links);
+        }
+    }
+
+    /// Links or text dropped from a browser: their links open Add Links, or a message says there are none.
+    pub fn drop_text(&mut self, text: &str) {
+        let links = hd_core::links::find(text);
+        if links.is_empty() {
+            self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::DROP_TEXT_NO_LINKS_BODY.into() });
         } else {
             self.add_links(links);
         }
@@ -1665,8 +1664,9 @@ impl MainWindow {
         let quit = Command::Quit.key(self.system);
         let mut actions = Vec::new();
         let opened = self.windows.len() > self.windows_shown;
+        let drop_words = self.drop_words();
         for (i, open) in self.windows.iter_mut().enumerate() {
-            if let Some(a) = open.show(ctx, on_top, quit) {
+            if let Some(a) = open.show(ctx, on_top, drop_words, quit) {
                 actions.push((i, a));
             }
             if let Kind::AddLinks(w) = &mut open.kind
@@ -2131,4 +2131,36 @@ fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], pale
         crate::segments_bar::paint(ui.painter(), track, r, segments, crate::segments_bar::Colors::of(ui));
         response.on_hover_text(list::bar_hover(r));
     });
+}
+
+/// Dims a window and says what a drop does, while links or files are dragged over the app (§5.4). Every window of
+/// the app takes drops, so each of its own system windows shows it too.
+pub(crate) fn drop_overlay(ui: &Ui, said: &str) {
+    let rect = ui.ctx().content_rect();
+    let dark = ui.visuals().dark_mode;
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop")));
+    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(if dark { 110 } else { 45 }));
+    let card = egui::Rect::from_center_size(rect.center(), vec2(330.0, 116.0));
+    let accent = theme::accent(dark);
+    painter.rect_filled(card, 12.0, ui.visuals().window_fill);
+    let edge = card.shrink(1.0);
+    let r = 12.0;
+    let dashes = |a: egui::Pos2, b: egui::Pos2| painter.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, accent), 6.0, 4.0));
+    dashes(edge.left_top() + vec2(r, 0.0), edge.right_top() - vec2(r, 0.0));
+    dashes(edge.left_bottom() + vec2(r, 0.0), edge.right_bottom() - vec2(r, 0.0));
+    dashes(edge.left_top() + vec2(0.0, r), edge.left_bottom() - vec2(0.0, r));
+    dashes(edge.right_top() + vec2(0.0, r), edge.right_bottom() - vec2(0.0, r));
+    for (c, a0) in [(edge.left_top() + vec2(r, r), 180.0_f32), (edge.right_top() + vec2(-r, r), 270.0), (edge.right_bottom() - vec2(r, r), 0.0), (edge.left_bottom() + vec2(r, -r), 90.0)] {
+        let arc: Vec<egui::Pos2> = (0..=8).map(|i| {
+            let a = (a0 + i as f32 * 90.0 / 8.0).to_radians();
+            c + vec2(a.cos(), a.sin()) * r
+        }).collect();
+        painter.add(egui::Shape::line(arc, Stroke::new(1.5, accent)));
+    }
+    let arrow = card.center() - vec2(0.0, 22.0);
+    painter.line_segment([arrow - vec2(0.0, 8.0), arrow + vec2(0.0, 8.0)], Stroke::new(1.8, accent));
+    painter.line(vec![arrow + vec2(-5.0, 3.0), arrow + vec2(0.0, 8.0), arrow + vec2(5.0, 3.0)], Stroke::new(1.8, accent));
+    let words = egui::WidgetText::from(theme::bold(RichText::new(said).size(22.0)))
+        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+    painter.galley(card.center() + vec2(-words.size().x / 2.0, 2.0), words, ui.visuals().strong_text_color());
 }

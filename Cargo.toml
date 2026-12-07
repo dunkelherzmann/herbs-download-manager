@@ -10,9 +10,11 @@ edition = "2024"
 license = "MIT"
 
 # Super reaches egui outside the Mac (Ctrl+Super+S and Ctrl+Super+T on Linux): vendor/egui-winit/PATCH.md.
+# One Wayland data device for the whole app, which takes drops too: vendor/smithay-clipboard/PATCH.md.
 [patch.crates-io]
 egui-winit = { path = "vendor/egui-winit" }
 egui = { path = "vendor/egui" }
+smithay-clipboard = { path = "vendor/smithay-clipboard" }
 
 [profile.release]
 lto = "thin"
