@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stops check runs still going on a worker machine, through Master Control (its jobs and kill tools; kill ends the
 job's whole process tree). scripts/check-worker.sh uses it: killing a check on the Mac leaves its run going there.
+android/scripts/on-worker.sh uses --command too, for an emulator run a killed on-worker.sh left going (its record).
 
     scripts/stop-check-jobs.py MACHINE --branch BRANCH  the running check of BRANCH (scripts/check.sh's hdm-check-BRANCH)
     scripts/stop-check-jobs.py MACHINE --command TEXT   only the running job whose command is exactly TEXT
