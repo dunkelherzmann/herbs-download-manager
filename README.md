@@ -48,7 +48,7 @@
   <a href="#command-line-and-mcp-server">Command line</a> ·
   <a href="#on-android">Android</a> ·
   <a href="#downloads">Downloads</a> ·
-  <a href="#build-from-source">Build from source</a> ·
+  <a href="#build-from-source">Build</a> ·
   <a href="#status">Status</a>
 </p>
 
@@ -57,19 +57,19 @@
 <table>
   <tr>
     <td width="25%" valign="top">
-      <h3>⚡ Many connections</h3>
+      <h3>⚡&nbsp;32 connections</h3>
       Up to 32 connections fetch one file at once. A free connection takes over half of the largest piece still to fetch.
     </td>
     <td width="25%" valign="top">
-      <h3>🪞 Mirrors</h3>
+      <h3>🌐&nbsp;Mirrors</h3>
       Give other servers that hold the same file, before, during or after a download, and the connections spread over all of them.
     </td>
     <td width="25%" valign="top">
-      <h3>🎬 Streams</h3>
+      <h3>🎬&nbsp;Streams</h3>
       HLS and DASH video and audio, joined into one MP4 in the quality and audio track you choose, never re-encoded.
     </td>
     <td width="25%" valign="top">
-      <h3>🧩 From your browser</h3>
+      <h3>🧩&nbsp;Extension</h3>
       The extension hands your browser's downloads to the app, with their cookies, and lists the media a page plays.
     </td>
   </tr>
