@@ -1303,8 +1303,8 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
 
 The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads tab): §2's
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
-name, a slim bar of segments and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at
-the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
+and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
 
 ## 3. No toolbar, no Keep on Top
 
