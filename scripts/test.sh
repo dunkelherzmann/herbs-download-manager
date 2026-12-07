@@ -27,7 +27,13 @@ if command -v node >/dev/null 2>&1; then
     # The files by name: older Node (as on GitHub's runners) doesn't take a folder.
     # tests/guard: scripts/guard-bash.mjs, the Claude Code hook that blocks commands the agent notes forbid; tests/release:
     # scripts/version-check.sh, which a release's files have to pass, and the Flatpak's package information.
-    if ! OUT="$(node --test tests/extension/*.test.js tests/guard/*.test.mjs tests/release/*.test.mjs 2>&1)"; then
+    # TAP on every Node version, so a failure reads the same here and on the runners.
+    if ! OUT="$(node --test --test-reporter=tap tests/extension/*.test.js tests/guard/*.test.mjs tests/release/*.test.mjs 2>&1)"; then
+        # Every failing test's `not ok` line and its indented diagnostic first: the tail alone can hide the name.
+        printf '%s\n' "$OUT" | awk '
+            inb { n = match($0, /[^ ]/) - 1; if (n > ind || $0 ~ /^ *$/) { print; next } inb = 0 }
+            /^ *not ok / { inb = 1; ind = match($0, /[^ ]/) - 1; print }' >&2
+        echo "…" >&2
         printf '%s\n' "$OUT" | tail -40 >&2
         echo "Extension tests failed (run: node --test tests/extension/*.test.js tests/guard/*.test.mjs tests/release/*.test.mjs)" >&2
         exit 1
