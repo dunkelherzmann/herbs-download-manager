@@ -186,7 +186,8 @@ def open_with(c):
 
 SCHED = [("Scheduler", None), ("Start the queue at", "01:00"), ("Stop the queue at", "Off"), ("Days", "Every day")]
 AFTER = [("Logins and servers", None), ("Site logins", "4 saved, encrypted"),
-         ("Server limits", "1 server limits connections"), ("Network", None), ("Only on Wi-Fi", "sw0")]
+         ("Server limits", "1 server limits connections"), ("Network", None), ("Only on Wi-Fi", "sw0"),
+         ("Secure DNS", "Off")]
 BEFORE = [("Streams", None), ("Video quality", "Highest"), ("Audio language", "The stream's own"),
           ("Subtitles", "None")]
 
@@ -241,6 +242,59 @@ def settings_scheduler(c):
     ph.phone(p, X, Y, ph.cap(c, "3. Back, once allowed: the row is gone"))
     settings_screen(p, X, Y, BEFORE + SCHED + AFTER)
     ph.save(p, "settings-scheduler")
+
+
+# ---------------------------------------------------------------- Network: Secure DNS
+
+NET = AFTER + [("Browser", None), ("Search engine", "Google"), ("Text size", "100%, as the phone's")]
+DNS_OFF = ("Names are looked up by Android, as other apps do (encrypted when Android's Private DNS is on, which "
+           "covers every app). The others ask that provider over HTTPS")
+
+
+def settings_network(c):
+    """Secure DNS, off by default, in the Network group; its choices as the approved single-choice dialog."""
+    p = ph.new_pic(c, 3)
+    Y = PY
+    X = ph.px(0)
+    ph.phone(p, X, Y, ph.cap(c, "1. Settings ▸ Network: Secure DNS"))
+    ys, _ = settings_screen(p, X, Y, NET)
+    pb(p, X + PW - 40, ys["Secure DNS"] + 20, "P5")
+
+    X = ph.px(1)
+    ph.phone(p, X, Y, ph.cap(c, "2. Tapped: the choices"))
+    settings_screen(p, X, Y, NET)
+    ph.scrim(p, X, Y)
+    ph.dialog(p, X, Y, "Secure DNS", options=[
+        ("Off", DNS_OFF, True), ("Cloudflare (1.1.1.1)", "", False), ("Google (8.8.8.8)", "", False),
+        ("Quad9 (9.9.9.9)", "", False), ("Custom…", "", False)], buttons=[("Cancel", "text")])
+    pb(p, X + PW - 48, Y + SB + 56 + 32, "P5")
+    ph.gesture_bar(p, X, Y)
+
+    X = ph.px(2)
+    ph.phone(p, X, Y, ph.cap(c, "3. Custom…: an address that can't be reached"))
+    settings_screen(p, X, Y, NET)
+    ph.scrim(p, X, Y)
+    dx, dw, dy = X + 24, PW - 48, Y + SB + 56 + 20
+    addr = ["https://dns.example.com/", "dns-query"]     # a long address wraps after a slash, never cut
+    err = wrap("Couldn't reach dns.example.com: it stays Off", 12, dw - 48)
+    fh = 22 + 20 * len(addr)
+    h = 70 + fh + 12 + 16 * len(err) + 20 + 40 + 20
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    p.t(dx + 24, dy + 44, "Custom secure DNS", 18, bold=True)
+    p.r(dx + 20, dy + 70, dw - 40, fh, c["field"], c["red"], rx=8, sw=2)
+    p.r(dx + 30, dy + 63, tw("Address", 11.5) + 8, 12, c["sheet"])
+    p.t(dx + 34, dy + 73, "Address", 11.5, c["red"])
+    for i, ln in enumerate(addr):
+        p.t(dx + 34, dy + 96 + 20 * i, ln, 14)
+    y = dy + 70 + fh + 12
+    for i, ln in enumerate(err):
+        p.t(dx + 34, y + 12 + 16 * i, ln, 12, c["red"])
+    y += 16 * len(err) + 20
+    ph.button(p, dx + dw - 20 - 80, y, "OK", "filled", w=80)
+    ph.button(p, dx + dw - 20 - 80 - 8 - 96, y, "Cancel", "text", w=96)
+    pb(p, dx + dw - 16, dy + 70, "P6")
+    ph.gesture_bar(p, X, Y)
+    ph.save(p, "settings-network")
 
 
 # ---------------------------------------------------------------- torrents
@@ -491,7 +545,7 @@ def settings_files(c):
 def main():
     os.makedirs(ph.OUT, exist_ok=True)
     for c in (LIGHT, DARK):
-        for f in (open_with, settings_scheduler, torrent_sheet, torrent_files, torrent_options, archive_password,
+        for f in (open_with, settings_scheduler, settings_network, torrent_sheet, torrent_files, torrent_options, archive_password,
                   settings_files):
             f(c)
 
