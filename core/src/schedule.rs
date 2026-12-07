@@ -1,6 +1,8 @@
 //! The scheduler (SPECIFICATION.md §11.1): starts and stops the queue at set times on chosen days, and what to do
 //! once the queue is done. Times are the computer's local time; the list checks them every second.
 
+use std::ops::RangeInclusive;
+
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
 
@@ -49,11 +51,46 @@ pub struct Schedule {
     /// Q3, Monday first: the days the queue starts (or, with no start time, stops).
     pub days: [bool; 7],
     pub when_done: WhenDone,
+    /// Q5–Q7: rounds of retrying failed downloads once the queue is done (§11.2).
+    pub retry: Retry,
 }
 
 impl Default for Schedule {
     fn default() -> Self {
-        Schedule { start: None, stop: None, days: [true; 7], when_done: WhenDone::Nothing }
+        Schedule { start: None, stop: None, days: [true; 7], when_done: WhenDone::Nothing, retry: Retry::default() }
+    }
+}
+
+/// Rounds a failed download may get (Q6).
+pub const RETRY_TIMES: RangeInclusive<u32> = 1..=10;
+/// The waits between rounds offered (Q7), in minutes.
+pub const RETRY_WAITS: [u32; 7] = [1, 2, 5, 10, 15, 30, 60];
+
+/// Kept in `settings.json` under `schedule.retry`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Retry {
+    /// Q5.
+    pub on: bool,
+    /// Q6.
+    pub times: u32,
+    /// Q7.
+    pub wait_minutes: u32,
+}
+
+impl Default for Retry {
+    fn default() -> Self {
+        Retry { on: false, times: 3, wait_minutes: 5 }
+    }
+}
+
+impl Retry {
+    /// Q6 within 1–10 and Q7 the nearest wait offered (the shorter of two as near).
+    pub fn clamped(mut self) -> Self {
+        self.times = self.times.clamp(*RETRY_TIMES.start(), *RETRY_TIMES.end());
+        let wanted = self.wait_minutes;
+        self.wait_minutes = RETRY_WAITS.into_iter().min_by_key(|w| w.abs_diff(wanted)).unwrap_or(5);
+        self
     }
 }
 
@@ -85,6 +122,7 @@ impl Schedule {
     pub fn clamped(mut self) -> Self {
         self.start = self.start.filter(|m| *m < 24 * 60);
         self.stop = self.stop.filter(|m| *m < 24 * 60);
+        self.retry = self.retry.clamped();
         self
     }
 

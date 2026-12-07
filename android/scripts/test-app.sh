@@ -1,10 +1,11 @@
 #!/bin/sh
 # Runs the app's tests (Compose UI and instrumented) in the test emulator hdm-test and prints each failure's first
 # lines. Arguments go to Gradle: `test-app.sh -Pandroid.testInstrumentationRunnerArguments.class=…AboutTest`.
-# `test-app.sh --on linux …` runs them on the Linux worker's emulator instead (on-worker.sh).
+# `test-app.sh --on linux …` runs them on the Linux worker's emulator instead (on-worker.sh), `--on windows` on Windows',
+# and `--on any` on the fastest free emulator of the three (slot.py's emulator-any).
 set -u
 if [ "${1:-}" = --on ]; then
-    [ -n "${2:-}" ] || { echo "test-app: --on needs a machine (linux or windows)" >&2; exit 2; }
+    [ -n "${2:-}" ] || { echo "test-app: --on needs a machine (linux, windows or any)" >&2; exit 2; }
     machine=$2
     shift 2
     exec sh "$(dirname "$0")/on-worker.sh" "$machine" test-app "$@"

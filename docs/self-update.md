@@ -16,8 +16,7 @@ release in place before it can be tried, and treats any `v0.1.*` tag as older th
 
 Yes. GitHub Releases can be the only source for the Mac and Windows copies and for the portable Linux binary: one
 free API request finds the newest release, GitHub itself publishes each file's SHA-256, and each of those copies can
-replace itself (the Linux binary once its archive is published: `build-linux.sh --binary` makes it, but
-`release.sh` doesn't upload it yet [ours]). The Flatpak can't install a file over itself from inside its sandbox, so it downloads the checked
+replace itself (the Linux binary's archive, `build-linux.sh --portable`, is published with each release [ours]). The Flatpak can't install a file over itself from inside its sandbox, so it downloads the checked
 bundle and leaves the install to the user (or, later, a Flatpak repository on GitHub Pages; see the last section).
 Nothing costs money and nothing but GitHub is contacted.
 
@@ -31,8 +30,8 @@ Nothing costs money and nothing but GitHub is contacted.
   Our releases have it: v0.1.221's seven files each show `sha256:…` through `gh release view --json assets` [ours].
   The schema allows `null` (files uploaded before June 2025) [doc: docs.github.com/en/rest/releases/assets], so a
   file without one isn't installed.
-- **Our own SHA256SUMS.txt**, which `scripts/release.sh` and `release-windows.yml` already publish with every release
-  [ours]. The app checks the file against both: GitHub's digest and our line must agree, and the downloaded bytes
+- **Our own SHA256SUMS.txt**, which `scripts/release.sh` and `release-windows.yml` publish with every release, one
+  line per file (`release.sh` writes it from the same list it uploads) [ours]. The app checks the file against both: GitHub's digest and our line must agree, and the downloaded bytes
   must match them.
 - **Limits.** Without a sign-in the API allows 60 requests an hour from one address [doc:
   docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api], and a conditional request answered `304
@@ -63,7 +62,7 @@ could also make a matching digest. Two free steps narrow that:
 | Windows, installed by the installer | `…-Windows-Setup.exe` | Runs it with `/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`; the app quits for it and comes back | [doc: jrsoftware.org/ishelp/topic_setupcmdline.htm] |
 | Windows, installed for all users (`install-windows.ps1`) | `…-Windows-Setup.exe` | The same with `/ALLUSERS`, which asks Windows for administrator rights (the UAC prompt) | [inferred] |
 | Windows portable `.exe` (from the zip; portable by the spec, unproven until an egui zip runs on a clean machine) | `…-Windows.zip` | Moves the running `.exe` aside, puts the new one (and `hdm.exe`) in its place, opens it and quits; the old one is deleted at the next start | [doc: docs.rs/self-replace] |
-| Linux portable binary | `…-linux-x86_64.tar.gz`, once `release.sh` publishes it | The same, with an atomic rename | [doc: docs.rs/self-replace] |
+| Linux portable binary | `…-Linux-x86_64.tar.gz` | The same, with an atomic rename | [doc: docs.rs/self-replace] |
 | Linux Flatpak | `…-Linux.flatpak` | Can't install itself: downloads and checks the bundle, saves it to Downloads and says to open it (GNOME Software installs it over the old one) | below |
 
 **Mac.** Our app is ad-hoc signed and not notarized (`codesign --sign -` in `app/scripts/build-mac.sh`) [ours].
@@ -108,7 +107,7 @@ the sandbox would need `flatpak-spawn --host` and the `org.freedesktop.Flatpak` 
    line throws the file away and leaves this copy as it is.
 3. **Turn on immutable releases** for the repository (Herbert's yes needed: a repository setting), and make
    `release.sh` publish only once every file is uploaded.
-4. **Publish the Linux binary's archive** with each release (`release.sh` and SHA256SUMS), and **replace in place**
+4. **Publish the Linux binary's archive** with each release (done: `release.sh` and SHA256SUMS), and **replace in place**
    on the Mac, Windows (both installs) and the portable Linux binary; **download and hand over**
    for the Flatpak, and for a Mac copy that is translocated or can't be written.
 5. **Later, if wanted:** a Flatpak repository on GitHub Pages (free, still GitHub only), built by `build-linux.sh`

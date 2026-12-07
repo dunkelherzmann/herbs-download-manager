@@ -5,12 +5,14 @@
 #   app/scripts/build-linux.sh --bundle F       writes a single-file Flatpak bundle F, for a release (scripts/release.sh)
 #   app/scripts/build-linux.sh --test-flatpak   builds and installs a test copy as org.herbsdownloadmanager.app.EguiTest,
 #                                               its list in ~/.cache/hdm-egui-flatpak-test (never his app or list)
-#   app/scripts/build-linux.sh --binary DIR     writes DIR/herbs-download-manager-<version>-linux-x86_64.tar.gz: the app
-#                                               and hdm, built in the GNOME 49 SDK, needing only glibc
-#                                               (2.39 or later at 1bb07c2; it prints the version)
+#   app/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app and hdm,
+#                                               built in the GNOME 49 SDK, with LICENSE and THIRD-PARTY-NOTICES.md in
+#                                               one folder; they need only glibc, GLIBC_FLOOR or later (the release
+#                                               notes promise it), and nothing is written if they need more
 # Needs org.flatpak.Builder, org.gnome.Sdk//49 and org.freedesktop.Sdk.Extension.rust-stable//25.08. flatpak-builder
 # runs with --disable-rofiles-fuse: since fusermount3 3.18 its rofiles-fuse can't start (2026-11-20).
 set -eu
+GLIBC_FLOOR=2.39
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="$(sh "$ROOT/scripts/version.sh")"
 printf '%s\n' "$VERSION" > "$ROOT/version.txt"
@@ -63,18 +65,25 @@ case "${1:-}" in
     flatpak run --command=herbs-download-manager "$ID" --self-check
     printf 'Installed %s (%s)\n' "$ID" "$VERSION"
     ;;
---binary)
-    OUT="${2:?--binary needs a folder}"
-    mkdir -p "$OUT"
+--portable)
+    ARCHIVE="${2:?--portable needs a file to write}"
     flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm"
     T="$HOME/.cache/hdm-egui-sdk-target/release"
-    NAME="herbs-download-manager-$VERSION-linux-x86_64"
-    rm -rf "$OUT/$NAME"; mkdir -p "$OUT/$NAME"
-    cp "$T/herbs-download-manager" "$T/hdm" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$OUT/$NAME/"
-    strip "$OUT/$NAME/herbs-download-manager" "$OUT/$NAME/hdm"
-    tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
-    "$OUT/$NAME/herbs-download-manager" --self-check
-    printf 'Wrote %s (needs glibc %s or later)\n' "$OUT/$NAME.tar.gz" "$(objdump -T "$OUT/$NAME/herbs-download-manager" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)"
+    NAME="herbs-download-manager-$VERSION"
+    rm -rf "$WORK/portable"; mkdir -p "$WORK/portable/$NAME"
+    cp "$T/herbs-download-manager" "$T/hdm" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/portable/$NAME/"
+    strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
+    sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
+    "$WORK/portable/$NAME/herbs-download-manager" --self-check
+    # The newest glibc either program asks for, against the floor.
+    GLIBC="$(objdump -T "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)"
+    [ -n "$GLIBC" ] || { echo "build-linux.sh: objdump found no glibc version the programs need" >&2; exit 1; }
+    [ "$(printf '%s\n%s\n' "$GLIBC" "$GLIBC_FLOOR" | sort -V | tail -1)" = "$GLIBC_FLOOR" ] \
+        || { echo "build-linux.sh: the programs need glibc $GLIBC, newer than the $GLIBC_FLOOR the release notes promise" >&2; exit 1; }
+    mkdir -p "$(dirname "$ARCHIVE")"
+    tar -C "$WORK/portable" -czf "$ARCHIVE" "$NAME"
+    rm -rf "$WORK/portable"
+    printf 'Wrote %s (%s, needs glibc %s or later)\n' "$ARCHIVE" "$VERSION" "$GLIBC"
     ;;
-*) echo "usage: $0 --install | --bundle FILE | --test-flatpak | --binary DIR" >&2; exit 2 ;;
+*) echo "usage: $0 --install | --bundle FILE | --test-flatpak | --portable FILE" >&2; exit 2 ;;
 esac
