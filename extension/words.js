@@ -70,7 +70,8 @@ async function loadWords(changed, ready) {
   } catch {
     // The extension's background is restarting: the words kept stay.
   }
-  if (answer && answer.words && JSON.stringify(answer.words) !== JSON.stringify(words)) {
+  // An answer with no words (the app didn't answer) keeps the ones kept.
+  if (answer && answer.words && Object.keys(answer.words).length && JSON.stringify(answer.words) !== JSON.stringify(words)) {
     words = answer.words;
     sayPage();
     if (changed) changed();

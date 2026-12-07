@@ -1022,6 +1022,16 @@ test("the helper's texts come from the app in its language, English when it does
   assert.deepEqual(phoneAsked.filter((c) => c === "words"), ["words", "words"], "on Android, asked each time");
   const quiet = load({ native: () => { throw new Error("no host"); } });
   assert.deepEqual(plain(await quiet.ask({ type: "words" })), { words: {} }, "none (content.js keeps English) without the app");
+  // The app answered once, then stops answering (closed, or hdm failing): the words it gave stay, not English.
+  let answering = true;
+  const closing = load({ native: (m) => {
+    if (!answering) throw new Error("no host");
+    return m.command === "words" ? { ok: true, words } : { ok: true };
+  } });
+  await closing.ask({ type: "words" });
+  answering = false;
+  closing.get("wordsAsked = null");
+  assert.deepEqual(plain(await closing.ask({ type: "words" })), { words }, "the kept words, when the app doesn't answer");
   // content.js shows them in the long-press pop-up and on the button, background.js in its answers to them: every
   // text either shows has its key.
   const read = (file) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "extension", file), "utf8");

@@ -1097,14 +1097,20 @@ let wordsAsked = null;
 async function appWords() {
   const phone = typeof navigator === "object" && /Android/.test(navigator.userAgent || "");
   if (!phone && wordsAsked && Date.now() - wordsAsked.at < 60000) return wordsAsked.words;
-  let words = {};
+  let words = null;
   try {
     const answer = await api.runtime.sendNativeMessage(HOST, { command: "words" });
-    if (answer && answer.ok && answer.words) words = answer.words;
+    if (answer && answer.ok && answer.words && Object.keys(answer.words).length) words = answer.words;
   } catch {}
+  const before = (await api.storage.session.get({ "app-words": null }).catch(() => ({})))["app-words"];
+  // No answer (hdm missing or failing): the words the app last gave stay, so the list doesn't turn English.
+  if (!words) {
+    words = before || {};
+    wordsAsked = { at: Date.now(), words };
+    return words;
+  }
   wordsAsked = { at: Date.now(), words };
   // The right-click menu is made again when they changed (the app's language, or the app answering at last).
-  const before = (await api.storage.session.get({ "app-words": null }).catch(() => ({})))["app-words"];
   await api.storage.session.set({ "app-words": words }).catch(() => {});
   if (before && JSON.stringify(before) !== JSON.stringify(words)) makeMenu().then(refreshMenu).catch(() => {});
   return words;

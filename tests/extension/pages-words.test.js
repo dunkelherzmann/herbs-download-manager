@@ -145,9 +145,15 @@ test("the pages show the app's words, English until it answers, and follow a new
   assert.deepEqual([scan.getAttribute("title"), scan.getAttribute("aria-label")], ["Buscar archivos", "Buscar"]);
   assert.equal(changed, 1);
 
-  // Back to English (a language without these keys): each text goes back to the English it was written with.
+  // The app doesn't answer (closed, or hdm failing): the kept Spanish stays.
   stored = answer.words;
   answer = { words: {} };
+  await w.loadWords(() => { changed += 1; }, () => {});
+  assert.equal(heading.textContent, "Reglas de nombres", "no answer keeps the words kept");
+  assert.equal(changed, 1);
+
+  // Back to English (a language without these keys): each text goes back to the English it was written with.
+  answer = { words: { "extension.ask.hide": "Hide" } };
   await w.loadWords(() => { changed += 1; }, () => {});
   assert.equal(heading.textContent, "Naming Rules");
   assert.equal(w.keyedText(help), "In the name: `%title` the title.");
