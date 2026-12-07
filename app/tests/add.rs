@@ -65,7 +65,12 @@ impl eframe::App for App {
 }
 
 fn main_window(w: &World) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None);
+    main_window_as(w, System::CURRENT)
+}
+
+/// The main window as it is on `system`, whatever system the tests run on.
+fn main_window_as(w: &World, system: System) -> Harness<'static, App> {
+    let window = MainWindow::new(Box::new(w.manager.clone()), system).with_manager(w.manager.clone()).with_clipboard(|| None);
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
     let builder = builder.wgpu();
@@ -207,6 +212,42 @@ fn download_pressed_while_the_link_is_checked_waits_for_the_answer() {
     assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD], "the window waits for the answer");
     wait(&mut h, "the answer, then Add Links for the page", |m| m.window_titles().iter().any(|t| t.starts_with("Add ")));
     assert!(w.manager.rows().is_empty(), "the page itself is never downloaded");
+}
+
+/// Presses Ctrl+Q (⌘Q on the Mac) with New Download open and returns every window command sent meanwhile.
+fn quit_keys_over_new_download(h: &mut Harness<'static, App>, w: &World) -> Vec<egui::ViewportCommand> {
+    h.state_mut().0.windows.push(Open::new(Kind::NewDownload(hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), None))));
+    h.run_steps(2);
+    // The press and the release one frame each, read after each: the output keeps only the last frame's commands.
+    let modifiers = common::as_pressed(egui::Modifiers::COMMAND);
+    let mut sent = Vec::new();
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Q, physical_key: None, pressed, repeat: false, modifiers });
+        h.step();
+        sent.extend(h.output().viewport_output.values().flat_map(|v| v.commands.clone()));
+    }
+    h.run_steps(2);
+    sent
+}
+
+#[test]
+fn ctrl_q_in_new_download_does_nothing_on_windows_where_exit_has_no_key() {
+    let w = world("ctrlq-windows");
+    let mut h = main_window_as(&w, System::Windows);
+    let sent = quit_keys_over_new_download(&mut h, &w);
+    assert!(!sent.contains(&egui::ViewportCommand::Close), "no window closes or hides: {sent:?}");
+    assert!(!h.state().0.quitting());
+    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD], "New Download stays open");
+}
+
+#[test]
+fn ctrl_q_in_new_download_quits_on_linux_and_the_mac() {
+    for system in [System::Linux, System::Mac] {
+        let w = world(&format!("ctrlq-{system:?}"));
+        let mut h = main_window_as(&w, system);
+        quit_keys_over_new_download(&mut h, &w);
+        assert!(h.state().0.quitting(), "{system:?}: Quit quits from any window");
+    }
 }
 
 #[test]
