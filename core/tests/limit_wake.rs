@@ -102,3 +102,19 @@ async fn a_limit_set_during_another_s_wait_charges_nothing_for_that_chunk() {
     let back = receive(vec![all, own], 1000).await.unwrap() - again;
     assert_eq!(back, Duration::from_millis(750));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_chunk_that_owes_a_changed_limit_nothing_does_not_wait_behind_the_others() {
+    // `x` has paid `all` (1 s) but still waits for `own` (10 s). `y`'s 20 KB queue behind it under `all` alone. When `all`
+    // is raised, `y` owes it 19 s worth again at the new rate; `x` owes it nothing, so it must not queue behind `y`.
+    let all = Arc::new(Limiter::new(Some(1000)));
+    let own = Arc::new(Limiter::new(Some(100)));
+    let start = Instant::now();
+    let x = receive(vec![all.clone(), own], 1000);
+    tokio::task::yield_now().await;
+    let y = receive(vec![all.clone()], 20_000);
+    sleep(Duration::from_secs(2)).await;
+    all.set_rate(Some(2000));
+    assert_eq!(x.await.unwrap() - start, Duration::from_secs(10), "x queued behind y's debt");
+    y.await.unwrap();
+}
