@@ -2,14 +2,15 @@
 # Makes a release of Herb's Download Manager from the commit origin/main is at (Herbert, 2026-11-10: "Create
 # releases for HDM"). Run on the Mac; Linux builds on the Linux machine, driven through Master Control (mc-exec), and
 # Windows on GitHub's Windows runner (.github/workflows/release-windows.yml, started here for the same commit).
-#   scripts/release.sh             builds the six files into dist/release-<version>/ and checks each one
+#   scripts/release.sh             builds the seven files into dist/release-<version>/ and checks each one
 #   scripts/release.sh --publish   then tags v<version> on GitHub and creates the release with them, marked Latest
 # Files: Herbs-Download-Manager-<version>-macOS.zip (the .app, ad-hoc signed, not notarized),
-# …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Windows-Setup.exe (the installer, not
+# …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
+# the app and hdm, needing only glibc), …-Windows-Setup.exe (the installer, not
 # code-signed), install-windows.ps1 (installs it as administrator without SmartScreen's warning; its name never changes,
 # so releases/latest/download/install-windows.ps1 always finds the newest), …-Windows.zip (the same app and hdm.exe to
 # run without installing; they must stay side by side: hdm is the browser's native host), and
-# Herbs-DM-extension-<extension version>.zip.
+# Herbs-DM-extension-<extension version>.zip; SHA256SUMS.txt has a line for each (docs/self-update.md).
 # Every build runs in a throwaway worktree of that commit, so no checkout changes and Herbert's running copies are
 # never touched. The notes are scripts/release-notes.md with VERSION and EXTENSION filled in.
 # HDM_RELEASE_REF=origin/BRANCH builds a pushed branch instead, to try the files before merging (never with --publish).
@@ -56,17 +57,20 @@ LOGS="$OUT/logs"
 mkdir -p "$LOGS"
 MAC="Herbs-Download-Manager-$VERSION-macOS.zip"
 LIN="Herbs-Download-Manager-$VERSION-Linux.flatpak"
+LINPORT="Herbs-Download-Manager-$VERSION-Linux-x86_64.tar.gz"
 WIN="Herbs-Download-Manager-$VERSION-Windows.zip"
 SETUP="Herbs-Download-Manager-$VERSION-Windows-Setup.exe"
 PS1="install-windows.ps1"
 EXTZIP="Herbs-DM-extension-$EXT.zip"
+# Every file the release publishes, each with its line in SHA256SUMS.txt.
+ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $WIN $EXTZIP"
 echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 
 # Linux and Windows build at the same time as the Mac.
 # Master Control copies files by absolute path, so first the Linux machine's home folder.
 LIN_HOME="$(mc-exec "$LINUX_MACHINE" 'echo $HOME')"
 [ -n "$LIN_HOME" ] || { echo "release.sh: Master Control can't reach $LINUX_MACHINE" >&2; exit 1; }
-mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh app/scripts/build-linux.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION app/packaging/linux/.build/build/files/bin/herbs-download-manager app/packaging/linux/.build/build/files/bin/hdm && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
+mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh app/scripts/build-linux.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION app/packaging/linux/.build/build/files/bin/herbs-download-manager app/packaging/linux/.build/build/files/bin/hdm && sh app/scripts/build-linux.sh --portable ~/$LINPORT && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
 LINUX=$!
 # The workflow runs from the branch's copy of it and checks out COMMIT; the run is found by the name it's given.
 REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)"
@@ -106,8 +110,9 @@ if "$WT/app/scripts/build-mac.sh" --zip >"$LOGS/mac.log" 2>&1; then
 else
     echo "mac: build failed (see $LOGS/mac.log)"; failed=1
 fi
-if wait $LINUX && mc-exec "$LINUX_MACHINE" --get "$LIN_HOME/$LIN" "$OUT/$LIN"; then
-    echo "linux: $LIN"
+if wait $LINUX && mc-exec "$LINUX_MACHINE" --get "$LIN_HOME/$LIN" "$OUT/$LIN" \
+    && mc-exec "$LINUX_MACHINE" --get "$LIN_HOME/$LINPORT" "$OUT/$LINPORT"; then
+    echo "linux: $LIN, $LINPORT"
 else
     echo "linux: build failed (see $LOGS/linux.log)"; failed=1
 fi
@@ -128,10 +133,9 @@ git -C "$ROOT" archive --format=zip --prefix="Herbs-DM-extension-$EXT/" -o "$OUT
 echo "extension: $EXTZIP"
 sed -e "s/VERSION/$VERSION/g" -e "s/EXTENSION/$EXT/g" "$WT/scripts/release-notes.md" >"$OUT/notes.md"
 [ "$failed" = 0 ] || exit 1
-(cd "$OUT" && shasum -a 256 "$MAC" "$LIN" "$SETUP" "$PS1" "$WIN" "$EXTZIP" >SHA256SUMS.txt)
+(cd "$OUT" && shasum -a 256 $ASSETS >SHA256SUMS.txt)
 
 if [ "$PUBLISH" = 1 ]; then
-    gh release create "v$VERSION" --repo dunkelherzmann/herbs-download-manager --target "$COMMIT" --latest \
-        --title "Herb's Download Manager $VERSION" --notes-file "$OUT/notes.md" \
-        "$OUT/$MAC" "$OUT/$LIN" "$OUT/$SETUP" "$OUT/$PS1" "$OUT/$WIN" "$OUT/$EXTZIP" "$OUT/SHA256SUMS.txt"
+    (cd "$OUT" && gh release create "v$VERSION" --repo "$REPO" --target "$COMMIT" --latest \
+        --title "Herb's Download Manager $VERSION" --notes-file notes.md $ASSETS SHA256SUMS.txt)
 fi

@@ -209,6 +209,10 @@ flatpak run org.herbsdownloadmanager.app
 
 This installs the GNOME runtime from Flathub if you don't already have it.
 
+To use it without installing, take `Herbs-Download-Manager-<version>-Linux-x86_64.tar.gz` instead (glibc 2.39 or
+later, such as Ubuntu 24.04, Fedora 40 or Debian 13), extract it and run `herbs-download-manager` from its folder. Keep
+`hdm` beside it: it's what the browser extension talks to.
+
 ### Windows
 
 The Windows files aren't code-signed, so the simplest way to install is the install script. Open PowerShell as
