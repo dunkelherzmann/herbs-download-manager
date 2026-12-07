@@ -1,4 +1,0 @@
-- [x] **The extension's right-click menu stays in English whatever the app's language** (*found 2026-12-07*, crew piece H10). "Download Now with…", "Add to Queue in…", "media on this page" and the media items' Download Now, Add to Queue and kinds were written into background.js; the extension's other texts already came from the app (`words`). Now they come from `core/languages/extension-menu.*.json` through the same answer, English when the app doesn't answer.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows

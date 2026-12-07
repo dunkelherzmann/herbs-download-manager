@@ -1,2 +1,0 @@
-- [ ] 2026-12-07 (Linux): **In dark mode on Linux, an alert's plain buttons barely show against the alert.** *Found by the Designer in Software Update's pictures.* "Pause and Update" (and OK in the can't-replace alert) has almost the same fill as the alert behind it, so its shape hardly shows; on Windows dark the same button stands out. Every alert shares this style (`theme.rs`): give Linux dark alert buttons the fill the window's own buttons have (Later in `available_linux_dark.png`).
-  - [ ] Linux
