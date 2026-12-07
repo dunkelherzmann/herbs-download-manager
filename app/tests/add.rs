@@ -486,3 +486,18 @@ fn monitor_the_clipboard_opens_add_links_for_links_copied_while_it_is_on() {
     steps_for(&mut h, 1500);
     assert!(h.state().0.window_titles().is_empty(), "off again: copies are left alone");
 }
+
+#[test]
+fn add_links_keeps_its_height_frame_after_frame() {
+    // Its list once took 8 points more than the window had left: the content ended below the window, which grew by
+    // that much in every frame (drawn inside the main window, until it reached the main window's bottom).
+    let w = world("steady");
+    let mut h = main_window(&w);
+    h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt")]);
+    wait(&mut h, "every link checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking)));
+    let download_top = |h: &Harness<'_, App>| h.query_all_by_label(t::DOWNLOAD).map(|n| n.rect().top() as f64).fold(f64::MIN, f64::max);
+    let first = download_top(&h);
+    h.run_steps(20);
+    assert_eq!(download_top(&h), first, "Add Links grew as frames went by");
+    assert_eq!(h.state().0.windows[0].overflow(), 0.0, "its content ends inside the window");
+}

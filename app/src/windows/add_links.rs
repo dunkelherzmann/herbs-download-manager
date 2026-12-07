@@ -65,6 +65,9 @@ pub struct AddLinks {
     asking: Vec<(String, Job<Answer>)>,
     /// A beep is due (nothing new was added, or nothing is ticked): the main window plays it.
     pub beep: bool,
+    /// The height of everything below the list's top but the list itself (its frame, the ticks, Save to and the
+    /// buttons), as last drawn: the list takes the rest, so the window's content ends at its bottom edge.
+    around_list: Option<f32>,
 }
 
 impl AddLinks {
@@ -80,6 +83,7 @@ impl AddLinks {
             queue: Vec::new(),
             asking: Vec::new(),
             beep: false,
+            around_list: None,
         };
         w.add(links);
         w
@@ -323,9 +327,11 @@ impl AddLinks {
             }
         });
         ui.add_space(6.0);
-        // The bottom part first, so the list takes what's left.
-        let bottom = 3.0 * ui.spacing().interact_size.y + 40.0;
-        let list_height = (ui.available_height() - bottom).max(80.0);
+        // The list takes what's left of the window. What goes around it is measured as drawn (a guess the first time):
+        // a guess that fell short made the content end below the window, which then grew by that much in every frame.
+        let list_top = ui.cursor().top();
+        let around = self.around_list.unwrap_or(3.0 * ui.spacing().interact_size.y + 40.0);
+        let list_height = (ui.available_height() - around).max(80.0);
         let shown: Vec<usize> = (0..self.items.len()).filter(|i| self.shown(&self.items[*i])).collect();
         let folder = crate::list::tilde(&self.folder, crate::list::home().as_deref());
         let mut clicked = None;
@@ -463,6 +469,7 @@ impl AddLinks {
                 });
             });
         });
+        self.around_list = Some(ui.min_rect().bottom() - list_top - list_height);
         if action.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
             action = self.submit(true);
         }
