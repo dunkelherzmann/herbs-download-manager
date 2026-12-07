@@ -1,2 +1,4 @@
 - [x] 2026-12-07 (Mac, *found in use*: a full check on main started from a detached worktree): **`scripts/check.sh` on a detached HEAD printed a git error.** It said "fatal: ambiguous argument 'origin/'" and "push  first". It now says "detached HEAD: check out a branch" and stops (`tests/guard/check-detached.test.mjs`).
   - [x] Mac
+- [x] 2026-12-07 (Mac, *found in testing*: `CHECK_FULL=1 scripts/check.sh` on main 69739c5): **A full check could never pass on the Mac.** Five tests in `tests/release/check-down.test.mjs` and `check-mac-skip.test.mjs` run copies of check.sh, and the copies took `CHECK_FULL=1` from the outer run, so they ran the full tier and their assertions failed (check-down: 10 of 10 alone, 6 of 10 under `CHECK_FULL=1`). The tests that start check.sh copies now clear `CHECK_FULL`, `CHECK_TIER` and `FULL_CHECK_EACH_PR` first; they pass under `CHECK_FULL=1`.
+  - [x] Mac

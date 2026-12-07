@@ -20,7 +20,9 @@ test('check.sh on a detached HEAD asks for a branch instead of a git error', () 
     git('add', 'scripts/check.sh');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
     git('checkout', '-q', '--detach');
-    const run = spawnSync('sh', [join(dir, 'scripts/check.sh')], { encoding: 'utf8', timeout: 30000 });
+    const env = { ...process.env };
+    delete env.CHECK_FULL; delete env.CHECK_TIER; delete env.FULL_CHECK_EACH_PR;
+    const run = spawnSync('sh', [join(dir, 'scripts/check.sh')], { encoding: 'utf8', timeout: 30000, env });
     assert.equal(run.status, 2, run.stderr);
     assert.match(run.stderr, /detached HEAD: check out a branch/);
     assert.doesNotMatch(run.stderr, /fatal/);
