@@ -152,3 +152,8 @@ hdm scan PAGE [--add]
 Herb's Download Manager is a testing app, shared as is: no support is promised or given. What's reported and what's
 done is tracked in [bugs.md](bugs.md) and [enhancements.md](enhancements.md); how everything works in detail is in
 [SPECIFICATION.md](SPECIFICATION.md).
+
+Herb's Download Manager is free software, provided as is, without warranty of any kind (MIT licence). You alone are
+responsible for what you download with it and how you use it: download only what you have the right to, and follow the
+law and the terms of the sites you use. The author is not responsible for any unlawful use. The licence itself is
+[LICENSE](LICENSE).
