@@ -101,7 +101,7 @@ test('env.sh in Windows\' Git sh puts a time limit on every adb call, and a call
 // mc-exec runs, the run it was given (its exact command); `kill` notes the job's id in `events` and answers
 // `killState`. `records` are earlier runs' records on the Mac ({ name, owner, command }), and `during` is shell run
 // by the stand-in mc-exec when it gets the run, with $RECORDS (the records' folder) and $SCRATCH set. `events` holds mc-exec's and mctl's calls in order.
-function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false, jobs = [], records = [], killState = 'exited', during = '' } = {}) {
+function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false, jobs = [], records = [], killState = 'exited', during = '', lane = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'android-on-linux-'));
   try {
     const repo = join(dir, 'repo');
@@ -111,6 +111,11 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
       if (existsSync(join(ROOT, 'android/scripts', f))) copyFileSync(join(ROOT, 'android/scripts', f), join(repo, 'android/scripts', f));
     }
     for (const f of ['check-worker.sh', 'stop-check-jobs.py']) copyFileSync(join(ROOT, 'scripts', f), join(repo, 'scripts', f));
+    // The Mac's own emulator run: stand-ins for emulator.sh and env.sh note that it ran here, with which slot held.
+    const macRun = join(dir, 'mac-run');
+    mkdirSync(join(repo, 'android/app'), { recursive: true });
+    exe(join(repo, 'android/scripts/emulator.sh'), `echo emulator.sh >> '${macRun}'`);
+    writeFileSync(join(repo, 'android/scripts/env.sh'), `echo "local $(basename "$0") SLOT_HELD=\${SLOT_HELD:-} $*" >> '${macRun}'; echo '${said}'; exit ${status}\n`);
     writeFileSync(join(repo, 'README'), 'x\n');
     git(repo, 'init', '-q', '-b', 'feat/x');
     git(repo, 'add', '.');
@@ -166,15 +171,20 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
       'import os, subprocess, sys',
       `open(${JSON.stringify(slotCalls)}, "a").write(" ".join(sys.argv[1:]) + "\\n")`,
       'cmd = sys.argv[sys.argv.index("--") + 1:]',
-      'sys.exit(subprocess.call(cmd))',
+      '# The lane granted: the first of the run\'s lanes, or for emulator-any the one the test gives (GIVE_LANE).',
+      'res = sys.argv[2]',
+      'lane = os.environ.get("GIVE_LANE") if res.endswith("-any") else res.replace("+", "|").split("|")[0]',
+      'sys.exit(subprocess.call(cmd, env=dict(os.environ, SLOT_LANE=lane)))',
     ].join('\n'), '/usr/bin/env python3');
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, MCTL: join(bin, 'mctl'), HDM_CACHE: cache };
     if (slotHeld) env.SLOT_HELD = '1';
     else delete env.SLOT_HELD;
+    delete env.SLOT_LANE;
+    if (lane) env.GIVE_LANE = lane;
     const r = spawnSync('sh', [join(repo, 'android/scripts', script), '--on', machine, ...args], { cwd: repo, env, encoding: 'utf8', timeout: 30000 });
     const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
     const left = existsSync(recordsDir) ? readdirSync(recordsDir) : [];
-    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls), head: git(repo, 'rev-parse', 'HEAD'), events: read(events), seen: read(join(dir, 'seen')), left };
+    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls), mac: read(macRun), head: git(repo, 'rev-parse', 'HEAD'), events: read(events), seen: read(join(dir, 'seen')), left };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -305,6 +315,52 @@ test('test-app.sh --on windows fails as the run on Windows fails', () => {
   const r = onLinux({ machine: 'windows', status: 1, said: 'FAIL AboutTest.shows' });
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /FAIL AboutTest\.shows/);
+});
+
+// `--on any` (2026-12-07, Overlord commission 9): slot.py's emulator-any picks the fastest free emulator lane by
+// measured speed and, for a worker's lane, holds that machine's slot too, so the run there takes no slot of its own:
+// a nested `slot.py run emulator-linux+linux` would wait for the linux slot its own run holds.
+test('test-app.sh --on any waits in emulator-any and runs on the lane it got, taking no second slot', () => {
+  for (const [lane, machine] of [['emulator-linux', 'linux'], ['emulator-windows', 'windows']]) {
+    const r = onLinux({ machine: 'any', slotHeld: false, lane, args: ['-Pa.class=x.AboutTest'] });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.slot.trim().split('\n').map((l) => l.split(' ').slice(0, 2).join(' ')), ['run emulator-any'], `${lane}: one slot.py run, no nested one`);
+    assert.match(r.out, new RegExp(`on ${machine}'s emulator`));
+    assert.match(r.mc.split('\n').find((l) => !/^\w+ (true|exit 0|echo %TEMP%)$/.test(l)), new RegExp(`^${machine} `), `${lane}: the run goes to ${machine}`);
+    assert.equal(r.mac, '', `${lane}: nothing ran on the Mac's emulator`);
+  }
+  const w = onLinux({ machine: 'any', slotHeld: false, lane: 'emulator-linux', status: 1, said: 'FAIL AboutTest.shows' });
+  assert.equal(w.status, 1, 'a failed run on the worker fails');
+});
+
+test('test-app.sh --on any on the Mac\'s lane runs the tests here, holding only the emulator slot emulator-any took', () => {
+  const r = onLinux({ machine: 'any', slotHeld: false, lane: 'emulator', args: ['-Pa.class=x.AboutTest'] });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.slot.trim().split('\n').length, 1, r.slot);
+  assert.match(r.slot, /^run emulator-any /);
+  assert.equal(r.mc, '', 'nothing went to a worker');
+  assert.equal(r.mac.trim(), 'local test-app.sh SLOT_HELD=1 -Pa.class=x.AboutTest', 'test-app.sh ran here with its arguments, inside the granted slot');
+  assert.match(r.out, /12 tests, 0 failed/);
+  const f = onLinux({ machine: 'any', slotHeld: false, lane: 'emulator', status: 1 });
+  assert.equal(f.status, 1, 'a failed run here fails');
+});
+
+test('test-core.sh --on any on the Mac\'s lane starts the emulator first (test-core.sh starts none)', () => {
+  const r = onLinux({ machine: 'any', script: 'test-core.sh', slotHeld: false, lane: 'emulator', said: 'test-core: passed' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.mac.trim().split('\n'), ['emulator.sh', 'local test-core.sh SLOT_HELD=1']);
+  const l = onLinux({ machine: 'any', script: 'test-core.sh', slotHeld: false, lane: 'emulator-linux', said: 'test-core: passed' });
+  assert.equal(l.status, 0, l.out);
+  assert.match(l.mc, /android\/scripts\/emulator\.sh .*&& .*android\/scripts\/test-core\.sh/);
+});
+
+test('test-app.sh --on any with commits not pushed waits only for the Mac\'s emulator: a worker would test origin\'s older copy', () => {
+  const r = onLinux({ machine: 'any', slotHeld: false, pushed: false, lane: 'emulator-linux' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.slot, /^run emulator /);
+  assert.match(r.out, /isn't pushed as it is: only the Mac's emulator/);
+  assert.equal(r.mc, '');
+  assert.match(r.mac, /local test-app\.sh/);
 });
 
 test('test-app.sh --on refuses a machine without a test emulator', () => {
