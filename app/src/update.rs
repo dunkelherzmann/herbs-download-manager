@@ -198,6 +198,8 @@ pub enum Failure {
     Cancelled,
     /// Checked, but it couldn't be put in place of this copy, in words.
     Replace(String),
+    /// Put in place, but this copy couldn't start the new one after quitting, in words.
+    NotRestarted(String),
     /// The network or the disk failed, in words.
     Other(String),
 }

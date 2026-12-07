@@ -378,7 +378,7 @@ fn run(install: &Install, release: &Release, progress: Arc<Progress>) -> Result<
     let file = super::block_on(super::download(&client, release, &name, &folder, progress.clone()))?;
     if !install.replaces_itself() {
         progress.step.store(super::STEP_REPLACING, Ordering::Relaxed); // both steps done
-        return replace::hand_over(&file).map(Outcome::HandedOver).map_err(Failure::Other);
+        return replace::hand_over(&file, &release.version).map(Outcome::HandedOver).map_err(Failure::Other);
     }
     if progress.cancel.load(Ordering::Relaxed) {
         let _ = std::fs::remove_dir_all(&folder);
@@ -388,7 +388,7 @@ fn run(install: &Install, release: &Release, progress: Arc<Progress>) -> Result<
     let ready = replace::prepare(install, &file).map_err(Failure::Replace)?;
     replace::swap(&ready).map_err(Failure::Replace)?;
     progress.step.store(super::STEP_RESTARTING, Ordering::Relaxed);
-    replace::restart_after_quit(&ready, std::process::id()).map_err(Failure::Replace)?;
+    replace::restart_after_quit(&ready, std::process::id()).map_err(Failure::NotRestarted)?;
     Ok(Outcome::Restart)
 }
 
@@ -400,6 +400,8 @@ fn failure_words(failure: &Failure, file: &str) -> (String, String, bool) {
         Failure::NoFile(name) => (t::NOT_DOWNLOADED.into(), fill(t::NO_FILE, &[("file", name)]), true),
         Failure::Replace(e) => (t::NOT_REPLACED.into(), unchanged(e), true),
         Failure::Other(e) => (t::NOT_DOWNLOADED.into(), unchanged(e), false),
+        // Already in place: only opening it again failed.
+        Failure::NotRestarted(e) => (t::NOT_RESTARTED.into(), fill(t::OPEN_AGAIN, &[("error", e.trim_end_matches('.'))]), false),
         Failure::Cancelled => (String::new(), String::new(), false),
     }
 }

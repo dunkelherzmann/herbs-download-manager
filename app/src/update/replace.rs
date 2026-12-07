@@ -340,7 +340,16 @@ fn wait_then_run(pid: u32, program: &Path) -> std::io::Result<std::process::Chil
 
 #[cfg(windows)]
 fn quoted(path: &Path) -> String {
-    format!("'{}'", path.display().to_string().replace('\'', "''"))
+    // PowerShell ends a single-quoted string at ' and at the typographic quotes too: each is doubled.
+    let mut out = String::from("'");
+    for c in path.display().to_string().chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
 #[cfg(windows)]
@@ -354,26 +363,39 @@ fn powershell(script: &str) -> std::io::Result<std::process::Child> {
         .spawn()
 }
 
-/// For a copy that can't replace itself on the Mac: the checked `.app` unpacked in Downloads, to move by hand.
-/// Elsewhere the checked file itself.
-pub fn hand_over(file: &Path) -> Result<PathBuf, String> {
+/// For a copy that can't replace itself on the Mac: the checked `.app` unpacked in Downloads, to move by hand. It is
+/// unpacked into a folder of its own first and never over an app already there (ditto would merge into it): a free
+/// name is "Herb's DM.app", then "Herb's DM <version>.app"; with both taken the checked zip stays. Elsewhere the
+/// checked file itself.
+pub fn hand_over(file: &Path, version: &str) -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     if file.extension().is_some_and(|e| e == "zip") {
         let folder = file.parent().ok_or(t::BAD_ARCHIVE)?;
-        let before: Vec<PathBuf> = std::fs::read_dir(folder).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-        let ok = Command::new(DITTO).arg("-x").arg("-k").arg(file).arg(folder).status().map_err(|e| e.to_string())?.success();
-        let app = std::fs::read_dir(folder)
-            .ok()
-            .and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "app") && !before.contains(p)));
-        return match (ok, app) {
+        let unpacked = folder.join(format!(".hdm-unpack-{version}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&unpacked);
+        std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
+        let ok = Command::new(DITTO).arg("-x").arg("-k").arg(file).arg(&unpacked).status().is_ok_and(|s| s.success());
+        let app = std::fs::read_dir(&unpacked).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "app")));
+        let placed = match (ok, app) {
             (true, Some(app)) => {
-                let _ = std::fs::remove_file(file);
-                Ok(app)
+                let name = app.file_name().unwrap_or_default().to_owned();
+                let stem = app.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                [folder.join(&name), folder.join(format!("{stem} {version}.app"))]
+                    .into_iter()
+                    .find(|to| !to.exists() && std::fs::rename(&app, to).is_ok())
             }
-            // An app of that name already in Downloads: the zip stays, to open by hand.
-            _ => Ok(file.to_path_buf()),
+            _ => None,
         };
+        let _ = std::fs::remove_dir_all(&unpacked);
+        return Ok(match placed {
+            Some(app) => {
+                let _ = std::fs::remove_file(file);
+                app
+            }
+            None => file.to_path_buf(),
+        });
     }
+    let _ = version;
     Ok(file.to_path_buf())
 }
 
@@ -476,6 +498,45 @@ fn untar(mut stream: impl std::io::Read, folder: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_powershell_path_doubles_every_kind_of_single_quote() {
+        let path = Path::new("C:\\Tools\\Herb\u{2019}s DM\\it's\u{2018}\u{201A}\u{201B}.exe");
+        assert_eq!(quoted(path), "'C:\\Tools\\Herb\u{2019}\u{2019}s DM\\it''s\u{2018}\u{2018}\u{201A}\u{201A}\u{201B}\u{201B}.exe'");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_checked_app_is_never_unpacked_over_one_already_in_downloads() {
+        let downloads = scratch("handover");
+        let made = scratch("handover-made");
+        std::fs::create_dir_all(made.join("X.app/Contents")).unwrap();
+        std::fs::write(made.join("X.app/Contents/new"), "new").unwrap();
+        let zip = |name: &str| {
+            let zip = downloads.join(name);
+            assert!(Command::new(DITTO).args(["-c", "-k", "--keepParent"]).arg(made.join("X.app")).arg(&zip).status().unwrap().success());
+            zip
+        };
+        std::fs::create_dir_all(downloads.join("X.app/Contents")).unwrap();
+        std::fs::write(downloads.join("X.app/Contents/old"), "old").unwrap();
+
+        // The name taken: the new app goes beside it under its version, the zip is removed.
+        let first = zip("X-0.2.40-macOS.zip");
+        assert_eq!(hand_over(&first, "0.2.40").unwrap(), downloads.join("X 0.2.40.app"));
+        assert!(downloads.join("X 0.2.40.app/Contents/new").exists());
+        assert!(!first.exists());
+        // Both names taken: the checked zip stays.
+        let second = zip("X-0.2.40-macOS-again.zip");
+        assert_eq!(hand_over(&second, "0.2.40").unwrap(), second);
+        // The app that was there is untouched, and nothing is left half unpacked.
+        assert!(downloads.join("X.app/Contents/old").exists());
+        assert!(!downloads.join("X.app/Contents/new").exists(), "nothing merged into the app already there");
+        let left: Vec<_> = std::fs::read_dir(&downloads).unwrap().flatten().map(|e| e.file_name()).filter(|n| n.to_string_lossy().starts_with(".hdm-unpack")).collect();
+        assert!(left.is_empty(), "{left:?}");
+        let _ = std::fs::remove_dir_all(&downloads);
+        let _ = std::fs::remove_dir_all(&made);
+    }
 
     /// A tar entry as GNU tar writes it.
     fn entry(name: &str, body: &[u8], kind: u8) -> Vec<u8> {
