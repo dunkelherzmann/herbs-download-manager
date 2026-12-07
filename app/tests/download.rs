@@ -10,7 +10,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotResults};
 use hdm_app::main_window::MainWindow;
 use hdm_app::system::System;
-use hdm_app::text::download as t;
+use hdm_app::text::{text, text_with};
 use hdm_app::windows::download::{DownloadWindow, Tab};
 
 /// The window on its own, as its viewport draws it.
@@ -44,7 +44,17 @@ fn alone(fake: &Fake, id: u64, tab: Tab, theme: Theme) -> Harness<'static, Alone
     h
 }
 
+/// Pictures the window in light and dark, then both again in Spanish (NAME_es), where the longer words must fit and
+/// overlap nothing.
 fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'_, Alone>)) {
+    for (language, words) in [(None, ""), (Some("es"), "_es")] {
+        hd_core::language::set_for_this_thread(language);
+        both_in(&format!("{name}{words}"), tab, results, &setup);
+    }
+    hd_core::language::set_for_this_thread(None);
+}
+
+fn both_in(name: &str, tab: Tab, results: &mut SnapshotResults, setup: &impl Fn(&mut Harness<'_, Alone>)) {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = alone(&Fake::with(sample()), 1, tab, theme);
         setup(&mut h);
@@ -70,24 +80,24 @@ fn each_tab_is_pictured_in_light_and_dark() {
         h.run_steps(2);
     });
     both("options_set", Tab::Options, &mut results, |h| {
-        h.get_by_label(t::LIMIT_TO).click();
+        h.get_by_label(&text("desktop.download.limitTo")).click();
         h.run_steps(2);
-        h.get_by_label(t::CHECKSUM_VALUE).click();
+        h.get_by_label(&text("desktop.download.checksumValue")).click();
         h.run_steps(1);
-        h.get_by_label(t::CHECKSUM_VALUE).type_text(&"ab".repeat(32));
+        h.get_by_label(&text("desktop.download.checksumValue")).type_text(&"ab".repeat(32));
         h.run_steps(2);
-        h.get_by_label(t::LIMIT_TO).focus();
+        h.get_by_label(&text("desktop.download.limitTo")).focus();
         h.run_steps(2);
     });
     both("mirrors_hover", Tab::Mirrors, &mut results, |h| {
-        h.get_by_label("https://example.org/files/ubuntu-24.04-desktop-amd64.iso (main link)").click();
+        h.get_by_label(&text_with("desktop.download.mainLink", &[("url", "https://example.org/files/ubuntu-24.04-desktop-amd64.iso")])).click();
         h.run_steps(2);
-        h.get_by_role_and_label(Role::Button, t::MAKE_MAIN).hover();
+        h.get_by_role_and_label(Role::Button, &text("desktop.download.makeMain")).hover();
         h.run_steps(4);
     });
     both("options", Tab::Options, &mut results, |_| {});
     both("hover_bar", Tab::Info, &mut results, |h| {
-        h.get_by_label(t::BAR).hover();
+        h.get_by_label(&text("desktop.download.bar")).hover();
         h.run_steps(4);
     });
 }
@@ -96,7 +106,7 @@ fn each_tab_is_pictured_in_light_and_dark() {
 fn info_shows_the_size_in_bytes_and_not_yet_finished() {
     let h = alone(&Fake::with(sample()), 1, Tab::Info, Theme::Light);
     h.get_by_label("5.9 GB (5,900,000,000 bytes)");
-    h.get_by_label(t::NOT_YET);
+    h.get_by_label(&text("desktop.download.notYet"));
     h.get_by_label("https://example.org/files/ubuntu-24.04-desktop-amd64.iso");
     h.get_by_label("47%");
 }
@@ -106,16 +116,16 @@ fn pause_resume_and_the_connection_buttons_reach_the_engine() {
     let fake = Fake::with(sample());
     let mut h = alone(&fake, 1, Tab::Connections, Theme::Light);
     h.get_by_label("2 of 8 connections in use");
-    h.get_by_role_and_label(Role::Button, t::ADD_CONNECTION).click();
+    h.get_by_role_and_label(Role::Button, &text("desktop.download.addConnection")).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, t::REMOVE_CONNECTION).click();
+    h.get_by_role_and_label(Role::Button, &text("desktop.download.removeConnection")).click();
     h.run_steps(2);
     assert_eq!(fake.calls(), ["set_connections 1 9", "set_connections 1 7"]);
     // The paused download: Resume.
     let mut h = alone(&fake, 3, Tab::Info, Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::RESUME);
-    assert!(h.query_by_label(t::PAUSE).is_none());
-    h.get_by_role_and_label(Role::Button, t::CLOSE).click();
+    h.get_by_role_and_label(Role::Button, &text("desktop.download.resume"));
+    assert!(h.query_by_label(&text("desktop.download.pause")).is_none());
+    h.get_by_role_and_label(Role::Button, &text("desktop.download.close")).click();
     h.run_steps(2);
 }
 
@@ -123,14 +133,14 @@ fn pause_resume_and_the_connection_buttons_reach_the_engine() {
 fn make_main_link_and_remove_are_dimmed_for_the_main_link_and_act_on_a_mirror() {
     let fake = Fake::with(sample());
     let mut h = alone(&fake, 1, Tab::Mirrors, Theme::Light);
-    assert!(h.get_by_role_and_label(Role::Button, t::MAKE_MAIN).accesskit_node().is_disabled(), "nothing selected");
-    h.get_by_label("https://example.org/files/ubuntu-24.04-desktop-amd64.iso (main link)").click();
+    assert!(h.get_by_role_and_label(Role::Button, &text("desktop.download.makeMain")).accesskit_node().is_disabled(), "nothing selected");
+    h.get_by_label(&text_with("desktop.download.mainLink", &[("url", "https://example.org/files/ubuntu-24.04-desktop-amd64.iso")])).click();
     h.run_steps(2);
-    assert!(h.get_by_role_and_label(Role::Button, t::MAKE_MAIN).accesskit_node().is_disabled(), "the main link");
-    assert!(h.get_by_role_and_label(Role::Button, t::REMOVE).accesskit_node().is_disabled());
+    assert!(h.get_by_role_and_label(Role::Button, &text("desktop.download.makeMain")).accesskit_node().is_disabled(), "the main link");
+    assert!(h.get_by_role_and_label(Role::Button, &text("desktop.download.remove")).accesskit_node().is_disabled());
     h.get_by_label("https://mirror.example.net/files/ubuntu-24.04-desktop-amd64.iso").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, t::MAKE_MAIN).click();
+    h.get_by_role_and_label(Role::Button, &text("desktop.download.makeMain")).click();
     h.run_steps(2);
     h.get_by_label("Use https://old.example.com/files/ubuntu-24.04-desktop-amd64.iso").click();
     h.run_steps(2);
@@ -147,14 +157,14 @@ fn make_main_link_and_remove_are_dimmed_for_the_main_link_and_act_on_a_mirror() 
 fn options_set_the_speed_limit_and_a_pasted_checksum_picks_its_kind() {
     let fake = Fake::with(sample());
     let mut h = alone(&fake, 1, Tab::Options, Theme::Light);
-    h.get_by_label(t::LIMIT_TO).click();
+    h.get_by_label(&text("desktop.download.limitTo")).click();
     h.run_steps(2);
-    h.get_by_label(t::CHECKSUM_VALUE).click();
+    h.get_by_label(&text("desktop.download.checksumValue")).click();
     h.run_steps(1);
-    h.get_by_label(t::CHECKSUM_VALUE).type_text(&"ab".repeat(32));
+    h.get_by_label(&text("desktop.download.checksumValue")).type_text(&"ab".repeat(32));
     h.run_steps(2);
     assert_eq!(fake.calls(), ["set_speed_limit 1 Some(500000)", "set_checksum 1 Some(\"SHA-256\")"]);
-    h.get_by_label(t::CHECKSUM_NOTE);
+    h.get_by_label(&text("desktop.download.checksumNote"));
 }
 
 #[test]

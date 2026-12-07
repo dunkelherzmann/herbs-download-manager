@@ -15,11 +15,15 @@ use super::Action;
 use crate::commands::Command;
 use crate::engine::Engine;
 use crate::system::System;
-use crate::text::{download as t, fill};
+use crate::text::{plural, text, text_with};
 use crate::{segments_bar, theme, widgets};
 
 pub const SIZE: egui::Vec2 = vec2(680.0, 470.0);
 const REFRESH: Duration = Duration::from_millis(500);
+/// Between the numbers under the bar, and the speed units: the same in every language.
+const SEPARATOR: &str = " · ";
+const KB: &str = "KB/s";
+const MB: &str = "MB/s";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -33,21 +37,21 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [Tab; 4] = [Tab::Info, Tab::Connections, Tab::Mirrors, Tab::Options];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Tab::Info => t::INFO,
-            Tab::Connections => t::CONNECTIONS,
-            Tab::Mirrors => t::MIRRORS,
-            Tab::Options => t::OPTIONS,
+            Tab::Info => text("desktop.download.info"),
+            Tab::Connections => text("desktop.download.connections"),
+            Tab::Mirrors => text("desktop.download.mirrors"),
+            Tab::Options => text("desktop.download.options"),
         }
     }
 
-    fn hover(self) -> &'static str {
+    fn hover(self) -> String {
         match self {
-            Tab::Info => t::INFO_HOVER,
-            Tab::Connections => t::CONNECTIONS_HOVER,
-            Tab::Mirrors => t::MIRRORS_HOVER,
-            Tab::Options => t::OPTIONS_HOVER,
+            Tab::Info => text("desktop.download.info.hover"),
+            Tab::Connections => text("desktop.download.connections.hover"),
+            Tab::Mirrors => text("desktop.download.mirrors.hover"),
+            Tab::Options => text("desktop.download.options.hover"),
         }
     }
 }
@@ -94,7 +98,7 @@ impl DownloadWindow {
             limit_mb,
             algorithm: checksum.as_ref().map(|c| c.algorithm),
             checksum_text: checksum.as_ref().map(|c| c.value.clone()).unwrap_or_default(),
-            checksum_note: if checksum.is_some() { t::CHECKSUM_NOTE.into() } else { String::new() },
+            checksum_note: if checksum.is_some() { text("desktop.download.checksumNote") } else { String::new() },
             now: Box::new(|| chrono::Utc::now().timestamp()),
         }
     }
@@ -132,8 +136,8 @@ impl DownloadWindow {
         // The bar.
         let (rect, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
         segments_bar::paint(ui.painter(), rect, r, &d.segments, segments_bar::Colors::of(ui));
-        bar.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, t::BAR));
-        bar.on_hover_text(t::BAR_HOVER);
+        bar.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &text("desktop.download.bar")));
+        bar.on_hover_text(&text("desktop.download.bar.hover"));
         ui.add_space(8.0);
         // The percent, the numbers, Pause or Resume and Close.
         ui.horizontal(|ui| {
@@ -147,25 +151,25 @@ impl DownloadWindow {
             let numbers = [
                 format::size_text(r.downloaded, r.size, finished),
                 format::speed_text(r.speed),
-                if left.is_empty() { String::new() } else { fill(t::LEFT, &[("time", &left)]) },
+                if left.is_empty() { String::new() } else { text_with("desktop.download.left", &[("time", &left)]) },
             ]
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
-            .join(t::SEPARATOR);
+            .join(SEPARATOR);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::button(ui, t::CLOSE).on_hover_text(t::CLOSE_HOVER).clicked() {
+                if widgets::button(ui, &text("desktop.download.close")).on_hover_text(&text("desktop.download.close.hover")).clicked() {
                     action = Some(Action::Close);
                 }
                 let running = r.status.is_running();
                 let (label, hover) = if running {
-                    (t::PAUSE, fill(t::PAUSE_HOVER, &[("key", &Command::Pause.key_text(self.system))]))
+                    (&text("desktop.download.pause"), text_with("desktop.download.pause.hover", &[("key", &Command::Pause.key_text(self.system))]))
                 } else {
-                    (t::RESUME, fill(t::RESUME_HOVER, &[("key", &Command::Resume.key_text(self.system))]))
+                    (&text("desktop.download.resume"), text_with("desktop.download.resume.hover", &[("key", &Command::Resume.key_text(self.system))]))
                 };
                 let can = running || matches!(r.status, Status::Waiting | Status::Paused | Status::Failed(_));
                 let toggle = ui.add_enabled(can, Button::new(label).min_size(widgets::BUTTON_SIZE));
-                let why = fill(t::DIMMED, &[("hover", &hover), ("why", t::FINISHED_WHY)]);
+                let why = text_with("desktop.download.dimmed", &[("hover", &hover), ("why", &text("desktop.download.finishedWhy"))]);
                 if toggle.on_hover_text(hover).on_disabled_hover_text(why).clicked() {
                     action = Some(if running { Action::Pause(self.id) } else { Action::Resume(self.id) });
                 }
@@ -207,23 +211,23 @@ impl DownloadWindow {
         let r = &d.row;
         let finished = r.status == Status::Finished;
         let size = match r.size {
-            Some(s) => fill(t::SIZE_BYTES, &[("size", &format::bytes(s)), ("bytes", &grouped(s))]),
-            None => t::UNKNOWN.into(),
+            Some(s) => text_with("desktop.download.sizeBytes", &[("size", &format::bytes(s)), ("bytes", &grouped(s))]),
+            None => text("desktop.download.unknown"),
         };
         let checksum = d.verified.clone().unwrap_or_else(|| match &d.checksum {
-            Some(c) => fill(t::CHECKSUM_SET, &[("kind", c.algorithm.name())]),
-            None => t::NO_CHECKSUM.into(),
+            Some(c) => text_with("desktop.download.checksumSet", &[("kind", c.algorithm.name())]),
+            None => text("desktop.download.noChecksum"),
         });
         let now = (self.now)();
         let added = crate::list::date_text(Some(r.added), now);
         let rows: [(&str, String, bool); 7] = [
-            (t::LINK, r.url.clone(), false),
-            (t::FOLDER, crate::list::tilde(&r.folder, crate::list::home().as_deref()), false),
-            (t::SIZE, size, false),
-            (t::RESUMABLE, if r.resumable { t::YES.into() } else { t::NO_RESUME.into() }, false),
-            (t::ADDED, added, false),
-            (t::FINISHED, if finished { crate::list::date_text(r.finished, now) } else { t::NOT_YET.into() }, !finished),
-            (t::CHECKSUM, checksum, d.checksum.is_none() && d.verified.is_none()),
+            (&text("desktop.download.link"), r.url.clone(), false),
+            (&text("desktop.download.folder"), crate::list::tilde(&r.folder, crate::list::home().as_deref()), false),
+            (&text("desktop.download.size"), size, false),
+            (&text("desktop.download.resumable"), if r.resumable { text("desktop.download.yes") } else { text("desktop.download.noResume") }, false),
+            (&text("desktop.download.added"), added, false),
+            (&text("desktop.download.finished"), if finished { crate::list::date_text(r.finished, now) } else { text("desktop.download.notYet") }, !finished),
+            (&text("desktop.download.checksum"), checksum, d.checksum.is_none() && d.verified.is_none()),
         ];
         let secondary = theme::of(ui).secondary;
         egui::Grid::new("info").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
@@ -250,12 +254,12 @@ impl DownloadWindow {
             .collect();
         let height = ui.available_height() - 40.0;
         widgets::framed(ui, height, |ui| {
-            text_table(ui, "connections", &[t::SOURCE, t::RANGE, t::DOWNLOADED, t::SPEED, t::STATE], &[0.24, 0.24, 0.15, 0.13, 0.0], &rows);
+            text_table(ui, "connections", &[&text("desktop.download.source"), &text("desktop.download.range"), &text("desktop.download.downloaded"), &text("desktop.download.speed"), &text("desktop.download.state")], &[0.24, 0.24, 0.15, 0.13, 0.0], &rows);
             if rows.is_empty() {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.add_space(6.0);
-                    widgets::dim(ui, t::NO_CONNECTIONS);
+                    widgets::dim(ui, &text("desktop.download.noConnections"));
                 });
             }
         });
@@ -263,21 +267,21 @@ impl DownloadWindow {
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let n = r.allowed_connections;
             let plus = ui.add_enabled(!finished && n < 32, Button::new(RichText::new("+").size(17.0)).min_size(vec2(28.0, 24.0)));
-            plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n < 32, t::ADD_CONNECTION));
-            let plus_why = if finished { t::FINISHED_WHY } else { t::AT_MOST };
-            if plus.on_hover_text(t::ADD_CONNECTION).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::ADD_CONNECTION), ("why", plus_why)])).clicked() {
+            plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n < 32, &text("desktop.download.addConnection")));
+            let plus_why = if finished { &text("desktop.download.finishedWhy") } else { &text("desktop.download.atMost") };
+            if plus.on_hover_text(&text("desktop.download.addConnection")).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &text("desktop.download.addConnection")), ("why", plus_why)])).clicked() {
                 self.engine.set_connections(self.id, (n + 1).min(32));
                 self.read_at = None;
             }
             let minus = ui.add_enabled(!finished && n > 1, Button::new(RichText::new("−").size(17.0)).min_size(vec2(28.0, 24.0)));
-            minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n > 1, t::REMOVE_CONNECTION));
-            let minus_why = if finished { t::FINISHED_WHY } else { t::AT_LEAST };
-            if minus.on_hover_text(t::REMOVE_CONNECTION).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::REMOVE_CONNECTION), ("why", minus_why)])).clicked() {
+            minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n > 1, &text("desktop.download.removeConnection")));
+            let minus_why = if finished { &text("desktop.download.finishedWhy") } else { &text("desktop.download.atLeast") };
+            if minus.on_hover_text(&text("desktop.download.removeConnection")).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &text("desktop.download.removeConnection")), ("why", minus_why)])).clicked() {
                 self.engine.set_connections(self.id, n.saturating_sub(1).max(1));
                 self.read_at = None;
             }
             ui.add_space(6.0);
-            widgets::dim(ui, fill(t::IN_USE, &[("n", &r.active_connections.to_string()), ("total", &n.to_string())]));
+            widgets::dim(ui, plural("desktop.download.inUse", n as u64, &[("active", &r.active_connections.to_string())]));
         });
     }
 
@@ -309,7 +313,7 @@ impl DownloadWindow {
                 .column(Column::exact(width * 0.12))
                 .column(Column::remainder())
                 .header(24.0, |mut h| {
-                    for title in ["", t::ADDRESS, t::STATE, t::CONNECTIONS, t::SPEED, t::SERVED] {
+                    for title in ["", &text("desktop.download.address"), &text("desktop.download.state"), &text("desktop.download.connections"), &text("desktop.download.speed"), &text("desktop.download.served")] {
                         h.col(|ui| {
                             band = band.union(ui.max_rect());
                             ui.add_space(4.0);
@@ -325,16 +329,16 @@ impl DownloadWindow {
                             row.set_selected(selected);
                             row.col(|ui| {
                                 let mut on = s.enabled;
-                                let hover = if s.enabled { t::SOURCE_ON_HOVER } else { t::SOURCE_OFF_HOVER };
+                                let hover = if s.enabled { &text("desktop.download.sourceOn.hover") } else { &text("desktop.download.sourceOff.hover") };
                                 let tick = ui.add(widgets::Tick::new(&mut on, ""));
-                                tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, fill(t::SOURCE_ON, &[("url", &s.url)])));
+                                tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, text_with("desktop.download.use", &[("url", &s.url)])));
                                 if tick.on_hover_text(hover).changed() {
                                     self.engine.set_source_enabled(self.id, &s.url, on);
                                     self.read_at = None;
                                 }
                             });
                             row.col(|ui| {
-                                let text = if s.url == main { format!("{}{}", s.url, t::MAIN_LINK) } else { s.url.clone() };
+                                let text = if s.url == main { text_with("desktop.download.mainLink", &[("url", &s.url)]) } else { s.url.clone() };
                                 ui.add(egui::Label::new(&text).truncate().selectable(false)).on_hover_text(&s.url);
                             });
                             row.col(|ui| {
@@ -358,13 +362,13 @@ impl DownloadWindow {
                             response.context_menu(|ui| {
                                 crate::main_window::menu_style(ui);
                                 let mirror = s.url != main;
-                                if ui.button(t::COPY_LINK).clicked() {
+                                if ui.button(&text("desktop.download.copyLink")).clicked() {
                                     menu = Some(("copy", s.url.clone()));
                                 }
-                                if ui.add_enabled(mirror, Button::new(t::MAKE_MAIN)).clicked() {
+                                if ui.add_enabled(mirror, Button::new(&text("desktop.download.makeMain"))).clicked() {
                                     menu = Some(("main", s.url.clone()));
                                 }
-                                if ui.add_enabled(mirror, Button::new(t::REMOVE)).clicked() {
+                                if ui.add_enabled(mirror, Button::new(&text("desktop.download.remove"))).clicked() {
                                     menu = Some(("remove", s.url.clone()));
                                 }
                             });
@@ -379,23 +383,23 @@ impl DownloadWindow {
         }
         let selected = self.selected_source.clone().filter(|u| d.sources.iter().any(|s| &s.url == u));
         let mirror = selected.as_ref().is_some_and(|u| u != &main);
-        let why = if selected.is_none() { t::NONE_SELECTED } else { t::IS_MAIN };
+        let why = if selected.is_none() { &text("desktop.download.noneSelected") } else { &text("desktop.download.isMain") };
         ui.horizontal(|ui| {
             let key = Command::AddMirror.key_text(self.system);
-            if widgets::button(ui, t::ADD_MIRROR).on_hover_text(fill(t::ADD_MIRROR_HOVER, &[("key", &key)])).clicked() {
+            if widgets::button(ui, &text("desktop.download.addMirror")).on_hover_text(text_with("desktop.download.addMirror.hover", &[("key", &key)])).clicked() {
                 action = Some(Action::AddMirror(self.id));
             }
-            let copy_hover = fill(t::COPY_LINK_HOVER, &[("key", &Command::Copy.key_text(self.system))]);
-            let copy = ui.add_enabled(selected.is_some(), Button::new(t::COPY_LINK).min_size(widgets::BUTTON_SIZE));
-            if copy.on_hover_text(&copy_hover).on_disabled_hover_text(fill(t::DIMMED, &[("hover", &copy_hover), ("why", t::NONE_SELECTED)])).clicked() {
+            let copy_hover = text_with("desktop.download.copyLink.hover", &[("key", &Command::Copy.key_text(self.system))]);
+            let copy = ui.add_enabled(selected.is_some(), Button::new(&text("desktop.download.copyLink")).min_size(widgets::BUTTON_SIZE));
+            if copy.on_hover_text(&copy_hover).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &copy_hover), ("why", &text("desktop.download.noneSelected"))])).clicked() {
                 menu = selected.clone().map(|u| ("copy", u));
             }
-            let make = ui.add_enabled(mirror, Button::new(t::MAKE_MAIN).min_size(widgets::BUTTON_SIZE));
-            if make.on_hover_text(t::MAKE_MAIN_HOVER).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::MAKE_MAIN_HOVER), ("why", why)])).clicked() {
+            let make = ui.add_enabled(mirror, Button::new(&text("desktop.download.makeMain")).min_size(widgets::BUTTON_SIZE));
+            if make.on_hover_text(&text("desktop.download.makeMain.hover")).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &text("desktop.download.makeMain.hover")), ("why", why)])).clicked() {
                 menu = selected.clone().map(|u| ("main", u));
             }
-            let remove = ui.add_enabled(mirror, Button::new(t::REMOVE).min_size(widgets::BUTTON_SIZE));
-            if remove.on_hover_text(t::REMOVE_HOVER).on_disabled_hover_text(fill(t::DIMMED, &[("hover", t::REMOVE_HOVER), ("why", why)])).clicked() {
+            let remove = ui.add_enabled(mirror, Button::new(&text("desktop.download.remove")).min_size(widgets::BUTTON_SIZE));
+            if remove.on_hover_text(&text("desktop.download.remove.hover")).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &text("desktop.download.remove.hover")), ("why", why)])).clicked() {
                 menu = selected.clone().map(|u| ("remove", u));
             }
         });
@@ -423,7 +427,7 @@ impl DownloadWindow {
         let finished = d.row.status == Status::Finished;
         let label_color = ui.visuals().text_color();
         egui::Grid::new("options").num_columns(2).spacing(vec2(10.0, 10.0)).show(ui, |ui| {
-            widgets::form_label_in(ui, t::CONNECTIONS_LABEL, 110.0, label_color);
+            widgets::form_label_in(ui, &text("desktop.download.connectionsLabel"), 110.0, label_color);
             let before = d.row.allowed_connections.clamp(1, 32);
             let mut n = before;
             ui.add_enabled_ui(!finished, |ui| {
@@ -433,8 +437,8 @@ impl DownloadWindow {
                     }
                 })
                 .response
-                .on_hover_text(t::CONNECTIONS_FIELD_HOVER)
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !finished, t::CONNECTIONS));
+                .on_hover_text(&text("desktop.download.connectionsField.hover"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !finished, &text("desktop.download.connections")));
             });
             if n != before {
                 self.engine.set_connections(self.id, n);
@@ -442,22 +446,22 @@ impl DownloadWindow {
             }
             ui.end_row();
 
-            widgets::form_label_in(ui, t::SPEED_LIMIT, 110.0, label_color);
+            widgets::form_label_in(ui, &text("desktop.download.speedLimit"), 110.0, label_color);
             ui.add_enabled_ui(!finished, |ui| {
                 ui.horizontal(|ui| {
-                    let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, t::LIMIT_TO)).on_hover_text(t::LIMIT_TO_HOVER).changed();
+                    let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, &text("desktop.download.limitTo"))).on_hover_text(&text("desktop.download.limitTo.hover")).changed();
                     ui.add_enabled_ui(self.limit_on, |ui| {
                         let edit = egui::TextEdit::singleline(&mut self.limit_text).desired_width(70.0);
-                        changed |= widgets::field(ui, edit, t::LIMIT_FIELD).on_hover_text(t::LIMIT_FIELD_HOVER).changed();
-                        let unit = if self.limit_mb { t::MB } else { t::KB };
+                        changed |= widgets::field(ui, edit, &text("desktop.download.limitField")).on_hover_text(&text("desktop.download.limitField.hover")).changed();
+                        let unit = if self.limit_mb { MB } else { KB };
                         let before = self.limit_mb;
                         egui::ComboBox::from_id_salt("unit").icon(crate::widgets::chevron).selected_text(unit).width(70.0).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.limit_mb, false, t::KB);
-                            ui.selectable_value(&mut self.limit_mb, true, t::MB);
+                            ui.selectable_value(&mut self.limit_mb, false, KB);
+                            ui.selectable_value(&mut self.limit_mb, true, MB);
                         })
                         .response
-                        .on_hover_text(t::LIMIT_UNIT_HOVER)
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::LIMIT_UNIT));
+                        .on_hover_text(&text("desktop.download.limitUnit.hover"))
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &text("desktop.download.limitUnit")));
                         changed |= before != self.limit_mb;
                     });
                     if changed {
@@ -467,19 +471,19 @@ impl DownloadWindow {
             });
             ui.end_row();
 
-            widgets::form_label_in(ui, t::CHECKSUM, 110.0, label_color);
+            widgets::form_label_in(ui, &text("desktop.download.checksum"), 110.0, label_color);
             ui.horizontal(|ui| {
                 let before = self.algorithm;
-                let shown = self.algorithm.map(|a| a.name()).unwrap_or(t::NO_CHECKSUM);
+                let shown = self.algorithm.map(|a| a.name().to_string()).unwrap_or_else(|| text("desktop.download.noChecksum"));
                 egui::ComboBox::from_id_salt("algorithm").icon(crate::widgets::chevron).selected_text(shown).width(90.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.algorithm, None, t::NO_CHECKSUM);
+                    ui.selectable_value(&mut self.algorithm, None, &text("desktop.download.noChecksum"));
                     for a in Algorithm::ALL {
                         ui.selectable_value(&mut self.algorithm, Some(a), a.name());
                     }
                 })
                 .response
-                .on_hover_text(t::CHECKSUM_KIND_HOVER)
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::CHECKSUM_KIND));
+                .on_hover_text(&text("desktop.download.checksumKind.hover"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &text("desktop.download.checksumKind")));
                 // A long value ends in "…" while the field doesn't have the keys, not cut through a letter.
                 let id = ui.make_persistent_id("checksum value");
                 let focused = ui.memory(|m| m.has_focus(id));
@@ -493,10 +497,10 @@ impl DownloadWindow {
                 };
                 let edit = egui::TextEdit::singleline(&mut self.checksum_text)
                     .id(id)
-                    .hint_text(t::CHECKSUM_VALUE_HINT)
+                    .hint_text(&text("desktop.download.checksumValue.hint"))
                     .desired_width(f32::INFINITY)
                     .layouter(&mut layouter);
-                let value = widgets::field(ui, edit, t::CHECKSUM_VALUE).on_hover_text(t::CHECKSUM_VALUE_HOVER);
+                let value = widgets::field(ui, edit, &text("desktop.download.checksumValue")).on_hover_text(&text("desktop.download.checksumValue.hover"));
                 if value.changed() {
                     self.apply_checksum(true);
                 } else if before != self.algorithm {
@@ -522,19 +526,19 @@ impl DownloadWindow {
 
     /// The checksum as typed: a pasted value picks its kind by its length (§6).
     fn apply_checksum(&mut self, guess: bool) {
-        let text = self.checksum_text.trim().to_string();
-        if guess && let Some(a) = Algorithm::of_value(&text) {
+        let typed = self.checksum_text.trim().to_string();
+        if guess && let Some(a) = Algorithm::of_value(&typed) {
             self.algorithm = Some(a);
         }
-        match self.algorithm.filter(|_| !text.is_empty()) {
+        match self.algorithm.filter(|_| !typed.is_empty()) {
             None => {
                 self.engine.set_checksum(self.id, None);
                 self.checksum_note.clear();
             }
-            Some(a) => match Checksum::new(a, &text) {
+            Some(a) => match Checksum::new(a, &typed) {
                 Ok(c) => {
                     self.engine.set_checksum(self.id, Some(c));
-                    self.checksum_note = t::CHECKSUM_NOTE.into();
+                    self.checksum_note = text("desktop.download.checksumNote");
                 }
                 Err(e) => self.checksum_note = e,
             },
@@ -623,13 +627,14 @@ fn host(url: &str) -> String {
     url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or(url).to_string()
 }
 
-/// 6114656256 → "6,114,656,256".
+/// 6114656256 → "6,114,656,256", with the language's thousands mark.
 pub fn grouped(n: u64) -> String {
+    let mark = text("desktop.download.thousands");
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i) % 3 == 0 {
-            out.push(',');
+            out.push_str(&mark);
         }
         out.push(c);
     }
