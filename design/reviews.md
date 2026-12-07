@@ -86,3 +86,4 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ f73794b2
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ 0cb22750+changes
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ 494237e4+changes
+- 2026-12-07 · pelican features: Settings in six pages, updates, retry, sites list (design/desktop/pelican-features @ 66db5b06) · Overlord APPROVED · @ 66db5b06 · Settings pages approved by name (six groups no longer fit one column; same rows, standard paged settings). Change: Queue > Failed downloads 'Retries' reads like Connections' 'Retries per source': label it 'Retry up to' with 'times' after the menu. Immutable releases wait for Herbert.

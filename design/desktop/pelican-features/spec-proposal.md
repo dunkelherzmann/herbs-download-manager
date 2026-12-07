@@ -18,7 +18,7 @@ Settings ▸ Queue gains a **Failed downloads** group under the Scheduler:
 | Id | Setting | Default | Range |
 |---|---|---|---|
 | Q5 | Retry failed downloads | Off | |
-| Q6 | Retries | 3 | 1–10 |
+| Q6 | Retry up to … times | 3 | 1–10 |
 | Q7 | Wait between retries | 5 minutes | 1, 2, 5, 10, 15, 30 or 60 minutes |
 
 - When the queue is done (§11.1) and Q5 is on, the downloads that failed **for a reason that may pass** wait Q7, then

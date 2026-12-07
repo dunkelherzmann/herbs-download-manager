@@ -266,13 +266,14 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         row("When the queue is done:", lambda yy: popup(p, fx, yy, 160, "Do nothing"))
         head("Failed downloads")
         row("", lambda yy: checkbox(p, fx, yy + 5, on, "Retry failed downloads"), 18, "retry")
-        row("Retries:", lambda yy: (popup if on else popup_dim)(p, fx, yy, 70, "3"), dim=not on)
+        row("Retry up to:", lambda yy: ((popup if on else popup_dim)(p, fx, yy, 70, "3"),
+                                        p.t(fx + 80, yy + 16, "times", 13, None if on else c["faint"])), dim=not on)
         row("Wait between retries:", lambda yy: (popup if on else popup_dim)(p, fx, yy, 120, "5 minutes"),
             key="wait", dim=not on)
         p.badge("P4", fx + 20 + tw("Retry failed downloads") + 22, ys["retry"] + 12)
         if tips and on:
             tip_in(p, fx, ys["retry"] + 22, "When the queue is done, downloads that failed for a reason that may "
-                   "pass (the network, a busy server) go back in the queue, up to the number of retries set below",
+                   "pass (the network, a busy server) go back in the queue, up to the number of times set below",
                    x, w, 400)
         elif tips:
             tip_in(p, fx + 130, 0, "Wait between retries: how long after the queue is done the failed "
