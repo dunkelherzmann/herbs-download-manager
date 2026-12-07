@@ -30,10 +30,10 @@
   - [ ] Android
 - [ ] **Windows: part files aren't sparse** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The part file is set to its full size, then the second connection writes at the halfway mark; NTFS fills everything before that write with zeros, so a 20 GB download sits at 0% while the disk writes 10 GB of zeros. Fix: mark large part files sparse, and clear the mark at the finish.
   - [ ] Windows
-- [ ] **Lifting a speed limit doesn't wake connections already sleeping** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `take()` (core/src/limit.rs) returns a wait fixed when it was called, and the connection sleeps it out; changing the rate resets only the budget. At a 1 KB/s limit, 8 connections with 16 KB chunks build minutes of waiting that outlast removing the limit. Fix: wake sleeping connections when the rate changes and count their wait again at the new rate.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [ ] **Lifting a speed limit doesn't wake connections already sleeping** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `take()` (core/src/limit.rs) returns a wait fixed when it was called, and the connection sleeps it out; changing the rate resets only the budget. At a 1 KB/s limit, 8 connections with 16 KB chunks build minutes of waiting that outlast removing the limit. Fix: wake sleeping connections when the rate changes and count their wait again at the new rate. **Fixed:** a connection waiting under a limit wakes when it changes and waits only for what it still owes, at the new rate (nothing once lifted). #PR
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
   - [ ] Android
 - [ ] **Failures are silent** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Desktop: only a finished download is announced, one notification per file, so Add Links with 200 files gives 200 notifications and a download that fails while the window is hidden gives none. Android: only finished downloads are announced, and the group has no summary, so Android mutes some; notification permission is asked once ever, and a "Don't allow" leaves no message and no way back. Fix: one summary of finished and failed per batch; failed downloads announced; on Android a group summary and a way to the system's notification settings when they are off.
   - [ ] Mac

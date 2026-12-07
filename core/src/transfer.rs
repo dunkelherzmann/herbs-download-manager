@@ -1535,15 +1535,10 @@ impl Job {
                 Ok(Ok(Some(bytes))) => {
                     stat.received.fetch_add(bytes.len() as u64, Ordering::SeqCst);
                     buf.extend_from_slice(&bytes);
-                    let wait = self
-                        .limits
-                        .iter()
-                        .map(|l| l.take(bytes.len()))
-                        .max()
-                        .unwrap_or_default();
-                    if !wait.is_zero() {
+                    if !self.limits.is_empty() {
+                        // Woken early when a limit is lifted or raised (crate::limit::pay).
                         tokio::select! {
-                            _ = tokio::time::sleep(wait) => {}
+                            _ = crate::limit::pay(&self.limits, bytes.len()) => {}
                             _ = stopped_ref(&mut stop) => {
                                 self.flush(id, &source, &mut buf)?;
                                 return Err(Problem::Stopped);
