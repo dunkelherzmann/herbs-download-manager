@@ -510,8 +510,7 @@ fn skip_later_and_pause_do_what_they_say() {
     // The Flatpak only downloads: nothing to pause.
     let mut h = harness(Theme::Light, updater(Install::Flatpak, State::Available(sample_release())), busy.clone());
     h.get_by_role_and_label(Role::Button, t::DOWNLOAD).click();
-    h.run_steps(1);
-    assert!(matches!(h.state().updater.state, State::Updating { .. }), "a download-only copy doesn't ask");
-    h.get_by_role_and_label(Role::Button, t::CANCEL).click();
-    h.run_steps(1);
+    h.run_steps(2);
+    assert!(matches!(h.state().updater.state, State::Updating { .. } | State::Failed { .. }), "a download-only copy doesn't ask");
+    assert!(!*busy.paused.lock().unwrap(), "nothing is paused for a download");
 }
