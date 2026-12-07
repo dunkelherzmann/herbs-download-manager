@@ -46,6 +46,10 @@ cat >"$PS1" <<PS
 \$work = Join-Path \$env:TEMP ("hdm-extension-" + [guid]::NewGuid())
 New-Item -ItemType Directory \$work | Out-Null
 tar -xf \$tar -C \$work
+# A failed unpack stops here, before the folder is emptied.
+if (\$LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path \$work 'extension\\manifest.json'))) {
+    "windows: FAILED to unpack the extension"; Remove-Item -Recurse -Force \$work -ErrorAction SilentlyContinue; exit 1
+}
 \$there = \$null
 \$m = Join-Path \$dest 'manifest.json'
 if (Test-Path \$m) { try { \$there = (Get-Content -Raw \$m | ConvertFrom-Json).version } catch {} }

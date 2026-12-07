@@ -29,8 +29,9 @@ else
 fi
 DEST="$DATA/Browser Extension"
 
-# "1.55" against "1.6", part by part as numbers.
-newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -1)" = "$1" ]; }
+# "1.55" against "1.6", part by part as numbers (a missing part counts as 0: 1.5.0 isn't newer than 1.5).
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -s -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -1)" = "$1" ] &&
+    [ "$(printf '%s\n%s\n' "$1" "$2" | sort -s -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -1)" = "$1" ]; }
 THERE="$(version "$DEST/manifest.json")"
 if [ -n "$THERE" ] && newer "$THERE" "$VERSION"; then
     printf 'Extension %s left in %s (newer than %s)\n' "$THERE" "$DEST" "$VERSION"
