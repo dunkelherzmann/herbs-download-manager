@@ -49,6 +49,7 @@ fn world(name: &str) -> World {
     let port = match name {
         "new" => Some(28311),
         "links" => Some(28312),
+        "drop" => Some(28313),
         _ => None,
     };
     let server = match port {
@@ -88,8 +89,16 @@ fn main_window_as(w: &World, system: System) -> Harness<'static, App> {
     harness(MainWindow::new(Box::new(w.manager.clone()), system).with_manager(w.manager.clone()).with_clipboard(|| None))
 }
 
+fn main_window_with(w: &World, builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, App> {
+    harness_with(MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None), builder)
+}
+
 fn harness(window: MainWindow) -> Harness<'static, App> {
-    let builder = Harness::builder()
+    harness_with(window, Harness::builder())
+}
+
+fn harness_with(window: MainWindow, builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, App> {
+    let builder = builder
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
     let builder = builder.wgpu();
     let mut h = builder
@@ -317,6 +326,75 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
 }
 
 #[test]
+fn links_dragged_over_add_links_say_drop_links_to_add_them() {
+    let w = world("drop");
+    let links = vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt")];
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = main_window_with(&w, Harness::builder().with_theme(theme).with_pixels_per_point(2.0).with_render_cursor(false));
+        h.state_mut().0.add_links(links.clone());
+        wait(&mut h, "every link checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking)));
+        // A browser's links over the window: each system's drop target says so (`drops::set_hovering`); egui's own
+        // hovered files stand in for it here.
+        h.input_mut().hovered_files.push(egui::HoveredFile { path: None, mime: "text/uri-list".into() });
+        h.run_steps(3);
+        let name = format!("add/add_links_drop_{}_{suffix}", common::SYSTEM);
+        h.snapshot(&name);
+        results.extend(h.take_snapshot_results());
+    }
+}
+
+/// The words of every text drawn in `shapes`.
+fn words(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    out
+}
+
+#[test]
+fn add_links_in_a_window_of_its_own_says_drop_links_to_add_them_while_links_are_dragged_over_it() {
+    // Add Links is its own system window on the Mac and Windows, not drawn inside the main one as the other tests have
+    // it: an immediate viewport the system draws through its own pass, as eframe does, with its own input.
+    let w = world("drop-window");
+    let mut h = main_window(&w);
+    h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf")]);
+    h.run_steps(2);
+    // What each pass of a window of its own drew (show_viewport_immediate calls it with ViewportClass::Immediate).
+    let drawn: std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>> = Default::default();
+    for dragged in [false, true] {
+        let seen = drawn.clone();
+        egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
+            let mut ui_cb = viewport.viewport_ui_cb;
+            let input = egui::RawInput {
+                viewport_id: viewport.ids.this,
+                viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo { focused: Some(true), ..Default::default() })).collect(),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(700.0, 420.0))),
+                hovered_files: if dragged { vec![egui::HoveredFile { path: None, mime: "text/uri-list".into() }] } else { Vec::new() },
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| ui_cb(ui));
+            // Nothing is painted: only what was drawn is read.
+            out.textures_delta.clear();
+            seen.lock().unwrap().push(words(&out.shapes));
+        });
+        h.ctx.set_embed_viewports(false);
+        drawn.lock().unwrap().clear();
+        h.run_steps(2);
+        let drawn = drawn.lock().unwrap();
+        let words = drawn.last().expect("Add Links drew itself as a window of its own");
+        assert!(words.iter().any(|w| w == t::CHECK_ALL), "Add Links drew its own content: {words:?}");
+        assert_eq!(words.iter().any(|w| w == t::DROP_LINKS), dragged, "the drop overlay only while links are dragged over it: {words:?}");
+    }
+}
+
+#[test]
 fn two_links_to_one_file_can_be_added_as_one_download_with_a_mirror() {
     let w = world("mirrors");
     let mut h = main_window(&w);
@@ -422,4 +500,40 @@ fn monitor_the_clipboard_opens_add_links_for_links_copied_while_it_is_on() {
     *clip.lock().unwrap() = Some(w.server.url("/files/report.pdf"));
     steps_for(&mut h, 1500);
     assert!(h.state().0.window_titles().is_empty(), "off again: copies are left alone");
+}
+
+#[test]
+fn add_links_keeps_its_height_frame_after_frame() {
+    // Its list once took 8 points more than the window had left: the content ended below the window, which grew by
+    // that much in every frame (drawn inside the main window, until it reached the main window's bottom).
+    let w = world("steady");
+    let mut h = main_window(&w);
+    h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt")]);
+    wait(&mut h, "every link checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking)));
+    let download_top = |h: &Harness<'_, App>| h.query_all_by_label(t::DOWNLOAD).map(|n| n.rect().top() as f64).fold(f64::MIN, f64::max);
+    let first = download_top(&h);
+    h.run_steps(20);
+    assert_eq!(download_top(&h), first, "Add Links grew as frames went by");
+    assert_eq!(h.state().0.windows[0].overflow(), 0.0, "its content ends inside the window");
+}
+
+#[test]
+fn add_links_fills_a_window_made_taller_at_once() {
+    // Its own window, too small for the list's least height, then roomy: the buttons reach the new bottom edge in the
+    // next frames, not bit by bit.
+    let w = world("taller");
+    let links = vec![w.server.url("/files/report.pdf")];
+    let mut h = Harness::builder()
+        .with_size(vec2(hdm_app::windows::add_links::SIZE.x, 300.0))
+        .with_os(common::OS)
+        .with_step_dt(0.1)
+        .with_context_setup(hdm_app::theme::install)
+        .build_eframe(|_| Alone(Open::new(Kind::AddLinks(hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone())))));
+    h.run_steps(5);
+    let tall = 700.0;
+    h.set_size(vec2(hdm_app::windows::add_links::SIZE.x, tall));
+    h.run_steps(2);
+    let bottom = h.query_all_by_label(t::DOWNLOAD).map(|n| n.rect().bottom() as f32).fold(f32::MIN, f32::max);
+    // The panel's margin is 16 below the buttons.
+    assert_eq!(bottom, tall - 16.0, "the buttons sit at the bottom edge two frames after the window grew");
 }

@@ -23,6 +23,8 @@ open = "5.4"
 # The proxy resolver's address type (§9.2, proxy.rs); the core's own client.
 reqwest = { version = "0.13.5", default-features = false }
 rfd = "0.18.0"
+# The window's own handle, for each system's drop target (drop_target.rs).
+raw-window-handle = "0.6"
 # The system's preferred languages, for the language the window speaks (main.rs, text/mod.rs).
 sys-locale = "0.3.2"
 
@@ -35,9 +37,13 @@ core-foundation-sys = "0.8"
 tokio = { version = "1.54.1", features = ["rt"] }
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace", "NSMenu", "NSMenuItem", "NSEvent"] }
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSOperation", "NSGeometry", "block2"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace", "NSMenu", "NSMenuItem", "NSEvent", "NSView", "NSDragging", "NSPasteboard", "NSPasteboardItem"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationTrigger", "block2"] }
+
+# Crash reports for native crashes (crash.rs): the signal handlers, on the Mac and Linux.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Monitor the clipboard (S16) on Wayland: the data-control protocol (KDE, wlroots) reads it while another app is in
@@ -49,12 +55,14 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
+# Drops on the window under Wayland, where winit takes none (drop_target.rs): they come through egui's clipboard,
+# whose data device is the app's only one (vendor/smithay-clipboard/PATCH.md).
+smithay-clipboard = "0.7.3"
 
 # Windows' own parts (desktop_native.rs): the notification area's icon, keeping awake, toasts.
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62.2"
-raw-window-handle = "0.6"
-windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp"] }
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel", "Win32_System_SystemInformation"] }
 
 [dev-dependencies]
 hd-mock = { path = "../tools/hd-mock" }

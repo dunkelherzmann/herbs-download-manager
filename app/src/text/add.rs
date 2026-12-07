@@ -110,6 +110,7 @@ pub const NOT_SAVED: &str = "The links couldn't be saved.";
 pub const CLIPBOARD_NO_LINKS: &str = "The clipboard has no links.";
 pub const CLIPBOARD_NO_LINKS_BODY: &str = "Copy one or more web addresses (http, https or ftp), then try again.";
 pub const DROP_NO_LINKS: &str = "No links found in what was dropped";
+pub const DROP_TEXT_NO_LINKS_BODY: &str = "Drag one or more web addresses (http, https or ftp), or text that contains them, then try again.";
 pub const NO_LINKS: &str = "No links found";
 
 // ── A name in use (§5.6) ──────────────────────────────────────────────────────────────────────────────────────

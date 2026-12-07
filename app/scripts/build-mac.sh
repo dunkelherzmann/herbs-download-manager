@@ -50,6 +50,25 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
+    <!-- Files with links (§5.4, §5.7): Open With and a drop on the Dock icon open Add Links. Never the default app. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Files with links</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.text</string>
+                <string>com.apple.rtfd</string>
+                <string>com.apple.web-internet-location</string>
+                <string>com.apple.webarchive</string>
+                <string>org.openxmlformats.wordprocessingml.document</string>
+                <string>org.oasis-open.opendocument.text</string>
+                <string>com.microsoft.word.doc</string>
+            </array>
+        </dict>
+    </array>
     <key>NSAppleEventsUsageDescription</key><string>The scheduler shuts down your Mac when the queue is done, if you choose that in Settings.</string>
 </dict>
 </plist>

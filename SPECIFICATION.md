@@ -119,7 +119,7 @@ The description is saved with the list.
 |---|---|---|
 | A1 | Link | the address; filled from the clipboard when it holds a link (a page's own `blob:` address isn't one) |
 | A2 | Mirrors | one address per line: other servers that hold the same file (§7). Optional. |
-| A3 | Name | taken from the server's `Content-Disposition` (a quoted name read whole, `;` included) or the URL, editable; a name with no extension gets its `Content-Type`'s (`get?id=5` sent as a ZIP is `get.zip`), and one taken from the URL that names a server script or page (`.php`, `.asp`, `.aspx`, `.html`…) takes it in its place (`download.php` sent as a PDF is `download.pdf`) |
+| A3 | Name | taken from the server's `Content-Disposition` (a quoted name read whole, `;` included; a raw name read as UTF-8, else Latin-1, and `filename*` in the charset it names) or the URL, editable; a name with no extension gets its `Content-Type`'s (`get?id=5` sent as a ZIP is `get.zip`), and one taken from the URL that names a server script or page (`.php`, `.asp`, `.aspx`, `.html`…) takes it in its place (`download.php` sent as a PDF is `download.pdf`) |
 | A4 | Save to | folder, with a Choose… button; defaults to the Downloads folder |
 | A5 | Connections | a 1–32 picker, defaults to Settings ▸ Connections per download |
 | A6 | Size | shown once the first source answers ("4.0 GB, resumable" or "size unknown, can't resume") |
@@ -919,7 +919,8 @@ name-in-use question, a sign-in prompt) brings it back first. Opening the app ag
 time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
 width and the list's columns and sort are remembered.
 Dropping links, text or `.txt`/`.html` files on the window adds every link found (§5.4); while dragging, the
-window dims and shows "Drop links here". Dropped on an unfinished download in the list (the row is highlighted),
+window dims and shows "Drop links here" ("Drop links to add them" while Add Links is open, whose list they join).
+Dropped on an unfinished download in the list (the row is highlighted),
 they become its mirrors instead (§7.1). The footer also shows a short note for a few seconds after a link becomes a
 mirror ("Added as a mirror of “file.zip”").
 
@@ -1064,9 +1065,10 @@ checked beeps.
 Links, text, a web page's HTML (the addresses of its links), and text-based files (§5.7) dropped on the window or
 the Dock icon open the Add Links window with every link they contain. The pointer shows the copy sign only when what
 is dragged holds links. Copied web pages count too: Add from Clipboard and Monitor the clipboard read their HTML as well
-as their text. On Windows, files handed to the `.exe` (Open with, a drop on its icon or shortcut) open
-Import Links the same way, in the copy already running if there is one; on Linux, text files opened with the
-app from the file manager (Open With) do too.
+as their text. Files handed to the app open Add Links the same way, in the copy already running if there is one:
+on the Mac, Open With in the Finder and a drop on its Dock icon; on Windows, Open With and a drop on the `.exe` or
+its shortcut; on Linux, Open With in the file manager. On Linux under Wayland the window takes links and text
+from a browser itself; under X11 it takes dropped files only.
 
 ### 5.6 A name in use
 
@@ -1140,6 +1142,11 @@ change for a test. HTTP and SOCKS proxies are both used.
 
 - **Damaged data is said once:** when the list or the settings were set aside at launch (Part I §10), the window
   says so once in a message that names the file kept and whether the last good copy came back.
+- **Crash reports stay on the computer:** a crash leaves a report in the data folder's `crashes/`, named by its time
+  (`2026-12-03 09-41-07.txt`), never sent anywhere. A panic's report has what happened, the version and the stack.
+  A native crash (a bad memory access or an abort on the Mac and Linux, an exception nothing caught on Windows) has
+  what happened, the version and the address. The process still ends as that crash would end it. At the next start
+  the window says there is a report, shows where it is, and offers Copy Report. The ten newest are kept.
 - **One copy per list:** the app holds a lock on its data folder (`instance.lock`) while it runs. A second launch,
   even one at the same moment, finds the first copy, brings its window back (unless it came `--background`) and
   quits, so two copies never write the same list. A test copy (`HD_DATA_DIR`) is a list of its own: it never reaches

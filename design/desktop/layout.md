@@ -79,8 +79,9 @@ Buttons that don't apply are dimmed: with the queue running, Start Queue; with n
 with an empty list and the queue stopped (`main-empty`), Resume, Pause, Stop Queue, Stop All and Delete, so only
 New Download, Start Queue, Settings, Search, 📌 and ☰ are live.
 
-Over everything while links are dragged in: the dimmed window and "Drop links here" [10]; over a row, only that row
-is highlighted ("Drop to add as mirrors").
+Over everything while links are dragged in: the dimmed window and "Drop links here" [10] ("Drop links to add them"
+while Add Links is open, as the drop joins its list, §5.3); over a row, only that row is highlighted ("Drop to add as
+mirrors").
 
 ### Hover texts (⌘ is Ctrl on Linux and Windows; keys that differ are in "Words per system")
 

@@ -337,11 +337,11 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Linux
   - [ ] Windows
 - [x] **Security and dependency checks in scripts/check.sh: gitleaks on the history, cargo audit on the dependencies** *Requested 2026-11-27 · Mac.* Before the machines, `scripts/check.sh` runs `gitleaks detect` on the whole git history (failing on any finding; the extension's public `key` in `extension/manifest.json` is allowed in `.gitleaksignore`) and `cargo audit` on `Cargo.lock` (failing on a vulnerability; unmaintained crates are only printed), and prints a `security:` line. Done in #81.
-- [ ] **Local crash reports: when the app crashes it saves a report (what happened, the version, the stack) in its own data folder on that machine, never sent anywhere, and shows it at the next start so the agent can read it.** *Requested 2026-11-27 · Mac, Linux, Windows.*
+- [x] **Local crash reports: when the app crashes it saves a report (what happened, the version, the stack) in its own data folder on that machine, never sent anywhere, and shows it at the next start so the agent can read it.** *Requested 2026-11-27 · Mac, Linux, Windows.* Native crashes too (a bad memory access, an abort, a stack overflow; on Windows an unhandled exception) in #244; proved by a forced crash of a test copy on the Mac and Linux (kill -SEGV, then the notice at the next start) and by a real access violation in the Windows check.
   - **Plan (2026-11-28):** a `crash` module in the core, test-first: a panic hook plus a handler for fatal crashes writes `crashes/<time>.txt` (what happened, the version, the stack) in the app's data folder, never sent; the egui window says at the next start that there is a report and shows it. Built into the egui app's first PR, so each platform gets it with its port; checked by a forced crash on each machine.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] 2026-11-28 (Mac, Linux, Windows): **One set of trackers for every platform.** His request: SPECIFICATION.md as the spec, no pending.md; open port items moved into the trackers. In #84.
   - [x] Mac
   - [x] Linux

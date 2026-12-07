@@ -1,0 +1,4 @@
+- [x] 2026-12-07 (Mac, *found in use* on #241): **`scripts/test.sh` hid which Node test failed.** A failed run printed only the last 40 lines of `node --test`, so a long diagnostic pushed the failing test's name out of view, and #241 lost an hour finding it. Now the Node run uses the TAP reporter on every Node version, and a failure prints every `not ok` block (the test's name and its diagnostic) before the last 40 lines. `tests/release/test-sh-failing-names.test.mjs` runs test.sh on a throwaway repository with one failing test among 61 and a 60-line diagnostic; it failed on the old script and passes now.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

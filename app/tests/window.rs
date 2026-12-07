@@ -591,6 +591,15 @@ fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn text_without_links_dropped_from_a_browser_says_so() {
+    let _pictures = both("drop_text_no_links_alert", |h| {
+        h.state_mut().0.drop_text("just some words from a page");
+        h.run_steps(3);
+        assert!(matches!(h.state().dialog(), Some(Dialog::Tell { body, .. }) if body == hdm_app::text::add::DROP_TEXT_NO_LINKS_BODY));
+    });
+}
+
 /// Opens a row's context menu and picks `item` (its words, keys aside).
 fn from_menu(h: &mut Harness<'_, App>, row: &str, item: &str) {
     row_named!(h, row).click_secondary();

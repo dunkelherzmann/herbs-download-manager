@@ -37,3 +37,13 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
       - run: cargo test --workspace
+      # A window picture that differs leaves its new picture and the difference beside the kept one: keep them, so a
+      # failure only this runner shows can be looked at.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.os }}
+          path: |
+            app/tests/snapshots/**/*.new.png
+            app/tests/snapshots/**/*.diff.png
+          if-no-files-found: ignore
