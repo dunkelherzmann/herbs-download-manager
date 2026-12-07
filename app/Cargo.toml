@@ -25,6 +25,8 @@ reqwest = { version = "0.13.5", default-features = false }
 rfd = "0.18.0"
 # The window's own handle, for each system's drop target (drop_target.rs).
 raw-window-handle = "0.6"
+# The system's preferred languages, for the language the window speaks (main.rs, text/mod.rs).
+sys-locale = "0.3.2"
 
 # The Mac's own parts (desktop_native.rs): hiding to the Dock, keeping awake, Keep on Top over full-screen apps, the
 # Download finished notification. Already built for winit, apart from UserNotifications.

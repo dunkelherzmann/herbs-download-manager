@@ -2003,6 +2003,7 @@ dependencies = [
  "reqwest",
  "rfd",
  "smithay-clipboard",
+ "sys-locale",
  "tokio",
  "windows",
  "windows-core",

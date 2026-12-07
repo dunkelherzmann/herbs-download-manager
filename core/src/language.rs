@@ -4,6 +4,10 @@
 //! it: the file is copied to the data folder's `languages/` and kept across updates. A text missing from a language
 //! shows in English.
 //!
+//! Each piece of work may keep its texts in area files, `languages/<area>.<code>.json`: the build adds them to their
+//! language's main file (build.rs, language_merge.rs), so the built-in languages and Export are still one whole file
+//! each. A key may be in only one file of a language.
+//!
 //! A text with something that changes in it is a template: `{name}` marks where `fill` puts each value, so a
 //! translation can move them. A text that depends on a number has `.one` and `.other` keys (`plural`).
 
@@ -13,9 +17,9 @@ use std::sync::{Arc, LazyLock};
 #[cfg(not(test))]
 use std::sync::RwLock;
 
-/// The English file, complete for this version: the one Export saves.
-pub const ENGLISH_FILE: &str = include_str!("../languages/en.json");
-const BUILT_IN: [&str; 2] = [ENGLISH_FILE, include_str!("../languages/es.json")];
+/// The English file, complete for this version (en.json with its area files): the one Export saves.
+pub const ENGLISH_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/en.json"));
+const BUILT_IN: [&str; 2] = [ENGLISH_FILE, include_str!(concat!(env!("OUT_DIR"), "/es.json"))];
 
 /// One language's texts.
 #[derive(Debug, Clone, PartialEq)]
@@ -384,12 +388,12 @@ mod tests {
         }
     }
 
-    /// Every key the Android app, the core and the browser extension (its `extension.*` texts) use is in en.json, and
-    /// every key in en.json is used.
+    /// Every key the Android app, the desktop app, the core and the browser extension (its `extension.*` texts) use is in
+    /// en.json, and every key in en.json is used.
     #[test]
     fn every_key_is_known_and_used() {
         let root = crate::test_crate_dir().join("..");
-        let dirs = [root.join("core/src"), root.join("ffi/src"), root.join("android/app/src"), root.join("extension")];
+        let dirs = [root.join("core/src"), root.join("ffi/src"), root.join("android/app/src"), root.join("extension"), root.join("app/src")];
         if !dirs.iter().all(|d| d.is_dir()) {
             return; // the tests' copy on a phone has no sources
         }
@@ -518,6 +522,53 @@ mod tests {
         set(&dir, "en");
         assert_eq!(text("status.waiting"), "Waiting");
         assert_eq!(text("no.such.key"), "no.such.key");
+    }
+
+    include!("language_merge.rs");
+
+    #[test]
+    fn a_language_file_is_named_by_its_language_and_area() {
+        assert_eq!(language_file("en.json"), Some(("en", None)));
+        assert_eq!(language_file("settings.es.json"), Some(("es", Some("settings"))));
+        assert_eq!(language_file("pt-BR.json"), Some(("pt-BR", None)));
+        for bad in ["en.txt", ".json", "a..json", "a.b.c.json", "se ttings.en.json"] {
+            assert_eq!(language_file(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn area_files_join_their_language_as_one_object() {
+        let main = "{\n  \"language.code\": \"en\",\n  \"a.b\": \"A\"\n}\n";
+        let merged = merge_language(main, &["{\n  \"c.d\": \"C\"\n}", "{}", "{ \"e.f\": \"E\" }"]).unwrap();
+        assert_eq!(merged, "{\n  \"language.code\": \"en\",\n  \"a.b\": \"A\",\n  \"c.d\": \"C\",\n  \"e.f\": \"E\"\n}\n");
+        assert_eq!(merge_language("{}", &["{\"c.d\": \"C\"}"]).unwrap(), "{\n  \"c.d\": \"C\"\n}\n");
+        assert!(merge_language("[1]", &[]).is_err());
+        assert!(merge_language(main, &["\"x\""]).is_err());
+    }
+
+    /// Each file of a language is parsed on its own (serde keeps only the last of two equal keys, so the merged file
+    /// can't show it): a key in two files of one language fails, and only a main file names its language.
+    #[test]
+    fn a_key_is_in_one_file_of_its_language() {
+        let dir = crate::test_crate_dir().join("languages");
+        if !dir.is_dir() {
+            return; // the tests' copy on a phone has no sources
+        }
+        let mut seen: HashMap<(String, String), String> = HashMap::new();
+        let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+        names.sort();
+        for name in names.iter().filter(|n| n.ends_with(".json")) {
+            let (code, area) = language_file(name).unwrap_or_else(|| panic!("languages/{name}: name it <code>.json or <area>.<code>.json"));
+            let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap();
+            for key in value.as_object().unwrap_or_else(|| panic!("languages/{name} is not one object")).keys() {
+                if area.is_some() {
+                    assert!(key != "language.code" && key != "language.name", "languages/{name}: {key} belongs in {code}.json");
+                }
+                if let Some(other) = seen.insert((code.to_string(), key.clone()), name.clone()) {
+                    panic!("{key} is in both languages/{other} and languages/{name}");
+                }
+            }
+        }
     }
 
     #[test]
