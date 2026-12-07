@@ -102,7 +102,7 @@
   the same 25 tests (`slot.py speed`), skips a lane whose machine is down and gives the top commission first pick.
   For a worker's lane it also holds that machine's `linux` or `windows` slot, so the run takes no slot of its own
   (`on-worker.sh any`, `SLOT_LANE` names the lane it got): a nested `slot.py run linux` would wait on its own run.
-  A commit origin hasn't got waits only for the Mac's emulator (a worker tests origin's copy). Use it for any run
+  A commit origin hasn't got, or a detached HEAD (no branch to fetch), waits only for the Mac's emulator (a worker tests origin's copy of a branch). Use it for any run
   that needs no Mac-only pictures; plain `test-app.sh` stays on the Mac (pictures, the release-build check, and the
   worker's own inner run, which must never pick a lane again).
 - **A hung test on a worker poisons the next run there** (#208, Windows `crew-test`, 2026-12-07): when a test hangs,
