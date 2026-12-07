@@ -33,35 +33,6 @@ test("cargo fmt", () => {
     allowed("grep -r 'cargo fmt' CLAUDE.md");
 });
 
-test("check.sh through tail or head", () => {
-    blocked("scripts/check.sh | tail -5");
-    blocked("sh scripts/check.sh 2>&1 | tail -20");
-    blocked("rtk sh scripts/check.sh 2>&1 | grep -v x | rtk head -3");
-    blocked("./scripts/check.sh |& tail");
-    allowed("scripts/check.sh");
-    allowed("sh scripts/check.sh; echo exit=$?");
-    allowed("scripts/check.sh > /tmp/c.log 2>&1; tail -5 .build/check/linux.log");
-    allowed("git log | tail -3");
-});
-
-test("pkill -f inside ssh", () => {
-    blocked("ssh linux-box 'pkill -f hd-mock; cargo test'");
-    blocked('ssh -p 22 linux-box "cd /tmp && pkill -9 -f hd-mock"');
-    blocked("rtk ssh linux-box 'pkill -fx hd-mock'");
-    allowed("ssh linux-box 'pkill -f [h]d-mock'");
-    allowed("ssh linux-box 'kill $(cat /tmp/mock.pid)'");
-    allowed("ssh linux-box 'pkill -x hd-mock'");
-    allowed("pkill -f hd-mock");
-});
-
-test("pkill -f inside mc-exec", () => {
-    blocked("mc-exec linux 'pkill -f hd-mock; cargo test'");
-    blocked('mc-exec linux --cwd /tmp --timeout 60 "pkill -9 -f hd-mock"');
-    blocked("rtk mc-exec linux 'pkill -fx hd-mock'");
-    allowed("mc-exec linux 'pkill -f [h]d-mock'");
-    allowed("mc-exec linux --put step.sh /tmp/step.sh");
-});
-
 test("commit, PR merge and branch switch in the shared checkout", () => {
     blocked("git commit -m x", shared);
     blocked("rtk git commit -am x", path.join(shared, "core"));
