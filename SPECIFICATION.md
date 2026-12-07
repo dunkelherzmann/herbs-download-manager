@@ -1274,7 +1274,7 @@ downloads to the app. The browser keeps a download the app doesn't take.
   copy in this browser takes the downloads", with its switch dimmed. Turning off the other copy, or its switch, brings
   it back within seconds.
 - Settings ▸ Browser extension ▸ **Show Extension Folder** writes the extension to `Browser Extension` in the app's
-  data folder and shows it, with how to load it: Chrome, Edge, Brave and Vivaldi load it unpacked (Extensions ▸
+  data folder (leaving a newer version already there alone) and shows it, with how to load it: Chrome, Edge, Brave and Vivaldi load it unpacked (Extensions ▸
   Developer mode ▸ Load Unpacked, for a version newer than Edge Add-ons has, or in Chrome, Brave and Vivaldi), with
   the id `clhikpnhhffblbcgfcpebhiholmchidg` that its manifest's key fixes;
   Firefox loads it as a temporary add-on (about:debugging), until it's signed by Mozilla. Edge can also install it
