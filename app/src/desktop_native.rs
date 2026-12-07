@@ -797,7 +797,6 @@ mod win {
     }
 
     /// "Download finished" as a toast with Open and Show in Folder; a click on it shows the file in its folder.
-    /// "Download finished" with Open and Show in Folder; a click on it shows the file.
     pub fn toast(id: u64, name: &str) {
         show_toast(format!(
             "<toast launch=\"show:{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>\
