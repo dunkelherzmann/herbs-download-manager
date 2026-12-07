@@ -845,3 +845,398 @@ mod win {
         }
     }
 }
+
+/// Open at login (Part II §1.1, S19), each system's own way so its own settings show it and can turn it off: on the
+/// Mac a LaunchAgent (System Settings ▸ General ▸ Login Items ▸ Allow in the Background), on Linux an autostart entry
+/// (the Background portal's in the Flatpak), on Windows a `Run` entry for the user (Settings ▸ Apps ▸ Startup). Each
+/// starts this copy with `--background`. A test copy ($HD_DATA_DIR) never changes the computer's login items. The
+/// entries' words are plain functions here, so every system's tests read and write them.
+pub mod login {
+    use std::path::Path;
+
+    /// The Mac's LaunchAgent.
+    pub const LABEL: &str = "org.herbsdownloadmanager.app.login";
+    /// The portable Linux binary's autostart entry (the Flatpak's is the portal's, named by the app id).
+    pub const AUTOSTART: &str = "herbs-download-manager.desktop";
+    pub const FLATPAK_ID: &str = "org.herbsdownloadmanager.app";
+    /// The Windows `Run` value.
+    pub const RUN_NAME: &str = "HerbsDownloadManager";
+
+    /// Not in a test copy, which dims the checkbox: "A test copy can't open at login".
+    pub fn allowed() -> bool {
+        allowed_for(std::env::var_os("HD_DATA_DIR").as_deref())
+    }
+
+    /// With $HD_DATA_DIR as given.
+    pub fn allowed_for(data_dir: Option<&std::ffi::OsStr>) -> bool {
+        data_dir.is_none_or(|d| d.is_empty())
+    }
+
+    /// Whether the system opens this copy at login: read each time Settings opens, so an entry turned off in the
+    /// system's settings, or one naming another copy, shows off.
+    pub fn opens_at_login() -> bool {
+        allowed() && std::env::current_exe().is_ok_and(|exe| system::opens(&exe))
+    }
+
+    /// Turns opening at login on or off for this copy; on points an entry naming another copy at this one. On Linux
+    /// in the Flatpak it waits for the desktop's answer (it may ask the user), so call it off the window's thread.
+    pub fn set_open_at_login(on: bool) -> Result<(), String> {
+        if !allowed() {
+            return Err("A test copy can't open at login".into());
+        }
+        let exe = std::env::current_exe().map_err(|e| format!("Can't find the app's own file: {e}"))?;
+        system::set(&exe, on)
+    }
+
+    fn same(a: &str, b: &Path) -> bool {
+        let b = b.to_string_lossy();
+        if cfg!(windows) { a.eq_ignore_ascii_case(&b) } else { a == b }
+    }
+
+    fn removed(r: std::io::Result<()>) -> std::io::Result<()> {
+        match r {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        }
+    }
+
+    // The Mac: a LaunchAgent in ~/Library/LaunchAgents.
+
+    fn xml(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    }
+
+    /// The LaunchAgent that starts `exe --background` when the user logs in to the desktop.
+    pub fn launch_agent(label: &str, exe: &Path) -> String {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+             <plist version=\"1.0\">\n<dict>\n\
+             \t<key>Label</key>\n\t<string>{}</string>\n\
+             \t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>{}</string>\n\t\t<string>--background</string>\n\t</array>\n\
+             \t<key>RunAtLoad</key>\n\t<true/>\n\
+             \t<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>\n\
+             \t<key>ProcessType</key>\n\t<string>Interactive</string>\n\
+             </dict>\n</plist>\n",
+            xml(label),
+            xml(&exe.to_string_lossy())
+        )
+    }
+
+    /// The program a LaunchAgent starts.
+    pub fn launch_agent_program(plist: &str) -> Option<String> {
+        let args = plist.split_once("<key>ProgramArguments</key>")?.1;
+        let program = args.split_once("<string>")?.1.split_once("</string>")?.0;
+        Some(program.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+    }
+
+    pub fn agent_in(dir: &Path, label: &str, exe: &Path) -> bool {
+        std::fs::read_to_string(dir.join(format!("{label}.plist"))).ok().and_then(|p| launch_agent_program(&p)).is_some_and(|p| same(&p, exe))
+    }
+
+    pub fn set_agent_in(dir: &Path, label: &str, exe: &Path, on: bool) -> std::io::Result<()> {
+        let path = dir.join(format!("{label}.plist"));
+        if on {
+            std::fs::create_dir_all(dir)?;
+            std::fs::write(path, launch_agent(label, exe))
+        } else {
+            removed(std::fs::remove_file(path))
+        }
+    }
+
+    // Linux: an autostart entry in ~/.config/autostart.
+
+    /// `exe` as the first word of a desktop entry's Exec (quoted when it must be), then `--background`.
+    pub fn exec_line(exe: &Path) -> String {
+        let s = exe.to_string_lossy();
+        let quoted = if s.chars().any(|c| " \t\n\"'\\><~|&;$*?#()`=%".contains(c)) {
+            let inner: String = s.chars().flat_map(|c| if "\"`$\\".contains(c) { vec!['\\', c] } else { vec![c] }).collect();
+            format!("\"{inner}\"")
+        } else {
+            s.into_owned()
+        };
+        // The desktop entry's own string escape doubles each backslash again.
+        format!("{} --background", quoted.replace('\\', "\\\\"))
+    }
+
+    /// The entry that starts `exe --background` at login.
+    pub fn autostart_entry(exe: &Path) -> String {
+        format!(
+            "[Desktop Entry]\nType=Application\nName={}\nComment=Opens Herb's DM in the background when you log in\nExec={}\nIcon={FLATPAK_ID}\nX-GNOME-Autostart-enabled=true\n",
+            crate::APP_NAME,
+            exec_line(exe)
+        )
+    }
+
+    /// An autostart entry's Exec, unless the entry is turned off (`Hidden`, or GNOME's own switch).
+    pub fn autostart_exec(entry: &str) -> Option<String> {
+        let mut exec = None;
+        let mut in_entry = false;
+        for line in entry.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_entry = line == "[Desktop Entry]";
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else { continue };
+            match (in_entry, key.trim(), value.trim()) {
+                (true, "Hidden", "true") | (true, "X-GNOME-Autostart-enabled", "false") => return None,
+                (true, "Exec", v) => exec = Some(v.to_string()),
+                _ => {}
+            }
+        }
+        exec
+    }
+
+    /// The program an Exec line starts (its first word, unquoted).
+    pub fn exec_program(exec: &str) -> String {
+        let exec = exec.replace("\\\\", "\\");
+        let Some(rest) = exec.strip_prefix('"') else {
+            return exec.split_whitespace().next().unwrap_or("").to_string();
+        };
+        let mut out = String::new();
+        let mut chars = rest.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => out.extend(chars.next()),
+                '"' => break,
+                c => out.push(c),
+            }
+        }
+        out
+    }
+
+    pub fn autostart_in(dir: &Path, exe: &Path) -> bool {
+        std::fs::read_to_string(dir.join(AUTOSTART)).ok().and_then(|e| autostart_exec(&e)).is_some_and(|e| same(&exec_program(&e), exe))
+    }
+
+    pub fn set_autostart_in(dir: &Path, exe: &Path, on: bool) -> std::io::Result<()> {
+        let path = dir.join(AUTOSTART);
+        if on {
+            std::fs::create_dir_all(dir)?;
+            std::fs::write(path, autostart_entry(exe))
+        } else {
+            removed(std::fs::remove_file(path))
+        }
+    }
+
+    // Windows: a Run value for the user.
+
+    pub fn run_value(exe: &Path) -> String {
+        format!("\"{}\" --background", exe.display())
+    }
+
+    /// The program a Run value starts.
+    pub fn run_program(value: &str) -> String {
+        match value.strip_prefix('"') {
+            Some(rest) => rest.split('"').next().unwrap_or("").to_string(),
+            None => value.split_whitespace().next().unwrap_or("").to_string(),
+        }
+    }
+
+    /// Task Manager's and Settings' switch (StartupApproved): an odd first byte is off; no value is on.
+    pub fn approved(value: Option<&[u8]>) -> bool {
+        value.and_then(|v| v.first()).is_none_or(|b| b % 2 == 0)
+    }
+
+    #[cfg(windows)]
+    pub fn run_in(run: &str, approved_key: &str, exe: &Path) -> bool {
+        reg::string(run, RUN_NAME).is_some_and(|v| same(&run_program(&v), exe)) && approved(reg::bytes(approved_key, RUN_NAME).as_deref())
+    }
+
+    #[cfg(windows)]
+    pub fn set_run_in(run: &str, approved_key: &str, exe: &Path, on: bool) -> Result<(), String> {
+        if on {
+            reg::set_string(run, RUN_NAME, &run_value(exe))?;
+            // Turned off in Task Manager before: on again.
+            reg::delete(approved_key, RUN_NAME)
+        } else {
+            reg::delete(run, RUN_NAME)
+        }
+    }
+
+    /// The user's registry (HKEY_CURRENT_USER).
+    #[cfg(windows)]
+    pub mod reg {
+        use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_ANY, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW};
+        use windows_core::PCWSTR;
+
+        fn wide(s: &str) -> Vec<u16> {
+            s.encode_utf16().chain(Some(0)).collect()
+        }
+
+        pub fn bytes(key: &str, name: &str) -> Option<Vec<u8>> {
+            let (key, name) = (wide(key), wide(name));
+            let mut size = 0u32;
+            unsafe {
+                if RegGetValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_ANY, None, None, Some(&mut size)) != ERROR_SUCCESS {
+                    return None;
+                }
+                let mut data = vec![0u8; size as usize];
+                if RegGetValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_ANY, None, Some(data.as_mut_ptr().cast()), Some(&mut size)) != ERROR_SUCCESS {
+                    return None;
+                }
+                data.truncate(size as usize);
+                Some(data)
+            }
+        }
+
+        pub fn string(key: &str, name: &str) -> Option<String> {
+            let data = bytes(key, name)?;
+            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+            Some(String::from_utf16_lossy(&units))
+        }
+
+        pub fn set_string(key: &str, name: &str, value: &str) -> Result<(), String> {
+            let (key, name, value) = (wide(key), wide(name), wide(value));
+            let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), REG_SZ.0, Some(value.as_ptr().cast()), (value.len() * 2) as u32) };
+            if r == ERROR_SUCCESS { Ok(()) } else { Err(format!("Windows didn't keep the startup entry ({})", r.0)) }
+        }
+
+        pub fn set_bytes(key: &str, name: &str, value: &[u8]) -> Result<(), String> {
+            let (key, name) = (wide(key), wide(name));
+            let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), windows::Win32::System::Registry::REG_BINARY.0, Some(value.as_ptr().cast()), value.len() as u32) };
+            if r == ERROR_SUCCESS { Ok(()) } else { Err(format!("Windows didn't keep the value ({})", r.0)) }
+        }
+
+        pub fn delete(key: &str, name: &str) -> Result<(), String> {
+            let (key, name) = (wide(key), wide(name));
+            match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr())) } {
+                r if r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND => Ok(()),
+                r => Err(format!("Windows didn't remove the startup entry ({})", r.0)),
+            }
+        }
+
+        /// A key and everything under it (for tests' own keys).
+        pub fn delete_tree(key: &str) {
+            let key = wide(key);
+            let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr())) };
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    mod system {
+        use std::path::{Path, PathBuf};
+
+        use objc2::msg_send;
+        use objc2::runtime::AnyClass;
+        use objc2_foundation::{NSString, NSURL};
+
+        #[link(name = "ServiceManagement", kind = "framework")]
+        unsafe extern "C" {}
+
+        fn agents() -> Option<PathBuf> {
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/LaunchAgents"))
+        }
+
+        /// Switched off in System Settings ▸ General ▸ Login Items ▸ Allow in the Background: macOS then says the
+        /// agent needs the user's approval (SMAppService's status for a LaunchAgent of the user's own, macOS 13+).
+        fn turned_off(plist: &Path) -> bool {
+            let Some(class) = AnyClass::get(c"SMAppService") else { return false };
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&plist.to_string_lossy()));
+            let status: isize = unsafe { msg_send![class, statusForLegacyURL: &*url] };
+            status == 2
+        }
+
+        pub fn opens(exe: &Path) -> bool {
+            agents().is_some_and(|dir| super::agent_in(&dir, super::LABEL, exe) && !turned_off(&dir.join(format!("{}.plist", super::LABEL))))
+        }
+
+        pub fn set(exe: &Path, on: bool) -> Result<(), String> {
+            let dir = agents().ok_or("No home folder")?;
+            super::set_agent_in(&dir, super::LABEL, exe, on).map_err(|e| format!("Can't change the login item: {e}"))?;
+            if !on {
+                // Loaded since the last login: let launchd forget it now too.
+                let uid = unsafe { libc::getuid() };
+                let _ = std::process::Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{uid}/{}", super::LABEL)).stderr(std::process::Stdio::null()).status();
+            } else if turned_off(&dir.join(format!("{}.plist", super::LABEL))) {
+                if let Some(class) = AnyClass::get(c"SMAppService") {
+                    let _: () = unsafe { msg_send![class, openSystemSettingsLoginItems] };
+                }
+                return Err("Herb's DM is turned off in System Settings ▸ General ▸ Login Items: turn it on under Allow in the Background".into());
+            }
+            Ok(())
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    mod system {
+        use std::collections::HashMap;
+        use std::path::{Path, PathBuf};
+
+        use zbus::blocking::Connection;
+        use zbus::zvariant::{OwnedValue, Value};
+
+        fn flatpak() -> bool {
+            Path::new("/.flatpak-info").exists()
+        }
+
+        /// The computer's own autostart folder (inside the Flatpak, its home's, shared read-only by the manifest).
+        fn autostart() -> Option<PathBuf> {
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            let config = match std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty() && !flatpak()) {
+                Some(d) => PathBuf::from(d),
+                None => home?.join(".config"),
+            };
+            Some(config.join("autostart"))
+        }
+
+        pub fn opens(exe: &Path) -> bool {
+            let Some(dir) = autostart() else { return false };
+            if flatpak() {
+                std::fs::read_to_string(dir.join(format!("{}.desktop", super::FLATPAK_ID))).ok().and_then(|e| super::autostart_exec(&e)).is_some_and(|e| e.contains(super::FLATPAK_ID))
+            } else {
+                super::autostart_in(&dir, exe)
+            }
+        }
+
+        pub fn set(exe: &Path, on: bool) -> Result<(), String> {
+            if flatpak() {
+                return portal(on).map_err(|e| format!("The desktop didn't answer: {e}"))?;
+            }
+            let dir = autostart().ok_or("No home folder")?;
+            super::set_autostart_in(&dir, exe, on).map_err(|e| format!("Can't change the autostart entry: {e}"))
+        }
+
+        /// The Background portal writes (or removes) the Flatpak's autostart entry; the desktop may ask the user first.
+        fn portal(on: bool) -> zbus::Result<Result<(), String>> {
+            let bus = Connection::session()?;
+            let token = format!("hdm_login_{}", std::process::id());
+            let sender = bus.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).unwrap_or_default();
+            let path = format!("/org/freedesktop/portal/desktop/request/{sender}/{token}");
+            let request = zbus::blocking::Proxy::new(&bus, "org.freedesktop.portal.Desktop", path.as_str(), "org.freedesktop.portal.Request")?;
+            let mut responses = request.receive_signal("Response")?;
+            let options: HashMap<&str, Value> = HashMap::from([
+                ("handle_token", Value::from(token.as_str())),
+                ("reason", Value::from("Opens Herb's DM in the background when you log in")),
+                ("autostart", Value::from(on)),
+                ("commandline", Value::from(vec!["herbs-download-manager", "--background"])),
+                ("dbus-activatable", Value::from(false)),
+            ]);
+            bus.call_method(Some("org.freedesktop.portal.Desktop"), "/org/freedesktop/portal/desktop", Some("org.freedesktop.portal.Background"), "RequestBackground", &("", options))?;
+            let Some(answer) = responses.next() else { return Ok(Err("no answer".into())) };
+            let (response, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
+            let autostart = results.get("autostart").is_some_and(|v| matches!(&**v, Value::Bool(true)));
+            Ok(match (response, autostart == on) {
+                (0, true) => Ok(()),
+                _ => Err("it was refused: allow Herb's DM to run in the background in the desktop's settings (Apps)".into()),
+            })
+        }
+    }
+
+    #[cfg(windows)]
+    mod system {
+        use std::path::Path;
+
+        const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+        const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+        pub fn opens(exe: &Path) -> bool {
+            super::run_in(RUN, APPROVED, exe)
+        }
+
+        pub fn set(exe: &Path, on: bool) -> Result<(), String> {
+            super::set_run_in(RUN, APPROVED, exe, on)
+        }
+    }
+}
