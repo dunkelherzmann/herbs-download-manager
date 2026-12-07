@@ -193,22 +193,52 @@ fn check_runs(program: &Path) -> Result<(), String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))?;
+    // Both outputs are read while it runs, so a program that says a lot never waits on a full pipe.
+    let stdout = child.stdout.take().map(drain);
+    let stderr = child.stderr.take().map(drain);
     let deadline = std::time::Instant::now() + SELF_CHECK_TIME;
-    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
         if std::time::Instant::now() > deadline {
             let _ = child.kill();
             let _ = child.wait();
             return Err(t::SELF_CHECK_HUNG.into());
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if out.status.success() {
+    };
+    if status.success() {
         return Ok(());
     }
-    let said = [&out.stdout, &out.stderr].iter().map(|b| String::from_utf8_lossy(b).trim().to_string()).find(|s| !s.is_empty());
-    let code = out.status.code().map_or_else(|| "none".to_string(), |c| c.to_string());
+    // A program it started may keep an output open: what came within a second is enough to name the cause.
+    let said = [stdout, stderr]
+        .into_iter()
+        .flatten()
+        .filter_map(|got| got.recv_timeout(std::time::Duration::from_secs(1)).ok())
+        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+        .find(|s| !s.is_empty());
+    let code = status.code().map_or_else(|| "none".to_string(), |c| c.to_string());
     Err(said.unwrap_or_else(|| fill(t::SELF_CHECK_FAILED, &[("code", &code)])))
+}
+
+/// Reads `pipe` to its end on a thread of its own, keeping the first few kilobytes.
+fn drain(mut pipe: impl std::io::Read + Send + 'static) -> std::sync::mpsc::Receiver<Vec<u8>> {
+    const KEPT: usize = 4096;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut kept = Vec::new();
+        let mut buf = [0u8; 8192];
+        while let Ok(n) = pipe.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            let room = KEPT.saturating_sub(kept.len()).min(n);
+            kept.extend_from_slice(&buf[..room]);
+        }
+        let _ = tx.send(kept);
+    });
+    rx
 }
 
 /// How long a new program gets to answer `--self-check`.
@@ -497,23 +527,40 @@ fn untar(mut stream: impl std::io::Read, folder: &Path) -> Result<(), String> {
         if let Some(long) = long_name.take() {
             name = long;
         }
-        let mut body = vec![0u8; size as usize];
-        stream.read_exact(&mut body).map_err(|_| bad())?;
-        let padding = (512 - size % 512) % 512;
-        std::io::copy(&mut (&mut stream).take(padding), &mut std::io::sink()).map_err(|_| bad())?;
         let inside = Path::new(&name);
         if inside.is_absolute() || inside.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
             return Err(bad());
         }
         let path = folder.join(inside);
+        // The body is read as it comes, never held whole on the header's word.
+        let mut body = (&mut stream).take(size);
         match kind {
-            b'L' => long_name = Some(String::from_utf8_lossy(&body).trim_end_matches('\0').to_string()),
+            b'L' => {
+                if size > LONG_NAME_MOST {
+                    return Err(bad());
+                }
+                let mut long = Vec::new();
+                body.read_to_end(&mut long).map_err(|_| bad())?;
+                if long.len() as u64 != size {
+                    return Err(bad());
+                }
+                long_name = Some(String::from_utf8_lossy(&long).trim_end_matches('\0').to_string());
+            }
             b'5' => std::fs::create_dir_all(&path).map_err(|e| e.to_string())?,
             b'0' | 0 => {
                 if let Some(parent) = path.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
-                std::fs::write(&path, &body).map_err(|e| e.to_string())?;
+                let mut file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+                let written = std::io::copy(&mut body, &mut file);
+                drop(file);
+                if !matches!(written, Ok(n) if n == size) {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(match written {
+                        Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => e.to_string(),
+                        _ => bad(),
+                    });
+                }
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -525,8 +572,17 @@ fn untar(mut stream: impl std::io::Read, folder: &Path) -> Result<(), String> {
             // Links, extended headers and the rest: a release's archive has none worth taking.
             _ => {}
         }
+        // What an entry left unread, then the padding to its 512-byte block.
+        let padding = (512 - size % 512) % 512;
+        let rest = body.limit() + padding;
+        if std::io::copy(&mut (&mut stream).take(rest), &mut std::io::sink()).map_err(|_| bad())? != rest {
+            return Err(bad());
+        }
     }
 }
+
+/// The longest name a long-name entry may give.
+const LONG_NAME_MOST: u64 = 64 * 1024;
 
 
 #[cfg(test)]
@@ -549,6 +605,21 @@ mod tests {
         std::fs::write(&program, "#!/bin/sh\nexit 3\n").unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(check_runs(&program).unwrap_err(), "The downloaded program didn\u{2019}t start (exit code 3)");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("selfcheck-talks");
+        let program = d.join("talks");
+        // More than a pipe holds (64 KB), on both outputs.
+        std::fs::write(&program, "#!/bin/sh\nhead -c 300000 /dev/zero\nhead -c 300000 /dev/zero >&2\nexit 0\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let began = std::time::Instant::now();
+        assert_eq!(check_runs(&program), Ok(()));
+        assert!(began.elapsed() < std::time::Duration::from_secs(10));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -625,6 +696,38 @@ mod tests {
         assert!(untar(&evil[..], &d).is_err());
         assert!(!d.parent().unwrap().join("escaped").exists());
         assert!(untar(&tar[..600], &d).is_err(), "a cut-off archive is refused");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Gives `data`, noting the most it was ever asked to fill at once.
+    struct Asked<'a> {
+        data: &'a [u8],
+        most: usize,
+    }
+
+    impl std::io::Read for Asked<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.most = self.most.max(buf.len());
+            self.data.read(buf)
+        }
+    }
+
+    #[test]
+    fn a_tar_header_claiming_a_huge_size_is_read_as_it_comes_and_refused_when_cut_off() {
+        let d = scratch("tar-huge");
+        let mut tar = entry("hdm", b"", b'0');
+        tar[124..135].copy_from_slice(format!("{:011o}", 1u64 << 30).as_bytes());
+        tar.extend_from_slice(b"only this");
+        let mut stream = Asked { data: &tar, most: 0 };
+        assert!(untar(&mut stream, &d).is_err());
+        assert!(stream.most <= 1 << 20, "asked for {} bytes at once", stream.most);
+        assert!(!d.join("hdm").exists(), "nothing half written is left");
+        // A long name is a name: one claiming a gigabyte is refused before it's read.
+        let mut long = entry("././@LongLink", b"", b'L');
+        long[124..135].copy_from_slice(format!("{:011o}", 1u64 << 30).as_bytes());
+        let mut stream = Asked { data: &long, most: 0 };
+        assert!(untar(&mut stream, &d).is_err());
+        assert!(stream.most <= 1 << 20, "asked for {} bytes at once", stream.most);
         let _ = std::fs::remove_dir_all(&d);
     }
 

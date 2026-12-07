@@ -916,7 +916,7 @@ impl Manager {
     /// The engine is done with a download: record how it ended.
     fn finished(&self, id: u64, running: &Arc<Running>, outcome: Outcome) {
         let mut promoted: Option<String> = None;
-        let mut paused = false;
+        let paused = matches!(outcome, Outcome::Paused);
         if running.restart.load(Ordering::SeqCst) {
             {
                 let mut slots = self.inner.slots.lock().unwrap();
@@ -999,7 +999,6 @@ impl Manager {
                 e.used_sources = Some(e.used_sources.unwrap_or(0).max(gave));
             }
             // Only a download that quitting paused starts again at launch.
-            paused = matches!(outcome, Outcome::Paused);
             e.resume_at_launch &= paused;
             match outcome {
                 Outcome::Finished(path) => {
