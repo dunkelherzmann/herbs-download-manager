@@ -87,6 +87,13 @@ ALONE=""
 [ -f "$SLOT" ] && ALONE=--alone
 # A machine marked down is skipped, its check owed (slot.py down/owe); without slot.py every machine runs.
 is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
+# The Linux check takes whichever is free first of the Linux worker (linux) and the Mac's arm64 Linux VM (linux-vm):
+# emulator runs held the one linux slot 20 to 55 minutes at a time while check.sh waited (2026-12-07). slot.py names
+# the lane it granted in {lane}, which is also that machine's Master Control name. A machine named in HDM_LINUX_HOST
+# (or a setup without slot.py) keeps the one linux slot. Down only when every lane is down.
+LINUX_SLOT=linux
+if [ -f "$SLOT" ] && [ -z "${HDM_LINUX_HOST:-}" ]; then LINUX_SLOT="linux|linux-vm"; LINUX_MACHINE="{lane}"; fi
+linux_down() { for lane in $(printf '%s' "$LINUX_SLOT" | tr '|' ' '); do is_down "$lane" || return 1; done; }
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
 (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
@@ -107,9 +114,13 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # status). A run that was killed leaves it, so each run also first removes check folders over a day old (any
 # branch's). A day leaves alone the checks other sessions are running now. A run killed inside `git worktree add`
 # leaves its entry locked ("initializing"), which prune keeps and the next add refuses, so the entry is unlocked first
-# (a Windows check failed at once on this, 2026-12-07).
-if is_down linux; then echo down >"$LOGS/linux.status"; else
-(in_slot linux 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
+# (a Windows check failed at once on this, 2026-12-07). In the Linux VM the picture tests draw on lavapipe's Vulkan
+# driver, named outright: left to choose, wgpu's tests ran six at a time crashed (SIGSEGV) in 2 runs of 4 there, and
+# none in 8 on lavapipe (2026-12-07).
+if linux_down; then echo down >"$LOGS/linux.status"; else
+(in_slot "$LINUX_SLOT" 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "echo hdm-check-machine: $LINUX_MACHINE \
+    && if [ $LINUX_MACHINE = linux-vm ]; then export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json; fi \
+    && cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && (git worktree unlock /tmp/$DIR 2>/dev/null || true) && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
     && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
@@ -162,8 +173,10 @@ wait
 failed=0
 for m in security mac linux windows; do
     s="$(cat "$LOGS/$m.status" 2>/dev/null || echo 1)"
+    # Which machine ran it, where a lane was picked (linux or linux-vm).
+    on="$(sed -n 's/^hdm-check-machine: \(.*\)/ on \1/p' "$LOGS/$m.log" 2>/dev/null | head -1)"
     if [ "$s" = 0 ]; then
-        echo "$m: passed ($COMMIT)"
+        echo "$m: passed ($COMMIT)$on"
     elif [ "$s" = down ]; then
         python3 "$SLOT" owe "$m" "$ROOT" || failed=1
     elif [ "$s" = skipped ]; then
@@ -172,7 +185,7 @@ for m in security mac linux windows; do
         failed=1
         # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
         kept="$(sh "$ROOT/scripts/keep-failed-log.sh" "$LOGS/$m.log" "$m" "$COMMIT")" || kept="$LOGS/$m.log"
-        echo "$m: FAILED ($COMMIT), see $kept"
+        echo "$m: FAILED ($COMMIT)$on, see $kept"
         grep -E "disk low on|panicked|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
     fi
 done
