@@ -21,9 +21,9 @@ pub fn install(cc: &eframe::CreationContext<'_>) {
     INSTALLED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Called each frame with how many windows the app has: its other windows (Add Links, a download's window) take
-/// drops too, as soon as they open. Does nothing until `install` has run, so the tests' windows are left alone.
-pub fn cover_windows(windows: usize) {
+/// Called each frame: the app's other windows (Add Links, a download's window) take drops too, as soon as they
+/// open. Does nothing until `install` has run, so the tests' windows are left alone.
+pub fn cover_windows() {
     if !INSTALLED.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
@@ -31,9 +31,6 @@ pub fn cover_windows(windows: usize) {
     mac::cover_windows();
     #[cfg(windows)]
     win::cover_windows();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    wayland::cover_windows(windows);
-    let _ = windows;
 }
 
 static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -444,14 +441,7 @@ fn percent_decode(s: &str) -> String {
 mod wayland {
     //! winit takes no drops at all on Wayland (only X11's files): the app opens its own connection on the window's
     //! display, as the clipboard does (smithay-clipboard), with a data device for each seat.
-    //!
-    //! Each window's clipboard has a data device of its own too, and GNOME (Mutter) sends a drag only to the app's
-    //! newest one: once a window opens, the app's data devices are made again, after its clipboard's, or no window
-    //! of the app would take drops any more.
     use std::io::Read;
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
 
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     use sctk::data_device_manager::data_device::{DataDevice, DataDeviceHandler};
@@ -475,45 +465,11 @@ mod wayland {
     struct State {
         registry: RegistryState,
         seats: SeatState,
+        manager: DataDeviceManagerState,
+        devices: Vec<DataDevice>,
         conn: Connection,
         /// The serial of the drag's last enter, to accept it with.
         serial: u32,
-    }
-
-    /// The data devices, made on the drops thread's queue and made again from the window's thread.
-    struct Devices {
-        manager: DataDeviceManagerState,
-        queue: QueueHandle<State>,
-        conn: Connection,
-        seats: Vec<WlSeat>,
-        devices: Vec<DataDevice>,
-    }
-
-    static DEVICES: Mutex<Option<Devices>> = Mutex::new(None);
-
-    impl Devices {
-        /// Makes each seat's data device again, the newest of the app's, and lets the old ones go.
-        fn remake(&mut self) {
-            self.devices = self.seats.iter().map(|s| self.manager.get_data_device(&self.queue, s)).collect();
-            let _ = self.conn.flush();
-        }
-    }
-
-    /// The window count went up: once the new window's clipboard has its data device (made on its own thread, soon
-    /// after the window), the app's are made again, newer than it.
-    pub fn cover_windows(windows: usize) {
-        static SEEN: AtomicUsize = AtomicUsize::new(0);
-        if windows <= SEEN.swap(windows, Ordering::Relaxed) {
-            return;
-        }
-        let _ = std::thread::Builder::new().name("drops-again".into()).spawn(|| {
-            for wait in [300, 1200] {
-                std::thread::sleep(Duration::from_millis(wait));
-                if let Some(d) = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-                    d.remake();
-                }
-            }
-        });
     }
 
     /// The best kind the offer has.
@@ -587,8 +543,7 @@ mod wayland {
 
     impl State {
         fn offer(&self, device: &WlDataDevice) -> Option<DragOffer> {
-            let devices = DEVICES.lock().unwrap_or_else(|e| e.into_inner());
-            devices.as_ref()?.devices.iter().find(|d| d.inner() == device)?.data().drag_offer()
+            self.devices.iter().find(|d| d.inner() == device)?.data().drag_offer()
         }
     }
 
@@ -614,19 +569,13 @@ mod wayland {
         fn seat_state(&mut self) -> &mut SeatState {
             &mut self.seats
         }
-        fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: WlSeat) {
-            if let Some(d) = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-                d.devices.push(d.manager.get_data_device(&d.queue, &seat));
-                d.seats.push(seat);
-            }
+        fn new_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: WlSeat) {
+            self.devices.push(self.manager.get_data_device(qh, &seat));
         }
         fn new_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat, _: Capability) {}
         fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat, _: Capability) {}
         fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: WlSeat) {
-            if let Some(d) = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-                d.devices.retain(|x| x.data().seat() != &seat);
-                d.seats.retain(|s| s != &seat);
-            }
+            self.devices.retain(|d| d.data().seat() != &seat);
         }
     }
 
@@ -655,10 +604,8 @@ mod wayland {
                 return;
             };
             let seats = SeatState::new(&globals, &qh);
-            let mut devices = Devices { manager, queue: qh.clone(), conn: conn.clone(), seats: seats.seats().collect(), devices: Vec::new() };
-            devices.remake();
-            *DEVICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(devices);
-            let mut state = State { registry: RegistryState::new(&globals), seats, conn: conn.clone(), serial: 0 };
+            let devices = seats.seats().map(|s| manager.get_data_device(&qh, &s)).collect();
+            let mut state = State { registry: RegistryState::new(&globals), seats, manager, devices, conn: conn.clone(), serial: 0 };
             while queue.blocking_dispatch(&mut state).is_ok() {}
         });
         if let Err(e) = started {
