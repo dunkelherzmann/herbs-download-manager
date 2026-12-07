@@ -53,7 +53,7 @@ Findings (`fnd_…`) are in `.investigation/design-refs.cany` (untracked), with 
 | P15 | **Files**: the same tree with each file's bar and percentage; an unticked file reads "Skipped"; ticking or unticking works while it runs | A file's checkbox: "Tick to download charge-4k.mp4 too; untick a file to stop downloading it" | The add dialog's tree (qBittorrent, fnd_7), kept while it runs |
 | P16 | **Peers**: Address, Client, ↓ Speed, ↑ Speed, Has; "Peers that take only encrypted connections are left out" under the list | Has: "How much of the torrent this peer has" | qBittorrent's peer list (fnd_7) |
 | P17 | **Trackers**: Address, Status, Peers, Next Announce; DHT and Peer exchange listed as sources too; a failing tracker last, its Status just "Not reached" in red | "Not reached: the tracker didn't answer in 15 seconds; asked again in 2 min" | qBittorrent's trackers list, Transmission's Trackers page (fnd_7) |
-| P18 | **A torrent's row**: the folder icon (a torrent of several files), Status "Downloading 38%", Speed the download speed, Connections "14 peers (3 sending)" | Status: "Downloading 38%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)" | Our own list (`../layout.md`); the spec's one-line text goes to the Status hover text and the window's header (see "What didn't fit") |
+| P18 | **A torrent's row**: the folder icon (a torrent of several files), Status "Downloading 38%", Speed the download speed, Connections "14 peers" (its approved width); "(3 sending)" is in the Status hover text and the window's header | Status: "Downloading 38%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)" | Our own list (`../layout.md`); the spec's one-line text goes to the Status hover text and the window's header (see "What didn't fit") |
 | P19 | **Sharing**: Status "Sharing · ↑ 180 KB/s"; **Stop Sharing** is in the row's context menu, after Note… (it replaces nothing: the menu shows it only on a sharing row) | "Stop Sharing: stop sending this file to others; it reads Finished · shared 0.4×" | The row's context menu as approved (`../references.md` 12) |
 | P20 | **Unpacking**: "Unpacking 45%" with the bar, "Waiting for parts 3 and 4", "Finished · unpacked into Photos". Show in Finder stays in the row's context menu, as for any finished file | Status: "Finished · unpacked into Photos: Show in Finder (context menu) shows the folder" | Ours: the row carries the step, as Downloading and Checking do |
 | P21 | **Torrents**, a seventh Settings page: After a torrent finishes (Stop at once · Share until ratio 1.0 · Share until stopped), Upload speed limit (Limit to, KB/s or MB/s), "Torrents' downloading follows Connections ▸ Speed limit." | After a torrent finishes: "Share until ratio 1.0 goes on sending to others until it has shared as much as it took, then stops". Share until stopped: "a finished torrent goes on sending to others until you press Stop Sharing or quit". Upload speed limit: "The most torrents send to others, all together" | qBittorrent's Share Ratio and Upload Limit (fnd_7) |
@@ -77,12 +77,12 @@ Bin"), as in `../layout.md`. The extension's list shows "Show in Folder" outside
 
 ## What didn't fit the pictures, and what's ours
 
-- **The columns.** Every column keeps its approved width (`../mockups.py` COLS) except two: Status grows from 132 to
-  196 for "Finished · unpacked into Photos", and Connections from 84 to 128 for "14 peers (3 sending)". The window
-  grows with them (1309 wide instead of 1200), as design.md's rule on rows that need room says; no text is cut.
+- **The columns.** Every column keeps its approved width (`../mockups.py` COLS) except Status, which grows from 132
+  to 196 for "Finished · unpacked into Photos". The window grows with it (1265 wide instead of 1200), as design.md's
+  rule on rows that need room says; no text is cut.
 - **The torrent row's line.** The spec gives a torrent row one line, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)".
-  The desktop list has columns, so the download speed goes in Speed and "14 peers (3 sending)" in Connections; the
-  whole line is the Status hover text and the download window's header.
+  The desktop list has columns, so the download speed goes in Speed and "14 peers" in Connections; the whole line,
+  with "(3 sending)", is the Status hover text and the download window's header.
 - **Stop Sharing and Show in Finder** are in the row's context menu, not on the row (round 3).
 - **Links** wrap inside their box, a line at a time, and the box grows; nothing is cut with "…".
 - **Custom… failing.** The spec says it "stays Off". The popup is drawn reading Custom… with the field in red and the

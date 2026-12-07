@@ -793,7 +793,7 @@ def torrent_window(c, tab):
 # ---------------------------------------------------------------- the main window: torrents and unpacking
 
 T_ROWS = [
-    (TNAME, "", "Downloading 38%", "1.4 GB / 3.8 GB", "2.1 MB/s", "11 min", "14 peers (3 sending)", "", "Today 09:40", "run",
+    (TNAME, "", "Downloading 38%", "1.4 GB / 3.8 GB", "2.1 MB/s", "11 min", "14 peers", "", "Today 09:40", "run",
      .38, None),
     ("photos-2026.zip", "Anna's trip", "Unpacking 45%", "1.0 GB", "", "1 min", "", "1 of 1", "Today 08:51", "run",
      .45, None),
@@ -807,10 +807,10 @@ T_ROWS = [
 ]
 T_SIDE = [(a, g, {"All": 6, "Compressed": 3, "Documents": 1, "Music": 0, "Video": 0, "Programs": 1, "Downloading": 2,
                   "Paused": 0, "Finished": 4, "Unfinished": 2}.get(a, n), t) for a, g, n, t in base.SIDE_ITEMS]
-# The approved columns (../mockups.py COLS); Status and Connections grow to their longest text ("Finished · unpacked
-# into Photos", "14 peers (3 sending)") and the window grows with them, as rows that need room do (design.md rule 6).
+# The approved columns (../mockups.py COLS); Status grows to its longest text ("Finished · unpacked into Photos") and
+# the window grows with it, as rows that need room do (design.md rule 6). "(3 sending)" is in Status's hover text.
 T_COLS = [("Name", 236), ("Note", 104), ("Status", 196), ("Size", 120), ("Speed", 70), ("Time Left", 70),
-          ("Connections", 128), ("Mirrors", 62), ("Date Added", 122)]
+          ("Connections", 84), ("Mirrors", 62), ("Date Added", 122)]
 MW = sum(w for _, w in T_COLS) + SIDE + 1
 base.KIND_GLYPH[TNAME] = "folder"      # a torrent of several files: the folder glyph
 

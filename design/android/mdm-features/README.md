@@ -12,8 +12,9 @@ twice the size). Orange **P** pills are the rows below; numbers in orange circle
 | `open-with` | A browser's Open with on a file link: Android's own panel listing Herb's DM (Just once · Always), the whole link wrapping under its title; then New download as a sheet over Downloads, the Link field growing to show the whole link |
 | `settings-scheduler` | Settings scrolled to Scheduler with Start the queue at 01:00, and the row "Start on time: not allowed" with **Allow…**; Android's Alarms & reminders page it opens; back in Settings once allowed, the row gone |
 | `torrent-sheet` | New download for a full magnet link with its trackers, wrapping inside the Link field (never cut with "…"), while "Getting the torrent's details from peers…"; then for the torrent: its name and size, the files with checkboxes, "12 of 14 files · 3.8 GB", Save to, Cancel · Add to queue · **Download** |
-| `torrent-files` | A torrent's screen ▸ Files: the bar of pieces, 38% with "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers", the tabs Info · Files · Peers · Trackers · Options, the tree with each file's progress or "Skipped", the commands at the foot; then ▸ Options: Speed limit only, no Checksum |
-| `archive-password` | A finished archive asks for its password: a dialog near the top over Downloads, the keyboard open; a wrong password, the field in red and "Wrong password: 2 tries left" |
+| `torrent-files` | A torrent's screen ▸ Files: the bar of pieces, 38% with "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers", the tabs Info · Files · Peers · Trackers · Options, the tree with each file's progress or "Skipped", the commands at the foot |
+| `torrent-options` | The same screen ▸ Options: Speed limit only, no Checksum, and the line saying why |
+| `archive-password` | A finished archive asks for its password: a dialog near the top over Downloads, whose Photos.zip row is the archive asking, the keyboard open; a wrong password, the field in red and "Wrong password: 2 tries left" |
 | `settings-files` | Settings ▸ Files with Unpack archives when they finish (on) and Then the archive (Stays); its dialog: Stays · Goes to the trash |
 
 ## The parts and where each comes from

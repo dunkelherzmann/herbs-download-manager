@@ -374,18 +374,24 @@ def torrent_top(p, X, Y, sel):
 
 
 def torrent_files(c):
-    p = ph.new_pic(c, 2)
+    p = ph.new_pic(c, 1)
     Y = PY
     X = ph.px(0)
-    ph.phone(p, X, Y, ph.cap(c, "1. A torrent's screen ▸ Files"))
+    ph.phone(p, X, Y, ph.cap(c, "A torrent's screen ▸ Files"))
     y = torrent_top(p, X, Y, 1)
     pb(p, X + PW - 24, y - 54, "P8")
     tree_rows(p, X, y, progress=True, row_h=56)
     ph.action_bottom(p, X, Y, ph.DETAIL_ACTIONS, tabs=ph.TABS_N + 1)
     ph.gesture_bar(p, X, Y)
 
-    X = ph.px(1)
-    ph.phone(p, X, Y, ph.cap(c, "2. ▸ Options: the speed limit, no checksum"))
+    ph.save(p, "torrent-files")
+
+
+def torrent_options(c):
+    p = ph.new_pic(c, 1)
+    Y = PY
+    X = ph.px(0)
+    ph.phone(p, X, Y, ph.cap(c, "A torrent's screen ▸ Options: no checksum"))
     y = torrent_top(p, X, Y, 4)
     y += 10
     p.t(X + 16, y + 26, "Speed limit", 15)
@@ -401,13 +407,14 @@ def torrent_files(c):
     pb(p, X + PW - 24, y - 140, "P10")
     ph.action_bottom(p, X, Y, ph.DETAIL_ACTIONS, tabs=ph.TABS_N + 1)
     ph.gesture_bar(p, X, Y)
-    ph.save(p, "torrent-files")
+    ph.save(p, "torrent-options")
 
 
 # ---------------------------------------------------------------- an archive's password
 
-ARCH_ROWS = [("ZIP", "Photos.zip", "Unpacking · needs a password", "done", None, None)] + \
-    [r for r in ph.ROWS if r[3] != "run"][:6]
+# the list behind: the finished archive asking is the Photos.zip row below the dialog
+ARCH_ROWS = [("ZIP", "Photos.zip", "2.2 GB · Finished 09:14", "done", None, None) if r[1].startswith("photos-backup")
+             else r for r in ph.ROWS if r[3] != "run"][:6]
 
 
 def archive_password(c):
@@ -484,7 +491,8 @@ def settings_files(c):
 def main():
     os.makedirs(ph.OUT, exist_ok=True)
     for c in (LIGHT, DARK):
-        for f in (open_with, settings_scheduler, torrent_sheet, torrent_files, archive_password, settings_files):
+        for f in (open_with, settings_scheduler, torrent_sheet, torrent_files, torrent_options, archive_password,
+                  settings_files):
             f(c)
 
 
