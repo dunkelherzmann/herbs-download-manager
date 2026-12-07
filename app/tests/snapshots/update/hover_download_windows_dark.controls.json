@@ -17,7 +17,7 @@
 {"role": "TextRun", "label": "• Open at login", "x": 29.0, "y": 280.5, "w": 96.3, "h": 16.5},
 {"role": "Label", "label": "• Fixed: the Delete alert's bubbles speak of one file or several", "x": 29.0, "y": 303.0, "w": 393.4, "h": 16.5},
 {"role": "TextRun", "label": "• Fixed: the Delete alert's bubbles speak of one file or several", "x": 29.0, "y": 303.0, "w": 393.4, "h": 16.5},
-{"role": "Label", "label": "Save the checked .flatpak of 0.2.40 to Downloads and show it (Enter)", "x": 266.0, "y": 344.0, "w": 246.8, "h": 33.0},
+{"role": "Label", "label": "Download: save the checked .flatpak of 0.2.40 to Downloads and show it (Enter)", "x": 256.5, "y": 344.0, "w": 256.4, "h": 33.0},
 {"role": "Button", "label": "Skip This Version", "x": 20.0, "y": 388.0, "w": 130.3, "h": 28.0},
 {"role": "Button", "label": "Later", "x": 344.0, "y": 388.0, "w": 84.0, "h": 28.0},
 {"role": "Button", "label": "Download", "x": 436.0, "y": 388.0, "w": 84.0, "h": 28.0}

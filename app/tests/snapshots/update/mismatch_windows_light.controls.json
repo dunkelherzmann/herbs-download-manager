@@ -18,6 +18,5 @@
 {"role": "Label", "label": "Restarting", "x": 106.0, "y": 182.8, "w": 64.8, "h": 16.5},
 {"role": "TextRun", "label": "Restarting", "x": 106.0, "y": 182.8, "w": 64.8, "h": 16.5},
 {"role": "Button", "label": "Show Release Page", "x": 101.2, "y": 184.0, "w": 145.7, "h": 28.0},
-{"role": "Button", "label": "OK", "x": 254.8, "y": 184.0, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Cancel", "x": 336.0, "y": 213.0, "w": 84.0, "h": 28.0}
+{"role": "Button", "label": "OK", "x": 254.8, "y": 184.0, "w": 84.0, "h": 28.0}
 ]

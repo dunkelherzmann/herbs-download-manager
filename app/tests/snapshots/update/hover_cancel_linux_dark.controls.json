@@ -9,8 +9,8 @@
 {"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.8, "w": 122.1, "h": 16.5},
 {"role": "Label", "label": "Replacing", "x": 106.0, "y": 150.8, "w": 62.7, "h": 16.5},
 {"role": "TextRun", "label": "Replacing", "x": 106.0, "y": 150.8, "w": 62.7, "h": 16.5},
+{"role": "Label", "label": "Cancel: stop updating; this copy stays as it is (Esc)", "x": 122.0, "y": 169.0, "w": 290.8, "h": 33.0},
 {"role": "Label", "label": "Restarting", "x": 106.0, "y": 182.8, "w": 64.8, "h": 16.5},
 {"role": "TextRun", "label": "Restarting", "x": 106.0, "y": 182.8, "w": 64.8, "h": 16.5},
-{"role": "Label", "label": "Stop updating; this copy stays as it is (Esc)", "x": 139.5, "y": 185.5, "w": 273.3, "h": 16.5},
 {"role": "Button", "label": "Cancel", "x": 336.0, "y": 213.0, "w": 84.0, "h": 28.0}
 ]

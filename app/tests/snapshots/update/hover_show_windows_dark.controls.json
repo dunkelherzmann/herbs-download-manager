@@ -13,6 +13,5 @@
 {"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.8, "w": 122.1, "h": 16.5},
 {"role": "Button", "label": "OK", "x": 116.8, "y": 151.0, "w": 84.0, "h": 28.0},
 {"role": "Button", "label": "Show in Folder", "x": 208.8, "y": 151.0, "w": 114.4, "h": 28.0},
-{"role": "Button", "label": "Cancel", "x": 336.0, "y": 181.0, "w": 84.0, "h": 28.0},
-{"role": "Label", "label": "Show the checked 0.2.40 in Downloads (Enter)", "x": 16.0, "y": 190.0, "w": 300.0, "h": 16.5}
+{"role": "Label", "label": "Show in Folder: show the checked 0.2.40 in Downloads (Enter)", "x": 34.0, "y": 190.0, "w": 282.3, "h": 33.0}
 ]
