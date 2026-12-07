@@ -64,7 +64,10 @@ if [ "$machine" = windows ]; then
     # cmd stops a command line at 8191 characters, cutting its end, so the run comes last, and a cut one runs none of
     # itself and fails: missing, it fails the length test; cut short, base64 fails (pipefail) or the { } block of the
     # decoded run doesn't parse.
-    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s\n}\n' "$run" | base64 | tr -d '\n')"
+    # Idle adb clients pile up in the worker's Services session (about 20) and hung test-core.sh after its build for
+    # 25 minutes (2026-12-07); a fresh adb server before each run clears them (env.sh also limits each adb call).
+    kill='a="$(cygpath -u "$LOCALAPPDATA")/Android/Sdk/platform-tools/adb.exe"; timeout 60 "$a" kill-server >/dev/null 2>&1; '
+    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s%s\n}\n' "$kill" "$run" | base64 | tr -d '\n')"
     run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -o pipefail -c \"[ \${#1} -gt 0 ] && echo \$1 | base64 -d | sh\" _ $run"
     clean="exit 0"
     log="$(mc-exec windows 'echo %TEMP%' | tr -d '\r')\\hdm-android-$script.log"
