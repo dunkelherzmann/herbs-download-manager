@@ -192,6 +192,8 @@ fn an_unfinished_download_restored_from_the_trash_goes_on_where_it_stopped() {
     let item = m.trash_items();
     assert_eq!(item.len(), 1);
     assert!(item[0].size >= 2 * MIB as u64, "the part already downloaded is kept: {}", item[0].size);
+    // Listed by the download's name and folder, whatever its unfinished file is called.
+    assert_eq!((item[0].name.as_str(), item[0].folder.clone()), ("f.bin", dir.join("files")));
     let sent = s.stats("/f.bin").bytes;
     assert!(m.restore_from_trash(&[item[0].id]).is_empty());
     let row = m.rows().remove(0);
