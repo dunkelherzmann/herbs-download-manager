@@ -206,6 +206,8 @@ pub struct Progress {
     pub verified: Mutex<Option<String>>,
     /// A host that answered 401: the app asks for a sign-in (or the Administrator Password) for it.
     pub needs_login: Mutex<Option<String>>,
+    /// The run failed for a reason that may pass (§11.2): the network or a busy server, so a later round may finish it.
+    pub may_pass: AtomicBool,
 }
 
 /// A connection as the Connections tab shows it (§6).
@@ -594,6 +596,8 @@ struct Job {
     changed: Notify,
     inbox: Arc<Mutex<Vec<Command>>>,
     last_reason: Mutex<Option<String>>,
+    /// Whether `last_reason` may pass (§11.2).
+    last_may_pass: AtomicBool,
     /// When the disk's free space was last looked at (§9: a download never fills it).
     space_checked: Mutex<Instant>,
     fatal: Mutex<Option<String>>,
@@ -705,6 +709,8 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
         let mut plain: Option<(usize, reqwest::Response)> = None;
         let mut page: Option<(usize, reqwest::Response)> = None;
         let mut reason = None;
+        // Whether `reason` may pass (§11.2).
+        let mut passes = false;
         // The longest wait a refusing server asked for (Retry-After).
         let mut asked: Option<Duration> = None;
         let mut grace: Option<tokio::time::Instant> = None;
@@ -723,8 +729,8 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
             let Some(joined) = joined else { break };
             let Ok((i, host, result)) = joined else { continue };
             match result {
-                Err(_) => reason = Some(text("error.noAnswer")),
-                Ok(Err(e)) => reason = Some(error_text(&e)),
+                Err(_) => (reason, passes) = (Some(text("error.noAnswer")), true),
+                Ok(Err(e)) => (reason, passes) = (Some(error_text(&e)), true),
                 Ok(Ok(r)) if r.status().is_success() => {
                     if http::is_page(r.headers()) {
                         if earlier(&page, i) {
@@ -743,16 +749,17 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
                     Problem::Refused(wait) => {
                         asked = asked.max(wait);
                         reason = Some(format!("{} {}", r.status().as_u16(), r.status().canonical_reason().unwrap_or("")));
+                        passes = true;
                     }
                     Problem::Permanent(msg) => {
                         if r.status() == StatusCode::UNAUTHORIZED {
                             *progress.needs_login.lock().unwrap() = Some(host);
                         }
                         sources[i].status = SourceStatus::Failed(msg.clone());
-                        reason = Some(msg);
+                        (reason, passes) = (Some(msg), false);
                     }
-                    Problem::Transient(msg) => reason = Some(msg),
-                    _ => reason = Some(format!("{} {}", r.status().as_u16(), r.status().canonical_reason().unwrap_or(""))),
+                    Problem::Transient(msg) => (reason, passes) = (Some(msg), status_may_pass(r.status())),
+                    _ => (reason, passes) = (Some(format!("{} {}", r.status().as_u16(), r.status().canonical_reason().unwrap_or(""))), false),
                 },
             }
         }
@@ -771,6 +778,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
         let reason = reason.unwrap_or_else(|| text("error.noSource"));
         let alive = sources.iter().any(|s| s.enabled && !s.status.is_dead());
         if !alive || attempt >= req.retries as usize {
+            progress.may_pass.store(passes, Ordering::SeqCst);
             return Outcome::Failed(failure_text(sources.len(), &reason));
         }
         if !sleep_unless_stopped(asked.unwrap_or_else(|| retry_delay(&tuning, attempt)), &stop).await {
@@ -955,6 +963,7 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     let complete = job.sequential || job.segs.lock().unwrap().is_complete();
     if !complete {
         job.save();
+        job.progress.may_pass.store(true, Ordering::SeqCst);
         return Outcome::Failed(text("error.incomplete"));
     }
     job.progress.finishing.store(true, Ordering::SeqCst);
@@ -962,6 +971,7 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     if job.sequential {
         let got = job.progress.downloaded.load(Ordering::SeqCst);
         if size.is_some_and(|s| s != got) {
+            job.progress.may_pass.store(true, Ordering::SeqCst);
             return Outcome::Failed(text_with("error.shortBody", &[("got", &got.to_string()), ("size", &size.unwrap_or(0).to_string())]));
         }
         let _ = job.file.set_len(got);
@@ -1166,6 +1176,7 @@ impl Job {
             changed: Notify::new(),
             inbox: control.inbox.clone(),
             last_reason: Mutex::new(None),
+            last_may_pass: AtomicBool::new(false),
             space_checked: Mutex::new(Instant::now()),
             fatal: Mutex::new(None),
             stop,
@@ -1216,6 +1227,7 @@ impl Job {
     fn fail_no_sources(&self) {
         let count = self.sources.read().unwrap().len();
         let reason = self.last_reason.lock().unwrap().clone().unwrap_or_else(|| text("error.noSourceWorking"));
+        self.progress.may_pass.store(self.last_may_pass.load(Ordering::SeqCst), Ordering::SeqCst);
         self.fail(failure_text(count, &reason));
     }
 
@@ -1234,8 +1246,16 @@ impl Job {
             other => other.text(),
         };
         *self.last_reason.lock().unwrap() = Some(reason);
+        self.last_may_pass.store(false, Ordering::SeqCst);
         self.source(src).set_status(status);
         self.changed.notify_waiters();
+    }
+
+    /// `kill` for a failure that may pass (§11.2): the network, or a busy server.
+    fn kill_passing(&self, src: usize, msg: String) {
+        let passes = reason_may_pass(&msg);
+        self.kill(src, SourceStatus::Failed(msg));
+        self.last_may_pass.store(passes, Ordering::SeqCst);
     }
 
     /// Chooses a source for a new connection: a working, enabled one whose host has room, with the fewest
@@ -1426,8 +1446,9 @@ impl Job {
                 }
                 let failures = source.failures.fetch_add(1, Ordering::SeqCst) + 1;
                 if failures > self.retries {
-                    self.kill(src, SourceStatus::Failed(msg));
+                    self.kill_passing(src, msg);
                 } else {
+                    self.last_may_pass.store(reason_may_pass(&msg), Ordering::SeqCst);
                     *self.last_reason.lock().unwrap() = Some(msg);
                     let delay = retry_delay(&self.tuning, failures as usize - 1);
                     *retry_at = Some(Instant::now() + delay);
@@ -1680,8 +1701,8 @@ impl Job {
                 _ => retry_delay(&self.tuning, attempt),
             };
             match problem {
-                Problem::Transient(msg) | Problem::Permanent(msg) if attempt >= self.retries as usize => {
-                    self.kill(idx, SourceStatus::Failed(msg));
+                Problem::Transient(msg) if attempt >= self.retries as usize => {
+                    self.kill_passing(idx, msg);
                     return;
                 }
                 Problem::Permanent(msg) => {
@@ -2195,6 +2216,20 @@ fn status_problem(status: StatusCode) -> Problem {
         429 | 503 => Problem::Refused(None),
         408 | 500..=599 => Problem::Transient(text),
         _ => Problem::Permanent(text),
+    }
+}
+
+/// A busy server's answer, which a later round may find gone (§11.2): 408, 429, 500, 502, 503 and 504.
+pub(crate) fn status_may_pass(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 408 | 429 | 500 | 502 | 503 | 504)
+}
+
+/// Whether a failure's reason may pass in a later round (§11.2): the network's always, a server's answer
+/// ("501 Not Implemented") only when it says the server is busy.
+pub(crate) fn reason_may_pass(reason: &str) -> bool {
+    match reason.split(' ').next().and_then(|code| code.parse::<u16>().ok()).and_then(|code| StatusCode::from_u16(code).ok()) {
+        Some(status) => status_may_pass(status),
+        None => true,
     }
 }
 
