@@ -28,6 +28,7 @@
 {"role": "ComboBox", "label": "When the queue is done", "x": 198.0, "y": 227.0, "w": 160.0, "h": 26.0},
 {"role": "Label", "label": "When the queue is done:", "x": 51.0, "y": 232.0, "w": 139.0, "h": 16.0},
 {"role": "TextRun", "label": "When the queue is done:", "x": 51.0, "y": 232.0, "w": 138.9, "h": 16.0},
+{"role": "Label", "label": "Retry up to: how many times failed downloads go back in the queue (1–10). Dimmed: turn on Retry failed downloads first", "x": 205.0, "y": 255.0, "w": 276.3, "h": 48.0},
 {"role": "Label", "label": "FAILED DOWNLOADS", "x": 20.0, "y": 263.0, "w": 107.9, "h": 13.0},
 {"role": "TextRun", "label": "FAILED DOWNLOADS", "x": 20.0, "y": 263.0, "w": 107.9, "h": 13.0},
 {"role": "CheckBox", "label": "Retry failed downloads", "x": 198.0, "y": 284.0, "w": 148.8, "h": 22.0},

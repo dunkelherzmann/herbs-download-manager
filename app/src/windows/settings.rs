@@ -791,6 +791,7 @@ fn combo(ui: &mut Ui, id: &str, name: &str, hover: &str, index: &mut usize, name
         })
         .response
         .on_hover_text(hover)
+        .on_disabled_hover_text(hover)
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name.trim_end_matches(':')));
     *index != before
 }

@@ -31,6 +31,7 @@
 {"role": "Label", "label": "FAILED DOWNLOADS", "x": 20.0, "y": 263.0, "w": 107.9, "h": 13.0},
 {"role": "TextRun", "label": "FAILED DOWNLOADS", "x": 20.0, "y": 263.0, "w": 107.9, "h": 13.0},
 {"role": "CheckBox", "label": "Retry failed downloads", "x": 198.0, "y": 284.0, "w": 148.8, "h": 22.0},
+{"role": "Label", "label": "Wait between retries: how long after the queue is done the failed downloads go back in it. Dimmed: turn on Retry failed downloads first", "x": 205.0, "y": 287.0, "w": 276.3, "h": 48.0},
 {"role": "ComboBox", "label": "Retry up to", "x": 198.0, "y": 314.0, "w": 60.0, "h": 26.0},
 {"role": "Label", "label": "Retry up to:", "x": 126.0, "y": 319.0, "w": 64.0, "h": 16.0},
 {"role": "TextRun", "label": "Retry up to:", "x": 126.0, "y": 319.0, "w": 63.9, "h": 16.0},

@@ -141,6 +141,8 @@ fn every_page_is_pictured_in_light_and_dark() {
     both("general_test_copy", &mut results, Page::General, false, |_| {});
     both("general_checking", &mut results, Page::General, true, |h| {
         h.state_mut().window.checking = true;
+        // The spinner's arc grows with the clock's sine: start it where the arc is long, not a dot.
+        h.input_mut().time = Some(1.0);
         h.run_steps(2);
     });
     both("queue_retry_on", &mut results, Page::Queue, true, |h| click(h, t::RETRY_FAILED));
