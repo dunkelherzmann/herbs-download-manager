@@ -1,0 +1,4 @@
+- [x] **The "Download: start it now" hover on New Download, Add Links and the name-in-use question can only name the Return key in English** (*found while moving the add windows' words*, 2026-12-07). The texts said "(Return)" and the app swapped in "(Enter)" off the Mac by matching that English word, so a translation could never name the key. **Fixed:** the texts have a `{return}` place the app fills with the system's own name for the key from the language file (`desktop.key.return` on the Mac, `desktop.key.enter` elsewhere; Retorno and Intro in Spanish).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

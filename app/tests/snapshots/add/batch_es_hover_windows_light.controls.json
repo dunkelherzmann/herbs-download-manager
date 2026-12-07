@@ -1,0 +1,19 @@
+[
+{"role": "Label", "label": "Pon un rango donde cambian el número o las letras: ^(###1-100) rellena hasta 3 cifras, ^(0-ffH) cuenta en hexadecimal, ^(a-z) o ^(AA-BZ) en letras. Separa varios rangos con comas.", "x": 20.0, "y": 16.0, "w": 555.8, "h": 49.5},
+{"role": "TextRun", "label": "Pon un rango donde cambian el número o las letras: ^(###1-100) rellena hasta 3 cifras, ", "x": 20.0, "y": 16.0, "w": 555.8, "h": 16.5},
+{"role": "TextRun", "label": "^(0-ffH) cuenta en hexadecimal, ^(a-z) o ^(AA-BZ) en letras. Separa varios rangos con ", "x": 20.0, "y": 32.5, "w": 553.8, "h": 16.5},
+{"role": "TextRun", "label": "comas.", "x": 20.0, "y": 49.0, "w": 45.9, "h": 16.5},
+{"role": "TextInput", "label": "Enlace por lotes", "x": 20.0, "y": 75.5, "w": 560.0, "h": 26.0},
+{"role": "TextRun", "label": "https://example.com/img^(###1-100).jpg", "x": 26.0, "y": 80.5, "w": 297.4, "h": 15.0},
+{"role": "Label", "label": "https://example.com/img001.jpg", "x": 20.0, "y": 107.5, "w": 234.8, "h": 15.0},
+{"role": "TextRun", "label": "https://example.com/img001.jpg", "x": 20.0, "y": 107.5, "w": 234.8, "h": 15.0},
+{"role": "Label", "label": "…", "x": 20.0, "y": 124.5, "w": 7.8, "h": 15.0},
+{"role": "TextRun", "label": "…", "x": 20.0, "y": 124.5, "w": 7.8, "h": 15.0},
+{"role": "Label", "label": "Muestra los enlaces en la ventana Añadir enlaces", "x": 307.5, "y": 139.0, "w": 265.3, "h": 33.0},
+{"role": "Label", "label": "https://example.com/img100.jpg", "x": 20.0, "y": 141.5, "w": 234.8, "h": 15.0},
+{"role": "TextRun", "label": "https://example.com/img100.jpg", "x": 20.0, "y": 141.5, "w": 234.8, "h": 15.0},
+{"role": "Label", "label": "100 enlaces", "x": 20.0, "y": 158.5, "w": 75.7, "h": 16.5},
+{"role": "TextRun", "label": "100 enlaces", "x": 20.0, "y": 158.5, "w": 75.7, "h": 16.5},
+{"role": "Button", "label": "Cancelar", "x": 394.9, "y": 183.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Continuar…", "x": 486.9, "y": 183.0, "w": 93.1, "h": 28.0}
+]
