@@ -1,0 +1,2 @@
+- [x] 2026-12-07 (Mac, *found in use*: a full check on main started from a detached worktree): **`scripts/check.sh` on a detached HEAD printed a git error.** It said "fatal: ambiguous argument 'origin/'" and "push  first". It now says "detached HEAD: check out a branch" and stops (`tests/guard/check-detached.test.mjs`).
+  - [x] Mac
