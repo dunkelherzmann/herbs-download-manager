@@ -455,9 +455,9 @@ No bugs reported yet.
   - [x] Android
 - [x] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text. It takes as many lines as it needs (it was cut at the normal size too). Fixed in #147.
   - [x] Android
-- [ ] **A failed machine check loses the window pictures it wrote** (*found in review* 2026-12-05, #140's Reviewer; low). `scripts/check-worker.sh` removes the worker's check folder even after a failure, and egui_kittest's `.new.png` and `.diff.png` go with it; only the log is kept. Copy them to `.build/check/failed/` before the removal when the run fails.
-  - [ ] Linux
-  - [ ] Windows
+- [x] **A failed machine check loses the window pictures it wrote** (*found in review* 2026-12-05, #140's Reviewer; low). `scripts/check-worker.sh` removes the worker's check folder even after a failure, and egui_kittest's `.new.png` and `.diff.png` go with it; only the log is kept. Copy them to `.build/check/failed/` before the removal when the run fails. A failed run's new and diff pictures now come back to `.build/check/failed/MACHINE-YYYYMMDD-HHMMSS-pictures/` first (`--pictures`), and the machine's log names the folder.
+  - [x] Linux
+  - [x] Windows
 - [x] **A SIGTERM to `slot.py` alone leaves a check's `mc-exec` running** (*found in review* 2026-12-05, #140's Reviewer; low). The signal now reaches `scripts/check-worker.sh`, which dies without passing it on, so the orphan can write into `.build/check/<machine>.log` after the slot is free. Run `mc-exec` in the background and kill it on TERM, INT and HUP. Fixed with the entry on a stopped check's run going on.
   - [x] Mac
 - [x] **A stream could replace a file already there** (*found in review* 2026-12-05, and in the tests written for it). A stream's name was checked for a clash as it was asked for (`Rain.mp4`), then saved under the name of its format (`Rain.mkv`, `.m4a`, `.mp3`), and MP3 sound saved alone was renamed to `.mp3` only once joined: an earlier file of that name was replaced without a word, and two streams added under one name at once shared a folder of pieces. A stream now takes a numbered name when its name is a file's or an unfinished download's, and no join renames over a file. A fed stream of MP3 sound alone is also saved as `.mp3` (it kept `.m4a`), and MP3 declared as MPEG-4 object type 34 goes into Matroska as MP3, not as AAC. Fixed in #141.
