@@ -1,13 +1,13 @@
-- [ ] **A damaged list stops the app from starting** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `downloads.json` is read with `from_slice(...)?` (core/src/manager.rs), and any error makes the app print to stderr and exit; on Windows there is no console, so the app never appears. The list, `queue.json`, `settings.json` and each download's resume state are written as a temporary file then renamed, with no sync of the temporary file, so a power cut can leave a zero-length file; a `settings.json` that fails to read becomes the defaults and the next save overwrites it. Fix: sync before the rename, keep one `.bak`, and when the list can't be read set it aside and say so instead of exiting.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [ ] **A damaged list stops the app from starting** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `downloads.json` is read with `from_slice(...)?` (core/src/manager.rs), and any error makes the app print to stderr and exit; on Windows there is no console, so the app never appears. The list, `queue.json`, `settings.json` and each download's resume state are written as a temporary file then renamed, with no sync of the temporary file, so a power cut can leave a zero-length file; a `settings.json` that fails to read becomes the defaults and the next save overwrites it. Fix: sync before the rename, keep one `.bak`, and when the list can't be read set it aside and say so instead of exiting. Fixed for the desktop in #226 (Android: the core change only, no message yet); the resume state is in `bugs.d/fix-startup-safety.md`.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
   - [ ] Android
-- [ ] **Two launches at once can run two apps over the same list** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). No single-instance lock: the app pings `control.json` and starts serving only after `Manager::open`, and `open_app` (core/src/control.rs) has the same ping-then-start race. Two right-click Download Now clicks while the app is closed start two apps; both write `downloads.json`, the last save wins and downloads vanish. Fix: a lock file held by the running app; a launch that loses hands its command to the one that holds it.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop (B fixed on the Mac, Linux and Windows, #229). C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target.
+- [x] **Two launches at once can run two apps over the same list** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). No single-instance lock: the app pings `control.json` and starts serving only after `Manager::open`, and `open_app` (core/src/control.rs) has the same ping-then-start race. Two right-click Download Now clicks while the app is closed start two apps; both write `downloads.json`, the last save wins and downloads vanish. Fix: a lock file held by the running app; a launch that loses hands its command to the one that holds it. Fixed in #226.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [ ] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop (B fixed on the Mac, Linux and Windows, #229). C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target. A fixed in #226.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows

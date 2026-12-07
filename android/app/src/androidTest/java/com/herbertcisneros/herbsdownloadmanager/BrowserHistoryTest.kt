@@ -115,7 +115,7 @@ class BrowserHistoryTest : Base() {
 
         // Search: only the pages whose title or address hold the text, and how many.
         rule.searchField().performTextInput("bunny")
-        waitFor("1 of 3 pages hold “bunny”")
+        waitFor("1 of 3 pages holds “bunny”")
         assertFalse(rule.exists("Blender"))
         rule.onNodeWithContentDescription("Clear search").performClick()
         waitFor("Clear history…")

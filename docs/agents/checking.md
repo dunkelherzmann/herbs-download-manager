@@ -50,9 +50,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 - Never run `cargo fmt`: there is no `rustfmt.toml` and the code isn't rustfmt-formatted (about 120-column lines);
   it rewrites the whole workspace.
 - These rules are hard stops too: `scripts/guard-bash.mjs`, a PreToolUse hook in `.claude/settings.json`, blocks
-  `cargo fmt`, `scripts/check.sh` piped into tail or head, `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'`, commits, PR merges and
+  `cargo fmt`, commits, PR merges and
   branch switches (other than back to `main`) in the shared checkout, and ssh or mc-exec commands with an unquoted "Herb's"
   (tests in `tests/guard`, run by `scripts/test.sh`). It applies to sessions opened in this folder or a worktree of
-  it; a session started elsewhere (`~/Projects`) doesn't load it. `scripts/check.sh` also fails a branch that
+  it; a session started elsewhere (`~/Projects`) doesn't load it. `scripts/check.sh` piped into tail or head and
+  `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'` are blocked by the global guard
+  (`~/.agents/library/self-improvement/scripts/guard-bash.py`), in every folder and with no `GUARD_OK` waiver. `scripts/check.sh` also fails a branch that
   changed `extension/` without raising the manifest's version, and one that raised it with nothing else in
   `extension/` changed (a new version only for a real difference, his rule, 2026-11-26).

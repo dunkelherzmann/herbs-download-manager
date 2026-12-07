@@ -421,6 +421,12 @@ hand-written list alone until it's changed there.
   A download put back (Undo, or Restore from the app's Trash) whose name was taken meanwhile, by a file there or by a
   download in the list (a stream holds its name from the moment it's added; names that differ only in case count as
   one), comes back under a free one, "name (2).ext", its files with it.
+- **A damaged list never stops the app.** The list (`downloads.json`), the queue and the settings are saved to a
+  temporary file, synced to the disk, then renamed over the old one, so a power cut leaves the old or the new file,
+  never half of one. Each save of the list and the settings keeps the copy before it as `name.bak`. A file that
+  can't be read at launch is set aside as `name.damaged-YYYYMMDD-HHMMSS`, never overwritten, and its `.bak` is read
+  instead; with no `.bak` the app starts with an empty list or the default settings. The app is told what was set
+  aside (`Manager::damaged`).
 
 ## 11. Queue
 
@@ -728,7 +734,8 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
     streams it now) with an `hdm-feed:<id>?size=<bytes>` link, then the page streams: each piece goes from the page
     through `content.js` and the background script to `hdm`, whose `feed` command stores it in the download's
     `.hdparts` folder (asked again for a minute while the app opens or the download hasn't started); at the end the
-    app joins the picture and audio into one MP4, as any stream's. The YouTube tab must stay open until it's done.
+    app joins the picture and audio into one MP4, as any stream's (with MP3 chosen, it makes the sound an MP3, as
+    **MP3** above says). The YouTube tab must stay open until it's done.
   - Pause, Cancel or Delete in the app tells the page to stop, also before the download has begun. A fed download can't continue where it stopped (its pieces
     come only from its page): resumed, or when the page sends nothing for 90 seconds (its tab was closed), it fails
     with "The browser stopped sending it: download it again from its page". YouTube's own errors are shown as they
@@ -1087,6 +1094,13 @@ change for a test. HTTP and SOCKS proxies are both used.
   erases the files at once, which can't be undone. Each button's hover text says this in a line. A file that can't go
   to the Trash (a drive without one) stays where it is, and the footer says so.
 
+- **Damaged data is said once:** when the list or the settings were set aside at launch (Part I §10), the window
+  says so once in a message that names the file kept and whether the last good copy came back.
+- **One copy per list:** the app holds a lock on its data folder (`instance.lock`) while it runs. A second launch,
+  even one at the same moment, finds the first copy, brings its window back (unless it came `--background`) and
+  quits, so two copies never write the same list. A test copy (`HD_DATA_DIR`) is a list of its own: it never reaches
+  or starts the installed app. A folder that can't be locked (some network drives) runs without the lock.
+
 ## 11. Queue
 
 The footer shows "Queue running" or "Queue
@@ -1325,7 +1339,8 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
 The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads tab): §2's
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
-and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
+bar into the search field (← · the field with ✕; the chips count only what matches). The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
 
 ## 3. No toolbar, no Keep on Top
 
@@ -1439,7 +1454,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
   Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
   ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
-  Search downloads, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
+  History's search, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito
   tabs and New incognito tab; holding it, from either home, switches between your tabs and the incognito ones. Back

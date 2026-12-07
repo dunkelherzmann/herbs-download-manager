@@ -494,12 +494,12 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill).
-  - [ ] Android
-- [ ] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt).
-  - [ ] Android
-- [ ] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”.
-  - [ ] Android
+- [x] **Android: a long search hint takes two lines at normal text size too** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, from width estimates, not run). Spanish History's hint beside Clear History on a phone about 360 dp wide would grow its pill a few dp; the hint's second line isn't limited to large text (MainScreen.kt, FieldPill). Fixed: the field keeps one line at every size, its hint shrinking to fit (`MainScreenTest.theSearchHintIsOneWholeLine`).
+  - [x] Android
+- [x] **Android: at the largest font size the search pill loses its height after the screen is recreated mid-search** (*found in review* 2026-12-05, #142's Reviewer on f4c2664; low, not run). The measured empty height is `remember`, the typed text `rememberSaveable`, so after a rotation the pill jumps taller when cleared (MainScreen.kt). Fixed: the field's height comes from the text size, not from a measurement (`atTheLargestTextTheSearchFieldKeepsItsHeightAfterTheWindowIsMadeAnew`).
+  - [x] Android
+- [x] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”. Fixed: Search is now a field in the top app bar, with only ← beside it, and its hint shrinks to fit (`theSearchHintIsOneWholeLine`, 320 dp, English and Spanish).
+  - [x] Android
 - [ ] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one.
   - [ ] Android
 - [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
@@ -589,5 +589,5 @@ No bugs reported yet.
   - [x] Mac
 - [x] **Android: ShotsTest's loaded-page pictures needed the internet** (*found in review* 2026-12-06, on #170). hd-mock's `browse/shots.html`, the picture runs' page, linked GNU Hello's two releases on ftp.gnu.org, so Found on this page (its files, their sizes) depended on the emulator's internet and on ftp.gnu.org answering. hd-mock now serves stand-ins under the same names at the releases' real sizes (`/browse/shots/hello-2.12.1.tar.gz`, `hello-2.10.tar.gz`) and the page links those; a new hd-mock test fails when the page links anything hd-mock doesn't serve (it failed on the old page). The other pictures that open real sites on purpose (Wikimedia Commons, GNU Coreutils, Wikipedia) still need the internet.
   - [x] Android
-- [ ] **Android: `BrowseTest.aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3` fails with "an MP3 at its start"** (*found in testing* 2026-12-06, #201's runs). The downloaded `.mp3` doesn't begin with an ID3 tag or an MP3 frame. It failed in three runs: twice on #201's branch, and once on unchanged main at 78fc8356, so #201 didn't cause it. Not looked into yet; YouTube's side may have changed. It fails on main at e42f2d1e too, on the Linux worker's emulator and the Mac's (2026-12-07).
-  - [ ] Android
+- [x] **Android: `BrowseTest.aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3` fails with "an MP3 at its start"** (*found in testing* 2026-12-06, #201's runs). The downloaded `.mp3` doesn't begin with an ID3 tag or an MP3 frame. It failed in three runs: twice on #201's branch, and once on unchanged main at 78fc8356, so #201 didn't cause it. It fails on main at e42f2d1e too, on the Linux worker's emulator and the Mac's (2026-12-07). Fixed in #232: YouTube on Android comes through its page as a fed download (`hdm-feed:`), and the core's `feed::run` never looked at the MP3 choice, so it joined the AAC and saved it under the `.mp3` name (the file started with MP4's `ftyp`). Now it joins the sound in the pieces folder and makes it an MP3 the way any stream's is. `feed_download::a_fed_aac_sound_with_mp3_chosen_is_made_an_mp3` failed on main and passes; the Android test passes on the Mac's emulator.
+  - [x] Android
