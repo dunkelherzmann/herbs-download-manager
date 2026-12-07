@@ -5,20 +5,50 @@
 # queue), then, through Master Control (mc-exec), tests the branch as pushed to origin in a folder of its own on the
 # worker (~/.cache/hdm-android-run, kept between runs so Gradle and cargo build only what changed), and exits as the
 # run there exits. Its log is copied back to android/app/build/test-app-<machine>.log.
-#   android/scripts/on-worker.sh MACHINE test-app|test-core [ARGUMENTS FOR THE SCRIPT…]
+#   android/scripts/on-worker.sh linux|windows|any test-app|test-core [ARGUMENTS FOR THE SCRIPT…]
 # Windows' shell is cmd: the run there goes to Git's sh, which runs the same scripts.
 set -u
 machine=$1 script=$2
 shift 2
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 case "$machine" in
-    linux|windows) ;;
-    *) echo "on-worker: only linux and windows run the test emulator (not $machine)" >&2; exit 2 ;;
+    linux|windows|any) ;;
+    *) echo "on-worker: only linux and windows run the test emulator, or any for the fastest free one (not $machine)" >&2; exit 2 ;;
 esac
 case "$script" in
     test-app|test-core) ;;
     *) echo "on-worker: runs test-app or test-core (not $script)" >&2; exit 2 ;;
 esac
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+# `any` (test-app.sh --on any): the fastest free emulator, the Mac's or a worker's. slot.py's emulator-any ranks the
+# lanes by their measured speed (lane-speed.json), drops a lane whose machine is down, and for emulator-linux or
+# emulator-windows also holds that machine's slot (linux, windows) as the speeds were measured. So the run it grants
+# takes no slot of its own (SLOT_HELD): nesting `slot.py run linux` inside it would wait on itself. SLOT_LANE names
+# the lane it got. A branch whose commit origin hasn't got can run only on the Mac: a worker tests origin's copy.
+if [ "$machine" = any ]; then
+    if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
+        lanes=emulator-any
+        b="$(git -C "$ROOT" branch --show-current)"
+        if [ -z "$b" ] || ! git -C "$ROOT" fetch -q origin "$b" 2>/dev/null \
+            || [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse FETCH_HEAD)" ]; then
+            echo "on-worker: ${b:-this checkout} isn't pushed as it is: only the Mac's emulator can test it" >&2
+            lanes=emulator
+        fi
+        SLOT_HELD=1 exec python3 "$SLOT" run "$lanes" --who "$script.sh any ${b:-detached}" -- sh "$0" any "$script" "$@"
+    fi
+    case "${SLOT_LANE:-emulator}" in
+        emulator-linux) machine=linux ;;
+        emulator-windows) machine=windows ;;
+        emulator)
+            echo "on-worker: on the Mac's emulator"
+            export SLOT_HELD=1
+            # test-core.sh starts no emulator.
+            [ "$script" = test-core ] && { sh "$ROOT/android/scripts/emulator.sh" >/dev/null || exit 2; }
+            exec sh "$ROOT/android/scripts/$script.sh" "$@" ;;
+        *) echo "on-worker: slot.py gave an unknown emulator lane ($SLOT_LANE)" >&2; exit 2 ;;
+    esac
+    echo "on-worker: on $machine's emulator"
+fi
 BRANCH="$(git -C "$ROOT" branch --show-current)"
 [ -n "$BRANCH" ] || { echo "on-worker: no branch checked out: the worker tests a branch pushed to origin" >&2; exit 2; }
 # The worker tests origin's copy: a commit not pushed yet would leave it testing an older one.
@@ -27,7 +57,6 @@ if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse FETCH_HEA
     echo "on-worker: push $BRANCH first: origin's copy isn't this checkout's commit, and $machine would test origin's" >&2
     exit 2
 fi
-SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
     # On Linux the run holds the linux slot too, so no check.sh or mutants builds beside the emulator: with one
     # beside it, real sites in BrowseTest stopped loading (about:blank, still loading); alone, all loaded (2026-12-07).

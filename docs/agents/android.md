@@ -97,6 +97,14 @@
   reached adb as `C:/Program Files/Git/data/local/tmp/x`, and the push of `core/tests/media` ran 24 minutes, then adb
   died of `bad_alloc`. A file pushed from Windows has no execute bit, so `test-core.sh` makes each test program
   executable on the phone. `test-core.sh --on windows` takes about 2 minutes once built.
+- **The fastest free emulator** (2026-12-07): `test-app.sh --on any …` and `test-core.sh --on any` wait in slot.py's
+  `emulator-any`, which ranks the Mac's emulator, `emulator-linux` and `emulator-windows` by their measured time on
+  the same 25 tests (`slot.py speed`), skips a lane whose machine is down and gives the top commission first pick.
+  For a worker's lane it also holds that machine's `linux` or `windows` slot, so the run takes no slot of its own
+  (`on-worker.sh any`, `SLOT_LANE` names the lane it got): a nested `slot.py run linux` would wait on its own run.
+  A commit origin hasn't got waits only for the Mac's emulator (a worker tests origin's copy). Use it for any run
+  that needs no Mac-only pictures; plain `test-app.sh` stays on the Mac (pictures, the release-build check, and the
+  worker's own inner run, which must never pick a lane again).
 - **A hung test on a worker poisons the next run there** (#208, Windows `crew-test`, 2026-12-07): when a test hangs,
   `mc-exec` kills the run after its hour, but the emulator's instrumentation keeps running, so the next `test-app.sh`
   run on that worker (even on main) runs no test and times out too. Before trusting a comparison run, read the
