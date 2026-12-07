@@ -459,7 +459,7 @@ mod wayland {
 
     /// Reads the offer as `kind` (the source writes it through a pipe).
     fn receive(conn: &Connection, offer: &DragOffer, kind: &str) -> Option<crate::drops::Handed> {
-        let mut pipe = offer.receive(kind.to_string()).ok()?;
+        let pipe = offer.receive(kind.to_string()).ok()?;
         conn.flush().ok()?;
         let mut bytes = Vec::new();
         // A source that sends without end stops at 16 MB.
