@@ -273,8 +273,8 @@ pub fn parse_http_date(text: &str) -> Option<u64> {
 pub fn file_name(headers: &HeaderMap, url: &reqwest::Url) -> String {
     let from_header = headers
         .get(CONTENT_DISPOSITION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(disposition_name);
+        .map(|v| header_text(v.as_bytes()))
+        .and_then(|v| disposition_name(&v));
     let from_url = || {
         url.path_segments()
             .and_then(|mut s| s.next_back().map(str::to_string))
@@ -418,14 +418,34 @@ fn header_params(value: &str) -> Vec<(String, String)> {
     }
 }
 
+/// A header's bytes as text: UTF-8 when they are, else Latin-1, the charset HTTP/1.1 once gave header text; servers
+/// send raw names in both (`filename="Résumé.pdf"`).
+fn header_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => latin1(bytes),
+    }
+}
+
+fn latin1(bytes: &[u8]) -> String {
+    bytes.iter().map(|&b| char::from(b)).collect()
+}
+
 fn disposition_name(value: &str) -> Option<String> {
     let mut plain = None;
     for (key, val) in header_params(value) {
         match key.as_str() {
             "filename*" => {
-                // RFC 5987: charset'language'percent-encoded
-                let encoded = val.splitn(3, '\'').nth(2)?;
-                return Some(percent_decode(encoded));
+                // RFC 5987: charset'language'percent-encoded, decoded in the charset it names; UTF-8 and ISO-8859-1
+                // are the two every client must know, and an unknown one is read as UTF-8.
+                let mut parts = val.splitn(3, '\'');
+                let charset = parts.next()?.trim().to_ascii_lowercase();
+                let encoded = parts.nth(1)?;
+                let bytes = percent_bytes(encoded);
+                return Some(match charset.as_str() {
+                    "iso-8859-1" | "latin1" | "us-ascii" => latin1(&bytes),
+                    _ => String::from_utf8_lossy(&bytes).into_owned(),
+                });
             }
             "filename" => plain = Some(val),
             _ => {}
@@ -435,6 +455,10 @@ fn disposition_name(value: &str) -> Option<String> {
 }
 
 fn percent_decode(s: &str) -> String {
+    String::from_utf8_lossy(&percent_bytes(s)).into_owned()
+}
+
+fn percent_bytes(s: &str) -> Vec<u8> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -450,7 +474,7 @@ fn percent_decode(s: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 /// Keeps a name safe as one file name on every platform.
