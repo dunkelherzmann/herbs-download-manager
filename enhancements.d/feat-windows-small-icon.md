@@ -1,0 +1,2 @@
+- [ ] **A simpler Windows icon at 16–32 px.** *Requested 2026-12-07 · Windows.* His words: "Yes, draw it" (to drawing a simpler small-size Windows icon). Today the whole drawing is squeezed into 16, 20, 24 and 32 px, so the lid edge and the blue light blur and the arrow is thin. The small sizes get their own drawing on each size's pixel grid: a bolder arrow, a crisp drive with one seam, the light on whole pixels and no rims. 40 px and up stay as they are; the Mac and Linux icons are unchanged.
+  - [ ] Windows
