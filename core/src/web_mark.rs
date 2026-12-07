@@ -63,9 +63,16 @@ mod imp {
         if let Some(h) = host {
             text.push_str(&format!("HostUrl={h}\r\n"));
         }
+        // Writing the stream dates the file now: its date (the server's, S12) is put back.
+        let dated = std::fs::metadata(path).and_then(|m| m.modified()).ok();
         let mut stream = path.as_os_str().to_owned();
         stream.push(":Zone.Identifier");
-        let _ = std::fs::write(stream, text);
+        if std::fs::write(stream, text).is_ok()
+            && let Some(when) = dated
+            && let Ok(file) = std::fs::OpenOptions::new().write(true).open(path)
+        {
+            let _ = file.set_modified(when);
+        }
     }
 }
 
