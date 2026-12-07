@@ -135,8 +135,9 @@ impl Open {
             .with_window_level(level)
     }
 
-    /// Draws it as its own window, above other apps' windows too while Keep on Top is on.
-    pub fn show(&mut self, ctx: &egui::Context, on_top: bool) -> Option<Action> {
+    /// Draws it as its own window, above other apps' windows too while Keep on Top is on. While links are dragged
+    /// over the app it dims and says `drop_words`, as the main window does (§5.4).
+    pub fn show(&mut self, ctx: &egui::Context, on_top: bool, drop_words: &str) -> Option<Action> {
         let builder = self.builder(on_top);
         let id = self.id;
         ctx.show_viewport_immediate(id, builder, |ui, class| {
@@ -153,6 +154,11 @@ impl Open {
             };
             if let Some(a) = drawn {
                 action = Some(a);
+            }
+            // Drawn inside the main window (the tests), the main window's own overlay covers it.
+            let dragged = ui.input(|i| !i.raw.hovered_files.is_empty()) || crate::drops::hovering();
+            if dragged && class != ViewportClass::EmbeddedWindow {
+                crate::main_window::drop_overlay(ui, drop_words);
             }
             // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls. (Drawn
             // inside the main window, as in the tests, the command would resize the main window instead.)
