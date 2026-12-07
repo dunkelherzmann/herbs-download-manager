@@ -1,5 +1,5 @@
 //! What the window asks of the system around it (§2, §9 S9, §10): to hide and bring it back, to keep the computer
-//! awake while downloads run, and to announce a finished download. `Plain` does only what egui itself can (the
+//! awake while downloads run, and to announce a finished or failed download. `Plain` does only what egui itself can (the
 //! tests); `crate::system_desktop::Native` is each system's own code. Other threads (a second launch through `hdm`'s
 //! door, the status area's icon) ask through `ask`, which the window reads in its next frame.
 
@@ -34,6 +34,9 @@ pub trait Desktop {
     fn keep_awake(&mut self, downloading: bool);
     /// A download just finished and Settings ▸ Show a notification (S9) is on.
     fn finished(&mut self, row: &Row);
+    /// A download just failed, for `reason`, and S9 is on: announced as a finished one is, so a failure while the
+    /// window is out of sight isn't missed.
+    fn failed(&mut self, row: &Row, reason: &str);
     /// True where a window can't be hidden, only closed (Wayland): closing it closes it for real, the app runs on
     /// without one (`away`), and Show opens a new one.
     fn closes_for_real(&self) -> bool {
@@ -55,6 +58,7 @@ impl Desktop for Plain {
     }
     fn keep_awake(&mut self, _: bool) {}
     fn finished(&mut self, _: &Row) {}
+    fn failed(&mut self, _: &Row, _: &str) {}
 }
 
 /// What another thread asks of the window.

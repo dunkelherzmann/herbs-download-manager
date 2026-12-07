@@ -40,6 +40,9 @@ impl Desktop for Recorder {
     fn finished(&mut self, row: &Row) {
         self.0.borrow_mut().push(format!("finished {}", row.name));
     }
+    fn failed(&mut self, row: &Row, reason: &str) {
+        self.0.borrow_mut().push(format!("failed {}: {reason}", row.name));
+    }
 }
 
 struct App(MainWindow);
@@ -159,4 +162,34 @@ fn a_download_that_finishes_is_announced_once() {
     fake.0.lock().unwrap().rows[1].status = Status::Finished;
     later(&mut h);
     assert!(!desktop.calls().iter().any(|c| c.starts_with("finished")));
+}
+
+#[test]
+fn a_download_that_fails_is_announced_once_with_its_reason() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let failed = |d: &Recorder| -> Vec<String> { d.calls().into_iter().filter(|c| c.starts_with("failed")).collect() };
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    fake.0.lock().unwrap().rows[0].status = Status::Failed("404 Not Found".into());
+    let mut h = harness(&fake, &desktop);
+    assert!(failed(&desktop).is_empty(), "those that failed before aren't announced");
+    fake.0.lock().unwrap().rows[1].status = Status::Failed("Connection refused".into());
+    later(&mut h);
+    later(&mut h);
+    assert_eq!(failed(&desktop), ["failed Big Buck Bunny.mp4: Connection refused"]);
+
+    // Tried again and failing again: announced again, once.
+    fake.0.lock().unwrap().rows[1].status = Status::Connecting;
+    later(&mut h);
+    fake.0.lock().unwrap().rows[1].status = Status::Failed("Connection refused".into());
+    later(&mut h);
+    later(&mut h);
+    assert_eq!(failed(&desktop).len(), 2);
+
+    // With Settings ▸ Show a notification (S9) off, nothing is announced.
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    fake.0.lock().unwrap().quiet = true;
+    let mut h = harness(&fake, &desktop);
+    fake.0.lock().unwrap().rows[1].status = Status::Failed("Connection refused".into());
+    later(&mut h);
+    assert!(failed(&desktop).is_empty());
 }

@@ -299,11 +299,14 @@ impl MainWindow {
                 self.awake = Some(downloading);
                 self.desktop.keep_awake(downloading);
             }
-            // A download that was in the list unfinished and now is finished (S9); none at the first read.
+            // A download that was in the list unfinished and now is finished or failed (S9); none at the first read.
             if !first && self.engine.notify_when_finished() {
-                for row in self.rows.iter().filter(|r| r.status == Status::Finished) {
-                    if before.iter().any(|b| b.id == row.id && b.status != Status::Finished) {
-                        self.desktop.finished(row);
+                for row in &self.rows {
+                    let newly = |already: fn(&Status) -> bool| before.iter().any(|b| b.id == row.id && !already(&b.status));
+                    match &row.status {
+                        Status::Finished if newly(|s| *s == Status::Finished) => self.desktop.finished(row),
+                        Status::Failed(reason) if newly(|s| matches!(s, Status::Failed(_))) => self.desktop.failed(row, reason),
+                        _ => {}
                     }
                 }
             }
