@@ -1,0 +1,2 @@
+- [ ] **The Windows icon's 40 and 48 px arrow in the same flat slate as 16–32 px.** *Requested 2026-12-07 · Windows.* The Overlord, after the Designer's note on #223: one machine shouldn't show two arrow styles (Windows uses the 40/48 px images on high-DPI taskbars, and 16–32 px elsewhere). Mockup: `design/windows/icon-40-48-arrow-mockup.png`.
+  - [ ] Windows
