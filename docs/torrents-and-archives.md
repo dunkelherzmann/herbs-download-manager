@@ -67,5 +67,7 @@ archiver, and Fedora counts it as non-free. That's a condition no other part of 
 - A password is asked for at most three times. It's kept only for that archive, while the app runs.
 
 **Split archives.** `name.7z.001`, `.002`…, `name.zip` with `.z01`, `.z02`…, and `name.part1.rar`, `.part2.rar`… are
-unpacked once every part is finished in the same folder, from the first part. A 7z or ZIP set is read as its parts
-joined in order; RAR volumes are read by `rars`.
+unpacked once every part is finished in the same folder, from the first part. A 7z set is one stream cut in pieces,
+so it's read as its parts joined in order; RAR volumes are read by `rars`. A spanned ZIP isn't: its directory counts
+offsets per part, which the `zip` crate doesn't read, so it needs a reader of our own that adds each part's offset.
+Until one passes a test with a real spanned ZIP, `.z01` sets are left packed.

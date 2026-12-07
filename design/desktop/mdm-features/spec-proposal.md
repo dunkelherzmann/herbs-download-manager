@@ -15,7 +15,7 @@ Where each goes:
 | A pop-up of downloads on the toolbar | | §13.2 | Not used: Downloads is a tab of the same app |
 | Torrents | §19 | its windows, and a seventh Settings page, Torrents | its sheet and tabs, and magnet links handed over |
 | Unpacking archives | §20 | Settings ▸ Downloads row | Settings ▸ Files row |
-| PAC and secure DNS | §9.3 secure DNS | PAC: already there (§9.2), nothing new | §9.2 follows the phone's proxy, PAC included |
+| PAC and secure DNS | §9.3 secure DNS | PAC: already there (§9.2), nothing new | §9.2 follows the phone's proxy, PAC included; Settings ▸ Network row |
 | Links other apps hand over | | | §5.1 |
 | An exact-time scheduler | | | §11.1 |
 
@@ -49,7 +49,8 @@ download is taken over only when all three let it through:
 - **Browsers (S23)**: the browsers in which the extension has answered the app (from their first `ping`), each with a
   checkbox, named as the extension names its browser (Chrome, Edge, Brave, Vivaldi, Firefox). Unticked, that browser
   keeps its downloads. This is the same setting as the extension's **Take over downloads** switch in that browser
-  (§13). Either one changes it, and the other shows the change the next time it is shown. The setting lives in the app
+  (§13). Either one changes it, and the other shows the change the next time it is shown. This replaces §13's "changed
+  only by its switch … kept in the browser's storage": the app's value wins when the list opens. The setting lives in the app
   (`settings.json`), and the extension asks for it when its list opens. A browser in which the extension hasn't answered
   in 30 days is dropped from the list. With none yet: "The extension hasn't run in any browser yet."
 - The app decides when the extension asks it to take a download (`add` with `takeover`, §13), which now also carries
@@ -120,8 +121,9 @@ Built in the core with librqbit (`docs/torrents-and-archives.md`), so every plat
   so S8 (checksum files) and mirrors don't apply.
 - **Network.** DHT, peer exchange, and HTTP and UDP trackers are always on. The listening port is chosen at random at
   first launch, kept, and opened on the router with UPnP when the router allows it. When the system names a SOCKS
-  proxy (§9.2), trackers and peers go through it. An HTTP proxy carries only HTTPS trackers, so the peers then go
-  directly, and the torrent's Info says so. Secure DNS (§9.3) looks up the trackers' names.
+  proxy (§9.2), trackers and peers go through it, as far as librqbit allows (to check before it's built). An HTTP proxy
+  carries only HTTPS trackers, so the peers then go directly, and the torrent's Info says so. Secure DNS (§9.3) looks up
+  the trackers' names where librqbit lets a resolver be set.
   Peers that take only encrypted connections can't be reached yet. The Peers tab says "Peers that take only
   encrypted connections are left out" under the list.
 - **Failures** name the cause: "No peers found yet" (it keeps looking, so not a failure while it runs), "The torrent
@@ -150,7 +152,7 @@ Settings ▸ Downloads (the desktop) and Settings ▸ Files (Android):
   are unpacked the same way, once the torrent finishes downloading.
 - Any finished archive can also be unpacked by hand: the download's context menu (and Android's long-press actions)
   has **Unpack**, whatever S27 is.
-- Split archives (`.7z.001`, `.z01`, `.part1.rar`) are unpacked from their first part once all the parts in the same
+- Split archives (`.7z.001`, `.part1.rar`; `.z01` only once a real spanned ZIP unpacks in our tests) are unpacked from their first part once all the parts in the same
   folder are finished. Until then the row says "Waiting for parts 3 and 4".
 - **Passwords.** An archive that asks for one shows "Photos.zip needs a password" with a field, **Skip** (it stays
   packed) and **Unpack** (the default). A wrong one says "Wrong password" and asks again, at most three times. The
@@ -168,7 +170,7 @@ Settings ▸ Downloads (the desktop) and Settings ▸ Files (Android):
 
 ## Part I §9.3 Secure DNS (new)
 
-Settings ▸ Connections on the desktop gets one row (Android: see the call below, and Part III's §9.2):
+Settings ▸ Connections (the desktop) and Settings ▸ Network (Android) get one row:
 
 | Id | Setting | Default |
 |---|---|---|
@@ -183,6 +185,8 @@ Settings ▸ Connections on the desktop gets one row (Android: see the call belo
   being asked, like a browser's strict mode: a quiet fallback would hide the failure. The hover text of
   Off says so: "Off: names are looked up by the system, as other apps do. The others ask that provider over HTTPS, so
   the network can't see or change the names you download from".
+  On Android it adds: "Android's Private DNS, when it is on (Settings ▸ Network ▸ Private DNS), already covers
+  every app, this one included".
 - Through a proxy (§9.2), the proxy looks up the name, so secure DNS applies only to direct connections. The row's
   hover text says "Not used for downloads that go through a proxy: the proxy looks up their names".
 - This computer's own addresses (localhost, `.local`, private networks typed as numbers) never go to the provider.
@@ -225,16 +229,17 @@ Settings ▸ Connections on the desktop gets one row (Android: see the call belo
 
 ---
 
-## Calls for the Commander
+## Calls the Overlord settled (2026-12-07, APPROVED)
 
-- **Secure DNS on Android.** `design/android/layout.md` left DNS over HTTPS out on 2026-12-03 because Android's own
-  Private DNS (Settings ▸ Network ▸ Private DNS) already covers every app, the browser and downloads alike. The
-  feature approved on 2026-12-07 lists Android too. Proposed: keep the 2026-12-03 decision. On Android the feature is
-  met by following the phone's proxy and PAC (Part III §9.2), and secure DNS stays Android's own. `settings-network` in
-  `../../android/mdm-features/` shows the row in case it's wanted anyway.
+- **Secure DNS on Android: included**, off by default. Herbert's "Add these" of 2026-12-07 lists Android for it, and
+  comes after the 2026-12-03 decision in `design/android/layout.md` to leave it to Android's Private DNS. On Android,
+  the hover text of Off adds that Android's Private DNS, when it is on, already covers every app.
 - **The browsers list and the extension's switch are one setting** shown in two places (Settings ▸ Browser, and
   each browser's own Take over downloads switch). One alone would be either out of reach in the browser or scattered
   over five browsers.
 - **Settings gets a seventh page, Torrents.** The window is drawn wider so the row of pages fits.
 - **RAR** goes in only if `rars` unpacks our test set of real RAR files. Otherwise RAR is left out at first, and Unpack
   says "Photos.rar uses a kind of compression Herb's DM can't read".
+- **The main window's Status column** grows from 132 to 196 for the torrent and unpacking texts, so the window first
+  opens 1265 wide (today 1200). On a screen narrower than 1265 plus 40, it first opens 40 narrower than the screen, so
+  it keeps a margin and its borders on a 1280-wide screen.
