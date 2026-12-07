@@ -291,6 +291,8 @@ struct Running {
     restart: std::sync::atomic::AtomicBool,
     /// The scheduler stopped it (§11.1): once paused, it waits in the queue again instead of staying Paused.
     to_queue: std::sync::atomic::AtomicBool,
+    /// An update stopped before the pause it asked for landed (Part II §18): once paused, it starts again.
+    go_on: std::sync::atomic::AtomicBool,
     control: Control,
     progress: Arc<Progress>,
     meter: Mutex<Meter>,
@@ -853,6 +855,7 @@ impl Manager {
             let running = Arc::new(Running {
                 restart: std::sync::atomic::AtomicBool::new(false),
                 to_queue: std::sync::atomic::AtomicBool::new(false),
+                go_on: std::sync::atomic::AtomicBool::new(false),
                 control: transfer::control(),
                 progress,
                 meter: Mutex::new(Meter { at: Instant::now(), bytes: e.downloaded, speed: 0.0 }),
@@ -913,6 +916,7 @@ impl Manager {
     /// The engine is done with a download: record how it ended.
     fn finished(&self, id: u64, running: &Arc<Running>, outcome: Outcome) {
         let mut promoted: Option<String> = None;
+        let mut paused = false;
         if running.restart.load(Ordering::SeqCst) {
             {
                 let mut slots = self.inner.slots.lock().unwrap();
@@ -995,7 +999,8 @@ impl Manager {
                 e.used_sources = Some(e.used_sources.unwrap_or(0).max(gave));
             }
             // Only a download that quitting paused starts again at launch.
-            e.resume_at_launch &= matches!(outcome, Outcome::Paused);
+            paused = matches!(outcome, Outcome::Paused);
+            e.resume_at_launch &= paused;
             match outcome {
                 Outcome::Finished(path) => {
                     // Marked as from the internet, as a browser marks what it saves (§10).
@@ -1021,6 +1026,9 @@ impl Manager {
             self.edit_state(id, |s| s.url = new);
         }
         self.save();
+        if paused && running.go_on.load(Ordering::SeqCst) {
+            self.resume(&[id]);
+        }
         self.pump();
     }
 
@@ -1102,6 +1110,7 @@ impl Manager {
         let slots = self.inner.slots.lock().unwrap();
         for slot in slots.iter().filter(|s| ids.contains(&s.entry.id)) {
             if let Some(r) = &slot.running {
+                r.go_on.store(false, Ordering::SeqCst);
                 r.control.pause();
             }
             // One fed by the browser that hasn't begun tells it to stop sending.
@@ -1131,11 +1140,14 @@ impl Manager {
     }
 
     /// The update stopped (a failure, Cancel): the queue goes on, and so do the downloads `pause_for_update` paused,
-    /// unmarked.
+    /// unmarked. One whose pause hasn't landed yet (the update failed at once) starts again when it does.
     pub fn resume_after_update(&self, ids: &[u64]) {
         self.inner.queue.lock().unwrap().quitting = false;
         for slot in self.inner.slots.lock().unwrap().iter_mut().filter(|s| ids.contains(&s.entry.id)) {
             slot.entry.resume_at_launch = false;
+            if let Some(r) = &slot.running {
+                r.go_on.store(true, Ordering::SeqCst);
+            }
         }
         self.resume(ids);
         self.save();

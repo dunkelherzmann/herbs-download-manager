@@ -355,6 +355,24 @@ fn an_update_that_stops_lets_the_paused_downloads_and_the_queue_go_on() {
 }
 
 #[test]
+fn an_update_that_stops_at_once_lets_the_downloads_go_on_though_their_pause_hadnt_landed() {
+    let data = pattern(8 * MIB, 7);
+    let (_rt, s) = server(&data, Some(MIB as u64));
+    let dir = folder("update-stopped-at-once");
+    let m = Manager::open(&dir).unwrap();
+    let running = m.add(new(s.url("/f.bin"), &dir, true));
+    wait(&m, running, |s| *s == Status::Downloading);
+    // A fast failure (no checksum published): the update stops before the engine has paused.
+    let paused = m.pause_for_update();
+    m.resume_after_update(&paused);
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(m.rows()[0].status, Status::Downloading, "it goes on once its pause lands");
+    assert!(m.any_running());
+    m.pause(&[running]);
+    wait(&m, running, |s| *s == Status::Paused);
+}
+
+#[test]
 fn a_download_without_ranges_says_it_cant_resume() {
     let data = pattern(8 * MIB, 8);
     let rt = tokio::runtime::Runtime::new().unwrap();
