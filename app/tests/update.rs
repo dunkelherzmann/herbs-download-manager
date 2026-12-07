@@ -438,7 +438,7 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         let store = Arc::new(FakeStore::default());
         let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
         picture(&mut results, &mut h, "available", suffix);
-        h.get_by_label(&format!("Herb\u{2019}s DM 0.2.40 is available"));
+        h.get_by_label("Herb\u{2019}s DM 0.2.40 is available");
         h.get_by_label("You have 0.2.31.");
         h.get_by_label("\u{2022} Open at login");
         h.get_by_role_and_label(Role::Button, t::UPDATE);
