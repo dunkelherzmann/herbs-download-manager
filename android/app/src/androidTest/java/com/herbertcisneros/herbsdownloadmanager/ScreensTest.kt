@@ -79,6 +79,25 @@ class ScreensTest : Base() {
         assertEquals(2, model.rows.value.map { it.name }.distinct().size)
     }
 
+    /**
+     * bugs.d/fix-format-name-check.md: a stream's sound is saved as .m4a, so New Download asks about TEST clip.m4a,
+     * the file it would meet, not the TEST clip.mp4 it was named.
+     */
+    @Test fun aStreamsSoundIsAskedAboutTheNameItIsSavedUnder() {
+        File(dl, "TEST clip.m4a").writeText("TEST sound already there")
+        openNewDownload()
+        rule.onNodeWithTag("name").performTextInput("TEST clip.mp4")
+        typeLink("$L/clip/index.m3u8")
+        waitUntil { rule.onNodeWithTag("size").fetchSemanticsNode().config.toString().let { "Checking" !in it && "Text = []" !in it } }
+        rule.onNode(isToggleable()).performScrollTo().performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
+        waitFor("“TEST clip.m4a” is already there")
+        rule.onNodeWithText("Skip").performClick()
+        Thread.sleep(500)
+        assertTrue(model.rows.value.isEmpty())
+        assertEquals("TEST sound already there", File(dl, "TEST clip.m4a").readText())
+    }
+
     /** android-bugs.md: Add Links named rows by the raw end of the link (Windows). */
     @Test fun severalSharedLinksOpenAddLinksNamedFromTheirAddress() {
         val intent = Intent(ctx, ShareActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
