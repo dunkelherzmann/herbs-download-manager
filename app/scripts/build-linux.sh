@@ -29,6 +29,8 @@ builder() { flatpak run org.flatpak.Builder --state-dir="$WORK/state" --disable-
 manifest() { sed -e "s#path: \.\./\.\./\.\.#path: $ROOT#" "$ROOT/app/packaging/linux/org.herbsdownloadmanager.app.yml" "$@"; }
 case "${1:-}" in
 --install)
+    # An install builds only a commit with a full check on all three machines (scripts/full-check-gate.sh).
+    sh "$ROOT/scripts/full-check-gate.sh" "$ROOT" || exit 1
     manifest > "$WORK/org.herbsdownloadmanager.app.yml"
     cd "$WORK"
     builder --user --install --force-clean build org.herbsdownloadmanager.app.yml

@@ -1,0 +1,16 @@
+[
+{"role": "Label", "label": "Downloading Herb’s DM 0.2.40", "x": 84.0, "y": 16.0, "w": 220.7, "h": 17.5},
+{"role": "TextRun", "label": "Downloading Herb’s DM 0.2.40", "x": 84.0, "y": 16.0, "w": 220.7, "h": 17.5},
+{"role": "Label", "label": "38.0 of 38.0 MB", "x": 84.0, "y": 39.5, "w": 102.4, "h": 16.5},
+{"role": "TextRun", "label": "38.0 of 38.0 MB", "x": 84.0, "y": 39.5, "w": 102.4, "h": 16.5},
+{"role": "Label", "label": "Herb’s DM 0.2.40 was downloaded and checked", "x": 49.4, "y": 87.0, "w": 341.1, "h": 17.5},
+{"role": "TextRun", "label": "Herb’s DM 0.2.40 was downloaded and checked", "x": 49.5, "y": 87.0, "w": 341.1, "h": 17.5},
+{"role": "Label", "label": "Downloading", "x": 106.0, "y": 86.8, "w": 83.5, "h": 16.5},
+{"role": "TextRun", "label": "Downloading", "x": 106.0, "y": 86.8, "w": 83.5, "h": 16.5},
+{"role": "Label", "label": "Open it from Downloads to install it over this copy.", "x": 60.3, "y": 112.5, "w": 319.4, "h": 16.5},
+{"role": "TextRun", "label": "Open it from Downloads to install it over this copy.", "x": 60.5, "y": 112.5, "w": 319.4, "h": 16.5},
+{"role": "Label", "label": "Checking SHA-256", "x": 106.0, "y": 118.8, "w": 122.1, "h": 16.5},
+{"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.8, "w": 122.1, "h": 16.5},
+{"role": "Button", "label": "OK", "x": 116.8, "y": 151.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Show in Folder", "x": 208.8, "y": 151.0, "w": 114.4, "h": 28.0}
+]

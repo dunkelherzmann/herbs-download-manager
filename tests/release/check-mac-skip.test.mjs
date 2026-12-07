@@ -56,6 +56,7 @@ function check(changed, moved = []) {
         git("-C", repo, "push", "-q", "origin", "feat/x");
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
+        delete env.CHECK_FULL; delete env.CHECK_TIER; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
@@ -73,7 +74,8 @@ test("only Android, docs, designs, tracker fragments and top-level Markdown: the
     assert.match(r.out, /^security: passed/m);
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: passed/m);
-    assert.deepEqual(r.calls, ["slot linux|linux-vm", "slot windows", "worker linux", "worker windows"]);
+    // The pr tier asks for the Linux VM first (no picture tests there).
+    assert.deepEqual(r.calls, ["slot linux-vm|linux", "slot windows", "worker linux-vm", "worker windows"]);
 });
 
 for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",

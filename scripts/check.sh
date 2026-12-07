@@ -5,10 +5,17 @@
 #
 #   scripts/check.sh [BRANCH]    (default: the current branch, which must be pushed)
 #
+# Tiers (trial T6, 2026-12-07), from CHECK_TIER (pr by default) or CHECK_FULL=1 (full):
+# - pr: the Mac in full; Linux and Windows build and run the unit tests (everything but the app's window and picture
+#   tests, the app/tests/*.rs files that use egui_kittest) and clippy, which still builds the window tests.
+# - gui: only those window and picture tests, on Linux and Windows; the Mac and security are skipped. Run once per merge
+#   batch on the combined batch (Herb's AI Coding Setup's merge-queue.py and pr-land.sh).
+# - full: everything on every machine, the Mac even for a docs-only change. A full pass with no machine down records
+#   refs/checks/full/<tree> on origin, which installs and releases need (scripts/full-check-gate.sh).
 # - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout; skipped when the branch changed
 #   only android/ (outside android/scripts/), docs/, design/, bugs.d/, enhancements.d/ or top-level .md files
 #   ("mac: skipped").
-# - Linux and Windows, through Master Control (mc-exec): `cargo test --workspace` in a throwaway worktree of
+# - Linux and Windows, through Master Control (mc-exec): the tier's cargo tests in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
 #   ~/.cache/hdm-check-target. Before building, scripts/worker-disk.py removes that folder once it is over DISK_CAP_GB
 #   and stops the machine's check with "disk low on MACHINE" unless DISK_NEED_GB are free there.
@@ -36,7 +43,19 @@ done
 LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
 BRANCH="${1:-$(git -C "$ROOT" branch --show-current)}"
+if [ -z "$BRANCH" ]; then  # a detached HEAD has no branch: git's "ambiguous argument 'origin/'" said nothing useful
+    echo "check.sh: detached HEAD: check out a branch (pushed: the other machines test what's on GitHub)" >&2
+    exit 2
+fi
 LOGS="$ROOT/.build/check"
+TIER="${CHECK_TIER:-pr}"
+[ "${CHECK_FULL:-}" = 1 ] && TIER=full
+case "$TIER" in
+    pr) echo "tier: pr (linux and windows: build and unit tests; window and picture tests run per merge batch; CHECK_FULL=1 runs all)" ;;
+    gui) echo "tier: gui (linux and windows: window and picture tests only)" ;;
+    full) echo "tier: full (every test on every machine)" ;;
+    *) echo "check.sh: CHECK_TIER is pr, gui or full, not \"$TIER\"" >&2; exit 2 ;;
+esac
 mkdir -p "$LOGS"
 rm -f "$LOGS"/*.status
 
@@ -50,6 +69,14 @@ if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse "origin/$
     exit 2
 fi
 COMMIT="$(git -C "$ROOT" rev-parse --short HEAD)"
+# The commit and tree this run tests, kept for the record at the end: a commit made meanwhile isn't what was tested.
+SHA="$(git -C "$ROOT" rev-parse HEAD)"
+TREE="$(git -C "$ROOT" rev-parse "HEAD^{tree}")"
+# A full run is recorded for the commit's tree, so the Mac must test exactly that: no uncommitted tracked changes.
+if [ "$TIER" = full ] && [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+    echo "check.sh: uncommitted changes in $ROOT: a full check proves the commit, so commit or stash them first" >&2
+    exit 2
+fi
 
 # Every change to extension/ raises its manifest's version: compared with where the branch left main.
 git -C "$ROOT" fetch -q origin main || { echo "check.sh: can't fetch origin/main" >&2; exit 2; }
@@ -91,14 +118,39 @@ is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
 # emulator runs held the one linux slot 20 to 55 minutes at a time while check.sh waited (2026-12-07). slot.py names
 # the lane it granted in {lane}, which is also that machine's Master Control name. A machine named in HDM_LINUX_HOST
 # (or a setup without slot.py) keeps the one linux slot. Down only when every lane is down.
+# The pr tier, with no picture tests, asks for the VM first, leaving the worker to the runs that need its GPU.
 LINUX_SLOT=linux
-if [ -f "$SLOT" ] && [ -z "${HDM_LINUX_HOST:-}" ]; then LINUX_SLOT="linux|linux-vm"; LINUX_MACHINE="{lane}"; fi
+if [ -f "$SLOT" ] && [ -z "${HDM_LINUX_HOST:-}" ]; then
+    LINUX_SLOT="linux|linux-vm"
+    [ "$TIER" = pr ] && LINUX_SLOT="linux-vm|linux"
+    LINUX_MACHINE="{lane}"
+fi
 linux_down() { for lane in $(printf '%s' "$LINUX_SLOT" | tr '|' ' '); do is_down "$lane" || return 1; done; }
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
-(cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
-    && cargo audit 2>&1) >"$LOGS/security.log" 2>&1
-echo $? >"$LOGS/security.status"
+if [ "$TIER" = gui ]; then
+    echo "gui tier" >"$LOGS/security.log"
+    echo skipped >"$LOGS/security.status"
+else
+    (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
+        && cargo audit 2>&1) >"$LOGS/security.log" 2>&1
+    echo $? >"$LOGS/security.status"
+fi
+
+# What Linux and Windows run. The app's window and picture tests are the app/tests files that use egui_kittest
+# (Harness, snapshots), sorted from this checkout, so a new test file sorts itself; the rest are unit tests.
+UNIT_TESTS="" GUI_TESTS=""
+for f in "$ROOT"/app/tests/*.rs; do
+    [ -f "$f" ] || continue
+    if grep -q -E 'Harness|kittest|snapshot' "$f"; then GUI_TESTS="$GUI_TESTS --test $(basename "$f" .rs)"
+    else UNIT_TESTS="$UNIT_TESTS --test $(basename "$f" .rs)"; fi
+done
+case "$TIER" in
+    pr) CARGO_RUN="cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins$UNIT_TESTS 2>&1 \
+&& cargo test -p hdm-app --doc 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
+    gui) CARGO_RUN="cargo test -p hdm-app${GUI_TESTS:- --test none-found} 2>&1" ;;
+    full) CARGO_RUN="cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
+esac
 
 # The workers' disks: one check build there took 18 GB on Linux and 15.4 GB on Windows, and the shared build folder grew
 # to 65 GB one branch after another until Linux's disk was full (2026-12-06). Over the cap it goes whole, so the next
@@ -124,8 +176,7 @@ if linux_down; then echo down >"$LOGS/linux.status"; else
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && (git worktree unlock /tmp/$DIR 2>/dev/null || true) && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
     && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
-    && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo test --workspace 2>&1 \
-    && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo clippy --workspace --all-targets 2>&1" \
+    && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target && $CARGO_RUN" \
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
     $ALONE \
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
@@ -143,8 +194,7 @@ if is_down windows; then echo down >"$LOGS/windows.status"; else
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
     && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
-    && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\hdm-check-target&& cargo test --workspace 2>&1 \
-    && cargo clippy --workspace --all-targets 2>&1" \
+    && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\hdm-check-target&& $CARGO_RUN" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
     & git worktree remove --force %TEMP%\\$DIR" \
@@ -160,7 +210,10 @@ fi
 # Mac's node tests (tests/guard) run those scripts. A branch with no change at all runs it too, and a file moved into
 # a skipped folder counts by its old path as well (--no-renames).
 CHANGED="$(git -C "$ROOT" diff --name-only --no-renames "$BASE" HEAD)"
-if [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -E '^(THIRD-PARTY-NOTICES\.md|android/scripts/.*)$' \
+if [ "$TIER" = gui ]; then
+    echo "gui tier" >"$LOGS/mac.log"
+    echo skipped >"$LOGS/mac.status"
+elif [ "$TIER" = full ] || [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -E '^(THIRD-PARTY-NOTICES\.md|android/scripts/.*)$' \
     || printf '%s\n' "$CHANGED" | grep -v -E '^(android|docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
     (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
     echo $? >"$LOGS/mac.status"
@@ -180,7 +233,7 @@ for m in security mac linux windows; do
     elif [ "$s" = down ]; then
         python3 "$SLOT" owe "$m" "$ROOT" || failed=1
     elif [ "$s" = skipped ]; then
-        echo "$m: skipped (no change the Mac checks)"
+        echo "$m: skipped ($(head -1 "$LOGS/$m.log"))"
     else
         failed=1
         # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
@@ -189,4 +242,20 @@ for m in security mac linux windows; do
         grep -E "disk low on|panicked|didn't start|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
     fi
 done
+# A full pass on every machine, none down, is recorded on origin for installs and releases (scripts/full-check-gate.sh).
+# The record names the tree, so the merge of this commit into main, with the same tree, counts too.
+if [ "$TIER" = full ] && [ "$failed" = 0 ] && [ "$(cat "$LOGS"/*.status | sort -u)" = 0 ]; then
+  if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$SHA" ] || [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+    echo "warning: the checkout changed during the run (a commit or an edit), so the Mac may not have tested $COMMIT: no full check recorded" >&2
+  else
+    # The same tree reached through another commit is recorded already: a push would be refused as not a fast-forward.
+    if git -C "$ROOT" ls-remote --exit-code -q origin "refs/checks/full/$TREE" >/dev/null 2>&1; then
+        echo "full check recorded: refs/checks/full/$TREE (already there)"
+    elif git -C "$ROOT" push -q origin "$SHA:refs/checks/full/$TREE"; then
+        echo "full check recorded: refs/checks/full/$TREE"
+    else
+        echo "warning: couldn't record the full check on origin; installs of this commit will ask for one" >&2
+    fi
+  fi
+fi
 exit $failed

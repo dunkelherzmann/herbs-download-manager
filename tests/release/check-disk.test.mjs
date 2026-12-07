@@ -85,7 +85,7 @@ test("check.sh caps the shared build folder and checks the free space on both wo
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /^DISK_CAP_GB=25$/m);
     assert.match(text, /^DISK_NEED_GB=20$/m);
-    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/hdm-check-target --cap-gb \$DISK_CAP_GB --need-gb \$DISK_NEED_GB \\\n    && PATH=/);
+    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/hdm-check-target --cap-gb \$DISK_CAP_GB --need-gb \$DISK_NEED_GB \\\n    && export PATH=/);
     assert.match(text, /&& cd \/d %TEMP%\\\\\$DIR \\\n    && python scripts\\\\worker-disk\.py --machine \$WINDOWS_MACHINE --target %USERPROFILE%\\\\\.cache\\\\hdm-check-target --cap-gb \$DISK_CAP_GB --need-gb \$DISK_NEED_GB \\\n    && set PATH=/);
     // A failed machine's summary names the cause.
     assert.match(text, /grep -E "disk low on\|panicked\|/);

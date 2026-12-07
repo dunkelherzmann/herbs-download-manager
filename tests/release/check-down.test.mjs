@@ -36,7 +36,7 @@ exit 0
 `;
 const ok = "#!/bin/sh\nexit 0\n";
 
-function check({ down = "", failWorker = "" } = {}) {
+function check({ down = "", failWorker = "", tier = "" } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-down-test-"));
     try {
         const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
@@ -58,8 +58,9 @@ function check({ down = "", failWorker = "" } = {}) {
         git("-C", repo, "push", "-q", "origin", "main");
         git("-C", repo, "checkout", "-qb", "feat/x");
         git("-C", repo, "push", "-q", "origin", "feat/x");
-        const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker };
+        const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker, CHECK_TIER: tier || "pr" };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
+        delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy (CHECK_TIER is set above)
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
@@ -74,7 +75,7 @@ test("every machine up: each is checked and passes, nothing is owed", () => {
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: passed/m);
-    assert.deepEqual(r.calls.sort(), ["worker linux", "worker windows"]);
+    assert.deepEqual(r.calls.sort(), ["worker linux-vm", "worker windows"]);
 });
 
 test("Windows down: skipped and owed, and the run passes on the machines that answer", () => {
@@ -85,27 +86,30 @@ test("Windows down: skipped and owed, and the run passes on the machines that an
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: skipped \(down\), owed$/m);
     assert.doesNotMatch(r.out, /^windows: (passed|FAILED)/m);
-    assert.deepEqual(r.calls.sort(), [`owe windows ${r.repo}`, "worker linux"].sort());
+    assert.deepEqual(r.calls.sort(), [`owe windows ${r.repo}`, "worker linux-vm"].sort());
 });
 
 test("Windows down and Linux failing: the run still fails", () => {
-    const r = check({ down: "windows", failWorker: "linux" });
+    const r = check({ down: "windows", failWorker: "linux-vm" });
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /^linux: FAILED/m);
     assert.match(r.out, /^windows: skipped \(down\), owed$/m);
 });
 
-test("every machine up: Linux runs on the Linux worker, the first of its lanes, and its line says so", () => {
-    const r = check();
-    assert.match(r.out, /^linux: passed \(\w+\) on linux$/m);
-});
+// The pr tier, with no picture tests, asks for the Mac's Linux VM first; gui and full, the Linux worker.
+for (const [tier, first, second] of [["pr", "linux-vm", "linux"], ["gui", "linux", "linux-vm"], ["full", "linux", "linux-vm"]]) {
+    test(`${tier} tier, every machine up: Linux runs on ${first}, the first of its lanes, and its line says so`, () => {
+        const r = check({ tier });
+        assert.match(r.out, new RegExp(`^linux: passed \\(\\w+\\) on ${first}$`, "m"));
+    });
 
-test("the Linux worker down: the Linux check runs in the Mac's Linux VM instead, nothing owed", () => {
-    const r = check({ down: "linux" });
-    assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
-    assert.deepEqual(r.calls.sort(), ["worker linux-vm", "worker windows"]);
-});
+    test(`${tier} tier, ${first} down: the Linux check runs on ${second} instead, nothing owed`, () => {
+        const r = check({ tier, down: first });
+        assert.equal(r.status, 0, r.out);
+        assert.match(r.out, new RegExp(`^linux: passed \\(\\w+\\) on ${second}$`, "m"));
+        assert.deepEqual(r.calls.sort(), [`worker ${second}`, "worker windows"]);
+    });
+}
 
 test("Linux down (the worker and the VM): skipped and owed the same way", () => {
     const r = check({ down: "linux linux-vm" });

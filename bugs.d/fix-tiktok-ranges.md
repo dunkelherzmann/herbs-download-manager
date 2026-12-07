@@ -14,7 +14,7 @@
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **TikTok: a stale carried file could stand for the current video** (*found* 2026-12-06, the Reviewer of #174, low). Files carried over on a move within the same site are carried again on every move, so when the current video's file isn't listed, an older one of nearly the same length could match its player.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **TikTok: a stale carried file could stand for the current video** (*found* 2026-12-06, the Reviewer of #174, low). Files carried over on a move within the same site are carried again on every move, so when the current video's file isn't listed, an older one of nearly the same length could match its player.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
