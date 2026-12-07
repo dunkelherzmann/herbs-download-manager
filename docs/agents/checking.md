@@ -13,6 +13,13 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 
 - GitHub Actions checks every pull request again (free since the repo went public, 2026-11-10;
   `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and `cargo test --workspace` on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
+  Its Linux check takes whichever is free first of the Linux worker (`linux`) and the Mac's arm64 Linux VM
+  (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
+  `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
+  linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
+  only when both are; `HDM_LINUX_HOST` (or no slot.py) keeps the one `linux` slot. In the VM the picture tests draw
+  on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
+  tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
   To stop a check's jobs on a machine by hand, name them: `scripts/stop-check-jobs.py MACHINE --branch BRANCH` (that
