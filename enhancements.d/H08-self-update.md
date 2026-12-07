@@ -1,0 +1,4 @@
+- [ ] **Software Update: the engine and its window.** *Part of the entry "The app updates itself, the download checked against a published checksum" (2026-12-07 · Mac, Linux, Windows; the crew's piece H08).* `app/src/update.rs` asks GitHub's releases API once a day (never in a test copy), offers only a newer `v0.2.N`, downloads this copy's own file and uses it only when GitHub's SHA-256 and the release's `SHA256SUMS.txt` line both match it. The Mac `.app`, the Windows installed and portable copies and the portable Linux binary replace themselves and restart once quit (downloads paused first, if asked); the Flatpak and copies that can't replace themselves get the checked file in Downloads. The Software Update window and its alerts follow `design/desktop/pelican-features/update-*.png`; SPECIFICATION.md Part II §18. The boxes tick when the Settings rows (H12) and the footer and menu entry (H13) land.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
