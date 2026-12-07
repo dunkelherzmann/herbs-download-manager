@@ -17,7 +17,7 @@ const slot = `import os, subprocess, sys
 a = sys.argv[1:]
 if a[0] == "run":
     open(os.environ["LOG"], "a").write("slot %s\\n" % a[1])
-    sys.exit(subprocess.call(a[a.index("--") + 1:]))
+    sys.exit(subprocess.call([x.replace("{lane}", a[1].split("|")[0]) for x in a[a.index("--") + 1:]]))
 if a[0] == "down":
     sys.exit(1)
 sys.exit(2)
@@ -73,7 +73,7 @@ test("only Android, docs, designs, tracker fragments and top-level Markdown: the
     assert.match(r.out, /^security: passed/m);
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: passed/m);
-    assert.deepEqual(r.calls, ["slot linux", "slot windows", "worker linux", "worker windows"]);
+    assert.deepEqual(r.calls, ["slot linux|linux-vm", "slot windows", "worker linux", "worker windows"]);
 });
 
 for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",

@@ -84,9 +84,17 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     var detailTab: Int
         get() = prefs.getInt("detailTab", 0)
         set(v) = prefs.edit().putInt("detailTab", v).apply()
-    /** What Only on Wi-Fi paused when the phone left Wi-Fi, to go on when it's back; and whether the queue ran. */
+    /**
+     * What Only on Wi-Fi paused when the phone left Wi-Fi, to go on when it's back, and whether the queue ran: kept in
+     * the list's folder, so they go on even after Android ended the app while it waited.
+     */
+    private val heldFile = File(dataDir, "wifi-held.json")
     private var heldBack: List<ULong> = emptyList()
     private var queueHeld = false
+    /** The last reading of the list taken before the hold. */
+    private var heldAt = 0L
+    /** The last reading taken before the held ones went on: shown late, it still counts as held. */
+    private var resumedAt = 0L
 
     /** What one reading of the list found; [n] counts the readings, so an older one never replaces a newer one. */
     private class Reading(
@@ -102,6 +110,12 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     @Volatile private var closed = false
 
     init {
+        runCatching {
+            val o = org.json.JSONObject(heldFile.readText())
+            val ids = o.getJSONArray("ids")
+            heldBack = (0 until ids.length()).map { ids.getLong(it).toULong() }
+            queueHeld = o.getBoolean("queue")
+        }
         Words.use(ctx, dataDir.path)
         core.useAppTrash(File(dataDir, "Trash").path)
         // Nothing collects the list before the model exists, so its first reading is shown on any thread.
@@ -150,7 +164,17 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         _queueRunning.value = r.queueRunning
         _queueText.value = r.queueText
         _segments.value = r.segments
-        Background.update(ctx, this, r.rows, r.queueRunning, r.queueText)
+        // A held download removed from the list waits no more (else the service would wait for Wi-Fi for nothing).
+        val held = synchronized(this) {
+            val ids = r.rows.map { it.id }.toSet()
+            // Only a reading taken after the hold: an older one, shown late, may not have the download yet.
+            if (r.n > heldAt && heldBack.any { it !in ids }) { heldBack = heldBack.filter { it in ids }; saveHeld() }
+            // Held until applyWifiRule lets them go, not as soon as Wi-Fi is back, and a reading taken before they went
+            // on, shown after, still has them paused: else the service stopped for a moment in between, and Android
+            // doesn't let it start again from the background.
+            heldBack.isNotEmpty() || queueHeld || r.n <= resumedAt
+        }
+        Background.update(ctx, this, r.rows, r.queueRunning, r.queueText, held)
     }
 
     fun refreshTrash() {
@@ -202,26 +226,46 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
 
     /**
      * Only on Wi-Fi: off Wi-Fi, running downloads pause and the queue stops, remembered; back on Wi-Fi (or with the
-     * switch off) they go on by themselves.
+     * switch off) they go on by themselves. While Android hasn't said which network it is, held ones keep waiting.
      */
     private fun applyWifiRule() {
         synchronized(this) {
+            // A network callback under way as the list was let go: its core may be closed already.
+            if (closed) return
             if (heldForWifi) {
                 if (heldBack.isEmpty() && !queueHeld) {
+                    heldAt = synchronized(reading) { readings }
                     heldBack = core.rows().filter { it.status.isRunning }.map { it.id }
                     queueHeld = core.queueRunning()
                     core.pause(heldBack)
                     core.stopQueue()
+                    saveHeld()
                     if (heldBack.isNotEmpty() || queueHeld) showNote(t("model.waitingForWifi"))
                 }
-            } else if (heldBack.isNotEmpty() || queueHeld) {
+            } else if ((heldBack.isNotEmpty() || queueHeld) && (!onlyWifi.value || onWifi.value == true)) {
                 if (queueHeld) core.startQueue()
                 core.resume(heldBack)
+                // After the resume: a reading taken while it ran may still have them paused.
+                resumedAt = synchronized(reading) { readings }
                 heldBack = emptyList()
                 queueHeld = false
+                saveHeld()
             }
         }
         refresh()
+    }
+
+    private fun saveHeld() {
+        if (heldBack.isEmpty() && !queueHeld) { heldFile.delete(); return }
+        val o = org.json.JSONObject().put("ids", org.json.JSONArray(heldBack.map { it.toLong() })).put("queue", queueHeld)
+        val tmp = File(dataDir, "wifi-held.json.tmp")
+        // A full disk mustn't end the app on the network's thread: the held list in memory still holds.
+        try {
+            java.io.FileOutputStream(tmp).use { it.write(o.toString().toByteArray()); it.fd.sync() }
+            tmp.renameTo(heldFile)
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("hdm", "the downloads held for Wi-Fi couldn't be saved: $e")
+        }
     }
 
     /**
@@ -257,27 +301,52 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
 
     /**
      * Follows the phone's network: whether a VPN is on (Android says only that some VPN is, never which) and whether
-     * it's on Wi-Fi. Tests leave it off and say what the network is themselves.
+     * it's on Wi-Fi ([onWifiNow]: the default network, with or without internet). Tests leave it off and say what the
+     * network is themselves.
      */
     fun watchNetwork() {
+        unwatchNetwork()
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         fun check() {
-            val all = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
-            vpnChanged(all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) })
-            networkChanged(all.any { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) })
+            val default = cm.activeNetwork
+            val all = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
+            vpnChanged(all.any { it.second.hasTransport(NetworkCapabilities.TRANSPORT_VPN) })
+            // No default network for a moment (Wi-Fi to mobile data, a reconnect): keep the last answer, else running
+            // downloads would pause and go on again, and one that can't resume would start over.
+            if (default == null) return
+            networkChanged(onWifiNow(all.map { (n, c) ->
+                Net(n == default, c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+                    c.hasTransport(NetworkCapabilities.TRANSPORT_VPN), c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+            }))
         }
-        val request = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-        cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+        val callback = { object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = check()
             override fun onLost(network: Network) = check()
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = check()
-        })
+        } }
+        val request = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        val any = callback()
+        cm.registerNetworkCallback(request, any)
+        // The default network changing (mobile data to Wi-Fi) is told here, after activeNetwork has moved.
+        val default = callback()
+        cm.registerDefaultNetworkCallback(default)
+        watching = listOf(any, default)
         check()
+    }
+
+    @Volatile private var watching: List<ConnectivityManager.NetworkCallback> = emptyList()
+
+    /** Stops following the network (Quit, or a test's new list): a let-go list mustn't hear of it any more. */
+    private fun unwatchNetwork() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        watching.forEach { runCatching { cm.unregisterNetworkCallback(it) } }
+        watching = emptyList()
     }
 
     /** Quit Herb's DM: pauses what runs (it goes on at the next launch, §10), stops the service and lets the list go. */
     fun quit() {
         closed = true
+        unwatchNetwork()
         poll?.cancel()
         core.quit(5.0)
         Background.stopAll(ctx)
@@ -429,7 +498,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         fun reset(ctx: Context, dataDir: File, downloadsDir: File): AppModel = synchronized(this) {
             // Every job of the old list stops first, and one in the middle of a refresh() finishes it: cancel alone
             // let a refresh call the closed core ("DownloadManager object has already been destroyed", flaky tests).
-            model?.let { it.closed = true; kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
+            model?.let { it.closed = true; it.unwatchNetwork(); kotlinx.coroutines.runBlocking { it.scope.coroutineContext[Job]!!.cancelAndJoin() }; it.core.quit(5.0); it.core.close() }
             Background.stopAll(ctx)
             ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().clear().commit()
             AppModel(ctx.applicationContext, dataDir.apply { mkdirs() }, downloadsDir.apply { mkdirs() }).also { model = it }

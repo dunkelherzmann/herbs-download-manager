@@ -13,6 +13,13 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 
 - GitHub Actions checks every pull request again (free since the repo went public, 2026-11-10;
   `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and `cargo test --workspace` on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
+  Its Linux check takes whichever is free first of the Linux worker (`linux`) and the Mac's arm64 Linux VM
+  (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
+  `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
+  linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
+  only when both are; `HDM_LINUX_HOST` (or no slot.py) keeps the one `linux` slot. In the VM the picture tests draw
+  on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
+  tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
   To stop a check's jobs on a machine by hand, name them: `scripts/stop-check-jobs.py MACHINE --branch BRANCH` (that
@@ -50,9 +57,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 - Never run `cargo fmt`: there is no `rustfmt.toml` and the code isn't rustfmt-formatted (about 120-column lines);
   it rewrites the whole workspace.
 - These rules are hard stops too: `scripts/guard-bash.mjs`, a PreToolUse hook in `.claude/settings.json`, blocks
-  `cargo fmt`, `scripts/check.sh` piped into tail or head, `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'`, commits, PR merges and
+  `cargo fmt`, commits, PR merges and
   branch switches (other than back to `main`) in the shared checkout, and ssh or mc-exec commands with an unquoted "Herb's"
   (tests in `tests/guard`, run by `scripts/test.sh`). It applies to sessions opened in this folder or a worktree of
-  it; a session started elsewhere (`~/Projects`) doesn't load it. `scripts/check.sh` also fails a branch that
+  it; a session started elsewhere (`~/Projects`) doesn't load it. `scripts/check.sh` piped into tail or head and
+  `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'` are blocked by the global guard
+  (`~/.agents/library/self-improvement/scripts/guard-bash.py`), in every folder and with no `GUARD_OK` waiver. `scripts/check.sh` also fails a branch that
   changed `extension/` without raising the manifest's version, and one that raised it with nothing else in
   `extension/` changed (a new version only for a real difference, his rule, 2026-11-26).

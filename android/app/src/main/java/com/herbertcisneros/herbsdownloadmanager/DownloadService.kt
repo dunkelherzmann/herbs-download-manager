@@ -11,11 +11,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import android.widget.RemoteViews
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import com.herbertcisneros.herbsdownloadmanager.core.SegmentInfo
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import com.herbertcisneros.herbsdownloadmanager.core.speedText
@@ -41,9 +45,10 @@ private fun percentOf(done: ULong, all: ULong): Int? =
 /**
  * The notification's figures from the running rows. Several fold into one: the percentage is bytes done over bytes in
  * all (rows of unknown size left out), the speed is the sum, the time left that of the download that finishes last.
- * Null when nothing runs and the queue isn't running.
+ * With nothing running, "Waiting for Wi-Fi" while Only on Wi-Fi holds downloads back (`held`); null when nothing runs
+ * and the queue isn't running.
  */
-fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
+fun shadeOf(rows: List<DownloadRow>, queueText: String?, held: Boolean = false): Shade? {
     val running = rows.filter { it.status.isRunning }
     val known = running.filter { it.size != null }
     val percent = if (known.isEmpty()) null else percentOf(known.sumOf { it.downloaded }, known.sumOf { it.size!! })
@@ -51,6 +56,7 @@ fun shadeOf(rows: List<DownloadRow>, queueText: String?): Shade? {
         ?.timeLeftText?.takeIf { it.isNotEmpty() }?.let { t("notification.timeLeft", "time" to it) }
     return when (running.size) {
         0 -> queueText?.let { Shade(null, null, it, "", null, emptyList(), listOf(t("notification.stopQueue"))) }
+            ?: if (held) Shade(null, null, t("model.waitingForWifi"), "", null, emptyList(), emptyList()) else null
         1 -> running[0].let { r ->
             Shade(r.id, speedText(r.speed).ifEmpty { null }, r.name, listOfNotNull(r.sizeText, left).joinToString(" · "),
                 percent, emptyList(), listOf(t("notification.pause"), t("notification.stopAll")))
@@ -98,9 +104,34 @@ fun barRuns(segments: List<SegmentInfo>, size: ULong): List<BarRun> {
     }
 }
 
-/** The service runs while anything downloads, or while the queue runs with downloads waiting. */
-fun needsService(rows: List<DownloadRow>, queueRunning: Boolean): Boolean =
-    rows.any { it.status.isRunning } || (queueRunning && rows.any { it.status.isWaiting })
+/**
+ * The service runs while anything downloads, while the queue runs with downloads waiting, and while Only on Wi-Fi holds
+ * downloads back (`held`): Android 12 and later refuse to start it from the background when Wi-Fi comes back.
+ */
+fun needsService(rows: List<DownloadRow>, queueRunning: Boolean, held: Boolean = false): Boolean =
+    held || rows.any { it.status.isRunning } || (queueRunning && rows.any { it.status.isWaiting })
+
+/** One network Android knows of: whether it's the default (what downloads use), Wi-Fi or Ethernet, a VPN, validated. */
+data class Net(val isDefault: Boolean, val wifi: Boolean, val vpn: Boolean, val validated: Boolean)
+
+/**
+ * Whether downloads would go over Wi-Fi: the default network is a Wi-Fi (or Ethernet), with or without internet (a
+ * home network with only a NAS: Herbert, "Allow LAN-only Wi-Fi"). A Wi-Fi without internet beside mobile data isn't:
+ * Android makes mobile data the default and sends the traffic over it. Under a VPN the default is the VPN, so the
+ * network beneath it counts: a Wi-Fi that reaches the internet (Android prefers it to mobile data), or a Wi-Fi with no
+ * mobile data beside it.
+ */
+fun onWifiNow(nets: List<Net>): Boolean {
+    val default = nets.firstOrNull { it.isDefault } ?: return false
+    if (!default.vpn) return default.wifi
+    val beneath = nets.filter { !it.vpn }
+    return beneath.any { it.wifi && it.validated } || (beneath.isNotEmpty() && beneath.all { it.wifi })
+}
+
+/** Android's notification settings for this app: the way back after "Don't allow". */
+fun notificationSettingsIntent(ctx: Context): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 /**
  * What the first add asks for: showing notifications (Android 13 and later), and saving into Download (Android 10 and
@@ -168,10 +199,20 @@ object Background {
     /** Default importance, without sound: a quiet (low) channel puts it folded under "Silent", below Finished. */
     const val PROGRESS_CHANNEL = "downloads"
     const val FINISHED_CHANNEL = "finished"
+    const val FAILED_CHANNEL = "failed"
+    /** Finished and failed notices: one group with a summary (without one Android mutes some of them). */
+    const val DONE_GROUP = "finished"
     const val PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE"
     const val STOP_ALL = "com.herbertcisneros.herbsdownloadmanager.STOP_ALL"
     const val STOP_QUEUE = "com.herbertcisneros.herbsdownloadmanager.STOP_QUEUE"
     private const val FINISHED_TAG = "finished"
+    private const val FAILED_TAG = "failed"
+    private const val SUMMARY_TAG = "summary"
+
+    /** Whether the app may show notifications (Android's switch, or the answer to the first add's question). */
+    val systemNotificationsOn: (Context) -> Boolean = { it.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
+    /** Tests say notifications are off with this (revoking the permission would end the test's process). */
+    @Volatile var notificationsOn: (Context) -> Boolean = systemNotificationsOn
 
     private var service: DownloadService? = null
     private var wanted = false
@@ -187,9 +228,23 @@ object Background {
     private var size: ULong? = null
     /** Downloads seen not finished: only these say "Finished" when they finish (Undo or a restore brings back old ones). */
     private val unfinished = mutableSetOf<ULong>()
+    /** Downloads seen not failed: only these say "Failed" when they fail. */
+    private val unfailed = mutableSetOf<ULong>()
+    /**
+     * Every download seen in this list, and when it was first read (seconds): one never seen, added since, is new, so
+     * it says "Failed" or "Finished" even when it got there before any reading (a 404 at once). A restored one was
+     * seen, or was added before.
+     */
+    private val seen = mutableSetOf<ULong>()
+    private var since = 0uL
+    private fun isNew(r: DownloadRow) = r.id !in seen && r.added >= since
+    /** While anything downloads: the CPU kept awake and Wi-Fi out of power saving (a screen-off download slows without). */
+    private var wake: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var forModel: AppModel? = null
 
     val serviceRunning: Boolean get() = synchronized(this) { service != null }
+    val locksHeld: Boolean get() = synchronized(this) { wake?.isHeld == true }
 
     private fun nm(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
 
@@ -208,19 +263,32 @@ object Background {
             NotificationChannel(FINISHED_CHANNEL, t("notification.channel.finished"), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = t("notification.channel.finishedDescription") },
         )
+        if (nm.getNotificationChannel(FAILED_CHANNEL)?.name != t("notification.channel.failed")) nm.createNotificationChannel(
+            NotificationChannel(FAILED_CHANNEL, t("notification.channel.failed"), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = t("notification.channel.failedDescription") },
+        )
     }
 
-    /** After each reading of the list: the service on or off, its notification, and a "Finished" per new finish. */
-    fun update(ctx: Context, model: AppModel, rows: List<DownloadRow>, queueRunning: Boolean, queueText: String?) {
+    /**
+     * After each reading of the list: the service on or off, its notification, a "Finished" per new finish and a
+     * "Failed" per new failure, and the locks. `held`: Only on Wi-Fi holds downloads back.
+     */
+    fun update(ctx: Context, model: AppModel, rows: List<DownloadRow>, queueRunning: Boolean, queueText: String?, held: Boolean = false) {
         synchronized(this) {
-            if (forModel !== model) { forModel = model; unfinished.clear() }
+            if (forModel !== model) {
+                forModel = model; unfinished.clear(); unfailed.clear()
+                seen.clear(); seen += rows.map { it.id }; since = (System.currentTimeMillis() / 1000).toULong()
+            }
             announceFinished(ctx, model, rows)
-            shade = shadeOf(rows, queueText)
+            announceFailed(ctx, rows)
+            seen += rows.map { it.id }
+            locks(ctx, rows.any { it.status.isRunning })
+            shade = shadeOf(rows, queueText, held)
             val one = shade?.one?.let { id -> rows.firstOrNull { it.id == id } }
             resumable = one?.resumable ?: true
             segments = one?.let { model.segments.value[it.id] }.orEmpty()
             size = one?.size
-            wanted = needsService(rows, queueRunning)
+            wanted = needsService(rows, queueRunning, held)
             val s = service
             when {
                 wanted && s != null -> (shade to barRuns(segments, size ?: 0uL)).let { now ->
@@ -255,8 +323,11 @@ object Background {
             wanted = false
             service?.let { stop(it) }
             nm(ctx).cancel(PROGRESS_ID)
+            locks(ctx, false)
             forModel = null
             unfinished.clear()
+            unfailed.clear()
+            seen.clear()
         }
     }
 
@@ -353,7 +424,7 @@ object Background {
     }
 
     private fun announceFinished(ctx: Context, model: AppModel, rows: List<DownloadRow>) {
-        val done = rows.filter { it.status.isFinished && it.id in unfinished }
+        val done = rows.filter { it.status.isFinished && (it.id in unfinished || isNew(it)) }
         unfinished.retainAll(rows.map { it.id }.toSet())
         unfinished.removeAll(done.map { it.id }.toSet())
         unfinished += rows.filter { !it.status.isFinished }.map { it.id }
@@ -365,7 +436,7 @@ object Background {
                 .setContentTitle(t("notification.finished", "name" to r.name))
                 .setContentText(t("notification.finishedText", "size" to bytesText(r.size ?: r.downloaded), "folder" to File(r.folder).name))
                 .setAutoCancel(true)
-                .setGroup(FINISHED_CHANNEL)
+                .setGroup(DONE_GROUP)
                 .setContentIntent(tap(ctx, r.id))
             r.path?.let { path ->
                 val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -373,6 +444,59 @@ object Background {
                 b.addAction(Notification.Action.Builder(null, t("common.open"), open).build())
             }
             nm(ctx).notify(FINISHED_TAG, r.id.toInt(), b.build())
+        }
+        if (done.isNotEmpty()) summary(ctx)
+    }
+
+    /** "Failed: name" with the reason, for each download that failed since the last reading; a tap opens it. */
+    private fun announceFailed(ctx: Context, rows: List<DownloadRow>) {
+        val failed = rows.filter { it.status is DownloadStatus.Failed && (it.id in unfailed || isNew(it)) }
+        unfailed.retainAll(rows.map { it.id }.toSet())
+        unfailed.removeAll(failed.map { it.id }.toSet())
+        unfailed += rows.filter { it.status !is DownloadStatus.Failed }.map { it.id }
+        for (r in failed) {
+            channels(ctx)
+            val b = Notification.Builder(ctx, FAILED_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(t("notification.failed", "name" to r.name))
+                .setContentText((r.status as DownloadStatus.Failed).reason)
+                .setAutoCancel(true)
+                .setGroup(DONE_GROUP)
+                .setContentIntent(tap(ctx, r.id))
+            nm(ctx).notify(FAILED_TAG, r.id.toInt(), b.build())
+        }
+        if (failed.isNotEmpty()) summary(ctx)
+    }
+
+    /** The group's summary: Android shows the notices under it (it's what a folded group shows). */
+    private fun summary(ctx: Context) {
+        val b = Notification.Builder(ctx, FINISHED_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(t("notification.channel.finished"))
+            .setAutoCancel(true)
+            .setGroup(DONE_GROUP)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            .setContentIntent(tap(ctx, null))
+        nm(ctx).notify(SUMMARY_TAG, 0, b.build())
+    }
+
+    /**
+     * A partial wake lock and a Wi-Fi lock from the first running download to the last. The Wi-Fi lock is the full
+     * high-performance one: up to Android 13 it keeps Wi-Fi out of power saving with the screen off; Android 14 and later
+     * make it the low-latency one, active only with the screen on.
+     */
+    @Suppress("DEPRECATION")
+    private fun locks(ctx: Context, on: Boolean) {
+        if (on && wake?.isHeld != true) {
+            wake = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hdm:downloads")
+                .apply { setReferenceCounted(false); acquire() }
+            wifiLock = (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+                ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "hdm:downloads")
+                ?.apply { setReferenceCounted(false); acquire() }
+        } else if (!on && wake != null) {
+            wake?.release(); wake = null
+            wifiLock?.release(); wifiLock = null
         }
     }
 
@@ -386,6 +510,11 @@ object Background {
         return permissionsFor(Build.VERSION.SDK_INT).filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     }
 
-    fun askedPermissions(ctx: Context) =
+    /** Android answered the first add's question: a "Don't allow" says so, with the way back. */
+    fun askedPermissions(ctx: Context) {
         ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE).edit().putBoolean("askedPermissions", true).apply()
+        if (!notificationsOn(ctx)) AppModel.get(ctx).showNote(t("model.notificationsOff"), t("settings.turnOn")) {
+            ctx.startActivity(notificationSettingsIntent(ctx))
+        }
+    }
 }

@@ -3,12 +3,11 @@
 // docs/agents/checking.md into hard stops. It reads the hook's JSON on stdin and exits 2 with a one-line reason when
 // the command would
 //   - run `cargo fmt` (no rustfmt.toml: it rewrites the whole workspace);
-//   - pipe scripts/check.sh into tail or head (the pipe's status is tail's: #89 merged with machines failing);
-//   - run `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'` (the remote shell's command line matches the
-//     pattern: it kills itself);
 //   - commit, merge a PR or switch branches in the shared checkout ~/Projects/herbs-download-manager instead of a
 //     wt-hdm-* worktree (another session switched the branch under a running task: #64);
 //   - send an ssh or mc-exec command with an unquoted "Herb's" (the apostrophe ends the quoting and vanishes).
+// Piping check.sh into tail or head, and pkill -f inside ssh or mc-exec, are the global guard's rules
+// (~/.agents/library/self-improvement/scripts/guard-bash.py, which runs here too and takes no GUARD_OK for them).
 // RTK's global hook rewrites commands (`git status` → `rtk git status`), so a leading `rtk` is looked through.
 // Anything it can't parse is let through: the hook must never stop ordinary work.
 // Tests: node --test tests/guard/*.test.mjs
@@ -159,19 +158,6 @@ function unquotedHerbs(text) {
     return false;
 }
 
-function pkillF(words) {
-    if (words[0]?.value !== "pkill") return false;
-    for (let i = 1; i < words.length; i++) {
-        const v = words[i].value;
-        if (v === "--full" || (/^-[A-Za-z]+$/.test(v) && v.includes("f"))) {
-            // A pattern that can't match its own command line ('[h]d-mock') is the safe way.
-            const pattern = words.slice(i + 1).find((w) => !w.value.startsWith("-"));
-            return !(pattern && /^\[.\]/.test(pattern.value));
-        }
-    }
-    return false;
-}
-
 const SHARED = "the shared checkout ~/Projects/herbs-download-manager: work in your own worktree (git worktree add ~/Projects/wt-hdm-<topic> -b <branch> origin/main); another session switched the branch here under a running task (#64)";
 
 // Returns the reason to block the command, or null to let it run.
@@ -201,16 +187,6 @@ export function check(command, cwd, home = os.homedir(), depth = 0) {
                 return "cargo fmt is blocked: there is no rustfmt.toml and the code isn't rustfmt-formatted, so it rewrites the whole workspace (CLAUDE.md)";
             }
         }
-        // scripts/check.sh (or sh scripts/check.sh) piped into tail or head, later in the same pipeline.
-        const isCheck = name === "check.sh" || (["sh", "bash", "zsh"].includes(name) && v.slice(1).some((x) => path.basename(x) === "check.sh"));
-        if (isCheck) {
-            for (let m = n; m < cmds.length && (cmds[m].end === "|" || cmds[m].end === "|&"); m++) {
-                const next = strip(cmds[m + 1]?.words ?? []);
-                if (next.length && ["tail", "head"].includes(path.basename(next[0].value))) {
-                    return "scripts/check.sh piped into tail/head is blocked: the pipe returns tail's status, and #89 merged with Linux and Windows failing. Run it plain, judge its exit status and one ok line per machine; read .build/check/<machine>.log for detail";
-                }
-            }
-        }
         if (["sh", "bash", "zsh"].includes(name) && v[1] === "-c" && v[2] != null && depth < 3) {
             const r = check(v[2], dir, home, depth + 1);
             if (r) return r;
@@ -219,11 +195,6 @@ export function check(command, cwd, home = os.homedir(), depth = 0) {
             const remote = name === "ssh" ? sshRemote(words) : mcExecRemote(words);
             if (remote) {
                 if (unquotedHerbs(remote)) return herbsReason;
-                let inner = null;
-                try { inner = commands(lex(remote)); } catch { /* not sh syntax (cmd): nothing more to check */ }
-                if (inner && inner.some((c) => pkillF(strip(c.words)))) {
-                    return "pkill -f inside ssh host '…' or mc-exec machine '…' is blocked: the remote shell's own command line contains the pattern, so it kills itself and the later steps silently don't run. Save the PID when starting (echo $! > file) and kill that, or write the pattern as '[h]d-mock'";
-                }
             }
             continue;
         }

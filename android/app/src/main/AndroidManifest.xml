@@ -4,6 +4,8 @@
     <!-- A tick of the phone when a page's download is added (Gecko.added). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- A partial wake lock and a Wi-Fi lock while downloads run (Background.locks). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The download notification (asked for on Android 13 and later when the background service posts it). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Saving into Download needs it only up to Android 10 (with the legacy storage below for Android 10 itself). -->

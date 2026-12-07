@@ -85,18 +85,6 @@ class BrowseTest : Base() {
         settleKeyboard()
     }
 
-    /** Whether the keyboard is on screen (the window's insets, as Android reports them). */
-    private fun keyboardShown(): Boolean {
-        var up = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
-            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
-            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-        }
-        return up
-    }
-
     /**
      * A new tab's field takes the keyboard: wait until it has come, put it away and wait until it has gone, before a
      * page opens, as a person's typing does. A page opened while the keyboard was still sliding up was laid out for
@@ -466,8 +454,9 @@ class BrowseTest : Base() {
             }
             val file = File(model.rows.value.map { it.path!! }.first { it !in seen }.also { seen += it })
             assertTrue(file.name, file.name.endsWith(".mp3"))
-            val head = file.inputStream().use { it.readNBytes(3) }
-            assertTrue("an MP3 at its start", head.contentEquals("ID3".toByteArray()) || (head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0))
+            val head = file.inputStream().use { it.readNBytes(16) }
+            val said = "${file.name}, ${file.length()} bytes, starts ${head.joinToString(" ") { "%02x".format(it) }}"
+            assertTrue("an MP3 at its start: $said", head.copyOf(3).contentEquals("ID3".toByteArray()) || (head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0))
             val tracks = tracksOf(file)
             val kbps = file.length() * 8 / tracks[0].second / 1000
             android.util.Log.i("HDMTEST", "mp3 ${file.name} ${file.length()} bytes, $tracks, ${kbps.toInt()} kb/s")

@@ -257,11 +257,31 @@ pub async fn run(url: &str, folder: &Path, name: &str, choice: &super::StreamCho
     };
     let whole = id.starts_with(WHOLE);
     let mkv = choice.mkv;
-    let joined = tokio::task::spawn_blocking(move || if whole { keep_whole(&parts, &dest, &lengths) } else { join(&parts, &dest, &lengths, &has_init, mkv) }).await;
-    match joined {
-        Ok(Ok(path)) => Outcome::Finished(path),
-        Ok(Err(e)) => Outcome::Failed(e),
-        Err(e) => Outcome::Failed(crate::language::text_with("media.piecesNotJoined", &[("error", &e.to_string())])),
+    // MP3 chosen: the sound is joined in the pieces folder and made an MP3 there, as for a stream the app fetches
+    // itself (download.rs), so only the MP3 is given the name.
+    let mp3 = choice.mp3 && !whole;
+    let into = if mp3 { parts.join("sound.m4a") } else { dest.clone() };
+    let parts2 = parts.clone();
+    let joined = tokio::task::spawn_blocking(move || if whole { keep_whole(&parts2, &into, &lengths) } else { join(&parts2, &into, &lengths, &has_init, mkv, mp3) }).await;
+    let joined = match joined {
+        Ok(Ok(path)) => path,
+        Ok(Err(e)) => return Outcome::Failed(e),
+        Err(e) => return Outcome::Failed(crate::language::text_with("media.piecesNotJoined", &[("error", &e.to_string())])),
+    };
+    if !mp3 {
+        return Outcome::Finished(joined);
+    }
+    match super::download::as_mp3(joined, &dest.with_extension("mp3"), &parts, stop, false).await {
+        Ok(Some(saved)) => {
+            let _ = std::fs::remove_dir_all(&parts);
+            Outcome::Finished(saved)
+        }
+        // Stopped while it was made: a fed download starts again from the page, so its pieces go too.
+        Ok(None) => {
+            let _ = std::fs::remove_dir_all(&parts);
+            crate::transfer::stop_outcome(stop).unwrap_or(Outcome::Paused)
+        }
+        Err(e) => Outcome::Failed(e),
     }
 }
 
@@ -277,8 +297,8 @@ fn keep_whole(parts: &Path, dest: &Path, lengths: &[Vec<u64>]) -> Result<PathBuf
 }
 
 /// Joins the stored tracks into `dest` (an `.m4a` when there's only sound; Matroska with `mkv`), then removes the
-/// pieces.
-fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv: bool) -> Result<PathBuf, String> {
+/// pieces, unless `keep` (the sound is joined inside them, to be made an MP3).
+fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv: bool, keep: bool) -> Result<PathBuf, String> {
     use std::io::Read;
     let hdpart = {
         let mut n = dest.file_name().unwrap_or_default().to_os_string();
@@ -318,7 +338,9 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv:
             let named = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
             let dest = crate::transfer::free_for(named, dest);
             std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
-            let _ = std::fs::remove_dir_all(parts);
+            if !keep {
+                let _ = std::fs::remove_dir_all(parts);
+            }
             Ok(dest)
         }
         Err(e) => {

@@ -734,7 +734,8 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
     streams it now) with an `hdm-feed:<id>?size=<bytes>` link, then the page streams: each piece goes from the page
     through `content.js` and the background script to `hdm`, whose `feed` command stores it in the download's
     `.hdparts` folder (asked again for a minute while the app opens or the download hasn't started); at the end the
-    app joins the picture and audio into one MP4, as any stream's. The YouTube tab must stay open until it's done.
+    app joins the picture and audio into one MP4, as any stream's (with MP3 chosen, it makes the sound an MP3, as
+    **MP3** above says). The YouTube tab must stay open until it's done.
   - Pause, Cancel or Delete in the app tells the page to stop, also before the download has begun. A fed download can't continue where it stopped (its pieces
     come only from its page): resumed, or when the page sends nothing for 90 seconds (its tab was closed), it fails
     with "The browser stopped sending it: download it again from its page". YouTube's own errors are shown as they
@@ -1339,7 +1340,8 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
 The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads tab): §2's
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
-and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
+bar into the search field (← · the field with ✕; the chips count only what matches). The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
 
 ## 3. No toolbar, no Keep on Top
 
@@ -1382,7 +1384,10 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   Logins, Site permissions and Language open over it the same way.
 - **Left out:** Monitor the clipboard (S16: Android lets only the app in front read it) and the scheduler's when the
   queue is done (Q4: the app can't sleep or shut down the phone).
-- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait on mobile data and go on by themselves over Wi-Fi),
+- **Only on Android:** Network ▸ Only on Wi-Fi (downloads wait while Android would send them over mobile data, and go
+  on by themselves over Wi-Fi, a Wi-Fi with no internet too (a home network with a NAS on it), even after Android
+  ended the app meanwhile; under a VPN, the network beneath it counts; the progress notification says Waiting for
+  Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show Thumbnails, and the Browser group (§16).
 - **Settings ▸ Language** (first, above the groups): Follow the Phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
@@ -1397,8 +1402,12 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 - **Trash and Delete are two commands:** Move to Trash puts the downloads' files in the app's own Trash (☰ ▸ Trash,
   with Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
   the files for good or remove from the list only. Android's own trash isn't used.
-- **Downloads go on in the background** in a foreground service with its progress notification; nothing else keeps
-  the phone awake. Quit Herb's DM (☰) stops the service, asking first while downloads run.
+- **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
+  wake lock and a Wi-Fi lock from the first running download to the last. Quit Herb's DM (☰) stops the service, asking
+  first while downloads run.
+- **Failed: name** with the reason, beside Finished: name, in one group with a summary; a tap opens the download.
+  With notifications off ("Don't allow" at the first add, or Android's settings) a note says so with Turn on, and
+  Settings ▸ Notifications shows Notifications are off, which opens Android's notification settings for the app.
 
 ## 11. Queue
 
@@ -1453,7 +1462,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
   Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
   ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
-  Search downloads, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
+  History's search, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito
   tabs and New incognito tab; holding it, from either home, switches between your tabs and the incognito ones. Back
