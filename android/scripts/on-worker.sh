@@ -83,7 +83,9 @@ fi
 RECORDS="${HDM_CACHE:-$HOME/Library/Caches}/hdm-on-worker/$machine"
 JOBS="$ROOT/scripts/stop-check-jobs.py"
 for rec in "$RECORDS"/*; do
-    [ -f "$rec/command" ] || continue
+    [ -d "$rec" ] || continue
+    # A record killed while it was being written names no run: nothing to stop.
+    [ -s "$rec/command" ] || { rm -rf "$rec"; continue; }
     owner="$(cat "$rec/owner" 2>/dev/null)"
     # A live on-worker.sh for this machine owns its record (a pid since taken by another program, or by a run for the
     # other machine, or by this very run, doesn't).
@@ -122,7 +124,12 @@ status=0
 sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" "$clean" &
 checker=$!
 wait "$checker" || status=$?
-rm -rf "$RECORDS/$RUN_ID"
+# A failed run may only have lost Master Control's link while its job goes on: the record stays until the job is gone.
+if [ "$status" -eq 0 ] || python3 "$JOBS" "$machine" --command "$run"; then
+    rm -rf "$RECORDS/$RUN_ID"
+else
+    echo "on-worker: the run may still be going on $machine: the next run stops it first" >&2
+fi
 mkdir -p "$ROOT/android/app/build"
 mc-exec "$machine" --get "$log" "$ROOT/android/app/build/$script-$machine.log" >/dev/null 2>&1 \
     && echo "on-worker: $machine's log is android/app/build/$script-$machine.log"

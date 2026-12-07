@@ -153,7 +153,7 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
       '    if args["id"] == 99 and os.path.exists(r): os.remove(r)',
       `    print(json.dumps({"state": ${JSON.stringify(killState)}}))`,
     ].join('\n'), '/usr/bin/env python3');
-    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; 'echo %TEMP%') echo 'C:\\Temp'; exit 0;; esac\n`
+    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get|true|'exit 0') exit 0;; 'echo %TEMP%') echo 'C:\\Temp'; exit 0;; esac\n`
       + `echo "run $(printf '%s' "$2" | cut -c1-40)" >> '${events}'\nprintf '%s' "$2" > '${running}'\nRECORDS='${recordsDir}' SCRATCH='${dir}'\n${during}\n`
       + `${real}echo '${said}'\nrm -f '${running}'\nexit ${status}`);
     const home = join(dir, 'home');
@@ -383,5 +383,27 @@ test('on-worker.sh stopped with TERM on the Mac stops its own run on the worker,
   const r = onLinux({ during: 'kill -TERM "$(cat "$RECORDS"/*/owner)"; sleep 5 >/dev/null 2>&1' });
   assert.equal(r.status, 143, r.out);
   assert.match(r.events, /^kill 99$/m, `its run is stopped: ${r.events}`);
+  assert.deepEqual(r.left, []);
+});
+
+test('on-worker.sh keeps its record when its run failed while the job may still be going (Master Control\'s link lost)', () => {
+  // mc-exec exits 255 when it loses the worker, and the job there goes on: stopped, the record goes.
+  const r = onLinux({ during: 'exit 255' });
+  assert.equal(r.status, 255, r.out);
+  assert.match(r.events, /^kill 99$/m, `the run is stopped: ${r.events}`);
+  assert.deepEqual(r.left, []);
+  // Not stopped: the record stays for the next run.
+  const k = onLinux({ during: 'exit 255', killState: 'running' });
+  assert.equal(k.status, 255, k.out);
+  assert.match(k.out, /may still be going on linux/);
+  assert.equal(k.left.length, 1, k.out);
+  // A run that simply fails leaves nothing going, and no record.
+  assert.deepEqual(onLinux({ status: 1 }).left, []);
+});
+
+test('on-worker.sh drops a record that names no run (killed while it was written) and goes ahead', () => {
+  const r = onLinux({ records: [{ name: 'feat-y-20261207120000-3', owner: 999999, command: '' }] });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.events.split('\n').filter((l) => l.startsWith('kill')).length, 0, r.events);
   assert.deepEqual(r.left, []);
 });
