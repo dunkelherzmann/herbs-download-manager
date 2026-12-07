@@ -736,3 +736,24 @@ fn streams_whose_names_differ_only_in_case_get_names_of_their_own() {
     assert_eq!(name(add("/h264-ts/index.m3u8", "FILES", "été.mp4", false)), "été 4.mkv", "the same folder spelled otherwise");
     assert!(m.quit(Duration::from_secs(5)));
 }
+
+#[test]
+fn lifting_a_stream_s_speed_limit_wakes_its_pieces() {
+    // About 100 KB of pieces at 1 KB/s would take well over a minute; lifting the limit a second in must not leave
+    // the pieces sleeping out waits worked out at the old rate (bugs.d/mdm-fixes.md, fix 9).
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "h264-ts", None);
+    let dir = folder("limit-lifted");
+    let m = Manager::open(&dir).unwrap();
+    let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), connections: 4, start: false, ..NewDownload::default() });
+    m.set_speed_limit(id, Some(1000));
+    m.resume(&[id]);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_ne!(status(&m, id), Status::Finished, "the limit held at first");
+    let lifted = Instant::now();
+    m.set_speed_limit(id, None);
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    assert!(lifted.elapsed() < Duration::from_secs(10), "took {:?} after the limit was lifted", lifted.elapsed());
+    assert!(m.quit(Duration::from_secs(5)));
+}

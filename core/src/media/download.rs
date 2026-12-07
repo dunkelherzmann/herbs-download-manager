@@ -800,10 +800,8 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
                 body.extend_from_slice(&chunk);
                 got += chunk.len() as u64;
                 progress.downloaded.fetch_add(chunk.len() as u64, Ordering::SeqCst);
-                let wait = req.limits.iter().map(|l| l.take(chunk.len())).max().unwrap_or_default();
-                if !wait.is_zero() {
-                    tokio::time::sleep(wait).await;
-                }
+                // Woken early when a limit is lifted or raised.
+                crate::limit::pay(&req.limits, chunk.len()).await;
             }
             Ok(body)
         }
