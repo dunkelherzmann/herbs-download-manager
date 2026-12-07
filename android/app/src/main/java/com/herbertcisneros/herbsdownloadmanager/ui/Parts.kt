@@ -58,6 +58,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.getTextLayoutResult
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.setValue
@@ -403,6 +407,27 @@ fun PartsText(text: String, style: TextStyle, color: Color, modifier: Modifier =
         // Four lines: a part longer than a line (a long site's name) wraps and the part after it still shows.
         Text(shown, modifier, color = color, style = style, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** A name with a break allowed after each - . _ (a zero-width space there): a long one wraps where a reader expects. */
+private fun breakableName(name: String): String = name.replace(Regex("([-._])(?=.)"), "$1\u200B")
+
+/**
+ * A file's name, whole: a long one wraps to more lines rather than end in …, breaking after - . _ (phone/layout.md,
+ * spanish-large.png), each line filled before the next. TalkBack and tests read the name as it is, without the breaks.
+ */
+@Composable
+fun FileName(name: String, modifier: Modifier = Modifier, style: TextStyle = androidx.compose.material3.LocalTextStyle.current) {
+    var layout by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    Text(
+        breakableName(name),
+        modifier.clearAndSetSemantics {
+            text = AnnotatedString(name)
+            getTextLayoutResult { out -> layout?.let { out.add(it); true } ?: false }
+        },
+        style = style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple, hyphens = androidx.compose.ui.text.style.Hyphens.None),
+        onTextLayout = { layout = it },
+    )
 }
 
 /** Whether the phone's text is larger than normal: where a line may take two, and a row may grow. */

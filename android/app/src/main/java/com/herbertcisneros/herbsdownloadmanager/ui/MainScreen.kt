@@ -371,7 +371,7 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
         } else icon()
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            FileName(row.name, style = MaterialTheme.typography.bodyLarge)
             // Finished and failed rows have no bar (mockup): their line says it all.
             if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)

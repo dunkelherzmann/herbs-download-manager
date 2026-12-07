@@ -157,27 +157,6 @@ fn kind_of_type(mime: &str) -> Option<Kind> {
     })
 }
 
-/// The usual extension of a file type, for names that have none.
-fn ext_of_type(mime: &str) -> Option<&'static str> {
-    Some(match mime.split(';').next().unwrap_or("").trim() {
-        "video/mp4" => "mp4",
-        "video/webm" => "webm",
-        "video/quicktime" => "mov",
-        "video/x-matroska" => "mkv",
-        "audio/mpeg" => "mp3",
-        "audio/mp4" | "audio/x-m4a" => "m4a",
-        "audio/ogg" => "ogg",
-        "audio/flac" => "flac",
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "application/pdf" => "pdf",
-        "application/zip" => "zip",
-        _ => return None,
-    })
-}
-
 fn extension(url: &Url) -> String {
     let last = url.path_segments().and_then(|mut s| s.next_back()).unwrap_or("");
     last.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
@@ -396,11 +375,6 @@ async fn check(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault,
     if kind.is_none() && !texty && size.is_some_and(|s| s > 2 * 1024 * 1024) {
         kind = by_ext.or(Some(Kind::Other));
     }
-    // A name its address gave without a type ("77"): the server's type adds it ("77.mp4").
-    let name = match ext_of_type(&mime) {
-        Some(ext) if !name.contains('.') => format!("{name}.{ext}"),
-        _ => name,
-    };
     let mut answer = Answer { kind, name, size, variants: Vec::new(), is_playlist: false, html };
     // A playlist or manifest, by its type or address, or text that may be one whatever its address says.
     let maybe_stream = kind == Some(Kind::Stream) || by_ext == Some(Kind::Stream) || (!html && texty && size.is_none_or(|s| s < 4 * 1024 * 1024) && (kind.is_none() || kind == Some(Kind::Other)));

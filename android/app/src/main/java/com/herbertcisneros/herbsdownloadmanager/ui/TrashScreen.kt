@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 
@@ -74,7 +73,7 @@ fun TrashScreen(ui: Ui) {
                         )
                         Spacer(Modifier.width(16.dp))
                         Column {
-                            Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            FileName(item.name)
                             val at = item.deleted.toLong() * 1000
                             val ago = agoText(at)
                             Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago), lines = if (largeText()) 2 else 1)
