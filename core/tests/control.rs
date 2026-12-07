@@ -665,3 +665,30 @@ fn a_second_launch_asks_the_running_copy_to_show_its_window() {
     assert!(control::send(&dir, &show).unwrap().ok);
     assert_eq!(SHOWN.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+// A browser download asked again by the app can answer with a web page in place of the file (a form's result asked
+// as a plain GET gives the form or its login page): the app refuses it, so the browser keeps its own download
+// (bugs.d/fix-addon-takeover.md). A link handed over any other way, such as the right-click menu, is added as before.
+#[test]
+fn the_browsers_own_download_is_refused_when_the_app_would_get_a_page() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let mut login = MockFile::new(b"<html><form>Sign in</form></html>".to_vec());
+    login.headers = vec!["Content-Type: text/html; charset=utf-8".into()];
+    s.put("/statement", login.clone());
+    s.put("/page.html", login);
+    s.put("/file.bin", MockFile::new(pattern(5000, 3)));
+    let dir = folder("takeover-page");
+    let m = Manager::open(&dir).unwrap();
+    let ask = |message: Value| control::handle(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
+    let refused = ask(json!({"command": "add", "urls": [s.url("/statement")], "check": true, "takeover": true}));
+    assert!(refused.error.as_deref().is_some_and(|e| e.contains("web page")), "{refused:?}");
+    assert!(m.rows().is_empty(), "nothing was added");
+    let file = ask(json!({"command": "add", "urls": [s.url("/file.bin")], "check": true, "takeover": true, "name": "Browser's name.bin"}));
+    assert!(file.ok, "{file:?}");
+    let menu = ask(json!({"command": "add", "urls": [s.url("/page.html")], "check": true}));
+    assert!(menu.ok, "{menu:?}");
+    let names: Vec<String> = m.rows().iter().map(|r| r.name.clone()).collect();
+    assert!(names.contains(&"Browser's name.bin".to_string()), "{names:?}");
+    assert!(m.quit(Duration::from_secs(5)));
+}
