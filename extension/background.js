@@ -153,10 +153,11 @@ async function tell(reason) {
 
 const web = (url) => /^https?:/i.test(url || "");
 
-// The cookies the browser would send with the link, as a Cookie header.
-async function cookiesFor(url) {
+// The cookies the browser would send with the link, as a Cookie header. `store`: the tab's or download's cookie store
+// (Firefox's containers each keep their own sign-ins; Chrome and Edge have none to name), else the default one.
+async function cookiesFor(url, store) {
   try {
-    const all = await api.cookies.getAll({ url });
+    const all = await api.cookies.getAll(store ? { url, storeId: store } : { url });
     return all.map((c) => `${c.name}=${c.value}`).join("; ");
   } catch {
     return "";
@@ -171,7 +172,7 @@ function pageForScan() {
   const resources = performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /^https?:/.test(n)).slice(-600);
   return { url: location.href, html: document.documentElement ? document.documentElement.outerHTML : "", resources };
 }
-async function pagesForScan(tabId) {
+async function pagesForScan(tabId, store) {
   let results = [];
   try {
     results = await api.scripting.executeScript({ target: { tabId, allFrames: true }, func: pageForScan });
@@ -187,16 +188,18 @@ async function pagesForScan(tabId) {
     for (const u of frame.resources || []) resources.add(u);
     if (total + frame.html.length > SCAN_TEXT_MAX) continue;
     total += frame.html.length;
-    pages.push({ url: frame.url, html: frame.html, cookies: await cookiesFor(frame.url) });
+    pages.push({ url: frame.url, html: frame.html, cookies: await cookiesFor(frame.url, store) });
   }
   return { pages, resources: [...resources].slice(-1500) };
 }
 
-// Asks the app to download the link; resolves to its answer ({ok, error, message}). `extra`: queue, stream, name.
+// Asks the app to download the link; resolves to its answer ({ok, error, message}). `extra`: queue, stream, name, and
+// `store`, the cookie store of the download (else its tab's).
 // Previews already made, by link (or manifest): the newest 60.
 const previews = new Map();
 
-async function send(url, referer, extra = {}, tabId = -1, frame = "") {
+async function send(url, referer, { store, ...extra } = {}, tabId = -1, frame = "") {
+  if (!store && tabId >= 0) store = ((await api.tabs.get(tabId).catch(() => null)) || {}).cookieStoreId;
   // As the browser asks: its User-Agent and the page, which guarded streams want with every piece. When the browser
   // saw the player fetch this address, exactly what the player sent goes instead of the tab's page: its own Referer
   // and Origin, or none when it sent none (a player in an embedded frame often sends its frame's address, or nothing
@@ -213,7 +216,7 @@ async function send(url, referer, extra = {}, tabId = -1, frame = "") {
   const header = (name) => seen && (seen.headers.find((h) => h.name.toLowerCase() === name) || {}).value;
   const message = {
     command: "add", urls: [url], referer: exact ? header("referer") || "" : header("referer") || frame || referer || "",
-    cookies: await cookiesFor(url), check: true, user_agent: header("user-agent") || navigator.userAgent, ...extra,
+    cookies: await cookiesFor(url, store), check: true, user_agent: header("user-agent") || navigator.userAgent, ...extra,
   };
   // The Origin the player sent (none for a request to its own site); without it the app derives one from the Referer.
   if (exact) message.origin = header("origin") || "";
@@ -279,7 +282,7 @@ api.downloads.onCreated.addListener(async (item) => {
   const name = lastPart(paused.filename) || lastPart(item.filename) || lastPart(browserNames.get(item.id));
   browserNames.delete(item.id);
   // `takeover`: the app refuses a web page in this file's place, so the browser keeps its download.
-  const answer = await send(url, item.referrer, name ? { takeover: true, name } : { takeover: true });
+  const answer = await send(url, item.referrer, { takeover: true, store: item.cookieStoreId, ...(name ? { name } : {}) });
   const [now] = await api.downloads.search({ id: item.id });
   if (answer && answer.ok) {
     await api.downloads.cancel(item.id).catch(() => {});
@@ -294,12 +297,20 @@ api.downloads.onCreated.addListener(async (item) => {
 });
 
 // Right-click a link: download it now with Herb's Download Manager, or add it to the queue.
+// Its words are the app's, in its language (core/languages/extension-menu.*.json); English when it doesn't answer.
 async function makeMenu() {
+  const say = await menuWords(true);
   await api.contextMenus.removeAll();
   if (await steppedAside()) return;
   const contexts = ["link", "image", "video", "audio"];
-  api.contextMenus.create({ id: "hdm-link", title: `Download Now with ${NAME}`, contexts });
-  api.contextMenus.create({ id: "hdm-link-queue", title: `Add to Queue in ${NAME}`, contexts });
+  api.contextMenus.create({ id: "hdm-link", title: say("extension.menu.downloadNowWith", "Download Now with Herb's Download Manager"), contexts });
+  api.contextMenus.create({ id: "hdm-link-queue", title: say("extension.menu.addToQueueIn", "Add to Queue in Herb's Download Manager"), contexts });
+}
+// `ask`: ask the app (when the menu is made); else the words it last gave, as the media part is made again on every
+// tab switch and note, too often to ask each time. Kept in session storage, as the background script can sleep.
+async function menuWords(ask = false) {
+  const words = ask ? await appWords() : (await api.storage.session.get({ "app-words": {} }))["app-words"];
+  return (key, english) => words[key] || english;
 }
 api.runtime.onInstalled.addListener((details) => { makeMenu(); showState(); applyPanel(); addToOpenTabs(details).catch(() => {}); });
 
@@ -319,7 +330,7 @@ api.runtime.onStartup.addListener(() => { makeMenu(); showState(); applyPanel();
 // Each time the background script starts (after sleeping too): the browser's downloads panel as the switch says.
 showBrowserDownloads().catch(() => {});
 
-api.contextMenus.onClicked.addListener(async (info) => {
+api.contextMenus.onClicked.addListener(async (info, tab) => {
   // A listed item's Download Now (…-now) or Add to Queue (…-queue).
   const pick = /^hdm-media-(\d+)-(now|queue)$/.exec(String(info.menuItemId));
   if (pick) {
@@ -341,7 +352,8 @@ api.contextMenus.onClicked.addListener(async (info) => {
   const url = info.linkUrl || info.srcUrl;
   if (!web(url)) return;
   // The right-click menu is a request for the app: it's opened in the background when it isn't running (§13).
-  const answer = await send(url, info.pageUrl, info.menuItemId === "hdm-link-queue" ? { queue: true, open: true } : { open: true });
+  const store = tab && tab.cookieStoreId;
+  const answer = await send(url, info.pageUrl, info.menuItemId === "hdm-link-queue" ? { queue: true, open: true, store } : { open: true, store });
   if (!(answer && answer.ok)) await tell((answer && answer.error) || `${NAME} didn't answer.`);
 });
 
@@ -579,9 +591,9 @@ async function fetchAsPage(url, signal) {
 
 // Fetches `url` as its page would (the site's cookies and the page as Referer, set by a browser rule for this one
 // address, as a server like TikTok's refuses a file to anyone without its cookie).
-async function fetchForPage(url, page, init = {}) {
+async function fetchForPage(url, page, init = {}, store) {
   const forced = [];
-  const cookies = await cookiesFor(url);
+  const cookies = await cookiesFor(url, store);
   if (cookies) forced.push({ header: "cookie", operation: "set", value: cookies });
   if (page) forced.push({ header: "referer", operation: "set", value: page });
   const dnr = api.declarativeNetRequest;
@@ -607,7 +619,9 @@ async function mediaAccess(url, page) {
   const dnr = api.declarativeNetRequest;
   if (!web(url) || !dnr || !dnr.updateSessionRules) return;
   const forced = [];
-  const cookies = await cookiesFor(url);
+  // The list asks for its own tab's page: that tab's cookie store (the active one first, for a page open twice).
+  const tabs = (await api.tabs.query({}).catch(() => [])).filter((t) => t.url === page).sort((a, b) => Number(!!b.active) - Number(!!a.active));
+  const cookies = await cookiesFor(url, tabs.length ? tabs[0].cookieStoreId : undefined);
   if (cookies) forced.push({ header: "cookie", operation: "set", value: cookies });
   if (page && web(page)) forced.push({ header: "referer", operation: "set", value: page });
   if (!forced.length) return;
@@ -624,10 +638,10 @@ async function mediaAccess(url, page) {
 
 // An MP4 file's length and picture size, from its index when it comes first (as a player wants it): null when the
 // first 512 KB don't hold it.
-async function fileFacts(url, page) {
+async function fileFacts(url, page, store) {
   let bytes;
   try {
-    const r = await fetchForPage(url, page, { headers: { Range: "bytes=0-524287" }, signal: AbortSignal.timeout(8000) });
+    const r = await fetchForPage(url, page, { headers: { Range: "bytes=0-524287" }, signal: AbortSignal.timeout(8000) }, store);
     if (!r.ok) return null;
     bytes = new Uint8Array(await r.arrayBuffer());
   } catch {
@@ -718,7 +732,7 @@ async function itemForPlayer(tab, player, frame = null) {
   const carried = (await itemsOf(tab.id)).filter((i) => i.carried && !i.removed);
   const files = [...items, ...carried].filter((i) => (i.kind === "video" || i.kind === "audio") && i.url);
   const unknown = files.filter((f) => !factsOf.has(f.url));
-  await Promise.all(unknown.map(async (f) => factsOf.set(f.url, await fileFacts(f.url, page))));
+  await Promise.all(unknown.map(async (f) => factsOf.set(f.url, await fileFacts(f.url, page, tab.cookieStoreId))));
   while (factsOf.size > 200) factsOf.delete(factsOf.keys().next().value);
   const close = (a, b) => a > 0 && b > 0 && Math.abs(a - b) < 0.5;
   const same = files.filter((f) => {
@@ -757,7 +771,7 @@ async function soundFor(tab, file, page) {
   const facts = factsOf.get(file.url);
   if (!facts || facts.sound || !facts.width || !facts.index) return null;
   const sounds = (await itemsOf(tab.id)).filter((i) => i.kind === "audio" && i.url && !i.removed);
-  await Promise.all(sounds.filter((s) => !factsOf.has(s.url)).map(async (s) => factsOf.set(s.url, await fileFacts(s.url, page))));
+  await Promise.all(sounds.filter((s) => !factsOf.has(s.url)).map(async (s) => factsOf.set(s.url, await fileFacts(s.url, page, tab.cookieStoreId))));
   const off = (s) => Math.abs(factsOf.get(s.url).seconds - facts.seconds);
   const sound = sounds
     .filter((s) => { const f = factsOf.get(s.url); return f && f.sound && !f.width && f.index && off(s) < 0.5; })
@@ -944,7 +958,9 @@ api.tabs.onUpdated.addListener((id, change) => {
       let carried = [];
       try {
         if (before && new URL(before).origin === new URL(change.url).origin) {
-          carried = (await itemsOf(id)).filter((i) => (i.kind === "video" || i.kind === "audio") && i.url && !i.removed)
+          // Only what this page fetched itself: a file it got carried was the last page's, and carried again it could
+          // stand for a later video of nearly the same length that isn't listed (bugs.d/fix-tiktok-ranges.md).
+          carried = (await itemsOf(id)).filter((i) => (i.kind === "video" || i.kind === "audio") && i.url && !i.removed && !i.carried)
             .map((i) => ({ ...i, hidden: true, carried: true })).slice(-MAX_ITEMS);
         }
       } catch {
@@ -1087,6 +1103,7 @@ async function appWords() {
     if (answer && answer.ok && answer.words) words = answer.words;
   } catch {}
   wordsAsked = { at: Date.now(), words };
+  await api.storage.session.set({ "app-words": words }).catch(() => {});
   return words;
 }
 
@@ -1217,8 +1234,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       const tab = await api.tabs.get(message.tabId).catch(() => null);
       const page = tab && web(tab.url) ? tab.url : "";
       const request = item.kind === "page-dash"
-        ? { command: "preview", manifest: item.manifest, referer: page, cookies: page ? await cookiesFor(page) : "" }
-        : { command: "preview", urls: [item.url], referer: page, cookies: await cookiesFor(item.url) };
+        ? { command: "preview", manifest: item.manifest, referer: page, cookies: page ? await cookiesFor(page, tab.cookieStoreId) : "" }
+        : { command: "preview", urls: [item.url], referer: page, cookies: await cookiesFor(item.url, tab && tab.cookieStoreId) };
       let answer;
       try {
         answer = await api.runtime.sendNativeMessage(HOST, request);
@@ -1248,8 +1265,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         return;
       }
       try {
-        const cookies = await cookiesFor(tab.url);
-        const { pages, resources } = await pagesForScan(tab.id);
+        const cookies = await cookiesFor(tab.url, tab.cookieStoreId);
+        const { pages, resources } = await pagesForScan(tab.id, tab.cookieStoreId);
         reply(await api.runtime.sendNativeMessage(HOST, { command: "scan", urls: [tab.url], cookies, referer: tab.url, user_agent: navigator.userAgent, pages, resources }));
       } catch {
         reply({ ok: false, error: `${NAME} isn't set up for this browser, or isn't installed.` });
@@ -1607,16 +1624,19 @@ async function refreshMenu() {
   menuItems = items.map((item) => ({ tab, item }));
   await new Promise((done) => api.contextMenus.remove("hdm-media", () => { void api.runtime.lastError; done(); }));
   if (!items.length) return;
+  const say = await menuWords();
   const contexts = ["page", "frame", "video", "audio", "selection"];
-  api.contextMenus.create({ id: "hdm-media", title: `${NAME}: media on this page`, contexts });
+  api.contextMenus.create({ id: "hdm-media", title: say("extension.menu.media", "Herb's Download Manager: media on this page"), contexts });
   items.forEach((item, i) => {
     const streamed = ["stream", "dash", "page-dash"].includes(item.kind);
     const name = streamed ? (tab.title || "Video") : decodeURIComponent(pathOf(item.url).split("/").pop() || item.url);
-    const kind = { stream: "Video stream", dash: "Video stream", "page-dash": "Video", video: "Video", audio: "Audio" }[item.kind] || "File";
+    const kinds = { stream: ["extension.menu.kind.stream", "Video stream"], dash: ["extension.menu.kind.stream", "Video stream"],
+                    "page-dash": ["extension.menu.kind.video", "Video"], video: ["extension.menu.kind.video", "Video"], audio: ["extension.menu.kind.audio", "Audio"] };
+    const kind = say(...(kinds[item.kind] || ["extension.menu.kind.file", "File"]));
     const quality = item.quality || (item.qualities && item.qualities[0] ? `${item.qualities[0].lines}p` : "");
     api.contextMenus.create({ id: `hdm-media-${i}`, parentId: "hdm-media", title: [name.slice(0, 60), kind, quality].filter(Boolean).join(" · "), contexts });
-    api.contextMenus.create({ id: `hdm-media-${i}-now`, parentId: `hdm-media-${i}`, title: "Download Now", contexts });
-    api.contextMenus.create({ id: `hdm-media-${i}-queue`, parentId: `hdm-media-${i}`, title: "Add to Queue", contexts });
+    api.contextMenus.create({ id: `hdm-media-${i}-now`, parentId: `hdm-media-${i}`, title: say("extension.menu.downloadNow", "Download Now"), contexts });
+    api.contextMenus.create({ id: `hdm-media-${i}-queue`, parentId: `hdm-media-${i}`, title: say("extension.menu.addToQueue", "Add to Queue"), contexts });
   });
 }
 

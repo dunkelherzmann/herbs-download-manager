@@ -1,0 +1,13 @@
+{
+  "extension.menu.downloadNowWith": "Descargar ahora con Herb's Download Manager",
+  "extension.menu.addToQueueIn": "Añadir a la cola de Herb's Download Manager",
+  "extension.menu.media": "Herb's Download Manager: medios de esta página",
+  "extension.menu.downloadNow": "Descargar ahora",
+  "extension.menu.addToQueue": "Añadir a la cola",
+  "extension.menu.kind.stream": "Transmisión de video",
+  "extension.menu.kind.video": "Video",
+  "extension.menu.kind.audio": "Sonido",
+  "extension.menu.kind.file": "Archivo",
+  "browser.takeover.listed": "{site} está en la lista de sitios que Herb's Download Manager no toma.",
+  "browser.takeover.notListed": "{site} no está en la lista de sitios que Herb's Download Manager toma."
+}
