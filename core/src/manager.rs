@@ -105,6 +105,19 @@ pub struct Entry {
     pub dress: Option<transfer::Dress>,
 }
 
+/// The round of retries the queue waits for (§11.2): "retry 2 of 3 in 4:12" for 2 of the 3 failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RetryRound {
+    /// The round's number, 1 for the first retry.
+    pub number: u32,
+    /// Q6: how many rounds there are.
+    pub times: u32,
+    pub failed: usize,
+    pub to_retry: usize,
+    /// The wait left, as "4:12".
+    pub wait: String,
+}
+
 /// What the list shows for one download.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -1871,21 +1884,49 @@ impl Manager {
         !self.inner.slots.lock().unwrap().iter().any(|s| s.running.is_some() || s.entry.status == Status::Waiting)
     }
 
-    /// While a round of retries is due (§11.2): "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12".
-    fn retry_text(&self) -> Option<String> {
+    /// The round of retries the queue waits for (§11.2), while it is done and one is due: what the footer's Retry Now
+    /// and Stop Retrying act on.
+    pub fn retry_round(&self) -> Option<RetryRound> {
         let q = self.inner.queue.lock().unwrap();
         let (due, number) = retry::next(&q.retry).filter(|_| q.running && self.idle())?;
         let to_retry = q.retry.values().filter(|r| r.due.is_some()).count();
         let failed = self.inner.slots.lock().unwrap().iter().filter(|s| matches!(s.entry.status, Status::Failed(_))).count();
         let times = self.inner.settings.lock().unwrap().schedule.retry.times;
+        Some(RetryRound { number, times, failed, to_retry, wait: retry::minutes_seconds(due - self.clock()) })
+    }
+
+    /// A failed download's status hover while it waits for its round (§11.2): its reason, then "Retry 2 of 3 starts
+    /// in 4:12, when the queue's failed downloads go back in it".
+    pub fn retry_hover(&self, id: u64) -> Option<String> {
+        let round = *self.inner.queue.lock().unwrap().retry.get(&id)?;
+        let due = round.due?;
+        let status = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).map(|s| s.entry.status.clone())?;
+        if !matches!(status, Status::Failed(_)) {
+            return None;
+        }
+        let times = self.inner.settings.lock().unwrap().schedule.retry.times;
+        Some(crate::language::text_with(
+            "retry.statusHover",
+            &[
+                ("status", &crate::format::status_text(&status, None)),
+                ("n", &(round.made + 1).to_string()),
+                ("of", &times.to_string()),
+                ("time", &retry::minutes_seconds(due - self.clock())),
+            ],
+        ))
+    }
+
+    /// While a round of retries is due (§11.2): "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12".
+    fn retry_text(&self) -> Option<String> {
+        let r = self.retry_round()?;
         Some(crate::language::text_with(
             "retry.queueDone",
             &[
-                ("failed", &failed.to_string()),
-                ("toRetry", &to_retry.to_string()),
-                ("n", &number.to_string()),
-                ("of", &times.to_string()),
-                ("time", &retry::minutes_seconds(due - self.clock())),
+                ("failed", &r.failed.to_string()),
+                ("toRetry", &r.to_retry.to_string()),
+                ("n", &r.number.to_string()),
+                ("of", &r.times.to_string()),
+                ("time", &r.wait),
             ],
         ))
     }

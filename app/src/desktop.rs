@@ -72,6 +72,8 @@ pub enum Asked {
     Settings = 3,
     /// Quit, asking first while downloads run (Quit in the icon's menu, the Mac app menu's Quit).
     Quit = 4,
+    /// The Mac app menu's Check for Updates….
+    CheckForUpdates = 5,
 }
 
 static ASKED: AtomicU8 = AtomicU8::new(0);
@@ -138,6 +140,7 @@ pub fn take_asked() -> Option<Asked> {
         2 => Some(Asked::About),
         3 => Some(Asked::Settings),
         4 => Some(Asked::Quit),
+        5 => Some(Asked::CheckForUpdates),
         _ => None,
     }
 }

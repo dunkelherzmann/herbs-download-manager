@@ -134,6 +134,8 @@ pub const BRING_ALL_TO_FRONT_HOVER: &str = "Bring every window of Herb's DM to t
 
 pub const HELP_ITEM: &str = "Herb's Download Manager Help";
 pub const HELP_HOVER: &str = "Open the guide on the project's page";
+pub const CHECK_FOR_UPDATES: &str = "Check for Updates…";
+pub const CHECK_FOR_UPDATES_HOVER: &str = "Check for Updates: ask GitHub now whether a newer version is available";
 pub const HELP_URL: &str = "https://github.com/dunkelherzmann/herbs-download-manager/blob/main/HELP.md";
 pub const ABOUT: &str = "About Herb's Download Manager";
 pub const ABOUT_HOVER: &str = "The version and the project's page";
@@ -220,9 +222,6 @@ pub const BAR_HOVER: &str = "{percent}: {done} of {size}";
 pub const BAR_UNKNOWN_HOVER: &str = "{done} so far; the size isn't known yet";
 pub const PERCENT: &str = "{n}%";
 pub const ROW_LABEL: &str = "{name}, {status}";
-pub const TODAY_AT: &str = "Today at {time}";
-pub const YESTERDAY_AT: &str = "Yesterday at {time}";
-pub const DATE_AT: &str = "{date} at {time}";
 pub const NO_DOWNLOADS: &str = "No downloads yet";
 pub const QUEUE_RUNNING: &str = "Queue running";
 pub const QUEUE_STOPPED: &str = "Queue stopped";
@@ -246,6 +245,16 @@ pub const ACTIVE: &str = "{n} active";
 pub const REMOVED: &str = "{n} removed from the list";
 pub const PUT_BACK: &str = "{n} put back in the list";
 pub const UNDO_BUTTON: &str = "Undo";
+// The footer while the queue waits for a round of retries (§11.2, design/desktop/pelican-features main-retry).
+pub const RETRY_NOW: &str = "Retry Now";
+pub const RETRY_NOW_HOVER: &str = "Retry Now: start retry {n} of {of} now instead of waiting";
+pub const STOP_RETRYING: &str = "Stop Retrying";
+pub const STOP_RETRYING_HOVER_ONE: &str = "Stop Retrying: no more retries; the download stays failed";
+pub const STOP_RETRYING_HOVER: &str = "Stop Retrying: no more retries; the {n} downloads stay failed";
+// The footer after Later in Software Update, until the app quits (§18, main-update).
+pub const UPDATE_AVAILABLE: &str = "Version {version} is available";
+pub const UPDATE_BUTTON: &str = "Update…";
+pub const UPDATE_BUTTON_HOVER: &str = "Update: show what's new in {version} and update";
 pub const TRASH_KEPT_ONE: &str = "“{name}” couldn't go to the {trash}, so it was left where it is";
 pub const TRASH_KEPT_MANY: &str = "{n} files couldn't go to the {trash}, so they were left where they are";
 

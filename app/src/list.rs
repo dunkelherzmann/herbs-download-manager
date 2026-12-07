@@ -6,7 +6,7 @@ use std::path::Path;
 use hd_core::format::{self, FileKind, Filter};
 use hd_core::manager::{Row, Status};
 
-use crate::text::{fill, main_window as t};
+use crate::text::{fill, main_window as t, text, text_with};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Column {
@@ -111,14 +111,34 @@ pub fn date_text(seconds: Option<u64>, now: i64) -> String {
     let (Some(when), Some(now)) = (Local.timestamp_opt(s as i64, 0).single(), Local.timestamp_opt(now, 0).single()) else {
         return String::new();
     };
+    use chrono::Datelike;
     let time = when.format("%H:%M").to_string();
     let (day, today) = (when.date_naive(), now.date_naive());
     if day == today {
-        fill(t::TODAY_AT, &[("time", &time)])
+        text_with("desktop.date.todayAt", &[("time", &time)])
     } else if today.pred_opt() == Some(day) {
-        fill(t::YESTERDAY_AT, &[("time", &time)])
+        text_with("desktop.date.yesterdayAt", &[("time", &time)])
     } else {
-        fill(t::DATE_AT, &[("date", &when.format("%-d %b %Y").to_string()), ("time", &time)])
+        let values = [("day", when.day().to_string()), ("month", month(when.month())), ("year", when.year().to_string()), ("time", time)];
+        text_with("desktop.date.dateAt", &values.iter().map(|(k, v)| (*k, v.as_str())).collect::<Vec<_>>())
+    }
+}
+
+/// A month's short name in the language in use ("Nov", "nov").
+fn month(m: u32) -> String {
+    match m {
+        1 => text("desktop.date.jan"),
+        2 => text("desktop.date.feb"),
+        3 => text("desktop.date.mar"),
+        4 => text("desktop.date.apr"),
+        5 => text("desktop.date.may"),
+        6 => text("desktop.date.jun"),
+        7 => text("desktop.date.jul"),
+        8 => text("desktop.date.aug"),
+        9 => text("desktop.date.sep"),
+        10 => text("desktop.date.oct"),
+        11 => text("desktop.date.nov"),
+        _ => text("desktop.date.dec"),
     }
 }
 
