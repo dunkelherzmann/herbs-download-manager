@@ -26,7 +26,8 @@ const logged = (what) => `#!/bin/sh\necho "${what}" >>"$LOG"\nexit 0\n`;
 const ok = "#!/bin/sh\nexit 0\n";
 
 // Commits CHANGED (file paths) on feat/x over main, pushes it and runs check.sh there.
-function check(changed) {
+// MOVED: [from, to] pairs, each file committed on main first and moved on feat/x.
+function check(changed, moved = []) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-mac-skip-test-"));
     try {
         const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
@@ -42,12 +43,14 @@ function check(changed) {
         const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
         git("init", "-q", "--bare", origin);
         git("init", "-q", "-b", "main", repo);
+        for (const [from] of moved) write(path.join(repo, from), "same text in both places\n", 0o644);
         git("-C", repo, "add", ".");
         git("-C", repo, "commit", "-qm", "base");
         git("-C", repo, "remote", "add", "origin", origin);
         git("-C", repo, "push", "-q", "origin", "main");
         git("-C", repo, "checkout", "-qb", "feat/x");
         for (const f of changed) write(path.join(repo, f), "x\n", 0o644);
+        for (const [from, to] of moved) { fs.mkdirSync(path.dirname(path.join(repo, to)), { recursive: true }); git("-C", repo, "mv", from, to); }
         git("-C", repo, "add", ".");
         git("-C", repo, "commit", "-qm", "change");
         git("-C", repo, "push", "-q", "origin", "feat/x");
@@ -74,7 +77,7 @@ test("only Android, docs, designs, tracker fragments and top-level Markdown: the
 });
 
 for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",
-    "ffi/src/c.rs", "THIRD-PARTY-NOTICES.md", "core/README.md"]) {
+    "ffi/src/c.rs", "THIRD-PARTY-NOTICES.md", "core/README.md", "android/scripts/test-app.sh"]) {
     test(`${file} changed: the Mac phase runs`, () => {
         const r = check(["android/app/src/main/A.kt", file]);
         assert.equal(r.status, 0, r.out);
@@ -82,3 +85,9 @@ for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh
         assert.ok(r.calls.includes("slot mac") && r.calls.includes("mac build") && r.calls.includes("mac test"), r.calls.join(", "));
     });
 }
+
+test("a Mac file moved into a skipped folder: the Mac phase runs", () => {
+    const r = check([], [["core/src/a.rs", "docs/a.rs"]]);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^mac: passed/m);
+});

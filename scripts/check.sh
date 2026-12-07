@@ -6,7 +6,8 @@
 #   scripts/check.sh [BRANCH]    (default: the current branch, which must be pushed)
 #
 # - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout; skipped when the branch changed
-#   only android/, docs/, design/, bugs.d/, enhancements.d/ or top-level .md files ("mac: skipped").
+#   only android/ (outside android/scripts/), docs/, design/, bugs.d/, enhancements.d/ or top-level .md files
+#   ("mac: skipped").
 # - Linux and Windows, through Master Control (mc-exec): `cargo test --workspace` in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
 #   ~/.cache/hdm-check-target. Before building, scripts/worker-disk.py removes that folder once it is over DISK_CAP_GB
@@ -142,10 +143,11 @@ fi
 # designs, tracker fragments or top-level Markdown would build and test the same Mac code as main, so it leaves the
 # Mac slot to other runs ("mac: skipped"): the slot was about 80% busy, and 28% of PRs changed only those
 # (2026-12-07). THIRD-PARTY-NOTICES.md goes into the Mac app and a test reads it, so it counts. The one Rust test that
-# reads android/ (every_key_is_known_and_used) runs the same on Linux and Windows.
-# A branch with no change at all runs it too.
-CHANGED="$(git -C "$ROOT" diff --name-only "$BASE" HEAD)"
-if [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -x 'THIRD-PARTY-NOTICES.md' \
+# reads android/ (every_key_is_known_and_used) runs the same on Linux and Windows; android/scripts/ counts, since the
+# Mac's node tests (tests/guard) run those scripts. A branch with no change at all runs it too, and a file moved into
+# a skipped folder counts by its old path as well (--no-renames).
+CHANGED="$(git -C "$ROOT" diff --name-only --no-renames "$BASE" HEAD)"
+if [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -E '^(THIRD-PARTY-NOTICES\.md|android/scripts/.*)$' \
     || printf '%s\n' "$CHANGED" | grep -v -E '^(android|docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
     (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
     echo $? >"$LOGS/mac.status"
