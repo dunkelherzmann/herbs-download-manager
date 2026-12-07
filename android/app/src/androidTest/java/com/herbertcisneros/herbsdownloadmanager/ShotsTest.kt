@@ -159,18 +159,6 @@ class ShotsTest : Base() {
         }
     }
 
-    /** Whether the keyboard is up (the window's insets say so). */
-    private fun keyboardShown(): Boolean {
-        var up = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
-            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
-            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-        }
-        return up
-    }
-
     /** The app in Spanish (Settings ▸ Language): the list, ☰, Settings, the Language page and a download's screen. */
     /** Downloads at the phone's largest text, empty and with downloads, in English and Spanish, in selection mode and
      *  Trash, and at the normal size beside them (SHOTS_TEST=largeTextPictures). */
@@ -304,9 +292,12 @@ class ShotsTest : Base() {
             screen("en-detail-large", detail)
             language("es")
             val downloadsHint = com.herbertcisneros.herbsdownloadmanager.t("main.searchDownloads")
-            rule.onNodeWithContentDescription(downloadsHint).performTextInput("test")
+            rule.searchField().performTextInput("test")
+            keyboardFor(rule.searchField())
             shot("es-downloads-large-typed")
             rule.onNodeWithContentDescription(downloadsHint).performTextClearance()
+            shot("es-downloads-large-search")
+            rule.onNodeWithTag("close-search").performClick()
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             rule.waitForIdle()
             screen("es-detail-large", detail)
@@ -325,6 +316,12 @@ class ShotsTest : Base() {
             rule.runOnUiThread { ui().back() }
             rule.waitForIdle()
             narrowPhone {
+                // Downloads' search on a 320 dp phone: the hint whole on one line (bugs.md).
+                keyboardFor(rule.searchField())
+                shot("es-downloads-large-search-narrow")
+                rule.onNodeWithTag("close-search").performClick()
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                rule.waitForIdle()
                 screen("es-history-large-narrow", history)
                 screen("es-signins-large-narrow", signIns)
                 screen("es-favorites-large-empty-narrow", favorites)
@@ -555,12 +552,16 @@ class ShotsTest : Base() {
         statusBar()
         // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
         model.stopQueue()
-        val paused = model.rows.value.first { it.status.isRunning }.id
+        // The tooltips' waits can let every download finish first: then one more is started to pause.
+        val paused = model.rows.value.firstOrNull { it.status.isRunning }?.id
+            ?: addDirect("$L/slow.bin").also { id -> waitUntil { model.rows.value.first { it.id == id }.status.isRunning } }
         model.pause(listOf(paused))
         addDirect("$L/no-such-file.bin")
         addDirect("$L/slow.bin", start = false)
         waitUntil { model.rows.value.any { it.status.isFailed } && model.rows.value.first { it.id == paused }.status.isPaused }
         shot("main-states")
+        // (Here, not with the tips above: its wait let the running download finish before the states.)
+        tip("search", "Search downloads")
         // The end of a list longer than the screen (Designer round 5): room under the last row, clear of +. The
         // extra rows never start, and go without a note once pictured.
         val extra = listOf("sum.bin", "small.bin", "sum.bin", "small.bin").map { addDirect("$L/$it", start = false) }
@@ -576,8 +577,20 @@ class ShotsTest : Base() {
         shot("vpn")
         model.dismissVpnNote()
         rule.searchField().performTextInput("slow")
+        keyboardFor(rule.searchField())
         shot("search")
+        // ←'s tooltip in the open search (a tap on the chips' row lets it go).
+        rule.onNodeWithTag("close-search").performTouchInput { longClick() }
+        shot("tip-search-close", wait = 300)
+        rule.onAllNodesWithText("All", substring = true).onFirst().performClick()
+        waitUntil { !rule.exists("Close search:") }
+        // ✕'s tooltip, with the words still typed.
+        rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
+        shot("tip-search-clear", wait = 300)
+        rule.onAllNodesWithText("All", substring = true).onFirst().performClick()
+        waitUntil { !rule.exists("Clear search:") }
         rule.onNodeWithContentDescription("Clear search").performClick()
+        rule.onNodeWithTag("close-search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         // More for an unfinished download (Designer round 4): its own commands, Add Mirror… and Connections.
         selectRow("test.bin")
@@ -1213,7 +1226,7 @@ class ShotsTest : Base() {
         shot("tip-history-remove", wait = 300)
         waitGone("Remove from history:", 15)
         rule.searchField().performTextInput("ubuntu")
-        waitFor("hold “ubuntu”")
+        waitFor(" “ubuntu”")
         shot("history-search")
         rule.onNodeWithContentDescription("Clear search").performTouchInput { longClick() }
         shot("tip-history-search-clear", wait = 300)

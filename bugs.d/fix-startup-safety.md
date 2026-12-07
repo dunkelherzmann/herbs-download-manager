@@ -1,0 +1,10 @@
+- [ ] **A download's resume state is saved without a sync** (*found* 2026-12-07, while fixing the damaged list; misterdownloadmanager study). Each download's resume state in `state/` (core/src/transfer.rs) is written as a temporary file and renamed with no sync first, so a power cut can leave it empty or half written and the download starts over. Fix: sync the temporary file before the rename, as the list and settings now do.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **After a damaged list is copied aside, the next save puts the damaged file in `.bak`** (*found in review* 2026-12-07, #226). A damaged `downloads.json` that can't be moved (held open on Windows) is copied aside and the list is read from `.bak`; the damaged file stays in place, so the next save moves it into `.bak` over the good copy. The list itself is rebuilt from the good copy and the damaged file is kept, so nothing is lost, but there is no good `.bak` until the next change. Fix: after the copy, take the damaged file out of the way (or skip keeping it once), with a test that the `.bak` still reads.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

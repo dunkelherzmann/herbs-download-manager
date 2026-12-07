@@ -1,7 +1,8 @@
 //! Settings S1–S9 (SPECIFICATION.md §9): defaults and allowed ranges.
 
+use std::io::Write;
 use std::ops::RangeInclusive;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -122,12 +123,82 @@ impl Settings {
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
-        let tmp = dir.join("settings.json.tmp");
-        std::fs::write(
-            &tmp,
-            serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?,
-        )?;
-        std::fs::rename(tmp, dir.join("settings.json"))
+        write_kept(dir, "settings.json", &serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?, true)
+    }
+
+    /// Reads `settings.json` as the app starts (§10): a damaged one is set aside and the copy kept before the last
+    /// save is read instead.
+    pub(crate) fn load_kept(dir: &Path) -> std::io::Result<(Option<Settings>, Option<SetAside>)> {
+        read_kept(dir, "settings.json", |b| serde_json::from_slice::<Settings>(b).ok().map(Settings::clamped))
+    }
+}
+
+/// A file the app couldn't read at its start (§10), kept under another name and never written over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetAside {
+    /// `downloads.json` or `settings.json`.
+    pub file: &'static str,
+    /// Where it is now: `downloads.json.damaged-20261207-071200` beside it.
+    pub moved_to: PathBuf,
+    /// The copy kept before the last save was read instead; otherwise the app started without it.
+    pub from_backup: bool,
+}
+
+/// Writes `name` in `dir` so a crash or a power cut never leaves it half written: a temporary file, synced to the
+/// disk, then renamed over it. With `keep`, the file it replaces becomes `name.bak`. Writing what is already
+/// there does nothing, so the copy kept is the one before the last change.
+pub(crate) fn write_kept(dir: &Path, name: &str, bytes: &[u8], keep: bool) -> std::io::Result<()> {
+    let path = dir.join(name);
+    if std::fs::read(&path).is_ok_and(|old| old == bytes) {
+        return Ok(());
+    }
+    let tmp = dir.join(format!("{name}.tmp"));
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    if keep && path.exists() {
+        std::fs::rename(&path, dir.join(format!("{name}.bak")))?;
+    }
+    std::fs::rename(&tmp, &path)?;
+    // The renames themselves reach the disk with the folder.
+    #[cfg(unix)]
+    if let Ok(d) = std::fs::File::open(dir) {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+
+/// Reads `name` in `dir` with `parse`. One that can't be read is moved aside as `name.damaged-TIME` (never written
+/// over) and `name.bak` is read instead; a missing one (a crash between `write_kept`'s renames) is `name.bak` too,
+/// and needs no word. An error other than a missing file is returned: the file may be fine, so nothing is moved.
+pub(crate) fn read_kept<T>(
+    dir: &Path,
+    name: &'static str,
+    parse: impl Fn(&[u8]) -> Option<T>,
+) -> std::io::Result<(Option<T>, Option<SetAside>)> {
+    let path = dir.join(name);
+    let backup = || std::fs::read(dir.join(format!("{name}.bak"))).ok().and_then(|b| parse(&b));
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            if let Some(v) = parse(&bytes) {
+                return Ok((Some(v), None));
+            }
+            let moved_to = dir.join(format!("{name}.damaged-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+            // Set aside, never overwritten: moved, or copied where it can't be moved (held open on Windows). A folder
+            // that takes neither (read-only) can't be written over either: the file stays where it is, and the app
+            // still starts.
+            let moved_to = match std::fs::rename(&path, &moved_to).or_else(|_| std::fs::copy(&path, &moved_to).map(|_| ())) {
+                Ok(()) => moved_to,
+                Err(_) => path.clone(),
+            };
+            let kept = backup();
+            let from_backup = kept.is_some();
+            Ok((kept, Some(SetAside { file: name, moved_to, from_backup })))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((backup(), None)),
+        Err(e) => Err(e),
     }
 }
 

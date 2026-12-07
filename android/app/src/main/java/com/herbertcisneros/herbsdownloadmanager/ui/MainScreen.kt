@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
@@ -120,8 +122,9 @@ import kotlinx.coroutines.delay
 import java.io.File
 
 /**
- * The Downloads tab (layout.md): the title row with the status line and the queue button, the chips, the VPN note,
- * the list, then Search downloads over the button row (Browser · + New download · the tab button · ☰).
+ * The Downloads tab (layout.md): the title row with the status line, 🔍 and the queue button, the chips, the VPN note,
+ * the list, then the button row (Browser · + New download · the tab button · ☰). 🔍 turns the title row into the
+ * search field [32]: ← · the field with ✕.
  */
 @Composable
 fun MainScreen(ui: Ui) {
@@ -129,21 +132,26 @@ fun MainScreen(ui: Ui) {
     val rows by model.rows.collectAsState()
     val filter by model.filter.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
-    var searchFocused by remember { mutableStateOf(false) }
+    // 🔍 opened the field in the title row; ← or Back closes it and shows every download again.
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Only the tap on 🔍 gives the field the keyboard: not a turn of the phone, nor the field coming back after a selection.
+    var focusSearch by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val selecting = ui.selection.isNotEmpty()
-    val searching = search.isNotEmpty() || searchFocused
+    val closeSearch = { search = ""; searchOpen = false; focusManager.clearFocus() }
     // Downloads removed meanwhile drop out of the selection.
     LaunchedEffect(rows) { ui.selection.retainAll(rows.map { it.id }.toSet()) }
     BackHandler(enabled = selecting) { ui.selection.clear() }
-    BackHandler(enabled = searching && !selecting) { search = ""; focusManager.clearFocus() }
+    BackHandler(enabled = searchOpen && !selecting) { closeSearch() }
 
-    val matching = if (search.isNotEmpty()) rows.filter { com.herbertcisneros.herbsdownloadmanager.core.searchMatches(it, search) } else rows
+    val matching = if (searchOpen && search.isNotEmpty()) rows.filter { com.herbertcisneros.herbsdownloadmanager.core.searchMatches(it, search) } else rows
     val shown = matching.filter { filterMatches(filter, it.status) }
     val running by model.queueRunning.collectAsState()
     val queueText by model.queueText.collectAsState()
     val active = rows.filter { it.status.isRunning }
     val status = footerText(active.size, speedText(active.sumOf { it.speed }), rows.count { it.status.isWaiting }, running, queueText)
+        // A count and its word stay on one line when the line wraps at large text ("1 waiting", never "1" / "waiting").
+        .replace(Regex("(\\d) (?=\\p{L})"), "$1\u00A0")
 
     LaunchedEffect(shown) { ui.shown = shown.map { it.id } }
     val allShown = shown.isNotEmpty() && ui.selection.containsAll(shown.map { it.id })
@@ -154,30 +162,30 @@ fun MainScreen(ui: Ui) {
         subtitle = if (selecting) null else status,
         titleColor = if (selecting) selectionColor() else bandColor(),
         titleStart = if (selecting) { { TitleClose(t("main.leaveSelection"), t("main.leaveSelectionTip")) { ui.selection.clear() } } } else null,
+        // Selecting while searching: the selection's title row stands over the field, whose words still pick the list.
+        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch, focusSearch) { focusSearch = false } } } else null,
         titleEnd = {
-            if (!selecting) QueueButton(running, model::startQueue, model::stopQueue)
+            if (!selecting) {
+                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
+                Spacer(Modifier.width(4.dp))
+                QueueButton(running, model::startQueue, model::stopQueue)
+            }
             // Select All, or Deselect All once every download shown is selected.
             else if (allShown) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("main.deselectAllTip")) { ui.selectAllShown() }
             else TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("main.selectAllTip")) { ui.selectAllShown() }
         },
-        typing = searchFocused,
+        // Open, the field is the only one that can have the keyboard: no focus flag of its own (one lagging behind a
+        // remade field left the row over the keyboard in a picture run).
+        typing = searchOpen && !selecting,
         foot = {
             if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }
-            else Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                     verticalAlignment = Alignment.CenterVertically) {
-                FieldPill(
-                    search, { search = it }, t("main.searchDownloads"), Icons.Outlined.Search,
-                    clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
-                    modifier = Modifier.weight(1f).testTag("search").onFocusChanged { searchFocused = it.isFocused },
-                )
-            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
-            if (search.isNotEmpty()) {
-                Secondary(t("main.searchResult", "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            if (searchOpen && search.isNotEmpty()) {
+                Secondary(tn("main.searchResult", matching.size, "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                           lines = if (largeText()) 4 else 1)
             }
             VpnNote(ui)
@@ -222,41 +230,71 @@ private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
     }
 }
 
-/** The height of a button beside a search field: 40 dp, or what its line of text needs at large sizes. */
+/** The height of a search field and of a button beside one: 40 dp, or what its line of text needs at large sizes. */
 @Composable
 fun fieldButtonHeight(): androidx.compose.ui.unit.Dp = with(LocalDensity.current) { maxOf(40.dp, 20.sp.toDp() + 12.dp) }
 
 /**
- * A 40 dp rounded field over the bars (Search downloads, Search History) [32]: its leading icon, the hint as its label,
- * ✕ to empty it. It rides on the keyboard while typing.
+ * Downloads' title row turned into the search field [32] (`search.png`): ← closes the search, the field takes the
+ * rest, with ✕ once something is typed. It has the keyboard as it opens.
+ */
+@Composable
+private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Unit, focusNow: Boolean, onFocused: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    Surface(color = bandColor()) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 52.dp).padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("main.closeSearch"), t("main.closeSearchTip"), modifier = Modifier.testTag("close-search"), onClick = onClose)
+            // 8 dp from ← and from the edge, as every search field (layout.md's sizes).
+            Spacer(Modifier.width(4.dp))
+            FieldPill(
+                text, onText, t("main.searchDownloads"), icon = null,
+                clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
+                modifier = Modifier.weight(1f).testTag("search"),
+                fieldModifier = Modifier.focusRequester(focus),
+            )
+        }
+    }
+    // Only as 🔍 opens it: a field the user put the keyboard away from stays so through a turn of the phone and a selection.
+    LaunchedEffect(Unit) { if (focusNow) { onFocused(); focus.requestFocus() } }
+}
+
+/**
+ * A rounded search field (Search downloads in the title row, Search History over the bars) [32]: its leading icon if
+ * any, the hint as its label, ✕ to empty it. One line at every text size, so it never changes height: the hint
+ * shrinks to fit a narrow phone at large text rather than take a second line or be cut (bugs.md).
  */
 @Composable
 fun FieldPill(
-    text: String, onText: (String) -> Unit, hint: String, icon: ImageVector,
+    text: String, onText: (String) -> Unit, hint: String, icon: ImageVector?,
     clearLabel: String, clearTip: String, modifier: Modifier = Modifier, enabled: Boolean = true,
+    fieldModifier: Modifier = Modifier,
 ) {
-    // The height the hint gave the pill, which it keeps while typed text takes the hint's place: ✕ takes some of the
-    // width, so neither the hint kept unseen nor the line typed would measure the same.
-    var emptyHeight by remember { mutableIntStateOf(0) }
+    var focused by remember { mutableStateOf(false) }
+    val edge = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Row(
-        modifier.heightIn(min = if (text.isEmpty()) 40.dp else maxOf(40.dp, with(LocalDensity.current) { emptyHeight.toDp() }))
-            .onSizeChanged { if (text.isEmpty()) emptyHeight = it.height }
+        modifier.height(fieldButtonHeight())
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(start = 12.dp, end = if (text.isEmpty()) 12.dp else 2.dp),
+            .border(if (focused) 1.5.dp else 1.dp, edge, RoundedCornerShape(20.dp))
+            .padding(start = if (icon == null) 16.dp else 12.dp, end = if (text.isEmpty()) 12.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(8.dp))
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+        }
         BasicTextField(
             text, onText, singleLine = true, enabled = enabled,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier.weight(1f).semantics { contentDescription = hint },
+            modifier = fieldModifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
             decorationBox = { inner ->
-                Box(Modifier.padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
-                    // Two lines where large text needs them: the pill grows.
+                Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp, lineHeight = 18.sp,
-                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                         maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp, stepSize = 0.5.sp))
                     inner()
                 }
             },
@@ -376,8 +414,10 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
-            // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish).
-            Text(rowLine(row), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+            // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish); at large
+            // text, where it can't shrink, it wraps ("Terminada · 4,2 …" on a 320 dp phone, Designer), each "·" kept
+            // with the figure after it, never left at a line's end.
+            Text(rowLine(row).replace(" · ", " ·\u00A0"), maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                  color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                  autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
