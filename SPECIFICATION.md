@@ -1391,7 +1391,7 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
   "The update couldn't be checked" ("The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was
   thrown away and this copy is unchanged."), with **Show Release Page** · **OK**.
 - **Replacing.** When downloads are running, a copy that replaces itself asks first, as Quit asks (§10):
-  "Downloads are running. Pause them and update?" with **Cancel** (the default) and **Pause and Update**; a
+  "Downloads are running. Pause them and update?" with **Cancel** (the default) and **Pause and Update**; a <!-- humanize: ok -->
   download-only copy leaves them running. Each copy then puts the new version in place and opens it once it has
   quit, the downloads going on as after any quit:
   - the Mac app: the new `.app` (unpacked with `ditto`, its signature whole and its bundle id Herb's DM's) takes
