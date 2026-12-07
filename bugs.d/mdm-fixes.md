@@ -18,11 +18,11 @@
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **A non-ASCII Content-Disposition name is dropped** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The header is read with `to_str()` (core/src/http.rs), which fails on any byte above 127, so a raw UTF-8 `filename="Résumé.pdf"` on `/dl.php?id=3` is saved as `dl.php`; `filename*=ISO-8859-1''caf%E9.txt` is decoded as UTF-8 and comes out as `caf�.txt`. Fix: read the bytes as UTF-8, else Latin-1, and honour the charset `filename*` names.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **A non-ASCII Content-Disposition name is dropped** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The header is read with `to_str()` (core/src/http.rs), which fails on any byte above 127, so a raw UTF-8 `filename="Résumé.pdf"` on `/dl.php?id=3` is saved as `dl.php`; `filename*=ISO-8859-1''caf%E9.txt` is decoded as UTF-8 and comes out as `caf�.txt`. Fix: read the bytes as UTF-8, else Latin-1, and honour the charset `filename*` names. **Fixed:** a raw name is read as UTF-8, else Latin-1, and `filename*` in the charset it names (`Résumé.pdf` from `/dl.php?id=3` saves as `Résumé.pdf`, `caf%E9` in ISO-8859-1 as `café`); a page scan also finds such an attachment. #245
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **Finishing overwrites a file that appeared meanwhile, and the rename gets one try** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Only the `.hdpart` name is reserved, so the final rename replaces whatever another program saved under that name during the download, and a failed rename fails the download. On Windows, Defender or the indexer briefly holding the finished file fails a complete 8 GB download. Fix: check the name again at the finish and number it if taken; retry the rename, with a copy as the fallback. **Fixed:** at the finish the name is checked again and a taken one gets "name (2).ext"; a refused rename is tried five more times over about 8 s, then the file is copied to its name. #240
   - [x] Mac
   - [x] Linux

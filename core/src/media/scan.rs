@@ -359,7 +359,7 @@ async fn check(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault,
     let name = crate::http::file_name(&headers, response.url());
     let final_url = response.url().clone();
     drop(response);
-    let attachment = headers.get(reqwest::header::CONTENT_DISPOSITION).and_then(|v| v.to_str().ok()).is_some_and(|v| v.to_ascii_lowercase().contains("attachment"));
+    let attachment = headers.get(reqwest::header::CONTENT_DISPOSITION).is_some_and(|v| v.as_bytes().to_ascii_lowercase().windows(10).any(|w| w == b"attachment"));
     let by_ext = kind_of_ext(&extension(&final_url)).or_else(|| kind_of_ext(&extension(url)));
     let mut kind = kind_of_type(&mime);
     // A server that types everything as octet-stream: the address says better.
