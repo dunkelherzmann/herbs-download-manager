@@ -351,7 +351,7 @@ the file, that mirror becomes its link.
 | S6 | Retries per source | 5 | 0–20 |
 | S7 | When a file exists | Ask | Ask, Keep both, Skip the new link, Replace the existing file (§5.6) |
 | S8 | Look for checksum files | On | fetches `<file>.sha256` (and `.sha512`, `.sha1`, `.md5`) next to the link and verifies with it |
-| S9 | Show a notification when a download finishes | On | with **Open** and **Show in Finder** (Show in Folder) buttons; clicking it shows the file. On Windows a toast, named for the app under its own AppUserModelID; where Windows shows no toast, the notification area's balloon, whose click shows the file |
+| S9 | Show a notification when a download finishes | On | with **Open** and **Show in Finder** (Show in Folder) buttons; clicking it shows the file. On Windows a toast, named for the app under its own AppUserModelID; where Windows shows no toast, the notification area's balloon, whose click shows the file. On the desktop a download that fails is announced too: **Download failed**, its name and why; clicking it brings the window back |
 | S10 | Server limits | | how many servers limit connections, with **Forget** (§7.4) |
 | S11 | Site Logins | | Android only: how many are saved and how, with **Manage…** (§9.1) |
 | S12 | Keep the server's date for finished files | Off | the file gets the server's `Last-Modified` date instead of the time it finished |
@@ -956,6 +956,7 @@ Manager's File / Tasks / Tools / Help fitted to each platform's conventions (Edi
 then Settings…, About Herb's Download Manager, Hide Herb's DM (macOS) and Quit Herb's DM. On macOS the system menu bar
 keeps only the app menu (Herb's DM), which macOS always shows there. On every platform the shortcuts work from any of
 the app's windows (Close Window and Minimize act on the window in front), Cut, Copy and Paste in text fields included.
+Windows' Exit has no key, so Ctrl+Q does nothing there.
 
 | Menu | Items |
 |---|---|

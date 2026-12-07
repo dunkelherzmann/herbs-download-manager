@@ -148,6 +148,7 @@ pub const QUIT_HOVER: &str = "Quit Herb's DM: running downloads pause and go on 
 pub const OPEN: &str = "Open";
 /// The notification when a download finishes (S9): this title, the file's name under it.
 pub const FINISHED_TITLE: &str = "Download finished";
+pub const FAILED_TITLE: &str = "Download failed";
 pub const OPEN_HOVER: &str = "Open the file with its app";
 pub const OPEN_WITH: &str = "Open With";
 pub const OPEN_WITH_HOVER: &str = "Open the file with another app";

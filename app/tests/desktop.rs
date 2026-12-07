@@ -40,6 +40,9 @@ impl Desktop for Recorder {
     fn finished(&mut self, row: &Row) {
         self.0.borrow_mut().push(format!("finished {}", row.name));
     }
+    fn failed(&mut self, row: &Row, reason: &str) {
+        self.0.borrow_mut().push(format!("failed {}: {reason}", row.name));
+    }
 }
 
 struct App(MainWindow);
@@ -54,7 +57,12 @@ impl eframe::App for App {
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn harness(fake: &Fake, desktop: &Recorder) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT)
+    harness_as(fake, desktop, System::CURRENT)
+}
+
+/// The window as it is on `system`; the windows it opens are drawn inside it, as the harness can't open windows.
+fn harness_as(fake: &Fake, desktop: &Recorder, system: System) -> Harness<'static, App> {
+    let window = MainWindow::new(Box::new(fake.clone()), system)
         .with_clipboard(|| None)
         .with_clock(noon)
         .with_desktop(desktop.clone());
@@ -63,7 +71,10 @@ fn harness(fake: &Fake, desktop: &Recorder) -> Harness<'static, App> {
         .with_theme(Theme::Light)
         .with_os(common::OS)
         .with_step_dt(0.25)
-        .with_context_setup(hdm_app::theme::install)
+        .with_context_setup(|ctx| {
+            hdm_app::theme::install(ctx);
+            ctx.set_embed_viewports(true);
+        })
         .build_eframe(|_| App(window));
     h.run_steps(3);
     h
@@ -126,6 +137,25 @@ fn quit_asked_from_the_icon_quits_or_asks_first_while_downloads_run() {
 }
 
 #[test]
+fn quit_keys_in_another_window_ask_first_in_the_main_window_brought_forward() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    let mut h = harness_as(&fake, &desktop, System::Linux);
+    h.state_mut().0.windows.push(hdm_app::windows::Open::new(hdm_app::windows::Kind::Batch(hdm_app::windows::batch::Batch::new())));
+    h.run_steps(2);
+    desktop.clear();
+    let modifiers = common::as_pressed(egui::Modifiers::COMMAND);
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Q, physical_key: None, pressed, repeat: false, modifiers });
+        h.step();
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().0.dialog(), Some(&Dialog::Quit), "downloads run: Pause and Quit is asked");
+    assert!(desktop.calls().contains(&"show".to_string()), "the main window comes forward to ask: {:?}", desktop.calls());
+    assert!(!h.state().0.quitting());
+}
+
+#[test]
 fn the_computer_is_kept_awake_while_downloads_run() {
     let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let (fake, desktop) = (Fake::with(sample()), Recorder::default());
@@ -159,4 +189,34 @@ fn a_download_that_finishes_is_announced_once() {
     fake.0.lock().unwrap().rows[1].status = Status::Finished;
     later(&mut h);
     assert!(!desktop.calls().iter().any(|c| c.starts_with("finished")));
+}
+
+#[test]
+fn a_download_that_fails_is_announced_once_with_its_reason() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let failed = |d: &Recorder| -> Vec<String> { d.calls().into_iter().filter(|c| c.starts_with("failed")).collect() };
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    fake.0.lock().unwrap().rows[0].status = Status::Failed("404 Not Found".into());
+    let mut h = harness(&fake, &desktop);
+    assert!(failed(&desktop).is_empty(), "those that failed before aren't announced");
+    fake.0.lock().unwrap().rows[1].status = Status::Failed("Connection refused".into());
+    later(&mut h);
+    later(&mut h);
+    assert_eq!(failed(&desktop), ["failed Big Buck Bunny.mp4: Connection refused"]);
+
+    // Tried again and failing again: announced again, once.
+    fake.0.lock().unwrap().rows[1].status = Status::Connecting;
+    later(&mut h);
+    fake.0.lock().unwrap().rows[1].status = Status::Failed("Connection refused".into());
+    later(&mut h);
+    later(&mut h);
+    assert_eq!(failed(&desktop).len(), 2);
+
+    // With Settings ▸ Show a notification (S9) off, nothing is announced.
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    fake.0.lock().unwrap().quiet = true;
+    let mut h = harness(&fake, &desktop);
+    fake.0.lock().unwrap().rows[1].status = Status::Failed("Connection refused".into());
+    later(&mut h);
+    assert!(failed(&desktop).is_empty());
 }
