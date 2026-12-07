@@ -87,3 +87,4 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ 0cb22750+changes
 - 2026-12-07 · README.md · Designer FAIL, 1 high · @ 494237e4+changes
 - 2026-12-07 · small-size Windows icon mockup (design/windows/small-icon-mockup.png) · Overlord APPROVED · @ 032d789d · per-size pixel-grid drawings at 16-32 px; bolder darker arrow, one-seam drive, light on whole pixels, 1 px dark edge; 40 px+ and Mac/Linux unchanged
+- 2026-12-07 · Windows 40/48 px icon arrow mockup (design/windows/icon-40-48-arrow-mockup.png) · Overlord APPROVED · @ 6df878f6 · Option A (flat #4A5262 arrow, drive shading kept) for 40/48 only; 64/256 unchanged (outside the small-size request; same large icon as Mac/Linux). B rejected: bigger 48->64 jump.
