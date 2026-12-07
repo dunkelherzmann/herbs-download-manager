@@ -1,0 +1,162 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.app.NotificationManager
+import android.provider.Settings
+import android.service.notification.StatusBarNotification
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Only on Wi-Fi in the background, failed downloads and notifications turned off (bugs.d/mdm-fixes.md: Only on Wi-Fi
+ * loses downloads in the background; Failures are silent; no wake lock and no Wi-Fi lock).
+ */
+class WifiOnlyTest : Base() {
+    private val nm get() = ctx.getSystemService(NotificationManager::class.java)
+    private fun progress(): StatusBarNotification? = nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID }
+    private fun failed(): List<StatusBarNotification> = nm.activeNotifications.filter { it.notification.channelId == Background.FAILED_CHANNEL }
+    private val StatusBarNotification.title get() = notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()
+    private val StatusBarNotification.text get() = notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
+
+    override fun beforeLaunch() {
+        nm.cancelAll()
+    }
+
+    @After fun allowNotificationsAgain() {
+        Background.notificationsOn = Background.systemNotificationsOn
+    }
+
+    // --- Which network counts as Wi-Fi ----------------------------------------------------------------------------
+
+    @Test fun onlyAValidatedWifiAsTheDefaultNetworkCounts() {
+        val wifi = Net(isDefault = true, wifi = true, vpn = false, validated = true)
+        val cell = Net(isDefault = true, wifi = false, vpn = false, validated = true)
+        assertTrue(onWifiNow(listOf(wifi)))
+        // A Wi-Fi without internet beside mobile data: Android sends downloads over mobile data.
+        assertFalse(onWifiNow(listOf(cell, wifi.copy(isDefault = false, validated = false))))
+        // A Wi-Fi that hasn't proved it reaches the internet (a hotel's sign-in page).
+        assertFalse(onWifiNow(listOf(wifi.copy(validated = false))))
+        // Under a VPN the default network is the VPN: what counts is the Wi-Fi beneath it.
+        val vpn = Net(isDefault = true, wifi = false, vpn = true, validated = true)
+        assertTrue(onWifiNow(listOf(vpn, wifi.copy(isDefault = false))))
+        assertFalse(onWifiNow(listOf(vpn, cell.copy(isDefault = false), wifi.copy(isDefault = false, validated = false))))
+        assertFalse(onWifiNow(emptyList()))
+    }
+
+    // --- Held for Wi-Fi --------------------------------------------------------------------------------------------
+
+    @Test fun theServiceStaysWhileDownloadsWaitForWifiSoTheyGoOnProtected() {
+        model.networkChanged(true)
+        model.setOnlyWifi(true)
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().status.isRunning && Background.serviceRunning }
+        model.networkChanged(false)
+        waitUntil { model.rows.value.single().status.isPaused }
+        // Android 12 and later refuse to start the service from the background, so it never stops while it waits.
+        Thread.sleep(1500)
+        assertTrue(Background.serviceRunning)
+        assertEquals("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)", progress()?.title)
+        model.networkChanged(true)
+        waitUntil { model.rows.value.single().status.isRunning }
+        assertTrue(Background.serviceRunning)
+        // Turning Only on Wi-Fi off lets the held ones go: nothing waits, the service goes once they're paused.
+        model.networkChanged(false)
+        waitUntil { model.rows.value.single().status.isPaused }
+        model.setOnlyWifi(false)
+        waitUntil { model.rows.value.single().status.isRunning }
+        model.pause(model.rows.value.map { it.id })
+        waitUntil { !Background.serviceRunning }
+    }
+
+    @Test fun downloadsHeldForWifiGoOnAfterTheAppWasEnded() {
+        model.networkChanged(true)
+        model.setOnlyWifi(true)
+        addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().status.isRunning }
+        model.networkChanged(false)
+        waitUntil { model.rows.value.single().status.isPaused }
+        // As when Android ends the process while it waits: a new model over the same list.
+        model = AppModel.reset(ctx, model.dataDir, model.downloadsDir)
+        model.setOnlyWifi(true)
+        // Until Android says which network it is, and off Wi-Fi, it keeps waiting.
+        Thread.sleep(1000)
+        assertTrue(model.rows.value.single().status.isPaused)
+        model.networkChanged(false)
+        Thread.sleep(1000)
+        assertTrue(model.rows.value.single().status.isPaused)
+        model.networkChanged(true)
+        waitUntil { model.rows.value.single().status.isRunning }
+    }
+
+    @Test fun neededServiceCountsWhatWaitsForWifi() {
+        assertFalse(needsService(emptyList(), queueRunning = false, held = false))
+        assertTrue(needsService(emptyList(), queueRunning = false, held = true))
+    }
+
+    // --- Locks ------------------------------------------------------------------------------------------------------
+
+    @Test fun theWakeAndWifiLocksAreHeldOnlyWhileSomethingDownloads() {
+        assertFalse(Background.locksHeld)
+        val id = addDirect("$L/slow.bin")
+        waitUntil { Background.locksHeld }
+        model.pause(listOf(id))
+        waitUntil { !Background.locksHeld }
+    }
+
+    // --- Failures ---------------------------------------------------------------------------------------------------
+
+    @Test fun aFailedDownloadSaysSoWithItsReason() {
+        val id = addDirect("$L/missing.bin")
+        waitUntil { model.rows.value.single().status is DownloadStatus.Failed }
+        waitUntil { failed().isNotEmpty() }
+        val n = failed().single()
+        assertEquals("Failed: missing.bin", n.title)
+        assertEquals("404 Not Found", n.text)
+        // Tapping it opens its Download screen.
+        val tap = n.notification.contentIntent
+        assertEquals(id.toInt(), n.id)
+        assertTrue(tap != null)
+        // Finished and failed notices are one group with a summary, so Android doesn't mute some of them.
+        addDirect("$L/small.bin")
+        waitUntil { nm.activeNotifications.any { it.notification.channelId == Background.FINISHED_CHANNEL && !it.isGroupSummary } }
+        val group = nm.activeNotifications.filter { it.notification.group == Background.DONE_GROUP }
+        assertEquals(1, group.count { it.isGroupSummary })
+        assertEquals(3, group.size)
+    }
+
+    private val StatusBarNotification.isGroupSummary get() = (notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0
+
+    // --- Notifications turned off -----------------------------------------------------------------------------------
+
+    @Test fun notificationsTurnedOffShowAWayBackInSettings() {
+        Background.notificationsOn = { false }
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Notifications are off").performScrollTo()
+        rule.onNodeWithText("Turn them on in Android's settings").performScrollTo()
+        val i = notificationSettingsIntent(ctx)
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, i.action)
+        assertEquals(ctx.packageName, i.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        // On again: the row goes when Settings shows next.
+        Background.notificationsOn = { true }
+        relaunch()
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        waitFor("Notifications")
+        assertFalse(rule.exists("Notifications are off"))
+    }
+
+    @Test fun notAllowingNotificationsAtTheFirstAddSaysHowToTurnThemOn() {
+        Background.notificationsOn = { false }
+        Background.askedPermissions(ctx)
+        waitFor("Notifications are off: downloads can't say when they finish or fail")
+        waitFor("Turn on")
+    }
+}
