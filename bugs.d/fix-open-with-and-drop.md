@@ -14,3 +14,5 @@
   - [x] Windows
 - [ ] **Quit leaves the app running while Add Links or New Download is open on Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Ctrl+Q closes the main window, but an open Add Links or New Download window stays on screen, no longer drawn, and the process keeps running until it is ended in Task Manager. The installed 0.2.389 does the same, so it predates this branch. Fix: Quit closes every window of the app before the main one (or ends the process once the main window closes), with a test; check the Mac and Linux too.
   - [ ] Windows
+- [ ] **Add Links on GNOME opens too short: its summary and Cancel · Add · Download are below the window's edge** (*found in design review* 2026-12-07, fix/open-with-and-drop). Live on Ubuntu, Add Links (its own window) ends at the Save to row; on Windows and the Mac the buttons show. This branch doesn't change the window's size or its one-time grow to fit (`app/src/windows/mod.rs`), so it likely predates it (not yet checked on `main`). Fix: make the grow to fit work under GNOME, or open Add Links at a height that fits, with a live picture.
+  - [ ] Linux

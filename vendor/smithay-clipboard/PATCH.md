@@ -4,11 +4,12 @@ A copy of smithay-clipboard 0.7.3 (MIT, https://github.com/smithay/smithay-clipb
 in the workspace's Cargo.toml, so egui-winit's clipboard is this one. Two changes, both for drops on Wayland
 (`app/src/drop_target.rs`, SPECIFICATION.md §5.4):
 
-- `src/lib.rs`: every `Clipboard` on one display shares one worker thread, kept as long as the app runs. egui-winit
+- `src/lib.rs`: every `Clipboard` on one display shares one worker thread, which ends with the last of them (the
+  window closed and opened again gets a new one). egui-winit
   makes a clipboard for each window, and each made its own data device. GNOME (Mutter) keeps one data device per
   client: making one unlinks the one before for good (no paste, no drags), and a drag goes to whichever of the
   client's devices comes first in a list that keyboard focus reorders. With one device, pastes from other apps and
-  drags over any of the app's windows both reach it. `Command::Exit` and the `Drop` that sent it are gone.
+  drags over any of the app's windows both reach it.
 - `src/lib.rs`, `src/state.rs`: `set_drop_handler` puts in a `DropHandler`; the data device's enter, leave, drop and
   source-actions events go to it (upstream ignores them). `sctk` is re-exported so the app names the same types.
 

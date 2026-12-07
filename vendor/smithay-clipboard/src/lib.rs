@@ -51,12 +51,13 @@ pub(crate) fn drop_handler() -> Option<&'static dyn DropHandler> {
 struct Worker {
     request_sender: Sender<worker::Command>,
     request_receiver: Mutex<Receiver<Result<String>>>,
-    _clipboard_thread: Option<std::thread::JoinHandle<()>>,
+    clipboard_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
-/// The workers by display. A worker lives as long as the app: the compositor keeps one data device per client and
-/// unlinks the older one when another is made, so a worker of each window's own would take the others' drags and
-/// pastes away.
+/// The workers by display. A worker lives while any window of its display has a clipboard: the compositor keeps one
+/// data device per client and unlinks the older one when another is made, so a worker of each window's own would
+/// take the others' drags and pastes away. It ends with the last one, before its display closes, so a display opened
+/// later (the window closed and opened again) gets a worker of its own even at the same address.
 static WORKERS: Mutex<Vec<(usize, Arc<Worker>)>> = Mutex::new(Vec::new());
 
 /// Access to a Wayland clipboard.
@@ -91,7 +92,7 @@ impl Clipboard {
         let worker = Arc::new(Worker {
             request_sender,
             request_receiver: Mutex::new(request_receiver),
-            _clipboard_thread: clipboard_thread,
+            clipboard_thread: Mutex::new(clipboard_thread),
         });
         workers.push((display as usize, worker.clone()));
         Self { worker }
@@ -138,5 +139,22 @@ impl Clipboard {
     pub fn store_primary<T: Into<String>>(&self, text: T) {
         let request = worker::Command::StorePrimary(text.into());
         let _ = self.worker.request_sender.send(request);
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        let mut workers = WORKERS.lock().unwrap_or_else(|e| e.into_inner());
+        // The list's copy and this one: no other window uses the worker, so it ends.
+        if Arc::strong_count(&self.worker) > 2 {
+            return;
+        }
+        workers.retain(|(_, w)| !Arc::ptr_eq(w, &self.worker));
+        drop(workers);
+        let _ = self.worker.request_sender.send(worker::Command::Exit);
+        let thread = self.worker.clipboard_thread.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(thread) = thread {
+            let _ = thread.join();
+        }
     }
 }

@@ -876,7 +876,8 @@ name-in-use question, a sign-in prompt) brings it back first. Opening the app ag
 time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
 width and the list's columns and sort are remembered.
 Dropping links, text or `.txt`/`.html` files on the window adds every link found (§5.4); while dragging, the
-window dims and shows "Drop links here". Dropped on an unfinished download in the list (the row is highlighted),
+window dims and shows "Drop links here" ("Drop links to add them" while Add Links is open, whose list they join).
+Dropped on an unfinished download in the list (the row is highlighted),
 they become its mirrors instead (§7.1). The footer also shows a short note for a few seconds after a link becomes a
 mirror ("Added as a mirror of “file.zip”").
 

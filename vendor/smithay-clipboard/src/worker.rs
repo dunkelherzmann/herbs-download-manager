@@ -36,6 +36,8 @@ pub enum Command {
     Load,
     /// Load primary selection.
     LoadPrimary,
+    /// Shutdown the worker.
+    Exit,
 }
 
 /// Handle clipboard requests.
@@ -78,6 +80,7 @@ fn worker_impl(
                             let _ = state.reply_tx.send(Err(err));
                         }
                     },
+                    Command::Exit => state.exit = true,
                     Command::Load | Command::LoadPrimary => {
                         let _ = state
                             .reply_tx

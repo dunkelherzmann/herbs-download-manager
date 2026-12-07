@@ -462,7 +462,8 @@ mod wayland {
         let mut pipe = offer.receive(kind.to_string()).ok()?;
         conn.flush().ok()?;
         let mut bytes = Vec::new();
-        pipe.read_to_end(&mut bytes).ok()?;
+        // A source that sends without end stops at 16 MB.
+        pipe.take(16 << 20).read_to_end(&mut bytes).ok()?;
         let text = || String::from_utf8_lossy(&bytes).trim_end_matches('\0').to_string();
         match kind {
             "text/uri-list" => super::uri_list(&text()),
