@@ -1,0 +1,12 @@
+- [x] **Add-on: a download from a submitted form is saved as the form or its login page** (*found* 2026-12-07 in the pelican-down study, approved by Herbert: "Adopt what they do better 1 to 10"). The extension took over a download that answered a POST, the app asked for it again as a plain GET and got the form or its login page, and the browser's real file was erased; the app's check also ignored that its answer was a web page. **Fixed:** the extension notes pages and frames asked for with POST and leaves their downloads to the browser; a taken-over link whose check answers with a web page is refused, so the browser keeps its file.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Add-on: downloads another extension started are taken over** (*found* 2026-12-07, same study). The take-over broke that extension's own download. **Fixed:** a download with `byExtensionId` stays with the browser.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Add-on: the browser's chosen name is dropped** (*found* 2026-12-07, same study). A link's `download="…"` name (and any other name the browser chose) was lost: only the address went to the app. **Fixed:** the name goes with it (Firefox's path at once, Chrome and Edge's from `onDeterminingFilename`), and the app saves under it.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
