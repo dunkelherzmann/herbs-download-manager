@@ -267,7 +267,9 @@ pub fn parse_http_date(text: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + h * 3600 + m * 60 + s).ok()
 }
 
-/// The file name from `Content-Disposition`, else the last part of the URL's path, else "download".
+/// The file name from `Content-Disposition`, else the last part of the URL's path, else "download"; given the
+/// extension of its `Content-Type` when it has none or names a server script or page (`get?id=5` sent as a ZIP saves
+/// as `get.zip`, `download.php` sent as a PDF as `download.pdf`).
 pub fn file_name(headers: &HeaderMap, url: &reqwest::Url) -> String {
     let from_header = headers
         .get(CONTENT_DISPOSITION)
@@ -281,20 +283,147 @@ pub fn file_name(headers: &HeaderMap, url: &reqwest::Url) -> String {
     };
     let name = from_header.or_else(from_url).unwrap_or_default();
     let clean = sanitize(&name);
-    if clean.is_empty() { "download".to_string() } else { clean }
+    let clean = if clean.is_empty() { "download".to_string() } else { clean };
+    let typed = headers.get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).and_then(type_extension);
+    match typed {
+        Some(ext) => with_type_extension(clean, ext),
+        None => clean,
+    }
+}
+
+/// The extension a `Content-Type` stands for; None for one that says nothing about the file (octet-stream) or isn't
+/// known.
+fn type_extension(content_type: &str) -> Option<&'static str> {
+    let mime = content_type.split(';').next()?.trim().to_ascii_lowercase();
+    Some(match mime.as_str() {
+        "application/zip" | "application/x-zip-compressed" => "zip",
+        "application/pdf" => "pdf",
+        "application/x-7z-compressed" => "7z",
+        "application/vnd.rar" | "application/x-rar-compressed" => "rar",
+        "application/gzip" | "application/x-gzip" => "gz",
+        "application/x-tar" => "tar",
+        "application/x-bzip2" => "bz2",
+        "application/x-xz" => "xz",
+        "application/zstd" => "zst",
+        "application/x-msdownload" | "application/vnd.microsoft.portable-executable" => "exe",
+        "application/x-msi" | "application/x-ms-installer" => "msi",
+        "application/x-apple-diskimage" => "dmg",
+        "application/vnd.android.package-archive" => "apk",
+        "application/x-debian-package" | "application/vnd.debian.binary-package" => "deb",
+        "application/x-rpm" => "rpm",
+        "application/x-iso9660-image" => "iso",
+        "application/epub+zip" => "epub",
+        "application/json" => "json",
+        "application/xml" | "text/xml" => "xml",
+        "application/msword" => "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "docx",
+        "application/vnd.ms-excel" => "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "xlsx",
+        "application/vnd.ms-powerpoint" => "ppt",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" => "pptx",
+        "application/vnd.oasis.opendocument.text" => "odt",
+        "application/vnd.oasis.opendocument.spreadsheet" => "ods",
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        "image/avif" => "avif",
+        "audio/mpeg" => "mp3",
+        "audio/mp4" | "audio/x-m4a" => "m4a",
+        "audio/ogg" => "ogg",
+        "audio/flac" => "flac",
+        "audio/wav" | "audio/x-wav" => "wav",
+        "audio/opus" => "opus",
+        "video/mp4" => "mp4",
+        "video/webm" => "webm",
+        "video/x-matroska" => "mkv",
+        "video/quicktime" => "mov",
+        "video/x-msvideo" => "avi",
+        "text/plain" => "txt",
+        "text/csv" => "csv",
+        "text/html" => "html",
+        _ => return None,
+    })
+}
+
+/// Extensions of server scripts and pages: a download named so (`download.php`) takes its type's instead.
+const SCRIPT_EXTENSIONS: [&str; 9] = ["php", "asp", "aspx", "jsp", "cgi", "pl", "html", "htm", "do"];
+
+/// `name` with `ext`: added when the name has no extension, put in place of a script's or page's one, else left.
+fn with_type_extension(name: String, ext: &str) -> String {
+    let current = name.rfind('.').filter(|&i| i > 0).map(|i| (&name[..i], &name[i + 1..])).filter(|(_, e)| {
+        (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()) && e.chars().any(|c| c.is_ascii_alphabetic())
+    });
+    match current {
+        None => format!("{name}.{ext}"),
+        Some((stem, e)) if SCRIPT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()) && !e.eq_ignore_ascii_case(ext) => {
+            format!("{stem}.{ext}")
+        }
+        Some(_) => name,
+    }
+}
+
+/// The parameters of a header value split at `;` outside quotes, each as (lower-case key, value), a quoted value
+/// taken whole with its backslash escapes undone (RFC 6266, `filename="a;b.pdf"`).
+fn header_params(value: &str) -> Vec<(String, String)> {
+    let mut params = Vec::new();
+    let mut chars = value.chars().peekable();
+    loop {
+        let mut key = String::new();
+        while let Some(&c) = chars.peek() {
+            if c == '=' || c == ';' {
+                break;
+            }
+            key.push(c);
+            chars.next();
+        }
+        let mut val = String::new();
+        if chars.peek() == Some(&'=') {
+            chars.next();
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
+            }
+            if chars.peek() == Some(&'"') {
+                chars.next();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => val.extend(chars.next()),
+                        c => val.push(c),
+                    }
+                }
+                while chars.peek().is_some_and(|&c| c != ';') {
+                    chars.next();
+                }
+            } else {
+                while let Some(&c) = chars.peek() {
+                    if c == ';' {
+                        break;
+                    }
+                    val.push(c);
+                    chars.next();
+                }
+                val = val.trim().to_string();
+            }
+            params.push((key.trim().to_ascii_lowercase(), val));
+        }
+        if chars.next().is_none() {
+            return params;
+        }
+    }
 }
 
 fn disposition_name(value: &str) -> Option<String> {
     let mut plain = None;
-    for part in value.split(';').map(str::trim) {
-        let Some((key, val)) = part.split_once('=') else { continue };
-        match key.trim().to_ascii_lowercase().as_str() {
+    for (key, val) in header_params(value) {
+        match key.as_str() {
             "filename*" => {
                 // RFC 5987: charset'language'percent-encoded
-                let encoded = val.trim().splitn(3, '\'').nth(2)?;
+                let encoded = val.splitn(3, '\'').nth(2)?;
                 return Some(percent_decode(encoded));
             }
-            "filename" => plain = Some(val.trim().trim_matches('"').to_string()),
+            "filename" => plain = Some(val),
             _ => {}
         }
     }

@@ -1,0 +1,10 @@
+- [x] **A download from a script's address got the script's name, not the file's** (*found* 2026-12-07 in a study of other download managers; Herbert approved the fix). The name came only from `Content-Disposition` or the address, never from `Content-Type`: `get?id=5` sent as `application/zip` saved as `get`, and `download.php` as `download.php`. A name with no extension now gets its type's (`get.zip`), and one that names a server script or page (`.php`, `.asp`, `.aspx`, `.jsp`, `.cgi`, `.pl`, `.html`, `.htm`, `.do`) takes its type's in its place (`download.zip`). A type that says nothing (`application/octet-stream`) or isn't known leaves the name as it is. Page scans had a shorter copy of this for media alone, now removed. Fixed in #PR.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] **A quoted `Content-Disposition` name holding `;` was cut short** (*found* 2026-12-07, same study). The header was split at every `;` before its quotes were read, so `filename="a;b.pdf"` saved as `a`. Quoted values are now read whole, backslash escapes included (RFC 6266). Fixed in #PR.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
