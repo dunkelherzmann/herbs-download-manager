@@ -92,6 +92,11 @@
   reached adb as `C:/Program Files/Git/data/local/tmp/x`, and the push of `core/tests/media` ran 24 minutes, then adb
   died of `bad_alloc`. A file pushed from Windows has no execute bit, so `test-core.sh` makes each test program
   executable on the phone. `test-core.sh --on windows` takes about 2 minutes once built.
+- **A hung test on a worker poisons the next run there** (#208, Windows `crew-test`, 2026-12-07): when a test hangs,
+  `mc-exec` kills the run after its hour, but the emulator's instrumentation keeps running, so the next `test-app.sh`
+  run on that worker (even on main) runs no test and times out too. Before trusting a comparison run, read the
+  logcat timestamps in its result folder, and first stop that worker's emulator with `emulator.sh stop` while holding
+  its slot.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on
