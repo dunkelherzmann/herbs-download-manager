@@ -64,6 +64,33 @@ def draw_glyph(p, g, x, y, col, s=1.0):
         glyph(p, g, x, y, col, s)
 
 
+MAGNET = ("magnet:?xt=urn:btih:9f3c41d2a07be5c0e81f44a9b3d6c2e7a5f01b88&dn=Blender+Open+Movies"
+          "&tr=udp%3A%2F%2Ftracker.example.org%3A1337%2Fannounce&tr=https%3A%2F%2Ftracker.example.net%2Fannounce"
+          "&tr=udp%3A%2F%2Fold.example.com%3A80%2Fannounce")
+
+
+def char_lines(s, size, width):
+    """A link has no spaces: it wraps at the box's edge, character by character."""
+    out, cur = [], ""
+    for ch in s:
+        if tw(cur + ch, size) * 1.12 > width and cur:
+            out.append(cur)
+            cur = ch
+        else:
+            cur += ch
+    return out + [cur]
+
+
+def link_box(p, x, y, w, text, size=12.5):
+    """A link field that keeps all its text inside: it grows a line at a time. Returns its height."""
+    lines = char_lines(text, size, w - 20)
+    h = 8 + 17 * len(lines)
+    p.r(x, y, w, h, p.c["field"], p.c["frame"], rx=5)
+    for i, ln in enumerate(lines):
+        p.t(x + 7, y + 17 + 17 * i, ln, size)
+    return h
+
+
 def tri(p, x, y, on):
     """A tri-state checkbox: some of a folder's files ticked."""
     c = p.c
@@ -154,7 +181,7 @@ def settings_body(c, page, state, tips, badges, h, system):
         p.t(fx, y + 4, s, 11.5, col or c["dim"])
         y += 20
 
-    def listbox(items, sel=None, empty=(), typing=None, bad=None, lw=300, lh=96, pressed=False, key="l"):
+    def listbox(items, sel=None, empty=(), typing=None, bad=None, lw=330, lh=96, pressed=False, key="l"):
         """A list with + and − under it (as lists are in macOS's settings). typing: the new row typed in place."""
         nonlocal y
         ys[key] = y
@@ -208,8 +235,9 @@ def settings_body(c, page, state, tips, badges, h, system):
                 checkbox(p, fx, yy + 2 + i * 24, on, b)
         row("From browsers:", browsers, 18 if no_browsers else 66, key="browsers")
         if not no_browsers:
-            dimline("Unticked, that browser keeps its downloads. This is each browser's")
-            dimline("Take over downloads switch in the extension too.")
+            p.t(fx, y + 2, "Unticked, that browser keeps its downloads. This is each browser's", 11.5, c["dim"])
+            p.t(fx, y + 18, "Take over downloads switch in the extension too.", 11.5, c["dim"])
+            y += 30
         y += 6
         row("Browser extension:", lambda yy: button(p, fx, yy - 1, "Show Extension Folder", w=170), key="ext")
         p.t(fx, y + 2, "Chrome, Edge, Brave and Vivaldi load it unpacked;", 11.5, c["dim"])
@@ -221,8 +249,8 @@ def settings_body(c, page, state, tips, badges, h, system):
         if tips and state == "":
             tip_in(p, fx, 0, "Add file types: pdf, or several at once: zip rar 7z", x, w, 400, above=ys["tlpm"])
         elif tips and only_types:
-            tip_in(p, fx + 210, ys["types"] + 6, "File types: All types except these sends every type but the listed "
-                   "ones to Herb's DM; Only these types, the listed ones only", x, w, 330)
+            tip_in(p, fx + 340, ys["types"] + 34, "File types: All types except these sends every type but the listed "
+                   "ones to Herb's DM; Only these types, the listed ones only", x, w, 250)
     elif page == "Connections":
         dns = state.startswith("dns") or state == ""
         row("Connections per download:", lambda yy: popup(p, fx, yy, 70, "32"))
@@ -286,13 +314,16 @@ def settings_body(c, page, state, tips, badges, h, system):
         row("Upload speed limit:", lambda yy: (checkbox(p, fx, yy + 5, False, "Limit to"),
                                                field(p, fx + 80, yy, 70, "", placeholder="500"),
                                                popup(p, fx + 156, yy, 80, "KB/s")), key="up")
-        dimline("Torrents' downloading follows Connections ▸ Speed limit.")
+        if state == "menu":
+            y += 20     # the open menu covers this row's help line: leave it out rather than show a stray end of it
+        else:
+            dimline("Torrents' downloading follows Connections ▸ Speed limit.")
         y += 4
         if state == "menu":
             menu(p, fx, ys["after"] + 26, [("Stop at once", ""), ("Share until ratio 1.0", "", "t"),
                                            ("Share until stopped", "")], w=210, hl="Share until stopped")
             if tips:
-                tip_in(p, fx + 220, ys["after"] + 52, "Share until stopped: a finished torrent goes on sending to "
+                tip_in(p, fx, ys["after"] + 108, "Share until stopped: a finished torrent goes on sending to "
                        "others until you press Stop Sharing or quit", x, w, 300)
         elif tips:
             tip_in(p, fx + 250, ys["after"] + 2, "After a torrent finishes: Share until ratio 1.0 goes on sending to "
@@ -317,7 +348,7 @@ def settings_dns_states(c):
 
 
 def settings_unpack_states(c):
-    pics = [settings(c, "Downloads", "unpack-menu", badges=False, extra=40),
+    pics = [settings(c, "Downloads", "unpack-menu", badges=False, extra=70),
             settings(c, "Downloads", "unpack-off", badges=False, extra=70)]
     return grid(c, pics, ["1. Then the archive's menu", "2. Unpack off: Then the archive dimmed"], 2, 0.72)
 
@@ -334,9 +365,10 @@ def ext(c):
     return EXT_L if c["name"] == "light" else EXT_D
 
 
-def browser_bar(p, x, y, w, url, badge=None, badge_col=None):
+def browser_bar(p, x, y, w, url, badge=None, badge_col=None, kind="Chrome"):
     """A rough browser toolbar (no browser's own look): ‹ › ⟳, the address field, then the extensions' buttons with
-    Herb's DM's last. Returns the centre of Herb's DM's button."""
+    Herb's DM's last, then the browser's own end of the bar: Chrome's profile and ⋮ menu, or Firefox's ☰ menu after
+    its extensions button. Returns the centre of Herb's DM's button."""
     c = p.c
     p.r(x, y, w, 40, c["title"])
     p.l(x, y + 40, x + w, y + 40, c["line"])
@@ -347,11 +379,19 @@ def browser_bar(p, x, y, w, url, badge=None, badge_col=None):
             p.raw('</g>')
         else:
             glyph(p, g, x + 18 + 26 * i, y + 20, c["dim"], 0.9)
-    p.r(x + 90, y + 8, w - 190, 24, c["bg"], rx=12)
+    ff = kind == "Firefox"
+    p.r(x + 90, y + 8, w - 250, 24, c["bg"], rx=5 if ff else 12)
     p.t(x + 106, y + 24.5, url, 12.5, c["dim"])
-    p.r(x + w - 86, y + 10, 20, 20, c["tile"], rx=4)      # another extension's button
-    bx = x + w - 52
+    p.r(x + w - 146, y + 10, 20, 20, c["tile"], rx=4)      # another extension's button
+    bx = x + w - 112
     icon(p, bx, y + 10, 20)
+    if ff:      # Firefox: the extensions button, then ☰
+        p.r(x + w - 70, y + 10, 20, 20, c["tile"], rx=4)
+        glyph(p, "menu", x + w - 26, y + 20, c["dim"], 0.9)
+    else:       # Chrome: the profile, then ⋮
+        p.ci(x + w - 56, y + 20, 10, c["tile"])
+        for k in (-6, 0, 6):
+            p.ci(x + w - 24, y + 20 + k, 1.8, c["dim"])
     if badge:
         bw = max(14, tw(badge, 10) + 8)
         p.r(bx + 12, y + 22, bw, 13, badge_col or c["acc"], rx=6.5)
@@ -360,21 +400,28 @@ def browser_bar(p, x, y, w, url, badge=None, badge_col=None):
 
 
 def extension_button(c):
-    """The button's "!" and its hover text, for each rule that can leave a download to the browser."""
-    rows = [("example.com/files/report.pdf", "Left to the browser: .pdf files aren't taken over", "File types"),
-            ("example.com/setup.dmg", "Left to the browser: example.com is on Herb's DM's list", "From sites"),
-            ("files.example.org/photos.zip", "Left to the browser: Herb's DM doesn't take over Firefox's downloads",
-             "From browsers")]
+    """The button's "!" and its hover text, for each rule that can leave a download to the browser; the third in
+    Firefox, whose downloads Herb's DM is set not to take over."""
+    rows = [("Chrome", "example.com/files/report.pdf", "Left to the browser: .pdf files aren't taken over",
+             "File types"),
+            ("Chrome", "example.com/setup.dmg", "Left to the browser: example.com is on Herb's DM's list", "From sites"),
+            ("Firefox", "files.example.org/photos.zip",
+             "Left to the browser: Herb's DM doesn't take over Firefox's downloads", "From browsers")]
     w = 760
-    p = Pic(w + 40, len(rows) * 112 + 30, c)
-    for i, (url, text, rule) in enumerate(rows):
-        y = 20 + i * 112
-        p.t(20, y + 12, f"{i + 1}. Refused by {rule}", 13.5, bold=True)
-        p.r(20, y + 22, w, 80, c["bg"], c["frame"], rx=8)
-        cx, by = browser_bar(p, 20, y + 22, w, url, "!", c["red"])
+    p = Pic(w + 40, len(rows) * 136 + 30, c)
+    for i, (browser, url, text, rule) in enumerate(rows):
+        y = 20 + i * 136
+        p.t(20, y + 12, f"{i + 1}. Refused by {rule}, in {browser}", 13.5, bold=True)
+        p.r(20, y + 22, w, 104, c["bg"], c["frame"], rx=8)
+        # the browser's tab strip, naming the browser (rough: no browser's own look)
+        p.r(20, y + 22, w, 24, c["side"], rx=8)
+        p.r(20, y + 34, w, 12, c["side"])
+        p.r(30, y + 26, 200, 20, c["title"], rx=5)
+        p.t(42, y + 40, browser + " · a page", 11.5, c["dim"])
+        cx, by = browser_bar(p, 20, y + 46, w, url, "!", c["red"], kind=browser)
         base.tip(p, 20 + w - 8, by + 4, text, "end", width=560)
         if i == 0:
-            p.badge("P4", cx + 18, y + 26)
+            p.badge("P4", cx + 18, y + 50)
     return p
 
 
@@ -605,15 +652,14 @@ def torrent_add(c):
 
 
 def torrent_magnet(c, state):
-    w, h = 560, 300
+    w, h = 560, 370
     p = Pic(w + 40, h + 40, c)
     x = 20
     top = new_window(p, x, 20, w, h, "New Download")
     lx, fx, fw = x + 100, x + 110, w - 130
     y = top + 20
     p.t(lx, y + 16, "Link:", 13, anchor="end")
-    field(p, fx, y, fw, "magnet:?xt=urn:btih:9f3c41…&dn=Blender+Open+Movies")
-    y += 40
+    y += link_box(p, fx, y, fw, MAGNET) + 16
     p.r(fx, y, fw, 150, c["sheet"], c["line"], rx=6)
     cx = fx + fw / 2
     if state == "wait":
@@ -653,7 +699,7 @@ TRACKERS = [("udp://tracker.example.org:1337", "Working", "38", "in 24 min"),
             ("https://tracker.example.net/announce", "Working", "12", "in 28 min"),
             ("DHT", "Working", "51", "in 9 min"),
             ("Peer exchange", "Working", "9", ""),
-            ("udp://old.example.com:80", "Not reached (timed out)", "0", "in 2 min")]
+            ("udp://old.example.com:80", "Not reached", "0", "in 2 min")]
 
 
 def torrent_window(c, tab):
@@ -730,13 +776,24 @@ def torrent_window(c, tab):
             p.badge("P17", x + w - 30, y + 6)
             tip_in(p, ix + 290, iy + 27 + 26 * 5 + 2, "Not reached: the tracker didn't answer in 15 seconds; asked again "
                    "in 2 min", x, w, 300)
+    elif tab == "Options":
+        p.t(ix + 110, iy + 16, "Speed limit:", 13, anchor="end")
+        checkbox(p, ix + 120, iy + 5, False, "Limit to")
+        field(p, ix + 200, iy, 70, "", placeholder="10")
+        popup(p, ix + 276, iy, 80, "MB/s")
+        iy += 92
+        p.t(ix + 120, iy + 10, "No checksum to set: every piece is checked against the torrent's hash as it arrives",
+            12, c["dim"])
+        p.badge("P24", x + w - 30, y + 6)
+        tip_in(p, ix + 120, iy - 66, "Speed limit: the most this torrent downloads at; Settings ▸ "
+               "Connections' limit still holds for all downloads together", x, w, 380)
     return p
 
 
 # ---------------------------------------------------------------- the main window: torrents and unpacking
 
 T_ROWS = [
-    (TNAME, "", "Downloading 38%", "1.4 GB / 3.8 GB", "2.1 MB/s", "11 min", "14 peers", "", "Today 09:40", "run",
+    (TNAME, "", "Downloading 38%", "1.4 GB / 3.8 GB", "2.1 MB/s", "11 min", "14 peers (3 sending)", "", "Today 09:40", "run",
      .38, None),
     ("photos-2026.zip", "Anna's trip", "Unpacking 45%", "1.0 GB", "", "1 min", "", "1 of 1", "Today 08:51", "run",
      .45, None),
@@ -745,48 +802,76 @@ T_ROWS = [
     ("report.pdf", "tax 2026", "Finished", "2.4 MB", "", "", "4", "1 of 1", "Yesterday 18:02", "done", 1, None),
     ("Photos.zip", "", "Finished · unpacked into Photos", "2.2 GB", "", "", "8", "1 of 1", "Yesterday 08:30", "done",
      1, None),
-    ("ubuntu-24.04-desktop-amd64.iso", "", "Sharing · ↑ 180 KB/s", "5.9 GB", "", "", "6 peers", "", "2 Dec 09:12",
+    ("ubuntu-24.04-desktop.iso", "", "Sharing · ↑ 180 KB/s", "5.9 GB", "", "", "6 peers", "", "2 Dec 09:12",
      "done", 1, None),
 ]
 T_SIDE = [(a, g, {"All": 6, "Compressed": 3, "Documents": 1, "Music": 0, "Video": 0, "Programs": 1, "Downloading": 2,
                   "Paused": 0, "Finished": 4, "Unfinished": 2}.get(a, n), t) for a, g, n, t in base.SIDE_ITEMS]
-# Status widened for "Finished · unpacked into Photos" and its button (from Name, Note and Date Added)
-T_COLS = [("Name", 214), ("Note", 80), ("Status", 236), ("Size", 116), ("Speed", 70), ("Time Left", 62),
-          ("Connections", 84), ("Mirrors", 58), ("Date Added", 79)]
+# The approved columns (../mockups.py COLS); Status and Connections grow to their longest text ("Finished · unpacked
+# into Photos", "14 peers (3 sending)") and the window grows with them, as rows that need room do (design.md rule 6).
+T_COLS = [("Name", 236), ("Note", 104), ("Status", 196), ("Size", 120), ("Speed", 70), ("Time Left", 70),
+          ("Connections", 128), ("Mirrors", 62), ("Date Added", 122)]
+MW = sum(w for _, w in T_COLS) + SIDE + 1
+base.KIND_GLYPH[TNAME] = "folder"      # a torrent of several files: the folder glyph
+
+
+def main_wide(c, rows, sel):
+    """../pelican-features' main_custom, in a window as wide as the columns need."""
+    p = Pic(MW + 40, H + 40, c)
+    x0, y0 = 20, 20
+    top = frame(p, x0, y0, MW, H, "Herb's Download Manager", fixed=False)
+    p.badge(1, x0 + MW / 2 + 108, y0 + 14)
+    p.r(x0, top, MW, base.HDR, c["bar"])
+    p.l(x0, top + base.HDR, x0 + MW, top + base.HDR, c["line"])
+    _, xs = base.toolbar_buttons(p, x0 + 12, top + 8, {"startq"}, True, top + 4)
+    base.right_group(p, x0 + MW - 12, top + 8, xs, False, False, False, True, top + 4)
+    body = top + base.HDR + 1
+    foot_y = y0 + H - FOOT
+    saved = base.SIDE_ITEMS, base.COLS
+    base.SIDE_ITEMS, base.COLS = T_SIDE, T_COLS
+    try:
+        base.sidebar(p, x0, body, foot_y - body)
+        lx, lw = x0 + SIDE + 1, MW - SIDE - 1
+        table_header(p, lx, body, lw, T_COLS)
+        list_rows(p, lx, body + 27, lw, rows, sel=sel)
+    finally:
+        base.SIDE_ITEMS, base.COLS = saved
+    p.r(x0, foot_y, MW, FOOT, c["bar"])
+    p.l(x0, foot_y, x0 + MW, foot_y, c["line"])
+    p.badge(8, x0 + 30, foot_y + 1)
+    p.t(x0 + 12, foot_y + 17, "1 selected  ·  1 active, 1 sharing  ·  2.1 MB/s  ·  Queue running", 12, c["dim"])
+    return p, x0, y0, body, foot_y, xs, lx
 
 
 def main_torrent(c):
-    p, x0, y0, body, foot_y, xs, lx = pel.main_custom(c, T_ROWS, T_COLS, T_SIDE, {"startq"}, (0,))
-    text = "1 selected  ·  1 active, 1 sharing  ·  2.1 MB/s  ·  Queue running"
-    p.t(x0 + 12, foot_y + 17, text, 12, c["dim"])
-    st_x = lx + 214 + 80
+    p, x0, y0, body, foot_y, xs, lx = main_wide(c, T_ROWS, (5,))
+    st_x = lx + 236 + 104
     ry = body + 27
-    # the row buttons at the right end of the Status cell: Stop Sharing, Show in Finder
-    chips = {}
-    for i, g in ((5, "stopshare"), (4, "folder")):
-        bx = st_x + 236 - 30
-        small_btn(p, bx, ry + i * 34 + 6, g, w=24, h=22)
-        chips[i] = bx
-    p.badge("P18", st_x + 236 - 18, ry + 10)
-    p.badge("P20", st_x + 236 - 18, ry + 34 + 10)
-    p.badge("P20", st_x + 236 - 18, ry + 2 * 34 + 10)
-    p.badge("P20", st_x + 236 - 48, ry + 4 * 34 + 4)
-    p.badge("P19", st_x + 236 - 48, ry + 5 * 34 + 4)
-    tip_in(p, chips[5], ry + 6 * 34 + 2, "Stop Sharing: stop sending this file to others; it reads Finished · shared "
-           "0.4×", x0, W, 520)
-    p.r(x0, y0, W, H, None, c["frame"], rx=10)
+    # badges sit at the right end of the Note column, clear of the notes and of the status texts
+    for k, b in ((0, "P18"), (1, "P20"), (2, "P20"), (4, "P20")):
+        p.badge(b, st_x - 14, ry + k * 34 + 17)
+    # the sharing torrent right-clicked: its context menu, with Stop Sharing; what doesn't apply is hidden
+    items = [("Open", ""), ("Open With", "", ">"), ("Show in Finder", ""), ("Rename…", ""), ("Move To…", ""),
+             ("Note…", ""), "-", ("Stop Sharing", ""), ("Restart…", ""), "-", ("Copy Link", ""), ("Properties", ""),
+             "-", ("Delete…", "")]
+    mx, my = lx + 150, ry + 5 * 34 + 24
+    _, mys, mw = menu(p, mx, my, items, w=210, hl="Stop Sharing")
+    p.badge("P19", mx + 200, mys["Stop Sharing"] + 11)
+    p.badge(12, mx + 200, mys["Delete…"] + 11)
+    tip_in(p, mx + 214, mys["Stop Sharing"], "Stop Sharing: stop sending this file to others; it reads Finished · "
+           "shared 0.4×", x0, MW, 300)
+    p.r(x0, y0, MW, H, None, c["frame"], rx=10)
     return p
 
 
 def archive_password(c, wrong=False):
-    p, x0, y0, body, foot_y, xs, lx = pel.main_custom(c, T_ROWS, T_COLS, T_SIDE, {"startq"}, (4,))
-    p.t(x0 + 12, foot_y + 17, "1 selected  ·  1 active, 1 sharing  ·  2.1 MB/s  ·  Queue running", 12, c["dim"])
+    p, x0, y0, body, foot_y, xs, lx = main_wide(c, T_ROWS, (4,))
     top = body - 45
-    r, ww, hh = 9, W - 2, y0 + H - top - 1
+    r, ww, hh = 9, MW - 2, y0 + H - top - 1
     p.raw(f'<path d="M{x0 + 1} {top} h{ww} v{hh - r} a{r} {r} 0 0 1 -{r} {r} h{-(ww - 2 * r)} '
           f'a{r} {r} 0 0 1 -{r} -{r} Z" fill="{c["scrim"]}"/>')
     aw = 400
-    cx, y = x0 + W / 2, top + 16
+    cx, y = x0 + MW / 2, top + 16
     ah = 250 + (18 if wrong else 0)
     ax = cx - aw / 2
     p.r(ax + 2, y + 4, aw, ah, "#00000033", rx=12)
@@ -804,8 +889,8 @@ def archive_password(c, wrong=False):
     button(p, cx + 4, by, "Unpack", w=80, default=True)
     p.badge("P23", ax + aw - 10, y + 6)
     p.badge(21, ax + 10, y + 6)
-    tip_in(p, cx - 84, by + 30, "Skip: leave Photos.zip packed; Unpack from its menu tries again (Esc)", x0, W, 320)
-    p.r(x0, y0, W, H, None, c["frame"], rx=10)
+    tip_in(p, cx - 84, by + 30, "Skip: leave Photos.zip packed; Unpack from its menu tries again (Esc)", x0, MW, 320)
+    p.r(x0, y0, MW, H, None, c["frame"], rx=10)
     return p
 
 
@@ -827,9 +912,10 @@ def main():
         "torrent-files": lambda c: torrent_window(c, "Files"),
         "torrent-peers": lambda c: torrent_window(c, "Peers"),
         "torrent-trackers": lambda c: torrent_window(c, "Trackers"),
+        "torrent-options": lambda c: torrent_window(c, "Options"),
         "main-torrent": main_torrent,
         "settings-torrents": lambda c: settings(c, "Torrents", extra=30),
-        "settings-torrents-menu": lambda c: settings(c, "Torrents", "menu", extra=60),
+        "settings-torrents-menu": lambda c: settings(c, "Torrents", "menu", extra=110),
         "settings-downloads-unpack": lambda c: settings(c, "Downloads", extra=70),
         "settings-downloads-unpack-states": settings_unpack_states,
         "archive-password": archive_password,

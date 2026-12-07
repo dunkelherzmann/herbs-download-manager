@@ -32,6 +32,70 @@ def pb(p, x, y, label):
     p.o = o
 
 
+MAGNET = ("magnet:?xt=urn:btih:9f3c41d2a07be5c0e81f44a9b3d6c2e7a5f01b88&dn=Blender+Open+Movies"
+          "&tr=udp%3A%2F%2Ftracker.example.org%3A1337%2Fannounce&tr=https%3A%2F%2Ftracker.example.net%2Fannounce"
+          "&tr=udp%3A%2F%2Fold.example.com%3A80%2Fannounce")
+ISO = "https://releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso"
+
+
+def char_lines(s, size, width):
+    """A link has no spaces: it wraps at the field's edge, character by character, never cut with …"""
+    out, cur = [], ""
+    for ch in s:
+        if tw(cur + ch, size) * 1.08 > width and cur:
+            out.append(cur)
+            cur = ch
+        else:
+            cur += ch
+    return out + [cur]
+
+
+def link_field(p, x, y, w, label, text, trailing="paste", size=14):
+    """The approved outlined field, growing a line at a time so the whole link stays inside. Returns its height."""
+    c = p.c
+    lines = char_lines(text, size, w - 64)
+    h = 22 + 19 * len(lines)
+    p.r(x, y, w, h, c["field"], c["line"], rx=8)
+    p.r(x + 10, y - 7, tw(label, 11.5) + 8, 12, c["sheet"])
+    p.t(x + 14, y + 3, label, 11.5, c["dim"])
+    for i, ln in enumerate(lines):
+        p.t(x + 14, y + 26 + 19 * i, ln, size)
+    if trailing:
+        p.g(trailing, x + w - 26, y + 26, c["text"], 0.9)
+    return h
+
+
+def add_body(p, X, ys, link):
+    """../phone's add_sheet_body, with the Link field wrapped (it grows) instead of cut."""
+    c = p.c
+    x, w = X + 20, PW - 40
+    y = ys + 8
+    y += link_field(p, x, y, w, "Link", link) + 18
+    p.t(x + 2, y + 18, "Mirrors", 14.5)
+    p.t(x + 2, y + 37, "none · other servers with the same file", 12, c["dim"])
+    ph.button(p, X + PW - 20 - 84, y + 4, "+ Add", "outlined", w=84, h=36)
+    y += 60
+    ph.field(p, x, y, w, "Name", "ubuntu-24.04.2-desktop-amd64.iso")
+    y += 70
+    ph.field(p, x, y, w, "Save to", "Download", trailing="folder")
+    y += 70
+    p.t(x + 2, y + 24, "Connections", 14.5)
+    sx = X + PW - 20 - 132
+    p.r(sx, y + 2, 132, 36, stroke=c["line"], rx=18, sw=1.2)
+    p.g("minus", sx + 22, y + 20, c["text"], 0.8)
+    p.t(sx + 66, y + 25, "32", 15, anchor="middle", bold=True)
+    p.g("plus", sx + 110, y + 20, c["text"], 0.7)
+    y += 52
+    p.t(x + 2, y + 18, "4.0 GB, resumable", 12.5, c["dim"])
+    y += 34
+    p.l(X, y, X + PW, y, c["line"])
+    y += 12
+    ph.button(p, X + 12, y, "Cancel", "text", w=80)
+    ph.button(p, X + PW - 20 - 110 - 8 - 124, y, "Add to queue", "outlined", w=124)
+    ph.button(p, X + PW - 20 - 110, y, "Download", "filled", w=110)
+    return y + 40
+
+
 def switch(p, X, y, on):
     c = p.c
     p.r(X + PW - 64, y, 44, 24, c["acc"] if on else c["btn"], rx=12)
@@ -86,11 +150,12 @@ def open_with(c):
     ph.phone(p, X, Y, ph.cap(c, "1. A browser's Open with: Android's panel"))
     ph.browser_page(p, X, Y)
     ph.scrim(p, X, Y)
-    sh = 64 + 40 + 104 + 16 + 56
+    sh = 64 + 56 + 104 + 16 + 56
     ys = ph.sheet_top(p, X, Y + PH - ph.INSET - sh)
     p.t(X + 20, ys - 20, "Open with", 17, bold=True)
-    p.t(X + 20, ys + 2, "releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso", 12, c["dim"], maxw=PW - 40)
-    y = ys + 30
+    for i, ln in enumerate(char_lines(ISO, 12, PW - 40)):
+        p.t(X + 20, ys + 2 + 16 * i, ln, 12, c["dim"])
+    y = ys + 46
     for i, lab in enumerate(["Herb's DM", "Browser", "Files", "Other app"]):
         cx = X + 52 + i * 86
         if i == 0:
@@ -109,9 +174,9 @@ def open_with(c):
     ph.phone(p, X, Y, ph.cap(c, "2. …a file: New download over Downloads"))
     ph.downloads_tab(p, X, Y, badges=False)
     ph.scrim(p, X, Y)
-    top = Y + ph.ADD_TOP
+    top = Y + ph.ADD_TOP - 19
     ys = ph.sheet_top(p, X, top, "New download")
-    ph.add_sheet_body(p, X, ys, "https://releases.example.org/24.04/ubuntu-24.04.2-desktop-amd64.iso", badges=False)
+    add_body(p, X, ys, ISO)
     pb(p, X + 200, top + 40, "P2")
     ph.gesture_bar(p, X, Y)
     ph.save(p, "open-with")
@@ -132,7 +197,7 @@ def exact_row(p, X, y):
     p.r(X, y, PW, 1, c["line"])
     p.g("bell", X + 28, y + 26, c["red"], 0.9)
     p.t(X + 52, y + 30, "Start on time: not allowed", 15)
-    lines = wrap("Without it, Android may start the queue up to 10 minutes late while the phone is idle", 12,
+    lines = wrap("Without it, Android may start the queue up to an hour late, or only when you next open the app", 12,
                  PW - 52 - 110)
     for i, ln in enumerate(lines):
         p.t(X + 52, y + 49 + 16 * i, ln, 12, c["dim"])
@@ -176,54 +241,6 @@ def settings_scheduler(c):
     ph.phone(p, X, Y, ph.cap(c, "3. Back, once allowed: the row is gone"))
     settings_screen(p, X, Y, BEFORE + SCHED + AFTER)
     ph.save(p, "settings-scheduler")
-
-
-# ---------------------------------------------------------------- Network: Secure DNS
-
-NET = [("Logins and servers", None), ("Site logins", "4 saved, encrypted"),
-       ("Server limits", "1 server limits connections"), ("Network", None),
-       ("Only on Wi-Fi", (False, "Downloads wait while on mobile data")), ("Secure DNS", "Off"),
-       ("Browser", None), ("Search engine", "Google"), ("Text size", "100%, as the phone's")]
-
-
-def settings_network(c):
-    p = ph.new_pic(c, 3)
-    Y = PY
-    X = ph.px(0)
-    ph.phone(p, X, Y, ph.cap(c, "1. Settings ▸ Network: Secure DNS"))
-    ys, _ = settings_screen(p, X, Y, NET)
-    pb(p, X + PW - 40, ys["Secure DNS"] + 20, "P5")
-
-    X = ph.px(1)
-    ph.phone(p, X, Y, ph.cap(c, "2. Tapped: the choices"))
-    settings_screen(p, X, Y, NET)
-    ph.scrim(p, X, Y)
-    ph.dialog(p, X, Y, "Secure DNS", options=[
-        ("Off", "Names are looked up by the phone, as other apps do", True),
-        ("Cloudflare (1.1.1.1)", "", False), ("Google (8.8.8.8)", "", False), ("Quad9 (9.9.9.9)", "", False),
-        ("Custom…", "", False)], buttons=[("Cancel", "text")])
-    pb(p, X + PW - 48, Y + SB + 56 + 32, "P5")
-    ph.gesture_bar(p, X, Y)
-
-    X = ph.px(2)
-    ph.phone(p, X, Y, ph.cap(c, "3. Custom…: an address that can't be reached"))
-    settings_screen(p, X, Y, NET)
-    ph.scrim(p, X, Y)
-    dx, dw, dy = X + 24, PW - 48, Y + SB + 56 + 20
-    h = 250
-    p.r(dx, dy, dw, h, c["sheet"], rx=24)
-    p.t(dx + 24, dy + 44, "Custom secure DNS", 18, bold=True)
-    p.r(dx + 20, dy + 70, dw - 40, 52, c["field"], c["red"], rx=8, sw=2)
-    p.r(dx + 30, dy + 63, tw("Address", 11.5) + 8, 12, c["sheet"])
-    p.t(dx + 34, dy + 73, "Address", 11.5, c["red"])
-    p.t(dx + 34, dy + 102, "https://dns.example.com/dns-query", 14, maxw=dw - 68)
-    for i, ln in enumerate(wrap("Couldn't reach dns.example.com: it stays Off", 12, dw - 48)):
-        p.t(dx + 34, dy + 142 + 16 * i, ln, 12, c["red"])
-    ph.button(p, dx + dw - 20 - 80, dy + h - 60, "OK", "filled", w=80)
-    ph.button(p, dx + dw - 20 - 80 - 8 - 96, dy + h - 60, "Cancel", "text", w=96)
-    pb(p, dx + dw - 16, dy + 70, "P6")
-    ph.gesture_bar(p, X, Y)
-    ph.save(p, "settings-network")
 
 
 # ---------------------------------------------------------------- torrents
@@ -284,10 +301,9 @@ def torrent_sheet(c):
     ph.phone(p, X, Y, ph.cap(c, "1. A magnet link: details from peers"))
     ph.downloads_tab(p, X, Y, badges=False)
     ph.scrim(p, X, Y)
-    top = Y + PH - ph.INSET - 360
+    top = Y + PH - ph.INSET - 480
     ys = ph.sheet_top(p, X, top, "New download")
-    ph.field(p, X + 20, ys + 8, PW - 40, "Link", "magnet:?xt=urn:btih:9f3c41…", trailing="paste")
-    cy = ys + 120
+    cy = ys + 8 + link_field(p, X + 20, ys + 8, PW - 40, "Link", MAGNET) + 60
     p.circ(X + PW / 2, cy, 12, stroke=c["line"], sw=3)
     p.path(f"M{X + PW / 2},{cy - 12} A12 12 0 0 1 {X + PW / 2 + 12},{cy}", stroke=c["acc"], sw=3)
     p.t(X + PW / 2, cy + 40, "Getting the torrent's details from peers…", 14, anchor="middle")
@@ -328,11 +344,8 @@ def torrent_sheet(c):
 TTABS = ["Info", "Files", "Peers", "Trackers", "Options"]
 
 
-def torrent_files(c):
-    p = ph.new_pic(c, 1)
-    Y = PY
-    X = ph.px(0)
-    ph.phone(p, X, Y, ph.cap(c, "A torrent's screen ▸ Files"))
+def torrent_top(p, X, Y, sel):
+    c = p.c
     ph.status_bar(p, X, Y, notif=True)
     ph.title_row(p, X, Y, "Blender Open Movies", sub="Downloading")
     y = Y + SB + TITLE + 16
@@ -351,17 +364,92 @@ def torrent_files(c):
     tx = X + gap / 2
     for i, (n, wn) in enumerate(zip(TTABS, ws)):
         cx = tx + wn / 2
-        p.t(cx, y + 26, n, 14, c["text"] if i == 1 else c["dim"], "middle", bold=(i == 1))
-        if i == 1:
+        p.t(cx, y + 26, n, 14, c["text"] if i == sel else c["dim"], "middle", bold=(i == sel))
+        if i == sel:
             p.r(cx - tw(n, 14) / 2 - 4, y + 40, tw(n, 14) + 8, 3, c["text"], rx=1.5)
         tx += wn + gap
     p.l(X, y + 43, X + PW, y + 43, c["line"])
     y += 44
+    return y
+
+
+def torrent_files(c):
+    p = ph.new_pic(c, 2)
+    Y = PY
+    X = ph.px(0)
+    ph.phone(p, X, Y, ph.cap(c, "1. A torrent's screen ▸ Files"))
+    y = torrent_top(p, X, Y, 1)
     pb(p, X + PW - 24, y - 54, "P8")
     tree_rows(p, X, y, progress=True, row_h=56)
     ph.action_bottom(p, X, Y, ph.DETAIL_ACTIONS, tabs=ph.TABS_N + 1)
     ph.gesture_bar(p, X, Y)
+
+    X = ph.px(1)
+    ph.phone(p, X, Y, ph.cap(c, "2. ▸ Options: the speed limit, no checksum"))
+    y = torrent_top(p, X, Y, 4)
+    y += 10
+    p.t(X + 16, y + 26, "Speed limit", 15)
+    p.r(X + PW - 64, y + 12, 44, 24, c["btn"], rx=12)
+    p.circ(X + PW - 52, y + 24, 9, "#ffffff")
+    y += 46
+    ph.field(p, X + 16, y, 150, "Limit to", "10", dim_value=True, bg=c["bg"])
+    ph.field(p, X + 178, y, PW - 194, "Unit", "MB/s", trailing="down", dim_value=True, bg=c["bg"])
+    y += 76
+    for i, ln in enumerate(wrap("No checksum to set: every piece is checked against the torrent's hash as it arrives.",
+                                12.5, PW - 32)):
+        p.t(X + 16, y + 18 * i, ln, 12.5, c["dim"])
+    pb(p, X + PW - 24, y - 140, "P10")
+    ph.action_bottom(p, X, Y, ph.DETAIL_ACTIONS, tabs=ph.TABS_N + 1)
+    ph.gesture_bar(p, X, Y)
     ph.save(p, "torrent-files")
+
+
+# ---------------------------------------------------------------- an archive's password
+
+ARCH_ROWS = [("ZIP", "Photos.zip", "Unpacking · needs a password", "done", None, None)] + \
+    [r for r in ph.ROWS if r[3] != "run"][:6]
+
+
+def archive_password(c):
+    """The approved dialog (near the top, Cancel-style text button and a filled default), with a password field;
+    the keyboard open under it."""
+    p = ph.new_pic(c, 2)
+    Y = PY
+    for i, wrong in enumerate((False, True)):
+        X = ph.px(i)
+        ph.phone(p, X, Y, ph.cap(c, ("1. A finished archive asks for its password",
+                                     "2. A wrong one: asked again")[i]))
+        ph.status_bar(p, X, Y, notif=True)
+        ph.downloads_title(p, X, Y)
+        ph.main_list(p, X, Y, rows=ARCH_ROWS, badges=False)
+        ph.downloads_tab_bottom(p, X, Y)
+        ph.scrim(p, X, Y)
+        ph.keyboard(p, X, Y)
+        dx, dw, dy = X + 24, PW - 48, Y + SB + 56 + 20
+        lines = wrap("Type it to unpack the archive. Skip leaves it packed.", 14, dw - 48)
+        h = 196 + 20 * len(lines) + (22 if wrong else 0)
+        p.r(dx, dy, dw, h, c["sheet"], rx=24)
+        p.t(dx + 24, dy + 44, "Photos.zip needs a password", 18, bold=True)
+        y = dy + 60
+        for ln in lines:
+            p.t(dx + 24, y + 16, ln, 14, c["dim"])
+            y += 20
+        y += 16
+        p.r(dx + 20, y, dw - 40, 52, c["field"], c["red"] if wrong else c["acc"], rx=8, sw=2)
+        p.r(dx + 30, y - 7, tw("Password", 11.5) + 8, 12, c["sheet"])
+        p.t(dx + 34, y + 3, "Password", 11.5, c["red"] if wrong else c["acc"])
+        p.t(dx + 34, y + 32, "•••••••" if wrong else "••••", 16)
+        p.g("eye", dx + dw - 46, y + 26, c["dim"], 0.9)
+        y += 52
+        if wrong:
+            p.t(dx + 34, y + 18, "Wrong password: 2 tries left", 12, c["red"])
+            y += 22
+        y += 20
+        ph.button(p, dx + dw - 20 - 96, y, "Unpack", "filled", w=96)
+        ph.button(p, dx + dw - 20 - 96 - 8 - 80, y, "Skip", "text", w=80)
+        pb(p, dx + dw - 16, dy + 10, "P11")
+        ph.gesture_bar(p, X, Y)
+    ph.save(p, "archive-password")
 
 
 # ---------------------------------------------------------------- Files: unpacking
@@ -396,7 +484,7 @@ def settings_files(c):
 def main():
     os.makedirs(ph.OUT, exist_ok=True)
     for c in (LIGHT, DARK):
-        for f in (open_with, settings_scheduler, settings_network, torrent_sheet, torrent_files, settings_files):
+        for f in (open_with, settings_scheduler, torrent_sheet, torrent_files, archive_password, settings_files):
             f(c)
 
 
