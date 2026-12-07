@@ -67,6 +67,15 @@ Part III gets: "FTP links (§17) download as on the desktop."
 
 ---
 
+## Part II §9 Settings in pages (changed)
+
+With three new groups Settings no longer fits one column without scrolling, so it gets a segmented row of pages, as
+the Download window has (`settings-pages`): **General** (Open at login, Show a notification, Watch the clipboard,
+Check for updates) · **Downloads** · **Connections** · **Queue** (Downloads at once, the Scheduler, Failed downloads)
+· **Streamed Video** · **Browser** (Take over downloads from, the extension folder). Show a notification and Watch the
+clipboard move from Downloads to General, Downloads at once from Connections to Queue; every other row stays under
+its old group's name. The window is as tall as the page shown, and the last page shown is remembered.
+
 ## Part II §13.1 Which sites are taken over (new)
 
 Settings ▸ Browser:
@@ -123,8 +132,8 @@ Settings ▸ General:
   **Check for Updates…**. A request whose answer hasn't changed is answered "not modified" and costs nothing. Only
   the address and a User-Agent naming the app and its version are sent. A test copy (`HD_DATA_DIR` set) never checks
   by itself.
-- **Found.** A newer version (by its tag, `v0.2.40`) opens "Herb's Download Manager 0.2.40 is out" over the main
-  window: "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
+- **Found.** A newer version (by its tag, `v0.2.40`) opens the **Software Update** window (`update-available`): "Herb's Download Manager 0.2.40
+  is out", "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
   **Update** (the default). Later leaves a footer note "Version 0.2.40 is out" with **Update…** until the app quits;
   Skip This Version doesn't ask again until a newer one. A check started by hand that finds nothing says "Herb's DM
   0.2.31 is the newest version."
