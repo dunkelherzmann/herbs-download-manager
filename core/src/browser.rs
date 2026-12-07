@@ -16,13 +16,14 @@ pub const EDGE_STORE_ID: &str = "claljmehooppmcegokpkiffgknfdknao";
 /// by Edge itself, which then asks the user to turn it on.
 pub const EDGE_UPDATE_URL: &str = "https://edge.microsoft.com/extensionwebstorebase/v1/crx";
 
-const FILES: [(&str, &[u8]); 21] = [
+const FILES: [(&str, &[u8]); 22] = [
     ("manifest.json", include_bytes!("../../extension/manifest.json")),
     ("background.js", include_bytes!("../../extension/background.js")),
     ("popup.html", include_bytes!("../../extension/popup.html")),
     ("popup.js", include_bytes!("../../extension/popup.js")),
     ("popup.css", include_bytes!("../../extension/popup.css")),
     ("naming.js", include_bytes!("../../extension/naming.js")),
+    ("words.js", include_bytes!("../../extension/words.js")),
     ("content.js", include_bytes!("../../extension/content.js")),
     ("content-main.js", include_bytes!("../../extension/content-main.js")),
     ("youtube.js", include_bytes!("../../extension/youtube.js")),
