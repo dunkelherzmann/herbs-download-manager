@@ -2,6 +2,9 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Links dropped on the Add Links window itself aren't taken on the Mac and Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Add Links is a window of its own there, and only the main window has a drop target, so a link dropped on Add Links does nothing; dropped on the main window it joins Add Links' list, as §5.3 says. Fixed: every window of the app gets the same drop target as it opens (`drop_target::cover_windows`); on the Mac, text dropped on Add Links joined its list in a live test.
+- [ ] **Links dropped on the Add Links window itself aren't taken on the Mac and Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Add Links is a window of its own there, and only the main window has a drop target, so a link dropped on Add Links does nothing; dropped on the main window it joins Add Links' list, as §5.3 says. Fixed: every window of the app gets the same drop target as it opens (`drop_target::cover_windows`); on the Mac, text dropped on Add Links joined its list in a live test; on Windows, selected text from Edge and a file
+  from Explorer dropped on Add Links joined its list, with the window dimmed and "Drop links to add them" while dragged.
   - [x] Mac
+  - [x] Windows
+- [ ] **Quit leaves the app running while Add Links or New Download is open on Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Ctrl+Q closes the main window, but an open Add Links or New Download window stays on screen, no longer drawn, and the process keeps running until it is ended in Task Manager. The installed 0.2.389 does the same, so it predates this branch. Fix: Quit closes every window of the app before the main one (or ends the process once the main window closes), with a test; check the Mac and Linux too.
   - [ ] Windows
