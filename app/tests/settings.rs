@@ -9,9 +9,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotResults};
 use hd_core::manager::Manager;
 use hd_core::scratch::Scratch;
-use hd_core::settings::WhenFileExists;
+use hd_core::settings::{TakeoverMode, WhenFileExists};
 use hdm_app::text::settings as t;
-use hdm_app::windows::settings::SettingsWindow;
+use hdm_app::windows::settings::{Login, Page, SettingsWindow};
 
 /// The window on its own, as its viewport draws it.
 struct Alone {
@@ -54,8 +54,22 @@ fn manager(name: &str) -> Engine {
     Engine { manager, _root: root }
 }
 
+/// Open at login as a test sees it: allowed or not, and a switch that only records what it was asked.
+static LOGIN_ASKED: std::sync::Mutex<Vec<bool>> = std::sync::Mutex::new(Vec::new());
+fn login(allowed: bool) -> Login {
+    Login { allowed, on: false, set: |on| {
+        LOGIN_ASKED.lock().unwrap().push(on);
+        Ok(())
+    } }
+}
+
 fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
-    let window = SettingsWindow::new(manager.clone(), std::env::temp_dir().join("hdm-app-settings-ext"));
+    alone_with(manager, theme, true, Page::General)
+}
+
+fn alone_with(manager: &Manager, theme: Theme, allowed: bool, page: Page) -> Harness<'static, Alone> {
+    let mut window = SettingsWindow::with_login(manager.clone(), std::env::temp_dir().join("hdm-app-settings-ext"), login(allowed));
+    window.page = page;
     let builder = Harness::builder()
         .with_size(hdm_app::windows::settings::SIZE)
         .with_pixels_per_point(2.0)
@@ -67,20 +81,28 @@ fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
     let builder = builder.wgpu();
     let mut h = builder.build_eframe(|_| Alone { window, overflow: 0.0 });
     h.run_steps(3);
-    // As the app does: a system whose text runs taller gets a taller window, once.
-    let overflow = h.state().overflow;
-    if overflow > 0.5 {
-        h.set_size(hdm_app::windows::settings::SIZE + egui::vec2(0.0, overflow.ceil()));
-        h.run_steps(3);
-    }
+    fit(&mut h);
     h
 }
 
-fn both(name: &str, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'_, Alone>)) {
+/// As the app does: the window as tall as the page shown.
+fn fit(h: &mut Harness<'_, Alone>) {
+    let size = h.state().window.size();
+    h.set_size(size);
+    h.run_steps(3);
+    let overflow = h.state().overflow;
+    if overflow > 0.5 {
+        h.set_size(size + egui::vec2(0.0, overflow.ceil()));
+        h.run_steps(3);
+    }
+}
+
+fn both(name: &str, results: &mut SnapshotResults, page: Page, allowed: bool, setup: impl Fn(&mut Harness<'_, Alone>)) {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let m = manager(&format!("{name}-{suffix}"));
-        let mut h = alone(&m, theme);
+        let mut h = alone_with(&m, theme, allowed, page);
         setup(&mut h);
+        fit(&mut h);
         {
             let name = format!("settings/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
@@ -93,30 +115,151 @@ fn both(name: &str, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'
     }
 }
 
+fn click(h: &mut Harness<'_, Alone>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(2);
+}
+
+fn page(h: &mut Harness<'_, Alone>, page: Page) {
+    h.get_by_role_and_label(Role::Tab, page.title()).click();
+    h.run_steps(3);
+}
+
 #[test]
-fn settings_are_pictured_in_light_and_dark() {
+fn every_page_is_pictured_in_light_and_dark() {
     let mut results = SnapshotResults::new();
-    both("settings", &mut results, |_| {});
-    both("hover_clipboard", &mut results, |h| {
+    for (name, p) in [
+        ("general", Page::General),
+        ("downloads", Page::Downloads),
+        ("connections", Page::Connections),
+        ("queue", Page::Queue),
+        ("streams", Page::Streams),
+        ("browser_empty", Page::Browser),
+    ] {
+        both(name, &mut results, p, true, |_| {});
+    }
+    both("general_test_copy", &mut results, Page::General, false, |_| {});
+    both("general_checking", &mut results, Page::General, true, |h| {
+        h.state_mut().window.checking = true;
+        // The spinner's arc grows with the clock's sine: start it where the arc is long, not a dot.
+        h.input_mut().time = Some(1.0);
+        h.run_steps(2);
+    });
+    both("queue_retry_on", &mut results, Page::Queue, true, |h| click(h, t::RETRY_FAILED));
+    both("browser", &mut results, Page::Browser, true, |h| {
+        let w = &mut h.state_mut().window;
+        w.s.takeover.sites = vec!["example.com".into(), "files.example.org".into(), "video.example.net".into()];
+        h.run_steps(2);
+        h.get_by_label("example.com").click();
+        h.run_steps(2);
+    });
+    both("browser_add", &mut results, Page::Browser, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Take over downloads from").click();
+        h.run_steps(2);
+        h.get_by_label(t::ONLY_THESE).click();
+        h.run_steps(2);
+        h.get_by_label(t::ADD_SITE).click();
+        h.run_steps(2);
+        h.get_by_label(t::SITE_FIELD).type_text("not a site");
+        h.run_steps(2);
+    });
+    both("browser_typing", &mut results, Page::Browser, true, |h| {
+        let w = &mut h.state_mut().window;
+        w.s.takeover.sites = vec!["example.com".into(), "video.example.net".into()];
+        h.run_steps(2);
+        h.get_by_label(t::ADD_SITE).click();
+        h.run_steps(2);
+        h.get_by_label(t::SITE_FIELD).type_text("files.exam");
+        h.run_steps(2);
+    });
+    both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD).hover();
         h.run_steps(4);
     });
 }
 
+/// Points at a control and waits for its hover text.
+fn hover(h: &mut Harness<'_, Alone>, role: Option<Role>, label: &str) {
+    match role {
+        Some(role) => h.get_by_role_and_label(role, label).hover(),
+        None => h.get_by_label(label).hover(),
+    }
+    h.run_steps(4);
+}
+
 #[test]
-fn every_group_and_row_is_there_with_its_hover_text() {
+fn every_new_control_explains_itself_in_its_hover() {
+    let mut results = SnapshotResults::new();
+    let general: [(&str, Option<Role>, &str); 4] = [
+        ("hover_open_at_login", None, t::OPEN_AT_LOGIN),
+        ("hover_check_updates", None, t::CHECK_UPDATES),
+        ("hover_check_now", Some(Role::Button), t::CHECK_NOW),
+        ("hover_page_general", Some(Role::Tab), "General"),
+    ];
+    for (name, role, label) in general {
+        both(name, &mut results, Page::General, true, |h| hover(h, role, label));
+    }
+    for page in [Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser] {
+        let name = format!("hover_page_{}", page.title().to_lowercase().replace(' ', "_"));
+        both(&name, &mut results, Page::General, true, |h| hover(h, Some(Role::Tab), page.title()));
+    }
+    both("hover_open_at_login_test_copy", &mut results, Page::General, false, |h| hover(h, None, t::OPEN_AT_LOGIN));
+    let queue: [(&str, Option<Role>, &str); 3] = [
+        ("hover_retry", None, t::RETRY_FAILED),
+        ("hover_retry_up_to_dimmed", Some(Role::ComboBox), t::RETRY_UP_TO.trim_end_matches(':')),
+        ("hover_wait_dimmed", Some(Role::ComboBox), t::RETRY_WAIT.trim_end_matches(':')),
+    ];
+    for (name, role, label) in queue {
+        both(name, &mut results, Page::Queue, true, |h| hover(h, role, label));
+    }
+    let browser: [(&str, Option<Role>, &str); 3] = [
+        ("hover_add_site", Some(Role::Button), t::ADD_SITE),
+        ("hover_remove_site_dimmed", Some(Role::Button), t::REMOVE_SITE),
+        ("hover_take_over", Some(Role::ComboBox), t::TAKE_OVER.trim_end_matches(':')),
+    ];
+    for (name, role, label) in browser {
+        both(name, &mut results, Page::Browser, true, |h| hover(h, role, label));
+    }
+}
+
+#[test]
+fn the_six_pages_are_in_their_row_and_each_shows_its_rows() {
     let m = manager("rows");
-    let h = alone(&m, Theme::Light);
-    for heading in [t::DOWNLOADS, t::CONNECTIONS, t::SCHEDULER, t::STREAMS, t::BROWSER] {
-        h.get_by_label(heading);
+    let mut h = alone(&m, Theme::Light);
+    let pages: Vec<(Page, Vec<&str>)> = vec![
+        (Page::General, vec![t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::NOT_CHECKED]),
+        (Page::Downloads, vec![t::SAVE_TO, t::WHEN_EXISTS, t::SERVER_DATE, t::CHECKSUM_FILES, "~/Downloads"]),
+        (Page::Connections, vec![t::PER_DOWNLOAD, t::PER_SERVER, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS]),
+        (Page::Queue, vec![t::AT_ONCE, t::SCHEDULER, t::ON, t::WHEN_DONE, t::FAILED, t::RETRY_FAILED, t::RETRY_UP_TO, t::RETRY_WAIT]),
+        (Page::Streams, vec![t::QUALITY, t::SOUND, t::SUBTITLES]),
+        (Page::Browser, vec![t::TAKE_OVER, t::NO_SITES_ALL, t::SITES_HELP, t::EXTENSION]),
+    ];
+    for (p, labels) in pages {
+        page(&mut h, p);
+        for label in labels {
+            h.get_by_label(label);
+        }
+        assert!(h.query_by_label(t::AT_ONCE).is_some() == (p == Page::Queue), "Simultaneous downloads only on Queue");
+        assert!(h.query_by_label(t::NOTIFY).is_some() == (p == Page::General), "the notification row only on General");
     }
-    for label in [t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER, t::AT_ONCE, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::ON, t::WHEN_DONE, t::QUALITY, t::SOUND, t::SUBTITLES, t::EXTENSION] {
-        h.get_by_label(label);
-    }
-    h.get_by_label("~/Downloads");
     for day in t::DAYS {
+        page(&mut h, Page::Queue);
         h.get_by_label(day);
     }
+}
+
+#[test]
+fn the_window_is_as_tall_as_the_page_shown() {
+    let m = manager("heights");
+    let mut h = alone(&m, Theme::Light);
+    let mut heights = Vec::new();
+    for p in Page::ALL {
+        page(&mut h, p);
+        heights.push((p, h.state().window.size().y));
+    }
+    let of = |p: Page| heights.iter().find(|(q, _)| *q == p).unwrap().1;
+    assert!(of(Page::Streams) < of(Page::Queue) - 100.0, "{heights:?}");
+    assert!(of(Page::Queue) <= hdm_app::windows::settings::SIZE.y + 40.0, "the tallest page fits SIZE: {heights:?}");
 }
 
 #[test]
@@ -124,18 +267,140 @@ fn a_tick_is_saved_at_once() {
     let m = manager("tick");
     let before = m.settings().notify_when_finished;
     let mut h = alone(&m, Theme::Light);
-    h.get_by_label(t::NOTIFY).click();
-    h.run_steps(2);
+    click(&mut h, t::NOTIFY);
     assert_eq!(m.settings().notify_when_finished, !before);
-    h.get_by_label(t::WATCH_CLIPBOARD).click();
-    h.run_steps(2);
+    click(&mut h, t::WATCH_CLIPBOARD);
     assert!(m.settings().watch_clipboard);
+    click(&mut h, t::CHECK_UPDATES);
+    assert!(!m.settings().updates.check, "on by default, off once clicked");
+}
+
+#[test]
+fn open_at_login_asks_the_system_and_is_dimmed_in_a_test_copy() {
+    let m = manager("login");
+    let mut h = alone(&m, Theme::Light);
+    click(&mut h, t::OPEN_AT_LOGIN);
+    // The switch runs on a thread of its own (the Flatpak's portal may ask first): wait for its answer, not a frame count.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !(LOGIN_ASKED.lock().unwrap().last() == Some(&true) && !h.get_by_label(t::OPEN_AT_LOGIN).accesskit_node().is_disabled()) {
+        assert!(std::time::Instant::now() < deadline, "open at login was not answered: asked {:?}", LOGIN_ASKED.lock().unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+    }
+    assert!(m.settings().open_at_login);
+    let test_copy = alone_with(&m, Theme::Light, false, Page::General);
+    assert!(test_copy.get_by_label(t::OPEN_AT_LOGIN).accesskit_node().is_disabled());
+}
+
+#[test]
+fn check_now_is_handed_to_the_main_window_and_dimmed_while_it_checks() {
+    let m = manager("check");
+    let mut h = alone(&m, Theme::Light);
+    h.get_by_role_and_label(Role::Button, t::CHECK_NOW).click();
+    h.run_steps(2);
+    assert!(h.state_mut().window.take_check_now());
+    assert!(!h.state_mut().window.take_check_now(), "taken once");
+    h.state_mut().window.checking = true;
+    h.run_steps(2);
+    assert!(h.get_by_role_and_label(Role::Button, t::CHECK_NOW).accesskit_node().is_disabled());
+    h.get_by_label(t::CHECKING);
+}
+
+#[test]
+fn a_check_answered_while_settings_is_open_shows_and_is_kept_by_its_next_change() {
+    let m = manager("answered");
+    let mut h = alone(&m, Theme::Light);
+    h.get_by_label(t::NOT_CHECKED);
+    // The Software Update window notes its answer in the engine's settings while Settings is open.
+    let now = chrono::Utc::now().timestamp();
+    let updates = hd_core::settings::Updates { last_checked: Some(now), etag: Some("\"abc\"".into()), skipped: Some("0.2.40".into()), ..m.settings().updates };
+    m.set_settings(hd_core::settings::Settings { updates, ..m.settings() });
+    h.run_steps(2);
+    assert!(h.query_by_label(t::NOT_CHECKED).is_none(), "the line says when it was checked");
+    click(&mut h, t::NOTIFY);
+    let kept = m.settings().updates;
+    assert_eq!((kept.last_checked, kept.etag.as_deref(), kept.skipped.as_deref()), (Some(now), Some("\"abc\""), Some("0.2.40")));
+}
+
+/// The window as the main window holds it: Check Now asks the main window to check, and Settings stays open.
+struct Held {
+    open: hdm_app::windows::Open,
+    actions: Vec<hdm_app::windows::Action>,
+}
+
+impl eframe::App for Held {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(a) = self.open.ui(ui) {
+            self.actions.push(a);
+        }
+    }
+}
+
+#[test]
+fn check_now_asks_the_main_window_to_check_and_settings_stays_open() {
+    let m = manager("check-held");
+    let window = SettingsWindow::with_login(m.manager.clone(), std::env::temp_dir().join("hdm-app-settings-ext"), login(true));
+    let open = hdm_app::windows::Open::new(hdm_app::windows::Kind::Settings(window));
+    let mut h = Harness::builder().with_size(hdm_app::windows::settings::SIZE).build_eframe(|_| Held { open, actions: Vec::new() });
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, t::CHECK_NOW).click();
+    h.run_steps(2);
+    let actions = &h.state().actions;
+    assert!(matches!(actions.as_slice(), [hdm_app::windows::Action::CheckForUpdates]), "{actions:?}");
+    assert!(!actions[0].closes(), "Settings stays open while the main window checks");
+}
+
+#[test]
+fn retry_failed_downloads_saves_and_dims_its_pickers_while_off() {
+    let m = manager("retry");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Queue);
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Retry up to").accesskit_node().is_disabled(), "off by default");
+    click(&mut h, t::RETRY_FAILED);
+    assert!(m.settings().schedule.retry.on);
+    h.get_by_role_and_label(Role::ComboBox, "Wait between retries").click();
+    h.run_steps(2);
+    h.get_by_label("15 minutes").click();
+    h.run_steps(2);
+    assert_eq!(m.settings().schedule.retry.wait_minutes, 15);
+}
+
+#[test]
+fn a_site_is_typed_in_place_kept_as_its_site_and_removed_with_minus() {
+    let m = manager("sites");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
+    assert!(h.get_by_label(t::REMOVE_SITE).accesskit_node().is_disabled(), "nothing selected");
+    click(&mut h, t::ADD_SITE);
+    h.get_by_label(t::SITE_FIELD).type_text("nope");
+    h.run_steps(2);
+    h.get_by_label(t::NOT_A_SITE);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert!(m.settings().takeover.sites.is_empty(), "not a site: not kept");
+    h.get_by_label(t::SITE_FIELD).type_text(".example.com/a/b");
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(m.settings().takeover.sites, ["nope.example.com"]);
+    assert!(!h.get_by_label(t::REMOVE_SITE).accesskit_node().is_disabled(), "the new site is selected");
+    click(&mut h, t::REMOVE_SITE);
+    assert!(m.settings().takeover.sites.is_empty());
+}
+
+#[test]
+fn only_these_sites_is_chosen_from_its_menu() {
+    let m = manager("only");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
+    h.get_by_role_and_label(Role::ComboBox, "Take over downloads from").click();
+    h.run_steps(2);
+    click(&mut h, t::ONLY_THESE);
+    assert_eq!(m.settings().takeover.mode, TakeoverMode::Only);
+    h.get_by_label(t::NO_SITES_ONLY);
 }
 
 #[test]
 fn keep_both_is_chosen_from_its_menu() {
     let m = manager("exists");
-    let mut h = alone(&m, Theme::Light);
+    let mut h = alone_with(&m, Theme::Light, true, Page::Downloads);
     h.get_by_role_and_label(Role::ComboBox, "When a file exists").click();
     h.run_steps(2);
     h.get_by_label(t::EXISTS_KEEP_BOTH).click();
@@ -146,7 +411,7 @@ fn keep_both_is_chosen_from_its_menu() {
 #[test]
 fn limit_to_saves_500_kb_a_second_and_untick_takes_it_away() {
     let m = manager("limit");
-    let mut h = alone(&m, Theme::Light);
+    let mut h = alone_with(&m, Theme::Light, true, Page::Connections);
     assert!(h.get_by_label(t::LIMIT_FIELD).accesskit_node().is_disabled(), "dimmed until ticked");
     h.get_by_label(t::LIMIT_TO).click();
     h.run_steps(2);
@@ -159,7 +424,7 @@ fn limit_to_saves_500_kb_a_second_and_untick_takes_it_away() {
 #[test]
 fn a_start_time_is_saved_once_ticked_and_typed() {
     let m = manager("start");
-    let mut h = alone(&m, Theme::Light);
+    let mut h = alone_with(&m, Theme::Light, true, Page::Queue);
     h.get_by_label(t::START_AT).click();
     h.run_steps(2);
     assert_eq!(m.settings().schedule.start, Some(60), "the 01:00 shown");
@@ -177,8 +442,7 @@ fn a_start_time_is_saved_once_ticked_and_typed() {
 #[test]
 fn forget_is_dimmed_with_no_server_limits() {
     let m = manager("forget");
-    let h = alone(&m, Theme::Light);
+    let h = alone_with(&m, Theme::Light, true, Page::Connections);
     assert!(h.get_by_role_and_label(Role::Button, t::FORGET).accesskit_node().is_disabled());
     h.get_by_label("No server has limited connections");
 }
-
