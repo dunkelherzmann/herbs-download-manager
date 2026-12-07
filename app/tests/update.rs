@@ -405,6 +405,22 @@ fn harness(theme: Theme, updater: Updater, store: Arc<FakeStore>) -> Harness<'st
     h
 }
 
+/// The pointer resting on a button, its hover text shown.
+fn hover(results: &mut SnapshotResults, h: &mut Harness<'static, Alone>, button: &str, name: &str, suffix: &str) {
+    h.get_by_role_and_label(Role::Button, button).hover();
+    h.run_steps(4);
+    picture(results, h, name, suffix);
+}
+
+/// An update's progress: `done` of 38.0 MB, at `step`.
+fn at(done: u64, step: u8) -> Arc<Progress> {
+    let progress = Arc::new(Progress::default());
+    progress.done.store(done, std::sync::atomic::Ordering::Relaxed);
+    progress.total.store(38_000_000, std::sync::atomic::Ordering::Relaxed);
+    progress.step.store(step, std::sync::atomic::Ordering::Relaxed);
+    progress
+}
+
 fn updater(install: Install, state: State) -> Updater {
     let mut u = Updater::with(install, "0.2.31", "http://unused");
     u.state = state;
@@ -425,7 +441,7 @@ fn picture(results: &mut SnapshotResults, h: &mut Harness<'static, Alone>, name:
     let name = format!("update/{name}_{}_{suffix}", common::SYSTEM);
     h.snapshot(&name);
     common::check_controls(h, &name);
-    if !alert {
+    if !alert && !name.contains("hover") {
         common::assert_no_overlaps(h, &name);
     }
     results.extend(h.take_snapshot_results());
@@ -442,36 +458,60 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         h.get_by_label("You have 0.2.31.");
         h.get_by_label("\u{2022} Open at login");
         h.get_by_role_and_label(Role::Button, t::UPDATE);
+        hover(&mut results, &mut h, t::SKIP, "hover_skip", suffix);
+        let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
+        hover(&mut results, &mut h, t::UPDATE, "hover_update", suffix);
 
         let mut h = harness(theme, updater(Install::Flatpak, State::Available(sample_release())), store.clone());
         picture(&mut results, &mut h, "flatpak", suffix);
         h.get_by_role_and_label(Role::Button, t::DOWNLOAD);
         assert!(h.query_by_label(t::UPDATE).is_none(), "the Flatpak downloads, it doesn't update");
+        hover(&mut results, &mut h, t::DOWNLOAD, "hover_download", suffix);
 
         let mut h = harness(theme, updater(own_kind(), State::AskPause(sample_release())), store.clone());
         picture(&mut results, &mut h, "pause", suffix);
         h.get_by_label(t::PAUSE_ASK);
         h.get_by_role_and_label(Role::Button, t::PAUSE_AND_UPDATE);
+        hover(&mut results, &mut h, t::PAUSE_AND_UPDATE, "hover_pause", suffix);
 
-        let progress = Arc::new(Progress::default());
-        progress.done.store(12_400_000, std::sync::atomic::Ordering::Relaxed);
-        progress.total.store(38_000_000, std::sync::atomic::Ordering::Relaxed);
-        let mut h = harness(theme, updater(own_kind(), State::Updating { release: sample_release(), progress }), store.clone());
+        let mut h = harness(theme, updater(own_kind(), State::Updating { release: sample_release(), progress: at(12_400_000, 0) }), store.clone());
         picture(&mut results, &mut h, "progress", suffix);
-        h.get_by_label("12.4 MB of 38.0 MB");
+        h.get_by_label("12.4 of 38.0 MB");
         h.get_by_label(t::STEP_CHECKING);
         h.get_by_label(t::STEP_RESTARTING);
+        hover(&mut results, &mut h, t::CANCEL, "hover_cancel", suffix);
 
-        let failed = State::Failed { release: sample_release(), heading: t::NOT_CHECKED.into(), body: t::MISMATCH.into(), page: true };
+        let checking = State::Updating { release: sample_release(), progress: at(38_000_000, hdm_app::update::STEP_CHECKING) };
+        let mut h = harness(theme, updater(own_kind(), checking), store.clone());
+        picture(&mut results, &mut h, "checking", suffix);
+        h.get_by_label("38.0 of 38.0 MB");
+
+        let failed = State::Failed {
+            release: sample_release(),
+            progress: at(38_000_000, hdm_app::update::STEP_CHECKING),
+            heading: t::NOT_CHECKED.into(),
+            body: t::MISMATCH.into(),
+            page: true,
+        };
         let mut h = harness(theme, updater(own_kind(), failed), store.clone());
         picture(&mut results, &mut h, "mismatch", suffix);
         h.get_by_label(t::MISMATCH);
         h.get_by_role_and_label(Role::Button, t::SHOW_PAGE);
 
-        let handed = State::HandedOver { release: sample_release(), file: PathBuf::from("/tmp/x") };
-        let mut h = harness(theme, updater(Install::Flatpak, handed), store.clone());
+        let handed = || State::HandedOver { release: sample_release(), progress: at(38_000_000, hdm_app::update::STEP_REPLACING), file: PathBuf::from("/tmp/x") };
+        let mut h = harness(theme, updater(Install::Flatpak, handed()), store.clone());
         picture(&mut results, &mut h, "flatpak_done", suffix);
         h.get_by_label(t::OPEN_FROM_DOWNLOADS);
+        let show = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+        hover(&mut results, &mut h, show, "hover_show", suffix);
+
+        // A Mac copy opened where the browser saved it.
+        if cfg!(target_os = "macos") {
+            let moved = Install::CantReplace { at: PathBuf::from("/private/var/folders/x/AppTranslocation/y/d/Herb\u{2019}s DM.app") };
+            let mut h = harness(theme, updater(moved, handed()), store.clone());
+            picture(&mut results, &mut h, "cant_replace", suffix);
+            h.get_by_label(&t::MOVE_TO_APPLICATIONS.replace("{version}", "0.2.40"));
+        }
 
         let mut h = harness(theme, updater(own_kind(), State::UpToDate), store.clone());
         picture(&mut results, &mut h, "none", suffix);

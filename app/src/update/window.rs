@@ -18,11 +18,13 @@ use crate::work::Job;
 use crate::{system::System, theme};
 
 /// The window's size while it offers a version.
-pub const SIZE: egui::Vec2 = vec2(540.0, 420.0);
+pub const SIZE: egui::Vec2 = vec2(540.0, 428.0);
 /// Its size while it updates.
 pub const PROGRESS_SIZE: egui::Vec2 = vec2(440.0, 260.0);
 /// Its size for a check's answer.
 pub const ANSWER_SIZE: egui::Vec2 = vec2(420.0, 180.0);
+/// How far below the window's top its alerts sit: just under the title bar, over the icon.
+const ALERT_TOP: f32 = 8.0;
 
 /// What the window asks of the main window.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,9 +51,9 @@ pub enum State {
     /// Downloading, checking, replacing, restarting (update-progress).
     Updating { release: Release, progress: Arc<Progress> },
     /// The update stopped: the alert over the steps says why.
-    Failed { release: Release, heading: String, body: String, page: bool },
+    Failed { release: Release, progress: Arc<Progress>, heading: String, body: String, page: bool },
     /// Checked and left in Downloads (update-cant-replace).
-    HandedOver { release: Release, file: PathBuf },
+    HandedOver { release: Release, progress: Arc<Progress>, file: PathBuf },
 }
 
 /// How an update ended.
@@ -202,14 +204,14 @@ impl Updater {
     }
 
     fn finished(&mut self, done: Result<Outcome, Failure>) -> Option<UpdateAction> {
-        let State::Updating { release, .. } = std::mem::replace(&mut self.state, State::Closed) else { return None };
+        let State::Updating { release, progress } = std::mem::replace(&mut self.state, State::Closed) else { return None };
         match done {
             Ok(Outcome::Restart) => return Some(UpdateAction::Quit),
-            Ok(Outcome::HandedOver(file)) => self.state = State::HandedOver { release, file },
+            Ok(Outcome::HandedOver(file)) => self.state = State::HandedOver { release, progress, file },
             Err(Failure::Cancelled) => self.state = State::Available(release),
             Err(failure) => {
                 let (heading, body, page) = failure_words(&failure, &self.install.file_name(&release.version));
-                self.state = State::Failed { release, heading, body, page };
+                self.state = State::Failed { release, progress, heading, body, page };
             }
         }
         self.focus = true;
@@ -316,7 +318,7 @@ impl Updater {
             State::AskPause(release) => {
                 offer(ui, &release, &self.current, &self.install, true);
                 let buttons = [(t::CANCEL, t::PAUSE_CANCEL_HOVER, Style::Default), (t::PAUSE_AND_UPDATE, t::PAUSE_AND_UPDATE_HOVER, Style::Plain)];
-                match widgets::alert(&ctx, t::PAUSE_ASK, t::PAUSE_BODY, &buttons, 0, Some(0), |_| {}) {
+                match widgets::alert_at(&ctx, ALERT_TOP, t::PAUSE_ASK, t::PAUSE_BODY, &buttons, 0, Some(0)) {
                     Some(1) => self.update(&ctx, store, release, true),
                     Some(_) => self.state = State::Available(release),
                     None => self.state = State::AskPause(release),
@@ -328,33 +330,33 @@ impl Updater {
                 }
                 self.state = State::Updating { release, progress };
             }
-            State::Failed { release, heading, body, page } => {
-                steps(ui, &release, &Progress::default(), &self.install);
+            State::Failed { release, progress, heading, body, page } => {
+                steps(ui, &release, &progress, &self.install);
                 let show_hover = fill(t::SHOW_PAGE_HOVER, &[("version", &release.version)]);
                 let mut buttons = vec![(t::OK, t::ALERT_OK_HOVER, Style::Default)];
                 if page {
                     buttons.insert(0, (t::SHOW_PAGE, show_hover.as_str(), Style::Plain));
                 }
                 let ok = buttons.len() - 1;
-                match widgets::alert(&ctx, &heading, &body, &buttons, ok, Some(ok), |_| {}) {
+                match widgets::alert_at(&ctx, ALERT_TOP, &heading, &body, &buttons, ok, Some(ok)) {
                     Some(i) if i == ok => {}
                     Some(_) => {
                         let _ = open::that_detached(&release.page);
                     }
-                    None => self.state = State::Failed { release, heading, body, page },
+                    None => self.state = State::Failed { release, progress, heading, body, page },
                 }
             }
-            State::HandedOver { release, file } => {
-                steps(ui, &release, &Progress::default(), &self.install);
+            State::HandedOver { release, progress, file } => {
+                steps(ui, &release, &progress, &self.install);
                 let heading = fill(t::DOWNLOADED, &[("version", &release.version)]);
                 let body = self.install.what_to_do(&release.version);
                 let show = System::CURRENT.show_in_folder();
                 let show_hover = fill(t::SHOW_HOVER, &[("version", &release.version)]);
                 let buttons = [(t::OK, t::DONE_OK_HOVER, Style::Plain), (show, show_hover.as_str(), Style::Default)];
-                match widgets::alert(&ctx, &heading, &body, &buttons, 1, Some(0), |_| {}) {
+                match widgets::alert_at(&ctx, ALERT_TOP, &heading, &body, &buttons, 1, Some(0)) {
                     Some(1) => crate::main_window::reveal(&file),
                     Some(_) => {}
-                    None => self.state = State::HandedOver { release, file },
+                    None => self.state = State::HandedOver { release, progress, file },
                 }
             }
         }
@@ -368,6 +370,7 @@ fn run(install: &Install, release: &Release, progress: Arc<Progress>) -> Result<
     let client = hd_core::http::client();
     let file = super::block_on(super::download(&client, release, &name, &folder, progress.clone()))?;
     if !install.replaces_itself() {
+        progress.step.store(super::STEP_REPLACING, Ordering::Relaxed); // both steps done
         return replace::hand_over(&file).map(Outcome::HandedOver).map_err(Failure::Other);
     }
     if progress.cancel.load(Ordering::Relaxed) {
@@ -482,8 +485,7 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install)
                 let heading = if install.replaces_itself() { fill(t::UPDATING, &v) } else { fill(t::DOWNLOADING_TO, &v) };
                 ui.label(theme::bold(RichText::new(heading).size(14.5)));
                 let total = if total > 0 { total } else { release.asset(&install.file_name(&release.version)).map_or(0, |a| a.size) };
-                let sizes = [("done", hd_core::format::bytes(done)), ("total", hd_core::format::bytes(total))];
-                ui.label(RichText::new(fill(t::SIZE_OF, &[("done", &sizes[0].1), ("total", &sizes[1].1)])).color(p.secondary));
+                ui.label(RichText::new(size_of(done, total)).color(p.secondary));
                 let fraction = if total > 0 { done as f32 / total as f32 } else { 0.0 };
                 let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), egui::Sense::hover());
                 ui.painter().rect_filled(bar, 3.0, p.separator);
@@ -506,6 +508,17 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install)
         });
     });
     cancel
+}
+
+/// "12.4 of 38.0 MB": the unit once when both sizes share it.
+fn size_of(done: u64, total: u64) -> String {
+    let (done, total) = (hd_core::format::bytes(done), hd_core::format::bytes(total));
+    let unit = |s: &str| s.rsplit_once(' ').map(|(_, u)| u.to_string());
+    let done = match (done.rsplit_once(' '), unit(&total)) {
+        (Some((number, u)), Some(tu)) if u == tu => number.to_string(),
+        _ => done,
+    };
+    fill(t::SIZE_OF, &[("done", &done), ("total", &total)])
 }
 
 /// One step: ✓ once done, the accent's dot and bold while under way, a ring before.
