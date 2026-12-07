@@ -233,6 +233,30 @@ fn a_fed_mp3_sound_is_saved_as_mp3_beside_an_earlier_one() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// A fed AAC sound with MP3 chosen is made an MP3, as a stream the app fetches itself is (§15.9): YouTube's sound
+/// on Android comes through the page, and was saved as AAC under the `.mp3` name (BrowseTest's "an MP3 at its start").
+#[test]
+fn a_fed_aac_sound_with_mp3_chosen_is_made_an_mp3() {
+    let dir = common::Scratch::new("feed-aac-mp3");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let m = Manager::open(&dir).unwrap();
+    let audio = std::fs::read(fixtures().join("dash-ondemand/audio.mp4")).unwrap();
+    let choice = hd_core::media::StreamChoice { mp3: true, ..Default::default() };
+    let id = m.add(NewDownload { url: feed::link("feed-aac-mp3-1", None), folder: dir.join("files"), name: Some("Song.m4a".into()), stream: true, start: true, choice: Some(choice), ..NewDownload::default() });
+    let (init, ps) = pieces(&audio);
+    put("feed-aac-mp3-1", 1, true, &init);
+    for p in &ps {
+        put("feed-aac-mp3-1", 1, false, p);
+    }
+    feed::end("feed-aac-mp3-1", None).unwrap();
+    assert_eq!(wait(&m, id, |s| matches!(s, Status::Finished | Status::Failed(_))), Status::Finished);
+    let path = m.rows().into_iter().find(|r| r.id == id).unwrap().path.unwrap();
+    assert_eq!(path.file_name().unwrap(), "Song.mp3");
+    assert!(hd_core::media::mp3::is_mp3(&path), "an MP3, not the AAC it came as: starts {:02x?}", &std::fs::read(&path).unwrap()[..8]);
+    assert!(std::fs::read_dir(dir.join("files")).unwrap().flatten().all(|e| e.file_name() == "Song.mp3"), "nothing left beside it");
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 /// Paused before its engine began, a fed download has no feed yet: the browser is told to stop at once, not to wait
 /// (it would keep offering pieces for a minute).
 #[tokio::test(flavor = "multi_thread")]
