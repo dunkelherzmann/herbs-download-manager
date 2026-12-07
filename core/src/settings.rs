@@ -158,10 +158,17 @@ pub(crate) fn write_kept(dir: &Path, name: &str, bytes: &[u8], keep: bool) -> st
         f.write_all(bytes)?;
         f.sync_all()?;
     }
-    if keep && path.exists() {
+    // A damaged file left in place (copied aside, `read_kept`) is replaced without becoming the kept copy: the good
+    // copy it was read from stays in `.bak`.
+    let left_in_place = || LEFT_IN_PLACE.lock().unwrap_or_else(|e| e.into_inner());
+    let damaged = left_in_place().contains(&path);
+    if keep && !damaged && path.exists() {
         std::fs::rename(&path, dir.join(format!("{name}.bak")))?;
     }
     std::fs::rename(&tmp, &path)?;
+    if damaged {
+        left_in_place().retain(|p| *p != path);
+    }
     // The renames themselves reach the disk with the folder.
     #[cfg(unix)]
     if let Ok(d) = std::fs::File::open(dir) {
@@ -169,6 +176,9 @@ pub(crate) fn write_kept(dir: &Path, name: &str, bytes: &[u8], keep: bool) -> st
     }
     Ok(())
 }
+
+/// Damaged files `read_kept` copied aside but couldn't move: the next `write_kept` of each replaces it without keeping it.
+static LEFT_IN_PLACE: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 /// Reads `name` in `dir` with `parse`. One that can't be read is moved aside as `name.damaged-TIME` (never written
 /// over) and `name.bak` is read instead; a missing one (a crash between `write_kept`'s renames) is `name.bak` too,
@@ -189,9 +199,15 @@ pub(crate) fn read_kept<T>(
             // Set aside, never overwritten: moved, or copied where it can't be moved (held open on Windows). A folder
             // that takes neither (read-only) can't be written over either: the file stays where it is, and the app
             // still starts.
-            let moved_to = match std::fs::rename(&path, &moved_to).or_else(|_| std::fs::copy(&path, &moved_to).map(|_| ())) {
+            let moved_to = match std::fs::rename(&path, &moved_to) {
                 Ok(()) => moved_to,
-                Err(_) => path.clone(),
+                Err(_) => match std::fs::copy(&path, &moved_to) {
+                    Ok(_) => {
+                        LEFT_IN_PLACE.lock().unwrap_or_else(|e| e.into_inner()).push(path.clone());
+                        moved_to
+                    }
+                    Err(_) => path.clone(),
+                },
             };
             let kept = backup();
             let from_backup = kept.is_some();
