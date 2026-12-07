@@ -21,6 +21,19 @@ fn child() {
         // SAFETY: none: this child exists to crash.
         Some("memory") => unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) },
         Some("abort") => std::process::abort(),
+        // Two threads reach a bad memory access at the same moment.
+        Some("two") => {
+            let both = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let other = both.clone();
+            std::thread::spawn(move || {
+                other.wait();
+                // SAFETY: none: this child exists to crash.
+                unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) }
+            });
+            both.wait();
+            // SAFETY: as above.
+            unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) }
+        }
         // Runs past the thread's stack into its guard page.
         #[cfg(unix)]
         Some("overflow") => {
@@ -68,7 +81,7 @@ fn crash_said(how: &str, dir: &Path) -> (String, String) {
     {
         use std::os::unix::process::ExitStatusExt;
         let signal = match how {
-            "memory" => [libc::SIGSEGV, libc::SIGBUS],
+            "memory" | "two" => [libc::SIGSEGV, libc::SIGBUS],
             "kill" => [libc::SIGSEGV, libc::SIGSEGV],
             // Rust's own check ends an overflow with an abort.
             "overflow" => [libc::SIGABRT, libc::SIGABRT],
@@ -141,5 +154,14 @@ fn a_stack_overflow_leaves_a_report_and_rusts_message() {
     let (text, said) = crash_said("overflow", &dir);
     assert!(text.contains("crashed: SIGSEGV") || text.contains("crashed: SIGBUS"), "{text}");
     assert!(said.contains("has overflowed its stack"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two threads crashing at once leave one whole report: the second waits for the first to finish writing.
+#[test]
+fn two_threads_crashing_at_once_leave_one_whole_report() {
+    let dir = scratch("two");
+    let text = crash("two", &dir);
+    assert!(text.contains("crashed: ") && text.contains("0x10\n"), "whole: {text}");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -118,6 +118,25 @@ mod native {
 
     static READY: AtomicPtr<Ready> = AtomicPtr::new(std::ptr::null_mut());
     static WRITTEN: AtomicBool = AtomicBool::new(false);
+    /// The report is written: a crash on another thread at the same moment waits for it before it ends the process.
+    static DONE: AtomicBool = AtomicBool::new(false);
+
+    /// Waits up to a second for the report another thread is writing.
+    fn wait_for_report() {
+        for _ in 0..100 {
+            if DONE.load(Ordering::SeqCst) {
+                return;
+            }
+            #[cfg(unix)]
+            // SAFETY: nanosleep is async-signal-safe; the time is ours.
+            unsafe {
+                let ten_ms = libc::timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+                libc::nanosleep(&ten_ms, std::ptr::null_mut());
+            }
+            #[cfg(not(unix))]
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     /// The local time's offset from UTC, in seconds, kept current while the app runs (a clock change, a new time
     /// zone): working it out in the handler isn't safe.
     static OFFSET: AtomicI64 = AtomicI64::new(0);
@@ -388,6 +407,9 @@ mod native {
                 };
                 let address = (sig != libc::SIGABRT && !info.is_null()).then(|| (*info).si_addr() as u64);
                 write(&*ready, what, address);
+                DONE.store(true, Ordering::SeqCst);
+            } else if WRITTEN.load(Ordering::SeqCst) {
+                wait_for_report();
             }
             // The old handler has its say (Rust's stack overflow message, which then aborts); then the signal ends the
             // process as it would without either. Raised again, not left to the fault coming back: a signal sent
@@ -465,7 +487,11 @@ mod native {
         // EXCEPTION_CONTINUE_SEARCH: Windows ends the process as it would have.
         const ON: i32 = 0;
         let ready = READY.load(Ordering::SeqCst);
-        if ready.is_null() || pointers.is_null() || WRITTEN.swap(true, Ordering::SeqCst) {
+        if ready.is_null() || pointers.is_null() {
+            return ON;
+        }
+        if WRITTEN.swap(true, Ordering::SeqCst) {
+            wait_for_report();
             return ON;
         }
         // SAFETY: the record is the system's, valid during the call.
@@ -485,6 +511,7 @@ mod native {
             record.ExceptionAddress as u64
         };
         unsafe { write(&*ready, Some(address)) };
+        DONE.store(true, Ordering::SeqCst);
         ON
     }
 
