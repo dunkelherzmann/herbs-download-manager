@@ -388,6 +388,21 @@ mod win {
     }
 }
 
+/// The address in a `text/x-moz-url` (the address, then the link's title, a line each). Firefox writes it in
+/// UTF-16, Chromium's browsers (Edge, Chrome) on Wayland in UTF-8. An address starts with a letter, so in UTF-16
+/// (little-endian, maybe after its mark) the second byte is zero.
+pub fn moz_url(bytes: &[u8]) -> Option<String> {
+    let bytes = bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes);
+    let utf16 = bytes.len() >= 2 && bytes[0] != 0 && bytes[1] == 0;
+    let text = if utf16 {
+        let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    text.lines().map(|l| l.trim_matches(|c: char| c == '\0' || c.is_whitespace())).find(|l| !l.is_empty()).map(String::from)
+}
+
 /// What a `text/uri-list` holds: local files, else its web addresses as text (a link dragged from a browser).
 pub fn uri_list(list: &str) -> Option<crate::drops::Handed> {
     let uris: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
@@ -471,12 +486,7 @@ mod wayland {
         let text = || String::from_utf8_lossy(&bytes).trim_end_matches('\0').to_string();
         match kind {
             "text/uri-list" => super::uri_list(&text()),
-            // UTF-16: the address, then the link's title, a line each.
-            "text/x-moz-url" => {
-                let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-                let text = String::from_utf16_lossy(&units);
-                super::read(Vec::new(), &text.lines().take(1).map(String::from).collect::<Vec<_>>(), None, None)
-            }
+            "text/x-moz-url" => super::read(Vec::new(), &super::moz_url(&bytes).into_iter().collect::<Vec<_>>(), None, None),
             "text/html" => super::read(Vec::new(), &[], None, Some(text())),
             _ => super::read(Vec::new(), &[], Some(text()), None),
         }
@@ -621,6 +631,16 @@ mod tests {
         assert!(takes(&Handed::Text("https://a/x.zip".into())));
         assert!(!takes(&Handed::Text("no links here".into())), "the copy sign only when it holds links");
         assert!(takes(&Handed::Files(vec![])), "files are read when dropped");
+    }
+
+    #[test]
+    fn a_moz_url_is_read_in_utf_16_from_firefox_and_utf_8_from_edge() {
+        let firefox: Vec<u8> = "https://a/x.zip\nx".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(moz_url(&firefox).as_deref(), Some("https://a/x.zip"));
+        assert_eq!(moz_url(b"https://a/y.zip\nThe y file").as_deref(), Some("https://a/y.zip"), "Edge and Chrome on Wayland");
+        assert_eq!(moz_url(b"https://a/z.zip").as_deref(), Some("https://a/z.zip"), "no title");
+        assert_eq!(moz_url(b"https://a/zz.zip\0").as_deref(), Some("https://a/zz.zip"), "a closing zero");
+        assert_eq!(moz_url(b""), None);
     }
 
     #[test]
