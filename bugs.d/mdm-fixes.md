@@ -7,7 +7,7 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop. C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target.
+- [ ] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop (B fixed on the Mac, Linux and Windows by fix/clipboard-watch). C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
