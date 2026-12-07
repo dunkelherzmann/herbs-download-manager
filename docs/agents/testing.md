@@ -54,6 +54,11 @@ reinstall your build (theirs may have replaced it) and run again.
 - **A window picture's `*.controls.json` is compared, like the picture:** a list that differs fails with
   `NAME.controls.new.json` beside it; `UPDATE_SNAPSHOTS=1` takes the new pictures and lists. Never commit a list from
   another machine's run.
+- **A change to the app's icon (`ICON_PNG`, `app/assets/`) changes that system's About and alert pictures** (34 on
+  Windows, #215): take them all in one run on its machine, `UPDATE_SNAPSHOTS=1 cargo test -p hdm-app
+  --no-fail-fast`, run it again without the variable, and check each new picture differs only in the icon's box. In
+  a `.ps1`, run cargo as `cmd /c "cargo … 2>&1"`: with `$ErrorActionPreference = 'Stop'` its progress on stderr ends
+  the script.
 - A core test that removes downloads with their files must give its Manager a Trash folder of its own
   (`use_trash_folder`), or their files go to Herbert's real Trash (one test's empty pieces folder did, #87).
 - A test that fails now and then: run it 30–60 times on the machine where it fails to get the real error first
