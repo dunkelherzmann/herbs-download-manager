@@ -1,8 +1,9 @@
 #!/bin/sh
-# Puts the merged browser extension (origin/main) in the Downloads folder of all three machines as "Herb's DM
-# extension <version>", the way each install does (Herbert, 2026-11-10: each new version goes there). Run it after
-# merging any change to extension/: merges don't install, so without it new versions never got there (bugs.md).
-# A version already there is left alone. Prints what each machine has now.
+# Puts the merged browser extension (origin/main) in the installed app's "Browser Extension" folder on all three
+# machines, the folder Edge loads unpacked, so a Reload in Edge picks it up (Herbert, 2026-12-07). Run it after merging
+# any change to extension/: merges don't install. The folder is kept and its contents replaced; a newer version already
+# there is left alone, and the old "Herb's DM extension <version>" folders in Downloads are deleted. On the Mac the Edge store zip goes to ~/Downloads, the older ones there deleted
+# (scripts/extension-to-folder.sh). Prints what each machine has now.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # The Linux and Windows machines, by their Master Control names (`mctl machines`): linux and windows, or others from the
@@ -12,58 +13,65 @@ for hosts in "$ROOT/scripts/hosts.env" "$(git -C "$ROOT" rev-parse --path-format
 done
 LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
-git -C "$ROOT" fetch -q origin main || { echo "extension-everywhere: can't fetch origin/main" >&2; exit 1; }
-VERSION="$(git -C "$ROOT" show origin/main:extension/manifest.json | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)"
+# REF=origin/BRANCH tries a branch's scripts before its merge (fetched first).
+REF="${REF:-origin/main}"
+git -C "$ROOT" fetch -q origin "${REF#origin/}" || { echo "extension-everywhere: can't fetch $REF" >&2; exit 1; }
+VERSION="$(git -C "$ROOT" show "$REF":extension/manifest.json | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)"
 [ -n "$VERSION" ] || { echo "extension-everywhere: no version in extension/manifest.json" >&2; exit 1; }
-NAME="Herb's DM extension $VERSION"
-# mktemp made an empty file beside each name it gave, left behind every run: one folder now, gone at the end.
 WORK="$(mktemp -d -t hdm-extension)"
 trap 'rm -rf "$WORK"' EXIT
+# The extension and the script that places it, both from REF.
 TAR="$WORK/extension.tar"
-git -C "$ROOT" archive --format=tar origin/main extension >"$TAR"
+git -C "$ROOT" archive --format=tar "$REF" extension scripts/extension-to-folder.sh scripts/edge-store-package.sh \
+    scripts/edge-store-check.py >"$TAR"
 failed=0
+# Runs a step, its lines marked with the machine's name, keeping its exit status (a pipe to sed would lose it).
+step() { label="$1"; shift; out="$("$@" 2>&1)"; s=$?; [ -z "$out" ] || printf '%s\n' "$out" | sed "s/^/$label: /"; return $s; }
 
-# Mac (here). Its copies unpack in folders inside $WORK: a fresh WORK of their own, removed after, left the Windows
-# step's install.ps1 nowhere on a first run (2026-12-06).
-DEST="$HOME/Downloads/$NAME"
-if [ -d "$DEST" ]; then
-    echo "mac: $VERSION already there"
-else
-    X="$WORK/mac" && mkdir "$X"
-    tar -xf "$TAR" -C "$X" && mkdir -p "$HOME/Downloads" && mv "$X/extension" "$DEST" && echo "mac: $VERSION copied" || { echo "mac: FAILED"; failed=1; }
-fi
-# The Edge Add-ons package beside it (what Partner Center takes: no `key`, no Firefox `background.scripts`, files at
-# the zip's top level). A zip made by hand from the folder fails the store's check (2026-11-25).
-STORE="$HOME/Downloads/$NAME - Edge store.zip"
-if [ -f "$STORE" ]; then
-    echo "mac: $VERSION Edge store zip already there"
-else
-    X="$WORK/store" && mkdir "$X"
-    tar -xf "$TAR" -C "$X" && PACKAGE="$STORE" SOURCE="$X/extension" sh "$ROOT/scripts/edge-store-package.sh" --zip-only >/dev/null \
-        && echo "mac: $VERSION Edge store zip copied" || { echo "mac: Edge store zip FAILED"; failed=1; }
-fi
+# Mac (here).
+X="$WORK/mac" && mkdir "$X" && tar -xf "$TAR" -C "$X" && step mac sh "$X/scripts/extension-to-folder.sh" "$X/extension" \
+    || { echo "mac: FAILED"; failed=1; }
 
-# Linux: its Downloads folder by xdg-user-dir.
+# Linux: the same script, in a folder of its own there.
 mc-exec "$LINUX_MACHINE" --put "$TAR" /tmp/hdm-extension.tar &&
-mc-exec "$LINUX_MACHINE" "D=\"\$(xdg-user-dir DOWNLOAD 2>/dev/null)\"; [ -n \"\$D\" ] && [ \"\$D\" != \"\$HOME\" ] || D=\"\$HOME/Downloads\";
-    T=\"\$D/$NAME\"; if [ -d \"\$T\" ]; then echo 'linux: $VERSION already there'; else W=\$(mktemp -d) && tar -xf /tmp/hdm-extension.tar -C \$W \
-    && mkdir -p \"\$D\" && mv \$W/extension \"\$T\" && rm -rf \$W && echo 'linux: $VERSION copied'; fi; rm -f /tmp/hdm-extension.tar" \
+step linux mc-exec "$LINUX_MACHINE" 'W=$(mktemp -d) && tar -xf /tmp/hdm-extension.tar -C "$W" && sh "$W/scripts/extension-to-folder.sh" "$W/extension"; s=$?; rm -rf "$W" /tmp/hdm-extension.tar; exit $s' \
     || { echo "linux: FAILED"; failed=1; }
 
-# Windows: the shell's Downloads folder. The name has an apostrophe, so the steps go in a .ps1 (docs/agents/linux-windows.md).
+# Windows: %LOCALAPPDATA%\Herb's Download Manager\Browser Extension (core's default_data_dir). The name has an
+# apostrophe, so the steps go in a .ps1 (docs/agents/linux-windows.md).
 PS1="$WORK/install.ps1"
 cat >"$PS1" <<PS
-\$downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
-\$dest = Join-Path \$downloads "$NAME"
-if (Test-Path \$dest) { "windows: $VERSION already there" } else {
-    \$work = Join-Path \$env:TEMP ("hdm-extension-" + [guid]::NewGuid())
-    New-Item -ItemType Directory \$work | Out-Null
-    tar -xf (Join-Path \$env:USERPROFILE 'hdm-extension.tar') -C \$work
-    Move-Item (Join-Path \$work 'extension') \$dest
-    Remove-Item -Recurse -Force \$work
-    "windows: $VERSION copied"
+\$dest = Join-Path \$env:LOCALAPPDATA "Herb's Download Manager\\Browser Extension"
+\$tar = Join-Path \$env:USERPROFILE 'hdm-extension.tar'
+\$work = Join-Path \$env:TEMP ("hdm-extension-" + [guid]::NewGuid())
+New-Item -ItemType Directory \$work | Out-Null
+tar -xf \$tar -C \$work
+# A failed unpack stops here, before the folder is emptied.
+if (\$LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path \$work 'extension\\manifest.json'))) {
+    "windows: FAILED to unpack the extension"; Remove-Item -Recurse -Force \$work -ErrorAction SilentlyContinue; exit 1
 }
-Remove-Item (Join-Path \$env:USERPROFILE 'hdm-extension.tar'), (Join-Path \$env:USERPROFILE 'hdm-extension.ps1') -ErrorAction SilentlyContinue
+\$there = \$null
+\$m = Join-Path \$dest 'manifest.json'
+if (Test-Path \$m) { try { \$there = (Get-Content -Raw \$m | ConvertFrom-Json).version } catch {} }
+function Parts(\$v) { \$p = @(\$v.Split('.') | ForEach-Object { [int64]\$_ }); while (\$p.Count -lt 4) { \$p += 0 }; \$p }
+\$newer = \$false
+if (\$there) {
+    \$a = Parts \$there; \$b = Parts '$VERSION'
+    for (\$i = 0; \$i -lt 4; \$i++) { if (\$a[\$i] -ne \$b[\$i]) { \$newer = \$a[\$i] -gt \$b[\$i]; break } }
+}
+if (\$newer) { "windows: Extension \$there left in \$dest (newer than $VERSION)" } else {
+    New-Item -ItemType Directory -Force \$dest | Out-Null
+    Get-ChildItem -Force \$dest | Remove-Item -Recurse -Force
+    Copy-Item -Recurse -Force (Join-Path \$work 'extension\\*') \$dest
+    "windows: Extension $VERSION put in \$dest"
+}
+Remove-Item -Recurse -Force \$work
+\$downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+Get-ChildItem -Directory -LiteralPath \$downloads -Filter "Herb's DM extension *" | ForEach-Object {
+    Remove-Item -Recurse -Force -LiteralPath \$_.FullName
+    "windows: Deleted the old copy \$(\$_.Name) in \$downloads"
+}
+Remove-Item \$tar, (Join-Path \$env:USERPROFILE 'hdm-extension.ps1') -ErrorAction SilentlyContinue
 PS
 # Master Control copies to absolute paths, so the home folder comes first.
 WIN_HOME="$(mc-exec "$WINDOWS_MACHINE" "echo %USERPROFILE%" | tr -d '\r\n')" && [ -n "$WIN_HOME" ] &&

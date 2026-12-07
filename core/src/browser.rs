@@ -51,9 +51,32 @@ fn write_if_changed(path: &Path, content: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, content)
 }
 
-/// The extension, unpacked in `data_dir/Browser Extension` (rewritten when the app brings a newer one).
+/// The `version` in an extension manifest's text.
+fn manifest_version(manifest: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(manifest).ok()?;
+    value["version"].as_str().map(str::to_string)
+}
+
+/// "1.55" against "1.6", part by part as numbers (an extension version is up to four of them).
+fn newer_version(a: &str, b: &str) -> bool {
+    let parts = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (mut a, mut b) = (parts(a), parts(b));
+    let len = a.len().max(b.len());
+    a.resize(len, 0);
+    b.resize(len, 0);
+    a > b
+}
+
+/// The extension, unpacked in `data_dir/Browser Extension` (rewritten when the app brings a newer one). A newer version
+/// already there, put by the install scripts for Edge's Reload, is left whole: an older app never puts its own back.
 pub fn extension_folder(data_dir: &Path) -> std::io::Result<PathBuf> {
     let folder = data_dir.join("Browser Extension");
+    let there = std::fs::read(folder.join("manifest.json")).ok().and_then(|m| manifest_version(&m));
+    if let (Some(there), Some(ours)) = (there, manifest_version(FILES[0].1)) {
+        if newer_version(&there, &ours) {
+            return Ok(folder);
+        }
+    }
     for (name, content) in FILES {
         write_if_changed(&folder.join(name), content)?;
     }
@@ -235,6 +258,13 @@ mod tests {
     }
 
     #[test]
+    fn versions_compare_part_by_part_as_numbers() {
+        for (a, b, newer) in [("1.55", "1.6", true), ("1.10", "1.9", true), ("1.6", "1.55", false), ("1.5", "1.5.0", false), ("1.5.1", "1.5", true), ("2", "1.99", true)] {
+            assert_eq!(newer_version(a, b), newer, "{a} newer than {b}");
+        }
+    }
+
+    #[test]
     fn the_extension_is_written_once() {
         let dir = crate::scratch::Scratch::path("hd-browser", "");
         let folder = extension_folder(&dir).unwrap();
@@ -243,6 +273,16 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         extension_folder(&dir).unwrap();
         assert_eq!(std::fs::metadata(folder.join("manifest.json")).unwrap().modified().unwrap(), before);
+        // A newer version put there by the install scripts (an older app's click) is left whole; an older one is replaced.
+        let newer = |v: &str| String::from_utf8_lossy(FILES[0].1).replacen(&format!("\"version\": \"{}\"", manifest_version(FILES[0].1).unwrap()), &format!("\"version\": \"{v}\""), 1);
+        for (there, kept) in [("999.1", true), ("0.9", false)] {
+            std::fs::write(folder.join("manifest.json"), newer(there)).unwrap();
+            std::fs::write(folder.join("background.js"), "changed").unwrap();
+            extension_folder(&dir).unwrap();
+            let on_disk = std::fs::read(folder.join("background.js")).unwrap();
+            assert_eq!(on_disk == b"changed", kept, "version {there} in the folder");
+            assert_eq!(manifest_version(&std::fs::read(folder.join("manifest.json")).unwrap()).as_deref() == Some(there), kept);
+        }
         #[cfg(not(target_os = "android"))]
         {
             let firefox: serde_json::Value = serde_json::from_slice(&manifest(Path::new("/x/hdm"), true)).unwrap();

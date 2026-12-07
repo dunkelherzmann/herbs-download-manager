@@ -12,9 +12,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (stand-in items in `stub.js`) in the app's built-in browser, light and dark, at 460 × 620. Keys pressed there stay
   in the page; never press keys on the Mac's desktop. Its emulated size shifts the page sideways in pictures: check
   `main.scrollLeft` before calling it a layout bug (2026-11-11).
-- Every change to `extension/` raises `version` in `extension/manifest.json` (1.1 → 1.2): each install step copies a
-  version Herbert hasn't got yet into his Downloads folder as "Herb's DM extension <version>" (his request,
-  2026-11-10), and the app's Show Extension Folder copy is rewritten from the same files.
+- Every change to `extension/` raises `version` in `extension/manifest.json` (1.1 → 1.2): each install step puts a
+  version Herbert hasn't got yet in the installed app's `Browser Extension` folder, the one his Edge loads unpacked, so
+  a Reload in Edge picks it up (his request, 2026-12-07; until then copies went to Downloads), and the app's Show
+  Extension Folder writes the same files there, unless the folder already holds a newer version.
   Only a real change raises it: a branch whose `extension/` differs from main's in nothing but the version (the
   manifest's and `SCRIPT_VERSION`) fails `scripts/check.sh` (his rule, 2026-11-26: an identical new version is cosmetic).
 - To see the extension in a real browser without touching Herbert's: start Edge headless with a scratch profile
@@ -88,13 +89,19 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   User-Agent: try page scans of such sites through the extension (which hands over the signed-in page, every frame),
   not with curl or `hdm scan` (2026-11-11). The hand-over can be several MB: `hdm`'s native-message limit and the
   control line's `MAX_LINE` must stay above the extension's `SCAN_TEXT_MAX`.
-- **Right after merging a change to `extension/`, run `sh scripts/extension-everywhere.sh`**: it copies the merged
-  version from origin/main into the Downloads folder of the Mac, the Linux machine and the Windows machine. Merges don't install,
-  so 1.5–1.10 never reached the Mac's Downloads until he asked where they were (bugs.md, 2026-11-10).
-  On the Mac it also leaves "Herb's DM extension <version> - Edge store.zip" there, the package Partner Center takes
-  (a zip he made from the folder failed the store's check for `key` and `background.scripts`, 2026-11-25); the Mac
-  install (`app/scripts/build-mac.sh --install`) leaves it too, so each new version's zip is there even when this script
-  was missed (1.38's was, 2026-11-26). Both use `scripts/edge-store-package.sh --zip-only`.
+- **Right after merging a change to `extension/`, run `sh scripts/extension-everywhere.sh`**: it puts the merged
+  version from origin/main in the installed app's `Browser Extension` folder on the Mac, the Linux machine and the
+  Windows machine (`~/Library/Application Support/Herb's Download Manager/`, the Flatpak's
+  `~/.var/app/org.herbsdownloadmanager.app/data/herbs-download-manager/`, `%LOCALAPPDATA%\Herb's Download Manager\`).
+  It keeps the folder and replaces its contents, leaves a newer version alone, and deletes the old "Herb's DM extension
+  <version>" folders in Downloads. Merges don't install, so 1.5–1.10 never reached him until he asked where they were
+  (bugs.md, 2026-11-10). `REF=origin/BRANCH` tries a branch's version of the scripts before it merges.
+  On the Mac it also leaves "Herb's DM extension <version> - Edge store.zip" in ~/Downloads, the package Partner Center
+  takes (a zip he made from the folder failed the store's check for `key` and `background.scripts`, 2026-11-25), and
+  deletes the older zips of that name: only the newest stays, and only on the Mac (his rule, 2026-12-07). The Mac
+  and Linux installs (`app/scripts/build-mac.sh --install`, `build-linux.sh --install`) do the same through
+  `scripts/extension-to-folder.sh`, so each new version gets there even when this script was missed (1.38's was,
+  2026-11-26). The zip comes from `scripts/edge-store-package.sh --zip-only`.
 - **Publishing an update to Edge Add-ons** (only when Herbert asks): Partner Center ▸ Edge ▸ Herb's Download Manager ▸
   Update, upload the store zip (he picks the file: the built-in browser can't), Continue, then Publish. The submit
   page needs notes for certification every time: the ones in `docs/edge-add-ons.md` plus what changed. Choose "Yes,
