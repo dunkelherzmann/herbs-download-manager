@@ -56,6 +56,7 @@ function check(changed, moved = []) {
         git("-C", repo, "push", "-q", "origin", "feat/x");
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
+        delete env.CHECK_FULL; delete env.CHECK_TIER; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}

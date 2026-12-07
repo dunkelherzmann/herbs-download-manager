@@ -43,6 +43,10 @@ done
 LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
 BRANCH="${1:-$(git -C "$ROOT" branch --show-current)}"
+if [ -z "$BRANCH" ]; then  # a detached HEAD has no branch: git's "ambiguous argument 'origin/'" said nothing useful
+    echo "check.sh: detached HEAD: check out a branch (pushed: the other machines test what's on GitHub)" >&2
+    exit 2
+fi
 LOGS="$ROOT/.build/check"
 TIER="${CHECK_TIER:-pr}"
 [ "${CHECK_FULL:-}" = 1 ] && TIER=full
