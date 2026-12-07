@@ -209,6 +209,10 @@ flatpak run org.herbsdownloadmanager.app
 
 This installs the GNOME runtime from Flathub if you don't already have it.
 
+To use it without installing, take `Herbs-Download-Manager-<version>-Linux-x86_64.tar.gz` instead (glibc 2.39 or
+later, such as Ubuntu 24.04, Fedora 40 or Debian 13), extract it and run `herbs-download-manager` from its folder. Keep
+`hdm` beside it: it's what the browser extension talks to.
+
 ### Windows
 
 The Windows files aren't code-signed, so the simplest way to install is the install script. Open PowerShell as
@@ -306,6 +310,10 @@ Android app with Jetpack Compose and [UniFFI](https://github.com/mozilla/uniffi-
 [GeckoView](https://mozilla.github.io/geckoview/) and [uBlock Origin](https://github.com/gorhill/uBlock). To make
 MP3s it carries Fraunhofer FDK AAC (its own licence), LAME (LGPL) and Symphonia (MPL-2.0); the Linux and Windows apps
 carry the Inter font (SIL OFL 1.1). Each one's licence is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Herb's Download Manager is free software, provided as is, without warranty of any kind (MIT licence). You alone are
+responsible for what you download with it and how you use it: download only what you have the right to, and follow the
+law and the terms of the sites you use. The author is not responsible for any unlawful use.
 
 MIT licence: use it, change it, share it. See [LICENSE](LICENSE). By dunkelherzmann
 (github.com/dunkelherzmann).

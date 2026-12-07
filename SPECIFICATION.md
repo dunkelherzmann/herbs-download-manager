@@ -886,7 +886,7 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
 |---|---|---|
 | macOS 15+, Apple silicon | Herb's DM (`app/`, Rust, egui) over the shared core: a `.app` with `hdm` inside | Built on Mac |
 | Windows 11 | Herb's DM (`app/`, Rust, egui) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`app/packaging/windows/installer`, Inno Setup; no administrator rights), for all users by `app/packaging/windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
-| Linux | Herb's DM (`app/`, Rust, egui) over the shared core, Flatpak `org.herbsdownloadmanager.app` | Built on Linux |
+| Linux (x86_64) | Herb's DM (`app/`, Rust, egui) over the shared core: the Flatpak `org.herbsdownloadmanager.app`, or the portable binary's archive (`herbs-download-manager` with `hdm` beside it, needing only glibc 2.39 or later; `app/scripts/build-linux.sh --portable`) | Built on Linux |
 
 - **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
   FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
@@ -1011,7 +1011,10 @@ Windows' Exit has no key, so Ctrl+Q does nothing there.
 
 **About Herb's Download Manager** shows the app's icon, name, version and core version ("Version 0.1.178 (core
 0.1.178)"), "A download manager · Many connections ·
-Mirrors · Streams", "By dunkelherzmann" and the project's address as a link that opens it in the browser.
+Mirrors · Streams", "By dunkelherzmann", the project's address as a link that opens it in the browser, and the "as is"
+notice's short form, small and dim: "Provided as is, without warranty. You're responsible for what you download and for
+using it lawfully; the author isn't responsible for misuse." Its link **Licence** shows, in About's place, the full
+notice, then "The MIT licence" and the repository's `LICENSE` word for word, scrolling; its OK goes back to About.
 
 **Alerts and sheets** (Delete, a name in use, site logins, the scheduler's countdown…) answer the keyboard on the Mac as
 on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons (the first arrow
