@@ -2216,9 +2216,12 @@ fn retry_after(headers: &reqwest::header::HeaderMap, now: std::time::SystemTime)
     let wait = match value.parse::<u64>() {
         Ok(secs) => Duration::from_secs(secs),
         Err(_) => {
-            // A date years ahead is the cap; one past year 9999 isn't a date (and its seconds could overflow).
-            let year: u64 = value.split_whitespace().nth(3)?.parse().ok()?;
-            if year > 9999 {
+            // A date years ahead is the cap; fields out of their range (a year past 9999, a day past 31, 25 o'clock)
+            // aren't a date, and their seconds could overflow.
+            let parts: Vec<&str> = value.split_whitespace().collect();
+            let (day, year): (u64, u64) = (parts.get(1)?.parse().ok()?, parts.get(3)?.parse().ok()?);
+            let time: Vec<u64> = parts.get(4)?.split(':').map(|x| x.parse().ok()).collect::<Option<_>>()?;
+            if !(1..=31).contains(&day) || year > 9999 || time.len() != 3 || time[0] > 23 || time[1] > 59 || time[2] > 60 {
                 return None;
             }
             let now = now.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
@@ -2620,6 +2623,9 @@ mod tests {
         // Years no clock can hold are ignored, never a panic.
         assert_eq!(read("Sun, 06 Nov 40000 08:49:37 GMT"), None);
         assert_eq!(read("Sun, 06 Nov 99999999999999 08:49:37 GMT"), None);
+        assert_eq!(read("Sun, 9223372036854775807 Nov 2024 08:49:37 GMT"), None);
+        assert_eq!(read("Sun, 06 Nov 2024 9223372036854775807:49:37 GMT"), None);
+        assert_eq!(read("Sun, 06 Nov 2024 08:99999999999999999:37 GMT"), None);
         assert_eq!(read("0"), Some(Duration::from_secs(1)));
         assert_eq!(read("soon"), None);
         assert_eq!(retry_after(&HeaderMap::new(), now), None);
