@@ -115,7 +115,7 @@ The description is saved with the list.
 |---|---|---|
 | A1 | Link | the address; filled from the clipboard when it holds a link (a page's own `blob:` address isn't one) |
 | A2 | Mirrors | one address per line: other servers that hold the same file (§7). Optional. |
-| A3 | Name | taken from the server's `Content-Disposition` (a quoted name read whole, `;` included) or the URL, editable; a name with no extension gets its `Content-Type`'s (`get?id=5` sent as a ZIP is `get.zip`), and one naming a server script or page (`.php`, `.asp`, `.aspx`, `.html`…) takes it in its place (`download.php` sent as a PDF is `download.pdf`) |
+| A3 | Name | taken from the server's `Content-Disposition` (a quoted name read whole, `;` included) or the URL, editable; a name with no extension gets its `Content-Type`'s (`get?id=5` sent as a ZIP is `get.zip`), and one taken from the URL that names a server script or page (`.php`, `.asp`, `.aspx`, `.html`…) takes it in its place (`download.php` sent as a PDF is `download.pdf`) |
 | A4 | Save to | folder, with a Choose… button; defaults to the Downloads folder |
 | A5 | Connections | a 1–32 picker, defaults to Settings ▸ Connections per download |
 | A6 | Size | shown once the first source answers ("4.0 GB, resumable" or "size unknown, can't resume") |

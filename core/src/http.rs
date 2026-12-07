@@ -281,12 +281,14 @@ pub fn file_name(headers: &HeaderMap, url: &reqwest::Url) -> String {
             .map(|s| percent_decode(&s))
             .filter(|s| !s.is_empty())
     };
+    // A name the server chose keeps its extension; one taken from the address may name the script that sent it.
+    let chosen = from_header.is_some();
     let name = from_header.or_else(from_url).unwrap_or_default();
     let clean = sanitize(&name);
     let clean = if clean.is_empty() { "download".to_string() } else { clean };
     let typed = headers.get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).and_then(type_extension);
     match typed {
-        Some(ext) => with_type_extension(clean, ext),
+        Some(ext) => with_type_extension(clean, ext, !chosen),
         None => clean,
     }
 }
@@ -350,14 +352,15 @@ fn type_extension(content_type: &str) -> Option<&'static str> {
 /// Extensions of server scripts and pages: a download named so (`download.php`) takes its type's instead.
 const SCRIPT_EXTENSIONS: [&str; 9] = ["php", "asp", "aspx", "jsp", "cgi", "pl", "html", "htm", "do"];
 
-/// `name` with `ext`: added when the name has no extension, put in place of a script's or page's one, else left.
-fn with_type_extension(name: String, ext: &str) -> String {
+/// `name` with `ext`: added when the name has no extension, put in place of a script's or page's one when
+/// `replace_script` (a name from the address), else left.
+fn with_type_extension(name: String, ext: &str, replace_script: bool) -> String {
     let current = name.rfind('.').filter(|&i| i > 0).map(|i| (&name[..i], &name[i + 1..])).filter(|(_, e)| {
         (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()) && e.chars().any(|c| c.is_ascii_alphabetic())
     });
     match current {
         None => format!("{name}.{ext}"),
-        Some((stem, e)) if SCRIPT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()) && !e.eq_ignore_ascii_case(ext) => {
+        Some((stem, e)) if replace_script && SCRIPT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()) && !e.eq_ignore_ascii_case(ext) => {
             format!("{stem}.{ext}")
         }
         Some(_) => name,
@@ -365,7 +368,8 @@ fn with_type_extension(name: String, ext: &str) -> String {
 }
 
 /// The parameters of a header value split at `;` outside quotes, each as (lower-case key, value), a quoted value
-/// taken whole with its backslash escapes undone (RFC 6266, `filename="a;b.pdf"`).
+/// taken whole with its backslash escapes undone (RFC 6266, `filename="a;b.pdf"`); a backslash before anything but
+/// `"` or `\\` is kept, as in an old Windows path (`"C:\\Users\\a.pdf"`).
 fn header_params(value: &str) -> Vec<(String, String)> {
     let mut params = Vec::new();
     let mut chars = value.chars().peekable();
@@ -389,7 +393,7 @@ fn header_params(value: &str) -> Vec<(String, String)> {
                 while let Some(c) = chars.next() {
                     match c {
                         '"' => break,
-                        '\\' => val.extend(chars.next()),
+                        '\\' if matches!(chars.peek(), Some('"' | '\\')) => val.extend(chars.next()),
                         c => val.push(c),
                     }
                 }

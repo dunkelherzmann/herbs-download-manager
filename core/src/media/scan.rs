@@ -157,7 +157,6 @@ fn kind_of_type(mime: &str) -> Option<Kind> {
     })
 }
 
-/// The usual extension of a file type, for names that have none.
 fn extension(url: &Url) -> String {
     let last = url.path_segments().and_then(|mut s| s.next_back()).unwrap_or("");
     last.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()

@@ -39,6 +39,9 @@ fn a_name_that_already_fits_is_kept() {
     assert_eq!(name("https://example.com/get", &[(CONTENT_TYPE, "application/octet-stream")]), "get");
     assert_eq!(name("https://example.com/get", &[(CONTENT_TYPE, "application/x-unknown-thing")]), "get");
     assert_eq!(name("https://example.com/download.php", &[]), "download.php");
+    // A name the server chose keeps its extension: only one taken from the address may name a script.
+    assert_eq!(name("https://example.com/x", &[(CONTENT_DISPOSITION, r#"attachment; filename="notes.html""#), (CONTENT_TYPE, "text/plain")]), "notes.html");
+    assert_eq!(name("https://example.com/x.php", &[(CONTENT_DISPOSITION, "attachment; filename=run.pl"), (CONTENT_TYPE, "application/zip")]), "run.pl");
 }
 
 #[test]
@@ -47,6 +50,8 @@ fn a_quoted_name_is_kept_whole() {
     assert_eq!(name("https://example.com/x", &[(CONTENT_DISPOSITION, r#"attachment; filename="Q1; final.pdf"; size=10"#)]), "Q1; final.pdf");
     assert_eq!(name("https://example.com/x", &[(CONTENT_DISPOSITION, r#"attachment; filename="say \"hi\".txt""#)]), "say _hi_.txt");
     assert_eq!(name("https://example.com/x", &[(CONTENT_DISPOSITION, r#"inline; filename="a=b.zip""#)]), "a=b.zip");
+    // A backslash before anything but a quote or a backslash stays (an old Windows path), and sanitizing makes it "_".
+    assert_eq!(name("https://example.com/x", &[(CONTENT_DISPOSITION, r#"attachment; filename="C:\Users\a.pdf""#)]), "C__Users_a.pdf");
     // filename* still wins over filename, wherever it stands.
     assert_eq!(name("https://example.com/x", &[(CONTENT_DISPOSITION, r#"attachment; filename="x;y.pdf"; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf"#)]), "résumé.pdf");
 }
