@@ -20,6 +20,8 @@
 
 <p align="center">
   <a href="https://github.com/dunkelherzmann/herbs-download-manager/releases/latest"><img alt="Get the latest release" src="https://img.shields.io/badge/Get%20the%20latest%20release-1f6feb?style=for-the-badge&logo=github&logoColor=white" height="40"></a>
+  <br>
+  <sub>The latest release, 0.1.221, is an earlier build; the version pictured below isn't released yet.</sub>
 </p>
 
 <p align="center">
@@ -57,19 +59,19 @@
 <table>
   <tr>
     <td width="25%" valign="top">
-      <h3>⚡&nbsp;32 connections</h3>
+      <h3>⚡&nbsp;&nbsp;32 connections</h3>
       Up to 32 connections fetch one file at once. A free connection takes over half of the largest piece still to fetch.
     </td>
     <td width="25%" valign="top">
-      <h3>🌐&nbsp;Mirrors</h3>
+      <h3>🌐&nbsp;&nbsp;Mirrors</h3>
       Give other servers that hold the same file, before, during or after a download, and the connections spread over all of them.
     </td>
     <td width="25%" valign="top">
-      <h3>🎬&nbsp;Streams</h3>
+      <h3>🎬&nbsp;&nbsp;Streams</h3>
       HLS and DASH video and audio, joined into one MP4 in the quality and audio track you choose, never re-encoded.
     </td>
     <td width="25%" valign="top">
-      <h3>🧩&nbsp;Extension</h3>
+      <h3>🧩&nbsp;&nbsp;Extension</h3>
       The extension hands your browser's downloads to the app, with their cookies, and lists the media a page plays.
     </td>
   </tr>
@@ -157,12 +159,13 @@ Windows, and `flatpak run --command=hdm org.herbsdownloadmanager.app` on Linux.
 For an AI assistant, `hdm mcp` is an MCP server on standard input and output. In Claude Code, for example:
 
 ```sh
-claude mcp add herbs-download-manager -- "/Applications/Herb's Download Manager.app/Contents/MacOS/hdm" mcp
+claude mcp add herbs-download-manager -- \
+  "/Applications/Herb's Download Manager.app/Contents/MacOS/hdm" mcp
 ```
 
 ## On Android
 
-<img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with filter chips, file thumbnails and Search downloads above a bottom row with Browse and a round + button" width="240" align="right">
+<table align="right"><tr><td><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with filter chips, file thumbnails and Search downloads above a bottom row with Browse and a round + button" width="220"></td></tr></table>
 
 The Android app shares the desktop app's Rust core: the same engine, mirrors, queue, streams and browser extension.
 Its screens follow the best phone download managers and browsers, not the desktop window.
@@ -240,9 +243,12 @@ Every version builds from this repository with Rust (rustup).
 **macOS** (Apple silicon, the Xcode Command Line Tools):
 
 ```sh
-app/scripts/build-mac.sh --install   # builds dist/Herb's Download Manager.app and copies it to /Applications
-scripts/test.sh                      # Rust tests, then the app's self-check and feature tests
-cargo run -p hd-mock                 # local test server: a 64 MiB file and two mirrors
+# build dist/Herb's Download Manager.app and copy it to /Applications
+app/scripts/build-mac.sh --install
+# Rust tests, then the app's self-check and feature tests
+scripts/test.sh
+# local test server: a 64 MiB file and two mirrors
+cargo run -p hd-mock
 ```
 
 **Linux** (a Flatpak; needs `org.flatpak.Builder`, the GNOME 49 SDK and its Rust extension:
@@ -293,7 +299,7 @@ extension on Edge Add-ons, and Edge downloads it from Microsoft. The browser ext
 
 Apps by dunkelherzmann, each for macOS, Linux and Windows unless it says otherwise.
 
-| | App | What it's for | Status |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it's for | Status |
 |:-:|---|---|---|
 | <img src="app/assets/icon-128.png" alt="" width="40" height="40"> | **Herb's Download Manager** | Downloads over many connections and mirrors, with an Android app | [Available](https://github.com/dunkelherzmann/herbs-download-manager/releases/latest) |
 | <img src="https://raw.githubusercontent.com/dunkelherzmann/herbs-terminal/main/app/assets/icon-256.png" alt="" width="40" height="40"> | **[Herb's Terminal](https://github.com/dunkelherzmann/herbs-terminal)** | A terminal for administrators: every tab pairs a shell with a file explorer that follows it over SSH | [Available](https://github.com/dunkelherzmann/herbs-terminal/releases/latest) |
