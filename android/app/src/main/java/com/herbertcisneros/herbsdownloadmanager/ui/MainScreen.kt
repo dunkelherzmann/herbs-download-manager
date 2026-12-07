@@ -134,6 +134,8 @@ fun MainScreen(ui: Ui) {
     var search by rememberSaveable { mutableStateOf("") }
     // 🔍 opened the field in the title row; ← or Back closes it and shows every download again.
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Only the tap on 🔍 gives the field the keyboard: not a turn of the phone, nor the field coming back after a selection.
+    var focusSearch by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val selecting = ui.selection.isNotEmpty()
     val closeSearch = { search = ""; searchOpen = false; focusManager.clearFocus() }
@@ -161,10 +163,10 @@ fun MainScreen(ui: Ui) {
         titleColor = if (selecting) selectionColor() else bandColor(),
         titleStart = if (selecting) { { TitleClose(t("main.leaveSelection"), t("main.leaveSelectionTip")) { ui.selection.clear() } } } else null,
         // Selecting while searching: the selection's title row stands over the field, whose words still pick the list.
-        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch) } } else null,
+        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch, focusSearch) { focusSearch = false } } } else null,
         titleEnd = {
             if (!selecting) {
-                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true }
+                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
                 Spacer(Modifier.width(4.dp))
                 QueueButton(running, model::startQueue, model::stopQueue)
             }
@@ -237,7 +239,7 @@ fun fieldButtonHeight(): androidx.compose.ui.unit.Dp = with(LocalDensity.current
  * rest, with ✕ once something is typed. It has the keyboard as it opens.
  */
 @Composable
-private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Unit) {
+private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Unit, focusNow: Boolean, onFocused: () -> Unit) {
     val focus = remember { FocusRequester() }
     Surface(color = bandColor()) {
         Row(
@@ -255,9 +257,8 @@ private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Uni
             )
         }
     }
-    // Only as it opens: a field the user put the keyboard away from stays so through a turn of the phone.
-    var opened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!opened) { opened = true; focus.requestFocus() } }
+    // Only as 🔍 opens it: a field the user put the keyboard away from stays so through a turn of the phone and a selection.
+    LaunchedEffect(Unit) { if (focusNow) { onFocused(); focus.requestFocus() } }
 }
 
 /**

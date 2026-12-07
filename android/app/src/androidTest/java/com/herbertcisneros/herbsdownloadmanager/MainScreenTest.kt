@@ -200,6 +200,25 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Downloads").assertIsDisplayed()
     }
 
+    /** Only 🔍 brings the keyboard: leaving a selection made while searching gives the field back as it was, words
+     *  kept and the keyboard still away (#211's Reviewer: the field asked for the keyboard again as it came back). */
+    @Test fun leavingASelectionMadeWhileSearchingLeavesTheKeyboardAway() {
+        addDirect("$L/small.bin", start = false)
+        addDirect("$L/sum.bin", start = false)
+        waitFor("sum.bin")
+        rule.searchField().performTextInput("small")
+        waitFor("All 1")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        waitUntil(5) { !keyboardShown() }
+        selectRow("small.bin")
+        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        waitFor("All 1")
+        assertEquals("the words stay", "small", rule.searchField().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+        Thread.sleep(2000)
+        assertFalse("the keyboard came back unasked", keyboardShown())
+    }
+
     /** While the search field has the keyboard the button row goes under it, at the normal and the largest text, in
      *  English and Spanish, empty and typed (search.png; the Designer saw it over the keyboard at the largest text). */
     @Test fun whileSearchingTheButtonRowGoesUnderTheKeyboard() {
