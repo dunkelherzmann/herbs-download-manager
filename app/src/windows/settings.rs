@@ -529,7 +529,11 @@ impl SettingsWindow {
                     let empty = if self.s.takeover.mode == TakeoverMode::Only { t::NO_SITES_ONLY } else { t::NO_SITES_ALL };
                     let area = ui.available_rect_before_wrap();
                     let text = egui::Rect::from_center_size(area.center(), vec2((area.width() - 40.0).min(240.0), area.height()));
-                    ui.put(text, egui::Label::new(RichText::new(empty).color(p.secondary)).wrap());
+                    // Centred lines, not justified: a justified first line stretches its word gaps.
+                    let centred = egui::Layout::top_down(egui::Align::Center).with_main_align(egui::Align::Center);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(text).layout(centred), |ui| {
+                        ui.add(egui::Label::new(RichText::new(empty).color(p.secondary)).wrap());
+                    });
                 }
                 for i in 0..rows {
                     if let Some(editing) = self.editing.as_mut().filter(|e| e.row == i) {
@@ -545,7 +549,8 @@ impl SettingsWindow {
                         }
                         finish = field.lost_focus();
                         if bad {
-                            ui.painter().rect_stroke(field.rect.expand(1.0), 4.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
+                            // One red frame, drawn exactly over the field's blue focus ring.
+                            ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
                             ui.add_space(2.0);
                             ui.horizontal(|ui| {
                                 ui.add_space(6.0);
@@ -680,7 +685,12 @@ pub fn last_checked(when: Option<i64>, now: chrono::DateTime<chrono::Local>, ver
 /// A page's button: as wide as its name in bold, so the row keeps its width whichever is chosen.
 fn page_width(ui: &Ui, page: Page) -> f32 {
     let font = egui::TextStyle::Button.resolve(ui.style());
-    ui.painter().layout_no_wrap(page.title().to_string(), font, egui::Color32::WHITE).size().x * 1.08 + 20.0
+    let plain = ui.painter().layout_no_wrap(page.title().to_string(), font, egui::Color32::WHITE).size().x;
+    let bold = egui::WidgetText::from(theme::bold(RichText::new(page.title())))
+        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button)
+        .size()
+        .x;
+    (plain * 1.08).max(bold) + 20.0
 }
 
 /// The page row's width, to centre it: the buttons, the 2 between them and the frame's 2 each side.

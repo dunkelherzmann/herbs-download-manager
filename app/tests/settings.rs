@@ -163,6 +163,15 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(t::SITE_FIELD).type_text("not a site");
         h.run_steps(2);
     });
+    both("browser_typing", &mut results, Page::Browser, true, |h| {
+        let w = &mut h.state_mut().window;
+        w.s.takeover.sites = vec!["example.com".into(), "video.example.net".into()];
+        h.run_steps(2);
+        h.get_by_label(t::ADD_SITE).click();
+        h.run_steps(2);
+        h.get_by_label(t::SITE_FIELD).type_text("files.exam");
+        h.run_steps(2);
+    });
     both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD).hover();
         h.run_steps(4);
@@ -189,6 +198,10 @@ fn every_new_control_explains_itself_in_its_hover() {
     ];
     for (name, role, label) in general {
         both(name, &mut results, Page::General, true, |h| hover(h, role, label));
+    }
+    for page in [Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser] {
+        let name = format!("hover_page_{}", page.title().to_lowercase().replace(' ', "_"));
+        both(&name, &mut results, Page::General, true, |h| hover(h, Some(Role::Tab), page.title()));
     }
     both("hover_open_at_login_test_copy", &mut results, Page::General, false, |h| hover(h, None, t::OPEN_AT_LOGIN));
     let queue: [(&str, Option<Role>, &str); 3] = [
