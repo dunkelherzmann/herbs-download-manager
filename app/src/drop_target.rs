@@ -233,7 +233,8 @@ mod win {
     use std::path::PathBuf;
 
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows::Win32::Foundation::{BOOL, HGLOBAL, HWND, LPARAM, POINTL};
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, POINTL};
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, IsWindowVisible};
     use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
