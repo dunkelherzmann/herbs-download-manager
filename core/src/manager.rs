@@ -910,7 +910,6 @@ impl Manager {
     /// The engine is done with a download: record how it ended.
     fn finished(&self, id: u64, running: &Arc<Running>, outcome: Outcome) {
         let mut promoted: Option<String> = None;
-        let rounds: Option<bool>;
         if running.restart.load(Ordering::SeqCst) {
             {
                 let mut slots = self.inner.slots.lock().unwrap();
@@ -924,6 +923,29 @@ impl Manager {
             self.discard(id);
             self.resume(&[id]);
             return;
+        }
+        // §11.2: a failure that may pass gets rounds once the queue is done; any other end leaves them. Recorded
+        // while the download still counts as running, so a look in between can't find the queue idle with no round
+        // planned and make it done (Q4).
+        let rounds = match &outcome {
+            Outcome::Failed(_) => Some(running.progress.may_pass.load(Ordering::SeqCst)),
+            Outcome::Finished(_) => Some(false),
+            Outcome::Paused => None,
+        };
+        if let Some(may_pass) = rounds {
+            // Only while Q5 is on: a failure from when it was off gets no rounds once it's turned on.
+            let on = self.inner.settings.lock().unwrap().schedule.retry.on;
+            let mut q = self.inner.queue.lock().unwrap();
+            let changed = if may_pass && on {
+                q.retry.entry(id).or_default().due = None;
+                true
+            } else {
+                q.retry.remove(&id).is_some()
+            };
+            if changed {
+                let q = q.clone();
+                self.save_queue(&q);
+            }
         }
         let state = ResumeState::load(&self.state_file(id)).ok();
         {
@@ -971,12 +993,6 @@ impl Manager {
             }
             // Only a download that quitting paused starts again at launch.
             e.resume_at_launch &= matches!(outcome, Outcome::Paused);
-            // §11.2: a failure that may pass gets rounds once the queue is done; any other end leaves them.
-            rounds = match &outcome {
-                Outcome::Failed(_) => Some(running.progress.may_pass.load(Ordering::SeqCst)),
-                Outcome::Finished(_) => Some(false),
-                Outcome::Paused => None,
-            };
             match outcome {
                 Outcome::Finished(path) => {
                     // Marked as from the internet, as a browser marks what it saves (§10).
@@ -1000,21 +1016,6 @@ impl Manager {
         }
         if let Some(new) = promoted {
             self.edit_state(id, |s| s.url = new);
-        }
-        if let Some(may_pass) = rounds {
-            // Only while Q5 is on: a failure from when it was off gets no rounds once it's turned on.
-            let on = self.inner.settings.lock().unwrap().schedule.retry.on;
-            let mut q = self.inner.queue.lock().unwrap();
-            let changed = if may_pass && on {
-                q.retry.entry(id).or_default().due = None;
-                true
-            } else {
-                q.retry.remove(&id).is_some()
-            };
-            if changed {
-                let q = q.clone();
-                self.save_queue(&q);
-            }
         }
         self.save();
         self.pump();
@@ -1741,6 +1742,8 @@ impl Manager {
             // The failed whose reason may pass wait Q7 for their next round; Q4 waits for the last one.
             let planned = schedule.retry.on && {
                 let slots = self.inner.slots.lock().unwrap();
+                // A download deleted while its failure was being recorded leaves the rounds here.
+                q.retry.retain(|id, _| slots.iter().any(|s| s.entry.id == *id));
                 let still_failed = |id: u64| slots.iter().any(|s| s.entry.id == id && matches!(s.entry.status, Status::Failed(_)));
                 retry::plan(&mut q.retry, still_failed, schedule.retry.times, now + i64::from(schedule.retry.wait_minutes) * 60)
             };

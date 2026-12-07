@@ -265,6 +265,35 @@ fn with_q5_off_a_failed_download_gets_no_round() {
 }
 
 #[test]
+fn a_look_while_a_failure_is_being_recorded_never_makes_the_queue_done() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    for i in 0..40 {
+        let path = format!("/busy-{i}.bin");
+        busy(&s, &path);
+        let dir = folder(&format!("race-{i}"));
+        let m = std::sync::Arc::new(open(&dir, 3, 5));
+        let id = add(&m, &dir, s.url(&path));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let looker = {
+            let (m, stop) = (m.clone(), stop.clone());
+            std::thread::spawn(move || {
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    m.advance_clock(0);
+                }
+            })
+        };
+        m.start_queue();
+        wait_until("it failed", || failed(&m, id));
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        looker.join().unwrap();
+        look(&m, 1);
+        assert_eq!(m.take_queue_done(), None, "run {i}: Q4 waits for the round");
+        assert!(m.retry_due().is_some(), "run {i}: the round is due");
+    }
+}
+
+#[test]
 fn a_failure_while_q5_was_off_gets_no_round_once_it_is_on() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
