@@ -334,6 +334,12 @@ impl MainWindow {
     /// countdown, a server's login).
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.logic_done = true;
+        // egui's own Ctrl+Q closes the window in front, which quits nothing: on Windows it hid the main window to the
+        // notification area or closed New Download, the app left running. Quit is the app's command, with each
+        // system's key (none on Windows, where Exit has none).
+        if ctx.options(|o| !o.quit_shortcuts.is_empty()) {
+            ctx.options_mut(|o| o.quit_shortcuts.clear());
+        }
         self.refresh(ctx);
         self.feature_steps(ctx);
         self.step_adds();
@@ -1623,10 +1629,11 @@ impl MainWindow {
     /// Draws the windows open over this one and does what they ask.
     fn show_windows(&mut self, ctx: &egui::Context) {
         let on_top = self.layout.keep_on_top;
+        let quit = Command::Quit.key(self.system);
         let mut actions = Vec::new();
         let opened = self.windows.len() > self.windows_shown;
         for (i, open) in self.windows.iter_mut().enumerate() {
-            if let Some(a) = open.show(ctx, on_top) {
+            if let Some(a) = open.show(ctx, on_top, quit) {
                 actions.push((i, a));
             }
             if let Kind::AddLinks(w) = &mut open.kind
@@ -1657,6 +1664,7 @@ impl MainWindow {
                 }
                 Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
                 Action::AddLinks(links) => self.add_links(links),
+                Action::Quit => self.queued = Some(Command::Quit),
             }
         }
         self.windows_shown = self.windows.len();

@@ -28,12 +28,14 @@ pub enum Action {
     Pause(u64),
     Resume(u64),
     AddMirror(u64),
+    /// Quit's key pressed in this window: the app quits as from the main window (Linux; the Mac's menu has it).
+    Quit,
 }
 
 impl Action {
     /// Whether the window closes once the main window has done it.
     pub fn closes(&self) -> bool {
-        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_))
+        !matches!(self, Action::Pause(_) | Action::Resume(_) | Action::AddMirror(_) | Action::Quit)
     }
 }
 
@@ -135,14 +137,18 @@ impl Open {
             .with_window_level(level)
     }
 
-    /// Draws it as its own window, above other apps' windows too while Keep on Top is on.
-    pub fn show(&mut self, ctx: &egui::Context, on_top: bool) -> Option<Action> {
+    /// Draws it as its own window, above other apps' windows too while Keep on Top is on. `quit` is Quit's key on
+    /// this system (none on Windows): the keys pressed here are this window's, so it answers Quit's itself.
+    pub fn show(&mut self, ctx: &egui::Context, on_top: bool, quit: Option<egui::KeyboardShortcut>) -> Option<Action> {
         let builder = self.builder(on_top);
         let id = self.id;
         ctx.show_viewport_immediate(id, builder, |ui, class| {
             let mut action = None;
             if ui.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape)) {
                 action = Some(Action::Close);
+            }
+            if quit.is_some_and(|key| ui.input_mut(|i| i.consume_shortcut(&key))) {
+                action = Some(Action::Quit);
             }
             let fill = theme::of(ui).content;
             let frame = egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(20, 16));

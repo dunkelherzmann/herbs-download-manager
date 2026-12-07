@@ -952,6 +952,7 @@ Manager's File / Tasks / Tools / Help fitted to each platform's conventions (Edi
 then Settings…, About Herb's Download Manager, Hide Herb's DM (macOS) and Quit Herb's DM. On macOS the system menu bar
 keeps only the app menu (Herb's DM), which macOS always shows there. On every platform the shortcuts work from any of
 the app's windows (Close Window and Minimize act on the window in front), Cut, Copy and Paste in text fields included.
+Windows' Exit has no key, so Ctrl+Q does nothing there.
 
 | Menu | Items |
 |---|---|
