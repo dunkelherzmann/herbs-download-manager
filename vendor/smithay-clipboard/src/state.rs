@@ -391,23 +391,46 @@ impl PointerHandler for State {
 impl DataDeviceHandler for State {
     fn enter(
         &mut self,
-        _: &Connection,
+        connection: &Connection,
         _: &QueueHandle<Self>,
-        _: &WlDataDevice,
+        device: &WlDataDevice,
         _: f64,
         _: f64,
         _: &WlSurface,
     ) {
+        if let (Some(handler), Some(offer)) = (crate::drop_handler(), self.drag_offer(device)) {
+            handler.enter(connection, offer);
+        }
     }
 
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {
+        if let Some(handler) = crate::drop_handler() {
+            handler.leave();
+        }
+    }
 
     fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
 
-    fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+    fn drop_performed(&mut self, connection: &Connection, _: &QueueHandle<Self>, device: &WlDataDevice) {
+        if let (Some(handler), Some(offer)) = (crate::drop_handler(), self.drag_offer(device)) {
+            handler.drop_performed(connection, offer);
+        }
+    }
 
     // The selection is finished and ready to be used.
     fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+}
+
+impl State {
+    /// The drag now over the app's windows, on whichever seat's device it came.
+    fn drag_offer(&self, device: &WlDataDevice) -> Option<DragOffer> {
+        self.seats
+            .values()
+            .filter_map(|seat| seat.data_device.as_ref())
+            .find(|d| d.inner() == device)?
+            .data()
+            .drag_offer()
+    }
 }
 
 impl DataSourceHandler for State {
@@ -447,9 +470,12 @@ impl DataOfferHandler for State {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _: &mut DragOffer,
+        offer: &mut DragOffer,
         _: DndAction,
     ) {
+        if let Some(handler) = crate::drop_handler() {
+            handler.source_actions(offer);
+        }
     }
 
     fn selected_action(

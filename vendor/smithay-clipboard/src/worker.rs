@@ -36,8 +36,6 @@ pub enum Command {
     Load,
     /// Load primary selection.
     LoadPrimary,
-    /// Shutdown the worker.
-    Exit,
 }
 
 /// Handle clipboard requests.
@@ -85,7 +83,6 @@ fn worker_impl(
                             .reply_tx
                             .send(Err(Error::other("requested selection is not supported")));
                     },
-                    Command::Exit => state.exit = true,
                 }
             }
         })

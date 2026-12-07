@@ -44,10 +44,9 @@ objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCen
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
-# Drops on the window under Wayland, where winit takes none (drop_target.rs): a data device on the app's own
-# connection to the window's display, as the clipboard (smithay-clipboard, over the same crates) has.
-sctk = { package = "smithay-client-toolkit", version = "0.20", default-features = false }
-wayland-backend = { version = "0.3", default-features = false, features = ["client_system"] }
+# Drops on the window under Wayland, where winit takes none (drop_target.rs): they come through egui's clipboard,
+# whose data device is the app's only one (vendor/smithay-clipboard/PATCH.md).
+smithay-clipboard = "0.7.3"
 
 # Windows' own parts (desktop_native.rs): the notification area's icon, keeping awake, toasts.
 [target.'cfg(windows)'.dependencies]

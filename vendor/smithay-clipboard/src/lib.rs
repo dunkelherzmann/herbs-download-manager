@@ -2,25 +2,66 @@
 //!
 //! Provides access to the Wayland clipboard for gui applications. The user
 //! should have surface around.
+//!
+//! Herb's Download Manager's copy (PATCH.md): every `Clipboard` on one display shares one worker, so the app has one
+//! data device, and drags over its windows go to the handler `set_drop_handler` puts in.
 
 #![deny(clippy::all, clippy::if_not_else, clippy::enum_glob_use)]
 use std::ffi::c_void;
 use std::io::Result;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use sctk::data_device_manager::data_offer::DragOffer;
 use sctk::reexports::calloop::channel::{self, Sender};
 use sctk::reexports::client::Connection;
 use sctk::reexports::client::backend::Backend;
+
+pub use sctk;
 
 mod mime;
 mod state;
 mod worker;
 
+/// Takes drags over the app's windows. Its calls come on the clipboard's thread: anything slow (reading the offer)
+/// belongs on a thread of its own.
+pub trait DropHandler: Send + Sync {
+    /// A drag came over one of the app's windows.
+    fn enter(&self, connection: &Connection, offer: DragOffer);
+    /// The drag's source said which actions it allows.
+    fn source_actions(&self, offer: &mut DragOffer);
+    /// The drag left the app's windows.
+    fn leave(&self);
+    /// The drag was dropped on one of the app's windows.
+    fn drop_performed(&self, connection: &Connection, offer: DragOffer);
+}
+
+static DROP_HANDLER: OnceLock<Box<dyn DropHandler>> = OnceLock::new();
+
+/// Puts in the handler drags go to; the first one stays.
+pub fn set_drop_handler(handler: Box<dyn DropHandler>) {
+    let _ = DROP_HANDLER.set(handler);
+}
+
+pub(crate) fn drop_handler() -> Option<&'static dyn DropHandler> {
+    DROP_HANDLER.get().map(|h| &**h)
+}
+
+/// One display's worker, shared by every `Clipboard` on it.
+struct Worker {
+    request_sender: Sender<worker::Command>,
+    request_receiver: Mutex<Receiver<Result<String>>>,
+    _clipboard_thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// The workers by display. A worker lives as long as the app: the compositor keeps one data device per client and
+/// unlinks the older one when another is made, so a worker of each window's own would take the others' drags and
+/// pastes away.
+static WORKERS: Mutex<Vec<(usize, Arc<Worker>)>> = Mutex::new(Vec::new());
+
 /// Access to a Wayland clipboard.
 pub struct Clipboard {
-    request_sender: Sender<worker::Command>,
-    request_receiver: Receiver<Result<String>>,
-    clipboard_thread: Option<std::thread::JoinHandle<()>>,
+    worker: Arc<Worker>,
 }
 
 impl Clipboard {
@@ -32,6 +73,10 @@ impl Clipboard {
     /// `display` must be a valid `*mut wl_display` pointer, and it must remain
     /// valid for as long as `Clipboard` object is alive.
     pub unsafe fn new(display: *mut c_void) -> Self {
+        let mut workers = WORKERS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, worker)) = workers.iter().find(|(d, _)| *d == display as usize) {
+            return Self { worker: worker.clone() };
+        }
         let backend = unsafe { Backend::from_foreign_display(display.cast()) };
         let connection = Connection::from_backend(backend);
 
@@ -43,22 +88,33 @@ impl Clipboard {
         let name = String::from("smithay-clipboard");
         let clipboard_thread = worker::spawn(name, connection, rx_chan, clipboard_reply_sender);
 
-        Self { request_receiver, request_sender, clipboard_thread }
+        let worker = Arc::new(Worker {
+            request_sender,
+            request_receiver: Mutex::new(request_receiver),
+            _clipboard_thread: clipboard_thread,
+        });
+        workers.push((display as usize, worker.clone()));
+        Self { worker }
     }
 
-    /// Load clipboard data.
-    ///
-    /// Loads content from a clipboard on a last observed seat.
-    pub fn load(&self) -> Result<String> {
-        let _ = self.request_sender.send(worker::Command::Load);
-
-        if let Ok(reply) = self.request_receiver.recv() {
+    /// Sends a load request and waits for its reply; one request at a time, as the worker replies in order.
+    fn ask(&self, request: worker::Command) -> Result<String> {
+        let receiver = self.worker.request_receiver.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = self.worker.request_sender.send(request);
+        if let Ok(reply) = receiver.recv() {
             reply
         } else {
             // The clipboard thread is dead, however we shouldn't crash downstream, so
             // propogating an error.
             Err(std::io::Error::other("clipboard is dead."))
         }
+    }
+
+    /// Load clipboard data.
+    ///
+    /// Loads content from a clipboard on a last observed seat.
+    pub fn load(&self) -> Result<String> {
+        self.ask(worker::Command::Load)
     }
 
     /// Store to a clipboard.
@@ -66,22 +122,14 @@ impl Clipboard {
     /// Stores to a clipboard on a last observed seat.
     pub fn store<T: Into<String>>(&self, text: T) {
         let request = worker::Command::Store(text.into());
-        let _ = self.request_sender.send(request);
+        let _ = self.worker.request_sender.send(request);
     }
 
     /// Load primary clipboard data.
     ///
     /// Loads content from a  primary clipboard on a last observed seat.
     pub fn load_primary(&self) -> Result<String> {
-        let _ = self.request_sender.send(worker::Command::LoadPrimary);
-
-        if let Ok(reply) = self.request_receiver.recv() {
-            reply
-        } else {
-            // The clipboard thread is dead, however we shouldn't crash downstream, so
-            // propogating an error.
-            Err(std::io::Error::other("clipboard is dead."))
-        }
+        self.ask(worker::Command::LoadPrimary)
     }
 
     /// Store to a primary clipboard.
@@ -89,16 +137,6 @@ impl Clipboard {
     /// Stores to a primary clipboard on a last observed seat.
     pub fn store_primary<T: Into<String>>(&self, text: T) {
         let request = worker::Command::StorePrimary(text.into());
-        let _ = self.request_sender.send(request);
-    }
-}
-
-impl Drop for Clipboard {
-    fn drop(&mut self) {
-        // Shutdown smithay-clipboard.
-        let _ = self.request_sender.send(worker::Command::Exit);
-        if let Some(clipboard_thread) = self.clipboard_thread.take() {
-            let _ = clipboard_thread.join();
-        }
+        let _ = self.worker.request_sender.send(request);
     }
 }

@@ -439,38 +439,16 @@ fn percent_decode(s: &str) -> String {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 mod wayland {
-    //! winit takes no drops at all on Wayland (only X11's files): the app opens its own connection on the window's
-    //! display, as the clipboard does (smithay-clipboard), with a data device for each seat.
+    //! winit takes no drops at all on Wayland (only X11's files). They come through egui's clipboard instead: the
+    //! compositor keeps one data device per app, and the clipboard's is it (vendor/smithay-clipboard/PATCH.md).
     use std::io::Read;
 
-    use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-    use sctk::data_device_manager::data_device::{DataDevice, DataDeviceHandler};
-    use sctk::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
-    use sctk::data_device_manager::data_source::DataSourceHandler;
-    use sctk::data_device_manager::{DataDeviceManagerState, WritePipe};
-    use sctk::reexports::client::globals::registry_queue_init;
-    use sctk::reexports::client::protocol::wl_data_device::WlDataDevice;
-    use sctk::reexports::client::protocol::wl_data_device_manager::DndAction;
-    use sctk::reexports::client::protocol::wl_data_source::WlDataSource;
-    use sctk::reexports::client::protocol::wl_seat::WlSeat;
-    use sctk::reexports::client::protocol::wl_surface::WlSurface;
-    use sctk::reexports::client::{Connection, QueueHandle};
-    use sctk::registry::{ProvidesRegistryState, RegistryState};
-    use sctk::seat::{Capability, SeatHandler, SeatState};
-    use sctk::{delegate_data_device, delegate_registry, delegate_seat, registry_handlers};
+    use smithay_clipboard::sctk::data_device_manager::data_offer::DragOffer;
+    use smithay_clipboard::sctk::reexports::client::Connection;
+    use smithay_clipboard::sctk::reexports::client::protocol::wl_data_device_manager::DndAction;
 
     /// The kinds the window reads, best first: files or links, Firefox's link, text, HTML.
     const KINDS: [&str; 6] = ["text/uri-list", "text/x-moz-url", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "text/html"];
-
-    struct State {
-        registry: RegistryState,
-        seats: SeatState,
-        manager: DataDeviceManagerState,
-        devices: Vec<DataDevice>,
-        conn: Connection,
-        /// The serial of the drag's last enter, to accept it with.
-        serial: u32,
-    }
 
     /// The best kind the offer has.
     fn kind_of(offer: &DragOffer) -> Option<String> {
@@ -492,19 +470,20 @@ mod wayland {
         }
     }
 
-    impl DataDeviceHandler for State {
-        fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, device: &WlDataDevice, _: f64, _: f64, _: &WlSurface) {
-            let Some(offer) = self.offer(device) else { return };
-            self.serial = offer.serial;
+    struct Drops;
+
+    impl smithay_clipboard::DropHandler for Drops {
+        fn enter(&self, conn: &Connection, offer: DragOffer) {
+            let serial = offer.serial;
             let Some(kind) = kind_of(&offer) else {
-                offer.accept_mime_type(self.serial, None);
+                offer.accept_mime_type(serial, None);
                 offer.set_actions(DndAction::empty(), DndAction::empty());
                 return;
             };
-            offer.accept_mime_type(self.serial, Some(kind.clone()));
+            offer.accept_mime_type(serial, Some(kind.clone()));
             offer.set_actions(DndAction::Copy, DndAction::Copy);
-            // Whether it holds links is read off the window's thread: the copy sign is taken back when it doesn't.
-            let (conn, serial) = (self.conn.clone(), self.serial);
+            // Whether it holds links is read off the clipboard's thread: the copy sign is taken back when it doesn't.
+            let conn = conn.clone();
             std::thread::spawn(move || {
                 let take = receive(&conn, &offer, &kind).is_some_and(|w| super::takes(&w));
                 if !take {
@@ -516,19 +495,20 @@ mod wayland {
             });
         }
 
-        fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {
+        fn source_actions(&self, offer: &mut DragOffer) {
+            if kind_of(offer).is_some() {
+                offer.set_actions(DndAction::Copy, DndAction::Copy);
+            }
+        }
+
+        fn leave(&self) {
             crate::drops::set_hovering(false);
         }
 
-        fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
-
-        fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
-
-        fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, device: &WlDataDevice) {
+        fn drop_performed(&self, conn: &Connection, offer: DragOffer) {
             crate::drops::set_hovering(false);
-            let Some(offer) = self.offer(device) else { return };
             let Some(kind) = kind_of(&offer) else { return };
-            let conn = self.conn.clone();
+            let conn = conn.clone();
             std::thread::spawn(move || {
                 let what = receive(&conn, &offer, &kind);
                 offer.finish();
@@ -541,76 +521,8 @@ mod wayland {
         }
     }
 
-    impl State {
-        fn offer(&self, device: &WlDataDevice) -> Option<DragOffer> {
-            self.devices.iter().find(|d| d.inner() == device)?.data().drag_offer()
-        }
-    }
-
-    impl DataOfferHandler for State {
-        fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, offer: &mut DragOffer, _: DndAction) {
-            offer.set_actions(DndAction::Copy, DndAction::Copy);
-        }
-
-        fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
-    }
-
-    // The app offers nothing itself; sctk asks for these all the same.
-    impl DataSourceHandler for State {
-        fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
-        fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: String, _: WritePipe) {}
-        fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
-        fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
-        fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
-        fn action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: DndAction) {}
-    }
-
-    impl SeatHandler for State {
-        fn seat_state(&mut self) -> &mut SeatState {
-            &mut self.seats
-        }
-        fn new_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: WlSeat) {
-            self.devices.push(self.manager.get_data_device(qh, &seat));
-        }
-        fn new_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat, _: Capability) {}
-        fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat, _: Capability) {}
-        fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: WlSeat) {
-            self.devices.retain(|d| d.data().seat() != &seat);
-        }
-    }
-
-    impl ProvidesRegistryState for State {
-        fn registry(&mut self) -> &mut RegistryState {
-            &mut self.registry
-        }
-        registry_handlers![SeatState];
-    }
-
-    delegate_registry!(State);
-    delegate_seat!(State);
-    delegate_data_device!(State);
-
-    pub fn install(cc: &eframe::CreationContext<'_>) {
-        let Ok(handle) = cc.display_handle() else { return };
-        let RawDisplayHandle::Wayland(wayland) = handle.as_raw() else { return };
-        let display = wayland.display.as_ptr();
-        // The window's display outlives the app's window: the thread runs as long as the app.
-        let conn = Connection::from_backend(unsafe { wayland_backend::client::Backend::from_foreign_display(display.cast()) });
-        let started = std::thread::Builder::new().name("drops".into()).spawn(move || {
-            let Ok((globals, mut queue)) = registry_queue_init::<State>(&conn) else { return };
-            let qh = queue.handle();
-            let Ok(manager) = DataDeviceManagerState::bind(&globals, &qh) else {
-                eprintln!("Herb's Download Manager can't take drops: the desktop offers no drag and drop");
-                return;
-            };
-            let seats = SeatState::new(&globals, &qh);
-            let devices = seats.seats().map(|s| manager.get_data_device(&qh, &s)).collect();
-            let mut state = State { registry: RegistryState::new(&globals), seats, manager, devices, conn: conn.clone(), serial: 0 };
-            while queue.blocking_dispatch(&mut state).is_ok() {}
-        });
-        if let Err(e) = started {
-            eprintln!("Herb's Download Manager can't take drops: {e}");
-        }
+    pub fn install(_cc: &eframe::CreationContext<'_>) {
+        smithay_clipboard::set_drop_handler(Box::new(Drops));
     }
 }
 
