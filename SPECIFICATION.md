@@ -1313,7 +1313,7 @@ downloads to the app. The browser keeps a download the app doesn't take.
   copy in this browser takes the downloads", with its switch dimmed. Turning off the other copy, or its switch, brings
   it back within seconds.
 - Settings ▸ Browser extension ▸ **Show Extension Folder** writes the extension to `Browser Extension` in the app's
-  data folder and shows it, with how to load it: Chrome, Edge, Brave and Vivaldi load it unpacked (Extensions ▸
+  data folder (leaving a newer version already there alone) and shows it, with how to load it: Chrome, Edge, Brave and Vivaldi load it unpacked (Extensions ▸
   Developer mode ▸ Load Unpacked, for a version newer than Edge Add-ons has, or in Chrome, Brave and Vivaldi), with
   the id `clhikpnhhffblbcgfcpebhiholmchidg` that its manifest's key fixes;
   Firefox loads it as a temporary add-on (about:debugging), until it's signed by Mozilla. Edge can also install it
@@ -1372,6 +1372,46 @@ tab starts a fresh list; the same page at a tidied address (query parameters onl
 as TikTok drops `&sender_device=pc` once its video is fetched) keeps it.
 **Download** starts an item at once and says "Downloading"; **Add to Queue** (under ▾) lets it wait its turn. **Audio
 as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
+
+## 18. Updating itself
+
+The app updates itself from GitHub Releases (`docs/self-update.md`), each download checked against the SHA-256 the
+release publishes. The window and its alerts are drawn in `design/desktop/pelican-features/update-*.png`.
+
+- **When.** With **Check for updates** on (Settings ▸ General, on by default), once a day, and whenever **Check Now**
+  (beside it) or ☰ ▸ Help ▸ **Check for Updates…** is used. It asks GitHub's API for the newest release; an answer
+  that hasn't changed comes back "not modified" and costs nothing. Only the address and a User-Agent naming the app
+  and its version are sent. A test copy (`HD_DATA_DIR` set) never checks by itself.
+- **Newer only.** A release is newer when its tag's version (`v0.2.40`) is higher than this copy's. Every other
+  release, the older apps' `v0.1.*` among them, counts as up to date, and so does a repository with no release yet.
+  A check started by hand that finds nothing says "Herb's DM 0.2.31 is the newest version".
+- **Found.** A newer version opens the **Software Update** window: "Herb's DM 0.2.40 is available", "You have
+  0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** · **Update** (the default;
+  **Download** on the Flatpak). Later leaves a footer note "Version 0.2.40 is available" with **Update…** until the
+  app quits; Skip This Version isn't offered again, but a later version is.
+- **Update** downloads this copy's own file from the release (`Herbs-Download-Manager-0.2.40-macOS.zip`, the
+  Windows `-Windows-Setup.exe` or `-Windows.zip`, `-Linux.flatpak`, or the portable Linux binary's
+  `-Linux-<arch>.tar.gz`), shows its steps (Downloading "12.4 of 38.0 MB", Checking SHA-256, Replacing, Restarting)
+  with **Cancel**, and checks it against both the SHA-256 GitHub publishes for the file and its line in the
+  release's `SHA256SUMS.txt`: both must be there and agree. Otherwise the file is thrown away and an alert says why,
+  "The update couldn't be checked" ("The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was
+  thrown away and this copy is unchanged."), with **Show Release Page** · **OK**.
+- **Replacing.** When downloads are running, a copy that replaces itself asks first, as Quit asks (§10):
+  "Downloads are running. Pause them and update?" with **Cancel** (the default) and **Pause and Update**; a <!-- humanize: ok -->
+  download-only copy leaves them running. Each copy then puts the new version in place and opens it once it has
+  quit, the downloads going on as after any quit:
+  - the Mac app: the new `.app` (unpacked with `ditto`, its signature whole and its bundle id Herb's DM's) takes
+    the old one's place, and the old one goes to the Trash;
+  - Windows: an installed copy runs the new installer silently (asking for administrator rights only for an
+    all-users install); a portable `.exe` is swapped for the new one;
+  - the portable Linux binary: the new program from the archive is swapped in.
+  A new portable program is tried (`--self-check`) before the swap; the old copy is set aside and put back if the
+  swap fails, and the next start removes what was set aside.
+- **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy
+  in a folder the user can't write: the checked file goes to Downloads and "Herb's DM 0.2.40 was downloaded and
+  checked" says what to do ("Open it from Downloads to install it over this copy.", "Move the checked 0.2.40 from
+  Downloads to Applications, in place of this copy, and open it."), with **Show in Finder** (Show in Folder).
+- Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).
 
 # Part III: Android only
 

@@ -4,7 +4,10 @@
 use egui::{Key, Modifiers, RichText, Ui, vec2};
 
 use super::Action;
-use crate::text::{add as t, fill};
+use crate::text::{plural, text};
+
+/// The batch link field's example: a link, the same in every language.
+const BATCH_HINT: &str = "https://example.com/img^(###1-100).jpg";
 use crate::{theme, widgets};
 
 /// Ends at its buttons (the mockup's): the help, the field, three preview lines, the count and the buttons.
@@ -34,24 +37,24 @@ impl Batch {
     pub fn preview(&self) -> Result<Vec<String>, String> {
         Ok(match self.links()?.as_slice() {
             [] => Vec::new(),
-            [one] => vec![one.clone(), t::BATCH_ONE.into()],
-            [first, last] => vec![first.clone(), last.clone(), fill(t::BATCH_MANY, &[("n", "2")])],
-            many => vec![many[0].clone(), t::BATCH_BETWEEN.into(), many[many.len() - 1].clone(), fill(t::BATCH_MANY, &[("n", &many.len().to_string())])],
+            [one] => vec![one.clone(), plural("desktop.add.batchLinks", 1, &[])],
+            [first, last] => vec![first.clone(), last.clone(), plural("desktop.add.batchLinks", 2, &[])],
+            many => vec![many[0].clone(), "…".into(), many[many.len() - 1].clone(), plural("desktop.add.batchLinks", many.len() as u64, &[])],
         })
     }
 
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
         let mut action = None;
         let palette = theme::of(ui);
-        ui.add(egui::Label::new(RichText::new(t::BATCH_HELP).color(palette.secondary)).wrap());
+        ui.add(egui::Label::new(RichText::new(text("desktop.add.batchHelp")).color(palette.secondary)).wrap());
         ui.add_space(4.0);
-        let edit = egui::TextEdit::singleline(&mut self.pattern).hint_text(t::BATCH_HINT).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY);
-        let field = widgets::field(ui, edit, t::BATCH_NAME);
+        let edit = egui::TextEdit::singleline(&mut self.pattern).hint_text(BATCH_HINT).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY);
+        let field = widgets::field(ui, edit, &text("desktop.add.batchName"));
         if self.focus {
             field.request_focus();
             self.focus = false;
         }
-        field.on_hover_text(t::BATCH_HOVER);
+        field.on_hover_text(text("desktop.add.batch.hover"));
         let links = self.links().unwrap_or_default();
         ui.spacing_mut().item_spacing.y = 2.0;
         match self.preview() {
@@ -71,11 +74,11 @@ impl Batch {
         ui.add_space(6.0);
         let ready = !links.is_empty();
         widgets::bottom_row(ui, |ui| {
-            let next = ui.add_enabled_ui(ready, |ui| widgets::default_button(ui, t::CONTINUE)).inner;
-            if next.on_hover_text(t::CONTINUE_HOVER).on_disabled_hover_text(t::CONTINUE_HOVER).clicked() {
+            let next = ui.add_enabled_ui(ready, |ui| widgets::default_button(ui, &text("desktop.add.continue"))).inner;
+            if next.on_hover_text(text("desktop.add.continue.hover")).on_disabled_hover_text(text("desktop.add.continue.hover")).clicked() {
                 action = Some(Action::AddLinks(links.clone()));
             }
-            if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
+            if widgets::button(ui, &text("desktop.add.cancel")).on_hover_text(text("desktop.add.cancel.hover")).clicked() {
                 action = Some(Action::Close);
             }
         });

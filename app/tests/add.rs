@@ -14,7 +14,7 @@ use hd_core::manager::Manager;
 use hd_mock::{MockFile, MockServer, pattern};
 use hdm_app::main_window::{Dialog, MainWindow};
 use hdm_app::system::System;
-use hdm_app::text::add as t;
+use hdm_app::text::text;
 use hdm_app::windows::{Kind, Open};
 
 /// A local server with a few files, an engine on a scratch folder, and where its downloads go.
@@ -145,8 +145,19 @@ impl eframe::App for Alone {
     }
 }
 
-/// Also pictures the window with `hover`'s hover text shown, as NAME_hover.
+/// Also pictures the window with the hover text of the button named by `hover` (a language key) shown, as NAME_hover;
+/// then both again in Spanish, as NAME_es and NAME_es_hover, where the longer words must fit and overlap nothing.
 fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: impl Fn(&Open) -> bool, hover: &str) -> SnapshotResults {
+    let mut results = SnapshotResults::new();
+    for (language, suffix) in [(None, ""), (Some("es"), "_es")] {
+        hd_core::language::set_for_this_thread(language);
+        results.extend(pictures_in(&format!("{name}{suffix}"), size, &make, &settle, hover));
+    }
+    hd_core::language::set_for_this_thread(None);
+    results
+}
+
+fn pictures_in(name: &str, size: egui::Vec2, make: &impl Fn() -> Open, settle: &impl Fn(&Open) -> bool, hover: &str) -> SnapshotResults {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = Harness::builder()
@@ -176,7 +187,7 @@ fn picture_alone(name: &str, size: egui::Vec2, make: impl Fn() -> Open, settle: 
             common::check_controls(&h, &format!("add/{name}_{}_{suffix}", common::SYSTEM));
             common::assert_no_overlaps(&h, name);
             results.extend(h.take_snapshot_results());
-            h.get_by_role_and_label(egui::accesskit::Role::Button, hover).hover();
+            h.get_by_role_and_label(egui::accesskit::Role::Button, &text(hover)).hover();
             h.run_steps(8);
             h.snapshot(&format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
             common::check_controls(&h, &format!("add/{name}_hover_{}_{suffix}", common::SYSTEM));
@@ -194,16 +205,17 @@ fn new_download_asks_the_server_and_download_adds_and_starts_it() {
         let mut nd = hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link.clone()));
         nd.mirrors = w.server.url("/mirror/report.pdf");
         Open::new(Kind::NewDownload(nd))
-    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.contains("the whole file is already")), hdm_app::text::add::DOWNLOAD);
+    }, |o| matches!(&o.kind, Kind::NewDownload(nd) if nd.size_text.ends_with(text("desktop.add.allDownloadedAlready").trim_start_matches("{text}"))),
+        "desktop.add.download");
 
     let mut h = main_window(&w);
     h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD).click();
     h.run_steps(2);
-    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD]);
+    assert_eq!(h.state().0.window_titles(), vec![text("desktop.add.newDownload")]);
     // The Link field has the keys when it opens.
     h.event(egui::Event::Text(link.clone()));
     wait(&mut h, "the server's answer", |m| matches!(&m.windows[0].kind, Kind::NewDownload(nd) if nd.name == "report.pdf"));
-    h.get_by_label(t::DOWNLOAD).click();
+    h.get_by_label(&text("desktop.add.download")).click();
     wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
     assert_eq!(rows_named(&w.manager), vec!["report.pdf"]);
     assert!(w.manager.wait_idle(Duration::from_secs(20)));
@@ -233,10 +245,10 @@ fn download_pressed_while_the_link_is_checked_waits_for_the_answer() {
     let mut h = main_window(&w);
     h.state_mut().0.windows.push(Open::new(Kind::NewDownload(hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link.clone())))));
     h.run_steps(2);
-    h.get_by_label(t::DOWNLOAD).click();
+    h.get_by_label(&text("desktop.add.download")).click();
     h.run_steps(2);
     assert!(w.manager.rows().is_empty(), "nothing is added before the server answers");
-    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD], "the window waits for the answer");
+    assert_eq!(h.state().0.window_titles(), vec![text("desktop.add.newDownload")], "the window waits for the answer");
     wait(&mut h, "the answer, then Add Links for the page", |m| m.window_titles().iter().any(|t| t.starts_with("Add ")));
     assert!(w.manager.rows().is_empty(), "the page itself is never downloaded");
 }
@@ -264,7 +276,7 @@ fn ctrl_q_in_new_download_does_nothing_on_windows_where_exit_has_no_key() {
     let sent = quit_keys_over_new_download(&mut h, &w);
     assert!(!sent.contains(&egui::ViewportCommand::Close), "no window closes or hides: {sent:?}");
     assert!(!h.state().0.quitting());
-    assert_eq!(h.state().0.window_titles(), vec![t::NEW_DOWNLOAD], "New Download stays open");
+    assert_eq!(h.state().0.window_titles(), vec![text("desktop.add.newDownload")], "New Download stays open");
 }
 
 #[test]
@@ -283,11 +295,11 @@ fn new_download_cancel_adds_nothing_and_enter_without_a_link_says_so() {
     let mut h = main_window(&w);
     h.state_mut().0.windows.push(Open::new(Kind::NewDownload(hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), None))));
     h.run_steps(2);
-    h.get_by_label(t::DOWNLOAD).click();
+    h.get_by_label(&text("desktop.add.download")).click();
     h.run_steps(2);
     let Kind::NewDownload(nd) = window_mut(&mut h) else { panic!() };
-    assert_eq!(nd.size_text, t::ENTER_A_LINK, "nothing silently does nothing");
-    h.get_by_label(t::CANCEL).click();
+    assert_eq!(nd.size_text, text("desktop.add.enterALink"), "nothing silently does nothing");
+    h.get_by_label(&text("desktop.add.cancel")).click();
     h.run_steps(2);
     assert!(h.state().0.windows.is_empty());
     assert!(w.manager.rows().is_empty());
@@ -303,7 +315,7 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
         // Sorted by name, so the picture shows the title's mark.
         a.sort_by(hd_core::links::LinkColumn::Name);
         Open::new(Kind::AddLinks(a))
-    }, all_known, hdm_app::text::add::CHECK_ALL);
+    }, all_known, "desktop.add.checkAll");
 
     let mut h = main_window(&w);
     h.state_mut().0.add_links(links.clone());
@@ -318,7 +330,7 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
     // The same links again: nothing new, a beep instead.
     h.state_mut().0.add_links(links.clone());
     h.run_steps(1);
-    h.get_by_label(t::ADD).click();
+    h.get_by_label(&text("desktop.add.add")).click();
     wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
     let mut names = rows_named(&w.manager);
     names.sort();
@@ -389,8 +401,8 @@ fn add_links_in_a_window_of_its_own_says_drop_links_to_add_them_while_links_are_
         h.run_steps(2);
         let drawn = drawn.lock().unwrap();
         let words = drawn.last().expect("Add Links drew itself as a window of its own");
-        assert!(words.iter().any(|w| w == t::CHECK_ALL), "Add Links drew its own content: {words:?}");
-        assert_eq!(words.iter().any(|w| w == t::DROP_LINKS), dragged, "the drop overlay only while links are dragged over it: {words:?}");
+        assert!(words.iter().any(|w| *w == text("desktop.add.checkAll")), "Add Links drew its own content: {words:?}");
+        assert_eq!(words.iter().any(|w| *w == text("desktop.add.dropLinks")), dragged, "the drop overlay only while links are dragged over it: {words:?}");
     }
 }
 
@@ -400,11 +412,11 @@ fn two_links_to_one_file_can_be_added_as_one_download_with_a_mirror() {
     let mut h = main_window(&w);
     h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf"), w.server.url("/mirror/report.pdf")]);
     wait(&mut h, "both checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.can_be_mirrors() && a.items.iter().all(|i| i.size.is_some())));
-    h.get_by_label(t::AS_MIRRORS).click();
+    h.get_by_label(&text("desktop.add.asMirrors")).click();
     h.run_steps(1);
     let Kind::AddLinks(a) = window_mut(&mut h) else { panic!() };
     assert_eq!(a.summary(), "1 download from 2 sources");
-    h.get_by_label(t::ADD).click();
+    h.get_by_label(&text("desktop.add.add")).click();
     wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
     let rows = w.manager.rows();
     assert_eq!(rows.len(), 1);
@@ -418,7 +430,7 @@ fn batch_previews_its_links_and_continue_lists_them_in_add_links() {
         let mut b = hdm_app::windows::batch::Batch::new();
         b.pattern = "https://example.com/img^(###1-100).jpg".into();
         Open::new(Kind::Batch(b))
-    }, |_| true, hdm_app::text::add::CONTINUE);
+    }, |_| true, "desktop.add.continue");
     let mut b = hdm_app::windows::batch::Batch::new();
     b.pattern = "https://example.com/img^(###1-100).jpg".into();
     assert_eq!(b.preview().unwrap(), ["https://example.com/img001.jpg", "…", "https://example.com/img100.jpg", "100 links"]);
@@ -430,7 +442,7 @@ fn batch_previews_its_links_and_continue_lists_them_in_add_links() {
     h.run_steps(2);
     h.event(egui::Event::Text(w.server.url("/files/^(a-c).bin")));
     h.run_steps(2);
-    h.get_by_label(t::CONTINUE).click();
+    h.get_by_label(&text("desktop.add.continue")).click();
     h.run_steps(2);
     assert_eq!(h.state().0.window_titles(), vec!["Add 3 Links"]);
 }
@@ -449,7 +461,7 @@ fn a_name_in_use_is_asked_about_and_keep_both_adds_it_under_a_new_name() {
     h.key_press(egui::Key::Escape);
     h.run_steps(1);
     assert!(h.state().0.dialog().is_some());
-    h.get_by_label(t::KEEP_BOTH).click();
+    h.get_by_label(&text("desktop.add.keepBoth")).click();
     wait(&mut h, "the add", |m| !m.adding());
     assert!(w.manager.wait_idle(Duration::from_secs(20)));
     assert_eq!(rows_named(&w.manager), vec!["notes 2.txt"]);
@@ -510,7 +522,7 @@ fn add_links_keeps_its_height_frame_after_frame() {
     let mut h = main_window(&w);
     h.state_mut().0.add_links(vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt")]);
     wait(&mut h, "every link checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking)));
-    let download_top = |h: &Harness<'_, App>| h.query_all_by_label(t::DOWNLOAD).map(|n| n.rect().top() as f64).fold(f64::MIN, f64::max);
+    let download_top = |h: &Harness<'_, App>| h.query_all_by_label(&text("desktop.add.download")).map(|n| n.rect().top() as f64).fold(f64::MIN, f64::max);
     let first = download_top(&h);
     h.run_steps(20);
     assert_eq!(download_top(&h), first, "Add Links grew as frames went by");
@@ -533,7 +545,7 @@ fn add_links_fills_a_window_made_taller_at_once() {
     let tall = 700.0;
     h.set_size(vec2(hdm_app::windows::add_links::SIZE.x, tall));
     h.run_steps(2);
-    let bottom = h.query_all_by_label(t::DOWNLOAD).map(|n| n.rect().bottom() as f32).fold(f32::MIN, f32::max);
+    let bottom = h.query_all_by_label(&text("desktop.add.download")).map(|n| n.rect().bottom() as f32).fold(f32::MIN, f32::max);
     // The panel's margin is 16 below the buttons.
     assert_eq!(bottom, tall - 16.0, "the buttons sit at the bottom edge two frames after the window grew");
 }

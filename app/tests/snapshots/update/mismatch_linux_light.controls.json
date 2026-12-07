@@ -1,0 +1,22 @@
+[
+{"role": "Label", "label": "Updating Herb’s DM to 0.2.40", "x": 84.0, "y": 16.0, "w": 209.9, "h": 17.5},
+{"role": "TextRun", "label": "Updating Herb’s DM to 0.2.40", "x": 84.0, "y": 16.0, "w": 209.9, "h": 17.5},
+{"role": "Label", "label": "38.0 of 38.0 MB", "x": 84.0, "y": 39.5, "w": 102.4, "h": 16.5},
+{"role": "TextRun", "label": "38.0 of 38.0 MB", "x": 84.0, "y": 39.5, "w": 102.4, "h": 16.5},
+{"role": "Label", "label": "Downloading", "x": 106.0, "y": 86.8, "w": 83.5, "h": 16.5},
+{"role": "TextRun", "label": "Downloading", "x": 106.0, "y": 86.8, "w": 83.5, "h": 16.5},
+{"role": "Label", "label": "The update couldn’t be checked", "x": 106.7, "y": 87.0, "w": 226.6, "h": 17.5},
+{"role": "TextRun", "label": "The update couldn’t be checked", "x": 106.5, "y": 87.0, "w": 226.6, "h": 17.5},
+{"role": "Label", "label": "The downloaded file’s SHA-256 doesn’t match the one GitHub publishes, so it was thrown away and this copy is unchanged.", "x": 46.2, "y": 112.5, "w": 347.6, "h": 49.5},
+{"role": "TextRun", "label": "The downloaded file’s SHA-256 doesn’t match the one ", "x": 46.5, "y": 112.5, "w": 346.9, "h": 16.5},
+{"role": "Label", "label": "Checking SHA-256", "x": 106.0, "y": 118.8, "w": 125.9, "h": 16.5},
+{"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.8, "w": 125.9, "h": 16.5},
+{"role": "TextRun", "label": "GitHub publishes, so it was thrown away and this copy ", "x": 46.0, "y": 129.0, "w": 347.6, "h": 16.5},
+{"role": "TextRun", "label": "is unchanged.", "x": 175.0, "y": 145.5, "w": 89.9, "h": 16.5},
+{"role": "Label", "label": "Replacing", "x": 106.0, "y": 150.8, "w": 62.7, "h": 16.5},
+{"role": "TextRun", "label": "Replacing", "x": 106.0, "y": 150.8, "w": 62.7, "h": 16.5},
+{"role": "Label", "label": "Restarting", "x": 106.0, "y": 182.8, "w": 64.8, "h": 16.5},
+{"role": "TextRun", "label": "Restarting", "x": 106.0, "y": 182.8, "w": 64.8, "h": 16.5},
+{"role": "Button", "label": "Show Release Page", "x": 101.2, "y": 184.0, "w": 145.7, "h": 28.0},
+{"role": "Button", "label": "OK", "x": 254.8, "y": 184.0, "w": 84.0, "h": 28.0}
+]

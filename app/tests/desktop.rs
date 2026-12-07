@@ -210,7 +210,7 @@ fn links_dragged_from_a_browser_and_files_handed_to_the_app_open_add_links() {
     // Text without links, dropped: said, nothing opened.
     drops::hand(Handed::Text("just words".into()));
     h.run_steps(2);
-    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::add::DROP_NO_LINKS));
+    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if *heading == hdm_app::text::text("desktop.add.dropNoLinks")));
     // A link dragged from a browser.
     drops::hand(Handed::Text("https://example.invalid/one.zip".into()));
     h.run_steps(2);
