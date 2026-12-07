@@ -87,7 +87,7 @@ fn licence(ui: &mut Ui) -> bool {
     ui.label(theme::bold(RichText::new(text("about.licence")).size(16.0)));
     ui.add_space(6.0);
     // OK sits 20 pt above the bottom, as far as from the sides.
-    let button_room = widgets::BUTTON_SIZE.y + 18.0;
+    let button_room = widgets::BUTTON_SIZE.y + 20.0;
     let secondary = theme::of(ui).secondary;
     let mut pieces = vec![
         (RichText::new(text("about.licence.notice")), 10.0),
