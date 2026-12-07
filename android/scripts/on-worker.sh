@@ -29,6 +29,13 @@ if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse FETCH_HEA
 fi
 SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
+    # On Linux the run holds the linux slot too, so no check.sh or mutants builds beside the emulator: with one
+    # beside it, real sites in BrowseTest stopped loading (about:blank, still loading); alone, all loaded (2026-12-07).
+    # Both are taken in this order (emulator-linux, then linux), as every run that holds both takes them.
+    if [ "$machine" = linux ]; then
+        SLOT_HELD=1 exec python3 "$SLOT" run emulator-linux --who "$script.sh on linux $BRANCH" -- \
+            python3 "$SLOT" run linux --who "$script.sh on linux $BRANCH (the emulator's machine)" -- sh "$0" "$machine" "$script" "$@"
+    fi
     SLOT_HELD=1 exec python3 "$SLOT" run "emulator-$machine" --who "$script.sh on $machine $BRANCH" -- sh "$0" "$machine" "$script" "$@"
 fi
 # Each argument quoted for the worker's sh.

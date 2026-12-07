@@ -57,7 +57,10 @@ test('env.sh in Windows\' Git sh: the SDK in %LOCALAPPDATA%, its JDK 21, x86_64,
   // Its emulator draws in software: with the host's GPU the headless emulator stopped answering after a minute.
   const [abi, avd, sdk, jdk, cache, py, emu] = envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local', JAVA_HOME: 'C:\\jdk-21' });
   assert.deepEqual([abi, avd, sdk, jdk, cache, py, emu], ['x86_64', 'crew-test', '/c/Users/u/AppData/Local/Android/Sdk', 'C:\\jdk-21', '~/.cache', 'python -V', '-gpu swiftshader_indirect']);
-  assert.equal(envOn('Linux')[6], '', 'Linux and the Mac keep the emulator\'s own drawing');
+  // Linux draws on the host's GPU (the Iris Xe through Mesa): on lavapipe, which draws on the CPU, BrowseTest's
+  // full-screen test timed out at a load of 13-16, and the class took 37 minutes instead of 17 (2026-12-07).
+  assert.equal(envOn('Linux')[6], '-gpu host', 'Linux\'s emulator draws on the host\'s GPU');
+  assert.equal(envOn('Linux', { HDM_EMU_ARGS: '-gpu auto' })[6], '-gpu auto', 'a run can still pick another renderer');
   // Git's sh rewrites an argument like /data/local/tmp/x into C:/Program Files/Git/data/local/tmp/x for a Windows
   // program: adb pushed there, and the push of core/tests/media ran 24 minutes, then adb died of bad_alloc.
   assert.equal(envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local' })[7], '1', 'adb gets the phone\'s paths as written (MSYS_NO_PATHCONV=1)');
@@ -148,6 +151,18 @@ test('test-app.sh --on linux waits for the emulator-linux slot, not the Mac emul
   assert.equal(r.status, 0, r.out);
   assert.match(r.slot, /^run emulator-linux /);
   assert.doesNotMatch(r.slot, /^run emulator /m);
+});
+
+test('test-app.sh --on linux also holds the linux slot, taken after emulator-linux, so no build runs beside the emulator', () => {
+  // With check.sh or mutants building on Linux beside the emulator, BrowseTest's real sites stayed at about:blank,
+  // still loading; with the machine to itself, every site loaded (2026-12-07).
+  const r = onLinux({ slotHeld: false });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.slot.trim().split('\n').map((l) => l.split(' ').slice(0, 2).join(' ')), ['run emulator-linux', 'run linux']);
+  assert.match(r.mc, /hdm-android-run/, 'the run itself still goes to the worker');
+  const w = onLinux({ machine: 'windows', slotHeld: false });
+  assert.equal(w.status, 0, w.out);
+  assert.doesNotMatch(w.slot, /^run windows /m, 'Windows\' emulator run takes only emulator-windows');
 });
 
 test('test-core.sh --on linux starts the emulator there and runs the core tests', () => {
