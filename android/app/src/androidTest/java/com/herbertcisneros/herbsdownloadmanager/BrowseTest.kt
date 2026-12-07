@@ -77,8 +77,16 @@ class BrowseTest : Base() {
                 if (test.isAlive) {
                     val stuck = stacks(test, android.os.Looper.getMainLooper().thread)
                     val screen = screenText()
+                    val why = "${description.methodName} still running after $limitMinutes min.\n$stuck\non screen: $screen"
                     test.interrupt()
-                    throw AssertionError("${description.methodName} still running after $limitMinutes min.\n$stuck\non screen: $screen")
+                    test.join(30_000)
+                    if (test.isAlive) {
+                        // It ignored the interrupt (stuck on the main thread, or one that swallows it): the next tests
+                        // would share the app with it, or wait on the same main thread, so the run ends here.
+                        android.util.Log.e("HDMTEST", "$why\nIt didn't stop when interrupted: the run ends.")
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }
+                    throw AssertionError(why)
                 }
                 failure?.let { throw it }
             }
