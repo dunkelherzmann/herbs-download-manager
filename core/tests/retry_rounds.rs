@@ -412,6 +412,18 @@ fn resume_restart_and_delete_take_a_download_out_of_the_rounds() {
 }
 
 #[test]
+fn deleting_the_last_download_waiting_for_a_round_lets_the_queue_be_done() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let (_dir, m, id) = one_due("delete-last", &s, 3);
+    m.remove(&[id], false);
+    look(&m, 1);
+    assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "the queue is done (Q4)");
+    look(&m, 1);
+    assert_eq!(m.take_queue_done(), None, "once");
+}
+
+#[test]
 fn retry_now_starts_the_round_at_once() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();

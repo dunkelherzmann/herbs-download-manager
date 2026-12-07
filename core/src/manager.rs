@@ -356,6 +356,9 @@ struct Queue {
     /// Quitting: nothing new starts, but `running` is kept for the next launch.
     #[serde(skip)]
     quitting: bool,
+    /// Idle with a round of retries due (§11.2): done once no round is left, whatever ended them.
+    #[serde(skip)]
+    awaiting_round: bool,
     /// The failed downloads that may get another round (§11.2): each one's rounds made and when its next is due.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     retry: retry::Rounds,
@@ -1548,16 +1551,11 @@ impl Manager {
     }
 
     /// Stop Retrying (§11.2): no more rounds; the failed stay failed, and a queue that was waiting for a round is
-    /// done (Q4).
+    /// done (Q4) at the next look, or once what runs now ends.
     pub fn stop_retrying(&self) {
         let q = {
             let mut q = self.inner.queue.lock().unwrap();
-            let waiting = retry::next(&q.retry).is_some();
             retry::end(&mut q.retry);
-            // Done now only if nothing runs or waits; otherwise tick() makes it done once the queue is idle.
-            if waiting && q.running && self.idle() {
-                q.done = true;
-            }
             q.clone()
         };
         self.save_queue(&q);
@@ -1735,8 +1733,10 @@ impl Manager {
         let mut q = self.inner.queue.lock().unwrap();
         if !q.running || q.quitting {
             q.busy = false;
+            q.awaiting_round = false;
         } else if !idle {
             q.busy = true;
+            q.awaiting_round = false;
         } else if q.busy {
             q.busy = false;
             // The failed whose reason may pass wait Q7 for their next round; Q4 waits for the last one.
@@ -1753,7 +1753,13 @@ impl Manager {
             }
             if retry::next(&q.retry).is_none() {
                 q.done = true;
+            } else {
+                q.awaiting_round = true;
             }
+        } else if q.awaiting_round && retry::next(&q.retry).is_none() {
+            // Waiting for a round, and none is left: Stop Retrying, Q5 turned off, or the download deleted.
+            q.awaiting_round = false;
+            q.done = true;
         }
     }
 
