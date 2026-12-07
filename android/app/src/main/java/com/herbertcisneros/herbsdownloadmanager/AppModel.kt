@@ -241,9 +241,10 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
                     if (heldBack.isNotEmpty() || queueHeld) showNote(t("model.waitingForWifi"))
                 }
             } else if ((heldBack.isNotEmpty() || queueHeld) && (!onlyWifi.value || onWifi.value == true)) {
-                resumedAt = synchronized(reading) { readings }
                 if (queueHeld) core.startQueue()
                 core.resume(heldBack)
+                // After the resume: a reading taken while it ran may still have them paused.
+                resumedAt = synchronized(reading) { readings }
                 heldBack = emptyList()
                 queueHeld = false
                 saveHeld()
@@ -256,8 +257,13 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         if (heldBack.isEmpty() && !queueHeld) { heldFile.delete(); return }
         val o = org.json.JSONObject().put("ids", org.json.JSONArray(heldBack.map { it.toLong() })).put("queue", queueHeld)
         val tmp = File(dataDir, "wifi-held.json.tmp")
-        java.io.FileOutputStream(tmp).use { it.write(o.toString().toByteArray()); it.fd.sync() }
-        tmp.renameTo(heldFile)
+        // A full disk mustn't end the app on the network's thread: the held list in memory still holds.
+        try {
+            java.io.FileOutputStream(tmp).use { it.write(o.toString().toByteArray()); it.fd.sync() }
+            tmp.renameTo(heldFile)
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("hdm", "the downloads held for Wi-Fi couldn't be saved: $e")
+        }
     }
 
     /**
