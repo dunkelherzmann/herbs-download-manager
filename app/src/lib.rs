@@ -41,13 +41,11 @@ pub fn app_id() -> String {
 pub const VERSION: &str = env!("HDM_VERSION");
 /// The main window's size at its first start (the approved mockup's, design/desktop/main.svg).
 pub const FIRST_SIZE: [f32; 2] = [1200.0, 700.0];
-/// The app's icon for its window, tray, notifications and alerts, in each system's own icon grid (icon/make.sh).
-#[cfg(target_os = "macos")]
-pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128-mac.png");
-#[cfg(target_os = "linux")]
-pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128-linux.png");
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+/// The app's icon for its window, tray, notifications and alerts, in its system's icon grid (icon/make.sh).
+#[cfg(not(windows))]
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128.png");
+#[cfg(windows)]
+pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon-128-windows.png");
 
 /// Leaves OpenGL out of the graphics choices on Windows, where Direct3D 12 and Vulkan cover every PC: some OpenGL
 /// drivers put up a "LoadLibrary failed with error 126" box when merely asked whether they work (Herb's Contacts

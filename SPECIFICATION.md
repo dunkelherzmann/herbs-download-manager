@@ -823,8 +823,8 @@ with a dark blue rim. `icon/make.sh` draws it for every platform: `app/packaging
 `app/packaging/linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and
 `app/packaging/windows/icons/app.ico`, and the app's own copies in `app/assets/` (the `.exe`'s icon, and the window,
 tray, notification and alert icon). Each follows its system's icon grid, so the square is as big as its neighbours':
-the macOS grid on the Mac; on Windows a slim border at 64 px and up and none below; on Linux GNOME's Adwaita grid (the
-square about 85% of the icon).
+the macOS grid (the square 80% of the icon) on the Mac and on Linux, where it matches GNOME's square icons; on Windows
+a slim border at 64 px and up and none below, like Edge's and Explorer's.
 
 ## 1. Platforms and build
 
