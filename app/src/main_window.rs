@@ -22,10 +22,11 @@ use crate::windows::{self, Action, Kind, Open};
 use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
 
-/// The widest text a column usually shows, measured for its first width on each system (none: its set width).
+/// The widest text a column usually shows, measured for its first width on each system (none: its set width). A
+/// retry is sized for the default wait (5:00): a longer one's status is cut short and shows whole in its hover.
 fn column_samples(c: Column) -> &'static [&'static str] {
     match c {
-        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 60:00"],
+        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00"],
         Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
         Column::Speed => &["10.5 MB/s"],
         Column::TimeLeft => &["1 h 05 min"],
@@ -391,7 +392,10 @@ impl MainWindow {
                 self.desktop.show(&ctx);
                 self.run_command(Command::Settings);
             }
-            Some(crate::desktop::Asked::CheckForUpdates) => self.run_command(Command::CheckForUpdates),
+            Some(crate::desktop::Asked::CheckForUpdates) => {
+                self.desktop.show(&ctx);
+                self.run_command(Command::CheckForUpdates);
+            }
             Some(crate::desktop::Asked::Quit) if self.engine.any_running() => {
                 self.dialog = Some(Dialog::Quit);
                 self.desktop.show(&ctx);

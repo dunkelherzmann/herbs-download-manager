@@ -70,10 +70,11 @@ pub enum Asked {
     About = 2,
     /// The Mac app menu's Settings….
     Settings = 3,
-    /// Quit, asking first while downloads run (Quit in the icon's menu, the Mac app menu's Quit).
-    Quit = 4,
     /// The Mac app menu's Check for Updates….
-    CheckForUpdates = 5,
+    CheckForUpdates = 4,
+    /// Quit, asking first while downloads run (Quit in the icon's menu, the Mac app menu's Quit); the highest, so it
+    /// outranks every other ask made in the same frame.
+    Quit = 5,
 }
 
 static ASKED: AtomicU8 = AtomicU8::new(0);
@@ -139,8 +140,8 @@ pub fn take_asked() -> Option<Asked> {
         1 => Some(Asked::Show),
         2 => Some(Asked::About),
         3 => Some(Asked::Settings),
-        4 => Some(Asked::Quit),
-        5 => Some(Asked::CheckForUpdates),
+        4 => Some(Asked::CheckForUpdates),
+        5 => Some(Asked::Quit),
         _ => None,
     }
 }
