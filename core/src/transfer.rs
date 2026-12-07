@@ -2523,6 +2523,20 @@ pub fn free_for(wanted: PathBuf, own: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_network_and_a_busy_server_may_pass() {
+        use super::reason_may_pass;
+        for busy in ["408 Request Timeout", "429 Too Many Requests", "500 Internal Server Error", "502 Bad Gateway", "503 Service Unavailable", "504 Gateway Timeout"] {
+            assert!(reason_may_pass(busy), "{busy}");
+        }
+        for other in ["404 Not Found", "410 Gone", "403 Forbidden", "401 Unauthorized", "501 Not Implemented", "505 HTTP Version Not Supported"] {
+            assert!(!reason_may_pass(other), "{other}");
+        }
+        for network in [super::text("error.timeout"), super::text("error.cantConnect"), super::text("error.connectionLost"), super::text("error.noAnswer")] {
+            assert!(reason_may_pass(&network), "{network}");
+        }
+    }
+
     use super::*;
 
     #[test]

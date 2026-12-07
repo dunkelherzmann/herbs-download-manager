@@ -467,8 +467,37 @@ Settings has a Scheduler group:
   app next looks, and only the latest one: after a start and a stop were both missed, the queue stays stopped.
   Changing the schedule counts from then on, so a time already past today doesn't fire.
 - The queue is done when it was running, had something to do, and has nothing left running or waiting (a failed
-  download doesn't hold it up).
+  download doesn't hold it up) and no round of retries is due (§11.2).
 - Kept in `settings.json` under `schedule`, and when it last looked in `queue.json`.
+
+### 11.2 Retrying failed downloads
+
+| Id | Setting | Default | Range |
+|---|---|---|---|
+| Q5 | Retry failed downloads | Off | |
+| Q6 | Retry up to … times | 3 | 1–10 |
+| Q7 | Wait between retries | 5 minutes | 1, 2, 5, 10, 15, 30 or 60 minutes |
+
+- When the queue is done (§11.1) and Q5 is on, the downloads that failed **for a reason that may pass** wait Q7, then
+  go back in the queue in the order they were added and run as any waiting download, while fewer than Q6 retries have
+  been made. Each time is a round. A reason that may pass: the network (no connection, a name that didn't resolve, a
+  dropped or refused connection, a timeout) or a busy server (408, 429, 500, 502, 503, 504), for a file or for a
+  stream's playlist or piece. Not one that won't: a missing file (404, 410), a refusal (401, 403, a sign-in asked for,
+  §9.1), any other answer (501…), *File changed on the server*, a checksum that doesn't match, a full disk, a name the
+  system refuses, or a stop by the user. With several sources, the reason shown decides (a file's last, a stream's
+  link's).
+- Each round is the queue's own: S6 (retries per source) still applies inside every attempt, and a round is counted
+  per download, so one added after round 1 starts at round 1.
+- While waiting, the queue's status says "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12" (a failure that
+  won't pass is counted, not retried), and a failed download's status reads "Failed · retry 2 of 3 in 4:12" (its
+  reason stays with it). **Retry Now** starts the round at once; **Stop Retrying** ends the
+  rounds, the failed stay failed and the queue is done. A download the user resumes, restarts or deletes leaves the
+  rounds; Stop Queue and Stop All end them too, and so does turning Q5 off.
+- After the last round the failed stay failed, with their last reason, and the queue is done; Q4 (When the queue is
+  done: quit, sleep or shut down) waits until then, so it never runs while a round is still due.
+- A round due while the app was closed or the computer slept runs when the app next looks, once (like §11.1's times).
+  Kept in `queue.json` (each download's rounds made and when its next is due) and `settings.json` under
+  `schedule.retry`.
 
 ## 13. Browser extension
 
@@ -1425,7 +1454,8 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 ## 11. Queue
 
-The queue's state is in Downloads' status line. The scheduler has the start and stop times and the days.
+The queue's state is in Downloads' status line. The scheduler has the start and stop times and the days. §11.2's
+retries of failed downloads work as on the desktop.
 
 ## 12. No command line
 

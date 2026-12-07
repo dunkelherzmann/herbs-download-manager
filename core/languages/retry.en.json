@@ -1,0 +1,4 @@
+{
+  "retry.queueDone": "Queue done · {failed} failed, {toRetry} to retry · retry {n} of {of} in {time}",
+  "retry.status": "Failed · retry {n} of {of} in {time}"
+}

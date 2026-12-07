@@ -15,6 +15,7 @@ use crate::settings::{SetAside, Settings};
 use crate::transfer::{self, Control, Outcome, Progress, Request, ResumeState, Tuning};
 
 mod app_trash;
+mod retry;
 pub use app_trash::TrashItem;
 
 /// Where a download stands. Only Waiting, Paused, Finished and Failed are saved; a download that was running when
@@ -336,7 +337,7 @@ struct Inner {
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Queue {
     running: bool,
     /// When the scheduler last looked (seconds since 1970): events after it fire, including those the app was
@@ -355,6 +356,9 @@ struct Queue {
     /// Quitting: nothing new starts, but `running` is kept for the next launch.
     #[serde(skip)]
     quitting: bool,
+    /// The failed downloads that may get another round (§11.2): each one's rounds made and when its next is due.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    retry: retry::Rounds,
 }
 
 /// What `remove` does with a download's files.
@@ -535,7 +539,7 @@ impl Manager {
         let q = {
             let mut q = self.inner.queue.lock().unwrap();
             q.quitting = true;
-            *q
+            q.clone()
         };
         self.save_queue(&q);
         crate::control::close(self);
@@ -788,6 +792,7 @@ impl Manager {
 
     /// Starts or continues these downloads (finished and running ones are left alone).
     pub fn resume(&self, ids: &[u64]) {
+        self.leave_rounds(ids);
         for &id in ids {
             self.start(id);
         }
@@ -905,6 +910,7 @@ impl Manager {
     /// The engine is done with a download: record how it ended.
     fn finished(&self, id: u64, running: &Arc<Running>, outcome: Outcome) {
         let mut promoted: Option<String> = None;
+        let rounds: Option<bool>;
         if running.restart.load(Ordering::SeqCst) {
             {
                 let mut slots = self.inner.slots.lock().unwrap();
@@ -965,6 +971,12 @@ impl Manager {
             }
             // Only a download that quitting paused starts again at launch.
             e.resume_at_launch &= matches!(outcome, Outcome::Paused);
+            // §11.2: a failure that may pass gets rounds once the queue is done; any other end leaves them.
+            rounds = match &outcome {
+                Outcome::Failed(_) => Some(running.progress.may_pass.load(Ordering::SeqCst)),
+                Outcome::Finished(_) => Some(false),
+                Outcome::Paused => None,
+            };
             match outcome {
                 Outcome::Finished(path) => {
                     // Marked as from the internet, as a browser marks what it saves (§10).
@@ -989,8 +1001,34 @@ impl Manager {
         if let Some(new) = promoted {
             self.edit_state(id, |s| s.url = new);
         }
+        if let Some(may_pass) = rounds {
+            let mut q = self.inner.queue.lock().unwrap();
+            let changed = if may_pass {
+                q.retry.entry(id).or_default().due = None;
+                true
+            } else {
+                q.retry.remove(&id).is_some()
+            };
+            if changed {
+                let q = q.clone();
+                self.save_queue(&q);
+            }
+        }
         self.save();
         self.pump();
+    }
+
+    /// These downloads leave the rounds of retries (§11.2): the user resumed, restarted or deleted them.
+    fn leave_rounds(&self, ids: &[u64]) {
+        let q = {
+            let mut q = self.inner.queue.lock().unwrap();
+            let before = q.retry.len();
+            q.retry.retain(|id, _| !ids.contains(id));
+            (q.retry.len() != before).then(|| q.clone())
+        };
+        if let Some(q) = q {
+            self.save_queue(&q);
+        }
     }
 
     /// Restart (§10): discards what was downloaded (and a finished file) and starts again from every source.
@@ -1097,6 +1135,7 @@ impl Manager {
     }
 
     fn remove_with(&self, ids: &[u64], what: Files) -> Vec<PathBuf> {
+        self.leave_rounds(ids);
         let delete_files = what != Files::Keep;
         let removed: Vec<Slot> = {
             let mut slots = self.inner.slots.lock().unwrap();
@@ -1477,21 +1516,42 @@ impl Manager {
         self.set_queue(|q| q.running = true);
     }
 
-    /// Stop Queue (T5): starts no more waiting downloads; running ones carry on.
+    /// Stop Queue (T5): starts no more waiting downloads; running ones carry on. Rounds of retries end (§11.2).
     pub fn stop_queue(&self) {
-        self.set_queue(|q| q.running = false);
+        self.set_queue(|q| {
+            q.running = false;
+            q.retry.clear();
+        });
     }
 
-    /// When the next round of retries starts (§11.2), while one is due.
+    /// When the next round of retries starts (§11.2, seconds since 1970 on the scheduler's clock), while one is due.
     pub fn retry_due(&self) -> Option<i64> {
-        None
+        retry::next(&self.inner.queue.lock().unwrap().retry).map(|(due, _)| due)
     }
 
     /// Retry Now (§11.2): the round that is due starts at once.
-    pub fn retry_now(&self) {}
+    pub fn retry_now(&self) {
+        {
+            let now = self.clock();
+            retry::bring_forward(&mut self.inner.queue.lock().unwrap().retry, now);
+        }
+        self.tick();
+    }
 
-    /// Stop Retrying (§11.2): no more rounds; the failed stay failed.
-    pub fn stop_retrying(&self) {}
+    /// Stop Retrying (§11.2): no more rounds; the failed stay failed, and a queue that was waiting for a round is
+    /// done (Q4).
+    pub fn stop_retrying(&self) {
+        let q = {
+            let mut q = self.inner.queue.lock().unwrap();
+            let waiting = retry::next(&q.retry).is_some();
+            q.retry.clear();
+            if waiting && q.running {
+                q.done = true;
+            }
+            q.clone()
+        };
+        self.save_queue(&q);
+    }
 
     pub fn queue_running(&self) -> bool {
         self.inner.queue.lock().unwrap().running
@@ -1513,6 +1573,9 @@ impl Manager {
     pub fn set_settings(&self, s: Settings) {
         let s = s.clamped();
         let _ = s.save(&self.inner.dir);
+        if !s.schedule.retry.on && self.inner.settings.lock().unwrap().schedule.retry.on {
+            self.stop_retrying();
+        }
         if s.schedule != self.inner.settings.lock().unwrap().schedule {
             // A new schedule counts from now: times already past today don't fire.
             let now = self.clock();
@@ -1586,7 +1649,7 @@ impl Manager {
         let q = {
             let mut q = self.inner.queue.lock().unwrap();
             change(&mut q);
-            *q
+            q.clone()
         };
         self.save_queue(&q);
         self.pump();
@@ -1632,6 +1695,26 @@ impl Manager {
             Some(Event::Stop) => self.stop_for_schedule(),
             None => {}
         }
+        // §11.2: failed downloads whose round has come (at once, or the first look after the app was closed) go back
+        // in the queue.
+        let due = {
+            let mut q = self.inner.queue.lock().unwrap();
+            let due = if q.running && !q.quitting && schedule.retry.on { retry::take_due(&mut q.retry, now) } else { Vec::new() };
+            (!due.is_empty()).then(|| (due, q.clone()))
+        };
+        if let Some((due, q)) = due {
+            {
+                let mut slots = self.inner.slots.lock().unwrap();
+                for slot in slots.iter_mut().filter(|s| due.contains(&s.entry.id) && s.running.is_none()) {
+                    if matches!(slot.entry.status, Status::Failed(_)) {
+                        slot.entry.status = Status::Waiting;
+                    }
+                }
+            }
+            self.save_queue(&q);
+            self.save();
+            self.pump();
+        }
         let idle = {
             let slots = self.inner.slots.lock().unwrap();
             !slots.iter().any(|s| s.running.is_some() || s.entry.status == Status::Waiting)
@@ -1643,7 +1726,19 @@ impl Manager {
             q.busy = true;
         } else if q.busy {
             q.busy = false;
-            q.done = true;
+            // The failed whose reason may pass wait Q7 for their next round; Q4 waits for the last one.
+            let planned = schedule.retry.on && {
+                let slots = self.inner.slots.lock().unwrap();
+                let still_failed = |id: u64| slots.iter().any(|s| s.entry.id == id && matches!(s.entry.status, Status::Failed(_)));
+                retry::plan(&mut q.retry, still_failed, schedule.retry.times, now + i64::from(schedule.retry.wait_minutes) * 60)
+            };
+            if planned {
+                let saved = q.clone();
+                self.save_queue(&saved);
+            }
+            if retry::next(&q.retry).is_none() {
+                q.done = true;
+            }
         }
     }
 
@@ -1669,6 +1764,9 @@ impl Manager {
     /// The footer's words for the queue (§11): "Queue running, 2 waiting, stops at 07:00, then sleeps", or
     /// `None` when the queue is stopped with nothing waiting and nothing scheduled.
     pub fn queue_text(&self) -> Option<String> {
+        if let Some(text) = self.retry_text() {
+            return Some(text);
+        }
         let waiting = self.inner.slots.lock().unwrap().iter().filter(|s| s.entry.status == Status::Waiting).count();
         let running = self.queue_running();
         let schedule = self.inner.settings.lock().unwrap().schedule.clone();
@@ -1694,6 +1792,25 @@ impl Manager {
             }
         }
         (!parts.is_empty()).then(|| parts.join(", "))
+    }
+
+    /// While a round of retries is due (§11.2): "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12".
+    fn retry_text(&self) -> Option<String> {
+        let q = self.inner.queue.lock().unwrap();
+        let (due, number) = retry::next(&q.retry).filter(|_| q.running)?;
+        let to_retry = q.retry.values().filter(|r| r.due.is_some()).count();
+        let failed = self.inner.slots.lock().unwrap().iter().filter(|s| matches!(s.entry.status, Status::Failed(_))).count();
+        let times = self.inner.settings.lock().unwrap().schedule.retry.times;
+        Some(crate::language::text_with(
+            "retry.queueDone",
+            &[
+                ("failed", &failed.to_string()),
+                ("toRetry", &to_retry.to_string()),
+                ("n", &number.to_string()),
+                ("of", &times.to_string()),
+                ("time", &retry::minutes_seconds(due - self.clock())),
+            ],
+        ))
     }
 
     /// Starts the oldest waiting downloads while the queue runs and has room. The queue lock is held throughout,
@@ -1738,8 +1855,22 @@ impl Manager {
 
     /// The list, newest first.
     pub fn rows(&self) -> Vec<Row> {
+        let rounds = self.inner.queue.lock().unwrap().retry.clone();
+        let times = self.inner.settings.lock().unwrap().schedule.retry.times;
+        let now = self.clock();
         let slots = self.inner.slots.lock().unwrap();
         let mut rows: Vec<Row> = slots.iter().map(row).collect();
+        // A failed download waiting for its round says so (§11.2): "Failed · retry 2 of 3 in 4:12".
+        for r in rows.iter_mut().filter(|r| matches!(r.status, Status::Failed(_))) {
+            if let Some(round) = rounds.get(&r.id)
+                && let Some(due) = round.due
+            {
+                r.status_text = crate::language::text_with(
+                    "retry.status",
+                    &[("n", &(round.made + 1).to_string()), ("of", &times.to_string()), ("time", &retry::minutes_seconds(due - now))],
+                );
+            }
+        }
         rows.sort_by(|a, b| b.added.cmp(&a.added).then(b.id.cmp(&a.id)));
         rows
     }

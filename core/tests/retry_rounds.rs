@@ -113,9 +113,9 @@ fn the_rounds_stop_at_q6_and_q4_waits_for_the_last() {
         look(&m, 1);
         assert_eq!(m.take_queue_done(), None, "round {round} is still due");
         assert!(status_text(&m, id).starts_with(&format!("Failed · retry {round} of 2 in ")), "{}", status_text(&m, id));
+        let asked = s.stats("/busy.bin").requests;
         look(&m, 60);
-        wait_until(&format!("round {round} ran"), || !failed(&m, id));
-        wait_until(&format!("round {round} failed"), || failed(&m, id));
+        wait_until(&format!("round {round} ran and failed"), || s.stats("/busy.bin").requests > asked && failed(&m, id));
     }
     look(&m, 1);
     assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "no third round");
@@ -204,4 +204,43 @@ fn a_round_due_while_the_app_was_closed_runs_at_the_next_launch() {
     assert!(m.retry_due().is_some(), "the round is kept in queue.json");
     look(&m, 5 * 60 + 5);
     wait_until("the round ran once the app looked", || status(&m, id) == Status::Finished);
+}
+
+/// Serves the test stream `h264-ts` at `/h264-ts/…`, with its second piece refused (503) or missing (404).
+fn serve_stream(s: &MockServer, second_piece: &str) {
+    let base = hd_core::test_crate_dir().join("tests/media/h264-ts");
+    for entry in std::fs::read_dir(&base).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let mut file = MockFile::new(std::fs::read(&path).unwrap());
+        if name == "s1.ts" {
+            match second_piece {
+                "missing" => continue,
+                _ => file.max_connections = Some(0),
+            }
+        }
+        s.put(&format!("/h264-ts/{name}"), file);
+    }
+}
+
+#[test]
+fn a_stream_piece_refused_by_a_busy_server_is_retried_and_a_missing_one_is_not() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    for (case, retried) in [("busy", true), ("missing", false)] {
+        let s = rt.block_on(MockServer::start()).unwrap();
+        serve_stream(&s, case);
+        let dir = folder(&format!("stream-{case}"));
+        let m = open(&dir, 3, 5);
+        let id = add(&m, &dir, s.url("/h264-ts/index.m3u8"));
+        m.start_queue();
+        wait_until(&format!("the {case} stream failed"), || failed(&m, id));
+        look(&m, 1);
+        assert_eq!(m.retry_due().is_some(), retried, "{case}: {}", status_text(&m, id));
+        if retried {
+            serve(&s, "/h264-ts/s1.ts");
+            look(&m, 5 * 60 + 1);
+            wait_until("the stream downloaded in round 1", || status(&m, id) == Status::Finished);
+        }
+        assert!(m.quit(Duration::from_secs(5)));
+    }
 }

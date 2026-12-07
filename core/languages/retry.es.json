@@ -1,0 +1,4 @@
+{
+  "retry.queueDone": "Cola terminada · {failed} con error, {toRetry} por reintentar · reintento {n} de {of} en {time}",
+  "retry.status": "Error · reintento {n} de {of} en {time}"
+}
