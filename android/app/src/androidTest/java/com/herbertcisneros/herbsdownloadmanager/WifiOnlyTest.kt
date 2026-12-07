@@ -97,7 +97,18 @@ class WifiOnlyTest : Base() {
         waitUntil { model.rows.value.single().status.isRunning }
     }
 
-    @Test fun neededServiceCountsWhatWaitsForWifi() {
+    @Test fun deletingWhatWaitsForWifiEndsTheWait() {
+        model.networkChanged(true)
+        model.setOnlyWifi(true)
+        val id = addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().status.isRunning }
+        model.networkChanged(false)
+        waitUntil { model.rows.value.single().status.isPaused && Background.serviceRunning }
+        model.deleteNow(listOf(id), files = true)
+        waitUntil { model.rows.value.isEmpty() && !Background.serviceRunning && progress() == null }
+    }
+
+        @Test fun neededServiceCountsWhatWaitsForWifi() {
         assertFalse(needsService(emptyList(), queueRunning = false, held = false))
         assertTrue(needsService(emptyList(), queueRunning = false, held = true))
     }

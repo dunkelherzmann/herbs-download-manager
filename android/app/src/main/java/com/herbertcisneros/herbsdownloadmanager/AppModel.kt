@@ -160,7 +160,13 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         _queueRunning.value = r.queueRunning
         _queueText.value = r.queueText
         _segments.value = r.segments
-        Background.update(ctx, this, r.rows, r.queueRunning, r.queueText, onlyWifi.value && onWifi.value != true && (heldBack.isNotEmpty() || queueHeld))
+        // A held download removed from the list waits no more (else the service would wait for Wi-Fi for nothing).
+        val held = synchronized(this) {
+            val ids = r.rows.map { it.id }.toSet()
+            if (heldBack.any { it !in ids }) { heldBack = heldBack.filter { it in ids }; saveHeld() }
+            onlyWifi.value && onWifi.value != true && (heldBack.isNotEmpty() || queueHeld)
+        }
+        Background.update(ctx, this, r.rows, r.queueRunning, r.queueText, held)
     }
 
     fun refreshTrash() {
