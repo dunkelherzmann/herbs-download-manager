@@ -18,8 +18,13 @@ fn file_of(id: u64) -> Option<PathBuf> {
     MANAGER.get()?.rows().into_iter().find(|r| r.id == id)?.path.filter(|p| p.exists())
 }
 
-/// A notification's answer: "open" opens the file, anything else but dismissing shows it in its folder.
+/// A notification's answer: "window" (a failed download's) brings the window back, "open" opens the file, anything
+/// else but dismissing shows it in its folder.
 fn clicked(id: u64, action: &str) {
+    if action == "window" {
+        crate::desktop::ask(crate::desktop::Asked::Show);
+        return;
+    }
     if let Some(path) = file_of(id) {
         if action == "open" {
             crate::main_window::open_path(&path);
@@ -117,6 +122,11 @@ impl Desktop for Native {
     fn finished(&mut self, row: &Row) {
         if notifies() {
             mac::notify(row);
+        }
+    }
+    fn failed(&mut self, row: &Row, reason: &str) {
+        if notifies() {
+            mac::notify_failed(row, reason);
         }
     }
 }
@@ -250,6 +260,8 @@ mod mac {
                 let dismissed = action == unsafe { objc2_user_notifications::UNNotificationDismissActionIdentifier }.to_string();
                 if let (false, Some(id)) = (dismissed, id.strip_prefix("finished-").and_then(|n| n.parse().ok())) {
                     super::clicked(id, &action);
+                } else if let (false, Some(id)) = (dismissed, id.strip_prefix("failed-").and_then(|n| n.parse().ok())) {
+                    super::clicked(id, "window");
                 }
             }
         }
@@ -281,14 +293,27 @@ mod mac {
         Some(center)
     }
 
+    /// "Download finished" with Open and Show in Finder.
     pub fn notify(row: &Row) {
-        let Some(center) = center() else { return };
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(crate::text::main_window::FINISHED_TITLE));
         content.setBody(&NSString::from_str(&row.name));
         content.setCategoryIdentifier(&NSString::from_str(CATEGORY));
+        post(content, &format!("finished-{}", row.id));
+    }
+
+    /// "Download failed", the name and why; a click brings the window back.
+    pub fn notify_failed(row: &Row, reason: &str) {
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(crate::text::main_window::FAILED_TITLE));
+        content.setBody(&NSString::from_str(&format!("{}\n{reason}", row.name)));
+        post(content, &format!("failed-{}", row.id));
+    }
+
+    fn post(content: Retained<UNMutableNotificationContent>, id: &str) {
+        let Some(center) = center() else { return };
         content.setSound(Some(&UNNotificationSound::defaultSound()));
-        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&format!("finished-{}", row.id)), &content, None);
+        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(id), &content, None);
         // Asked once; macOS remembers the answer and the request is only shown once allowed.
         let add = RcBlock::new(move |granted: Bool, _: *mut NSError| {
             if granted.as_bool() {
@@ -352,6 +377,11 @@ impl Desktop for Native {
     fn finished(&mut self, row: &Row) {
         if notifies() {
             linux::notify(row);
+        }
+    }
+    fn failed(&mut self, row: &Row, reason: &str) {
+        if notifies() {
+            linux::notify_failed(row, reason);
         }
     }
 }
@@ -508,8 +538,9 @@ mod linux {
         vec![ksni::Icon { width: icon.width as i32, height: icon.height as i32, data }]
     }
 
-    /// Which download each notification shown is about, by the notification service's number.
-    static SHOWN: Mutex<Option<HashMap<u32, u64>>> = Mutex::new(None);
+    /// Which download each notification shown is about, by the notification service's number, and whether it
+    /// failed (a click then brings the window back).
+    static SHOWN: Mutex<Option<HashMap<u32, (u64, bool)>>> = Mutex::new(None);
 
     /// One connection for every notification, so their answers come back to it, and a thread hearing them.
     fn bus() -> Option<&'static Connection> {
@@ -523,8 +554,8 @@ mod linux {
                 for signal in signals {
                     let Ok((number, action)) = signal.body().deserialize::<(u32, String)>() else { continue };
                     let id = SHOWN.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|s| s.remove(&number));
-                    if let Some(id) = id {
-                        super::clicked(id, &action);
+                    if let Some((id, failed)) = id {
+                        super::clicked(id, if failed { "window" } else { &action });
                     }
                 }
             });
@@ -535,21 +566,29 @@ mod linux {
 
     /// "Download finished" with Open and Show in Folder; a click on it shows the file too.
     pub fn notify(row: &Row) {
-        let (id, name) = (row.id, row.name.clone());
+        send(row.id, false, row.name.clone(), &["default", "", "open", t::OPEN, "show", t::SHOW_IN_FOLDER]);
+    }
+
+    /// "Download failed", the name and why; a click on it brings the window back.
+    pub fn notify_failed(row: &Row, reason: &str) {
+        send(row.id, true, format!("{}\n{reason}", row.name), &["default", ""]);
+    }
+
+    fn send(id: u64, failed: bool, body: String, actions: &'static [&'static str]) {
+        let title = if failed { t::FAILED_TITLE } else { t::FINISHED_TITLE };
         std::thread::spawn(move || {
             let send = || -> zbus::Result<()> {
                 let bus = bus().ok_or_else(|| zbus::Error::Failure("no session bus".into()))?;
-                let actions = ["default", "", "open", t::OPEN, "show", t::SHOW_IN_FOLDER];
                 let hints: HashMap<&str, Value> = HashMap::from([("desktop-entry", Value::from(crate::APP_ID))]);
                 let reply = bus.call_method(
                     Some("org.freedesktop.Notifications"),
                     "/org/freedesktop/Notifications",
                     Some("org.freedesktop.Notifications"),
                     "Notify",
-                    &(crate::APP_NAME, 0u32, crate::APP_ID, t::FINISHED_TITLE, name.as_str(), &actions[..], hints, -1i32),
+                    &(crate::APP_NAME, 0u32, crate::APP_ID, title, body.as_str(), actions, hints, -1i32),
                 )?;
                 let number: u32 = reply.body().deserialize()?;
-                SHOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(number, id);
+                SHOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(number, (id, failed));
                 Ok(())
             };
             if let Err(e) = send() {
@@ -576,6 +615,11 @@ impl Desktop for Native {
     fn finished(&mut self, row: &Row) {
         if notifies() {
             win::toast(row.id, &row.name);
+        }
+    }
+    fn failed(&mut self, row: &Row, reason: &str) {
+        if notifies() {
+            win::toast_failed(row.id, &row.name, reason);
         }
     }
 }
@@ -754,8 +798,7 @@ mod win {
 
     /// "Download finished" as a toast with Open and Show in Folder; a click on it shows the file in its folder.
     pub fn toast(id: u64, name: &str) {
-        register();
-        let xml = format!(
+        show_toast(format!(
             "<toast launch=\"show:{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>\
              </binding></visual><actions><action content=\"{}\" arguments=\"open:{id}\"/>\
              <action content=\"{}\" arguments=\"show:{id}\"/></actions></toast>",
@@ -763,7 +806,22 @@ mod win {
             escape(name),
             escape(t::OPEN),
             escape(t::SHOW_IN_FOLDER),
-        );
+        ));
+    }
+
+    /// "Download failed", the name and why; a click on it brings the window back.
+    pub fn toast_failed(id: u64, name: &str, reason: &str) {
+        show_toast(format!(
+            "<toast launch=\"window:{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>\
+             <text>{}</text></binding></visual></toast>",
+            escape(t::FAILED_TITLE),
+            escape(name),
+            escape(reason),
+        ));
+    }
+
+    fn show_toast(xml: String) {
+        register();
         let show = || -> windows_core::Result<()> {
             let doc = XmlDocument::new()?;
             doc.LoadXml(&HSTRING::from(xml.as_str()))?;
