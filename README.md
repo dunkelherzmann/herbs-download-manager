@@ -21,7 +21,7 @@
 <p align="center">
   <a href="https://github.com/dunkelherzmann/herbs-download-manager/releases/latest"><img alt="Get the latest release" src="https://img.shields.io/badge/Get%20the%20latest%20release-1f6feb?style=for-the-badge&logo=github&logoColor=white" height="40"></a>
   <br>
-  <sub>The latest release, 0.1.221, is an earlier build; the version pictured below isn't released yet.</sub>
+  <sub>Release 0.1.221 is older than the app pictured below.</sub>
 </p>
 
 <p align="center">
@@ -255,7 +255,8 @@ cargo run -p hd-mock
 `flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08`):
 
 ```sh
-sh app/scripts/build-linux.sh --install   # then: flatpak run org.herbsdownloadmanager.app
+sh app/scripts/build-linux.sh --install
+flatpak run org.herbsdownloadmanager.app
 ```
 
 **Windows** (the Visual Studio Build Tools and Inno Setup 6: `winget install JRSoftware.InnoSetup`): puts the app and
@@ -307,7 +308,7 @@ Apps by dunkelherzmann, each for macOS, Linux and Windows unless it says otherwi
 | <img src="https://raw.githubusercontent.com/dunkelherzmann/herbs-contacts-optimizer/main/app/assets/icon-256.png" alt="" width="40" height="40"> | **[Herb's Contacts Optimizer](https://github.com/dunkelherzmann/herbs-contacts-optimizer)** | Cleans up address books: duplicates, merges, repairs and country codes | [Available](https://github.com/dunkelherzmann/herbs-contacts-optimizer/releases/latest) |
 | <img src="https://raw.githubusercontent.com/dunkelherzmann/gallery-syncer/main/app/assets/icon-256.png" alt="" width="40" height="40"> | **[Gallery Syncer](https://github.com/dunkelherzmann/gallery-syncer)** | Moves photos and videos, with their metadata, between a folder, Immich, iCloud Photos, Google Photos and Google Drive | [Available](https://github.com/dunkelherzmann/gallery-syncer/releases/latest) |
 | <img src="https://raw.githubusercontent.com/dunkelherzmann/master-control/main/app/assets/icon.png" alt="" width="40" height="40"> | **[Master Control](https://github.com/dunkelherzmann/master-control)** | Lets AI coding agents see and drive a computer, and watch what an app does | [Available](https://github.com/dunkelherzmann/master-control/releases/latest) |
-| <img src="https://raw.githubusercontent.com/dunkelherzmann/remixer/main/icon/preview/icon-192.png" alt="" width="40" height="40"> | **[Herb's Remixer](https://github.com/dunkelherzmann/remixer)** | Splits, identifies and tags music (Android) | In early work |
+| <img src="https://raw.githubusercontent.com/dunkelherzmann/remixer/main/icon/preview/icon-192.png" alt="" width="40" height="40"> | **[Herb's Remixer](https://github.com/dunkelherzmann/remixer)** | Splits, identifies and tags music (Android) | Early work |
 
 ## Credits
 
