@@ -528,11 +528,16 @@ impl SettingsWindow {
                 if rows == 0 {
                     let empty = if self.s.takeover.mode == TakeoverMode::Only { t::NO_SITES_ONLY } else { t::NO_SITES_ALL };
                     let area = ui.available_rect_before_wrap();
-                    let text = egui::Rect::from_center_size(area.center(), vec2((area.width() - 40.0).min(240.0), area.height()));
-                    // Centred lines, not justified: a justified first line stretches its word gaps.
-                    let centred = egui::Layout::top_down(egui::Align::Center).with_main_align(egui::Align::Center);
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(text).layout(centred), |ui| {
-                        ui.add(egui::Label::new(RichText::new(empty).color(p.secondary)).wrap());
+                    let width = (area.width() - 40.0).min(240.0);
+                    let text = RichText::new(empty).color(p.secondary);
+                    let height = egui::WidgetText::from(text.clone())
+                        .into_galley(ui, Some(egui::TextWrapMode::Wrap), width, egui::TextStyle::Body)
+                        .size()
+                        .y;
+                    // Centred lines in the middle of the list, not justified: a justified first line stretches its word gaps.
+                    let rect = egui::Rect::from_center_size(area.center(), vec2(width, height));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
+                        ui.add(egui::Label::new(text).wrap());
                     });
                 }
                 for i in 0..rows {
