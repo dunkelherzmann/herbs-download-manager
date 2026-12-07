@@ -161,3 +161,17 @@ fn a_held_return_on_the_licence_link_stays_on_licence() {
     assert!(h.state().0.is_none());
     h.get_by_label_contains(&text("about.licence.notice"));
 }
+
+#[test]
+fn space_on_licences_focused_ok_goes_back_and_scrolls_nothing() {
+    let mut h = alone(Theme::Light);
+    h.get_by_label(&text("about.licence")).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, t::OK).focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    assert!(h.state().0.is_none());
+    h.get_by_label(t::ABOUT_NAME);
+    assert_eq!(hdm_app::windows::about::licence_scrolled(&h.ctx), 0.0);
+}

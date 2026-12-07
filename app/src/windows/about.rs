@@ -134,7 +134,14 @@ fn licence(ui: &mut Ui) -> bool {
         (none, egui::Key::End, -1e6),
         (none, egui::Key::Home, 1e6),
     ];
-    let delta: f32 = keys.iter().filter(|(m, key, _)| ui.input_mut(|i| i.consume_key(*m, *key))).map(|(_, _, d)| d).sum();
+    // Space is a focused control's own (Tab on OK): then it presses that, and scrolls nothing.
+    let focused = ui.memory(|m| m.focused().is_some());
+    let delta: f32 = keys
+        .iter()
+        .filter(|(_, key, _)| !(focused && *key == egui::Key::Space))
+        .filter(|(m, key, _)| ui.input_mut(|i| i.consume_key(*m, *key)))
+        .map(|(_, _, d)| d)
+        .sum();
     // Licence opens at the top each time, not where it was left.
     let top = top_id(ui.ctx());
     let mut area = egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]);
