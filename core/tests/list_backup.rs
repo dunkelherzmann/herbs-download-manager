@@ -86,5 +86,9 @@ fn a_damaged_list_left_in_place_never_becomes_the_kept_copy() {
     let m = Manager::open(&dir).unwrap();
     assert_eq!(names(&m), ["a.zip", "b.zip", "d.zip"]);
     assert!(m.damaged().is_empty());
+    // Saves after that one keep the list before them again.
+    add(&m, &dir, "http://example.com/e.zip");
     m.quit(std::time::Duration::from_secs(5));
+    let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("downloads.json.bak")).unwrap()).unwrap();
+    assert_eq!(kept.as_array().map(Vec::len), Some(3), "the next save keeps the list before it: {kept}");
 }

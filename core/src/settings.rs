@@ -282,6 +282,13 @@ mod tests {
     }
 
     #[test]
+    fn blank_takeover_sites_are_dropped_and_the_others_kept() {
+        let mut s = Settings::default();
+        s.takeover.sites = vec!["example.com".into(), "  ".into(), String::new(), "video.example.org".into()];
+        assert_eq!(s.clamped().takeover.sites, ["example.com", "video.example.org"]);
+    }
+
+    #[test]
     fn the_new_settings_take_their_defaults_and_ranges() {
         // §11.2 Q5–Q7, Part II §13.1 S17–S18, §1.1 S19, §18 S20.
         let s = Settings::default();

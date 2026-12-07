@@ -485,3 +485,74 @@ fn a_stream_piece_refused_by_a_busy_server_is_retried_and_a_missing_one_is_not()
         assert!(m.quit(Duration::from_secs(5)));
     }
 }
+
+#[test]
+fn no_round_starts_while_the_app_quits() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let (_dir, m, id) = one_due("quitting", &s, 3);
+    assert!(m.quit(Duration::from_secs(10)));
+    serve(&s, "/busy.bin");
+    let asked = s.stats("/busy.bin").requests;
+    look(&m, 5 * 60 + 5);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(s.stats("/busy.bin").requests, asked, "a round started while quitting");
+    assert!(failed(&m, id));
+    assert!(m.retry_due().is_some(), "the round is kept for the next launch");
+}
+
+#[test]
+fn a_download_that_left_the_rounds_stays_out_after_a_relaunch() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    // Two due, one deleted: the other keeps its round, the deleted one's is gone from queue.json too.
+    busy(&s, "/a.bin");
+    busy(&s, "/b.bin");
+    let dir = folder("left-relaunch");
+    let m = open(&dir, 3, 5);
+    let a = add(&m, &dir, s.url("/a.bin"));
+    let b = add(&m, &dir, s.url("/b.bin"));
+    m.start_queue();
+    wait_until("both failed", || failed(&m, a) && failed(&m, b));
+    look(&m, 1);
+    m.remove(&[a], false);
+    std::thread::sleep(Duration::from_millis(100));
+    let kept = std::fs::read_to_string(dir.join("queue.json")).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&kept).unwrap();
+    let ids: Vec<String> = json["retry"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    assert_eq!(ids, [b.to_string()], "queue.json still lists the deleted download's round: {kept}");
+    assert!(m.quit(Duration::from_secs(10)));
+}
+
+#[test]
+fn a_server_that_doesnt_answer_gets_a_round() {
+    // Nothing listens on the port: the network's failure may pass.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let dir = folder("no-server");
+    let m = open(&dir, 3, 5);
+    let id = add(&m, &dir, format!("http://127.0.0.1:{port}/gone.bin"));
+    m.start_queue();
+    wait_until("it failed", || failed(&m, id));
+    look(&m, 1);
+    assert!(m.retry_due().is_some(), "a server that doesn't answer may later: {}", status_text(&m, id));
+}
+
+#[test]
+fn a_download_whose_server_goes_away_midway_gets_a_round() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let mut slow = MockFile::new(pattern(400_000, 9));
+    slow.rate = Some(20_000);
+    s.put("/slow.bin", slow);
+    let dir = folder("server-gone");
+    let m = open(&dir, 3, 5);
+    let id = add(&m, &dir, s.url("/slow.bin"));
+    m.start_queue();
+    wait_until("it is under way", || status(&m, id) == Status::Downloading && m.rows().iter().any(|r| r.id == id && r.downloaded > 0));
+    // The server stops in the middle: its connections drop.
+    drop(s);
+    rt.shutdown_timeout(Duration::from_secs(1));
+    wait_until("it failed", || failed(&m, id));
+    look(&m, 1);
+    assert!(m.retry_due().is_some(), "a dropped connection may pass: {}", status_text(&m, id));
+}
