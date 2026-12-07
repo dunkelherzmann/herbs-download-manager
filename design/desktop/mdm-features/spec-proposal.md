@@ -107,7 +107,7 @@ Built in the core with librqbit (`docs/torrents-and-archives.md`), so every plat
   **Trackers** (address, status, peers it gave, next announce). Info shows the hash (copyable), pieces as "1,204 of
   3,120", and how much it has shared ("Shared 1.2 GB · ratio 0.31").
 - **Sharing.** A finished torrent goes on sending to others until it has shared as much as it took (ratio 1.0), then
-  stops and reads "Finished · shared 1.0×". The row says "Sharing · ↑ 180 KB/s" meanwhile, with **Stop Sharing**. It
+  stops and reads "Finished · shared 1.0×". The row says "Sharing · ↑ 180 KB/s" meanwhile; **Stop Sharing** is in its context menu and its window. It
   doesn't count against Simultaneous downloads (S4), and it stops when the app quits. Settings ▸ Torrents:
 
   | Id | Setting | Default |
@@ -146,7 +146,7 @@ Settings ▸ Downloads (the desktop) and Settings ▸ Files (Android):
 - On, a finished `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz` (`.tgz`), `.tar.bz2`, `.tar.xz` or `.tar.zst` is unpacked
   into a folder beside it with its name ("Photos.zip" into "Photos"; "Photos 2" when that is taken). An archive
   that holds a single folder at its top doesn't get a second one around it. The row says "Unpacking 45%", then
-  "Finished · unpacked into Photos" with **Show in Finder** (Show in Folder) showing that folder. A torrent's archives
+  "Finished · unpacked into Photos"; its **Show in Finder** (Show in Folder) shows that folder. A torrent's archives
   are unpacked the same way, once the torrent finishes downloading.
 - Any finished archive can also be unpacked by hand: the download's context menu (and Android's long-press actions)
   has **Unpack**, whatever S27 is.
