@@ -85,8 +85,9 @@ JOBS="$ROOT/scripts/stop-check-jobs.py"
 for rec in "$RECORDS"/*; do
     [ -f "$rec/command" ] || continue
     owner="$(cat "$rec/owner" 2>/dev/null)"
-    # A live on-worker.sh owns its record (a pid since taken by another program doesn't).
-    if [ -n "$owner" ] && ps -p "$owner" -o command= 2>/dev/null | grep -q 'on-worker\.sh'; then
+    # A live on-worker.sh for this machine owns its record (a pid since taken by another program, or by a run for the
+    # other machine, doesn't).
+    if [ -n "$owner" ] && ps -p "$owner" -o command= 2>/dev/null | grep -q "on-worker\\.sh $machine "; then
         echo "on-worker: another run is going on $machine (${rec##*/}, Mac pid $owner): not testing beside it" >&2
         exit 1
     fi
@@ -101,10 +102,13 @@ printf '%s' "$run" >"$RECORDS/$RUN_ID/command"
 echo $$ >"$RECORDS/$RUN_ID/owner"
 # slot.py passes a TERM, INT or HUP on to this script alone: check-worker.sh gets it from here and stops the run on
 # the worker. The record stays when the run may still be going, for the next run to stop.
+checker=""
 stopped() {
     trap '' TERM INT HUP
-    kill -TERM "$checker" 2>/dev/null
-    wait "$checker" 2>/dev/null
+    if [ -n "$checker" ]; then
+        kill -TERM "$checker" 2>/dev/null
+        wait "$checker" 2>/dev/null
+    fi
     if python3 "$JOBS" "$machine" --command "$run"; then
         rm -rf "$RECORDS/$RUN_ID"
     else

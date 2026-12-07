@@ -357,15 +357,24 @@ test('on-worker.sh runs nothing beside a left run it couldn\'t stop, and keeps t
 });
 
 test('on-worker.sh runs nothing beside a live on-worker.sh\'s run on the same machine', () => {
-  const owner = spawn('sh', ['-c', 'sleep 30; :', 'android/scripts/on-worker.sh'], { stdio: 'ignore' });
+  // As slot.py starts it: sh .../on-worker.sh MACHINE SCRIPT ...
+  const owner = spawn('sh', ['-c', 'sleep 30; :', 'android/scripts/on-worker.sh', 'linux', 'test-app'], { stdio: 'ignore' });
+  const other = spawn('sh', ['-c', 'sleep 30; :', 'android/scripts/on-worker.sh', 'windows', 'test-app'], { stdio: 'ignore' });
   try {
     const r = onLinux({ records: [{ name: 'feat-y-20261207120000-1', owner: owner.pid, command: 'HDM_RUN=feat-y; true' }] });
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, new RegExp(`another run is going on linux .*Mac pid ${owner.pid}`));
     assert.equal(r.events, '', 'nothing stopped, nothing ran');
     assert.deepEqual(r.left, ['feat-y-20261207120000-1']);
+    // A pid since taken by a run for the other machine doesn't own a linux record.
+    const left = 'HDM_RUN=feat-z; true';
+    const o = onLinux({ records: [{ name: 'feat-z-20261207120000-2', owner: other.pid, command: left }], jobs: [{ id: 5, pid: 50, command: left, state: 'running' }] });
+    assert.equal(o.status, 0, o.out);
+    assert.match(o.events, /^kill 5$/m, o.events);
+    assert.deepEqual(o.left, []);
   } finally {
     owner.kill();
+    other.kill();
   }
 });
 
