@@ -230,14 +230,17 @@ class ShotsTest : Base() {
     @Test fun longNamePictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
-        for (name in listOf("ubuntu-24.04.2-desktop-amd64.iso", "photos-backup-october_2026-final.zip", "Big Buck Bunny 1080p.mp4"))
-            model.core.add("$L/small.bin", emptyList(), dl.path, name, null, 4u, true, null, false, false)
+        // One address each: the same link twice is refused. The last one stays paused, with its bar.
+        for ((url, name) in listOf("$L/small.bin" to "ubuntu-24.04.2-desktop-amd64.iso",
+                                   "$M1/small.bin" to "photos-backup-october_2026-final-edited-version.zip",
+                                   "$NR/test.bin" to "Big Buck Bunny 1080p.mp4"))
+            model.core.add(url, emptyList(), dl.path, name, null, 4u, !url.startsWith(NR), null, false, false)
         model.refresh()
-        waitUntil { model.rows.value.all { it.status.isFinished } }
+        waitUntil { model.rows.value.count { it.status.isFinished } == 2 }
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         shot("en-long-names-normal")
         fontScale(2f) { shot("en-long-names-large") }
-        model.trashNow(model.rows.value.take(2).map { it.id })
+        model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
         rule.runOnUiThread { model.note.value?.let { model.clearNote(it) } }
         InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Trash) }
         waitFor("Restore")

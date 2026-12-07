@@ -1,2 +1,4 @@
 - [ ] **Android: a long download name shows on one line ending in … instead of wrapping** (*found in review* 2026-12-07, W2's design check). `design/android/phone/layout.md` and `spanish-large.png` say a long file name wraps to more lines, breaking after - . _, at any text size; the Downloads list and the Trash cut it to one line with … (`MainScreen.kt`, `TrashScreen.kt`), worst at large text.
   - [ ] Android
+- [ ] **Android: `BrowseTest.aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3` fails: the saved file doesn't start as an MP3** (*found in testing* 2026-12-07, on main at e42f2d1e and on this branch, the Mac's hdm-test emulator, twice each). The download finishes with an `.mp3` name, but its first bytes are neither `ID3` nor an MPEG frame ("an MP3 at its start", `BrowseTest.kt:470`).
+  - [ ] Android
