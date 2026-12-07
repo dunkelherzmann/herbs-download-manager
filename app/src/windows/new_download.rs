@@ -12,7 +12,10 @@ use hd_core::format;
 use hd_core::manager::{Manager, Probe};
 
 use super::Action;
-use crate::text::{add as t, fill};
+use crate::text::{text, text_with};
+
+/// The link field's example: a link, the same in every language.
+const LINK_HINT: &str = "https://example.com/file.zip";
 use crate::widgets;
 use crate::work::{Job, background};
 
@@ -111,7 +114,7 @@ impl NewDownload {
             if hd_core::links::find(&url).is_empty() {
                 self.size_text.clear();
             } else {
-                self.size_text = t::CHECKING.into();
+                self.size_text = text("desktop.add.checking");
                 let manager = self.manager.clone();
                 self.probe = Some(Job::spawn(ctx, move || manager.probe(&url)));
             }
@@ -127,9 +130,9 @@ impl NewDownload {
                 Some((got, total)) if got > 0 => {
                     let whole = total.is_some_and(|t| got >= t);
                     self.size_text = if whole {
-                        fill(t::ALL_DOWNLOADED_ALREADY, &[("text", base)])
+                        text_with("desktop.add.allDownloadedAlready", &[("text", base)])
                     } else {
-                        fill(t::DOWNLOADED_ALREADY, &[("text", base), ("got", &format::bytes(got))])
+                        text_with("desktop.add.downloadedAlready", &[("text", base), ("got", &format::bytes(got))])
                     };
                 }
                 _ => {}
@@ -142,7 +145,7 @@ impl NewDownload {
         match answer {
             Ok(p) if p.page => {
                 self.page = true;
-                self.size_text = t::A_PAGE.into();
+                self.size_text = text("desktop.add.aPage");
             }
             Ok(p) => {
                 if !self.name_typed {
@@ -151,13 +154,13 @@ impl NewDownload {
                 self.probed = p.size;
                 let size = p.size.map(format::bytes);
                 let mut text = match (&size, p.resumable) {
-                    (Some(s), true) => fill(t::RESUMABLE, &[("size", s)]),
-                    (Some(s), false) => fill(t::NOT_RESUMABLE, &[("size", s)]),
-                    (None, _) => t::SIZE_UNKNOWN.into(),
+                    (Some(s), true) => text_with("desktop.add.resumable", &[("size", s)]),
+                    (Some(s), false) => text_with("desktop.add.notResumable", &[("size", s)]),
+                    (None, _) => text("desktop.add.sizeUnknown"),
                 };
                 // Said now rather than when the download fails (free space, FAT32's 4 GB limit).
                 if let Some(problem) = p.size.and_then(|s| hd_core::disk::space_problem(&self.folder, s)) {
-                    text = fill(t::WITH_PROBLEM, &[("text", &text), ("problem", &problem)]);
+                    text = text_with("desktop.add.withProblem", &[("text", &text), ("problem", &problem)]);
                 } else if p.resumable && !self.sound_only {
                     let token = self.manager.start_early(&self.asked, &[], &self.folder, Some(&p.name));
                     self.early = Some((token, text.clone()));
@@ -172,7 +175,7 @@ impl NewDownload {
     fn submit(&mut self, start: bool) -> Option<Action> {
         let url = self.link.trim().to_string();
         if hd_core::links::find(&url).is_empty() {
-            self.size_text = t::ENTER_A_LINK.into();
+            self.size_text = text("desktop.add.enterALink");
             self.focus = true;
             return None;
         }
@@ -208,36 +211,36 @@ impl NewDownload {
         let mut action = None;
         let width = ui.available_width() - LABELS - ui.spacing().item_spacing.x;
         let gap = 8.0;
-        widgets::form_row(ui, t::LINK, LABELS, |ui| {
-            let link = widgets::field(ui, egui::TextEdit::singleline(&mut self.link).hint_text(t::LINK_HINT).desired_width(width), t::LINK);
+        widgets::form_row(ui, &text("desktop.add.link"), LABELS, |ui| {
+            let link = widgets::field(ui, egui::TextEdit::singleline(&mut self.link).hint_text(LINK_HINT).desired_width(width), &text("desktop.add.link"));
             if self.focus {
                 link.request_focus();
                 self.focus = false;
             }
-            if link.on_hover_text(t::LINK_HOVER).changed() {
+            if link.on_hover_text(text("desktop.add.link.hover")).changed() {
                 self.link_changed();
             }
         });
         ui.add_space(gap);
-        widgets::form_row(ui, t::MIRRORS, LABELS, |ui| {
-            widgets::field(ui, egui::TextEdit::multiline(&mut self.mirrors).hint_text(t::MIRRORS_HINT).desired_rows(3).desired_width(width), t::MIRRORS)
-                .on_hover_text(t::MIRRORS_HOVER);
+        widgets::form_row(ui, &text("desktop.add.mirrors"), LABELS, |ui| {
+            widgets::field(ui, egui::TextEdit::multiline(&mut self.mirrors).hint_text(text("desktop.add.mirrors.hint")).desired_rows(3).desired_width(width), &text("desktop.add.mirrors"))
+                .on_hover_text(text("desktop.add.mirrors.hover"));
         });
         ui.add_space(gap);
-        widgets::form_row(ui, t::NAME, LABELS, |ui| {
-            let name = widgets::field(ui, egui::TextEdit::singleline(&mut self.name).hint_text(t::NAME_HINT).desired_width(width), t::NAME);
-            if name.on_hover_text(t::NAME_HOVER).changed() {
+        widgets::form_row(ui, &text("desktop.add.name"), LABELS, |ui| {
+            let name = widgets::field(ui, egui::TextEdit::singleline(&mut self.name).hint_text(text("desktop.add.name.hint")).desired_width(width), &text("desktop.add.name"));
+            if name.on_hover_text(text("desktop.add.name.hover")).changed() {
                 self.name_typed = !self.name.is_empty();
             }
         });
         ui.add_space(gap);
-        widgets::form_row(ui, t::SAVE_TO, LABELS, |ui| {
+        widgets::form_row(ui, &text("desktop.add.saveTo"), LABELS, |ui| {
             ui.allocate_ui(vec2(width, ui.spacing().interact_size.y + 4.0), |ui| {
-                widgets::folder_row(ui, &mut self.folder, t::FOLDER_IT_HOVER, t::CHOOSE_IT_HOVER, t::CHOOSE_TITLE, t::CHOOSE);
+                widgets::folder_row(ui, &mut self.folder, &text("desktop.add.folderIt.hover"), &text("desktop.add.chooseIt.hover"), &text("desktop.add.choose.title"), &text("desktop.add.choose"));
             });
         });
         ui.add_space(gap);
-        widgets::form_row(ui, t::CONNECTIONS, LABELS, |ui| {
+        widgets::form_row(ui, &text("desktop.add.connections"), LABELS, |ui| {
             egui::ComboBox::from_id_salt("connections").icon(crate::widgets::chevron)
                 .selected_text(self.connections.to_string())
                 .width(70.0)
@@ -247,32 +250,32 @@ impl NewDownload {
                     }
                 })
                 .response
-                .on_hover_text(t::CONNECTIONS_HOVER);
+                .on_hover_text(text("desktop.add.connections.hover"));
         });
         ui.add_space(gap);
-        widgets::form_row(ui, t::SIZE, LABELS, |ui| {
+        widgets::form_row(ui, &text("desktop.add.size"), LABELS, |ui| {
             let line = vec2(width, ui.spacing().interact_size.y + 4.0);
             ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| widgets::dim(ui, &self.size_text));
         });
         ui.add_space(gap);
         let stream = self.is_stream();
-        widgets::form_row(ui, t::STREAM, LABELS, |ui| {
+        widgets::form_row(ui, &text("desktop.add.stream"), LABELS, |ui| {
             let line = vec2(width, ui.spacing().interact_size.y + 4.0);
             ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add_enabled(stream, crate::widgets::Tick::new(&mut self.sound_only, t::SOUND_ONLY))
-                    .on_hover_text(t::SOUND_ONLY_HOVER)
-                    .on_disabled_hover_text(t::SOUND_ONLY_HOVER);
+                ui.add_enabled(stream, crate::widgets::Tick::new(&mut self.sound_only, text("desktop.add.soundOnly")))
+                    .on_hover_text(text("desktop.add.soundOnly.hover"))
+                    .on_disabled_hover_text(text("desktop.add.soundOnly.hover"));
             });
         });
         ui.add_space(14.0);
         widgets::bottom_row(ui, |ui| {
-            if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(crate::text::keyed(t::DOWNLOAD_IT_HOVER)).clicked() {
+            if widgets::default_button(ui, &text("desktop.add.download")).on_hover_text(crate::text::keyed(&text("desktop.add.downloadIt.hover"))).clicked() {
                 action = self.submit(true);
             }
-            if widgets::button(ui, t::ADD).on_hover_text(t::ADD_IT_HOVER).clicked() {
+            if widgets::button(ui, &text("desktop.add.add")).on_hover_text(text("desktop.add.addIt.hover")).clicked() {
                 action = self.submit(false);
             }
-            if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
+            if widgets::button(ui, &text("desktop.add.cancel")).on_hover_text(text("desktop.add.cancel.hover")).clicked() {
                 action = Some(Action::Close);
             }
         });

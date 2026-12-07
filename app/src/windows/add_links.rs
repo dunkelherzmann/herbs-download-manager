@@ -15,7 +15,7 @@ use hd_core::manager::{Manager, Probe};
 use hd_core::media::scan::{Kind as Found, Scan};
 
 use super::Action;
-use crate::text::{add as t, fill};
+use crate::text::{plural, text, text_with};
 use crate::work::Job;
 use crate::{theme, widgets};
 
@@ -90,10 +90,7 @@ impl AddLinks {
     }
 
     pub fn title(&self) -> String {
-        match self.items.len() {
-            1 => t::ADD_ONE_LINK.into(),
-            n => fill(t::ADD_LINKS, &[("n", &n.to_string())]),
-        }
+        plural("desktop.add.addLinks", self.items.len() as u64, &[])
     }
 
     /// Adds rows for links not listed yet; each is asked about in turn. Nothing new: a beep, as on the Mac.
@@ -114,7 +111,7 @@ impl AddLinks {
                 url: url.clone(),
                 name: name_of(url),
                 size: None,
-                size_text: t::CHECKING.into(),
+                size_text: text("desktop.add.checking"),
                 ticked: true,
                 known: Known::Checking,
                 stream,
@@ -136,7 +133,7 @@ impl AddLinks {
             match answer {
                 // A web page: what's on it takes its place (§15).
                 Answer::Probe(Ok(p)) if p.page => {
-                    self.set_size_text(&url, t::SCANNING, Known::Scanning);
+                    self.set_size_text(&url, &text("desktop.add.scanning"), Known::Scanning);
                     let manager = self.manager.clone();
                     let u = url.clone();
                     self.asking.push((url, Job::spawn(ctx, move || Answer::Scan(manager.scan_page(&u)))));
@@ -147,7 +144,7 @@ impl AddLinks {
                             Ok(p) => {
                                 item.name = p.name.clone();
                                 item.size = p.size;
-                                item.size_text = p.size.map(format::bytes).unwrap_or_else(|| t::UNKNOWN_SIZE.into());
+                                item.size_text = p.size.map(format::bytes).unwrap_or_else(|| text("desktop.add.unknownSize"));
                                 item.known = Known::File;
                             }
                             Err(e) => {
@@ -186,10 +183,10 @@ impl AddLinks {
                     if self.items.iter().any(|i| i.url == f.url) || rows.iter().any(|i: &Item| i.url == f.url) {
                         continue;
                     }
-                    let word = if f.url.starts_with("hdm-feed:") { t::YOUTUBE_VIDEO } else { f.kind.word() };
+                    let word = if f.url.starts_with("hdm-feed:") { text("desktop.add.youtubeVideo") } else { f.kind.word().to_string() };
                     let size_text = match f.size {
-                        Some(n) => fill(t::FOUND_SIZE, &[("size", &format::bytes(n)), ("kind", word)]),
-                        None => word.to_string(),
+                        Some(n) => text_with("desktop.add.foundSize", &[("size", &format::bytes(n)), ("kind", &word)]),
+                        None => word,
                     };
                     rows.push(Item {
                         url: f.url,
@@ -208,8 +205,8 @@ impl AddLinks {
             }
             result => {
                 let text = match result {
-                    Ok(_) => t::NOTHING_ON_PAGE.to_string(),
-                    Err(e) => fill(t::PAGE_ERROR, &[("error", &e)]),
+                    Ok(_) => text("desktop.add.nothingOnPage"),
+                    Err(e) => text_with("desktop.add.pageError", &[("error", &e)]),
                 };
                 for item in self.items.iter_mut().filter(|i| i.url == url) {
                     item.ticked = false;
@@ -270,27 +267,25 @@ impl AddLinks {
         let checked = self.checked();
         let (n, m) = (checked.len(), self.items.len());
         if self.as_mirrors {
-            return fill(t::ONE_FROM_SOURCES, &[("n", &n.to_string())]);
+            return text_with("desktop.add.oneFromSources", &[("n", &n.to_string())]);
         }
         let files: HashSet<String> = checked.iter().map(|l| format!("{}\u{0}{:?}", l.name.clone().unwrap_or_default(), l.size)).collect();
-        let mut text = if n == 0 {
-            t::NONE_CHECKED.to_string()
+        let mut line = if n == 0 {
+            text("desktop.add.noneChecked")
         } else if n < m {
-            fill(t::CHECKED_OF, &[("n", &n.to_string()), ("m", &m.to_string())])
-        } else if n == 1 {
-            t::ONE_CHECKED.to_string()
+            text_with("desktop.add.checkedOf", &[("n", &n.to_string()), ("m", &m.to_string())])
         } else {
-            fill(t::CHECKED, &[("n", &n.to_string())])
+            plural("desktop.add.checked", n as u64, &[])
         };
         if files.len() < n {
-            text += ": ";
-            text += &if files.len() == 1 { t::WITH_MIRRORS_ONE.to_string() } else { fill(t::WITH_MIRRORS, &[("files", &files.len().to_string())]) };
+            line += ": ";
+            line += &plural("desktop.add.withMirrors", files.len() as u64, &[]);
         }
         let offline = self.items.iter().filter(|i| matches!(i.known, Known::Problem(_))).count();
         if offline > 0 {
-            text += &fill(t::OFFLINE, &[("k", &offline.to_string())]);
+            line += &text_with("desktop.add.offline", &[("k", &offline.to_string())]);
         }
-        text
+        line
     }
 
     fn submit(&mut self, start: bool) -> Option<Action> {
@@ -316,12 +311,12 @@ impl AddLinks {
         let mut action = None;
         let palette = theme::of(ui);
         ui.horizontal(|ui| {
-            widgets::field(ui, egui::TextEdit::singleline(&mut self.filter).hint_text(t::FILTER_HINT).desired_width(280.0), t::FILTER_HINT).on_hover_text(t::FILTER_HOVER);
-            if widgets::button(ui, t::CHECK_ALL).on_hover_text(t::CHECK_ALL_HOVER).clicked() {
+            widgets::field(ui, egui::TextEdit::singleline(&mut self.filter).hint_text(text("desktop.add.filter.hint")).desired_width(280.0), &text("desktop.add.filter.hint")).on_hover_text(text("desktop.add.filter.hover"));
+            if widgets::button(ui, &text("desktop.add.checkAll")).on_hover_text(text("desktop.add.checkAll.hover")).clicked() {
                 let shown: Vec<bool> = self.items.iter().map(|i| self.shown(i)).collect();
                 self.items.iter_mut().zip(shown).filter(|(_, s)| *s).for_each(|(i, _)| i.ticked = true);
             }
-            if widgets::button(ui, t::UNCHECK_ALL).on_hover_text(t::UNCHECK_ALL_HOVER).clicked() {
+            if widgets::button(ui, &text("desktop.add.uncheckAll")).on_hover_text(text("desktop.add.uncheckAll.hover")).clicked() {
                 let shown: Vec<bool> = self.items.iter().map(|i| self.shown(i)).collect();
                 self.items.iter_mut().zip(shown).filter(|(_, s)| *s).for_each(|(i, _)| i.ticked = false);
             }
@@ -361,13 +356,13 @@ impl AddLinks {
                 .column(Column::initial(260.0).at_least(80.0).clip(true))
                 .header(26.0, |mut header| {
                     header.col(|_| {});
-                    for (column, title) in [(LinkColumn::Name, t::COLUMN_NAME), (LinkColumn::Size, t::COLUMN_SIZE), (LinkColumn::Folder, t::COLUMN_FOLDER), (LinkColumn::Link, t::COLUMN_LINK)] {
+                    for (column, title) in [(LinkColumn::Name, text("desktop.add.columnName")), (LinkColumn::Size, text("desktop.add.columnSize")), (LinkColumn::Folder, text("desktop.add.columnFolder")), (LinkColumn::Link, text("desktop.add.columnLink"))] {
                         let mut title_area = None;
                         header.col(|ui| {
                             // The title row only: the column's own response reaches down over the list.
-                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(title), Sense::click()));
+                            title_area = Some(ui.interact(ui.max_rect(), ui.scope_id().with(&title), Sense::click()));
                             ui.add_space(4.0);
-                            ui.label(RichText::new(title).color(palette.secondary));
+                            ui.label(RichText::new(&title).color(palette.secondary));
                             if let Some((c, ascending)) = self.sort
                                 && c == column
                             {
@@ -376,8 +371,8 @@ impl AddLinks {
                         });
                         let Some(cell) = title_area else { continue };
                         header_band = header_band.union(cell.rect);
-                        let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", &title.to_lowercase())]));
-                        cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+                        let cell = cell.on_hover_text(text_with("desktop.add.sort.hover", &[("column", &title.to_lowercase())]));
+                        cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
                         if cell.clicked() {
                             clicked = Some(column);
                         }
@@ -389,8 +384,8 @@ impl AddLinks {
                         let item = &mut self.items[shown[row.index()]];
                         let offline = matches!(item.known, Known::Problem(_));
                         row.col(|ui| {
-                            let name = fill(t::TICK_NAME, &[("name", &item.name)]);
-                            let tick = ui.add(crate::widgets::Tick::new(&mut item.ticked, "")).on_hover_text(t::TICK_HOVER);
+                            let name = text_with("desktop.add.tickName", &[("name", &item.name)]);
+                            let tick = ui.add(crate::widgets::Tick::new(&mut item.ticked, "")).on_hover_text(text("desktop.add.tick.hover"));
                             tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, item.ticked, &name));
                         });
                         let dim = |text: &str| RichText::new(text).color(palette.secondary);
@@ -439,35 +434,35 @@ impl AddLinks {
             self.sound_only = false;
         }
         ui.horizontal(|ui| {
-            ui.add_enabled(can_mirror, crate::widgets::Tick::new(&mut self.as_mirrors, t::AS_MIRRORS))
-                .on_hover_text(t::AS_MIRRORS_HOVER)
-                .on_disabled_hover_text(t::AS_MIRRORS_HOVER);
+            ui.add_enabled(can_mirror, crate::widgets::Tick::new(&mut self.as_mirrors, text("desktop.add.asMirrors")))
+                .on_hover_text(text("desktop.add.asMirrors.hover"))
+                .on_disabled_hover_text(text("desktop.add.asMirrors.hover"));
             ui.add_space(30.0);
-            ui.add_enabled(streams, crate::widgets::Tick::new(&mut self.sound_only, t::SOUND_OF_STREAMS))
-                .on_hover_text(t::SOUND_OF_STREAMS_HOVER)
-                .on_disabled_hover_text(t::SOUND_OF_STREAMS_HOVER);
+            ui.add_enabled(streams, crate::widgets::Tick::new(&mut self.sound_only, text("desktop.add.soundOfStreams")))
+                .on_hover_text(text("desktop.add.soundOfStreams.hover"))
+                .on_disabled_hover_text(text("desktop.add.soundOfStreams.hover"));
         });
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(t::SAVE_TO);
+            ui.label(text("desktop.add.saveTo"));
             ui.allocate_ui(vec2(360.0, ui.spacing().interact_size.y), |ui| {
-                widgets::folder_row(ui, &mut self.folder, t::FOLDER_THEM_HOVER, t::CHOOSE_THEM_HOVER, t::CHOOSE_TITLE, t::CHOOSE);
+                widgets::folder_row(ui, &mut self.folder, &text("desktop.add.folderThem.hover"), &text("desktop.add.chooseThem.hover"), &text("desktop.add.choose.title"), &text("desktop.add.choose"));
             });
         });
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             widgets::bottom_row(ui, |ui| {
-                if widgets::default_button(ui, t::DOWNLOAD).on_hover_text(crate::text::keyed(t::DOWNLOAD_THEM_HOVER)).clicked() {
+                if widgets::default_button(ui, &text("desktop.add.download")).on_hover_text(crate::text::keyed(&text("desktop.add.downloadThem.hover"))).clicked() {
                     action = self.submit(true);
                 }
-                if widgets::button(ui, t::ADD).on_hover_text(t::ADD_THEM_HOVER).clicked() {
+                if widgets::button(ui, &text("desktop.add.add")).on_hover_text(text("desktop.add.addThem.hover")).clicked() {
                     action = self.submit(false);
                 }
-                if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
+                if widgets::button(ui, &text("desktop.add.cancel")).on_hover_text(text("desktop.add.cancel.hover")).clicked() {
                     action = Some(Action::Close);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    widgets::dim(ui, self.summary()).on_hover_text(t::SUMMARY_HOVER);
+                    widgets::dim(ui, self.summary()).on_hover_text(text("desktop.add.summary.hover"));
                 });
             });
         });

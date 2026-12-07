@@ -11,27 +11,27 @@
     <img src="icons/icon-32.png" alt="" width="18" height="18">
     <h1>Herb's DM</h1>
     <label id="site-row" class="switch" title="On this site: list what its pages play and show the download button on them. Off, nothing on this site is captured" hidden>
-      <span id="site-name">This site</span>
+      <span id="site-name" data-word="extension.popup.thisSite">This site</span>
       <input type="checkbox" id="site-on" role="switch">
     </label>
-    <label class="switch" title="Take the browser's downloads: files the browser would download go to Herb's Download Manager instead">
-      <span>Take over downloads</span>
+    <label class="switch" data-word-title="extension.popup.takeOverTip" title="Take the browser's downloads: files the browser would download go to Herb's Download Manager instead">
+      <span data-word="extension.popup.takeOver">Take over downloads</span>
       <input type="checkbox" id="on" role="switch">
     </label>
   </header>
   <main>
-    <p id="aside-note" class="note" hidden>This copy of the extension steps aside: its other copy in this browser takes the downloads.</p>
+    <p id="aside-note" class="note" data-word="extension.popup.asideNote" hidden>This copy of the extension steps aside: its other copy in this browser takes the downloads.</p>
     <p id="site-off-note" class="note" hidden></p>
-    <ul id="items" class="cards" aria-label="Video and audio played on this page"></ul>
+    <ul id="items" class="cards" data-word-label="extension.popup.itemsLabel" aria-label="Video and audio played on this page"></ul>
     <div id="empty" class="empty" hidden>
-      <p>Nothing played yet. Start the video (and skip any ads), and it shows here, or press Reload.</p>
+      <p data-word="extension.popup.empty">Nothing played yet. Start the video (and skip any ads), and it shows here, or press Reload.</p>
     </div>
     <div id="found-heading" class="heading" hidden>
-      <h2>Files on this page</h2>
-      <label class="min-size" title="Smallest file to show in the files found on this page: smaller ones are left out (files of unknown size always show)">
-        <span>At least</span>
-        <select id="min-size" class="chip" aria-label="Smallest file to show">
-          <option value="0">Any size</option>
+      <h2 data-word="extension.popup.filesHeading">Files on this page</h2>
+      <label class="min-size" data-word-title="extension.popup.minSizeTip" title="Smallest file to show in the files found on this page: smaller ones are left out (files of unknown size always show)">
+        <span data-word="extension.popup.atLeast">At least</span>
+        <select id="min-size" class="chip" data-word-label="extension.popup.minSizeLabel" aria-label="Smallest file to show">
+          <option value="0" data-word="extension.popup.anySize">Any size</option>
           <option value="102400">100 KB</option>
           <option value="1000000">1 MB</option>
           <option value="10000000">10 MB</option>
@@ -42,40 +42,41 @@
         </select>
       </label>
     </div>
-    <ul id="found" class="cards" aria-label="Files and media found on this page"></ul>
+    <ul id="found" class="cards" data-word-label="extension.popup.foundLabel" aria-label="Files and media found on this page"></ul>
     <p id="scan-note" class="note" hidden></p>
   </main>
   <div id="selection" class="selection" hidden>
     <span id="selected-count"></span>
     <span class="spacer"></span>
-    <button id="queue-selected" class="text-button" title="Add the selected items to the queue, to download in their turn">Add to Queue</button>
-    <button id="download-selected" class="text-button primary" title="Download the selected items now">Download</button>
+    <button id="queue-selected" class="text-button" data-word="extension.popup.addToQueue" data-word-title="extension.popup.queueSelectedTip" title="Add the selected items to the queue, to download in their turn">Add to Queue</button>
+    <button id="download-selected" class="text-button primary" data-word="extension.popup.download" data-word-title="extension.popup.downloadSelectedTip" title="Download the selected items now">Download</button>
   </div>
   <footer>
-    <button id="rules" class="icon" title="Naming Rules: how this site's videos are named and saved, and what Download does" aria-label="Naming Rules">
+    <button id="rules" class="icon" data-word-title="extension.popup.rulesTip" data-word-label="extension.popup.rules" title="Naming Rules: how this site's videos are named and saved, and what Download does" aria-label="Naming Rules">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/><circle cx="8" cy="8" r="4.6"/></svg>
     </button>
-    <span id="version" class="version" title="The extension's version"></span>
+    <span id="version" class="version" data-word-title="extension.popup.versionTip" title="The extension's version"></span>
     <span class="spacer"></span>
-    <button id="select-all" class="text-button" title="Select All: tick every item in the list (⌘A, Ctrl+A)">Select All</button>
-    <button id="delete-all" class="text-button" title="Delete All: take every item off this list (they stay off until Reload or another page)">Delete All</button>
-    <button id="reload" class="text-button" title="Reload: load this tab again and look through it again (⌘R, Ctrl+R)">Reload</button>
-    <button id="scan" class="icon" title="Find Files on This Page: look through the page for files and media" aria-label="Find Files on This Page">
+    <button id="select-all" class="text-button" data-word="extension.popup.selectAll" data-word-title="extension.popup.selectAllTip" title="Select All: tick every item in the list (⌘A, Ctrl+A)">Select All</button>
+    <button id="delete-all" class="text-button" data-word="extension.popup.deleteAll" data-word-title="extension.popup.deleteAllTip" title="Delete All: take every item off this list (they stay off until Reload or another page)">Delete All</button>
+    <button id="reload" class="text-button" data-word="extension.popup.reload" data-word-title="extension.popup.reloadTip" title="Reload: load this tab again and look through it again (⌘R, Ctrl+R)">Reload</button>
+    <button id="scan" class="icon" data-word-title="extension.popup.scanTip" data-word-label="extension.popup.scan" title="Find Files on This Page: look through the page for files and media" aria-label="Find Files on This Page">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.8 3.8"/></svg>
     </button>
-    <label class="icon order" title="Order of the list: Smart puts streams first, finished ones before live ones and the page's own site before others">
+    <label class="icon order" data-word-title="extension.popup.orderTip" title="Order of the list: Smart puts streams first, finished ones before live ones and the page's own site before others">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5v11M2.5 11l2.5 2.5L7.5 11M11 13.5v-11M8.5 5L11 2.5 13.5 5"/></svg>
-      <select id="order" aria-label="Order of the list">
-        <option value="smart">Smart order</option>
-        <option value="oldest">Oldest first</option>
-        <option value="newest">Newest first</option>
+      <select id="order" data-word-label="extension.popup.orderLabel" aria-label="Order of the list">
+        <option value="smart" data-word="extension.popup.order.smart">Smart order</option>
+        <option value="oldest" data-word="extension.popup.order.oldest">Oldest first</option>
+        <option value="newest" data-word="extension.popup.order.newest">Newest first</option>
       </select>
     </label>
-    <label id="panel-row" class="icon toggle" title="Open in the side panel instead of this list" hidden>
-      <input type="checkbox" id="panel" aria-label="Open in the side panel">
+    <label id="panel-row" class="icon toggle" data-word-title="extension.popup.panelTip" title="Open in the side panel instead of this list" hidden>
+      <input type="checkbox" id="panel" data-word-label="extension.popup.panelLabel" aria-label="Open in the side panel">
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M10 2.8v10.4"/></svg>
     </label>
   </footer>
+  <script src="words.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

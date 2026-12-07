@@ -37,7 +37,7 @@ case "${1:-}" in
     check_metainfo org.herbsdownloadmanager.app
     flatpak run --command=herbs-download-manager org.herbsdownloadmanager.app --self-check
     printf 'Installed org.herbsdownloadmanager.app (%s)\n' "$VERSION"
-    sh "$ROOT/scripts/extension-to-downloads.sh"
+    sh "$ROOT/scripts/extension-to-folder.sh"
     ;;
 --bundle)
     BUNDLE="${2:?--bundle needs a file to write}"

@@ -14,6 +14,15 @@ const items = [
 ];
 // The list's This site switch (`?site=off` starts it off).
 let siteOn = new URLSearchParams(location.search).get("site") !== "off";
+// The app's words: `?lang=es` answers with Spanish (the language files serve.sh copies), else none (English).
+const lang = new URLSearchParams(location.search).get("lang");
+const appWords = async () => {
+  if (!lang) return {};
+  const files = [`extension-pages.${lang}.json`, `extension-menu.${lang}.json`];
+  return Object.assign({}, ...(await Promise.all(files.map((f) => fetch(`languages/${f}`).then((r) => r.json())))));
+};
+// The Naming Rules page's rules (options.html).
+const rules = [{ site: "youtube.com", pattern: "%site - %title", selector: "", replace: [["(Official Video)", ""]], max: 0, folder: "Music", action: "sound" }];
 globalThis.chrome = {
   runtime: { getManifest: () => ({ version: "1.30" }), sendMessage: async (m) => {
     if (m.type === "state") return { on: true, action: "download", order: "smart", panelOffered: true, panel: false, items: siteOn ? items : [], site: "example.com", siteOn };
@@ -28,9 +37,13 @@ globalThis.chrome = {
     if (m.type === "set-on") return { on: m.on };
     if (m.type === "name") return { name: "Feed 2026.mp4" };
     if (m.type === "preview") return { ok: false };
+    if (m.type === "words") return { words: await appWords() };
     return { ok: true };
   } },
   tabs: { query: async () => [{ id: 1, url: "https://www.example.com/watch/feed", title: "Feed 2026 — Watch Online" }],
           onActivated: { addListener() {} }, onUpdated: { addListener() {}, removeListener() {} } },
-  storage: { session: { onChanged: { addListener() {} } } },
+  storage: {
+    session: { get: async (d) => d, onChanged: { addListener() {} } },
+    local: { get: async () => ({ rules, newRuleSite: "" }), set: async () => {}, remove: async () => {} },
+  },
 };
