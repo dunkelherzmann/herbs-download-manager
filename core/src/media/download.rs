@@ -612,7 +612,7 @@ async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progr
 /// made one there. `None` when stopping came first (a pause too, unless `pause_ends_it`): the joined sound goes, and
 /// the pieces stay to join again. A sound the encoder refuses is saved as it is (`.m4a`) and the reason given; its
 /// pieces go. Each name is taken just before the file is given it, never over another file.
-async fn as_mp3(sound: PathBuf, dest: &Path, parts: &Path, stop: &tokio::sync::watch::Receiver<u8>, pause_ends_it: bool) -> Result<Option<PathBuf>, String> {
+pub(super) async fn as_mp3(sound: PathBuf, dest: &Path, parts: &Path, stop: &tokio::sync::watch::Receiver<u8>, pause_ends_it: bool) -> Result<Option<PathBuf>, String> {
     let cant_name = |file: &Path, e: std::io::Error| crate::language::text_with("error.cantNameFile", &[("file", &file.display().to_string()), ("error", &e.to_string())]);
     if super::mp3::is_mp3(&sound) {
         let saved = crate::transfer::free_for(dest.to_path_buf(), dest);

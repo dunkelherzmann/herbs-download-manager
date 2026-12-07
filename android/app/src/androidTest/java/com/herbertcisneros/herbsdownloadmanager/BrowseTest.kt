@@ -454,8 +454,9 @@ class BrowseTest : Base() {
             }
             val file = File(model.rows.value.map { it.path!! }.first { it !in seen }.also { seen += it })
             assertTrue(file.name, file.name.endsWith(".mp3"))
-            val head = file.inputStream().use { it.readNBytes(3) }
-            assertTrue("an MP3 at its start", head.contentEquals("ID3".toByteArray()) || (head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0))
+            val head = file.inputStream().use { it.readNBytes(16) }
+            val said = "${file.name}, ${file.length()} bytes, starts ${head.joinToString(" ") { "%02x".format(it) }}"
+            assertTrue("an MP3 at its start: $said", head.copyOf(3).contentEquals("ID3".toByteArray()) || (head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0))
             val tracks = tracksOf(file)
             val kbps = file.length() * 8 / tracks[0].second / 1000
             android.util.Log.i("HDMTEST", "mp3 ${file.name} ${file.length()} bytes, $tracks, ${kbps.toInt()} kb/s")
