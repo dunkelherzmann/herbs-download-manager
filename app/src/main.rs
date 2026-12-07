@@ -98,26 +98,19 @@ fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     // The extension's right-click menu opens the app with `--background` (§13): minimized, without the focus.
     let background = args.iter().any(|a| a == "--background");
-    // One copy per list: another one already serving this data folder keeps it, and brings its window back.
+    // One copy per list (§10): another copy answering for this data folder keeps it and brings its window back. One
+    // still starting doesn't answer yet and one quitting no longer does, but both hold the list's lock: this launch
+    // waits for an answer (and hands over) or for the lock to come free (and starts), so two never write the list.
     let ping = hd_core::control::Request { command: "list".into(), filter: Some("downloading".into()), ..Default::default() };
-    if hd_core::control::send(&data_dir, &ping).is_ok() {
-        hand_over(&data_dir, background);
-        return Ok(());
-    }
-    // A copy that is still starting doesn't answer yet: the list's lock says it is there (§10). This launch waits for
-    // it to answer and hands it over, so two launches at once never both write the list.
-    let _list_lock = match hd_core::manager::lock_list(&data_dir) {
-        Ok(Some(lock)) => Some(lock),
-        Ok(None) => {
-            let until = std::time::Instant::now() + LOCK_WAIT;
-            while hd_core::control::send(&data_dir, &ping).is_err() && std::time::Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(100));
-            }
+    let answers = || hd_core::control::send(&data_dir, &ping).is_ok();
+    let _list_lock = match hd_core::manager::claim_list(&data_dir, answers, LOCK_WAIT) {
+        hd_core::manager::Claim::Mine(lock) => Some(lock),
+        hd_core::manager::Claim::Running => {
             hand_over(&data_dir, background);
             return Ok(());
         }
         // A folder that can't be locked (some network drives) runs as before.
-        Err(e) => {
+        hd_core::manager::Claim::Unlockable(e) => {
             eprintln!("Herb's Download Manager can't lock its list in {}: {e}", data_dir.display());
             None
         }

@@ -186,7 +186,13 @@ pub(crate) fn read_kept<T>(
                 return Ok((Some(v), None));
             }
             let moved_to = dir.join(format!("{name}.damaged-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
-            std::fs::rename(&path, &moved_to)?;
+            // Set aside, never overwritten: moved, or copied where it can't be moved (held open on Windows). A folder
+            // that takes neither (read-only) can't be written over either: the file stays where it is, and the app
+            // still starts.
+            let moved_to = match std::fs::rename(&path, &moved_to).or_else(|_| std::fs::copy(&path, &moved_to).map(|_| ())) {
+                Ok(()) => moved_to,
+                Err(_) => path.clone(),
+            };
             let kept = backup();
             let from_backup = kept.is_some();
             Ok((kept, Some(SetAside { file: name, moved_to, from_backup })))

@@ -404,6 +404,34 @@ pub fn lock_list(dir: &Path) -> std::io::Result<Option<ListLock>> {
     }
 }
 
+/// What a launch gets when it asks for the list (§10).
+pub enum Claim {
+    /// The list is this copy's: it starts.
+    Mine(ListLock),
+    /// Another copy answers for it (or still holds it, silent, when the wait ran out): hand over to it.
+    Running,
+    /// The folder can't be locked (some network drives): the copy runs without the lock.
+    Unlockable(std::io::Error),
+}
+
+/// Asks for the list in `dir` until `wait` runs out. A copy that `answers` gets the request; a copy that holds the
+/// list without answering is one still starting or one quitting, so the lock is asked for again until it is free: a
+/// launch just after Quit starts once the old copy is gone, never handing over to it.
+pub fn claim_list(dir: &Path, answers: impl Fn() -> bool, wait: std::time::Duration) -> Claim {
+    let until = std::time::Instant::now() + wait;
+    loop {
+        if answers() {
+            return Claim::Running;
+        }
+        match lock_list(dir) {
+            Ok(Some(lock)) => return Claim::Mine(lock),
+            Ok(None) if std::time::Instant::now() >= until => return Claim::Running,
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(e) => return Claim::Unlockable(e),
+        }
+    }
+}
+
 impl Manager {
     /// Opens the list kept in `dir` (created when missing). Downloads that were running come back Paused.
     pub fn open(dir: &Path) -> std::io::Result<Manager> {

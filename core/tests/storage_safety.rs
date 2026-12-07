@@ -171,3 +171,50 @@ fn a_copy_never_reaches_one_that_holds_another_list() {
     assert!(send(&installed, &ping).is_err());
     assert!(knocked.join().unwrap());
 }
+
+/// A launch just after Quit: the old copy no longer answers but holds the list while it pauses its downloads. The new
+/// one starts once the old one is gone, instead of waiting out the time and handing over to nobody.
+#[test]
+fn a_launch_just_after_quit_starts_once_the_old_copy_is_gone() {
+    use hd_core::manager::{Claim, claim_list, lock_list};
+    use std::time::{Duration, Instant};
+    let dir = folder("claim-quit");
+    let quitting = lock_list(&dir).unwrap().unwrap();
+    let let_go = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(quitting);
+    });
+    let started = Instant::now();
+    let claim = claim_list(&dir, || false, Duration::from_secs(30));
+    assert!(matches!(claim, Claim::Mine(_)), "the new launch starts");
+    assert!(started.elapsed() < Duration::from_secs(5), "and doesn't wait out the time: {:?}", started.elapsed());
+    let_go.join().unwrap();
+}
+
+/// A copy that answers gets the launch's request; one that holds the list silently past the wait gets it too.
+#[test]
+fn a_launch_hands_over_to_a_copy_that_answers() {
+    use hd_core::manager::{Claim, claim_list, lock_list};
+    use std::time::Duration;
+    let dir = folder("claim-running");
+    let _running = lock_list(&dir).unwrap().unwrap();
+    assert!(matches!(claim_list(&dir, || true, Duration::from_secs(30)), Claim::Running));
+    assert!(matches!(claim_list(&dir, || false, Duration::from_millis(300)), Claim::Running));
+}
+
+/// A damaged list in a folder that can't be written to (so it can't be set aside) still never stops the app.
+#[cfg(unix)]
+#[test]
+fn a_damaged_list_that_cant_be_moved_still_starts() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = folder("read-only");
+    list_of(&dir, &["https://example.com/a.zip"]);
+    std::fs::copy(dir.join("downloads.json"), dir.join("downloads.json.bak")).unwrap();
+    std::fs::write(dir.join("downloads.json"), b"[{\"id\": 1, \"url\": ").unwrap();
+    std::fs::set_permissions(&*dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let opened = Manager::open(&dir);
+    std::fs::set_permissions(&*dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let m = opened.expect("a damaged list never stops the app, even where it can't be set aside");
+    assert_eq!(names(&m), ["a.zip"], "the last good copy comes back");
+    assert_eq!(std::fs::read(dir.join("downloads.json")).unwrap(), b"[{\"id\": 1, \"url\": ", "and the damaged file is kept");
+}
