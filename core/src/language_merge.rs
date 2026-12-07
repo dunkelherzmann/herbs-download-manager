@@ -23,15 +23,11 @@ fn merge_language(main: &str, areas: &[&str]) -> Result<String, String> {
         let body = json.trim().strip_prefix('{').and_then(|b| b.strip_suffix('}')).ok_or("not one JSON object")?;
         Ok(body.trim().to_string())
     };
-    let mut out = String::from("{\n  ");
-    out.push_str(&inner(main)?);
+    let mut parts = vec![inner(main)?];
     for area in areas {
-        let texts = inner(area)?;
-        if !texts.is_empty() {
-            out.push_str(",\n  ");
-            out.push_str(&texts);
-        }
+        parts.push(inner(area)?);
     }
-    out.push_str("\n}\n");
+    parts.retain(|p| !p.is_empty());
+    let out = format!("{{\n  {}\n}}\n", parts.join(",\n  "));
     Ok(out)
 }
