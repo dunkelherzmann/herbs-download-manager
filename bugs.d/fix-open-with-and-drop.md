@@ -2,3 +2,6 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Links dropped on the Add Links window itself aren't taken on the Mac and Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Add Links is a window of its own there, and only the main window has a drop target, so a link dropped on Add Links does nothing; dropped on the main window it joins Add Links' list, as §5.3 says. Fix: give each of the app's windows the same drop target.
+  - [ ] Mac
+  - [ ] Windows

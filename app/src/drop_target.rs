@@ -18,7 +18,22 @@ pub fn install(cc: &eframe::CreationContext<'_>) {
     #[cfg(all(unix, not(target_os = "macos")))]
     wayland::install(cc);
     let _ = cc;
+    INSTALLED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
+
+/// Called each frame: the app's other windows (Add Links, a download's window) take drops too, as soon as they
+/// open. Does nothing until `install` has run, so the tests' windows are left alone.
+pub fn cover_windows() {
+    if !INSTALLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    mac::cover_windows();
+    #[cfg(windows)]
+    win::cover_windows();
+}
+
+static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What a drag holds, in the order the window reads it: files first, else the links' addresses, else their text,
 /// else a web page's HTML. `None` when it holds nothing the window takes.
@@ -49,7 +64,8 @@ pub fn takes(what: &crate::drops::Handed) -> bool {
 mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, Bool, NSObject};
-    use objc2::{AllocAnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+    use objc2::{AllocAnyThread, ClassType, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+    use objc2_foundation::NSObjectProtocol;
     use objc2_app_kit::{
         NSAutoresizingMaskOptions, NSDragOperation, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardTypeString,
         NSPasteboardTypeURL, NSView,
@@ -186,6 +202,23 @@ mod mac {
         let Ok(handle) = cc.window_handle() else { return };
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else { return };
         let view: &NSView = unsafe { appkit.ns_view.cast().as_ref() };
+        cover(view, mtm);
+    }
+
+    /// Every window the app has opened since: its content view gets a drop view, once.
+    pub fn cover_windows() {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        for window in objc2_app_kit::NSApplication::sharedApplication(mtm).windows().iter() {
+            // Only egui's own windows (winit's view), not menus or the system's panels.
+            let Some(view) = window.contentView() else { continue };
+            let egui_window = view.class().name().to_bytes().starts_with(b"Winit");
+            if egui_window && !view.subviews().iter().any(|v| v.isKindOfClass(DropView::class())) {
+                cover(&view, mtm);
+            }
+        }
+    }
+
+    fn cover(view: &NSView, mtm: MainThreadMarker) {
         let drop_view: Retained<DropView> = unsafe { msg_send![DropView::alloc(mtm), initWithFrame: view.bounds()] };
         drop_view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
         let kinds = unsafe { [NSPasteboardTypeFileURL, NSPasteboardTypeURL, NSPasteboardTypeString, NSPasteboardTypeHTML] };
@@ -200,13 +233,15 @@ mod win {
     use std::path::PathBuf;
 
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows::Win32::Foundation::{HGLOBAL, HWND, POINTL};
+    use windows::Win32::Foundation::{BOOL, HGLOBAL, HWND, LPARAM, POINTL};
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, IsWindowVisible};
     use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
     use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
     use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     use windows::Win32::System::Ole::{
         CF_HDROP, CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, RegisterDragDrop,
-        ReleaseStgMedium,
+        ReleaseStgMedium, RevokeDragDrop,
     };
     use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
@@ -317,6 +352,33 @@ mod win {
                 eprintln!("Herb's Download Manager can't take drops: OLE didn't start");
                 return;
             }
+        }
+        cover(hwnd);
+    }
+
+    thread_local! {
+        /// The windows that have the app's drop target.
+        static COVERED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Every window the app has opened since on this thread (egui's other windows): winit's drop target, which
+    /// takes files only, is replaced by the app's, once.
+    pub fn cover_windows() {
+        unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> BOOL {
+            if unsafe { IsWindowVisible(hwnd) }.as_bool() && !COVERED.with(|c| c.borrow().contains(&(hwnd.0 as isize))) {
+                cover(hwnd);
+            }
+            BOOL(1)
+        }
+        unsafe {
+            let _ = EnumThreadWindows(GetCurrentThreadId(), Some(each), LPARAM(0));
+        }
+    }
+
+    fn cover(hwnd: HWND) {
+        COVERED.with(|c| c.borrow_mut().push(hwnd.0 as isize));
+        unsafe {
+            let _ = RevokeDragDrop(hwnd);
             let target: IDropTarget = Target { dragged: RefCell::new(None) }.into();
             if let Err(e) = RegisterDragDrop(hwnd, &target) {
                 eprintln!("Herb's Download Manager can't take drops: {e}");

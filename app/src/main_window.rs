@@ -337,6 +337,7 @@ impl MainWindow {
         self.refresh(ctx);
         self.feature_steps(ctx);
         self.step_adds();
+        crate::drop_target::cover_windows();
         for handed in crate::drops::take() {
             match handed {
                 crate::drops::Handed::Files(paths) => self.drop_files(&paths),
