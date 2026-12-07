@@ -1,0 +1,115 @@
+# Five features from the pelican-down study: proposed specification text
+
+Herbert approved these on 2026-12-07 (`enhancements.d/pelican-features.md`). This is the text each build piece adds to
+`SPECIFICATION.md`, in sections of their own (§16 is taken by Part III's Android app, so the new ones are §17 and §18); the pictures are in this folder (`README.md`). Not in the spec until the
+piece that builds it lands, so the spec keeps describing the present. Wording follows `docs/terms.md` and the apps
+named in the spec's appendix.
+
+Where each goes: retry rounds and FTP are built once in the core (Part I) and so reach Android with no new screen;
+the site lists, Open at login and updating itself are the desktop's (Part II). Android keeps its own caveats apart
+(Part III gets one line for FTP and one for retry rounds, nothing else).
+
+---
+
+## Part I §11.2 Retry rounds (new)
+
+The queue's Scheduler group gains:
+
+| Id | Setting | Default | Range |
+|---|---|---|---|
+| Q5 | Retry failed downloads | Off | |
+| Q6 | Rounds | 3 | 1–10 |
+| Q7 | Wait between rounds | 5 minutes | 1, 2, 5, 10, 15, 30 or 60 minutes |
+
+- When the queue is done (§11.1) and Q5 is on, the downloads that failed **for a reason that may pass** wait Q7, then
+  go back in the queue in the order they were added and run as any waiting download, while fewer than Q6 rounds have
+  been tried. A reason that may pass: the network (no connection, a name that didn't resolve, a dropped or refused
+  connection, a timeout) or a busy server (408, 429, 500, 502, 503, 504, and FTP's 421 and 4xx replies). Not one that
+  won't: a missing file (404, 410), a refusal (401, 403, a sign-in asked for, §9.1), *File changed on the server*,
+  a checksum that doesn't match, a full disk, a name the system refuses, or a stop by the user.
+- Each round is the queue's own: S6 (retries per source) still applies inside every attempt, and a round is counted
+  per download, so one added after round 1 starts at round 1.
+- While waiting, the footer says "Queue done · 2 failed · round 2 of 3 in 4:12", with **Retry Now** (start the round
+  at once) and **Stop** (no more rounds; the failed stay failed). A failed download's status reads "Failed · retry 2
+  of 3 in 4:12". A download the user resumes, restarts or deletes leaves the rounds; Stop Queue and Stop All stop them
+  too.
+- After the last round the failed stay failed, with their last reason, and the queue is done; Q4 (When the queue is done:
+  quit, sleep or shut down) waits until then, so it never runs while a round is still due.
+- A round due while the app was closed or the computer slept runs when the app next looks, once (like §11.1's times).
+  Kept in `queue.json` (each download's round and when the next is due) and `settings.json` under `schedule.retry`.
+
+Part III gets: "§11.2's retry rounds work as on the desktop, set in Settings' Scheduler group."
+
+## Part I §17 FTP (new)
+
+- `ftp://` and `ftps://` links download like web links, from every place a link comes in (New Download, Add Links,
+  Batch, Import Links, the clipboard, the browser's right-click menu; a browser no longer starts FTP downloads itself).
+  `ftp://` asks the server for TLS first (explicit FTPS, `AUTH TLS`) and goes on in plain text when the server has
+  none, as FileZilla's default does; `ftps://` is FTP over TLS from the first byte (implicit, port 990) and never plain.
+  Certificates are checked as for `https://`.
+- Passive mode only (`EPSV`, then `PASV`), binary (`TYPE I`). The size comes from `SIZE`, the date from `MDTM`
+  (S12), and the name from the path, as for web links.
+- **Several connections**: each segment (§8) is its own login and data connection, resumed with `REST`. FTP servers
+  often allow few logins per address: a refusal for too many (421, 530 "too many users") lowers that server's
+  connections and is kept as a server limit (§7.4), shown in S10 like any other.
+- **Resume** with `REST` from the bytes saved; a changed file is found by `SIZE` and `MDTM`, as `ETag` and
+  `Last-Modified` find it on the web (§10).
+- **Sign-ins**: without a user name in the link, `anonymous` is tried first. A server that wants one asks for it in
+  §9.1's alert; a user name and password in the link (`ftp://user:pass@host/file`) are used as they are and never
+  shown in the list or exported (§5.8 writes the link without them).
+- **Mirrors**: an FTP link can be a mirror of a web download and the other way round (§7), when sizes match.
+- A link to a folder (a path ending in `/`, or one the server lists as a folder) fails with *This is a folder, not a
+  file*. There is no folder browser.
+- **Proxies**: FTP goes through a SOCKS proxy when the system names one (§9.2), else directly; an HTTP proxy can't
+  carry it.
+
+Part III gets: "FTP links (§17) download as on the desktop."
+
+---
+
+## Part II §13.1 Which sites are taken over (new)
+
+Settings ▸ Browser:
+
+| Id | Setting | Default |
+|---|---|---|
+| S17 | Take over downloads from | All sites except these |
+| S18 | The sites | none |
+
+- S17 is **All sites except these** or **Only these sites**. S18 is a list edited in place: **+** adds a row to type
+  a site in, **−** removes the selected ones, a double-click edits one. A site covers its subdomains, and `www.` is
+  left out (`www.example.com` is kept as `example.com`); a full link pasted in keeps only its site. Empty, with All
+  sites except these, every site's downloads are taken over, as today; empty, with Only these sites, none is, and the
+  list says so.
+- A browser download is matched by the site of its link and the site of the page it came from: either one listed
+  counts. Not taken, the browser keeps it, and the extension's button shows "!" with "Left to the browser:
+  example.com is on Herb's DM's list" (as for any download the app doesn't take, §13).
+- Only Take over downloads (§13) follows the list. Right-clicking a link to Download Now or Add to Queue, the
+  extension's list and the page's own button are asked for by the user and always go to the app; the extension's
+  **This site** switch keeps its own meaning (nothing captured on that site).
+- This page is also where the other rules of "Rules for which downloads to take over" (by file type and by browser,
+  `enhancements.d/mdm-features.md`) go when they're built.
+- Kept in `settings.json` under `takeover` (`mode`, `sites`).
+
+## Part II §1.1 Open at login (new)
+
+| Id | Setting | Default |
+|---|---|---|
+| S19 | Open at login | Off |
+
+- On, the app opens when the user logs in, in the background as `--background` does (§13): minimized, without the
+  focus, its icon in the Dock, the notification area or the status area, the queue running if it was at quit.
+- Each system's own way, so its own settings show and can turn it off: on the Mac a login item for the app
+  (`SMAppService.mainApp`), listed in System Settings ▸ General ▸ Login Items; on Windows a `Run` entry for the user
+  (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), listed in Settings ▸ Apps ▸ Startup and Task Manager; on Linux
+  the desktop's Background portal in the Flatpak (`RequestBackground` with autostart), and an autostart entry
+  (`~/.config/autostart/`) for the portable binary.
+- The checkbox shows what the system has, read each time Settings opens: turned off in the system's settings, it
+  shows off. An entry that names another copy of the app (a portable copy moved, an older one) shows off, and turning
+  it on points it at this copy.
+- A test copy (`HD_DATA_DIR` set) dims the checkbox, with the hover text "A test copy can't open at login", so a test
+  never changes the computer's login items.
+
+## Part II §18 Updating itself (new)
+
+The text depends on `docs/self-update.md`'s findings; drafted after them, below.
