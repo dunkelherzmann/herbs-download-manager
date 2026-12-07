@@ -87,14 +87,14 @@ pub fn last(dir: &Path) -> Option<PathBuf> {
     Some(newest)
 }
 
-/// Native crashes. The handler runs in a crashed process, so everything it needs (the first line, the folder, the
-/// time zone) is made at install, and it only does arithmetic and the system's own file calls (async-signal-safe on
+/// Native crashes. The handler runs in a crashed process, so everything it needs (the first line, the folder) is made at
+/// install and the time zone kept current; it only does arithmetic and the system's own file calls (async-signal-safe on
 /// the Mac and Linux). It then hands the crash on as it came, so the process still ends as that crash ends it (and
 /// Rust's own stack overflow message still shows). One report per crash: an overflow that Rust turns into an abort
 /// gives the first.
 mod native {
     use std::path::Path;
-    use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI64, AtomicPtr, Ordering};
 
     /// What the handler writes with, made at install.
     struct Ready {
@@ -104,19 +104,21 @@ mod native {
         dir: Vec<u8>,
         #[cfg(windows)]
         dir: Vec<u16>,
-        /// The local time's offset from UTC, in seconds, and as the report writes it ("+01:00").
-        #[cfg(unix)]
-        offset: i64,
-        zone: Vec<u8>,
     }
 
     static READY: AtomicPtr<Ready> = AtomicPtr::new(std::ptr::null_mut());
     static WRITTEN: AtomicBool = AtomicBool::new(false);
+    /// The local time's offset from UTC, in seconds, kept current while the app runs (a clock change, a new time
+    /// zone): working it out in the handler isn't safe.
+    static OFFSET: AtomicI64 = AtomicI64::new(0);
+
+    fn refresh_zone() {
+        OFFSET.store(i64::from(chrono::Local::now().offset().local_minus_utc()), Ordering::SeqCst);
+    }
 
     pub fn install(dir: &Path, header: &str) {
         let _ = std::fs::create_dir_all(dir);
-        let offset = chrono::Local::now().offset().local_minus_utc() as i64;
-        let zone = chrono::Local::now().format("%:z").to_string().into_bytes();
+        refresh_zone();
         #[cfg(unix)]
         let dir = {
             use std::os::unix::ffi::OsStrExt;
@@ -133,21 +135,22 @@ mod native {
         };
         #[cfg(not(any(unix, windows)))]
         let _ = dir;
-        #[cfg(not(unix))]
-        let _ = offset;
         let ready = Box::new(Ready {
             header: header.as_bytes().to_vec(),
             #[cfg(any(unix, windows))]
             dir,
-            #[cfg(unix)]
-            offset,
-            zone,
         });
         // A later install (a test's) points the handler at its own folder; the old one is left, as the handler may
         // be reading it.
         READY.store(Box::into_raw(ready), Ordering::SeqCst);
         static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(handle);
+        ONCE.call_once(|| {
+            handle();
+            let _ = std::thread::Builder::new().name("crash-zone".into()).spawn(|| loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                refresh_zone();
+            });
+        });
     }
 
     /// A report in a fixed buffer: nothing in a crashed process allocates.
@@ -219,7 +222,7 @@ mod native {
     }
 
     /// The report: the first line, the time, then "crashed: WHAT at address 0x10".
-    fn report(ready: &Ready, t: Stamp, what: &[u8], address: Option<u64>) -> Text {
+    fn report(ready: &Ready, t: Stamp, offset: i64, what: &[u8], address: Option<u64>) -> Text {
         let mut text = Text::new();
         text.push(&ready.header);
         text.num(t.0, 4);
@@ -234,7 +237,7 @@ mod native {
         text.push(b":");
         text.num(t.5, 2);
         text.push(b" ");
-        text.push(&ready.zone);
+        zone_text(&mut text, offset);
         text.push(b"\ncrashed: ");
         text.push(what);
         if let Some(a) = address {
@@ -243,6 +246,29 @@ mod native {
         }
         text.push(b"\n");
         text
+    }
+
+    /// "+01:00", "-05:30".
+    fn zone_text(text: &mut Text, offset: i64) {
+        text.push(if offset < 0 { b"-" } else { b"+" });
+        let m = offset.unsigned_abs() / 60;
+        text.num(m / 60, 2);
+        text.push(b":");
+        text.num(m % 60, 2);
+    }
+
+    /// The report's path, NUL-ended for open(); None when it doesn't fit the buffer.
+    #[cfg(unix)]
+    fn path(dir: &[u8], t: Stamp, n: u64) -> Option<Text> {
+        let name = name(t, n);
+        let mut path = Text::new();
+        if dir.len() + name.len + 1 > path.buf.len() {
+            return None;
+        }
+        path.push(dir);
+        path.push(name.bytes());
+        path.push(b"\0");
+        Some(path)
     }
 
     /// Days since 1970-01-01 to (year, month, day) (Howard Hinnant's civil_from_days).
@@ -317,16 +343,14 @@ mod native {
 
     #[cfg(unix)]
     unsafe fn write(ready: &Ready, what: &[u8], address: Option<u64>) {
-        let secs = unsafe { libc::time(std::ptr::null_mut()) } as i64 + ready.offset;
+        let offset = OFFSET.load(Ordering::SeqCst);
+        let secs = unsafe { libc::time(std::ptr::null_mut()) } as i64 + offset;
         let (y, mo, d) = civil(secs.div_euclid(86_400));
         let s = secs.rem_euclid(86_400) as u64;
         let t = (y, mo, d, s / 3600, s / 60 % 60, s % 60);
-        let text = report(ready, t, what, address);
+        let text = report(ready, t, offset, what, address);
         for n in 1..=20 {
-            let mut path = Text::new();
-            path.push(&ready.dir);
-            path.push(name(t, n).bytes());
-            path.push(b"\0");
+            let Some(path) = path(&ready.dir, t, n) else { return };
             let fd = unsafe { libc::open(path.bytes().as_ptr().cast(), libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, 0o644) };
             if fd >= 0 {
                 let mut done = 0;
@@ -383,10 +407,11 @@ mod native {
         use windows::Win32::Foundation::{CloseHandle, GENERIC_WRITE};
         use windows::Win32::Storage::FileSystem::{CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, WriteFile};
         use windows::Win32::System::SystemInformation::GetLocalTime;
+        let offset = OFFSET.load(Ordering::SeqCst);
         let now = unsafe { GetLocalTime() };
         let t = (now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
         let t = (u64::from(t.0), u64::from(t.1), u64::from(t.2), u64::from(t.3), u64::from(t.4), u64::from(t.5));
-        let text = report(ready, t, what, address);
+        let text = report(ready, t, offset, what, address);
         for n in 1..=20 {
             let mut path = [0u16; 1024];
             let name = name(t, n);
@@ -416,17 +441,40 @@ mod native {
 
         #[test]
         fn the_report_and_its_name_are_written_without_allocating() {
-            let ready = Ready { header: b"HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n".to_vec(), #[cfg(unix)] dir: b"/x/".to_vec(), #[cfg(windows)] dir: vec![], #[cfg(unix)] offset: 0, zone: b"+01:00".to_vec() };
+            let ready = Ready { header: b"HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n".to_vec(), #[cfg(unix)] dir: b"/x/".to_vec(), #[cfg(windows)] dir: vec![] };
             let t = (2026, 12, 3, 9, 41, 7);
             assert_eq!(name(t, 1).bytes(), b"2026-12-03 09-41-07.txt");
             assert_eq!(name(t, 2).bytes(), b"2026-12-03 09-41-07 (2).txt");
-            let text = report(&ready, t, b"SIGSEGV (bad memory access)", Some(0x10));
+            let text = report(&ready, t, 3600, b"SIGSEGV (bad memory access)", Some(0x10));
             assert_eq!(String::from_utf8_lossy(text.bytes()), "HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n2026-12-03 09:41:07 +01:00\ncrashed: SIGSEGV (bad memory access) at address 0x10\n");
-            assert_eq!(String::from_utf8_lossy(report(&ready, t, b"SIGABRT (aborted)", None).bytes()).lines().last(), Some("crashed: SIGABRT (aborted)"));
+            assert_eq!(String::from_utf8_lossy(report(&ready, t, 3600, b"SIGABRT (aborted)", None).bytes()).lines().last(), Some("crashed: SIGABRT (aborted)"));
             let mut zero = Text::new();
             zero.hex(0);
             zero.num(0, 1);
             assert_eq!(zero.bytes(), b"0x00");
+        }
+
+        #[test]
+        fn the_zone_follows_a_clock_change_after_start() {
+            // As if the app started before the clocks changed.
+            OFFSET.store(-123_456, Ordering::SeqCst);
+            refresh_zone();
+            assert_eq!(OFFSET.load(Ordering::SeqCst), i64::from(chrono::Local::now().offset().local_minus_utc()));
+            let mut zone = Text::new();
+            zone_text(&mut zone, -5 * 3600 - 30 * 60);
+            zone_text(&mut zone, 3600);
+            zone_text(&mut zone, 0);
+            assert_eq!(zone.bytes(), b"-05:30+01:00+00:00");
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn a_path_too_long_for_the_buffer_is_not_opened() {
+            let t = (2026, 12, 3, 9, 41, 7);
+            let long = vec![b'd'; 1010];
+            assert!(path(&long, t, 1).is_none(), "no NUL would fit");
+            let short = path(b"/x/", t, 1).expect("fits");
+            assert_eq!(short.bytes(), b"/x/2026-12-03 09-41-07.txt\0");
         }
 
         #[cfg(unix)]
