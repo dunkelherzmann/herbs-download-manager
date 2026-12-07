@@ -24,12 +24,16 @@ hdm controls Herb's Download Manager while it runs.
   hdm export [ID…]            each download's name with its link and mirrors under it, as a tree (all without IDs)
   hdm scan PAGE [--json] [--add]   lists a web page's files and media; --add puts them all in the queue
   hdm mcp                     an MCP server on standard input and output, for AI assistants
+  hdm language list           the languages the app has, with how many of English's texts each has
+  hdm language export [FILE]  the whole English file, to translate (to standard output without FILE)
+  hdm language import FILE    adds a translated file as a language the app can use
 
 add starts the downloads now, or with --queue leaves them waiting in the queue; they go to the folder set in
 Settings unless --folder gives another. For a streamed video, --quality and --sound (a language code such as de)
 choose its quality and sound track instead of Settings', and --sound-only saves just its sound (.m4a, or .mp3),
 never re-encoded; --mp3 saves just its sound as an MP3, converted at the sound's own quality when it isn't MP3; --subtitles keeps a language's subtitles (or all, or none) in the file. remove takes downloads off the list and leaves their files, or with
 --delete-files moves the files to the Trash too. IDs are the numbers hdm list shows.
+hdm language works on the app's data folder and needs no running app.
 ";
 
 /// Runs `hdm` with its arguments (without the program name); returns the exit code.
@@ -47,6 +51,13 @@ pub fn main(args: Vec<String>) -> i32 {
             print!("{USAGE}");
             if args.is_empty() { 2 } else { 0 }
         }
+        Some("language") => match language(&args[1..], &dir, &mut std::io::stdout()) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("hdm: {e}");
+                if e.starts_with("language ") { 2 } else { 1 }
+            }
+        },
         Some("mcp") => {
             let stdin = std::io::stdin();
             let mut out = std::io::stdout();
@@ -98,6 +109,34 @@ pub fn main(args: Vec<String>) -> i32 {
                 }
             },
         },
+    }
+}
+
+/// `hdm language list|export [FILE]|import FILE`, on the data folder `dir` (the app needn't run). An error that starts
+/// with "language " is a wrong command line.
+pub fn language(args: &[String], dir: &Path, out: &mut impl Write) -> Result<(), String> {
+    use crate::language as lang;
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let wrote = |r: std::io::Result<()>| r.map_err(|e| e.to_string());
+    match words.as_slice() {
+        ["list"] => {
+            for l in lang::list(dir) {
+                let kind = if l.imported { "imported" } else { "built-in" };
+                wrote(writeln!(out, "{:<8} {:<20} {:<9} {}/{}", l.code, l.name, kind, l.translated, l.total))?;
+            }
+            Ok(())
+        }
+        ["export"] => wrote(out.write_all(lang::ENGLISH_FILE.as_bytes())),
+        ["export", file] => {
+            std::fs::write(file, lang::ENGLISH_FILE).map_err(|e| format!("{file}: {e}"))?;
+            wrote(writeln!(out, "Saved the English file to {file}."))
+        }
+        ["import", file] => {
+            let json = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+            let report = lang::import(dir, &json)?;
+            wrote(writeln!(out, "{}", lang::import_message(&report)))
+        }
+        _ => Err("language takes list, export [FILE] or import FILE".into()),
     }
 }
 
@@ -470,5 +509,37 @@ pub fn mcp_reply(line: &str, dir: &Path) -> Option<String> {
             reply(&id, json!({"content": [{"type": "text", "text": text}], "isError": is_error}))
         }
         _ => failure(&id, -32601, "Unknown method"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(args: &[&str], dir: &Path) -> Result<String, String> {
+        let mut out = Vec::new();
+        language(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), dir, &mut out)?;
+        Ok(String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn hdm_language_lists_exports_and_imports_without_the_app() {
+        let dir = crate::scratch::Scratch::dir("hdm-cli-lang");
+        let listed = run(&["list"], &dir).unwrap();
+        assert!(listed.lines().any(|l| l.starts_with("en ") && l.contains("built-in")), "{listed}");
+        assert!(listed.lines().any(|l| l.starts_with("es ") && l.contains("Español")), "{listed}");
+        assert_eq!(run(&["export"], &dir).unwrap(), crate::language::ENGLISH_FILE);
+        let file = dir.join("en.json");
+        assert!(run(&["export", file.to_str().unwrap()], &dir).unwrap().starts_with("Saved"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), crate::language::ENGLISH_FILE);
+        let de = dir.join("de.json");
+        std::fs::write(&de, r#"{"language.code": "de", "language.name": "Deutsch", "status.waiting": "Wartet"}"#).unwrap();
+        let said = run(&["import", de.to_str().unwrap()], &dir).unwrap();
+        assert!(said.contains("Deutsch"), "{said}");
+        assert!(run(&["list"], &dir).unwrap().lines().any(|l| l.starts_with("de ") && l.contains("imported") && l.contains(" 1/")));
+        assert!(run(&["import", dir.join("none.json").to_str().unwrap()], &dir).unwrap_err().contains("none.json"));
+        for wrong in [&[][..], &["list", "x"], &["import"], &["remove", "de"]] {
+            assert!(run(wrong, &dir).unwrap_err().starts_with("language "), "{wrong:?}");
+        }
     }
 }
