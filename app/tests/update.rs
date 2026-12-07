@@ -451,7 +451,7 @@ fn picture(results: &mut SnapshotResults, h: &mut Harness<'static, Alone>, name:
 fn software_update_is_pictured_in_each_state_in_light_and_dark() {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        let store = Arc::new(FakeStore::default());
+        let store = Arc::new(FakeStore { running: 2, ..FakeStore::default() });
         let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
         picture(&mut results, &mut h, "available", suffix);
         h.get_by_label("Herb\u{2019}s DM 0.2.40 is available");
@@ -461,6 +461,8 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         hover(&mut results, &mut h, t::SKIP, "hover_skip", suffix);
         let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
         hover(&mut results, &mut h, t::UPDATE, "hover_update", suffix);
+        let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
+        hover(&mut results, &mut h, t::LATER, "hover_later", suffix);
 
         let mut h = harness(theme, updater(Install::Flatpak, State::Available(sample_release())), store.clone());
         picture(&mut results, &mut h, "flatpak", suffix);
@@ -473,6 +475,8 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         h.get_by_label(t::PAUSE_ASK);
         h.get_by_role_and_label(Role::Button, t::PAUSE_AND_UPDATE);
         hover(&mut results, &mut h, t::PAUSE_AND_UPDATE, "hover_pause", suffix);
+        let mut h = harness(theme, updater(own_kind(), State::AskPause(sample_release())), store.clone());
+        hover(&mut results, &mut h, t::CANCEL, "hover_pause_cancel", suffix);
 
         let mut h = harness(theme, updater(own_kind(), State::Updating { release: sample_release(), progress: at(12_400_000, 0) }), store.clone());
         picture(&mut results, &mut h, "progress", suffix);
@@ -486,6 +490,12 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         picture(&mut results, &mut h, "checking", suffix);
         h.get_by_label("38.0 of 38.0 MB");
 
+        // A download-only copy: two steps, a shorter window.
+        let only = State::Updating { release: sample_release(), progress: at(12_400_000, 0) };
+        let mut h = harness(theme, updater(Install::Flatpak, only), store.clone());
+        picture(&mut results, &mut h, "download_only", suffix);
+        assert!(h.query_by_label(t::STEP_REPLACING).is_none(), "a download-only copy replaces nothing");
+
         let failed = State::Failed {
             release: sample_release(),
             progress: at(38_000_000, hdm_app::update::STEP_CHECKING),
@@ -497,6 +507,8 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         picture(&mut results, &mut h, "mismatch", suffix);
         h.get_by_label(t::MISMATCH);
         h.get_by_role_and_label(Role::Button, t::SHOW_PAGE);
+        assert!(h.query_by_label(t::CANCEL).is_none(), "nothing to cancel under the alert");
+        hover(&mut results, &mut h, t::SHOW_PAGE, "hover_show_page", suffix);
 
         let handed = || State::HandedOver { release: sample_release(), progress: at(38_000_000, hdm_app::update::STEP_REPLACING), file: PathBuf::from("/tmp/x") };
         let mut h = harness(theme, updater(Install::Flatpak, handed()), store.clone());
@@ -517,6 +529,7 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         picture(&mut results, &mut h, "none", suffix);
         h.get_by_label("Herb\u{2019}s DM 0.2.31 is the newest version");
         h.get_by_label(t::CHECKED_NOW);
+        hover(&mut results, &mut h, t::OK, "hover_ok", suffix);
     }
 }
 

@@ -13,6 +13,5 @@
 {"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.0, "w": 112.3, "h": 16.0},
 {"role": "TextRun", "label": "place of this copy, and open it.", "x": 136.5, "y": 128.0, "w": 167.4, "h": 16.0},
 {"role": "Button", "label": "OK", "x": 122.4, "y": 166.0, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Show in Finder", "x": 214.4, "y": 166.0, "w": 103.1, "h": 28.0},
-{"role": "Button", "label": "Cancel", "x": 336.0, "y": 180.5, "w": 84.0, "h": 28.0}
+{"role": "Button", "label": "Show in Finder", "x": 214.4, "y": 166.0, "w": 103.1, "h": 28.0}
 ]

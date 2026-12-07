@@ -23,6 +23,8 @@ pub const SIZE: egui::Vec2 = vec2(540.0, 428.0);
 pub const PROGRESS_SIZE: egui::Vec2 = vec2(440.0, 260.0);
 /// Its size for a check's answer.
 pub const ANSWER_SIZE: egui::Vec2 = vec2(420.0, 180.0);
+/// One step's row in the progress window.
+const STEP_HEIGHT: f32 = 32.0;
 /// How far below the window's top its alerts sit: just under the title bar, over the icon.
 const ALERT_TOP: f32 = 8.0;
 
@@ -279,6 +281,8 @@ impl Updater {
     pub fn size(&self) -> egui::Vec2 {
         match self.state {
             State::Available(_) | State::AskPause(_) => SIZE,
+            // A download-only copy has two steps, not four; its alerts need the full height.
+            State::Updating { .. } if !self.install.replaces_itself() => PROGRESS_SIZE - vec2(0.0, 2.0 * STEP_HEIGHT),
             State::Updating { .. } | State::Failed { .. } | State::HandedOver { .. } => PROGRESS_SIZE,
             _ => ANSWER_SIZE,
         }
@@ -317,7 +321,10 @@ impl Updater {
             },
             State::AskPause(release) => {
                 offer(ui, &release, &self.current, &self.install, true);
-                let buttons = [(t::CANCEL, t::PAUSE_CANCEL_HOVER, Style::Default), (t::PAUSE_AND_UPDATE, t::PAUSE_AND_UPDATE_HOVER, Style::Plain)];
+                let running = store.running();
+                let downloads = if running == 1 { t::ONE_RUNNING.to_string() } else { fill(t::SOME_RUNNING, &[("count", &running.to_string())]) };
+                let pause_hover = fill(t::PAUSE_AND_UPDATE_HOVER, &[("downloads", &downloads)]);
+                let buttons = [(t::CANCEL, t::PAUSE_CANCEL_HOVER, Style::Default), (t::PAUSE_AND_UPDATE, pause_hover.as_str(), Style::Plain)];
                 match widgets::alert_at(&ctx, ALERT_TOP, t::PAUSE_ASK, t::PAUSE_BODY, &buttons, 0, Some(0)) {
                     Some(1) => self.update(&ctx, store, release, true),
                     Some(_) => self.state = State::Available(release),
@@ -325,13 +332,13 @@ impl Updater {
                 }
             }
             State::Updating { release, progress } => {
-                if steps(ui, &release, &progress, &self.install) || esc {
+                if steps(ui, &release, &progress, &self.install, true) || esc {
                     progress.cancel.store(true, Ordering::Relaxed);
                 }
                 self.state = State::Updating { release, progress };
             }
             State::Failed { release, progress, heading, body, page } => {
-                steps(ui, &release, &progress, &self.install);
+                steps(ui, &release, &progress, &self.install, false);
                 let show_hover = fill(t::SHOW_PAGE_HOVER, &[("version", &release.version)]);
                 let mut buttons = vec![(t::OK, t::ALERT_OK_HOVER, Style::Default)];
                 if page {
@@ -347,11 +354,11 @@ impl Updater {
                 }
             }
             State::HandedOver { release, progress, file } => {
-                steps(ui, &release, &progress, &self.install);
+                steps(ui, &release, &progress, &self.install, false);
                 let heading = fill(t::DOWNLOADED, &[("version", &release.version)]);
                 let body = self.install.what_to_do(&release.version);
                 let show = System::CURRENT.show_in_folder();
-                let show_hover = fill(t::SHOW_HOVER, &[("version", &release.version)]);
+                let show_hover = fill(t::SHOW_HOVER, &[("button", show), ("version", &release.version)]);
                 let buttons = [(t::OK, t::DONE_OK_HOVER, Style::Plain), (show, show_hover.as_str(), Style::Default)];
                 match widgets::alert_at(&ctx, ALERT_TOP, &heading, &body, &buttons, 1, Some(0)) {
                     Some(1) => crate::main_window::reveal(&file),
@@ -469,7 +476,7 @@ fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, under
 /// The update under way: the icon beside "Updating Herb's DM to 0.2.40", the size so far, the bar, the four steps
 /// (Downloading, Checking SHA-256, Replacing, Restarting; a download-only copy has the first two) and Cancel. True
 /// when Cancel is pressed.
-fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install) -> bool {
+fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install, cancel_button: bool) -> bool {
     let mut cancel = false;
     let p = theme::of(ui);
     let (done, total) = (progress.done.load(Ordering::Relaxed), progress.total.load(Ordering::Relaxed));
@@ -501,11 +508,14 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install)
                 }
             });
         });
-        widgets::bottom_row(ui, |ui| {
-            if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
-                cancel = true;
-            }
-        });
+        // Under an alert there's nothing left to cancel: the alert's buttons answer.
+        if cancel_button {
+            widgets::bottom_row(ui, |ui| {
+                if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
+                    cancel = true;
+                }
+            });
+        }
     });
     cancel
 }

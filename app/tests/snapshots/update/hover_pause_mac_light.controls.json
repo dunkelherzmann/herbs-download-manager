@@ -13,7 +13,7 @@
 {"role": "TextRun", "label": "WHAT’S NEW", "x": 20.0, "y": 157.0, "w": 68.0, "h": 13.0},
 {"role": "Label", "label": "• ftp:// links download like any other link", "x": 29.0, "y": 189.0, "w": 219.9, "h": 16.0},
 {"role": "TextRun", "label": "• ftp:// links download like any other link", "x": 29.0, "y": 189.0, "w": 219.9, "h": 16.0},
-{"role": "Label", "label": "Pause the running downloads, update and restart; they go on after it", "x": 92.0, "y": 189.0, "w": 278.8, "h": 32.0},
+{"role": "Label", "label": "Pause and Update: pause the 2 running downloads, update and restart; they go on after it", "x": 81.0, "y": 189.0, "w": 289.8, "h": 32.0},
 {"role": "Label", "label": "• Settings in pages, one per subject", "x": 29.0, "y": 211.0, "w": 197.0, "h": 16.0},
 {"role": "TextRun", "label": "• Settings in pages, one per subject", "x": 29.0, "y": 211.0, "w": 197.0, "h": 16.0},
 {"role": "Label", "label": "• Failed downloads can go back in the queue and be retried", "x": 29.0, "y": 233.0, "w": 329.8, "h": 16.0},

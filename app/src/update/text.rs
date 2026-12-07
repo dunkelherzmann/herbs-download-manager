@@ -9,21 +9,24 @@ pub const YOU_HAVE_FLATPAK: &str = "You have {version}. Download saves the check
 pub const WHATS_NEW: &str = "WHAT\u{2019}S NEW";
 pub const NO_NOTES: &str = "The release page tells what\u{2019}s new.";
 pub const SKIP: &str = "Skip This Version";
-pub const SKIP_HOVER: &str = "Don\u{2019}t tell me about {version} again; a later version is still offered";
+pub const SKIP_HOVER: &str = "Skip This Version: don\u{2019}t tell me about {version} again; a later version is still offered";
 pub const LATER: &str = "Later";
-pub const LATER_HOVER: &str = "Close this window; {version} is offered again at the next check";
+pub const LATER_HOVER: &str = "Later: close; the footer keeps a reminder until Herb\u{2019}s DM quits";
 pub const UPDATE: &str = "Update";
-pub const UPDATE_HOVER: &str = "Download {version}, check its SHA-256, put it in place of this copy and restart (Return)";
+pub const UPDATE_HOVER: &str = "Update: download {version} from GitHub, check it against the SHA-256 GitHub publishes, replace this copy and restart (Return)";
 pub const DOWNLOAD: &str = "Download";
-pub const DOWNLOAD_HOVER: &str = "Save the checked .flatpak of {version} to Downloads and show it (Return)";
+pub const DOWNLOAD_HOVER: &str = "Download: save the checked .flatpak of {version} to Downloads and show it (Return)";
 
 // Downloads running (update-pause).
 pub const PAUSE_ASK: &str = "Downloads are running. Pause them and update?";
 pub const PAUSE_BODY: &str = "They go on after Herb\u{2019}s DM restarts.";
 pub const CANCEL: &str = "Cancel";
-pub const PAUSE_CANCEL_HOVER: &str = "Don\u{2019}t update now; the downloads go on (Return)";
+pub const PAUSE_CANCEL_HOVER: &str = "Cancel: don\u{2019}t update now; the downloads go on (Return)";
+/// "{downloads}" in its hover: one running download, or several.
+pub const ONE_RUNNING: &str = "running download";
+pub const SOME_RUNNING: &str = "{count} running downloads";
 pub const PAUSE_AND_UPDATE: &str = "Pause and Update";
-pub const PAUSE_AND_UPDATE_HOVER: &str = "Pause the running downloads, update and restart; they go on after it";
+pub const PAUSE_AND_UPDATE_HOVER: &str = "Pause and Update: pause the {downloads}, update and restart; they go on after it";
 
 // Updating (update-progress).
 pub const UPDATING: &str = "Updating Herb\u{2019}s DM to {version}";
@@ -33,13 +36,13 @@ pub const STEP_DOWNLOADING: &str = "Downloading";
 pub const STEP_CHECKING: &str = "Checking SHA-256";
 pub const STEP_REPLACING: &str = "Replacing";
 pub const STEP_RESTARTING: &str = "Restarting";
-pub const CANCEL_HOVER: &str = "Stop updating; this copy stays as it is (Esc)";
+pub const CANCEL_HOVER: &str = "Cancel: stop updating; this copy stays as it is (Esc)";
 
 // Nothing newer (update-none).
 pub const NEWEST: &str = "Herb\u{2019}s DM {version} is the newest version";
 pub const CHECKED_NOW: &str = "Checked just now on GitHub.";
 pub const OK: &str = "OK";
-pub const OK_HOVER: &str = "Close this window (Return)";
+pub const OK_HOVER: &str = "OK: close this window (Return)";
 pub const CHECKING: &str = "Checking GitHub for a newer version\u{2026}";
 
 // Alerts.
@@ -52,16 +55,16 @@ pub const UNCHANGED: &str = "{error}. This copy is unchanged.";
 pub const NOT_REPLACED: &str = "Herb\u{2019}s DM couldn\u{2019}t replace itself";
 pub const CANT_CHECK: &str = "Herb\u{2019}s DM couldn\u{2019}t check for updates";
 pub const SHOW_PAGE: &str = "Show Release Page";
-pub const SHOW_PAGE_HOVER: &str = "Open the {version} page on GitHub in the browser";
-pub const ALERT_OK_HOVER: &str = "Close this alert (Return)";
+pub const SHOW_PAGE_HOVER: &str = "Show Release Page: open the {version} page on GitHub in the browser";
+pub const ALERT_OK_HOVER: &str = "OK: close this alert (Return)";
 
 // Checked, but this copy can't replace itself (update-cant-replace).
 pub const DOWNLOADED: &str = "Herb\u{2019}s DM {version} was downloaded and checked";
 pub const OPEN_FROM_DOWNLOADS: &str = "Open it from Downloads to install it over this copy.";
 pub const MOVE_TO_APPLICATIONS: &str = "Move the checked {version} from Downloads to Applications, in place of this copy, and open it.";
 pub const PUT_IN_PLACE: &str = "Put the checked {version} from Downloads in place of this copy, and open it.";
-pub const SHOW_HOVER: &str = "Show the checked {version} in Downloads (Return)";
-pub const DONE_OK_HOVER: &str = "Close this alert; the checked file stays in Downloads";
+pub const SHOW_HOVER: &str = "{button}: show the checked {version} in Downloads (Return)";
+pub const DONE_OK_HOVER: &str = "OK: close this alert; the checked file stays in Downloads";
 
 // What went wrong, in the alerts' bodies.
 pub const NO_ANSWER: &str = "GitHub didn\u{2019}t answer";
