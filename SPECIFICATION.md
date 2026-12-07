@@ -1058,11 +1058,12 @@ of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folde
 Every request goes through the proxy the system is set to use, and directly when there is none; this computer's own
 servers are always reached directly. On Linux the app asks the desktop for each address (GIO, through the desktop's
 portal in the Flatpak), so GNOME's settings, automatic setup scripts and the usual environment variables all count.
-On the Mac and Windows the system's fixed proxy settings (and the environment variables) are followed, and when the
-system uses automatic setup (an automatic setup script, PAC, or automatic discovery) the app asks the system for each
-address: the Mac through CFNetwork, which runs the script as the system does (read again after five minutes),
+On the Mac and Windows the app asks the system for each address, with its settings as they are at that moment, so
+the proxy a Wi-Fi network or a VPN brings (or takes away) is followed without a restart: fixed proxies with their
+exceptions, and automatic setup (an automatic setup script, PAC, or automatic discovery), the Mac through CFNetwork,
+which runs the script as the system does (read again after five minutes, and at once when the settings change),
 Windows through WinHTTP (the script, or "Automatically detect settings"; when it can't be read or run, the fixed
-proxy). A test copy can name its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never
+proxy). A proxy the environment variables name is used instead, as it is. A test copy can name its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never
 change for a test. HTTP and SOCKS proxies are both used.
 
 ## 10. Stop and resume
@@ -1135,8 +1136,12 @@ downloads to the app. The browser keeps a download the app doesn't take.
   and the page it came from. If the link works for the app, the browser's download is cancelled and erased from its
   list, and the app downloads it (S1, started now). Otherwise the browser resumes it, and the extension's button
   shows "!" with the reason in its hover text for 15 seconds: the app isn't running, isn't set up for this browser,
-  or the server refused it.
-- Private (incognito) windows' downloads stay in the browser.
+  or the server refused it. The browser's own name for the file (a page's `download="…"` among what it weighs) goes
+  with it, so the app saves it under that name.
+- Private (incognito) windows' downloads stay in the browser, and so do a download that answers a submitted form (a
+  POST: asked again as a plain link, it would give the form or its login page) and one another extension started
+  (that extension finishes it). If the app's check of a taken-over link answers with a web page in place of the file,
+  the app refuses it and the browser keeps its download.
 - **Straight to the app.** In Chrome and Edge, the browser's own downloads panel stays hidden while Take over downloads
   is on (`downloads.setUiOptions`), so a download the app takes never opens it. It shows again while the browser
   keeps a download (the app isn't running, a private window, a page's own `blob:` or `data:` file) until that

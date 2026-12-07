@@ -65,6 +65,10 @@ pub struct Request {
     pub open: bool,
     /// add: check each link first, and add nothing if one doesn't work, so the browser can keep the download.
     pub check: bool,
+    /// add, from the browser extension: the browser's own download, taken over. A link that answers the check with a
+    /// web page is refused (a form's result asked again as a plain GET gives the form or its login page), so the
+    /// browser keeps its file.
+    pub takeover: bool,
     /// add, from the browser extension: the link is a streamed video's playlist (§15), whatever its address says.
     pub stream: bool,
     /// add, one link: the file's name (the extension names a stream after its page).
@@ -619,8 +623,12 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             if r.check {
                 for url in &r.urls {
                     // Checked as it will be downloaded: a playlist that wants the player's token gets it here too.
-                    if let Err(e) = manager.probe_dressed(url, dress.as_ref()) {
-                        return Answer::error(crate::language::text_with("browser.cantDownload", &[("url", url), ("error", &e.to_string())]));
+                    match manager.probe_dressed(url, dress.as_ref()) {
+                        Err(e) => return Answer::error(crate::language::text_with("browser.cantDownload", &[("url", url), ("error", &e.to_string())])),
+                        Ok(probe) if probe.page && r.takeover && !r.stream => {
+                            return Answer::error(crate::language::text_with("browser.cantDownload", &[("url", url), ("error", &crate::language::text("browser.isPage"))]));
+                        }
+                        Ok(_) => {}
                     }
                 }
             }

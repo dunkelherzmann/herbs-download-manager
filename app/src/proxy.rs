@@ -1,10 +1,13 @@
-//! §9.2: the system's proxy for each address. The core's client follows the fixed proxy settings and the environment
-//! by itself; this adds what each system works out per address. The Mac asks CFNetwork when the system uses automatic
-//! setup (an automatic setup script, PAC, or Auto Proxy Discovery) and runs the script as the system does (read again
-//! after five minutes); Windows asks WinHTTP (the script, or "Automatically detect settings"; when it can't be read or
-//! run, the fixed proxy); Linux asks the desktop's portal, which answers with GIO's resolver (GNOME's settings,
-//! automatic setup scripts, the environment), in the Flatpak and outside it. A test copy can name its own script
-//! (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never change for a test.
+//! §9.2: the system's proxy for each address. The Mac and Windows settings are read again at each lookup and followed
+//! as they change (a Wi-Fi network or a VPN brings its own), fixed proxies and automatic setup alike: the Mac asks
+//! CFNetwork, which runs an automatic setup script (PAC) or Auto Proxy Discovery as the system does (a script read
+//! again after five minutes); Windows asks WinHTTP (the script, or "Automatically detect settings"; when it can't be
+//! read or run, the fixed proxy). A proxy named in the environment is left to the core's client, which reads it
+//! first, as it always has. Linux asks the desktop's portal for each address, which answers with GIO's resolver
+//! (GNOME's settings, automatic setup scripts, the environment), in the Flatpak and outside it. A test copy can name
+//! its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never change for a test.
+
+use std::sync::{Arc, Mutex};
 
 /// A proxy URL as the core takes it: "http://host:port", "socks5://host:port", or None to go directly.
 pub type Answer = Option<String>;
@@ -17,6 +20,11 @@ pub fn install(test_pac: Option<String>) {
     }
 }
 
+/// The Mac's and Windows' settings and the lookup made from them (for the tests: a computer's real settings never
+/// change for a test).
+#[cfg(any(target_os = "macos", windows))]
+pub use native::{Settings, finder};
+
 /// This system's way to find the proxy for each address, when it has one to add to the client's own.
 pub fn resolver(test_pac: Option<String>) -> Option<hd_core::http::ProxyResolver> {
     native::resolver(test_pac)
@@ -25,6 +33,46 @@ pub fn resolver(test_pac: Option<String>) -> Option<hd_core::http::ProxyResolver
 /// `--pac URL`, honoured only in a test copy.
 pub fn test_pac(args: &[String], test_copy: bool) -> Option<String> {
     test_copy.then(|| args.windows(2).find(|p| p[0] == "--pac").map(|p| p[1].clone())).flatten()
+}
+
+/// A lookup that follows the system's settings: `read` gives them as they are now (None: none can be read, go
+/// directly), and `make` the lookup for them. The settings are read at each lookup, and the lookup made anew only when
+/// they changed, so a change of network is followed without a restart.
+pub fn following<S, R, M>(read: R, make: M) -> hd_core::http::ProxyResolver
+where
+    S: PartialEq + Send + 'static,
+    R: Fn() -> Option<S> + Send + Sync + 'static,
+    M: Fn(&S) -> Option<hd_core::http::ProxyResolver> + Send + Sync + 'static,
+{
+    let current: Mutex<Option<(S, Option<hd_core::http::ProxyResolver>)>> = Mutex::new(None);
+    Arc::new(move |url: &reqwest::Url| {
+        let now = read();
+        let lookup = {
+            let mut current = current.lock().unwrap();
+            match now {
+                Some(now) if current.as_ref().is_some_and(|(s, _)| *s == now) => current.as_ref().and_then(|(_, l)| l.clone()),
+                Some(now) => {
+                    let lookup = make(&now);
+                    *current = Some((now, lookup.clone()));
+                    lookup
+                }
+                None => {
+                    *current = None;
+                    None
+                }
+            }
+        };
+        // Outside the lock: a script may take a moment to fetch.
+        lookup.and_then(|l| l(url))
+    })
+}
+
+/// Whether the environment names a proxy, which the core's client then follows before the system's settings.
+#[cfg(any(target_os = "macos", windows))]
+fn environment_names_a_proxy() -> bool {
+    ["http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]
+        .iter()
+        .any(|v| std::env::var(v).is_ok_and(|p| !p.trim().is_empty()))
 }
 
 /// A proxy list as Windows writes it ("host:port", "host:port;other:port", "http=host:port;https=host:port",
@@ -43,18 +91,32 @@ pub fn pick(list: &str, scheme: &str) -> Answer {
     }
 }
 
-/// Whether a host is left out of a fixed proxy by Windows' bypass list ("<local>", "*.example.com", "host").
+/// Whether a host is left out of a fixed proxy by Windows' bypass list ("<local>", "*.example.com", "10.*",
+/// "host"): `*` stands for any run of characters, anywhere in an entry, and case is ignored.
 pub fn bypassed(host: &str, bypass: &str) -> bool {
+    let host = host.to_ascii_lowercase();
     bypass.split([';', ' ']).map(str::trim).filter(|b| !b.is_empty()).any(|b| {
         let b = b.to_ascii_lowercase();
         if b == "<local>" {
             return !host.contains('.');
         }
-        match b.strip_prefix('*') {
-            Some(suffix) => host.ends_with(suffix),
-            None => host == b,
-        }
+        wildcard_match(&b, &host)
     })
+}
+
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or("");
+    let Some(mut rest) = text.strip_prefix(first) else { return false };
+    let parts: Vec<&str> = parts.collect();
+    let Some((last, middle)) = parts.split_last() else { return rest.is_empty() };
+    for part in middle {
+        match rest.find(part) {
+            Some(i) => rest = &rest[i + part.len()..],
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
 }
 
 /// The portal's and GIO's answers ("direct://", "http://h:p", "socks://h:p", "socks5://…") as the core takes them:
@@ -102,7 +164,6 @@ mod native {
     use super::Answer;
     use core_foundation::array::{CFArray, CFArrayRef};
     use core_foundation::base::{CFType, TCFType};
-    use core_foundation::boolean::CFBoolean;
     use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
     use core_foundation::number::CFNumber;
     use core_foundation::string::{CFString, CFStringRef};
@@ -135,10 +196,32 @@ mod native {
         unsafe { CFString::wrap_under_get_rule(k) }
     }
 
-    /// The system's settings, which CFNetwork reads from any thread.
-    struct Settings(CFDictionary<CFString, CFType>);
+    /// The system's settings, which CFNetwork reads from any thread; equal when CoreFoundation says so.
+    #[derive(Clone)]
+    pub struct Settings(CFDictionary<CFString, CFType>);
     unsafe impl Send for Settings {}
     unsafe impl Sync for Settings {}
+
+    impl PartialEq for Settings {
+        fn eq(&self, other: &Self) -> bool {
+            self.0.as_CFType() == other.0.as_CFType()
+        }
+    }
+
+    impl Settings {
+        /// Settings as the Mac keeps them for a fixed web proxy (`host:port`, the hosts in `exceptions` left out), or
+        /// none (`host` None: every address goes directly).
+        pub fn fixed(host: Option<&str>, port: i64, exceptions: &[&str]) -> Settings {
+            let mut pairs = vec![(CFString::new("HTTPEnable"), CFNumber::from(i64::from(host.is_some())).as_CFType())];
+            if let Some(host) = host {
+                pairs.push((CFString::new("HTTPProxy"), CFString::new(host).as_CFType()));
+                pairs.push((CFString::new("HTTPPort"), CFNumber::from(port).as_CFType()));
+                let list: Vec<CFString> = exceptions.iter().map(|e| CFString::new(e)).collect();
+                pairs.push((CFString::new("ExceptionsList"), CFArray::from_CFTypes(&list).as_CFType()));
+            }
+            Settings(CFDictionary::from_CFType_pairs(&pairs))
+        }
+    }
 
     struct Finder {
         settings: Settings,
@@ -147,29 +230,31 @@ mod native {
     }
 
     pub fn resolver(test_pac: Option<String>) -> Option<hd_core::http::ProxyResolver> {
-        let settings: CFDictionary<CFString, CFType> = match &test_pac {
+        match test_pac {
             // A test copy names its own script, so the computer's real settings never change for a test.
-            Some(url) => CFDictionary::from_CFType_pairs(&[
-                (key(unsafe { kCFNetworkProxiesProxyAutoConfigEnable }), CFNumber::from(1).as_CFType()),
-                (key(unsafe { kCFNetworkProxiesProxyAutoConfigURLString }), CFString::new(url).as_CFType()),
-            ]),
-            None => {
-                let raw = unsafe { CFNetworkCopySystemProxySettings() };
-                if raw.is_null() {
-                    return None;
-                }
-                unsafe { CFDictionary::wrap_under_create_rule(raw) }
+            Some(url) => {
+                let settings = CFDictionary::from_CFType_pairs(&[
+                    (key(unsafe { kCFNetworkProxiesProxyAutoConfigEnable }), CFNumber::from(1).as_CFType()),
+                    (key(unsafe { kCFNetworkProxiesProxyAutoConfigURLString }), CFString::new(&url).as_CFType()),
+                ]);
+                let fixed = Settings(settings);
+                Some(super::following(move || Some(fixed.clone()), finder))
             }
-        };
-        let on = |k: CFString| {
-            settings.find(&k).is_some_and(|v| {
-                v.downcast::<CFNumber>().and_then(|n| n.to_i64()).is_some_and(|n| n != 0) || v.downcast::<CFBoolean>().is_some_and(bool::from)
-            })
-        };
-        if !on(key(unsafe { kCFNetworkProxiesProxyAutoConfigEnable })) && !on(CFString::new("ProxyAutoDiscoveryEnable")) {
-            return None;
+            None if super::environment_names_a_proxy() => None,
+            None => Some(super::following(system_settings, finder)),
         }
-        let finder = Arc::new(Finder { settings: Settings(settings), scripts: Mutex::new(HashMap::new()) });
+    }
+
+    /// The system's proxy settings as they are now (the network in use's).
+    fn system_settings() -> Option<Settings> {
+        let raw = unsafe { CFNetworkCopySystemProxySettings() };
+        (!raw.is_null()).then(|| Settings(unsafe { CFDictionary::wrap_under_create_rule(raw) }))
+    }
+
+    /// The lookup for these settings: CFNetwork's answer for each address, fixed proxies and their exceptions,
+    /// automatic setup scripts and Auto Proxy Discovery alike.
+    pub fn finder(settings: &Settings) -> Option<hd_core::http::ProxyResolver> {
+        let finder = Arc::new(Finder { settings: settings.clone(), scripts: Mutex::new(HashMap::new()) });
         Some(Arc::new(move |url: &reqwest::Url| finder.proxy_for(url.as_str())))
     }
 
@@ -274,51 +359,82 @@ mod native {
     struct Session(*mut core::ffi::c_void);
     unsafe impl Send for Session {}
 
+    /// The current user's settings, as Internet Options keeps them for the network in use.
+    #[derive(Clone, PartialEq)]
+    pub struct Settings {
+        pub auto_detect: bool,
+        pub script: Option<String>,
+        pub fixed: Option<String>,
+        pub bypass: Option<String>,
+    }
+
     pub fn resolver(test_pac: Option<String>) -> Option<hd_core::http::ProxyResolver> {
+        match test_pac {
+            // A test copy names its own script, so the computer's real settings never change for a test.
+            Some(url) => {
+                let fixed = Settings { auto_detect: false, script: Some(url), fixed: None, bypass: None };
+                Some(super::following(move || Some(fixed.clone()), finder))
+            }
+            None if super::environment_names_a_proxy() => None,
+            None => Some(super::following(system_settings, finder)),
+        }
+    }
+
+    fn system_settings() -> Option<Settings> {
         let mut ie = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default();
-        let read = unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut ie) }.is_ok();
-        let (auto_detect, script, fixed, bypass) = if read {
-            (ie.fAutoDetect.as_bool(), take(ie.lpszAutoConfigUrl), take(ie.lpszProxy), take(ie.lpszProxyBypass))
-        } else {
-            (false, None, None, None)
-        };
-        let (auto_detect, script) = match test_pac {
-            Some(url) => (false, Some(url)),
-            None => (auto_detect, script),
-        };
-        if !auto_detect && script.is_none() {
-            return None;
+        unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut ie) }.ok()?;
+        Some(Settings { auto_detect: ie.fAutoDetect.as_bool(), script: take(ie.lpszAutoConfigUrl), fixed: take(ie.lpszProxy), bypass: take(ie.lpszProxyBypass) })
+    }
+
+    /// The fixed proxy for an address, unless its bypass list leaves the address out.
+    fn fixed_for(settings: &Settings, url: &reqwest::Url) -> super::Answer {
+        let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+        settings.fixed.as_deref().filter(|_| !settings.bypass.as_deref().is_some_and(|b| bypassed(&host, b))).and_then(|f| pick(f, url.scheme()))
+    }
+
+    /// The lookup for these settings: the fixed proxy, or WinHTTP's answer when automatic setup is on.
+    pub fn finder(settings: &Settings) -> Option<hd_core::http::ProxyResolver> {
+        let settings = settings.clone();
+        if !settings.auto_detect && settings.script.is_none() {
+            return Some(Arc::new(move |url: &reqwest::Url| fixed_for(&settings, url)));
         }
         let session = unsafe { WinHttpOpen(w!("HerbsDownloadManager"), WINHTTP_ACCESS_TYPE_NO_PROXY, PCWSTR::null(), PCWSTR::null(), 0) };
-        if session.is_null() {
-            return None;
-        }
-        let session = Arc::new(Mutex::new(Session(session)));
+        let session = (!session.is_null()).then(|| Mutex::new(Session(session)));
         Some(Arc::new(move |url: &reqwest::Url| {
-            let address = wide(url.as_str());
-            let script_w = script.as_deref().map(wide);
-            let mut options = WINHTTP_AUTOPROXY_OPTIONS {
-                dwFlags: if script_w.is_some() { WINHTTP_AUTOPROXY_CONFIG_URL } else { WINHTTP_AUTOPROXY_AUTO_DETECT },
-                dwAutoDetectFlags: if script_w.is_some() { 0 } else { WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A },
-                lpszAutoConfigUrl: script_w.as_ref().map_or(PCWSTR::null(), |s| PCWSTR(s.as_ptr())),
-                fAutoLogonIfChallenged: true.into(),
-                ..Default::default()
-            };
-            let mut info = WINHTTP_PROXY_INFO::default();
-            let found = {
-                let s = session.lock().unwrap();
-                unsafe { WinHttpGetProxyForUrl(s.0, PCWSTR(address.as_ptr()), &mut options, &mut info) }.is_ok()
-            };
-            if found {
-                let list = take(info.lpszProxy);
-                let _ = take(info.lpszProxyBypass);
-                // The script said DIRECT, or named proxies.
-                return if info.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY { list.and_then(|l| pick(&l, url.scheme())) } else { None };
+            if let Some(session) = &session {
+                let address = wide(url.as_str());
+                let script_w = settings.script.as_deref().map(wide);
+                let mut options = WINHTTP_AUTOPROXY_OPTIONS {
+                    dwFlags: if script_w.is_some() { WINHTTP_AUTOPROXY_CONFIG_URL } else { WINHTTP_AUTOPROXY_AUTO_DETECT },
+                    dwAutoDetectFlags: if script_w.is_some() { 0 } else { WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A },
+                    lpszAutoConfigUrl: script_w.as_ref().map_or(PCWSTR::null(), |s| PCWSTR(s.as_ptr())),
+                    fAutoLogonIfChallenged: true.into(),
+                    ..Default::default()
+                };
+                let mut info = WINHTTP_PROXY_INFO::default();
+                let found = {
+                    let s = session.lock().unwrap();
+                    unsafe { WinHttpGetProxyForUrl(s.0, PCWSTR(address.as_ptr()), &mut options, &mut info) }.is_ok()
+                };
+                if found {
+                    let list = take(info.lpszProxy);
+                    let _ = take(info.lpszProxyBypass);
+                    // The script said DIRECT, or named proxies.
+                    return if info.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY { list.and_then(|l| pick(&l, url.scheme())) } else { None };
+                }
             }
             // As Windows does when the script can't be read or run: the fixed proxy, if there is one.
-            let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-            fixed.as_deref().filter(|_| !bypass.as_deref().is_some_and(|b| bypassed(&host, b))).and_then(|f| pick(f, url.scheme()))
+            fixed_for(&settings, url)
         }))
+    }
+
+    /// A WinHTTP session, closed with the lookup it served (the settings changed).
+    impl Drop for Session {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = WinHttpCloseHandle(self.0);
+            }
+        }
     }
 }
 

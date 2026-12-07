@@ -1129,3 +1129,49 @@ test("the site switch has nothing to turn off on a tab with no web page", async 
   assert.equal((await b.ask({ type: "set-site", on: false, tabId: 1 })).siteOn, true, "nothing to turn off");
   assert.deepEqual(plain(await b.chrome.storage.local.get({ offSites: [] })).offSites, []);
 });
+
+// The browser's own downloads the app must not take (bugs.d/fix-addon-takeover.md): asked again as a plain GET, a
+// form's answer is the form or its login page, and another extension's download is that extension's to finish.
+test("a download from a submitted form or another extension stays with the browser", async () => {
+  const b = load();
+  const resumed = [];
+  b.chrome.downloads.resume = async (id) => { resumed.push(id); };
+  b.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+  b.chrome.webRequest.onBeforeRequest.fire({ method: "POST", url: "https://bank.example.com/statement", type: "main_frame", tabId: 1 });
+  b.chrome.webRequest.onBeforeRequest.fire({ method: "GET", url: "https://a.com/plain.zip", type: "main_frame", tabId: 1 });
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 1, url: "https://bank.example.com/statement", state: "in_progress" }));
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 2, url: "https://a.com/x.zip", byExtensionId: "abcdefghijklmnop", state: "in_progress" }));
+  assert.deepEqual(b.sent, [], "neither is handed to the app");
+  assert.equal(b.ui.at(-1), true, "the browser's panel shows the downloads it keeps");
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 3, url: "https://a.com/plain.zip", state: "in_progress" }));
+  assert.deepEqual(b.sent.map((m) => m.urls[0]), ["https://a.com/plain.zip"], "a link the browser asked for plainly still goes");
+  assert.equal(b.sent[0].takeover, true, "the app is told it's the browser's own download, so a page in its place is refused");
+  // Two minutes on, a plain link to the form's address goes to the app again.
+  const now = b.get("Date").now;
+  b.get("Date").now = () => now() + 3 * 60 * 1000;
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 4, url: "https://bank.example.com/statement", state: "in_progress" }));
+  b.get("Date").now = now;
+  assert.deepEqual(b.sent.map((m) => m.urls[0]), ["https://a.com/plain.zip", "https://bank.example.com/statement"]);
+});
+
+test("the browser's own name for a download goes with it", async () => {
+  // Firefox has it at once, as the whole path; Chrome and Edge settle it a moment later (onDeterminingFilename),
+  // with a page's download="…" in it.
+  const firefox = load();
+  firefox.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+  await Promise.all(firefox.chrome.downloads.onCreated.fire({ id: 1, url: "https://a.com/get?id=7", filename: "/home/h/Downloads/Report 2026.pdf", state: "in_progress" }));
+  assert.equal(firefox.sent[0].name, "Report 2026.pdf");
+  const edge = load();
+  edge.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress", filename: "" }];
+  edge.chrome.downloads.onDeterminingFilename.fire({ id: 4, url: "https://a.com/blob/123", filename: "Holiday photos.zip" }, () => {});
+  await Promise.all(edge.chrome.downloads.onCreated.fire({ id: 4, url: "https://a.com/blob/123", state: "in_progress" }));
+  assert.equal(edge.sent[0].name, "Holiday photos.zip");
+  const windows = load();
+  windows.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress", filename: "C:\\Users\\h\\Downloads\\set.iso" }];
+  await Promise.all(windows.chrome.downloads.onCreated.fire({ id: 5, url: "https://a.com/d", state: "in_progress" }));
+  assert.equal(windows.sent[0].name, "set.iso");
+  const none = load();
+  none.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+  await Promise.all(none.chrome.downloads.onCreated.fire({ id: 6, url: "https://a.com/f.zip", state: "in_progress" }));
+  assert.equal(none.sent[0].name, undefined, "no name yet: the app names it from the server");
+});

@@ -101,6 +101,7 @@
   "browser.folderNotFull": "Indica la carpeta con su ruta completa, no “{folder}”.",
   "browser.cantUseFolder": "No se puede usar la carpeta {folder}: {error}",
   "browser.cantDownload": "Herb's Download Manager no puede descargar “{url}”: {error}",
+  "browser.isPage": "responde con una página web, no con el archivo; el navegador conserva su descarga",
   "browser.sectionNeedsStream": "Una sección solo funciona con video en transmisión (.m3u8), y “{url}” no lo es",
   "browser.added.queued": "{summary} (en espera en la cola), se guardará en {folder}.",
   "browser.added.started": "{summary} (iniciada), se guardará en {folder}.",
