@@ -1,0 +1,88 @@
+//! What reaches the window from outside egui (§5.4): links and text dragged from a browser, which egui doesn't
+//! take, and files handed to the app (Open With, a drop on its icon, or a second launch's). Each system's own code
+//! (`drop_target`, `main`) hands them here from any thread; the window takes them in its next frame.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// One drop, or one launch's files.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Handed {
+    /// Files: their links are read as a dropped file's are (§5.7).
+    Files(Vec<PathBuf>),
+    /// Links or text, or a web page's HTML.
+    Text(String),
+}
+
+static INBOX: Mutex<Vec<Handed>> = Mutex::new(Vec::new());
+static HOVERING: AtomicBool = AtomicBool::new(false);
+
+/// A drop on the window: taken in its next frame.
+pub fn hand(what: Handed) {
+    INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(what);
+    crate::desktop::wake_window();
+}
+
+/// Files handed to the app from outside the window (Open With, its icon, a second launch): the window comes back
+/// to show their links.
+pub fn hand_and_show(files: Vec<PathBuf>) {
+    if !files.is_empty() {
+        INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(Handed::Files(files));
+    }
+    crate::desktop::ask(crate::desktop::Asked::Show);
+}
+
+/// What was handed since the last frame, once.
+pub fn take() -> Vec<Handed> {
+    std::mem::take(&mut *INBOX.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Links are being dragged over the window (the system's own drop target saw them): it dims and says so.
+pub fn set_hovering(on: bool) {
+    if HOVERING.swap(on, Ordering::SeqCst) != on {
+        crate::desktop::wake_window();
+    }
+}
+
+pub fn hovering() -> bool {
+    HOVERING.load(Ordering::SeqCst)
+}
+
+/// The files a launch was handed: every argument after `--open` (Linux's Open With, `--open %F`), or all of them
+/// when the first isn't an option (Windows' Open With and a drop on the `.exe` or its shortcut give bare paths).
+/// Only files that exist count.
+pub fn file_args(args: &[String]) -> Vec<PathBuf> {
+    let rest = args.get(1..).unwrap_or_default();
+    let given: &[String] = match rest.iter().position(|a| a == "--open") {
+        Some(at) => &rest[at + 1..],
+        None if rest.first().is_some_and(|a| !a.starts_with('-')) => rest,
+        None => &[],
+    };
+    given.iter().take_while(|a| !a.starts_with("--")).map(PathBuf::from).filter(|p| p.is_file()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_launch_takes_the_files_it_was_handed_and_nothing_else() {
+        let dir = hd_core::scratch::Scratch::dir("hdm-file-args");
+        let (a, b) = (dir.join("links one.txt"), dir.join("page.html"));
+        std::fs::write(&a, "https://example.com/a.zip").unwrap();
+        std::fs::write(&b, "<a href=\"https://example.com/b.zip\">b</a>").unwrap();
+        let args = |rest: &[&str]| std::iter::once("hdm").chain(rest.iter().copied()).map(String::from).collect::<Vec<_>>();
+        let (sa, sb) = (a.to_string_lossy(), b.to_string_lossy());
+        assert_eq!(file_args(&args(&["--open", &sa, &sb])), [a.clone(), b.clone()], "Linux: --open %F");
+        assert_eq!(file_args(&args(&[&sa])), [a.clone()], "Windows: Open With gives the path alone");
+        assert_eq!(file_args(&args(&["--background", "--open", &sa])), [a.clone()]);
+        assert_eq!(file_args(&args(&["--open"])), Vec::<PathBuf>::new(), "Open With with no file");
+        let gone = dir.join("gone.txt");
+        assert_eq!(file_args(&args(&[&gone.to_string_lossy(), &sb])), [b.clone()], "a file that isn't there is skipped");
+        assert!(file_args(&args(&[])).is_empty());
+        assert!(file_args(&args(&["--add", "https://example.com/x.zip"])).is_empty(), "options and their values aren't files");
+        assert!(file_args(&args(&["--features", &sa, "/tmp/out"])).is_empty(), "the feature tests' script isn't handed");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

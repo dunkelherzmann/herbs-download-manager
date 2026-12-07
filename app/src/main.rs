@@ -56,12 +56,14 @@ const QUIT_WAIT: Duration = Duration::from_secs(5);
 /// How long a second launch waits for the copy holding the list to answer.
 const LOCK_WAIT: Duration = Duration::from_secs(30);
 
-/// A second launch's request to the copy that holds the list: bring its window back, unless it came `--background`.
-fn hand_over(data_dir: &std::path::Path, background: bool) {
-    if background {
+/// A second launch's request to the copy that holds the list: bring its window back with the files this launch was
+/// handed (§5.4), unless it came `--background`.
+fn hand_over(data_dir: &std::path::Path, background: bool, files: &[std::path::PathBuf]) {
+    if background && files.is_empty() {
         return;
     }
-    let show = hd_core::control::Request { command: "show".into(), ..Default::default() };
+    let files = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+    let show = hd_core::control::Request { command: "show".into(), files, ..Default::default() };
     if !hd_core::control::send(data_dir, &show).is_ok_and(|a| a.ok) {
         eprintln!("{}", fill(t::ANOTHER_COPY, &[("folder", &data_dir.display().to_string())]));
     }
@@ -98,6 +100,9 @@ fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
     // The extension's right-click menu opens the app with `--background` (§13): minimized, without the focus.
     let background = args.iter().any(|a| a == "--background");
+    // Files handed to the app (§5.4): Open With, a drop on the `.exe` or its shortcut, Linux's `--open %F`. Their
+    // links open Add Links. The Mac hands them as an Apple Event instead (`drop_target`).
+    let files = hdm_app::drops::file_args(&args);
     // One copy per list (§10): another copy answering for this data folder keeps it and brings its window back. One
     // still starting doesn't answer yet and one quitting no longer does, but both hold the list's lock: this launch
     // waits for an answer (and hands over) or for the lock to come free (and starts), so two never write the list.
@@ -106,7 +111,7 @@ fn main() -> eframe::Result {
     let _list_lock = match hd_core::manager::claim_list(&data_dir, answers, LOCK_WAIT) {
         hd_core::manager::Claim::Mine(lock) => Some(lock),
         hd_core::manager::Claim::Running => {
-            hand_over(&data_dir, background);
+            hand_over(&data_dir, background, &files);
             return Ok(());
         }
         // A folder that can't be locked (some network drives) runs as before.
@@ -131,7 +136,10 @@ fn main() -> eframe::Result {
     }
     // A launch handed over (a second copy, `hdm show`) brings the window back, asked before the window exists too: it
     // is shown at its first frame.
-    hd_core::control::on_show(|| hdm_app::desktop::ask(hdm_app::desktop::Asked::Show));
+    hd_core::control::on_show(|files| hdm_app::drops::hand_and_show(files.into_iter().map(std::path::PathBuf::from).collect()));
+    if !files.is_empty() {
+        hdm_app::drops::hand_and_show(files);
+    }
     // hdm, the command line and MCP server, reaches the app through it (§12).
     if let Err(e) = hd_core::control::serve(&manager, hdm_app::downloads_folder()) {
         eprintln!("hdm can't reach the app: {e}");

@@ -337,6 +337,12 @@ impl MainWindow {
         self.refresh(ctx);
         self.feature_steps(ctx);
         self.step_adds();
+        for handed in crate::drops::take() {
+            match handed {
+                crate::drops::Handed::Files(paths) => self.drop_files(&paths),
+                crate::drops::Handed::Text(text) => self.drop_text(&text),
+            }
+        }
         let ctx = ctx.clone();
         // A second launch or the status area's icon: Show brings the window back; Quit asks first while downloads run.
         match crate::desktop::take_asked() {
@@ -487,9 +493,11 @@ impl MainWindow {
     }
 
     /// Files dragged over the window dim it and say "Drop links here"; dropped, their links open Add Links (§5.4).
-    /// egui sees only files: links and text from a browser come through each system's own code.
+    /// egui sees only files, and on Wayland nothing: links and text from a browser come through each system's own
+    /// code (`drop_target`), taken in `logic`.
     fn drops(&mut self, ui: &mut Ui) {
         let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
+        let hovering = hovering || crate::drops::hovering();
         if hovering {
             let rect = ui.ctx().content_rect();
             let dark = ui.visuals().dark_mode;
@@ -531,6 +539,16 @@ impl MainWindow {
         let links = hd_core::links::find(&text);
         if links.is_empty() {
             self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::NO_LINKS_IN_BODY.into() });
+        } else {
+            self.add_links(links);
+        }
+    }
+
+    /// Links or text dropped from a browser: their links open Add Links, or a message says there are none.
+    pub fn drop_text(&mut self, text: &str) {
+        let links = hd_core::links::find(text);
+        if links.is_empty() {
+            self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::DROP_TEXT_NO_LINKS_BODY.into() });
         } else {
             self.add_links(links);
         }

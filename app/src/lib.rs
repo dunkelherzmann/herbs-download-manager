@@ -5,6 +5,7 @@ pub mod commands;
 pub mod crash;
 pub mod desktop;
 pub mod desktop_native;
+pub mod drops;
 pub mod engine;
 pub mod features;
 pub mod gnome_keep_on_top;

@@ -85,6 +85,11 @@ pub fn wake_with(ctx: &egui::Context) {
 /// Asks the window from any thread; it answers in its next frame (Quit outranks Show).
 pub fn ask(what: Asked) {
     ASKED.fetch_max(what as u8, Ordering::SeqCst);
+    wake_window();
+}
+
+/// Wakes the window (or the app, while it has none) to look at what was handed to it.
+pub fn wake_window() {
     if let Some(ctx) = CONTEXT.lock().unwrap().as_ref() {
         ctx.request_repaint();
     }
