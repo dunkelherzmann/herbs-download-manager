@@ -584,6 +584,18 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             if let Some(bad) = r.urls.iter().find(|u| !fed(u) && !reqwest::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https") || saved(&u))) {
                 return Answer::error(crate::language::text_with("browser.notHttp", &[("url", bad)]));
             }
+            // The browser's own download, from a site Settings ▸ Browser doesn't take over (S17, S18): it stays with
+            // the browser, whose extension shows why. Links asked for (right-click, its list, the page's button) aren't.
+            if r.takeover {
+                let takeover = manager.settings().takeover;
+                if let Some(site) = left_to_browser(&takeover, &r.urls, r.referer.as_deref()) {
+                    let key = match takeover.mode {
+                        crate::settings::TakeoverMode::AllExcept => "browser.takeover.listed",
+                        crate::settings::TakeoverMode::Only => "browser.takeover.notListed",
+                    };
+                    return Answer::error(crate::language::text_with(key, &[("site", &site)]));
+                }
+            }
             let folder = match &r.folder {
                 Some(f) => {
                     let f = PathBuf::from(f);
@@ -802,6 +814,32 @@ pub fn open_app(dir: &Path, wait: Duration, background: bool) -> Result<(), Stri
     Err("Herb's Download Manager was opened but didn't answer in time".into())
 }
 
+/// A site as the sites list keeps it: lower case, without `www.`; a whole link keeps only its site. A name in its own
+/// letters (`bücher.de`) becomes the one links carry (`xn--bcher-kva.de`), and a port is left out.
+fn site_of(text: &str) -> String {
+    let text = text.trim().to_lowercase();
+    let link = if text.contains("://") { text.clone() } else { format!("https://{text}") };
+    let host = match reqwest::Url::parse(&link) {
+        Ok(url) if url.host_str().is_some() => url.host_str().unwrap_or_default().to_string(),
+        _ => text.split(['/', '?', '#']).next().unwrap_or_default().to_string(),
+    };
+    host.trim_start_matches("www.").trim_end_matches('.').to_string()
+}
+
+/// Whether a browser's download of `urls` (from the page `referer`) stays with the browser under the sites list
+/// (§13.1): the site that decided it (the listed one, or with Only these sites the link's own), or None when it's
+/// taken over. A site covers its subdomains; the link's site and its page's both count.
+fn left_to_browser(takeover: &crate::settings::Takeover, urls: &[String], referer: Option<&str>) -> Option<String> {
+    let listed: Vec<String> = takeover.sites.iter().map(|s| site_of(s)).filter(|s| !s.is_empty()).collect();
+    let hosts: Vec<String> = urls.iter().map(String::as_str).chain(referer).filter_map(|u| reqwest::Url::parse(u).ok()?.host_str().map(site_of)).collect();
+    let on_list = hosts.iter().find_map(|h| listed.iter().find(|s| h == *s || h.ends_with(&format!(".{s}"))));
+    match takeover.mode {
+        crate::settings::TakeoverMode::AllExcept => on_list.cloned(),
+        crate::settings::TakeoverMode::Only if on_list.is_none() => hosts.first().cloned(),
+        crate::settings::TakeoverMode::Only => None,
+    }
+}
+
 /// A stream's quality and sound track from an add request, over Settings' (S13, S14); `None` when it gives neither.
 fn stream_choice(settings: &crate::settings::Settings, r: &Request) -> Result<Option<crate::media::StreamChoice>, String> {
     if r.quality.is_none() && r.sound.is_none() && r.subtitles.is_none() && !r.sound_only && !r.mp3 && !r.mkv && r.from.is_none() && r.to.is_none() {
@@ -851,6 +889,50 @@ mod tests {
         assert_eq!(subfolder_parts("../../etc/./x:y"), ["etc", "x y"]);
         assert_eq!(subfolder_parts(" / .. / "), Vec::<String>::new());
         assert_eq!(subfolder_parts("a\\b"), ["a", "b"]);
+    }
+
+    #[test]
+    fn the_sites_list_leaves_a_listed_sites_browser_downloads_to_the_browser() {
+        use crate::settings::{Takeover, TakeoverMode};
+        let list = |mode, sites: &[&str]| Takeover { mode, sites: sites.iter().map(|s| s.to_string()).collect() };
+        let left = |t: &Takeover, url: &str, page: Option<&str>| left_to_browser(t, &[url.to_string()], page);
+        let except = list(TakeoverMode::AllExcept, &["Example.com", "https://www.video.example.org/watch?v=1"]);
+        assert_eq!(left(&except, "https://example.com/a.zip", None).as_deref(), Some("example.com"));
+        assert_eq!(left(&except, "https://dl.www.example.com/a.zip", None).as_deref(), Some("example.com"), "a subdomain");
+        assert_eq!(left(&except, "https://www.EXAMPLE.com/a.zip", None).as_deref(), Some("example.com"), "www. and case");
+        assert_eq!(left(&except, "https://cdn.other.net/a.zip", Some("https://www.example.com/page")).as_deref(), Some("example.com"), "the page's site counts");
+        assert_eq!(left(&except, "https://video.example.org/v.mp4", None).as_deref(), Some("video.example.org"), "a pasted link keeps its site");
+        assert_eq!(left(&except, "https://notexample.com/a.zip", None), None, "another site that ends the same");
+        assert_eq!(left(&except, "https://example.org/a.zip", None), None, "the parent of a listed subdomain");
+        assert_eq!(left(&list(TakeoverMode::AllExcept, &[]), "https://example.com/a.zip", None), None, "empty: every site is taken over");
+        let typed = list(TakeoverMode::AllExcept, &["Bücher.de:8080", "192.168.1.5"]);
+        assert_eq!(left(&typed, "https://xn--bcher-kva.de/a", None).as_deref(), Some("xn--bcher-kva.de"), "a name typed in its own letters, with a port");
+        assert_eq!(left(&typed, "http://192.168.1.5:8000/a", None).as_deref(), Some("192.168.1.5"), "an address");
+        let only = list(TakeoverMode::Only, &["example.com"]);
+        assert_eq!(left(&only, "https://files.example.com/a.zip", None), None);
+        assert_eq!(left(&only, "https://cdn.other.net/a.zip", Some("https://example.com/page")), None, "its page is listed");
+        assert_eq!(left(&only, "https://cdn.other.net/a.zip", Some("https://www.shop.net/")).as_deref(), Some("cdn.other.net"));
+        assert_eq!(left(&list(TakeoverMode::Only, &[]), "https://example.com/a.zip", None).as_deref(), Some("example.com"), "empty: none is");
+    }
+
+    #[test]
+    fn a_browser_download_from_a_site_not_taken_over_is_refused_with_the_reason() {
+        let dir = crate::scratch::Scratch::dir("hdm-takeover");
+        let m = Manager::open(&dir).unwrap();
+        let mut s = m.settings();
+        s.takeover = crate::settings::Takeover { mode: crate::settings::TakeoverMode::AllExcept, sites: vec!["example.com".into()] };
+        m.set_settings(s);
+        let ask = |takeover: bool| {
+            handle(&m, &dir.join("files"), &Request { command: "add".into(), urls: vec!["https://dl.example.com/a.zip".into()], queue: true, takeover, ..Default::default() })
+        };
+        let refused = ask(true);
+        assert!(!refused.ok);
+        assert_eq!(refused.error.as_deref(), Some(crate::language::text_with("browser.takeover.listed", &[("site", "example.com")]).as_str()));
+        assert!(m.rows().is_empty());
+        assert!(ask(false).ok, "a link asked for (right-click, the list, the page's button) always goes to the app");
+        m.set_settings(crate::settings::Settings { takeover: crate::settings::Takeover { mode: crate::settings::TakeoverMode::Only, sites: vec![] }, ..m.settings() });
+        let refused = ask(true);
+        assert_eq!(refused.error.as_deref(), Some(crate::language::text_with("browser.takeover.notListed", &[("site", "dl.example.com")]).as_str()));
     }
 
     #[test]

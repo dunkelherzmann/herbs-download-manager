@@ -1026,8 +1026,14 @@ test("the helper's texts come from the app in its language, English when it does
   // text either shows has its key.
   const read = (file) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "extension", file), "utf8");
   const src = read("content.js") + read("background.js");
-  const en = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "en.json"), "utf8"));
-  const es = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "core", "languages", "es.json"), "utf8"));
+  // Each language with its area files (core/languages/<area>.<code>.json), as the app merges them.
+  const language = (code) => {
+    const fs = require("node:fs"), dir = require("node:path").join(__dirname, "..", "..", "core", "languages");
+    const files = [`${code}.json`, ...fs.readdirSync(dir).filter((f) => f.endsWith(`.${code}.json`))];
+    return Object.assign({}, ...files.map((f) => JSON.parse(fs.readFileSync(require("node:path").join(dir, f), "utf8"))));
+  };
+  const en = language("en");
+  const es = language("es");
   const keys = [...src.matchAll(/"(extension\.[a-zA-Z.]+)"/g)].map((m) => m[1]);
   assert.ok(keys.length >= 11, "content.js names its keys in full");
   for (const key of keys) {
@@ -1174,4 +1180,90 @@ test("the browser's own name for a download goes with it", async () => {
   none.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
   await Promise.all(none.chrome.downloads.onCreated.fire({ id: 6, url: "https://a.com/f.zip", state: "in_progress" }));
   assert.equal(none.sent[0].name, undefined, "no name yet: the app names it from the server");
+});
+
+test("a download from a Firefox container tab goes with that container's cookies (bugs.d/mdm-fixes.md)", async () => {
+  const BOX = "firefox-container-2";
+  const tab = { ...PAGE, cookieStoreId: BOX };
+  const b = load({ tabs: [tab], native: () => ({ ok: true, found: [] }) });
+  const asked = [];
+  b.chrome.cookies.getAll = async (q) => {
+    asked.push(q.storeId);
+    return [{ name: "s", value: q.storeId === BOX ? "box" : "default" }];
+  };
+  b.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+  // The browser's own download, which names its container.
+  await Promise.all(b.chrome.downloads.onCreated.fire({ id: 1, url: "https://www.example.com/f.zip", state: "in_progress", cookieStoreId: BOX }));
+  // A link's Download Now from the container's tab.
+  b.chrome.contextMenus.onClicked.fire({ menuItemId: "hdm-link", linkUrl: "https://www.example.com/b.zip", pageUrl: PAGE.url }, tab);
+  await new Promise((r) => setTimeout(r, 20));
+  // An item of the tab's list.
+  await b.ask({ type: "add", tabId: 1, item: { url: "https://www.example.com/clip.mp4", kind: "video", seen: 1, hidden: false, size: 0 } });
+  // Find Files.
+  await b.ask({ type: "scan", tabId: 1 });
+  const adds = b.sent.filter((m) => m.command === "add");
+  assert.ok(adds.length >= 3, JSON.stringify(b.sent.map((m) => m.command)));
+  assert.deepEqual(adds.map((m) => m.cookies), adds.map(() => "s=box"));
+  assert.equal(b.sent.find((m) => m.command === "scan").cookies, "s=box");
+  // A file's preview in the list, which names only its tab's page.
+  await b.ask({ type: "media-access", url: "https://www.example.com/clip.mp4", page: PAGE.url });
+  assert.equal(b.rules.added.at(-1).action.requestHeaders.find((h) => h.header === "cookie").value, "s=box");
+  assert.ok(asked.every((id) => id === BOX), `every lookup in the container: ${asked}`);
+  // Chrome's tabs and downloads have no container: the default store, not asked by name.
+  const c = load({ tabs: [PAGE] });
+  const plainAsk = [];
+  c.chrome.cookies.getAll = async (q) => { plainAsk.push(Object.keys(q)); return []; };
+  c.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+  await Promise.all(c.chrome.downloads.onCreated.fire({ id: 1, url: "https://www.example.com/f.zip", state: "in_progress" }));
+  assert.deepEqual(plainAsk, [["url"]]);
+});
+
+test("a TikTok file carried to the site's next page isn't carried again to the one after (bugs.d/fix-tiktok-ranges.md)", async () => {
+  const profile = "https://www.tiktok.com/@someone";
+  const b = load({ tabs: [{ ...TIKTOK, url: profile }] });
+  const update = async (url) => { b.chrome.tabs.onUpdated.fire(1, { url }); await b.get("noting"); };
+  await update(profile);
+  await b.respond({ url: clip("v"), responseHeaders: headers({ "content-type": "video/mp4", "content-length": "3326696" }) });
+  await update(`${profile}/video/77`);
+  assert.equal((await b.items()).length, 1, "carried once, to the video opened from the profile");
+  await update(`${profile}/video/78`);
+  assert.deepEqual(await b.items(), [], "not again: it was the last page's guess, not something it played");
+  // One the second page played itself is carried on.
+  await update(profile);
+  await b.respond({ url: clip("w"), responseHeaders: headers({ "content-type": "video/mp4", "content-length": "3326696" }) });
+  await update(`${profile}/video/79`);
+  await b.respond({ url: clip("x"), responseHeaders: headers({ "content-type": "video/mp4", "content-length": "3326696" }) });
+  await update(`${profile}/video/80`);
+  assert.deepEqual((await b.items()).map((i) => i.url), [clip("x")]);
+});
+
+test("the right-click menu's words come from the app in its language, English when it doesn't answer", async () => {
+  const words = {
+    "extension.menu.downloadNowWith": "Descargar ahora con Herb's Download Manager",
+    "extension.menu.addToQueueIn": "Añadir a la cola de Herb's Download Manager",
+    "extension.menu.media": "Herb's Download Manager: medios de esta página",
+    "extension.menu.downloadNow": "Descargar ahora",
+    "extension.menu.addToQueue": "Añadir a la cola",
+    "extension.menu.kind.stream": "Transmisión de video",
+  };
+  const b = load({ tabs: [PAGE], native: (m) => (m.command === "words" ? { ok: true, words } : { ok: true }) });
+  await b.get("makeMenu")();
+  assert.equal(b.menus.get("hdm-link").title, words["extension.menu.downloadNowWith"]);
+  assert.equal(b.menus.get("hdm-link-queue").title, words["extension.menu.addToQueueIn"]);
+  await b.chrome.storage.session.set({ "media-1": [{ url: "https://cdn.example.com/v/master.m3u8", kind: "stream", seen: 1, hidden: false, size: 0, qualities: [{ lines: 720 }] }] });
+  await b.get("refreshMenu")();
+  assert.equal(b.menus.get("hdm-media").title, words["extension.menu.media"]);
+  assert.equal(b.menus.get("hdm-media-0").title, "Song | Band · Transmisión de video · 720p");
+  assert.equal(b.menus.get("hdm-media-0-now").title, "Descargar ahora");
+  assert.equal(b.menus.get("hdm-media-0-queue").title, "Añadir a la cola");
+  // The app's language changed: the next time its words are asked (the list, the page's button), the menu follows.
+  words["extension.menu.downloadNowWith"] = "Download Now, in another language";
+  b.get("wordsAsked = null");
+  await b.ask({ type: "words" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(b.menus.get("hdm-link").title, "Download Now, in another language");
+  const english = load({ native: () => { throw new Error("not installed"); } });
+  await english.get("makeMenu")();
+  assert.equal(english.menus.get("hdm-link").title, "Download Now with Herb's Download Manager");
+  assert.equal(english.menus.get("hdm-link-queue").title, "Add to Queue in Herb's Download Manager");
 });
