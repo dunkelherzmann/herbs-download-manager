@@ -133,7 +133,9 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
     const events = join(dir, 'events');
     const running = join(dir, 'running');
     const cache = join(dir, 'cache');
-    const recordsDir = join(cache, 'hdm-on-worker', machine);
+    // Run records are state, not cache: they live in Application Support (a path with a space), never under
+    // HDM_CACHE, which macOS or a clean-up may purge mid-run.
+    const recordsDir = join(dir, 'home', 'Library', 'Application Support', 'hdm-on-worker', machine);
     for (const r of records) {
       mkdirSync(join(recordsDir, r.name), { recursive: true });
       writeFileSync(join(recordsDir, r.name, 'command'), r.command);

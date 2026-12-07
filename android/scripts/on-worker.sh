@@ -80,7 +80,9 @@ fi
 # outright left behind, the next run here stops first (it holds the machine's slot), through Master Control's job of
 # that exact command, whose kill ends the job's whole process tree. Nothing is stopped by a process's name.
 # The build folder stays one per machine: one per run or branch would build cargo and Gradle from nothing each time.
-RECORDS="${HDM_CACHE:-$HOME/Library/Caches}/hdm-on-worker/$machine"
+# The records are state, not cache: they sit in Application Support, since macOS or a clean-up may purge
+# ~/Library/Caches mid-run, and a lost record leaves its job running unseen.
+RECORDS="${HDM_STATE:-$HOME/Library/Application Support}/hdm-on-worker/$machine"
 JOBS="$ROOT/scripts/stop-check-jobs.py"
 for rec in "$RECORDS"/*; do
     [ -d "$rec" ] || continue
