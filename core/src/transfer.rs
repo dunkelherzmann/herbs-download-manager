@@ -374,13 +374,14 @@ impl ResumeState {
         serde_json::from_slice(&text).map_err(std::io::Error::other)
     }
 
-    /// Writes to a temporary file and renames it, so a crash never leaves half a state file.
+    /// Writes as the list is written: a temporary file synced to the disk, then renamed, so neither a crash nor a
+    /// power cut leaves an empty or half-written state file.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let tmp = PathBuf::from(tmp);
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
-        std::fs::rename(&tmp, path)
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(std::io::Error::other("no file name"));
+        };
+        let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+        crate::settings::write_kept(dir, &name.to_string_lossy(), &bytes, false)
     }
 }
 
@@ -417,8 +418,8 @@ enum Problem {
     Stopped,
     /// A failure that may pass: counted against the source's retries.
     Transient(String),
-    /// The server turned away this connection (429, 503).
-    Refused,
+    /// The server turned away this connection (429, 503), saying when to come back (Retry-After) or not.
+    Refused(Option<Duration>),
     /// The file on this server isn't the one being downloaded any more.
     FileChanged,
     /// Retrying won't help (404, 403…).
@@ -704,6 +705,8 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
         let mut plain: Option<(usize, reqwest::Response)> = None;
         let mut page: Option<(usize, reqwest::Response)> = None;
         let mut reason = None;
+        // The longest wait a refusing server asked for (Retry-After).
+        let mut asked: Option<Duration> = None;
         let mut grace: Option<tokio::time::Instant> = None;
         let earlier = |kept: &Option<(usize, reqwest::Response)>, i: usize| kept.as_ref().is_none_or(|(j, _)| i < *j);
         loop {
@@ -736,7 +739,11 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
                         plain = Some((i, r));
                     }
                 }
-                Ok(Ok(r)) => match status_problem(r.status()) {
+                Ok(Ok(r)) => match response_problem(&r) {
+                    Problem::Refused(wait) => {
+                        asked = asked.max(wait);
+                        reason = Some(format!("{} {}", r.status().as_u16(), r.status().canonical_reason().unwrap_or("")));
+                    }
                     Problem::Permanent(msg) => {
                         if r.status() == StatusCode::UNAUTHORIZED {
                             *progress.needs_login.lock().unwrap() = Some(host);
@@ -766,7 +773,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
         if !alive || attempt >= req.retries as usize {
             return Outcome::Failed(failure_text(sources.len(), &reason));
         }
-        if !sleep_unless_stopped(retry_delay(&tuning, attempt), &stop).await {
+        if !sleep_unless_stopped(asked.unwrap_or_else(|| retry_delay(&tuning, attempt)), &stop).await {
             return outcome_for_stop(&stop);
         }
         attempt += 1;
@@ -839,6 +846,12 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
         Ok(c) => c,
         Err(e) => return Outcome::Failed(text_with("error.cantCreateFile", &[("folder", &req.folder.display().to_string()), ("error", &e.to_string())])),
     };
+    // On Windows a large part file is sparse: a connection starting halfway in would otherwise make NTFS write
+    // zeros up to there first (minutes of writing, at 0%, for a big file).
+    #[cfg(windows)]
+    if size.is_some_and(|s| s >= sparse::FROM) {
+        sparse::set(&file);
+    }
     if let Some(size) = size
         && let Err(e) = file.set_len(size)
     {
@@ -984,8 +997,14 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
             _ => return Outcome::Failed(text("checksum.cantReadForCheck")),
         }
     }
-    match std::fs::rename(part_path(&dest), &dest) {
-        Ok(()) => {
+    #[cfg(windows)]
+    sparse::clear(&job.file);
+    let part = part_path(&dest);
+    let named = tokio::task::spawn_blocking(move || name_finished(&part, &dest, rename_no_replace, RENAME_WAITS))
+        .await
+        .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
+    match named {
+        Ok(dest) => {
             // S12: the server's date for the file, when it gives one.
             if job.keep_server_date
                 && let Some(secs) = job.state.server_date
@@ -1300,8 +1319,8 @@ impl Job {
             && hosts.get(&s.host).is_none_or(|limit| on_host < limit.cap || now >= limit.until)
     }
 
-    /// After a refusal: no more connections to the host than are receiving data now, until the wait is over.
-    fn limit_host(&self, host: &str) {
+    /// After a refusal: no more connections to the host than are receiving data now, until `wait` is over.
+    fn limit_host(&self, host: &str, wait: Duration) {
         let sources = self.sources.read().unwrap();
         let accepted = self
             .conns
@@ -1312,11 +1331,12 @@ impl Job {
             .max(1);
         let now = Instant::now();
         let mut hosts = self.hosts.lock().unwrap();
-        let cap = match hosts.get(host) {
-            Some(limit) if limit.until > now => limit.cap.min(accepted),
-            _ => accepted,
+        // A wait still running (a longer Retry-After) is never cut short by a later, shorter one.
+        let (cap, until) = match hosts.get(host) {
+            Some(limit) if limit.until > now => (limit.cap.min(accepted), limit.until.max(now + wait)),
+            _ => (accepted, now + wait),
         };
-        hosts.insert(host.to_string(), HostLimit { cap, until: now + self.tuning.refusal_wait });
+        hosts.insert(host.to_string(), HostLimit { cap, until });
         self.learned.learn(host, cap as u32);
     }
 
@@ -1363,14 +1383,16 @@ impl Job {
                 *avoid = Some(src);
                 true
             }
-            Problem::Refused => {
+            Problem::Refused(asked) => {
+                // The server's Retry-After when it gives one, else the usual wait.
+                let wait = asked.unwrap_or(self.tuning.refusal_wait);
                 // Keep the connections the host accepted (those receiving data now); one more is tried after the wait.
-                self.limit_host(&source.host);
+                self.limit_host(&source.host, wait);
                 // A refused connection waits its turn, so a busy server sees at most one new try per wait. It stops
                 // waiting once every byte is in: the others may finish long before the wait is over.
                 self.conns[id].refused_by.store(src, Ordering::SeqCst);
                 let _gate = self.refusal_gate.lock().await;
-                let until = Instant::now() + self.tuning.refusal_wait;
+                let until = Instant::now() + wait;
                 loop {
                     if self.segs.lock().unwrap().is_complete() {
                         return false;
@@ -1455,7 +1477,7 @@ impl Job {
         };
         let status = response.status();
         if self.sequential {
-            return if status.is_success() { Ok((response, Vec::new())) } else { Err(status_problem(status)) };
+            return if status.is_success() { Ok((response, Vec::new())) } else { Err(response_problem(&response)) };
         }
         match status {
             StatusCode::PARTIAL_CONTENT if http::content_range_start(response.headers()) == Some(from) => {
@@ -1466,7 +1488,7 @@ impl Job {
             StatusCode::OK => Err(Problem::FileChanged),
             // The range was there when the download began: the file is shorter now.
             StatusCode::RANGE_NOT_SATISFIABLE => Err(Problem::FileChanged),
-            other => Err(status_problem(other)),
+            _ => Err(response_problem(&response)),
         }
     }
 
@@ -1648,9 +1670,14 @@ impl Job {
                 }
                 Ok(r) => {
                     self.note_login(&source.url, r.status());
-                    status_problem(r.status())
+                    response_problem(&r)
                 }
                 Err(e) => Problem::Transient(e),
+            };
+            // A refusing server's own wait, when it gives one.
+            let wait = match problem {
+                Problem::Refused(Some(wait)) => wait,
+                _ => retry_delay(&self.tuning, attempt),
             };
             match problem {
                 Problem::Transient(msg) | Problem::Permanent(msg) if attempt >= self.retries as usize => {
@@ -1663,7 +1690,7 @@ impl Job {
                 }
                 _ => {}
             }
-            if !sleep_unless_stopped(retry_delay(&self.tuning, attempt), &self.stop).await {
+            if !sleep_unless_stopped(wait, &self.stop).await {
                 return;
             }
             attempt += 1;
@@ -2165,10 +2192,43 @@ fn status_problem(status: StatusCode) -> Problem {
     }
     let text = format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_string();
     match status.as_u16() {
-        429 | 503 => Problem::Refused,
+        429 | 503 => Problem::Refused(None),
         408 | 500..=599 => Problem::Transient(text),
         _ => Problem::Permanent(text),
     }
+}
+
+/// What an answer that isn't the file means, with the wait a refusing server asked for.
+fn response_problem(r: &reqwest::Response) -> Problem {
+    match status_problem(r.status()) {
+        Problem::Refused(_) => Problem::Refused(retry_after(r.headers(), std::time::SystemTime::now())),
+        other => other,
+    }
+}
+
+/// The longest wait a server's Retry-After is followed for; past it, the download asks again anyway.
+const RETRY_AFTER_CAP: Duration = Duration::from_secs(300);
+
+/// A refusal's Retry-After, in seconds or as an HTTP date (`now` is the time it's counted from), at least a second
+/// (so a 0 doesn't make every connection ask at once again) and at most `RETRY_AFTER_CAP`.
+fn retry_after(headers: &reqwest::header::HeaderMap, now: std::time::SystemTime) -> Option<Duration> {
+    let value = headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?.trim();
+    let wait = match value.parse::<u64>() {
+        Ok(secs) => Duration::from_secs(secs),
+        Err(_) => {
+            // A date years ahead is the cap; fields out of their range (a year past 9999, a day past 31, 25 o'clock)
+            // aren't a date, and their seconds could overflow.
+            let parts: Vec<&str> = value.split_whitespace().collect();
+            let (day, year): (u64, u64) = (parts.get(1)?.parse().ok()?, parts.get(3)?.parse().ok()?);
+            let time: Vec<u64> = parts.get(4)?.split(':').map(|x| x.parse().ok()).collect::<Option<_>>()?;
+            if !(1..=31).contains(&day) || year > 9999 || time.len() != 3 || time[0] > 23 || time[1] > 59 || time[2] > 60 {
+                return None;
+            }
+            let now = now.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Duration::from_secs(http::parse_http_date(value)?.saturating_sub(now))
+        }
+    };
+    Some(wait.clamp(Duration::from_secs(1), RETRY_AFTER_CAP))
 }
 
 pub(crate) fn error_text(e: &reqwest::Error) -> String {
@@ -2226,6 +2286,136 @@ fn merged_stop(user: watch::Receiver<u8>, job: &watch::Sender<u8>) -> watch::Rec
     rx
 }
 
+/// Sparse part files on Windows (NTFS); elsewhere a file set to its size is sparse already.
+#[cfg(windows)]
+mod sparse {
+    use std::fs::File;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::{FILE_SET_SPARSE_BUFFER, FSCTL_SET_SPARSE};
+
+    /// Part files this large or larger are made sparse.
+    pub const FROM: u64 = 64 * 1024 * 1024;
+
+    fn mark(file: &File, on: bool) {
+        let buffer = FILE_SET_SPARSE_BUFFER { SetSparse: on };
+        let mut returned = 0u32;
+        // A drive that can't (FAT32, exFAT) answers with an error: the file is then written as before.
+        unsafe {
+            DeviceIoControl(
+                file.as_raw_handle() as _,
+                FSCTL_SET_SPARSE,
+                &buffer as *const FILE_SET_SPARSE_BUFFER as *const _,
+                std::mem::size_of::<FILE_SET_SPARSE_BUFFER>() as u32,
+                std::ptr::null_mut(),
+                0,
+                &mut returned,
+                std::ptr::null_mut(),
+            );
+        }
+    }
+
+    pub fn set(file: &File) {
+        mark(file, true);
+    }
+
+    /// At the finish, when every byte is written: the file is an ordinary one again.
+    pub fn clear(file: &File) {
+        mark(file, false);
+    }
+}
+
+/// Waits between tries at naming a finished file: on Windows an antivirus or the indexer can hold a new file for a
+/// moment, and a whole download shouldn't fail for that.
+const RENAME_WAITS: &[Duration] =
+    &[Duration::from_millis(200), Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)];
+
+/// Names the finished `part` as `wanted` and returns the name it got. Only the `.hdpart` name was held while it
+/// downloaded: a file another program saved under the name meanwhile is never written over, and the download takes a
+/// free numbered name instead, picked again if one is taken while it is being given.
+fn name_finished(part: &Path, wanted: &Path, rename: impl Fn(&Path, &Path) -> std::io::Result<()>, waits: &[Duration]) -> std::io::Result<PathBuf> {
+    let mut last = None;
+    for _ in 0..10 {
+        let dest = free_for(wanted.to_path_buf(), wanted);
+        match give_name(part, &dest, &rename, waits) {
+            Ok(()) => return Ok(dest),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no free file name")))
+}
+
+/// Renames `from` to `to` unless a file has that name: then `AlreadyExists`, and neither is touched. On Unix a hard
+/// link, then the old name removed; a drive without links (FAT32, exFAT) renames after a last check instead.
+#[cfg(unix)]
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(from, to) {
+        // The file has its name: a part file left behind can't take it from it.
+        Ok(()) => {
+            let _ = std::fs::remove_file(from);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) if std::fs::symlink_metadata(to).is_ok() => Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists)),
+        Err(_) => std::fs::rename(from, to),
+    }
+}
+
+/// Renames `from` to `to` unless a file has that name: then `AlreadyExists`, and neither is touched (`MoveFileExW`
+/// without MOVEFILE_REPLACE_EXISTING, which `std::fs::rename` sets).
+#[cfg(windows)]
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (from, to) = (wide(from), wide(to));
+    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } != 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+/// A rename that may pass in a moment: the file held by an antivirus or the indexer (access denied, a sharing or
+/// lock violation on Windows).
+fn held_for_now(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ResourceBusy)
+        || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+/// Gives the finished `part` the free name `dest` with `rename`. A rename the file is only held from is tried again
+/// after each of `waits`, then the file is copied there (synced) and the part file removed; any other failure is
+/// returned at once. `AlreadyExists` when a file took the name meanwhile: nothing of it is touched, and the part file
+/// stays. A copy that fails leaves no half file and keeps the part file.
+fn give_name(part: &Path, dest: &Path, rename: impl Fn(&Path, &Path) -> std::io::Result<()>, waits: &[Duration]) -> std::io::Result<()> {
+    let taken = || std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} was taken", dest.display()));
+    let mut tries = waits.iter();
+    loop {
+        if std::fs::symlink_metadata(dest).is_ok() {
+            return Err(taken());
+        }
+        let e = match rename(part, dest) {
+            Ok(()) => return Ok(()),
+            Err(e) if !held_for_now(&e) => return Err(e),
+            Err(e) => e,
+        };
+        if let Some(wait) = tries.next() {
+            std::thread::sleep(*wait);
+            continue;
+        }
+        // Made new, so a file that took the name since is never written over.
+        let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(dest)?;
+        let copied = File::open(part).and_then(|mut from| std::io::copy(&mut from, &mut out)).and_then(|_| out.sync_all());
+        drop(out);
+        if let Err(copy) = copied {
+            let _ = std::fs::remove_file(dest);
+            return Err(std::io::Error::new(copy.kind(), format!("{e}; {copy}")));
+        }
+        let _ = std::fs::remove_file(part);
+        return Ok(());
+    }
+}
+
 /// `<name>.hdpart` next to the destination.
 pub fn part_path(dest: &Path) -> PathBuf {
     let mut s = dest.as_os_str().to_owned();
@@ -2247,8 +2437,9 @@ fn claim_path(folder: &Path, name: &str) -> std::io::Result<(PathBuf, File)> {
     for _ in 0..1000 {
         let dest = unique_path(folder, name);
         match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(part_path(&dest)) {
-            // Another download may have finished under this name after it was picked: then try the next.
-            Ok(_) if dest.exists() => {
+            // Another download may have finished under this name after it was picked, or a stream started saving
+            // under it: then try the next.
+            Ok(_) if dest.exists() || crate::media::download::parts_folder(&dest).exists() => {
                 let _ = std::fs::remove_file(part_path(&dest));
                 continue;
             }
@@ -2264,8 +2455,10 @@ fn claim_path(folder: &Path, name: &str) -> std::io::Result<(PathBuf, File)> {
     Err(std::io::Error::other("no free file name"))
 }
 
+/// The name, or "name (2).ext", "name (3).ext"… when it is taken: by a file, a whole file's partial download
+/// (`.hdpart`) or a stream's pieces (`.hdparts`), whose join writes `.hdpart` at its end.
 pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
-    let taken = |p: &Path| p.exists() || part_path(p).exists();
+    let taken = |p: &Path| p.exists() || part_path(p).exists() || crate::media::download::parts_folder(p).exists();
     let first = folder.join(name);
     if !taken(&first) {
         return first;
@@ -2296,6 +2489,147 @@ pub fn free_for(wanted: PathBuf, own: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_refused_for_a_moment_is_given_on_a_later_try() {
+        let dir = crate::scratch::Scratch::dir("give-name-retry");
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        let tries = std::cell::Cell::new(0);
+        let held_twice = |from: &Path, to: &Path| {
+            tries.set(tries.get() + 1);
+            if tries.get() <= 2 { Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)) } else { std::fs::rename(from, to) }
+        };
+        give_name(&part, &dest, held_twice, &[Duration::ZERO; 5]).unwrap();
+        assert_eq!(tries.get(), 3);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"data");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn a_name_refused_every_time_is_given_by_a_copy() {
+        let dir = crate::scratch::Scratch::dir("give-name-copy");
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        let tries = std::cell::Cell::new(0);
+        let always_held = |_: &Path, _: &Path| {
+            tries.set(tries.get() + 1);
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        give_name(&part, &dest, always_held, &[Duration::ZERO; 3]).unwrap();
+        assert_eq!(tries.get(), 4, "one try and three more");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"data");
+        assert!(!part.exists(), "the part file stayed after the copy");
+    }
+
+    #[test]
+    fn a_rename_that_cant_pass_is_not_tried_again_nor_copied() {
+        let dir = crate::scratch::Scratch::dir("give-name-final");
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        let tries = std::cell::Cell::new(0);
+        let no_folder = |_: &Path, _: &Path| {
+            tries.set(tries.get() + 1);
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        };
+        assert_eq!(give_name(&part, &dest, no_folder, &[Duration::ZERO; 5]).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(tries.get(), 1);
+        assert!(!dest.exists() && part.exists());
+    }
+
+    #[test]
+    fn a_file_saved_under_the_name_while_it_is_held_is_kept_and_the_next_number_taken() {
+        let dir = crate::scratch::Scratch::dir("give-name-taken");
+        let (part, wanted) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        // While the finished file is held, another program saves its own file under the name.
+        let held_then_taken = |from: &Path, to: &Path| {
+            if to == wanted.as_path() {
+                std::fs::write(to, b"theirs").unwrap();
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            } else {
+                std::fs::rename(from, to)
+            }
+        };
+        let got = name_finished(&part, &wanted, held_then_taken, &[Duration::ZERO; 5]).unwrap();
+        assert_eq!(got, dir.join("f (2).bin"));
+        assert_eq!(std::fs::read(&wanted).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&got).unwrap(), b"data");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn a_file_saved_under_the_name_before_the_copy_is_never_written_over() {
+        let dir = crate::scratch::Scratch::dir("give-name-copy-taken");
+        let (part, wanted) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        let tries = std::cell::Cell::new(0);
+        // Held every time; on the last try, just before the copy, another program saves under the name.
+        let held = |_: &Path, to: &Path| {
+            tries.set(tries.get() + 1);
+            if tries.get() == 3 && to == wanted.as_path() {
+                std::fs::write(to, b"theirs").unwrap();
+            }
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        let err = give_name(&part, &wanted, held, &[Duration::ZERO; 2]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&wanted).unwrap(), b"theirs");
+        assert!(part.exists());
+    }
+
+    #[test]
+    fn the_finishing_rename_never_replaces_a_file() {
+        let dir = crate::scratch::Scratch::dir("rename-no-replace");
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        std::fs::write(&dest, b"theirs").unwrap();
+        assert_eq!(rename_no_replace(&part, &dest).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&part).unwrap(), b"data");
+        std::fs::remove_file(&dest).unwrap();
+        rename_no_replace(&part, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"data");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn a_copy_that_fails_leaves_the_part_file_and_no_half_file() {
+        let dir = crate::scratch::Scratch::dir("give-name-nocopy");
+        // The part file is gone (as if another program took it): nothing to copy.
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        let held = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        assert!(give_name(&part, &dest, held, &[]).is_err());
+        assert!(!dest.exists());
+    }
+
+    #[test]
+    fn retry_after_is_read_in_seconds_or_as_a_date_within_bounds() {
+        use reqwest::header::{HeaderMap, HeaderValue, RETRY_AFTER};
+        let now = std::time::UNIX_EPOCH + Duration::from_secs(784_111_777); // Sun, 06 Nov 1994 08:49:37 GMT
+        let read = |v: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(RETRY_AFTER, HeaderValue::from_str(v).unwrap());
+            retry_after(&h, now)
+        };
+        assert_eq!(read("2"), Some(Duration::from_secs(2)));
+        assert_eq!(read(" 120 "), Some(Duration::from_secs(120)));
+        assert_eq!(read("Sun, 06 Nov 1994 08:50:07 GMT"), Some(Duration::from_secs(30)));
+        // Capped at five minutes; a moment already past, or 0, is a second.
+        assert_eq!(read("86400"), Some(Duration::from_secs(300)));
+        assert_eq!(read("Sun, 06 Nov 1994 09:49:37 GMT"), Some(Duration::from_secs(300)));
+        assert_eq!(read("Sun, 06 Nov 1994 08:00:00 GMT"), Some(Duration::from_secs(1)));
+        assert_eq!(read("Fri, 31 Dec 9999 23:59:59 GMT"), Some(Duration::from_secs(300)));
+        // Years no clock can hold are ignored, never a panic.
+        assert_eq!(read("Sun, 06 Nov 40000 08:49:37 GMT"), None);
+        assert_eq!(read("Sun, 06 Nov 99999999999999 08:49:37 GMT"), None);
+        assert_eq!(read("Sun, 9223372036854775807 Nov 2024 08:49:37 GMT"), None);
+        assert_eq!(read("Sun, 06 Nov 2024 9223372036854775807:49:37 GMT"), None);
+        assert_eq!(read("Sun, 06 Nov 2024 08:99999999999999999:37 GMT"), None);
+        assert_eq!(read("0"), Some(Duration::from_secs(1)));
+        assert_eq!(read("soon"), None);
+        assert_eq!(retry_after(&HeaderMap::new(), now), None);
+    }
 
     #[test]
     fn a_joined_file_goes_under_its_name_unless_that_is_held() {
@@ -2511,7 +2845,7 @@ mod tests {
     async fn a_source_that_failed_is_nothing_to_compare_with_until_it_gives_again() {
         // Its connections left because the server dropped, refused or stopped answering them, not for want of a range.
         let problems: [(&str, fn() -> Problem); 3] =
-            [("dropped", || Problem::Transient("reset".into())), ("refused", || Problem::Refused), ("stalled", || Problem::Stalled)];
+            [("dropped", || Problem::Transient("reset".into())), ("refused", || Problem::Refused(None)), ("stalled", || Problem::Stalled)];
         for (label, problem) in problems {
             let folder = crate::scratch::Scratch::dir(&format!("hd-transfer-{label}"));
             let job = job(&folder, 32);
@@ -2642,7 +2976,7 @@ mod tests {
         leave(&job, 0);
         let waiting = tokio::spawn({
             let job = job.clone();
-            async move { job.handle(0, 0, Problem::Refused, &mut None).await }
+            async move { job.handle(0, 0, Problem::Refused(None), &mut None).await }
         });
         tokio::time::sleep(Duration::from_millis(50)).await;
         job.source(0).active.store(1, Ordering::SeqCst);
@@ -2830,7 +3164,7 @@ mod tests {
     async fn a_finished_source_that_turns_the_connection_away_is_not_gone_back_to_before_the_others() {
         // Refused, dropped or stalled there: whatever the finished source had given no longer speaks for it.
         let problems: [(&str, fn() -> Problem); 3] =
-            [("refused", || Problem::Refused), ("dropped", || Problem::Transient("reset".into())), ("stalled", || Problem::Stalled)];
+            [("refused", || Problem::Refused(None)), ("dropped", || Problem::Transient("reset".into())), ("stalled", || Problem::Stalled)];
         for (label, problem) in problems {
             let folder = scratch(&format!("away-{label}"));
             let job = job(&folder, 32);
@@ -3012,7 +3346,7 @@ mod tests {
         job.unuse(1);
         let mut avoid = Some(2);
         // A refused connection then waits its turn.
-        let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 1, Problem::Refused, &mut avoid)).await;
+        let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 1, Problem::Refused(None), &mut avoid)).await;
         job.hosts.lock().unwrap().clear();
         assert!(matches!(job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)), Pick::Use(0)));
         drop(job);
