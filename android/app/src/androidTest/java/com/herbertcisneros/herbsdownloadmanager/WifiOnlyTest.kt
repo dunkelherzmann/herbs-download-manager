@@ -66,12 +66,16 @@ class WifiOnlyTest : Base() {
         assertTrue(Background.serviceRunning)
         assertEquals("Waiting for Wi-Fi (Settings ▸ Only on Wi-Fi)", progress()?.title)
         model.networkChanged(true)
+        // Going on, the downloads are still paused for a moment: the service mustn't stop in between (it couldn't come
+        // back from the background).
+        assertTrue(Background.serviceRunning)
         waitUntil { model.rows.value.single().status.isRunning }
         assertTrue(Background.serviceRunning)
         // Turning Only on Wi-Fi off lets the held ones go: nothing waits, the service goes once they're paused.
         model.networkChanged(false)
         waitUntil { model.rows.value.single().status.isPaused }
         model.setOnlyWifi(false)
+        assertTrue(Background.serviceRunning)
         waitUntil { model.rows.value.single().status.isRunning }
         model.pause(model.rows.value.map { it.id })
         waitUntil { !Background.serviceRunning }
@@ -108,7 +112,7 @@ class WifiOnlyTest : Base() {
         waitUntil { model.rows.value.isEmpty() && !Background.serviceRunning && progress() == null }
     }
 
-        @Test fun neededServiceCountsWhatWaitsForWifi() {
+    @Test fun neededServiceCountsWhatWaitsForWifi() {
         assertFalse(needsService(emptyList(), queueRunning = false, held = false))
         assertTrue(needsService(emptyList(), queueRunning = false, held = true))
     }

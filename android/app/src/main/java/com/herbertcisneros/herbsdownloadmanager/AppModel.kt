@@ -93,6 +93,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private var queueHeld = false
     /** The last reading of the list taken before the hold. */
     private var heldAt = 0L
+    /** The last reading taken before the held ones went on: shown late, it still counts as held. */
+    private var resumedAt = 0L
 
     /** What one reading of the list found; [n] counts the readings, so an older one never replaces a newer one. */
     private class Reading(
@@ -167,7 +169,10 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
             val ids = r.rows.map { it.id }.toSet()
             // Only a reading taken after the hold: an older one, shown late, may not have the download yet.
             if (r.n > heldAt && heldBack.any { it !in ids }) { heldBack = heldBack.filter { it in ids }; saveHeld() }
-            onlyWifi.value && onWifi.value != true && (heldBack.isNotEmpty() || queueHeld)
+            // Held until applyWifiRule lets them go, not as soon as Wi-Fi is back, and a reading taken before they went
+            // on, shown after, still has them paused: else the service stopped for a moment in between, and Android
+            // doesn't let it start again from the background.
+            heldBack.isNotEmpty() || queueHeld || r.n <= resumedAt
         }
         Background.update(ctx, this, r.rows, r.queueRunning, r.queueText, held)
     }
@@ -236,6 +241,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
                     if (heldBack.isNotEmpty() || queueHeld) showNote(t("model.waitingForWifi"))
                 }
             } else if ((heldBack.isNotEmpty() || queueHeld) && (!onlyWifi.value || onWifi.value == true)) {
+                resumedAt = synchronized(reading) { readings }
                 if (queueHeld) core.startQueue()
                 core.resume(heldBack)
                 heldBack = emptyList()
