@@ -13,7 +13,7 @@ Where each goes:
 |---|---|---|---|
 | Rules for which downloads to take over | | §13.1, joined with the sites list | Not used: the in-app browser's downloads always open New Download |
 | A pop-up of downloads on the toolbar | | §13.2 | Not used: Downloads is a tab of the same app |
-| Torrents | §19 | its windows | its screens, and magnet links handed over |
+| Torrents | §19 | its windows, and a seventh Settings page, Torrents | its sheet and tabs, and magnet links handed over |
 | Unpacking archives | §20 | Settings ▸ Downloads row | Settings ▸ Files row |
 | PAC and secure DNS | §9.3 secure DNS | PAC: already there (§9.2), nothing new | §9.2 follows the phone's proxy, PAC included |
 | Links other apps hand over | | | §5.1 |
@@ -86,11 +86,83 @@ The extension's list (its toolbar button, §13) gets a segmented row at its top:
 
 ## Part I §19 Torrents (new)
 
-(written once the library is chosen: `docs/torrents-and-archives.md`)
+Built in the core with librqbit (`docs/torrents-and-archives.md`), so every platform gets it at once.
+
+- **Adding.** A `magnet:` link, or a link or file ending in `.torrent`, typed, pasted, dropped, imported, or handed
+  over by the extension (a `.torrent` the browser downloads is taken over like any other file; Android: §5.1 of Part
+  III), opens **New Download for a torrent** (`torrent-add`). A magnet link first says "Getting the torrent's details
+  from peers…" (up to 60 seconds, then "No peer sent the torrent's details: try again later", with Cancel). Then the
+  window shows the torrent's name, its total size, and its files as a tree with checkboxes, all ticked. Each folder
+  shows its size and can be ticked as a whole; under the tree, "12 of 14 files · 3.8 GB". It also has Save to (S1, a
+  folder named after the torrent made in it, as other torrent apps do), **Download** and **Add** (queued), as for any
+  download.
+- **In the list** a torrent is one row: its name, the size of the files chosen, the progress, and "↓ 2.1 MB/s · ↑ 180
+  KB/s · 14 peers (3 sending)". It runs and waits in the queue like any download (§11) and takes one of its places.
+  Pause, Resume, Delete, Move to Trash and Move To work as for any download. Resume carries on from the pieces it has,
+  also after a restart.
+- **Its details** (§6) have three more tabs: **Files** (the tree, where files can be ticked or unticked while it
+  runs, each with its progress), **Peers** (address, client, ↓ and ↑ speed, how much of the torrent each has) and
+  **Trackers** (address, status, peers it gave, next announce). Info shows the hash (copyable), pieces as "1,204 of
+  3,120", and how much it has shared ("Shared 1.2 GB · ratio 0.31").
+- **Sharing.** A finished torrent goes on sending to others until it has shared as much as it took (ratio 1.0), then
+  stops and reads "Finished · shared 1.0×". The row says "Sharing · ↑ 180 KB/s" meanwhile, with **Stop Sharing**. It
+  doesn't count against Simultaneous downloads (S4), and it stops when the app quits. Settings ▸ Torrents:
+
+  | Id | Setting | Default |
+  |---|---|---|
+  | S25 | After a torrent finishes | Share until ratio 1.0; or Stop at once, or Share until stopped |
+  | S26 | Upload speed limit | Off (KB/s or MB/s) |
+
+  S5 (the speed limit) also holds for torrents' downloading.
+- **Checking.** Every piece is checked against the torrent's hash as it arrives, and a bad piece is asked for again,
+  so S8 (checksum files) and mirrors don't apply.
+- **Network.** DHT, peer exchange, and HTTP and UDP trackers are always on. The listening port is chosen at random at
+  first launch, kept, and opened on the router with UPnP when the router allows it. When the system names a SOCKS
+  proxy (§9.2), trackers and peers go through it. An HTTP proxy carries only HTTPS trackers, so the peers then go
+  directly, and the torrent's Info says so. Secure DNS (§9.3) looks up the trackers' names.
+  Peers that take only encrypted connections can't be reached yet. The Peers tab says "Peers that take only
+  encrypted connections are left out" under the list.
+- **Failures** name the cause: "No peers found yet" (it keeps looking, so not a failure while it runs), "The torrent
+  file is damaged", "Not enough space on the disk: 3.8 GB needed, 1.2 GB free" (checked before it starts), "The port
+  is blocked: only peers that reach out are used".
+- Kept in the download's record (`state.json`) as any download: the torrent's info, the files chosen, and the
+  fastresume data in the download's `.hdparts` folder until it finishes.
+
+Part II adds the torrent windows' places (`torrent-add`, `torrent-details`). Part III: New Download for a torrent is a
+sheet, and the three tabs join the download's screen. Only on Wi-Fi (Settings ▸ Network) holds for torrents too, and
+sharing stops on mobile data.
 
 ## Part I §20 Unpacking archives (new)
 
-(written once the library is chosen: `docs/torrents-and-archives.md`)
+Settings ▸ Downloads (the desktop) and Settings ▸ Files (Android):
+
+| Id | Setting | Default |
+|---|---|---|
+| S27 | Unpack archives when they finish | Off |
+| S28 | Then the archive | Stays; or goes to the Trash |
+
+- On, a finished `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz` (`.tgz`), `.tar.bz2`, `.tar.xz` or `.tar.zst` is unpacked
+  into a folder beside it with its name ("Photos.zip" into "Photos"; "Photos 2" when that is taken). An archive
+  that holds a single folder at its top doesn't get a second one around it. The row says "Unpacking 45%", then
+  "Finished · unpacked into Photos" with **Show in Finder** (Show in Folder) showing that folder. A torrent's archives
+  are unpacked the same way, once the torrent finishes downloading.
+- Any finished archive can also be unpacked by hand: the download's context menu (and Android's long-press actions)
+  has **Unpack**, whatever S27 is.
+- Split archives (`.7z.001`, `.z01`, `.part1.rar`) are unpacked from their first part once all the parts in the same
+  folder are finished. Until then the row says "Waiting for parts 3 and 4".
+- **Passwords.** An archive that asks for one shows "Photos.zip needs a password" with a field, **Skip** (it stays
+  packed) and **Unpack** (the default). A wrong one says "Wrong password" and asks again, at most three times. The
+  password is kept only for that archive while the app runs.
+- **Safety.** Nothing in an archive can write outside its folder (absolute paths, `..`, drive letters and Windows
+  streams are left out). Links inside it aren't made. Unpacking stops when the unpacked size would pass the free space
+  on the disk, less 1 GB. It also stops when it passes 100 times the archive's size and more than 10 GB, or 100,000
+  entries ("Unpacking stopped: Photos.zip would unpack to more than 10 GB"). What was unpacked is then removed. Every
+  file unpacked gets the download's mark as from the internet (Part II §10), as the archive has.
+- **Failures** leave the archive as it was and name the cause: "Photos.zip is damaged", "Photos.rar uses a kind of
+  compression Herb's DM can't read", "Not enough space to unpack Photos.zip". S28 then keeps the archive, whatever it is
+  set to.
+- S28's Trash is the app's own on Android (§10 of Part III) and the system's on the desktop, so the archive can be put
+  back.
 
 ## Part I §9.3 Secure DNS (new)
 
