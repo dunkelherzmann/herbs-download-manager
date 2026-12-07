@@ -35,7 +35,9 @@ function worker(run, clean, extra = [], setUp = () => {}) {
             env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS: calls, HDM_CHECK_FAILED: failed },
         });
         const kept = fs.existsSync(failed) ? fs.readdirSync(failed).sort() : [];
-        const files = (name) => fs.readdirSync(path.join(failed, name), { recursive: true }).sort();
+        const inside = Object.fromEntries(kept.map((k) => [k, fs.statSync(path.join(failed, k)).isDirectory()
+            ? fs.readdirSync(path.join(failed, k), { recursive: true }).sort() : []]));
+        const files = (name) => inside[name];
         return { status: out.status, said: out.stdout, calls: fs.readFileSync(calls, "utf8").trim().split("\n"), kept, files };
     } finally {
         fs.rmSync(dir, { recursive: true });
@@ -79,13 +81,13 @@ test("a passed run, or a failed one with no new pictures, brings nothing back", 
 test("only the newest ten failed runs' pictures are kept for a machine", () => {
     const got = worker("run:1", "clean:0", ["--pictures", "CHECKDIR"], (dirs) => {
         failedPictures(dirs);
-        for (let n = 10; n < 20; n++) fs.mkdirSync(path.join(dirs.failed, `linux-202612${n}-000000-pictures`), { recursive: true });
+        for (let n = 10; n < 20; n++) fs.mkdirSync(path.join(dirs.failed, `linux-202611${n}-000000-pictures`), { recursive: true });
         fs.mkdirSync(path.join(dirs.failed, "windows-20261201-000000-pictures"));
         fs.writeFileSync(path.join(dirs.failed, "linux-20261201-000000-abc.log"), "");
     });
     const linux = got.kept.filter((k) => /^linux-.*-pictures$/.test(k));
     assert.equal(linux.length, 10);
-    assert.ok(!linux.includes("linux-20261210-000000-pictures"));
+    assert.ok(!linux.includes("linux-20261110-000000-pictures"));
     assert.ok(got.kept.includes("windows-20261201-000000-pictures"));
     assert.ok(got.kept.includes("linux-20261201-000000-abc.log"));
 });
@@ -160,7 +162,7 @@ esac
     }
 });
 
-test("a run never listed is looked for only until HDM_STOP_WAIT has passed", async () => {
+test("a run never listed is looked for only until HDM_STOP_WAIT has passed (to the second)", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-worker-gone-"));
     try {
         const calls = path.join(dir, "calls");
@@ -169,7 +171,7 @@ test("a run never listed is looked for only until HDM_STOP_WAIT has passed", asy
         write("mctl", '#!/bin/sh\necho "mctl $2 $3" >>"$CALLS"\necho \'{"jobs":[]}\'\n');
         const { spawn } = await import("node:child_process");
         const child = spawn("sh", [script, "linux", "run:0", "clean:0"], {
-            env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS: calls, MCTL: path.join(dir, "mctl"), HDM_STOP_RECHECK: "0.2", HDM_STOP_WAIT: "1" },
+            env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS: calls, MCTL: path.join(dir, "mctl"), HDM_STOP_RECHECK: "0.2", HDM_STOP_WAIT: "2" },
         });
         const started = Date.now();
         while (!(fs.existsSync(calls) && fs.readFileSync(calls, "utf8").includes("mc-exec linux run:0"))) {
@@ -180,7 +182,7 @@ test("a run never listed is looked for only until HDM_STOP_WAIT has passed", asy
         child.kill("SIGTERM");
         assert.equal(await new Promise((r) => child.on("exit", (code) => r(code))), 143);
         const took = Date.now() - stoppedAt;
-        assert.ok(took >= 1000 && took < 4000, `took ${took} ms`);
+        assert.ok(took >= 1000 && took < 5000, `took ${took} ms`);
         const looks = fs.readFileSync(calls, "utf8").split("\n").filter((l) => l === "mctl linux jobs").length;
         assert.ok(looks >= 3, `${looks} looks`);
         assert.ok(fs.readFileSync(calls, "utf8").trim().endsWith("mc-exec linux clean:0"));

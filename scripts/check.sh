@@ -163,7 +163,7 @@ DISK_NEED_GB=20
 DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 
 # Each run removes its folder when it ends, passed or failed (scripts/check-worker.sh, which keeps the check's exit
-# status). A run that was killed leaves it, so each run also first removes check folders over a day old (any
+# status), a failed run's new and diff pictures first copied to .build/check/failed/ (--pictures). A run that was killed leaves it, so each run also first removes check folders over a day old (any
 # branch's). A day leaves alone the checks other sessions are running now. A run killed inside `git worktree add`
 # leaves its entry locked ("initializing"), which prune keeps and the next add refuses, so the entry is unlocked first
 # (a Windows check failed at once on this, 2026-12-07). In the Linux VM the picture tests draw on lavapipe's Vulkan
@@ -178,7 +178,7 @@ if linux_down; then echo down >"$LOGS/linux.status"; else
     && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
     && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target && $CARGO_RUN" \
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
-    $ALONE \
+    $ALONE --pictures /tmp/$DIR \
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
 fi
 
@@ -198,7 +198,7 @@ if is_down windows; then echo down >"$LOGS/windows.status"; else
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
     & git worktree remove --force %TEMP%\\$DIR" \
-    $ALONE \
+    $ALONE --pictures "%TEMP%\\$DIR" \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 fi
 
