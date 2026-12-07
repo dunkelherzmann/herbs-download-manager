@@ -501,3 +501,24 @@ fn add_links_keeps_its_height_frame_after_frame() {
     assert_eq!(download_top(&h), first, "Add Links grew as frames went by");
     assert_eq!(h.state().0.windows[0].overflow(), 0.0, "its content ends inside the window");
 }
+
+#[test]
+fn add_links_fills_a_window_made_taller_at_once() {
+    // Its own window, too small for the list's least height, then roomy: the buttons reach the new bottom edge in the
+    // next frames, not bit by bit.
+    let w = world("taller");
+    let links = vec![w.server.url("/files/report.pdf")];
+    let mut h = Harness::builder()
+        .with_size(vec2(hdm_app::windows::add_links::SIZE.x, 300.0))
+        .with_os(common::OS)
+        .with_step_dt(0.1)
+        .with_context_setup(hdm_app::theme::install)
+        .build_eframe(|_| Alone(Open::new(Kind::AddLinks(hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone())))));
+    h.run_steps(5);
+    let tall = 700.0;
+    h.set_size(vec2(hdm_app::windows::add_links::SIZE.x, tall));
+    h.run_steps(2);
+    let bottom = h.query_all_by_label(t::DOWNLOAD).map(|n| n.rect().bottom() as f32).fold(f32::MIN, f32::max);
+    // The panel's margin is 16 below the buttons.
+    assert_eq!(bottom, tall - 16.0, "the buttons sit at the bottom edge two frames after the window grew");
+}

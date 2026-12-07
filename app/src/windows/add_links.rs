@@ -338,7 +338,8 @@ impl AddLinks {
         let mut widths = Vec::new();
         let mut header_band = egui::Rect::NOTHING;
         // A margin inside the frame keeps the rows' stripes within its border.
-        egui::Frame::new().stroke(egui::Stroke::new(1.0, palette.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
+        // The list as drawn, which a small window can leave taller than asked (the table keeps a least height).
+        let drawn_list = egui::Frame::new().stroke(egui::Stroke::new(1.0, palette.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
             ui.set_height(list_height);
             ui.style_mut().interaction.selectable_labels = false;
             // No lines down the list: each title gets a short one of its own, and one line runs under the titles.
@@ -423,7 +424,8 @@ impl AddLinks {
                 let y = header_band.bottom();
                 ui.painter().line_segment([egui::pos2(full.left() - 4.0, y), egui::pos2(full.right() + 4.0, y)], separator);
             }
-        });
+            ui.min_rect().height()
+        }).inner;
         if let Some(column) = clicked {
             self.sort_by(column);
         }
@@ -469,7 +471,7 @@ impl AddLinks {
                 });
             });
         });
-        self.around_list = Some(ui.min_rect().bottom() - list_top - list_height);
+        self.around_list = Some(ui.min_rect().bottom() - list_top - drawn_list);
         if action.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
             action = self.submit(true);
         }
