@@ -478,14 +478,14 @@ Settings has a Scheduler group:
 | Q6 | Retry up to … times | 3 | 1–10 |
 | Q7 | Wait between retries | 5 minutes | 1, 2, 5, 10, 15, 30 or 60 minutes |
 
-- When the queue is done (§11.1) and Q5 is on, the downloads that failed **for a reason that may pass** wait Q7, then
-  go back in the queue in the order they were added and run as any waiting download, while fewer than Q6 retries have
-  been made. Each time is a round. A reason that may pass: the network (no connection, a name that didn't resolve, a
-  dropped or refused connection, a timeout) or a busy server (408, 429, 500, 502, 503, 504), for a file or for a
-  stream's playlist or piece. Not one that won't: a missing file (404, 410), a refusal (401, 403, a sign-in asked for,
-  §9.1), any other answer (501…), *File changed on the server*, a checksum that doesn't match, a full disk, a name the
-  system refuses, or a stop by the user. With several sources, the reason shown decides (a file's last, a stream's
-  link's).
+- When the queue is done (§11.1) and Q5 is on, the downloads that failed while it was on **for a reason that may
+  pass** wait Q7, then go back in the queue in the order they were added and run as any waiting download, while fewer
+  than Q6 retries have been made. Each time is a round. A reason that may pass: the network (no connection, a name
+  that didn't resolve, a dropped or refused connection, a timeout) or a busy server (408, 429, 500, 502, 503, 504),
+  for a file or for a stream's playlist or piece. Not one that won't: a missing file (404, 410), a refusal (401, 403,
+  a sign-in asked for, §9.1), any other answer (501…), *File changed on the server*, a checksum that doesn't match, a
+  full disk, a name the system refuses, or a stop by the user. With several sources, the reason shown decides (a
+  file's last, a stream's link's).
 - Each round is the queue's own: S6 (retries per source) still applies inside every attempt, and a round is counted
   per download, so one added after round 1 starts at round 1.
 - While waiting, the queue's status says "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12" (a failure that

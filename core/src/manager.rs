@@ -1002,8 +1002,10 @@ impl Manager {
             self.edit_state(id, |s| s.url = new);
         }
         if let Some(may_pass) = rounds {
+            // Only while Q5 is on: a failure from when it was off gets no rounds once it's turned on.
+            let on = self.inner.settings.lock().unwrap().schedule.retry.on;
             let mut q = self.inner.queue.lock().unwrap();
-            let changed = if may_pass {
+            let changed = if may_pass && on {
                 q.retry.entry(id).or_default().due = None;
                 true
             } else {
@@ -1551,7 +1553,8 @@ impl Manager {
             let mut q = self.inner.queue.lock().unwrap();
             let waiting = retry::next(&q.retry).is_some();
             retry::end(&mut q.retry);
-            if waiting && q.running {
+            // Done now only if nothing runs or waits; otherwise tick() makes it done once the queue is idle.
+            if waiting && q.running && self.idle() {
                 q.done = true;
             }
             q.clone()
@@ -1727,10 +1730,7 @@ impl Manager {
             self.save();
             self.pump();
         }
-        let idle = {
-            let slots = self.inner.slots.lock().unwrap();
-            !slots.iter().any(|s| s.running.is_some() || s.entry.status == Status::Waiting)
-        };
+        let idle = self.idle();
         let mut q = self.inner.queue.lock().unwrap();
         if !q.running || q.quitting {
             q.busy = false;
@@ -1806,10 +1806,15 @@ impl Manager {
         (!parts.is_empty()).then(|| parts.join(", "))
     }
 
+    /// Nothing runs or waits in the queue.
+    fn idle(&self) -> bool {
+        !self.inner.slots.lock().unwrap().iter().any(|s| s.running.is_some() || s.entry.status == Status::Waiting)
+    }
+
     /// While a round of retries is due (§11.2): "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12".
     fn retry_text(&self) -> Option<String> {
         let q = self.inner.queue.lock().unwrap();
-        let (due, number) = retry::next(&q.retry).filter(|_| q.running)?;
+        let (due, number) = retry::next(&q.retry).filter(|_| q.running && self.idle())?;
         let to_retry = q.retry.values().filter(|r| r.due.is_some()).count();
         let failed = self.inner.slots.lock().unwrap().iter().filter(|s| matches!(s.entry.status, Status::Failed(_))).count();
         let times = self.inner.settings.lock().unwrap().schedule.retry.times;

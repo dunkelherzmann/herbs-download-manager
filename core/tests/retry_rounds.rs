@@ -265,6 +265,74 @@ fn with_q5_off_a_failed_download_gets_no_round() {
 }
 
 #[test]
+fn a_failure_while_q5_was_off_gets_no_round_once_it_is_on() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    busy(&s, "/old.bin");
+    busy(&s, "/new.bin");
+    let dir = folder("q5-off-then-on");
+    let m = open(&dir, 3, 5);
+    let mut settings = m.settings();
+    settings.schedule.retry.on = false;
+    m.set_settings(settings.clone());
+    let old = add(&m, &dir, s.url("/old.bin"));
+    m.start_queue();
+    wait_until("it failed with Q5 off", || failed(&m, old));
+    look(&m, 1);
+    settings.schedule.retry.on = true;
+    m.set_settings(settings);
+    let new = add(&m, &dir, s.url("/new.bin"));
+    wait_until("the new one failed with Q5 on", || failed(&m, new));
+    look(&m, 1);
+    assert!(status_text(&m, new).starts_with("Failed · retry 1 of 3 in "), "{}", status_text(&m, new));
+    assert!(status_text(&m, old).starts_with("Failed (503"), "{}", status_text(&m, old));
+}
+
+/// A round is due, and a download added since runs slowly: the list, the server, and the new download's id.
+fn due_beside_a_running_one(name: &str) -> (common::Scratch, Manager, MockServer, tokio::runtime::Runtime, u64) {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let (dir, m, _id) = one_due(name, &s, 3);
+    let mut slow = MockFile::new(pattern(100_000, 3));
+    slow.rate = Some(50_000);
+    s.put("/slow.bin", slow);
+    let running = add(&m, &dir, s.url("/slow.bin"));
+    wait_until("the new download is under way", || status(&m, running) == Status::Downloading);
+    (dir, m, s, rt, running)
+}
+
+#[test]
+fn stop_retrying_while_another_download_runs_waits_for_it_before_q4() {
+    for name in ["stop-retrying-busy", "q5-off-busy"] {
+        let (_dir, m, _s, _rt, running) = due_beside_a_running_one(name);
+        if name == "stop-retrying-busy" {
+            m.stop_retrying();
+        } else {
+            let mut settings = m.settings();
+            settings.schedule.retry.on = false;
+            m.set_settings(settings);
+        }
+        look(&m, 1);
+        assert_eq!(m.take_queue_done(), None, "{name}: Q4 waits for the running download");
+        wait_until("the running download finished", || status(&m, running) == Status::Finished);
+        look(&m, 1);
+        assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "{name}: then the queue is done");
+    }
+}
+
+#[test]
+fn the_queue_says_done_only_when_nothing_runs() {
+    let (_dir, m, _s, _rt, running) = due_beside_a_running_one("text-busy");
+    look(&m, 1);
+    let footer = m.queue_text().unwrap_or_default();
+    assert!(!footer.starts_with("Queue done"), "{footer}");
+    wait_until("the running download finished", || status(&m, running) == Status::Finished);
+    look(&m, 1);
+    let footer = m.queue_text().unwrap_or_default();
+    assert!(footer.starts_with("Queue done · 1 failed, 1 to retry · retry 1 of 3 in "), "{footer}");
+}
+
+#[test]
 fn a_round_kept_from_before_q5_was_turned_off_ends() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();
