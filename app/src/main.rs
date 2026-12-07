@@ -116,6 +116,10 @@ fn main() -> eframe::Result {
         }
     };
     hdm_app::crash::install(data_dir.join("crashes"));
+    if hdm_app::text::FOLLOW_LANGUAGE {
+        let system: Vec<String> = sys_locale::get_locales().collect();
+        hd_core::language::set(&data_dir, &hd_core::language::choose(&data_dir, None, &system));
+    }
     // §9.2: the system's proxy for each address, set before the Manager makes its client.
     hdm_app::proxy::install(hdm_app::proxy::test_pac(&args, test_copy));
     let manager = match Manager::open_forgetting_sign_ins(&data_dir) {

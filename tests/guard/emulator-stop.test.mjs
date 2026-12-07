@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { basename, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -23,6 +23,10 @@ function exe(path, body) {
 }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// What a call of emulator.sh may take, and how long to wait for the stand-in. A loaded Mac (load average 40) took 27 s
+// for a stop that takes 3 s when idle, so the limits have headroom; the waits that prove a fault are the script's own.
+const LIMIT = 120000;
+const until = async (ok) => { for (const end = Date.now() + LIMIT; !ok() && Date.now() < end;) await sleep(100); };
 
 // A scratch copy of the scripts with an SDK of stand-ins where env.sh looks on this system. The emulator stand-in
 // writes its pid to `state` and stays until stopped; while `listed` exists adb lists emulator-5554. Like the real one,
@@ -30,6 +34,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // adb's list at once but takes a while (here 3 s, on the Mac about 2 minutes) to exit; adb logs every call.
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), 'emulator-stop-'));
+  // An AVD name of its own: emulator.sh finds the emulator by its process (pgrep -f "-avd NAME"), so copies of these
+  // tests running at once (two checkouts' check.sh) would otherwise each wait for the others' stand-ins.
+  const avd = `hdm-stop-${basename(dir).replace(/[^A-Za-z0-9]/g, '')}`;
   const repo = join(dir, 'repo');
   mkdirSync(join(repo, 'android'), { recursive: true });
   cpSync(join(ROOT, 'android/scripts'), join(repo, 'android/scripts'), { recursive: true });
@@ -48,8 +55,8 @@ function scratch() {
     `up() { [ -f '${listed}' ] && kill -0 "$(cat '${state}')" 2>/dev/null; }`,
     'case "$*" in',
     `  devices) echo 'List of devices attached'; up && printf 'emulator-5554\\tdevice\\n'; exit 0;;`,
-    '  "emu avd name") up && echo hdm-stop-test && echo OK;;',
-    `  "shell sync") [ -f '${hang}' ] && exec sleep 300;;`,
+    `  "emu avd name") up && echo ${avd} && echo OK;;`,
+    `  "shell sync") [ -f '${hang}' ] && exec /bin/sleep 300;;`,
     `  "emu kill") up && rm -f '${listed}' && kill "$(cat '${state}')";;`,
     '  "shell getprop sys.boot_completed") up && echo 1;;',
     '  "shell getprop ro.build.version.release") echo 16;;',
@@ -63,9 +70,9 @@ if not os.environ.get("STANDIN_UNLISTED"): open(sys.argv[2], "w").close()
 signal.signal(signal.SIGTERM, lambda *a: (time.sleep(3), sys.exit(0)))
 time.sleep(300)`;
   // `emulator -list-avds` (emulator.sh's AVD check) only lists, as the real one does.
-  exe(join(sdk, 'emulator/emulator'), `[ "$1" = -list-avds ] && { echo hdm-stop-test; exit 0; }\necho x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test "$@"`);
-  exe(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), 'echo hdm-stop-test');
-  const env = { HOME: home, HDM_AVD: 'hdm-stop-test', PATH: `/usr/bin:/bin:/usr/sbin:/sbin`, XDG_CACHE_HOME: join(home, '.cache') };
+  exe(join(sdk, 'emulator/emulator'), `[ "$1" = -list-avds ] && { echo ${avd}; exit 0; }\necho x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd ${avd} "$@"`);
+  exe(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), `echo ${avd}`);
+  const env = { HOME: home, HDM_AVD: avd, PATH: `/usr/bin:/bin:/usr/sbin:/sbin`, XDG_CACHE_HOME: join(home, '.cache') };
   const pid = () => (existsSync(state) ? Number(readFileSync(state, 'utf8').trim()) : 0);
   const adbCalls = () => (existsSync(calls) ? readFileSync(calls, 'utf8') : '');
   const done = () => { const p = pid(); if (p && alive(p)) process.kill(p, 'SIGKILL'); rmSync(dir, { recursive: true, force: true }); };
@@ -76,10 +83,10 @@ time.sleep(300)`;
 test('emulator.sh stop flushes the phone\'s disk (adb shell sync) before it shuts the emulator down', { skip }, async () => {
   const s = scratch();
   try {
-    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(start.status, 0, start.stdout + start.stderr);
     assert.ok(alive(s.pid()), 'the emulator stand-in runs');
-    const stop = spawnSync('sh', ['android/scripts/emulator.sh', 'stop'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 60000 });
+    const stop = spawnSync('sh', ['android/scripts/emulator.sh', 'stop'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(stop.status, 0, stop.stdout + stop.stderr);
     assert.doesNotMatch(stop.stdout + stop.stderr, /Terminated/, 'the stop says nothing when all is well');
     const calls = s.adbCalls().split('\n');
@@ -102,7 +109,7 @@ test('a run killed outright (SIGKILL to its process group) leaves the emulator r
     let out = '';
     run.stdout.on('data', (d) => { out += d; });
     run.stderr.on('data', (d) => { out += d; });
-    for (let i = 0; i < 150 && !out.includes('READY'); i++) await sleep(100);
+    await until(() => out.includes('READY'));
     assert.match(out, /READY/, out);
     const emulator = s.pid();
     assert.ok(alive(emulator), 'the emulator stand-in runs');
@@ -118,14 +125,14 @@ test('a run killed outright (SIGKILL to its process group) leaves the emulator r
 test('a start while the last emulator is still exiting (stopped elsewhere) waits for it, not booting a second copy', { skip }, async () => {
   const s = scratch();
   try {
-    const first = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    const first = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(first.status, 0, first.stdout + first.stderr);
     const old = s.pid();
     // Stopped as the crew's guard stops it: flushed, then emu kill, without waiting for it to exit.
     spawnSync('adb', ['shell', 'sync'], { env: { ...s.env, PATH: `${dirname(s.adb)}:${s.env.PATH}` } });
     spawnSync('adb', ['emu', 'kill'], { env: { ...s.env, PATH: `${dirname(s.adb)}:${s.env.PATH}` } });
     assert.ok(alive(old), 'the stand-in is still exiting');
-    const again = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    const again = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(again.status, 0, again.stdout + again.stderr);
     assert.notEqual(s.pid(), old, 'a new emulator started');
     assert.ok(!alive(old), 'the new emulator started while the old one was still exiting');
@@ -140,10 +147,10 @@ test('a start while the emulator is still booting (its run was killed during the
     // Booting: its process runs, adb doesn't list it yet.
     const booting = spawn(join(s.sdk, 'emulator/emulator'), [], { env: { ...s.env, STANDIN_UNLISTED: '1' }, detached: true, stdio: 'ignore' });
     booting.unref();
-    for (let i = 0; i < 50 && !s.pid(); i++) await sleep(100);
+    await until(() => s.pid());
     // adb lists it 3 s later (a process of its own: spawnSync below holds this one).
     spawn('sh', ['-c', `sleep 3; : > '${s.listed}'`], { detached: true, stdio: 'ignore' }).unref();
-    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(start.status, 0, start.stdout + start.stderr);
     assert.equal(s.count(), 1, 'a second emulator was started beside the booting one');
     assert.match(start.stdout, /ready/);
@@ -157,16 +164,16 @@ test('a running emulator started without env.sh\'s drawing arguments is stopped,
   // and 62 of BrowseTest's 67 tests lost window focus (2026-12-07).
   const s = scratch();
   try {
-    const first = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    const first = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(first.status, 0, first.stdout + first.stderr);
     const old = s.pid();
     const env = { ...s.env, HDM_EMU_ARGS: '-gpu host' };
-    const again = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: 60000 });
+    const again = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(again.status, 0, again.stdout + again.stderr);
     assert.equal(s.count(), 2, 'the emulator without -gpu host was reused');
     assert.ok(!alive(old), 'the old emulator still runs beside the new one');
     assert.match(s.adbCalls(), /shell sync[\s\S]*emu kill/, 'the old one was stopped without a flush');
-    const same = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: 30000 });
+    const same = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(same.status, 0, same.stdout + same.stderr);
     assert.equal(s.count(), 2, 'one started with -gpu host is reused as it is');
   } finally {
@@ -174,13 +181,17 @@ test('a running emulator started without env.sh\'s drawing arguments is stopped,
   }
 });
 
-test('emulator.sh stop still stops the emulator when the phone hangs in its flush (given 20 s)', { skip }, async () => {
+test('emulator.sh stop still stops the emulator when the phone hangs in its flush (given 20 ticks of a second)', { skip }, async () => {
   const s = scratch();
   try {
-    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(start.status, 0, start.stdout + start.stderr);
     writeFileSync(s.hang, '');
-    const stop = spawnSync('sh', ['android/scripts/emulator.sh', 'stop'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 60000 });
+    // The script's 20 one-second ticks of the flush's limit pass in 2 s: its sleep, found on PATH, waits a tenth.
+    const fast = join(s.sdk, '..', 'fastbin');
+    exe(join(fast, 'sleep'), `exec /bin/sleep "$(awk "BEGIN { print $1 / 10 }")"`);
+    const env = { ...s.env, PATH: `${fast}:${s.env.PATH}` };
+    const stop = spawnSync('sh', ['android/scripts/emulator.sh', 'stop'], { cwd: s.repo, env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(stop.status, 0, `stop hung on the flush: ${stop.error || ''}${stop.stdout}${stop.stderr}`);
     assert.match(s.adbCalls(), /emu kill/);
     await sleep(200);
@@ -197,7 +208,7 @@ test('with python but no python3 that can setsid (Windows\' Store stand-in), the
     exe(join(bin, 'python3'), 'exit 9');
     exe(join(bin, 'python'), `exec '${PY}' "$@"`);
     const env = { ...s.env, PATH: `${bin}:${s.env.PATH}` };
-    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: 30000 });
+    const start = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: LIMIT });
     assert.equal(start.status, 0, `${start.error || ''}${start.stdout}${start.stderr}`);
     assert.ok(alive(s.pid()), 'no emulator runs');
   } finally {

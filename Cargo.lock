@@ -2002,6 +2002,7 @@ dependencies = [
  "raw-window-handle",
  "reqwest",
  "rfd",
+ "sys-locale",
  "tokio",
  "windows",
  "windows-core",
