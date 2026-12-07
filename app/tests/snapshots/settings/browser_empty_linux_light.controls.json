@@ -1,0 +1,23 @@
+[
+{"role": "Tab", "label": "General", "x": 60.1, "y": 18.0, "w": 73.7, "h": 26.0},
+{"role": "Tab", "label": "Downloads", "x": 135.8, "y": 18.0, "w": 96.8, "h": 26.0},
+{"role": "Tab", "label": "Connections", "x": 234.6, "y": 18.0, "w": 106.8, "h": 26.0},
+{"role": "Tab", "label": "Queue", "x": 343.4, "y": 18.0, "w": 65.4, "h": 26.0},
+{"role": "Tab", "label": "Streamed Video", "x": 410.8, "y": 18.0, "w": 130.2, "h": 26.0},
+{"role": "Tab", "label": "Browser", "x": 543.0, "y": 18.0, "w": 76.9, "h": 26.0},
+{"role": "ComboBox", "label": "Take over downloads from", "x": 202.0, "y": 76.0, "w": 200.0, "h": 26.0},
+{"role": "Label", "label": "Take over downloads from:", "x": 21.0, "y": 80.8, "w": 173.0, "h": 16.5},
+{"role": "TextRun", "label": "Take over downloads from:", "x": 21.0, "y": 80.8, "w": 172.9, "h": 16.5},
+{"role": "Label", "label": "No sites yet: every site's downloads are taken over", "x": 206.0, "y": 118.0, "w": 324.1, "h": 16.5},
+{"role": "TextRun", "label": "No sites yet: every site's downloads are taken over", "x": 206.0, "y": 118.0, "w": 324.1, "h": 16.5},
+{"role": "Button", "label": "Add a site", "x": 202.0, "y": 272.0, "w": 28.9, "h": 26.0},
+{"role": "Button", "label": "Remove the selected site", "x": 232.9, "y": 272.0, "w": 28.9, "h": 26.0},
+{"role": "Label", "label": "example.com covers its subdomains; www. is ignored", "x": 271.9, "y": 278.2, "w": 278.9, "h": 13.5},
+{"role": "TextRun", "label": "example.com covers its subdomains; www. is ignored", "x": 271.9, "y": 278.2, "w": 278.9, "h": 13.5},
+{"role": "Button", "label": "Show Extension Folder", "x": 202.0, "y": 310.0, "w": 165.5, "h": 28.0},
+{"role": "Label", "label": "Browser extension:", "x": 72.0, "y": 314.8, "w": 122.0, "h": 16.5},
+{"role": "TextRun", "label": "Browser extension:", "x": 72.0, "y": 314.8, "w": 121.9, "h": 16.5},
+{"role": "Label", "label": "Chrome, Edge, Brave and Vivaldi load it unpacked;\u000aFirefox as a temporary add-on.", "x": 202.0, "y": 344.0, "w": 262.5, "h": 27.0},
+{"role": "TextRun", "label": "Chrome, Edge, Brave and Vivaldi load it unpacked;\u000a", "x": 202.0, "y": 344.0, "w": 262.5, "h": 13.5},
+{"role": "TextRun", "label": "Firefox as a temporary add-on.", "x": 202.0, "y": 357.5, "w": 160.8, "h": 13.5}
+]

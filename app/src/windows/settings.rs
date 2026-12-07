@@ -182,6 +182,11 @@ impl SettingsWindow {
     /// Returns how much taller its content is than the window (0 when it fits).
     pub fn ui(&mut self, ui: &mut Ui) -> f32 {
         self.login_answered();
+        // Software Update notes its checks (when, the ETag, a skipped version) while this window is open: take them,
+        // so the line shows the last check and a change here never writes an older record back. Only Check for
+        // updates is this window's.
+        let live = self.manager.settings().updates;
+        self.s.updates = hd_core::settings::Updates { check: self.s.updates.check, ..live };
         let before = self.s.clone();
         let top = ui.cursor().top();
         ui.horizontal(|ui| {

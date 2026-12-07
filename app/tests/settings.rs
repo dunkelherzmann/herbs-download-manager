@@ -246,6 +246,22 @@ fn check_now_is_handed_to_the_main_window_and_dimmed_while_it_checks() {
     h.get_by_label(t::CHECKING);
 }
 
+#[test]
+fn a_check_answered_while_settings_is_open_shows_and_is_kept_by_its_next_change() {
+    let m = manager("answered");
+    let mut h = alone(&m, Theme::Light);
+    h.get_by_label(t::NOT_CHECKED);
+    // The Software Update window notes its answer in the engine's settings while Settings is open.
+    let now = chrono::Utc::now().timestamp();
+    let updates = hd_core::settings::Updates { last_checked: Some(now), etag: Some("\"abc\"".into()), skipped: Some("0.2.40".into()), ..m.settings().updates };
+    m.set_settings(hd_core::settings::Settings { updates, ..m.settings() });
+    h.run_steps(2);
+    assert!(h.query_by_label(t::NOT_CHECKED).is_none(), "the line says when it was checked");
+    click(&mut h, t::NOTIFY);
+    let kept = m.settings().updates;
+    assert_eq!((kept.last_checked, kept.etag.as_deref(), kept.skipped.as_deref()), (Some(now), Some("\"abc\""), Some("0.2.40")));
+}
+
 /// The window as the main window holds it: Check Now asks the main window to check, and Settings stays open.
 struct Held {
     open: hdm_app::windows::Open,
