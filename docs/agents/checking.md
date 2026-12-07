@@ -12,7 +12,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (2026-11-20; it also exits 1 even for `true`).
 
 - GitHub Actions checks every pull request again (free since the repo went public, 2026-11-10;
-  `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and `cargo test --workspace` on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
+  `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and the tier's cargo tests (below) on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
   Its Linux check takes whichever is free first of the Linux worker (`linux`) and the Mac's arm64 Linux VM
   (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
   `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
@@ -20,6 +20,22 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   only when both are; `HDM_LINUX_HOST` (or no slot.py) keeps the one `linux` slot. In the VM the picture tests draw
   on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
   tests at once) crashed with SIGSEGV in 2 runs of 4 there.
+  check.sh runs in tiers (trial T6, 2026-12-07; `CHECK_TIER`, printed on its first line):
+  - `pr` (the default, each PR): the Mac in full; Linux and Windows build, run the unit tests and clippy, which still
+    builds the window tests. The unit tests are everything but the app's window and picture tests, the
+    `app/tests/*.rs` files that use egui_kittest (`Harness`, snapshots), sorted from the checkout at run time, so a new
+    test file sorts itself. Its Linux check asks for the VM first (`linux-vm|linux`).
+  - `gui` (once per merge batch, on the combined batch): only those window and picture tests on Linux and Windows;
+    the Mac and security print "skipped (gui tier)". Herb's AI Coding Setup's `merge-queue.py` and `pr-land.sh` run it.
+  - `full` (`CHECK_FULL=1`): everything on every machine, the Mac even for a docs-only branch. A pass with no machine
+    down records `refs/checks/full/<tree>` on origin ("full check recorded"); a merge with the same tree counts too.
+  Installs and releases need that record: `scripts/full-check-gate.sh` runs in `build-mac.sh --install`,
+  `build-linux.sh --install`, `package-windows.ps1` (not with `-Test`, nor on GitHub's runners) and
+  `release.sh --publish`. It passes when the commit, or its nearest first-parent ancestor with a full pass, differs
+  only in docs, designs, tracker fragments or top-level `.md` (not `THIRD-PARTY-NOTICES.md`), with no uncommitted
+  changes to tracked files; otherwise run `CHECK_FULL=1 scripts/check.sh` on main first. `HDM_INSTALL_UNCHECKED="reason"`
+  lets one install through and prints the reason. To go back to full checks on every PR, the setup's `pr-land.sh` has
+  one switch (`PLATFORM_TESTS_PER_LAND`), or run check.sh with `CHECK_FULL=1`.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
   To stop a check's jobs on a machine by hand, name them: `scripts/stop-check-jobs.py MACHINE --branch BRANCH` (that

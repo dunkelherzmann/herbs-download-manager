@@ -16,6 +16,13 @@ $version = if ($sh) { & $sh scripts/version.sh } else { $null }
 if (-not $version) { $version = (Get-Content version.txt -Raw -ErrorAction SilentlyContinue) }
 if (-not $version) { throw 'no version: scripts/version.sh gave nothing and version.txt is missing' }
 $version = $version.Trim()
+# The package goes on Herbert's machines: only a commit with a full check on all three machines
+# (scripts/full-check-gate.sh). A test copy's installer and the release workflow's build (release.sh checked it) don't ask.
+if (-not $Test -and $env:GITHUB_ACTIONS -ne 'true') {
+    if (-not $sh) { throw "no Git sh to run scripts/full-check-gate.sh" }
+    & $sh scripts/full-check-gate.sh
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 # Named parameters: given by position after -NoNewline, Windows PowerShell 5.1 took them the other way round and
 # wrote a file called after the version, so the app was built as 0.2.0.
 Set-Content -Path version.txt -Value $version -NoNewline
