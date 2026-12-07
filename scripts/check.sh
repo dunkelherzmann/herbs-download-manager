@@ -65,6 +65,9 @@ if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse "origin/$
     exit 2
 fi
 COMMIT="$(git -C "$ROOT" rev-parse --short HEAD)"
+# The commit and tree this run tests, kept for the record at the end: a commit made meanwhile isn't what was tested.
+SHA="$(git -C "$ROOT" rev-parse HEAD)"
+TREE="$(git -C "$ROOT" rev-parse "HEAD^{tree}")"
 # A full run is recorded for the commit's tree, so the Mac must test exactly that: no uncommitted tracked changes.
 if [ "$TIER" = full ] && [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
     echo "check.sh: uncommitted changes in $ROOT: a full check proves the commit, so commit or stash them first" >&2
@@ -238,14 +241,17 @@ done
 # A full pass on every machine, none down, is recorded on origin for installs and releases (scripts/full-check-gate.sh).
 # The record names the tree, so the merge of this commit into main, with the same tree, counts too.
 if [ "$TIER" = full ] && [ "$failed" = 0 ] && [ "$(cat "$LOGS"/*.status | sort -u)" = 0 ]; then
-    TREE="$(git -C "$ROOT" rev-parse "HEAD^{tree}")"
+  if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$SHA" ] || [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+    echo "warning: the checkout changed during the run (a commit or an edit), so the Mac may not have tested $COMMIT: no full check recorded" >&2
+  else
     # The same tree reached through another commit is recorded already: a push would be refused as not a fast-forward.
     if git -C "$ROOT" ls-remote --exit-code -q origin "refs/checks/full/$TREE" >/dev/null 2>&1; then
         echo "full check recorded: refs/checks/full/$TREE (already there)"
-    elif git -C "$ROOT" push -q origin "HEAD:refs/checks/full/$TREE"; then
+    elif git -C "$ROOT" push -q origin "$SHA:refs/checks/full/$TREE"; then
         echo "full check recorded: refs/checks/full/$TREE"
     else
         echo "warning: couldn't record the full check on origin; installs of this commit will ask for one" >&2
     fi
+  fi
 fi
 exit $failed

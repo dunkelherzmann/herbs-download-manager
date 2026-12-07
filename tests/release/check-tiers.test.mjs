@@ -184,6 +184,22 @@ test("full tier, the tree already recorded through another commit: said so, no w
     }
 });
 
+test("full tier, a commit made in the checkout during the run: nothing recorded, and it says why", () => {
+    const r = repo();
+    try {
+        write(path.join(r.repo, "app/scripts/build-mac.sh"),
+            '#!/bin/sh\nmkdir -p app/src && echo moved >>app/src/new.rs && git add app/src/new.rs && git -c user.name=t -c user.email=t@t commit -qm meanwhile\n');
+        git("-C", r.repo, "commit", "-qam", "a build that commits");
+        git("-C", r.repo, "push", "-q", "origin", "feat/x");
+        const c = check(r, { CHECK_FULL: "1" });
+        assert.equal(c.status, 0, c.out);
+        assert.match(c.out, /checkout changed during the run/);
+        assert.equal(r.refs(), "");
+    } finally {
+        r.remove();
+    }
+});
+
 test("an unknown tier stops before anything runs", () => {
     const r = repo();
     try {
