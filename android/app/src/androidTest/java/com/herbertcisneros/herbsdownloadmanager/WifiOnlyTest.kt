@@ -154,12 +154,11 @@ class WifiOnlyTest : Base() {
         val i = notificationSettingsIntent(ctx)
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, i.action)
         assertEquals(ctx.packageName, i.getStringExtra(Settings.EXTRA_APP_PACKAGE))
-        // On again: the row goes when Settings shows next.
+        // On again (back from Android's settings): the app comes back on Settings, and the row has gone.
         Background.notificationsOn = { true }
         relaunch()
-        openSettings()
-        waitFor("Notifications")
-        assertFalse(rule.exists("Notifications are off"))
+        waitFor("Only on Wi-Fi")
+        waitUntil { !rule.exists("Notifications are off") }
     }
 
     private fun openSettings() {
