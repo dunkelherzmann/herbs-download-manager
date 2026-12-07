@@ -8,7 +8,7 @@
   "desktop.download.finishedWhy": "La descarga ha terminado",
   "desktop.download.close": "Cerrar",
   "desktop.download.close.hover": "Cierra esta ventana; la descarga sigue",
-  "desktop.download.left": "faltan {time}",
+  "desktop.download.left": "{time} para terminar",
   "desktop.download.dimmed": "{hover}. Atenuado: {why}",
   "desktop.download.info": "Datos",
   "desktop.download.connections": "Conexiones",
