@@ -224,7 +224,8 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         p.badge("P2", fx + 20 + tw("Open at login") + 24, ys["login"] + 12)
         p.badge("P3", fx + 20 + tw("Check for updates") + 22, ys["updates"] + 12)
         if tips and test:
-            tip_in(p, fx, ys["login"] + 24, "A test copy can't open at login", x, w, 400)
+            tip_in(p, fx, ys["login"] + 24, "Opens Herb's DM in the background when you log in. Dimmed: a test copy "
+                   "can't open at login", x, w, 400)
         elif tips and not checking:
             tip_in(p, fx, ys["login"] + 24, f"Opens Herb's DM in the background when you log in, with its icon "
                    f"{wd['where']}", x, w, 420)
@@ -251,7 +252,7 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
                                           button(p, fx + 200, yy - 1, "Forget", w=70)))
     elif page == "Queue":
         on = state != "retry-off"
-        row("Downloads at once:", lambda yy: popup(p, fx, yy, 70, "3"), key="once")
+        row("Simultaneous downloads:", lambda yy: popup(p, fx, yy, 70, "3"), key="once")
         head("Scheduler")
         row("", lambda yy: (checkbox(p, fx, yy + 5, False, "Start the queue at"), field(p, fx + 150, yy, 64, "01:00")))
         row("", lambda yy: (checkbox(p, fx, yy + 5, False, "Stop the queue at"), field(p, fx + 150, yy, 64, "07:00")))
@@ -331,7 +332,7 @@ def settings_body(c, page, sites, tips, badges, h, system, state):
         p.badge("P5", fx + 200, ys["from"])
         p.badge("P5", fx + lw, ys["list"])
         if tips and only:
-            tip_in(p, fx + 28, ys["pm"] + 26, "Select a site first", x, w, 400)
+            tip_in(p, fx + 28, ys["pm"] + 26, "Remove the selected site. Dimmed: select a site first", x, w, 400)
         elif tips and sites in ("typing", "invalid"):
             pass
         elif tips and sites == "list":
@@ -357,8 +358,8 @@ def settings_pages(c):
         y = pad + rw * (rowh[0] + head + pad)
         changed = {"General": "new: Open at login, Updates; two rows from Downloads",
                    "Downloads": "four of today's six rows",
-                   "Connections": "today's, without Downloads at once",
-                   "Queue": "Downloads at once, Scheduler, new: Failed downloads",
+                   "Connections": "today's, without Simultaneous downloads",
+                   "Queue": "Simultaneous downloads, Scheduler, new: Failed downloads",
                    "Streamed Video": "today's three rows",
                    "Browser": "new: the sites list; the extension folder as today"}[page]
         p.t(x + 12, y + 14, f"{i + 1}. {page}", 14, bold=True)
@@ -407,7 +408,7 @@ def update_window(p, x, y, kind="replace", system="mac"):
     icon(p, cx - 32, top + 16, 64)
     p.t(cx, top + 104, "Herb's DM 0.2.40 is available", 15, anchor="middle", bold=True)
     text = {"replace": "You have 0.2.31.",
-            "flatpak": "You have 0.2.31. The checked .flatpak is saved to Downloads.",
+            "flatpak": "You have 0.2.31. Download saves the checked .flatpak to Downloads.",
             "portable": "You have 0.2.31. Download it from its release page on GitHub."}[kind]
     yy = top + 126
     for ln in wrap(text, 12.5, UW - 70):
@@ -492,10 +493,11 @@ def progress_window(p, x, y, state="downloading", system="mac"):
 
 def update_progress(c):
     """The window while it works, and the same window when the downloaded file's SHA-256 doesn't match."""
-    p = Pic(2 * UW + 60, PH + 40, c)
+    p = Pic(3 * UW + 80, PH + 40, c)
     top, yb = progress_window(p, 20, 20)
     tip_in(p, 20 + UW - 100, 0, "Cancel: stop updating; this copy stays as it is (Esc)", 20, UW, 420, above=yb)
-    x2 = 40 + UW
+    progress_window(p, 40 + UW, 20, "checking")
+    x2 = 60 + 2 * UW
     top2, _ = progress_window(p, x2, 20, "checking")
     modal(p, x2, top2, UW, 20 + PH, "The update couldn't be checked",
           ["The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was thrown away and this "
@@ -524,7 +526,7 @@ def update_cant_replace(c):
             ("Herb's DM 0.2.40 was downloaded and checked",
              "Open it from Downloads to install it over this copy.", "mac"),
             ("Herb's DM 0.2.40 was downloaded and checked",
-             "Move Herb's DM to Applications, open it from there, then update again.", "mac")]):
+             "Move the checked 0.2.40 from Downloads to Applications, in place of this copy, and open it.", "mac")]):
         x = 20 + i * (UW + 20)
         top, _ = progress_window(p, x, 20, "replacing")
         _, places = modal(p, x, top, UW, 20 + PH, title, [text], [("OK", ""), (WORDS[system]["folder"], "default")],

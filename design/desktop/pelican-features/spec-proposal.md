@@ -29,7 +29,8 @@ Settings ▸ Queue gains a **Failed downloads** group under the Scheduler:
   a checksum that doesn't match, a full disk, a name the system refuses, or a stop by the user.
 - Each round is the queue's own: S6 (retries per source) still applies inside every attempt, and a round is counted
   per download, so one added after round 1 starts at round 1.
-- While waiting, the footer says "Queue done · 2 failed · retry 2 of 3 in 4:12", with **Retry Now** (start the round
+- While waiting, the footer says "Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12" (a failure
+  that won't pass is counted, not retried), with **Retry Now** (start the round
   at once) and **Stop Retrying** (no more rounds; the failed stay failed). A failed download's status reads "Failed · retry 2
   of 3 in 4:12". A download the user resumes, restarts or deletes leaves the rounds; Stop Queue and Stop All stop them
   too.
@@ -67,13 +68,13 @@ Part III gets: "FTP links (§17) download as on the desktop."
 
 ---
 
-## Part II §9 Settings in pages (changed)
+## Part II §9 Settings in pages (changed; to approve by name: it changes the approved one-window layout)
 
 With three new groups Settings no longer fits one column without scrolling, so it gets a segmented row of pages, as
 the Download window has (`settings-pages`): **General** (Open at login, Show a notification, Watch the clipboard,
-Check for updates) · **Downloads** · **Connections** · **Queue** (Downloads at once, the Scheduler, Failed downloads)
+Check for updates) · **Downloads** · **Connections** · **Queue** (Simultaneous downloads, the Scheduler, Failed downloads)
 · **Streamed Video** · **Browser** (Take over downloads from, the extension folder). Show a notification and Watch the
-clipboard move from Downloads to General, Downloads at once from Connections to Queue; every other row stays under
+clipboard move from Downloads to General, Simultaneous downloads from Connections to Queue; every other row stays under
 its old group's name. The window is as tall as the page shown, and the last page shown is remembered.
 
 ## Part II §13.1 Which sites are taken over (new)
@@ -158,6 +159,6 @@ Settings ▸ General:
   only for an all-users install), and a portable `.exe` is swapped; the portable Linux binary is swapped once its archive is published.
 - **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy in
   a folder the user can't write: the checked file goes to Downloads and the alert "Herb's DM 0.2.40 was downloaded and
-  checked" says what to do ("Open it from Downloads to install it over this copy.", "Move Herb's DM to
-  Applications, open it from there, then update again."), with **Show in Finder** (Show in Folder).
+  checked" says what to do ("Open it from Downloads to install it over this copy.", "Move the checked 0.2.40 from
+  Downloads to Applications, in place of this copy, and open it."), with **Show in Finder** (Show in Folder).
 - Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).
