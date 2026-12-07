@@ -856,7 +856,8 @@ Closing the window (its close button, Close Window, Hide Herb's DM) leaves the a
 the Mac in the Dock, on Windows in the notification area, where a click on its icon brings the window back and a
 right-click offers Show and Quit, on Linux in the status area (a StatusNotifierItem, which GNOME shows through its
 AppIndicator extension and KDE itself), where a click on its icon or Show Herb's Download Manager brings the window
-back and Quit Herb's DM quits. Anything that needs the window meanwhile (Add Links from Monitor the clipboard, a
+back and Quit Herb's DM quits; where nothing shows that icon (GNOME without the extension), the window is minimized
+instead, so the dock still shows the app. Anything that needs the window meanwhile (Add Links from Monitor the clipboard, a
 name-in-use question, a sign-in prompt) brings it back first. Opening the app again while it runs brings its window back; only one copy runs at a
 time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
 width and the list's columns and sort are remembered.
