@@ -186,7 +186,7 @@ for m in security mac linux windows; do
         # The next run overwrites $m.log: a copy of a failed one is kept under failed/ (the newest ten a machine).
         kept="$(sh "$ROOT/scripts/keep-failed-log.sh" "$LOGS/$m.log" "$m" "$COMMIT")" || kept="$LOGS/$m.log"
         echo "$m: FAILED ($COMMIT)$on, see $kept"
-        grep -E "disk low on|panicked|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
+        grep -E "disk low on|panicked|didn't start|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
     fi
 done
 exit $failed
