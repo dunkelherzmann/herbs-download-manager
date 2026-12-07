@@ -230,6 +230,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
      */
     private fun applyWifiRule() {
         synchronized(this) {
+            // A network callback under way as the list was let go: its core may be closed already.
+            if (closed) return
             if (heldForWifi) {
                 if (heldBack.isEmpty() && !queueHeld) {
                     heldAt = synchronized(reading) { readings }
@@ -303,6 +305,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
      * network is themselves.
      */
     fun watchNetwork() {
+        unwatchNetwork()
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         fun check() {
             val default = cm.activeNetwork
@@ -328,7 +331,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         check()
     }
 
-    private var watching: List<ConnectivityManager.NetworkCallback> = emptyList()
+    @Volatile private var watching: List<ConnectivityManager.NetworkCallback> = emptyList()
 
     /** Stops following the network (Quit, or a test's new list): a let-go list mustn't hear of it any more. */
     private fun unwatchNetwork() {
