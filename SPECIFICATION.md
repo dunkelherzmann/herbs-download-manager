@@ -225,7 +225,7 @@ Each download has a view of its own (the desktop's Download window, Part II §6;
     Downloading, Idle, Retrying in 5 s, Failed: reason). Buttons **+** and **−** add or remove a connection now.
   - **Mirrors**: the sources list (§7.3), with **Add Mirror…** and **Remove**.
   - **Options**: connections for this download, speed limit for this download ("Limit to [500] [KB/s ▾]", applied
-    at once and remembered; the number takes one decimal, such as 1.5 MB/s, and is dimmed while the box is off;
+    at once, to connections already waiting under the old limit too, and remembered; the number takes one decimal, such as 1.5 MB/s, and is dimmed while the box is off;
     ticking the box with no number puts 500 in it; both are dimmed once the download has finished), checksum to verify at the end (algorithm MD5, SHA-1, SHA-256 or SHA-512, and the
     expected value; a pasted value picks its algorithm by its length). The whole file is checked before it gets its
     name; a mismatch fails the download ("The SHA-256 checksum doesn't match…") and keeps its data, so Restart fetches
