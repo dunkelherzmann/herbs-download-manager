@@ -15,11 +15,20 @@ use crate::{theme, widgets};
 /// The width the mockups draw, and the tallest page's height (Queue), so the window opened at any page fits it.
 pub const SIZE: egui::Vec2 = vec2(680.0, 560.0);
 const LABEL: f32 = 170.0;
+/// The window's least height, under every page's own.
+pub const MIN_HEIGHT: f32 = 120.0;
 const SUMMARY_COLUMN: f32 = 220.0;
 const TICK_COLUMN: f32 = 150.0;
 /// The sites list's box: its width and the height of the rows it shows without scrolling.
 const SITES_WIDTH: f32 = 340.0;
 const SITES_HEIGHT: f32 = 150.0;
+
+/// Every row's label on every page, for the one label column.
+const LABELS: &[&str] = &[
+    t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER,
+    t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::AT_ONCE, t::ON, t::WHEN_DONE, t::RETRY_UP_TO, t::RETRY_WAIT,
+    t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::EXTENSION,
+];
 
 const EXISTS: [(&str, WhenFileExists); 4] = [
     (t::EXISTS_ASK, WhenFileExists::Ask),
@@ -176,7 +185,7 @@ impl SettingsWindow {
     /// The window's size for the page shown: as tall as its content, never shorter than a page's least.
     pub fn size(&self) -> egui::Vec2 {
         let margins = 32.0;
-        vec2(SIZE.x, (self.content + margins).max(200.0).ceil())
+        vec2(SIZE.x, (self.content + margins).max(MIN_HEIGHT).ceil())
     }
 
     /// Returns how much taller its content is than the window (0 when it fits).
@@ -188,6 +197,11 @@ impl SettingsWindow {
         let live = self.manager.settings().updates;
         self.s.updates = hd_core::settings::Updates { check: self.s.updates.check, ..live };
         let before = self.s.clone();
+        // One label column for every page, as wide as the widest label on this system, so the controls never move
+        // sideways when the page changes.
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let widest = ui.fonts_mut(|f| LABELS.iter().map(|l| f.layout_no_wrap(l.to_string(), font.clone(), egui::Color32::WHITE).size().x).fold(LABEL, f32::max));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("settings label column"), widest.ceil()));
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
             ui.add_space(((ui.available_width() - page_row_width(ui)) / 2.0).max(0.0));
@@ -231,15 +245,14 @@ impl SettingsWindow {
         });
         ui.add_space(4.0);
         row(ui, t::UPDATES, |ui| {
-            ui.allocate_ui_with_layout(vec2(TICK_COLUMN + 30.0, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
-                ui.set_min_width(TICK_COLUMN + 30.0);
-                ui.add(widgets::Tick::new(&mut self.s.updates.check, t::CHECK_UPDATES)).on_hover_text(t::CHECK_UPDATES_HOVER);
-            });
+            ui.add(widgets::Tick::new(&mut self.s.updates.check, t::CHECK_UPDATES)).on_hover_text(t::CHECK_UPDATES_HOVER);
+            ui.add_space(4.0);
             let button = ui.add_enabled(!self.checking, egui::Button::new(t::CHECK_NOW).min_size(widgets::BUTTON_SIZE));
             if button.on_hover_text(t::CHECK_NOW_HOVER).on_disabled_hover_text(t::CHECK_NOW_HOVER).clicked() {
                 self.check_now = true;
             }
             if self.checking {
+                ui.add(egui::Spinner::new().size(ui.text_style_height(&egui::TextStyle::Body)));
                 widgets::dim(ui, t::CHECKING);
             }
         });
@@ -286,21 +299,28 @@ impl SettingsWindow {
         row(ui, t::SAVE_TO, |ui| {
             let folder = self.s.save_to.clone().map(PathBuf::from).unwrap_or_else(crate::downloads_folder);
             let text = crate::list::tilde(&folder, crate::list::home().as_deref());
-            // The buttons first, at the right; the folder takes what's left and is cut short, never drawn under them.
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::button(ui, t::USE_DOWNLOADS).on_hover_text(t::USE_DOWNLOADS_HOVER).clicked() {
-                    self.s.save_to = None;
-                }
-                if widgets::button(ui, t::CHOOSE).on_hover_text(t::CHOOSE_HOVER).clicked()
-                    && let Some(dir) = widgets::pick_folder(t::SAVE_TO.trim_end_matches(':'), &folder)
-                {
-                    self.s.save_to = Some(dir.display().to_string());
-                }
-                ui.add_space(8.0);
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(text).truncate()).on_hover_text(t::SAVE_TO_HOVER);
-                });
+            // The folder, then its buttons right after it; a long folder is cut short so the buttons always show.
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let button = |ui: &Ui, s: &str| {
+                let w = ui.painter().layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE).size().x + 2.0 * ui.spacing().button_padding.x;
+                w.max(widgets::BUTTON_SIZE.x)
+            };
+            let buttons = button(ui, t::CHOOSE) + button(ui, t::USE_DOWNLOADS) + 2.0 * ui.spacing().item_spacing.x + 8.0;
+            let wanted = ui.painter().layout_no_wrap(text.clone(), font.clone(), egui::Color32::WHITE).size().x.ceil();
+            let width = wanted.min((ui.available_width() - buttons).max(40.0));
+            ui.allocate_ui_with_layout(vec2(width, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_width(width);
+                ui.add(egui::Label::new(text).truncate()).on_hover_text(t::SAVE_TO_HOVER);
             });
+            ui.add_space(8.0);
+            if widgets::button(ui, t::CHOOSE).on_hover_text(t::CHOOSE_HOVER).clicked()
+                && let Some(dir) = widgets::pick_folder(t::SAVE_TO.trim_end_matches(':'), &folder)
+            {
+                self.s.save_to = Some(dir.display().to_string());
+            }
+            if widgets::button(ui, t::USE_DOWNLOADS).on_hover_text(t::USE_DOWNLOADS_HOVER).clicked() {
+                self.s.save_to = None;
+            }
         });
         row(ui, t::WHEN_EXISTS, |ui| {
             let mut i = EXISTS.iter().position(|(_, w)| *w == self.s.when_file_exists).unwrap_or(0);
@@ -507,8 +527,9 @@ impl SettingsWindow {
                 let rows = self.s.takeover.sites.len() + usize::from(self.editing.as_ref().is_some_and(|e| e.row >= self.s.takeover.sites.len()));
                 if rows == 0 {
                     let empty = if self.s.takeover.mode == TakeoverMode::Only { t::NO_SITES_ONLY } else { t::NO_SITES_ALL };
-                    ui.add_space(6.0);
-                    ui.add(egui::Label::new(RichText::new(empty).color(p.secondary)).wrap());
+                    let area = ui.available_rect_before_wrap();
+                    let text = egui::Rect::from_center_size(area.center(), vec2((area.width() - 40.0).min(240.0), area.height()));
+                    ui.put(text, egui::Label::new(RichText::new(empty).color(p.secondary)).wrap());
                 }
                 for i in 0..rows {
                     if let Some(editing) = self.editing.as_mut().filter(|e| e.row == i) {
@@ -523,6 +544,15 @@ impl SettingsWindow {
                             editing.focused = true;
                         }
                         finish = field.lost_focus();
+                        if bad {
+                            ui.painter().rect_stroke(field.rect.expand(1.0), 4.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
+                            ui.add_space(2.0);
+                            ui.horizontal(|ui| {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(t::NOT_A_SITE).size(11.0).color(p.danger));
+                            });
+                            ui.add_space(2.0);
+                        }
                         continue;
                     }
                     let site = self.s.takeover.sites[i].clone();
@@ -546,9 +576,6 @@ impl SettingsWindow {
         });
         if finish {
             self.finish_site();
-        }
-        if self.editing.as_ref().is_some_and(|e| !e.text.trim().is_empty() && !is_site(&e.text)) {
-            ui.label(RichText::new(t::NOT_A_SITE).size(11.0).color(p.danger));
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;

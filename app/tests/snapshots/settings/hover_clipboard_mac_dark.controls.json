@@ -15,7 +15,7 @@
 {"role": "Label", "label": "Clipboard:", "x": 132.5, "y": 145.0, "w": 57.5, "h": 16.0},
 {"role": "TextRun", "label": "Clipboard:", "x": 132.5, "y": 145.0, "w": 57.4, "h": 16.0},
 {"role": "Label", "label": "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)", "x": 205.0, "y": 175.0, "w": 295.8, "h": 48.0},
-{"role": "Button", "label": "Check Now", "x": 386.0, "y": 176.0, "w": 85.8, "h": 28.0},
+{"role": "Button", "label": "Check Now", "x": 333.9, "y": 176.0, "w": 85.8, "h": 28.0},
 {"role": "CheckBox", "label": "Check for updates", "x": 198.0, "y": 178.0, "w": 123.9, "h": 22.0},
 {"role": "Label", "label": "Updates:", "x": 139.0, "y": 181.0, "w": 51.0, "h": 16.0},
 {"role": "TextRun", "label": "Updates:", "x": 139.0, "y": 181.0, "w": 50.9, "h": 16.0},

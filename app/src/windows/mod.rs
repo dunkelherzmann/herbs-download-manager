@@ -100,7 +100,7 @@ impl Open {
             Kind::AddLinks(_) => egui::vec2(560.0, 320.0),
             Kind::Batch(_) => batch::SIZE * egui::vec2(0.8, 1.0),
             Kind::Download(_) => egui::vec2(560.0, 380.0),
-            Kind::Settings(_) => egui::vec2(480.0, 200.0),
+            Kind::Settings(_) => egui::vec2(480.0, settings::MIN_HEIGHT),
             Kind::About => about::SIZE,
         }
     }

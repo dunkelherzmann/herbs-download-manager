@@ -14,12 +14,12 @@
 {"role": "CheckBox", "label": "Monitor the clipboard for links", "x": 198.0, "y": 142.0, "w": 186.2, "h": 22.0},
 {"role": "Label", "label": "Clipboard:", "x": 132.5, "y": 145.0, "w": 57.5, "h": 16.0},
 {"role": "TextRun", "label": "Clipboard:", "x": 132.5, "y": 145.0, "w": 57.4, "h": 16.0},
-{"role": "Button", "label": "Check Now", "x": 386.0, "y": 176.0, "w": 85.8, "h": 28.0},
+{"role": "Button", "label": "Check Now", "x": 333.9, "y": 176.0, "w": 85.8, "h": 28.0},
 {"role": "CheckBox", "label": "Check for updates", "x": 198.0, "y": 178.0, "w": 123.9, "h": 22.0},
 {"role": "Label", "label": "Updates:", "x": 139.0, "y": 181.0, "w": 51.0, "h": 16.0},
 {"role": "TextRun", "label": "Updates:", "x": 139.0, "y": 181.0, "w": 50.9, "h": 16.0},
-{"role": "Label", "label": "Checking…", "x": 479.8, "y": 182.0, "w": 62.1, "h": 16.0},
-{"role": "TextRun", "label": "Checking…", "x": 479.8, "y": 182.0, "w": 62.1, "h": 16.0},
+{"role": "Label", "label": "Checking…", "x": 451.6, "y": 182.0, "w": 62.1, "h": 16.0},
+{"role": "TextRun", "label": "Checking…", "x": 451.6, "y": 182.0, "w": 62.1, "h": 16.0},
 {"role": "Label", "label": "Not checked yet", "x": 198.0, "y": 216.5, "w": 74.8, "h": 13.0},
 {"role": "TextRun", "label": "Not checked yet", "x": 198.0, "y": 216.5, "w": 74.8, "h": 13.0}
 ]

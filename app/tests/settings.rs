@@ -167,6 +167,46 @@ fn every_page_is_pictured_in_light_and_dark() {
     });
 }
 
+/// Points at a control and waits for its hover text.
+fn hover(h: &mut Harness<'_, Alone>, role: Option<Role>, label: &str) {
+    match role {
+        Some(role) => h.get_by_role_and_label(role, label).hover(),
+        None => h.get_by_label(label).hover(),
+    }
+    h.run_steps(4);
+}
+
+#[test]
+fn every_new_control_explains_itself_in_its_hover() {
+    let mut results = SnapshotResults::new();
+    let general: [(&str, Option<Role>, &str); 4] = [
+        ("hover_open_at_login", None, t::OPEN_AT_LOGIN),
+        ("hover_check_updates", None, t::CHECK_UPDATES),
+        ("hover_check_now", Some(Role::Button), t::CHECK_NOW),
+        ("hover_page_general", Some(Role::Tab), "General"),
+    ];
+    for (name, role, label) in general {
+        both(name, &mut results, Page::General, true, |h| hover(h, role, label));
+    }
+    both("hover_open_at_login_test_copy", &mut results, Page::General, false, |h| hover(h, None, t::OPEN_AT_LOGIN));
+    let queue: [(&str, Option<Role>, &str); 3] = [
+        ("hover_retry", None, t::RETRY_FAILED),
+        ("hover_retry_up_to_dimmed", Some(Role::ComboBox), t::RETRY_UP_TO.trim_end_matches(':')),
+        ("hover_wait_dimmed", Some(Role::ComboBox), t::RETRY_WAIT.trim_end_matches(':')),
+    ];
+    for (name, role, label) in queue {
+        both(name, &mut results, Page::Queue, true, |h| hover(h, role, label));
+    }
+    let browser: [(&str, Option<Role>, &str); 3] = [
+        ("hover_add_site", Some(Role::Button), t::ADD_SITE),
+        ("hover_remove_site_dimmed", Some(Role::Button), t::REMOVE_SITE),
+        ("hover_take_over", Some(Role::ComboBox), t::TAKE_OVER.trim_end_matches(':')),
+    ];
+    for (name, role, label) in browser {
+        both(name, &mut results, Page::Browser, true, |h| hover(h, role, label));
+    }
+}
+
 #[test]
 fn the_six_pages_are_in_their_row_and_each_shows_its_rows() {
     let m = manager("rows");
