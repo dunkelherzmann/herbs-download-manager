@@ -311,6 +311,9 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
             val default = cm.activeNetwork
             val all = cm.allNetworks.mapNotNull { n -> cm.getNetworkCapabilities(n)?.let { n to it } }
             vpnChanged(all.any { it.second.hasTransport(NetworkCapabilities.TRANSPORT_VPN) })
+            // No default network for a moment (Wi-Fi to mobile data, a reconnect): keep the last answer, else running
+            // downloads would pause and go on again, and one that can't resume would start over.
+            if (default == null) return
             networkChanged(onWifiNow(all.map { (n, c) ->
                 Net(n == default, c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
                     c.hasTransport(NetworkCapabilities.TRANSPORT_VPN), c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
