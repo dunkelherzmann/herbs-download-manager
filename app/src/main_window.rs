@@ -492,7 +492,8 @@ impl MainWindow {
         self.drops(ui);
     }
 
-    /// Files dragged over the window dim it and say "Drop links here"; dropped, their links open Add Links (§5.4).
+    /// Files dragged over the window dim it and say "Drop links here" ("Drop links to add them" while Add Links is
+    /// open); dropped, their links open Add Links (§5.4).
     /// egui sees only files, and on Wayland nothing: links and text from a browser come through each system's own
     /// code (`drop_target`), taken in `logic`.
     fn drops(&mut self, ui: &mut Ui) {
@@ -523,7 +524,10 @@ impl MainWindow {
             let arrow = card.center() - vec2(0.0, 22.0);
             painter.line_segment([arrow - vec2(0.0, 8.0), arrow + vec2(0.0, 8.0)], Stroke::new(1.8, accent));
             painter.line(vec![arrow + vec2(-5.0, 3.0), arrow + vec2(0.0, 8.0), arrow + vec2(5.0, 3.0)], Stroke::new(1.8, accent));
-            let words = egui::WidgetText::from(theme::bold(RichText::new(t::DROP_LINKS_HERE).size(22.0)))
+            // With Add Links open, what is dropped joins its list (§5.3).
+            let adding = self.windows.iter().any(|w| matches!(w.kind, Kind::AddLinks(_)));
+            let said = if adding { ta::DROP_LINKS } else { t::DROP_LINKS_HERE };
+            let words = egui::WidgetText::from(theme::bold(RichText::new(said).size(22.0)))
                 .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
             painter.galley(card.center() + vec2(-words.size().x / 2.0, 2.0), words, ui.visuals().strong_text_color());
         }

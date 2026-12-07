@@ -34,6 +34,7 @@ fn world(name: &str) -> World {
     let port = match name {
         "new" => Some(28311),
         "links" => Some(28312),
+        "drop" => Some(28313),
         _ => None,
     };
     let server = match port {
@@ -65,8 +66,12 @@ impl eframe::App for App {
 }
 
 fn main_window(w: &World) -> Harness<'static, App> {
+    main_window_with(w, Harness::builder())
+}
+
+fn main_window_with(w: &World, builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, App> {
     let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None);
-    let builder = Harness::builder()
+    let builder = builder
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
     let builder = builder.wgpu();
     let mut h = builder
@@ -255,6 +260,25 @@ fn add_links_checks_each_link_unticks_the_offline_one_and_adds_the_rest() {
     let mut names = rows_named(&w.manager);
     names.sort();
     assert_eq!(names, vec!["notes.txt", "report.pdf"]);
+}
+
+#[test]
+fn links_dragged_over_add_links_say_drop_links_to_add_them() {
+    let w = world("drop");
+    let links = vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt")];
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = main_window_with(&w, Harness::builder().with_theme(theme).with_pixels_per_point(2.0).with_render_cursor(false));
+        h.state_mut().0.add_links(links.clone());
+        wait(&mut h, "every link checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known != hdm_app::windows::add_links::Known::Checking)));
+        // A browser's links over the window: each system's drop target says so (`drops::set_hovering`); egui's own
+        // hovered files stand in for it here.
+        h.input_mut().hovered_files.push(egui::HoveredFile { path: None, mime: "text/uri-list".into() });
+        h.run_steps(3);
+        let name = format!("add/add_links_drop_{}_{suffix}", common::SYSTEM);
+        h.snapshot(&name);
+        results.extend(h.take_snapshot_results());
+    }
 }
 
 #[test]

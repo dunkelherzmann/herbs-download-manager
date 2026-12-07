@@ -1,0 +1,4 @@
+- [ ] **Links dropped on an unfinished row don't become its mirrors** (*found in design review* 2026-12-07, fix/open-with-and-drop). The spec (§2, Part II) and design/desktop/layout.md (`main-drop`) say links dragged over an unfinished download highlight only that row ("Drop to add as mirrors") and, dropped, become its mirrors (§7.1), with a note in the footer. The desktop has no code for it: a drop anywhere dims the whole window and opens Add Links. Fix: hit-test the drop point against the list's rows (each system's drop target has it), highlight the row and add the links as its mirrors, with pictures.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
