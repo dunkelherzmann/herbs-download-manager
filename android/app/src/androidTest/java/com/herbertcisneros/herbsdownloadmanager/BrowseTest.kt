@@ -61,6 +61,51 @@ class BrowseTest : Base() {
         }
     }
 
+    /**
+     * No test runs for good: past [limitMinutes] it fails with where the test and the main thread were and what was on
+     * screen. whatAPageFoundStaysWithItsTab once ran until mc-exec's hour and held the emulator, and the next run
+     * couldn't start (bugs.d/fix-addon-takeover.md, 2026-12-07). Outermost (order -10), so Base's @Before and @After
+     * count too.
+     */
+    @get:org.junit.Rule(order = -10) val limit = org.junit.rules.TestRule { base, description ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                var failure: Throwable? = null
+                val test = Thread({ try { base.evaluate() } catch (e: Throwable) { failure = e } }, "test ${description.methodName}")
+                test.start()
+                test.join(limitMinutes * 60_000)
+                if (test.isAlive) {
+                    val stuck = stacks(test, android.os.Looper.getMainLooper().thread)
+                    val screen = screenText()
+                    test.interrupt()
+                    throw AssertionError("${description.methodName} still running after $limitMinutes min.\n$stuck\non screen: $screen")
+                }
+                failure?.let { throw it }
+            }
+        }
+    }
+
+    private val limitMinutes = 10L
+
+    private fun stacks(vararg threads: Thread) = threads.joinToString("\n") { t ->
+        "${t.name} (${t.state}):\n" + t.stackTrace.take(40).joinToString("\n") { "  at $it" }
+    }
+
+    /** The texts and labels on screen (UiAutomator's dump), given up after 20 s: the app may be what hangs. */
+    private fun screenText(): String {
+        var text = "(no dump in 20 s)"
+        val dump = Thread {
+            text = runCatching {
+                val out = java.io.ByteArrayOutputStream()
+                androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).dumpWindowHierarchy(out)
+                Regex("""(?:text|content-desc)="([^"]+)"""").findAll(out.toString()).map { it.groupValues[1] }.toList().toString()
+            }.getOrElse { "(no dump: $it)" }
+        }
+        dump.start()
+        dump.join(20_000)
+        return text
+    }
+
     override fun beforeLaunch() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             Browser.reset()
@@ -550,13 +595,20 @@ class BrowseTest : Base() {
         val streamed = setOf("stream", "dash", "page-dash")
         // Its player starts when asked (android.js's hdm-play), every few seconds until the stream is listed.
         var asked = 0L
-        waitUntil(120) {
-            val tab = page.tabId
-            if (tab != null && System.currentTimeMillis() - asked > 5000) {
-                asked = System.currentTimeMillis()
-                kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", tab).put("mute", true), 10) }
+        var played: Any? = null
+        runCatching {
+            waitUntil(120) {
+                val tab = page.tabId
+                if (tab != null && System.currentTimeMillis() - asked > 5000) {
+                    asked = System.currentTimeMillis()
+                    played = kotlinx.coroutines.runBlocking { Gecko.ask(org.json.JSONObject().put("type", "hdm-play").put("tabId", tab).put("mute", true), 10) }
+                }
+                page.items.any { it.optString("kind") in streamed }
             }
-            page.items.any { it.optString("kind") in streamed }
+        }.onFailure {
+            throw AssertionError("no stream listed: at ${page.url} (loading ${page.loading}, tab ${page.tabId}), items " +
+                "${page.items.map { i -> "${i.optString("kind")} ${i.optString("url").take(60)}" }}, last play answer $played, " +
+                "players ${players()}; on screen ${screenText()}", it)
         }
         val item = page.items.first { it.optString("kind") in streamed }
         val answer = kotlinx.coroutines.runBlocking {
@@ -1122,7 +1174,8 @@ class BrowseTest : Base() {
         beforeOpen()
         open(vimeoGuide)
         runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
-            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
+            .onFailure { throw AssertionError("not listed: at ${page.url} (loading ${page.loading}, tab ${page.tabId}), items " +
+                "${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}, players ${players()}; on screen ${screenText()}", it) }
     }
 
     /**
@@ -1335,6 +1388,8 @@ class BrowseTest : Base() {
             if (runCatching { waitUntil(10) { askButtons().any { it.name == "mkv" } } }.isSuccess) break
             tries += "try $attempt: ${helperStates()}; "
         }
+        if (askButtons().none { it.name == "mkv" }) throw AssertionError("no formats in the helper's pop-up after 4 tries: $tries" +
+            "pop-up ${askButtons().map { it.name }}, why \"${askWhy()}\", players ${players()}; on screen ${screenText()}")
         assertTrue("the pop-up covers the helper's button: ${askButtons()}", !askCoversTheHelper())
         assertCancelAndHideInSight()
         return tries
@@ -1610,7 +1665,8 @@ class BrowseTest : Base() {
         open("https://digital.uoregon.edu/drupal/videos/vimeo")
         // "Building an earthquake-resilient society in Cascadia and beyond", 204 s.
         runCatching { waitUntil(90) { page.items.any { it.optString("kind") == "stream" && it.optDouble("seconds") == 204.0 } } }
-            .onFailure { throw AssertionError("not listed: ${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}", it) }
+            .onFailure { throw AssertionError("not listed: at ${page.url} (loading ${page.loading}, tab ${page.tabId}), items " +
+                "${page.items.map { "${it.optString("kind")} ${it.optDouble("seconds")} ${it.optString("url").take(60)}" }}, players ${players()}; on screen ${screenText()}", it) }
         foundSheet()
         // Its card says it's a stream, with its qualities to pick from (once the core has read its playlist).
         val card = hasTestTag("played:${page.title}") and hasAnyDescendant(hasText("3:24", substring = true))
@@ -1845,10 +1901,13 @@ class BrowseTest : Base() {
         waitUntil { Browser.shown != null && Browser.shown !== first }
         open(vimeoGuide)
         val second = page
-        waitUntil(90) { second.items.any { it.optString("kind") == "stream" } }
+        runCatching { waitUntil(90) { second.items.any { it.optString("kind") == "stream" } } }
+            .onFailure { throw AssertionError("no stream listed: at ${second.url} (loading ${second.loading}, tab ${second.tabId}), items " +
+                "${second.items.map { i -> "${i.optString("kind")} ${i.optString("url").take(60)}" }}; on screen ${screenText()}", it) }
         assertTrue("the Vimeo guide's tab lists only its own", flower(second) == null)
         foundSheet()
-        waitUntil(30) { shown(hasTestTag("played:${second.title}")) }
+        runCatching { waitUntil(30) { shown(hasTestTag("played:${second.title}")) } }
+            .onFailure { throw AssertionError("no card for ${second.title}; on screen ${screenText()}", it) }
         assertTrue(labels().none { rule.exists(it) })
         Espresso.pressBack()
         tabs()
