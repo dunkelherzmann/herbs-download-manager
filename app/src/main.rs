@@ -53,6 +53,40 @@ impl eframe::App for Shared {
 }
 
 const QUIT_WAIT: Duration = Duration::from_secs(5);
+/// How long a second launch waits for the copy holding the list to answer.
+const LOCK_WAIT: Duration = Duration::from_secs(30);
+
+/// A second launch's request to the copy that holds the list: bring its window back, unless it came `--background`.
+fn hand_over(data_dir: &std::path::Path, background: bool) {
+    if background {
+        return;
+    }
+    let show = hd_core::control::Request { command: "show".into(), ..Default::default() };
+    if !hd_core::control::send(data_dir, &show).is_ok_and(|a| a.ok) {
+        eprintln!("{}", fill(t::ANOTHER_COPY, &[("folder", &data_dir.display().to_string())]));
+    }
+}
+
+/// The message for what was set aside at the start, or `None` when nothing was.
+fn damaged_text(damaged: &[hd_core::settings::SetAside]) -> Option<(String, String)> {
+    if damaged.is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = damaged
+        .iter()
+        .map(|d| {
+            let what = match (d.file, d.from_backup) {
+                ("settings.json", true) => t::DAMAGED_SETTINGS_KEPT,
+                ("settings.json", false) => t::DAMAGED_SETTINGS_EMPTY,
+                (_, true) => t::DAMAGED_LIST_KEPT,
+                (_, false) => t::DAMAGED_LIST_EMPTY,
+            };
+            let file = d.moved_to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            format!("{what} {}", fill(t::DAMAGED_WHERE, &[("file", &file)]))
+        })
+        .collect();
+    Some((t::DAMAGED.to_string(), lines.join("\n\n")))
+}
 
 fn main() -> eframe::Result {
     if std::env::args().any(|arg| arg == "--self-check") {
@@ -61,18 +95,35 @@ fn main() -> eframe::Result {
     // The same data folder as today's three apps, so the list carries over; a test copy's is $HD_DATA_DIR.
     let data_dir = hd_core::control::default_data_dir();
     let test_copy = std::env::var_os("HD_DATA_DIR").is_some_and(|d| !d.is_empty());
+    let args: Vec<String> = std::env::args().collect();
+    // The extension's right-click menu opens the app with `--background` (§13): minimized, without the focus.
+    let background = args.iter().any(|a| a == "--background");
     // One copy per list: another one already serving this data folder keeps it, and brings its window back.
     let ping = hd_core::control::Request { command: "list".into(), filter: Some("downloading".into()), ..Default::default() };
     if hd_core::control::send(&data_dir, &ping).is_ok() {
-        let show = hd_core::control::Request { command: "show".into(), ..Default::default() };
-        if !hd_core::control::send(&data_dir, &show).is_ok_and(|a| a.ok) {
-            eprintln!("{}", fill(t::ANOTHER_COPY, &[("folder", &data_dir.display().to_string())]));
-        }
+        hand_over(&data_dir, background);
         return Ok(());
     }
+    // A copy that is still starting doesn't answer yet: the list's lock says it is there (§10). This launch waits for
+    // it to answer and hands it over, so two launches at once never both write the list.
+    let _list_lock = match hd_core::manager::lock_list(&data_dir) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => {
+            let until = std::time::Instant::now() + LOCK_WAIT;
+            while hd_core::control::send(&data_dir, &ping).is_err() && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            hand_over(&data_dir, background);
+            return Ok(());
+        }
+        // A folder that can't be locked (some network drives) runs as before.
+        Err(e) => {
+            eprintln!("Herb's Download Manager can't lock its list in {}: {e}", data_dir.display());
+            None
+        }
+    };
     hdm_app::crash::install(data_dir.join("crashes"));
     // §9.2: the system's proxy for each address, set before the Manager makes its client.
-    let args: Vec<String> = std::env::args().collect();
     hdm_app::proxy::install(hdm_app::proxy::test_pac(&args, test_copy));
     let manager = match Manager::open_forgetting_sign_ins(&data_dir) {
         Ok(m) => m,
@@ -85,6 +136,9 @@ fn main() -> eframe::Result {
     if test_copy {
         manager.use_trash_folder(&data_dir.join("Trash"));
     }
+    // A launch handed over (a second copy, `hdm show`) brings the window back, asked before the window exists too: it
+    // is shown at its first frame.
+    hd_core::control::on_show(|| hdm_app::desktop::ask(hdm_app::desktop::Asked::Show));
     // hdm, the command line and MCP server, reaches the app through it (§12).
     if let Err(e) = hd_core::control::serve(&manager, hdm_app::downloads_folder()) {
         eprintln!("hdm can't reach the app: {e}");
@@ -108,7 +162,9 @@ fn main() -> eframe::Result {
         .with_title(APP_NAME)
         .with_app_id(hdm_app::app_id())
         .with_inner_size(hdm_app::FIRST_SIZE)
-        .with_min_inner_size([760.0, 420.0]);
+        .with_min_inner_size([760.0, 420.0])
+        // Windows shows it without taking the focus; the Mac hands the focus back below.
+        .with_active(!background);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
         viewport = viewport.with_icon(icon);
     }
@@ -134,7 +190,6 @@ fn main() -> eframe::Result {
                 let desktop = hdm_app::desktop_native::Native::new(&cc.egui_ctx, &manager);
                 #[cfg(windows)]
                 hdm_app::desktop_native::quit_at_sign_out(cc);
-                hd_core::control::on_show(|| hdm_app::desktop::ask(hdm_app::desktop::Asked::Show));
                 // The browser extension reaches the app through hdm beside it (§13): tell the browsers where it is. A test
                 // copy leaves them pointing at the installed app.
                 if !test_copy && let Some(hdm) = hdm_app::hdm_path() {
@@ -155,8 +210,19 @@ fn main() -> eframe::Result {
                     window = window.with_features(bridge);
                     hdm_app::features::start(manager.clone(), host, script, out, vars);
                 }
-                if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
+                // A list or settings set aside is said once (§10); a crash report then waits for the next start.
+                if let Some((heading, body)) = damaged_text(&manager.damaged()) {
+                    window.tell(heading, body);
+                } else if let Some(report) = hdm_app::crash::last(&data_dir.join("crashes")) {
                     window.crashed(report);
+                }
+                if background {
+                    cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                    // winit brings the app forward at launch: give the focus back to the app the person was in.
+                    #[cfg(target_os = "macos")]
+                    if let Some(mtm) = objc2::MainThreadMarker::new() {
+                        objc2_app_kit::NSApplication::sharedApplication(mtm).deactivate();
+                    }
                 }
                 *app.0.borrow_mut() = Some(App { window, manager });
                 Ok(Box::new(app))
