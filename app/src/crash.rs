@@ -188,6 +188,27 @@ mod native {
         });
     }
 
+    /// The handler's buffers, here and not on its stack: Rust gives each thread a small signal stack (on Linux too
+    /// small for three of them in a debug build: the handler crashed in it), and only one handler ever writes
+    /// (`WRITTEN`).
+    struct Scratch {
+        text: Text,
+        name: Text,
+        path: Text,
+        #[cfg(windows)]
+        wide: [u16; 1024],
+    }
+    struct Shared(std::cell::UnsafeCell<Scratch>);
+    // SAFETY: only the one handler that won `WRITTEN` touches it.
+    unsafe impl Sync for Shared {}
+    static SCRATCH: Shared = Shared(std::cell::UnsafeCell::new(Scratch {
+        text: Text::new(),
+        name: Text::new(),
+        path: Text::new(),
+        #[cfg(windows)]
+        wide: [0; 1024],
+    }));
+
     /// A report in a fixed buffer: nothing in a crashed process allocates.
     struct Text {
         buf: [u8; 1024],
@@ -195,8 +216,11 @@ mod native {
     }
 
     impl Text {
-        fn new() -> Text {
+        const fn new() -> Text {
             Text { buf: [0; 1024], len: 0 }
+        }
+        fn clear(&mut self) {
+            self.len = 0;
         }
         fn push(&mut self, bytes: &[u8]) {
             let n = bytes.len().min(self.buf.len() - self.len);
@@ -234,8 +258,8 @@ mod native {
     type Stamp = (u64, u64, u64, u64, u64, u64);
 
     /// The file's name: "2026-12-03 09-41-07.txt", or "… (2).txt" when that one is there.
-    fn name(t: Stamp, n: u64) -> Text {
-        let mut name = Text::new();
+    fn name(name: &mut Text, t: Stamp, n: u64) {
+        name.clear();
         name.num(t.0, 4);
         name.push(b"-");
         name.num(t.1, 2);
@@ -253,12 +277,11 @@ mod native {
             name.push(b")");
         }
         name.push(b".txt");
-        name
     }
 
     /// The report: the first line, the time, then "crashed: WHAT at address 0x10".
-    fn report(ready: &Ready, t: Stamp, offset: i64, what: &[u8], address: Option<u64>) -> Text {
-        let mut text = Text::new();
+    fn report(text: &mut Text, ready: &Ready, t: Stamp, offset: i64, what: &[u8], address: Option<u64>) {
+        text.clear();
         text.push(&ready.header);
         text.num(t.0, 4);
         text.push(b"-");
@@ -272,7 +295,7 @@ mod native {
         text.push(b":");
         text.num(t.5, 2);
         text.push(b" ");
-        zone_text(&mut text, offset);
+        zone_text(text, offset);
         text.push(b"\ncrashed: ");
         text.push(what);
         if let Some(a) = address {
@@ -280,7 +303,6 @@ mod native {
             text.hex(a);
         }
         text.push(b"\n");
-        text
     }
 
     /// "+01:00", "-05:30".
@@ -292,18 +314,18 @@ mod native {
         text.num(m % 60, 2);
     }
 
-    /// The report's path, NUL-ended for open(); None when it doesn't fit the buffer.
+    /// The report's path, NUL-ended for open(), in `path`; false when it doesn't fit the buffer.
     #[cfg(unix)]
-    fn path(dir: &[u8], t: Stamp, n: u64) -> Option<Text> {
-        let name = name(t, n);
-        let mut path = Text::new();
-        if dir.len() + name.len + 1 > path.buf.len() {
-            return None;
+    fn path(path: &mut Text, name_buf: &mut Text, dir: &[u8], t: Stamp, n: u64) -> bool {
+        name(name_buf, t, n);
+        path.clear();
+        if dir.len() + name_buf.len + 1 > path.buf.len() {
+            return false;
         }
         path.push(dir);
-        path.push(name.bytes());
+        path.push(name_buf.bytes());
         path.push(b"\0");
-        Some(path)
+        true
     }
 
     /// Days since 1970-01-01 to (year, month, day) (Howard Hinnant's civil_from_days).
@@ -399,9 +421,14 @@ mod native {
         let (y, mo, d) = civil(secs.div_euclid(86_400));
         let s = secs.rem_euclid(86_400) as u64;
         let t = (y, mo, d, s / 3600, s / 60 % 60, s % 60);
-        let text = report(ready, t, offset, what, address);
+        // SAFETY: this handler won `WRITTEN`, so the buffers are its own.
+        let Scratch { text, name, path: file, .. } = unsafe { &mut *SCRATCH.0.get() };
+        report(text, ready, t, offset, what, address);
         for n in 1..=20 {
-            let Some(path) = path(&ready.dir, t, n) else { return };
+            if !path(file, name, &ready.dir, t, n) {
+                return;
+            }
+            let path = &*file;
             let fd = unsafe { libc::open(path.bytes().as_ptr().cast(), libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, 0o644) };
             if fd >= 0 {
                 let mut done = 0;
@@ -439,7 +466,10 @@ mod native {
         // SAFETY: the record is the system's, valid during the call.
         let record = unsafe { &*(*pointers).ExceptionRecord };
         let code = record.ExceptionCode.0 as u32;
-        let mut what = Text::new();
+        // SAFETY: this filter won `WRITTEN`, so the buffers are its own; `path` holds what happened (Windows builds the
+        // path in `wide`).
+        let what = unsafe { &mut (*SCRATCH.0.get()).path };
+        what.clear();
         what.push(b"exception ");
         what.hex(u64::from(code));
         // An access violation's second detail is the address it touched; otherwise the code's own address.
@@ -449,12 +479,12 @@ mod native {
         } else {
             record.ExceptionAddress as u64
         };
-        unsafe { write(&*ready, what.bytes(), Some(address)) };
+        unsafe { write(&*ready, Some(address)) };
         ON
     }
 
     #[cfg(windows)]
-    unsafe fn write(ready: &Ready, what: &[u8], address: Option<u64>) {
+    unsafe fn write(ready: &Ready, address: Option<u64>) {
         use windows::Win32::Foundation::{CloseHandle, GENERIC_WRITE};
         use windows::Win32::Storage::FileSystem::{CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, WriteFile};
         use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -462,18 +492,20 @@ mod native {
         let now = unsafe { GetLocalTime() };
         let t = (now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
         let t = (u64::from(t.0), u64::from(t.1), u64::from(t.2), u64::from(t.3), u64::from(t.4), u64::from(t.5));
-        let text = report(ready, t, offset, what, address);
+        // SAFETY: the caller won `WRITTEN`, so the buffers are its own.
+        let Scratch { text, name: name_buf, path: what, wide: path } = unsafe { &mut *SCRATCH.0.get() };
+        report(text, ready, t, offset, what.bytes(), address);
         for n in 1..=20 {
-            let mut path = [0u16; 1024];
-            let name = name(t, n);
-            let len = ready.dir.len() + name.len;
+            name(name_buf, t, n);
+            let len = ready.dir.len() + name_buf.len;
             if len + 1 > path.len() {
                 return;
             }
             path[..ready.dir.len()].copy_from_slice(&ready.dir);
-            for (i, &b) in name.bytes().iter().enumerate() {
+            for (i, &b) in name_buf.bytes().iter().enumerate() {
                 path[ready.dir.len() + i] = u16::from(b);
             }
+            path[len] = 0;
             let file = unsafe { CreateFileW(windows_core::PCWSTR(path.as_ptr()), GENERIC_WRITE.0, FILE_SHARE_NONE, None, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, None) };
             if let Ok(file) = file {
                 let _ = unsafe { WriteFile(file, Some(text.bytes()), None, None) };
@@ -494,11 +526,15 @@ mod native {
         fn the_report_and_its_name_are_written_without_allocating() {
             let ready = Ready { header: b"HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n".to_vec(), #[cfg(unix)] dir: b"/x/".to_vec(), #[cfg(windows)] dir: vec![] };
             let t = (2026, 12, 3, 9, 41, 7);
-            assert_eq!(name(t, 1).bytes(), b"2026-12-03 09-41-07.txt");
-            assert_eq!(name(t, 2).bytes(), b"2026-12-03 09-41-07 (2).txt");
-            let text = report(&ready, t, 3600, b"SIGSEGV (bad memory access)", Some(0x10));
-            assert_eq!(String::from_utf8_lossy(text.bytes()), "HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n2026-12-03 09:41:07 +01:00\ncrashed: SIGSEGV (bad memory access) at address 0x10\n");
-            assert_eq!(String::from_utf8_lossy(report(&ready, t, 3600, b"SIGABRT (aborted)", None).bytes()).lines().last(), Some("crashed: SIGABRT (aborted)"));
+            let mut buf = Text::new();
+            name(&mut buf, t, 1);
+            assert_eq!(buf.bytes(), b"2026-12-03 09-41-07.txt");
+            name(&mut buf, t, 2);
+            assert_eq!(buf.bytes(), b"2026-12-03 09-41-07 (2).txt");
+            report(&mut buf, &ready, t, 3600, b"SIGSEGV (bad memory access)", Some(0x10));
+            assert_eq!(String::from_utf8_lossy(buf.bytes()), "HDM 0.2.9 (core 0.9.4), macOS 27.2, arm64\n2026-12-03 09:41:07 +01:00\ncrashed: SIGSEGV (bad memory access) at address 0x10\n");
+            report(&mut buf, &ready, t, 3600, b"SIGABRT (aborted)", None);
+            assert_eq!(String::from_utf8_lossy(buf.bytes()).lines().last(), Some("crashed: SIGABRT (aborted)"), "the buffer starts afresh");
             let mut zero = Text::new();
             zero.hex(0);
             zero.num(0, 1);
@@ -523,9 +559,10 @@ mod native {
         fn a_path_too_long_for_the_buffer_is_not_opened() {
             let t = (2026, 12, 3, 9, 41, 7);
             let long = vec![b'd'; 1010];
-            assert!(path(&long, t, 1).is_none(), "no NUL would fit");
-            let short = path(b"/x/", t, 1).expect("fits");
-            assert_eq!(short.bytes(), b"/x/2026-12-03 09-41-07.txt\0");
+            let (mut file, mut name) = (Text::new(), Text::new());
+            assert!(!path(&mut file, &mut name, &long, t, 1), "no NUL would fit");
+            assert!(path(&mut file, &mut name, b"/x/", t, 1), "fits");
+            assert_eq!(file.bytes(), b"/x/2026-12-03 09-41-07.txt\0");
         }
 
         #[cfg(unix)]

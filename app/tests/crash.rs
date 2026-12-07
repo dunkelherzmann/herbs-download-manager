@@ -17,16 +17,6 @@ fn child() {
         // SAFETY: sets this process's own error mode.
         unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
     }
-    // The signal stack Rust gives a thread on Linux (8 KB, part of it the system's own frame), here on every system:
-    // the handler must fit in it.
-    #[cfg(unix)]
-    {
-        const SIZE: usize = 8192;
-        let stack = Box::leak(vec![0u8; SIZE].into_boxed_slice());
-        let alt = libc::stack_t { ss_sp: stack.as_mut_ptr().cast(), ss_flags: 0, ss_size: SIZE };
-        // SAFETY: the stack is leaked, so it lives as long as the thread.
-        unsafe { libc::sigaltstack(&alt, std::ptr::null_mut()) };
-    }
     match how.to_str() {
         // SAFETY: none: this child exists to crash.
         Some("memory") => unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) },
@@ -34,6 +24,7 @@ fn child() {
         // Runs past the thread's stack into its guard page.
         #[cfg(unix)]
         Some("overflow") => {
+            #[allow(unconditional_recursion, reason = "it runs until the stack ends")]
             fn deeper(n: u64) -> u64 {
                 let pad = std::hint::black_box([n; 64]);
                 deeper(n + 1) + pad[0]
