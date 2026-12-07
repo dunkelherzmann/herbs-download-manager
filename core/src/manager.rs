@@ -1513,7 +1513,13 @@ impl Manager {
 
     /// Start Queue (T4): starts waiting downloads, oldest first, while fewer than "Simultaneous downloads" run.
     pub fn start_queue(&self) {
-        self.set_queue(|q| q.running = true);
+        self.set_queue(|q| {
+            // A new queue run: what an earlier stop ended gets rounds again, as in any run (§11.2).
+            if !q.running {
+                retry::forget_ended(&mut q.retry);
+            }
+            q.running = true;
+        });
     }
 
     /// Stop Queue (T5): starts no more waiting downloads; running ones carry on. Rounds of retries end (§11.2).

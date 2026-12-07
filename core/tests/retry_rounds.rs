@@ -194,6 +194,40 @@ fn stop_retrying_during_a_round_is_not_undone_when_that_round_fails() {
 }
 
 #[test]
+fn a_download_left_waiting_by_stop_queue_gets_rounds_in_the_next_queue_run() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    busy(&s, "/a.bin");
+    busy(&s, "/b.bin");
+    let dir = folder("stop-queue-in-round");
+    let m = open(&dir, 3, 5);
+    let mut settings = m.settings();
+    settings.downloads_at_once = 1;
+    m.set_settings(settings);
+    let a = add(&m, &dir, s.url("/a.bin"));
+    let b = add(&m, &dir, s.url("/b.bin"));
+    m.start_queue();
+    wait_until("both failed", || failed(&m, a) && failed(&m, b));
+    look(&m, 1);
+    s.update("/a.bin", |f| {
+        f.max_connections = None;
+        f.rate = Some(1000);
+    });
+    look(&m, 5 * 60);
+    wait_until("round 1 is under way", || status(&m, a) == Status::Downloading);
+    m.stop_queue();
+    wait_until("a finished", || status(&m, a) == Status::Finished);
+    assert_eq!(status(&m, b), Status::Waiting, "b waits for the queue");
+    // The next queue run (a scheduled start) runs b, which fails again: it gets rounds as in any run.
+    let b_asked = s.stats("/b.bin").requests;
+    m.start_queue();
+    wait_until("b failed again", || failed(&m, b) && s.stats("/b.bin").requests > b_asked);
+    look(&m, 1);
+    assert!(m.retry_due().is_some(), "b gets a round");
+    assert!(status_text(&m, b).starts_with("Failed · retry 1 of 3 in "), "{}", status_text(&m, b));
+}
+
+#[test]
 fn turning_q5_off_while_the_queue_runs_doesnt_make_it_done() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let s = rt.block_on(MockServer::start()).unwrap();

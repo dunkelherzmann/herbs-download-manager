@@ -492,7 +492,8 @@ Settings has a Scheduler group:
   won't pass is counted, not retried), and a failed download's status reads "Failed · retry 2 of 3 in 4:12" (its
   reason stays with it). **Retry Now** starts the round at once; **Stop Retrying** ends the
   rounds, the failed stay failed and the queue is done. A download the user resumes, restarts or deletes leaves the
-  rounds; Stop Queue and Stop All end them too, and so does turning Q5 off.
+  rounds; Stop Queue and Stop All end them too, and so does turning Q5 off. A download still in a round when they
+  end (running, or waiting its turn) gets no further round in that queue run; the next queue run gives it rounds.
 - After the last round the failed stay failed, with their last reason, and the queue is done; Q4 (When the queue is
   done: quit, sleep or shut down) waits until then, so it never runs while a round is still due.
 - A round due while the app was closed or the computer slept runs when the app next looks, once (like §11.1's times).

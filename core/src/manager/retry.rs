@@ -59,6 +59,11 @@ pub(super) fn end(rounds: &mut Rounds) {
     }
 }
 
+/// A new queue run: the downloads whose rounds an earlier stop ended start again from none.
+pub(super) fn forget_ended(rounds: &mut Rounds) {
+    rounds.retain(|_, round| round.made != u32::MAX);
+}
+
 /// Brings every due round forward to `now` (Retry Now).
 pub(super) fn bring_forward(rounds: &mut Rounds, now: i64) {
     for round in rounds.values_mut() {
@@ -87,6 +92,8 @@ mod tests {
         assert_eq!(next(&rounds), None);
         assert!(!plan(&mut rounds, |_| true, 10, 100));
         assert_eq!(next(&rounds), None);
+        forget_ended(&mut rounds);
+        assert!(rounds.is_empty(), "a new queue run starts them from none");
     }
 
     #[test]
