@@ -1240,4 +1240,158 @@ pub mod login {
             super::set_run_in(RUN, APPROVED, exe, on)
         }
     }
+
+    /// Each system's entry, written to a scratch folder or registry key of the test's own, never the computer's.
+    #[cfg(test)]
+    mod tests {
+        use std::path::PathBuf;
+
+        use super::*;
+
+        fn scratch(name: &str) -> hd_core::scratch::Scratch {
+            hd_core::scratch::Scratch::dir(&format!("hdm-app-login-{name}"))
+        }
+
+        /// A copy of the app in a folder whose name needs quoting.
+        fn exe() -> PathBuf {
+            if cfg!(windows) { PathBuf::from(r"C:\Program Files\Herb's DM & Co\herbs-download-manager.exe") } else { PathBuf::from("/Applications/Herb's DM & \"Co\" $1.app/Contents/MacOS/herbs-download-manager") }
+        }
+
+        #[test]
+        fn the_launch_agent_starts_this_copy_in_the_background() {
+            let plist = launch_agent(LABEL, &exe());
+            assert_eq!(launch_agent_program(&plist).as_deref(), Some(exe().to_string_lossy().as_ref()));
+            assert!(plist.contains("<string>--background</string>") && plist.contains("<key>RunAtLoad</key>\n\t<true/>"), "{plist}");
+            assert!(plist.contains("&amp; \"Co\""), "the path is escaped for XML: {plist}");
+        }
+
+        #[test]
+        fn the_launch_agent_is_on_only_for_this_copy_and_goes_when_turned_off() {
+            let dir = scratch("agent");
+            let agents = dir.join("LaunchAgents");
+            assert!(!agent_in(&agents, LABEL, &exe()), "none yet");
+            set_agent_in(&agents, LABEL, &exe(), true).unwrap();
+            assert!(agent_in(&agents, LABEL, &exe()));
+            assert!(!agent_in(&agents, LABEL, Path::new("/Applications/Older copy.app/Contents/MacOS/herbs-download-manager")), "another copy's entry shows off");
+            set_agent_in(&agents, LABEL, &exe(), false).unwrap();
+            assert!(!agent_in(&agents, LABEL, &exe()));
+            assert!(!agents.join(format!("{LABEL}.plist")).exists());
+            set_agent_in(&agents, LABEL, &exe(), false).expect("turning off twice is fine");
+        }
+
+        /// macOS doesn't take a freshly written agent as switched off in Login Items, or the checkbox would turn itself
+        /// off again at once.
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn a_new_launch_agent_is_not_taken_as_switched_off() {
+            let dir = scratch("agent-status");
+            let agents = dir.join("LaunchAgents");
+            let label = format!("org.herbsdownloadmanager.app.login.status-{}", std::process::id());
+            set_agent_in(&agents, &label, &exe(), true).unwrap();
+            assert!(!switched_off(&agents.join(format!("{label}.plist"))));
+        }
+
+        #[test]
+        fn the_autostart_entry_starts_this_copy_in_the_background() {
+            let entry = autostart_entry(&exe());
+            let exec = autostart_exec(&entry).expect("on");
+            assert!(exec.ends_with(" --background"), "{exec}");
+            assert_eq!(exec_program(&exec), exe().to_string_lossy());
+            assert_eq!(exec_line(Path::new("/opt/hdm/herbs-download-manager")), "/opt/hdm/herbs-download-manager --background", "quoted only when it must be");
+            // A field code's % is written %% (the desktop entry spec), and read back as one.
+            let percent = Path::new("/home/h/100% done/herbs-download-manager");
+            assert_eq!(exec_line(percent), "\"/home/h/100%% done/herbs-download-manager\" --background");
+            assert_eq!(exec_program(&exec_line(percent)), percent.to_string_lossy());
+            // Turned off in the desktop's settings.
+            assert_eq!(autostart_exec(&format!("{entry}Hidden=true\n")), None);
+            assert_eq!(autostart_exec(&entry.replace("X-GNOME-Autostart-enabled=true", "X-GNOME-Autostart-enabled=false")), None);
+            // A key of another group doesn't count.
+            assert!(autostart_exec(&format!("{entry}[Desktop Action New]\nHidden=true\n")).is_some());
+            // The portal's entry for the Flatpak.
+            let portal = "[Desktop Entry]\nType=Application\nName=org.herbsdownloadmanager.app\nExec=flatpak run --command=herbs-download-manager org.herbsdownloadmanager.app --background\nX-Flatpak=org.herbsdownloadmanager.app\n";
+            assert!(autostart_exec(portal).is_some_and(|e| e.contains(FLATPAK_ID)));
+        }
+
+        #[test]
+        fn the_autostart_entry_is_on_only_for_this_copy_and_goes_when_turned_off() {
+            let dir = scratch("autostart");
+            let autostart = dir.join("autostart");
+            set_autostart_in(&autostart, &exe(), true).unwrap();
+            assert!(autostart_in(&autostart, &exe()));
+            assert!(!autostart_in(&autostart, Path::new("/home/h/old/herbs-download-manager")), "another copy's entry shows off");
+            set_autostart_in(&autostart, &exe(), false).unwrap();
+            assert!(!autostart_in(&autostart, &exe()));
+            set_autostart_in(&autostart, &exe(), false).expect("turning off twice is fine");
+        }
+
+        #[test]
+        fn the_run_value_starts_this_copy_in_the_background() {
+            let exe = Path::new(r"C:\Program Files\Herb's DM & Co\herbs-download-manager.exe");
+            let value = run_value(exe);
+            assert!(value.starts_with('"') && value.ends_with("\" --background"), "{value}");
+            assert_eq!(run_program(&value), exe.to_string_lossy());
+            assert_eq!(run_program(r"C:\hdm\hdm.exe --background"), r"C:\hdm\hdm.exe");
+            // Task Manager's switch: 02… on, 03… off, none on.
+            assert!(approved(None));
+            assert!(approved(Some(&[2, 0, 0, 0])));
+            assert!(!approved(Some(&[3, 0, 0, 0])));
+        }
+
+        #[test]
+        fn a_test_copy_never_opens_at_login() {
+            assert!(!allowed_for(Some(std::ffi::OsStr::new("/tmp/hdm-test"))));
+            assert!(allowed_for(None));
+            assert!(allowed_for(Some(std::ffi::OsStr::new(""))), "an empty $HD_DATA_DIR is no test copy");
+        }
+
+        /// launchd itself loads the agent and starts the program with `--background`, as it does at login.
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn launchd_starts_the_agent_with_background() {
+            let dir = scratch("launchd");
+            let ran = dir.join("ran.txt");
+            let program = dir.join("recorder.sh");
+            std::fs::write(&program, format!("#!/bin/sh\necho \"$@\" > '{}'\n", ran.display())).unwrap();
+            std::process::Command::new("chmod").arg("+x").arg(&program).status().unwrap();
+            let label = format!("org.herbsdownloadmanager.app.login.test-{}", std::process::id());
+            let agents = dir.join("LaunchAgents");
+            set_agent_in(&agents, &label, &program, true).unwrap();
+            let uid = unsafe { libc::getuid() };
+            let plist = agents.join(format!("{label}.plist"));
+            let loaded = std::process::Command::new("/bin/launchctl").arg("bootstrap").arg(format!("gui/{uid}")).arg(&plist).status().unwrap();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while !ran.exists() && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            let _ = std::process::Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{uid}/{label}")).status();
+            assert!(loaded.success(), "launchd refused the agent");
+            assert_eq!(std::fs::read_to_string(&ran).expect("launchd started it").trim(), "--background");
+        }
+
+        #[cfg(windows)]
+        #[test]
+        fn the_run_entry_is_on_only_for_this_copy_and_task_managers_switch_counts() {
+            let base = format!(r"Software\HerbsDownloadManagerTests\login-{}", std::process::id());
+            let (run, approved_key) = (format!(r"{base}\Run"), format!(r"{base}\StartupApproved\Run"));
+            let check = || {
+                assert!(!run_in(&run, &approved_key, &exe()), "none yet");
+                set_run_in(&run, &approved_key, &exe(), true).unwrap();
+                assert!(run_in(&run, &approved_key, &exe()));
+                assert!(run_in(&run, &approved_key, Path::new(&exe().to_string_lossy().to_uppercase())), "Windows paths ignore case");
+                assert!(!run_in(&run, &approved_key, Path::new(r"C:\old\herbs-download-manager.exe")), "another copy's entry shows off");
+                // Turned off in Task Manager, then on again here.
+                reg::set_bytes(&approved_key, RUN_NAME, &[3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+                assert!(!run_in(&run, &approved_key, &exe()), "Task Manager's switch shows off");
+                set_run_in(&run, &approved_key, &exe(), true).unwrap();
+                assert!(run_in(&run, &approved_key, &exe()));
+                set_run_in(&run, &approved_key, &exe(), false).unwrap();
+                assert!(!run_in(&run, &approved_key, &exe()));
+                set_run_in(&run, &approved_key, &exe(), false).expect("turning off twice is fine");
+            };
+            let result = std::panic::catch_unwind(check);
+            reg::delete_tree(&base);
+            result.unwrap();
+        }
+
+    }
 }
