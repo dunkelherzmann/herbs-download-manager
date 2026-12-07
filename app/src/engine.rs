@@ -16,6 +16,10 @@ pub trait Engine {
     fn notify_when_finished(&self) -> bool {
         true
     }
+    /// Settings ▸ Monitor the clipboard for links (S16).
+    fn watch_clipboard(&self) -> bool {
+        false
+    }
     /// The scheduler's "When the queue is done" (§11.1), once, when the queue has just finished.
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         None
@@ -88,6 +92,9 @@ impl Engine for Manager {
     }
     fn notify_when_finished(&self) -> bool {
         self.settings().notify_when_finished
+    }
+    fn watch_clipboard(&self) -> bool {
+        self.settings().watch_clipboard
     }
     fn resume(&self, ids: &[u64]) {
         Manager::resume(self, ids)

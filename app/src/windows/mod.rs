@@ -160,6 +160,7 @@ impl Open {
             if let Some(a) = drawn {
                 action = Some(a);
             }
+            crate::work::note_own_copies(ui.ctx());
             // Its content ends lower than the window on this system: grow once, so nothing is cut or scrolls. (Drawn
             // inside the main window, as in the tests, the command would resize the main window instead.)
             if self.overflow > 0.5 && !self.fitted && class != ViewportClass::EmbeddedWindow {

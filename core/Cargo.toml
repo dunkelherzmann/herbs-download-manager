@@ -13,7 +13,8 @@ winresource = "0.1"
 # The tests decode the MP3s made, to check their length and sound.
 symphonia = { version = "0.6.1", default-features = false, features = ["aac", "isomp4", "mp3"] }
 hd-mock = { path = "../tools/hd-mock" }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
+# test-util: the limit tests run on a paused clock (core/tests/limit_wake.rs).
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "test-util"] }
 
 [dependencies]
 aes = "0.8.4"

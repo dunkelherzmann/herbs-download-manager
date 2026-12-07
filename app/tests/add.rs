@@ -70,7 +70,10 @@ fn main_window(w: &World) -> Harness<'static, App> {
 
 /// The main window as it is on `system`, whatever system the tests run on.
 fn main_window_as(w: &World, system: System) -> Harness<'static, App> {
-    let window = MainWindow::new(Box::new(w.manager.clone()), system).with_manager(w.manager.clone()).with_clipboard(|| None);
+    harness(MainWindow::new(Box::new(w.manager.clone()), system).with_manager(w.manager.clone()).with_clipboard(|| None))
+}
+
+fn harness(window: MainWindow) -> Harness<'static, App> {
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
     let builder = builder.wgpu();
@@ -358,4 +361,50 @@ fn a_name_in_use_is_asked_about_and_keep_both_adds_it_under_a_new_name() {
     assert!(w.manager.wait_idle(Duration::from_secs(20)));
     assert_eq!(rows_named(&w.manager), vec!["notes 2.txt"]);
     assert_eq!(std::fs::read(w.downloads.join("notes.txt")).unwrap(), b"a different file");
+}
+
+/// Monitor the clipboard (S16), in the window: off, copies are left alone; on, what was copied before is left alone,
+/// a copied link opens Add Links with it, and text without links opens nothing; off again, copies are left alone.
+#[test]
+fn monitor_the_clipboard_opens_add_links_for_links_copied_while_it_is_on() {
+    use std::sync::{Arc, Mutex};
+    let w = world("watch");
+    let clip: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(w.server.url("/files/notes.txt"))));
+    let read = { let c = clip.clone(); move || c.lock().unwrap().clone().map(|text| hdm_app::work::Copied { text, html: String::new() }) };
+    let window = MainWindow::new(Box::new(w.manager.clone()), System::CURRENT).with_manager(w.manager.clone()).with_clipboard(|| None).with_clipboard_watch(read);
+    let mut h = harness(window);
+    let set_watch = |on: bool| {
+        let mut s = w.manager.settings();
+        s.watch_clipboard = on;
+        w.manager.set_settings(s);
+    };
+    let steps_for = |h: &mut Harness<'_, App>, ms: u64| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(ms) {
+            std::thread::sleep(Duration::from_millis(50));
+            h.step();
+        }
+    };
+
+    *clip.lock().unwrap() = Some(w.server.url("/files/report.pdf"));
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "off: nothing is read");
+
+    set_watch(true);
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "what was copied before it was on is left alone");
+    *clip.lock().unwrap() = Some("TEST words without a link".into());
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "a copy without links opens nothing");
+    *clip.lock().unwrap() = Some(format!("TEST see {}", w.server.url("/files/notes.txt")));
+    wait(&mut h, "Add Links", |m| !m.windows.is_empty());
+    let Kind::AddLinks(a) = window_mut(&mut h) else { panic!("Add Links") };
+    assert_eq!(a.items.iter().map(|i| i.url.clone()).collect::<Vec<_>>(), vec![w.server.url("/files/notes.txt")]);
+
+    set_watch(false);
+    h.state_mut().0.windows.clear();
+    steps_for(&mut h, 1500);
+    *clip.lock().unwrap() = Some(w.server.url("/files/report.pdf"));
+    steps_for(&mut h, 1500);
+    assert!(h.state().0.window_titles().is_empty(), "off again: copies are left alone");
 }
