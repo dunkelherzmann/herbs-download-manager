@@ -74,8 +74,12 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
   and keys the app doesn't have are left out and named in the message ("312 of 340 texts translated; the rest show in
   English"). It is kept in the data folder's `languages/` across updates and can be removed; one with a built-in
   code ("es") takes that one's place until removed. Tests fail when `es.json` lacks a key or a `{place}` differs, and
-  when a key is used in code but missing from `en.json` or listed there but unused. Today the Android app and the core
-  use it; the desktop app's texts join it next.
+  when a key is used in code but missing from `en.json` or listed there but unused. A built-in language may also have
+  area files, `<area>.<code>.json` (`settings.es.json`), which the build adds to its main file, so each window's texts
+  can live in a file of their own; Export still saves one whole English file, and a key in two files of a language
+  fails a test. `hdm language` lists, exports and imports languages from a terminal (§12). Today the Android app and
+  the core use it; the desktop app takes its texts through `text(key)` and follows the system's language once every
+  window has moved (until then it stays in English).
 
 ## 2. The download list
 
@@ -1135,6 +1139,7 @@ Linux Flatpak (`flatpak run --command=hdm org.herbsdownloadmanager.app`).
 | `hdm remove ID… [--delete-files]` | takes downloads off the list; with `--delete-files` their files go to the Trash (Recycle Bin) |
 | `hdm note ID TEXT…` | sets the description (§4.1); empty text removes it |
 | `hdm export [ID…]` | prints those downloads (all without IDs) as a tree of names with their links and mirrors (§5.8) |
+| `hdm language list` · `hdm language export [FILE]` · `hdm language import FILE` | the languages the app has (code, name, built-in or imported, texts translated of English's); the whole English file, to translate (to standard output without `FILE`); a translated file added as a language after the checks of Part I, with the same message as Settings. These work on the data folder and need no running app |
 | `hdm mcp` | an MCP server on standard input and output with the same commands as tools: `list_downloads`, `add_downloads`, `pause_downloads`, `resume_downloads`, `remove_downloads` (marked destructive) and `set_note` |
 
 While the app runs it listens on 127.0.0.1 only, at a port it picks, and writes the port and a random token to
