@@ -251,8 +251,9 @@ pub enum AddPlan {
     New,
     /// The same file as this unfinished download: the link becomes its mirror.
     Mirror { id: u64 },
-    /// A different file has the name: ask Skip, Replace or Keep Both (as `kept_name`).
-    Clash { id: Option<u64>, path: Option<String>, size: Option<u64>, finished: bool, kept_name: String },
+    /// A different file has the name the link is saved under (`name`): ask Skip, Replace or Keep Both (as
+    /// `kept_name`).
+    Clash { name: String, id: Option<u64>, path: Option<String>, size: Option<u64>, finished: bool, kept_name: String },
 }
 
 /// What adding a link did: a new download, or a mirror of the download with this id.
@@ -492,8 +493,13 @@ impl DownloadManager {
     }
 }
 
-// Not exported: the private helper both adds share.
+// Not exported: the private helpers the adds and `plan_add` share.
 impl DownloadManager {
+    /// Sound only: Settings' quality and sound language, the picture left out.
+    fn choice(&self, sound_only: bool) -> Option<hd_core::media::StreamChoice> {
+        sound_only.then(|| hd_core::media::StreamChoice { sound_only: true, ..self.inner.settings().stream_choice() })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn add_dressed(
         &self,
@@ -510,8 +516,7 @@ impl DownloadManager {
         dress: Option<hd_core::transfer::Dress>,
     ) -> AddResult {
         let s = self.inner.settings();
-        // Sound only: Settings' quality and sound language, the picture left out.
-        let choice = sound_only.then(|| hd_core::media::StreamChoice { sound_only: true, ..s.stream_choice() });
+        let choice = self.choice(sound_only);
         let added = self.inner.add_or_mirror(manager::NewDownload {
             url,
             mirrors,
@@ -535,12 +540,16 @@ impl DownloadManager {
 impl DownloadManager {
 
     /// What adding a link would do: become a mirror of an unfinished download of the same file, clash with a
-    /// different file of that name in the list or the folder, or be a new download.
-    pub fn plan_add(&self, url: String, name: Option<String>, folder: String, size: Option<u64>) -> AddPlan {
-        match self.inner.plan_add(&url, name.as_deref(), std::path::Path::new(&folder), size) {
+    /// different file of that name in the list or the folder, or be a new download. `stream` and `sound_only` as
+    /// `add` takes them: a stream is asked about the name it's saved under (`Rain.m4a` for its sound), not its link's.
+    pub fn plan_add(&self, url: String, name: Option<String>, folder: String, size: Option<u64>, stream: bool, sound_only: bool) -> AddPlan {
+        let folder = std::path::Path::new(&folder);
+        let choice = self.choice(sound_only);
+        match self.inner.plan_add_link(&url, name.as_deref(), folder, size, stream, choice.as_ref()) {
             manager::Plan::New => AddPlan::New,
             manager::Plan::Mirror(id) => AddPlan::Mirror { id },
             manager::Plan::Clash(c) => AddPlan::Clash {
+                name: self.inner.saved_name(&url, name.as_deref(), folder, stream, choice.as_ref()),
                 id: c.id,
                 path: c.path.map(|p| p.to_string_lossy().into_owned()),
                 size: c.size,

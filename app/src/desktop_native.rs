@@ -302,14 +302,23 @@ mod mac {
 #[cfg(all(unix, not(target_os = "macos")))]
 impl Desktop for Native {
     /// Out of sight; the status area's icon brings it back. Wayland hides no window: it closes, and Show opens a
-    /// new one (main.rs).
+    /// new one (main.rs). With no status area to show the icon (GNOME without its AppIndicator extension) the
+    /// window is minimized instead, so the dock still shows the app while downloads run.
     fn hide(&mut self, ctx: &egui::Context) {
         self.linux.icon(true);
-        if !self.closes_for_real() {
-            Plain.hide(ctx);
-        } else if !crate::desktop::away() {
-            crate::desktop::set_away(true);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        match linux::away_as(self.linux.wayland, self.linux.has_icon()) {
+            linux::Away::Minimized => {
+                // A close asked for when a status area seemed there (closes_for_real) stays a window here.
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+            linux::Away::Hidden => Plain.hide(ctx),
+            linux::Away::Closed => {
+                if !crate::desktop::away() {
+                    crate::desktop::set_away(true);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
         }
     }
     fn show(&mut self, ctx: &egui::Context) {
@@ -320,8 +329,9 @@ impl Desktop for Native {
         self.linux.icon(false);
         Plain.show(ctx);
     }
+    /// Asked before `hide` makes the icon, so a status area able to show it is asked for directly.
     fn closes_for_real(&self) -> bool {
-        self.linux.wayland
+        self.linux.wayland && (self.linux.has_icon() || linux::status_area())
     }
     fn keep_awake(&mut self, downloading: bool) {
         self.linux.inhibit(downloading);
@@ -389,6 +399,11 @@ mod linux {
             }
         }
 
+        /// The status area's icon is up: something shows it, so a click there brings the window back.
+        pub fn has_icon(&self) -> bool {
+            self.icon.is_some()
+        }
+
         /// Asks the desktop (its portal, inside the Flatpak and out) not to suspend while downloads run (§10).
         pub fn inhibit(&mut self, on: bool) {
             if on && self.inhibited.is_none() {
@@ -406,6 +421,53 @@ mod linux {
             } else if !on && let Some((bus, handle)) = self.inhibited.take() {
                 let _ = bus.call_method(Some("org.freedesktop.portal.Desktop"), handle.as_str(), Some("org.freedesktop.portal.Request"), "Close", &());
             }
+        }
+    }
+
+    /// How the window goes out of sight on Linux.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Away {
+        /// Hidden (X11); the status area's icon brings it back.
+        Hidden,
+        /// Closed for real (Wayland hides no window); the status area's icon opens a new one.
+        Closed,
+        /// No status area shows the icon: minimized, so the dock and Activities still show the app.
+        Minimized,
+    }
+
+    pub fn away_as(wayland: bool, icon: bool) -> Away {
+        match (icon, wayland) {
+            (false, _) => Away::Minimized,
+            (true, false) => Away::Hidden,
+            (true, true) => Away::Closed,
+        }
+    }
+
+    /// A status area is there to show the icon: the StatusNotifierWatcher has a host (GNOME's AppIndicator
+    /// extension, KDE's panel). The same check ksni makes before its icon counts as shown.
+    pub fn status_area() -> bool {
+        let ask = || -> zbus::Result<bool> {
+            let bus = Connection::session()?;
+            let watcher = zbus::blocking::Proxy::new(&bus, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher")?;
+            watcher.get_property("IsStatusNotifierHostRegistered")
+        };
+        ask().unwrap_or(false)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{Away, away_as};
+
+        #[test]
+        fn closing_without_a_status_area_icon_minimizes_the_window() {
+            assert_eq!(away_as(false, false), Away::Minimized);
+            assert_eq!(away_as(true, false), Away::Minimized);
+        }
+
+        #[test]
+        fn closing_with_the_icon_hides_on_x11_and_closes_on_wayland() {
+            assert_eq!(away_as(false, true), Away::Hidden);
+            assert_eq!(away_as(true, true), Away::Closed);
         }
     }
 

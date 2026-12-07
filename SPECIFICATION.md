@@ -115,7 +115,7 @@ The description is saved with the list.
 |---|---|---|
 | A1 | Link | the address; filled from the clipboard when it holds a link (a page's own `blob:` address isn't one) |
 | A2 | Mirrors | one address per line: other servers that hold the same file (§7). Optional. |
-| A3 | Name | taken from the server's `Content-Disposition` or the URL, editable |
+| A3 | Name | taken from the server's `Content-Disposition` (a quoted name read whole, `;` included) or the URL, editable; a name with no extension gets its `Content-Type`'s (`get?id=5` sent as a ZIP is `get.zip`), and one taken from the URL that names a server script or page (`.php`, `.asp`, `.aspx`, `.html`…) takes it in its place (`download.php` sent as a PDF is `download.pdf`) |
 | A4 | Save to | folder, with a Choose… button; defaults to the Downloads folder |
 | A5 | Connections | a 1–32 picker, defaults to Settings ▸ Connections per download |
 | A6 | Size | shown once the first source answers ("4.0 GB, resumable" or "size unknown, can't resume") |
@@ -406,7 +406,11 @@ hand-written list alone until it's changed there.
   Pause anyway?" with Cancel as the default.
 - **A changed file**: a resumed range is checked against the server's validator (`ETag` or `Last-Modified`); on a
   server that gives none, the range starts 32 KB early and those bytes are compared with what was saved. A
-  difference fails the source with *File changed on the server*.
+  difference fails the source with *File changed on the server*. So does a 416 (Range Not Satisfiable) to a resumed
+  range: the file is shorter than when the download began.
+- **An empty file**: the first request asks for the whole file as a range (`bytes=0-`), and a server with a 0-byte file
+  answers 416, having no byte 0 to send (Amazon S3 does). A 416 to that first request is asked again once without a
+  range, and the empty file downloads like any other.
 - **Expired link**: adding a working mirror (§7.1 M3) to a failed or paused download replaces the dead source and
   continues from where it stopped.
 - **Restart** discards the downloaded data (after confirming, Cancel the default) and starts again from all sources.
@@ -821,7 +825,10 @@ with the Mac window's colours in each.
 download arrow coming in from above and a blue light on the right of its base, on a blue macOS-style rounded square
 with a dark blue rim. `icon/make.sh` draws it for every platform: `app/packaging/mac/AppIcon.icns`,
 `app/packaging/linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and
-`app/packaging/windows/icons/app.ico`.
+`app/packaging/windows/icons/app.ico`, and the app's own copies in `app/assets/` (the `.exe`'s icon, and the window,
+tray, notification and alert icon). Each follows its system's icon grid, so the square is as big as its neighbours':
+the macOS grid (the square 80% of the icon) on the Mac and on Linux, where it matches GNOME's square icons; on Windows
+a slim border at 64 px and up and none below, like Edge's and Explorer's.
 
 ## 1. Platforms and build
 
@@ -856,7 +863,8 @@ Closing the window (its close button, Close Window, Hide Herb's DM) leaves the a
 the Mac in the Dock, on Windows in the notification area, where a click on its icon brings the window back and a
 right-click offers Show and Quit, on Linux in the status area (a StatusNotifierItem, which GNOME shows through its
 AppIndicator extension and KDE itself), where a click on its icon or Show Herb's Download Manager brings the window
-back and Quit Herb's DM quits. Anything that needs the window meanwhile (Add Links from Monitor the clipboard, a
+back and Quit Herb's DM quits; where nothing shows that icon (GNOME without the extension), the window is minimized
+instead, so the dock still shows the app. Anything that needs the window meanwhile (Add Links from Monitor the clipboard, a
 name-in-use question, a sign-in prompt) brings it back first. Opening the app again while it runs brings its window back; only one copy runs at a
 time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
 width and the list's columns and sort are remembered.
@@ -1063,6 +1071,14 @@ change for a test. HTTP and SOCKS proxies are both used.
   display still turns off as set): an activity that holds off idle sleep on the Mac, a request to the desktop not to
   suspend on Linux (through its portal, in the Flatpak), and `SetThreadExecutionState` on Windows. When nothing is
   downloading, it sleeps as usual. Closing a laptop's lid or choosing Sleep still sleeps it.
+
+- **Marked as from the internet:** every finished file carries the system's mark for a download, as a browser's does,
+  so the system warns before it first opens (an app, a script, an Office document): on the Mac the quarantine
+  attribute naming Herb's Download Manager, which Gatekeeper reads, and Get Info's "Where from" (the link, and the
+  page it came from when the browser said); on Windows the Zone.Identifier stream (`ZoneId=3`, `ReferrerUrl`,
+  `HostUrl`), which SmartScreen and Office's Protected View read. A link's sign-in (`user:password@`) is left out.
+  Linux has no such mark, so files there carry none. A drive that can't hold the mark (FAT, exFAT, some network
+  shares) leaves the file unmarked.
 
 - **Delete** asks what to do, with four buttons: Cancel · **Remove** (the default) · **Trash** · **Delete** (red).
   Remove takes the downloads off the list and leaves their files (Undo brings them back); Trash also moves the files

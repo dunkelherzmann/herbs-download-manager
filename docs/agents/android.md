@@ -70,7 +70,7 @@
   linux …` and `test-core.sh --on linux` (`android/scripts/on-worker.sh`) take the `emulator-linux` slot, then through
   Master Control (`mc-exec`) test the branch as pushed to origin (a commit not pushed yet is refused) in
   `~/.cache/hdm-android-run` on Linux, a worktree of its clone kept between runs so Gradle and cargo build only what
-  changed, and exit as the run there exits; its log comes back as `android/app/build/test-app-linux.log`. There
+  changed, and exit as the run there exits; its log comes back as `android/app/build/test-app-linux.log`. It reads the checkout's commit only once its slot is granted, so a commit made while the run waits in the queue is the one tested: commit nothing to that branch until it starts, and run a red proof (the test on main's code) from a branch and worktree of its own (2026-12-07). There
   `env.sh` picks `~/Android/Sdk` (platform-tools, emulator, cmdline-tools 24 (10.0 knew no `pixel_8`), build-tools
   36, NDK 28.2.13676358, the android-36 google_apis x86_64 image), Ubuntu's JDK 21 and the x86_64 ABI (`HDM_ABI`: `build-core.sh`, `test-core.sh` and the
   app's `abiFilters` follow it; arm64 stays the default everywhere else) and its own AVD `hdm-test`, a Pixel 8 like the

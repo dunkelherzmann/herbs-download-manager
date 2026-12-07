@@ -30,7 +30,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   down (`slot.py down MACHINE`, from the agent queue's `crew-slots.json`): Herbert's rule is to reroute and not hold
   work for a machine that stops answering, so check.sh skips it with "MACHINE: skipped (down), owed", adds the branch
   and commit to the queue's `owed-checks.md` (`slot.py owe`), and passes if the machines that ran pass. Run the owed
-  check once the machine answers.
+  check once the machine answers. The Mac phase also skips a branch that changed only `android/` (not
+  `android/scripts/`, which the Mac's node tests run), `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level
+  `.md` files (not `THIRD-PARTY-NOTICES.md`, which goes into the app): its
+  line reads "mac: skipped (no change the Mac checks)", and it owes nothing, since the Mac code is main's. Linux and
+  Windows still run (`every_key_is_known_and_used` reads `android/`), and so does security.
   Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
   on #101 (2026-11-10).
   Every merge to main raises the version (`scripts/version.sh`), a docs-only one too: merge bookkeeping PRs (bugs.md
