@@ -70,7 +70,7 @@ The extension's list (its toolbar button, §13) gets a segmented row at its top:
 - **Downloads** lists the app's downloads like the main window's list, in short: first the running ones, then those waiting in
   the queue, then the 20 that ended last (finished, failed or paused). Each row shows the file's icon, its name, a thin
   bar, and under it "12.4 of 38.0 MB · 2.1 MB/s · 0:17 left" (finished: "38.0 MB · Today at 09:14"; failed: its reason
-  in red). At the row's right are its buttons (hover texts as in the main window): **Pause** or **Resume**, and for a
+  in red). At the row's right are its buttons (hover texts as in the main window): **Pause** (running or waiting) or **Resume**, and for a
   finished file **Open** and **Show in Finder** (Show in Folder). A click on the row shows it in the app's window.
 - The bottom bar: **Start Queue** or **Stop Queue** and **Stop All** on the left; **Open Herb's DM** on the right,
   which brings the main window forward.
@@ -96,11 +96,13 @@ Built in the core with librqbit (`docs/torrents-and-archives.md`), so every plat
   shows its size and can be ticked as a whole; under the tree, "12 of 14 files · 3.8 GB". It also has Save to (S1, a
   folder named after the torrent made in it, as other torrent apps do), **Download** and **Add** (queued), as for any
   download.
-- **In the list** a torrent is one row: its name, the size of the files chosen, the progress, and "↓ 2.1 MB/s · ↑ 180
-  KB/s · 14 peers (3 sending)". It runs and waits in the queue like any download (§11) and takes one of its places.
+- **In the list** a torrent is one row: its name, the size of the files chosen, the progress, its download speed in
+  Speed and "14 peers (3 sending)" in Connections; the Status cell's hover text and its window's header give the whole
+  line, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)". It runs and waits in the queue like any download (§11) and takes one of its places.
   Pause, Resume, Delete, Move to Trash and Move To work as for any download. Resume carries on from the pieces it has,
   also after a restart.
-- **Its details** (§6) have three more tabs: **Files** (the tree, where files can be ticked or unticked while it
+- **Its details** (§6) show Info · **Files** · **Peers** · **Trackers** · Options (Connections and Mirrors don't
+  apply): **Files** (the tree, where files can be ticked or unticked while it
   runs, each with its progress), **Peers** (address, client, ↓ and ↑ speed, how much of the torrent each has) and
   **Trackers** (address, status, peers it gave, next announce). Info shows the hash (copyable), pieces as "1,204 of
   3,120", and how much it has shared ("Shared 1.2 GB · ratio 0.31").
@@ -166,7 +168,7 @@ Settings ▸ Downloads (the desktop) and Settings ▸ Files (Android):
 
 ## Part I §9.3 Secure DNS (new)
 
-Settings ▸ Connections (the desktop) and Settings ▸ Network (Android) get one row:
+Settings ▸ Connections on the desktop gets one row (Android: see the call below, and Part III's §9.2):
 
 | Id | Setting | Default |
 |---|---|---|
@@ -214,8 +216,25 @@ Settings ▸ Connections (the desktop) and Settings ▸ Network (Android) get on
   the desktop. The next alarm is set each time the schedule changes, after each alarm, after the phone restarts, and
   after the app is updated.
 - Android lets an app set exact alarms only with the **Alarms & reminders** permission. While it isn't given and a start or stop time is on, Settings ▸ Scheduler shows a row under the times:
-  "Start on time: not allowed", with **Allow…** opening Android's page for it. Without it, Android may run the time up to 10 minutes late
-  while the phone is idle. The row is gone once it is allowed.
+  "Start on time: not allowed", with **Allow…** opening Android's page for it. Without it, the app sets an inexact alarm, which Android may deliver up to an hour late
+  while the phone is idle, and Android may not let the app start downloading from the background then: the queue
+  starts the next time the app is opened. The row's hover text says so. The row is gone once it is allowed.
 - The Downloads status line says "Queue starts at 01:00" as today. When the time comes and the network is
   missing or only mobile data while Only on Wi-Fi is on, the queue starts and its downloads wait, as when started by
   hand.
+
+---
+
+## Calls for the Commander
+
+- **Secure DNS on Android.** `design/android/layout.md` left DNS over HTTPS out on 2026-12-03 because Android's own
+  Private DNS (Settings ▸ Network ▸ Private DNS) already covers every app, the browser and downloads alike. The
+  feature approved on 2026-12-07 lists Android too. Proposed: keep the 2026-12-03 decision. On Android the feature is
+  met by following the phone's proxy and PAC (Part III §9.2), and secure DNS stays Android's own. `settings-network` in
+  `../../android/mdm-features/` shows the row in case it's wanted anyway.
+- **The browsers list and the extension's switch are one setting** shown in two places (Settings ▸ Browser, and
+  each browser's own Take over downloads switch). One alone would be either out of reach in the browser or scattered
+  over five browsers.
+- **Settings gets a seventh page, Torrents.** The window is drawn wider so the row of pages fits.
+- **RAR** goes in only if `rars` unpacks our test set of real RAR files. Otherwise RAR is left out at first, and Unpack
+  says "Photos.rar uses a kind of compression Herb's DM can't read".
