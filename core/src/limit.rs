@@ -42,29 +42,35 @@ impl Limiter {
     }
 
     pub fn set_rate(&self, rate: Option<u64>) {
-        self.rate.store(rate.unwrap_or(0), Ordering::SeqCst);
-        *self.budget.lock().unwrap() = (0.0, Instant::now());
+        // The rate and the budget change together under the lock, so `charge` never sees one without the other.
+        {
+            let mut budget = self.budget.lock().unwrap();
+            self.rate.store(rate.unwrap_or(0), Ordering::SeqCst);
+            *budget = (0.0, Instant::now());
+        }
         self.changes.send_modify(|n| *n += 1);
     }
 
     /// Takes `bytes` from the budget and returns how long to wait before receiving more.
     pub fn take(&self, bytes: usize) -> Duration {
+        self.charge(bytes).1
+    }
+
+    /// `take`, and the rate the bytes were charged at (zero: no limit).
+    fn charge(&self, bytes: usize) -> (f64, Duration) {
+        let mut budget = self.budget.lock().unwrap();
         let rate = self.rate.load(Ordering::SeqCst);
         if rate == 0 {
-            return Duration::ZERO;
+            return (0.0, Duration::ZERO);
         }
         let rate = rate as f64;
-        let mut budget = self.budget.lock().unwrap();
         let now = Instant::now();
         // At most a quarter of a second's worth saved up, so the speed stays even.
         budget.0 = (budget.0 + now.duration_since(budget.1).as_secs_f64() * rate).min(rate / 4.0);
         budget.1 = now;
         budget.0 -= bytes as f64;
-        if budget.0 >= 0.0 {
-            Duration::ZERO
-        } else {
-            Duration::from_secs_f64(-budget.0 / rate)
-        }
+        let wait = if budget.0 >= 0.0 { Duration::ZERO } else { Duration::from_secs_f64(-budget.0 / rate) };
+        (rate, wait)
     }
 }
 
@@ -86,11 +92,11 @@ pub async fn pay(limits: &[Arc<Limiter>], bytes: usize) {
     let mut debts: Vec<Debt> = limits
         .iter()
         .zip(&mut seen)
-        .map(|(l, rx)| Debt {
-            bytes: bytes as f64,
-            rate: l.rate.load(Ordering::SeqCst) as f64,
-            change: *rx.borrow_and_update(),
-            until: Instant::now() + l.take(bytes),
+        .map(|(l, rx)| {
+            // The change count first: a change after it wakes the sleep below, whatever rate `charge` saw.
+            let change = *rx.borrow_and_update();
+            let (rate, wait) = l.charge(bytes);
+            Debt { bytes: bytes as f64, rate, change, until: Instant::now() + wait }
         })
         .collect();
     loop {
@@ -124,9 +130,15 @@ pub async fn pay(limits: &[Arc<Limiter>], bytes: usize) {
             // ahead of it: only the part not yet paid, at most the chunk itself, is still this chunk's.
             let left = d.until.saturating_duration_since(now).as_secs_f64() * d.rate;
             d.bytes = d.bytes.min(left);
-            d.rate = l.rate.load(Ordering::SeqCst) as f64;
             d.change = change;
-            d.until = now + if d.bytes > 0.0 { l.take(d.bytes.ceil() as usize) } else { Duration::ZERO };
+            // Nothing owed is nothing to charge: a charge of 0 would still wait behind the others' debt.
+            let (rate, wait) = if d.bytes > 0.0 {
+                l.charge(d.bytes.ceil() as usize)
+            } else {
+                (l.rate.load(Ordering::SeqCst) as f64, Duration::ZERO)
+            };
+            d.rate = rate;
+            d.until = now + wait;
         }
     }
 }

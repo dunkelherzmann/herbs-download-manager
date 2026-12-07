@@ -73,3 +73,32 @@ async fn an_unchanged_limit_is_slept_out() {
     let back = receive(vec![limit], 2000).await.unwrap() - start;
     assert_eq!(back, Duration::from_secs(2));
 }
+
+#[tokio::test(start_paused = true)]
+async fn lowering_the_limit_counts_the_rest_at_the_lower_rate() {
+    let limit = Arc::new(Limiter::new(Some(1000)));
+    let start = Instant::now();
+    let conn = receive(vec![limit.clone()], 10_000);
+    sleep(Duration::from_secs(1)).await;
+    // 9,000 bytes still owed; at 500 B/s that is 18 s more.
+    limit.set_rate(Some(500));
+    let back = conn.await.unwrap() - start;
+    assert!(back >= Duration::from_millis(18_999) && back <= Duration::from_millis(19_001), "{back:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_limit_set_during_another_s_wait_charges_nothing_for_that_chunk() {
+    // The chunk came in while `all` had no limit: it owes `all` nothing, so only `own`'s 5 s remain.
+    let all = Arc::new(Limiter::new(None));
+    let own = Arc::new(Limiter::new(Some(2000)));
+    let start = Instant::now();
+    let conn = receive(vec![all.clone(), own.clone()], 10_000);
+    sleep(Duration::from_secs(1)).await;
+    all.set_rate(Some(1000));
+    let back = conn.await.unwrap() - start;
+    assert_eq!(back, Duration::from_secs(5));
+    // The next chunk pays the new limit: 1,000 bytes less the quarter second (250 bytes) saved up since it was set.
+    let again = Instant::now();
+    let back = receive(vec![all, own], 1000).await.unwrap() - again;
+    assert_eq!(back, Duration::from_millis(750));
+}
