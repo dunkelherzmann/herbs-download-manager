@@ -105,11 +105,13 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 
 # Each run removes its folder when it ends, passed or failed (scripts/check-worker.sh, which keeps the check's exit
 # status). A run that was killed leaves it, so each run also first removes check folders over a day old (any
-# branch's). A day leaves alone the checks other sessions are running now.
+# branch's). A day leaves alone the checks other sessions are running now. A run killed inside `git worktree add`
+# leaves its entry locked ("initializing"), which prune keeps and the next add refuses, so the entry is unlocked first
+# (a Windows check failed at once on this, 2026-12-07).
 if is_down linux; then echo down >"$LOGS/linux.status"; else
 (in_slot linux 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
-    && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
+    && (git worktree unlock /tmp/$DIR 2>/dev/null || true) && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
     && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo test --workspace 2>&1 \
     && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target cargo clippy --workspace --all-targets 2>&1" \
@@ -127,7 +129,7 @@ fi
 if is_down windows; then echo down >"$LOGS/windows.status"; else
 (in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
-    & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & git worktree prune \
+    & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
     && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\hdm-check-target --cap-gb $DISK_CAP_GB --need-gb $DISK_NEED_GB \
     && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\hdm-check-target&& cargo test --workspace 2>&1 \

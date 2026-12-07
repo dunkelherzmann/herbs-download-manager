@@ -101,6 +101,7 @@
   "browser.folderNotFull": "Give the folder as a full path, not “{folder}”.",
   "browser.cantUseFolder": "Can't use the folder {folder}: {error}",
   "browser.cantDownload": "Herb's Download Manager can't download “{url}”: {error}",
+  "browser.isPage": "it answers with a web page, not the file; the browser keeps its download",
   "browser.sectionNeedsStream": "A section works for streamed video (.m3u8), and “{url}” isn't one",
   "browser.added.queued": "{summary} (waiting in the queue), saving to {folder}.",
   "browser.added.started": "{summary} (started), saving to {folder}.",

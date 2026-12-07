@@ -25,7 +25,13 @@ iconutil -c icns -o "$ROOT/app/packaging/mac/AppIcon.icns" "$SET"
 # a slim border at 64 px and up (room for the tile's shadow) and none at 48 px and below.
 sed 's/viewBox="0 0 1024 1024"/viewBox="68 68 888 888"/' icon.svg > "$TMP/slim.svg"
 sed 's/viewBox="0 0 1024 1024"/viewBox="100 100 824 824"/' icon.svg > "$TMP/full.svg"
-tile() { if [ "$2" -le 48 ]; then "$TMP/render" "$TMP/full.svg" "$1" "$2"; else "$TMP/render" "$TMP/slim.svg" "$1" "$2"; fi > /dev/null; }
+# At 16, 20, 24 and 32 px the whole drawing blurs (the lid edge and the light melt, the arrow thins), so those sizes
+# have their own simpler drawing on each size's pixel grid, small/<size>.svg (Herbert, 2026-12-07: "Yes, draw it").
+tile() {
+  case $2 in 16|20|24|32) "$TMP/render" "small/$2.svg" "$1" "$2" ;;
+  *) if [ "$2" -le 48 ]; then "$TMP/render" "$TMP/full.svg" "$1" "$2"; else "$TMP/render" "$TMP/slim.svg" "$1" "$2"; fi ;;
+  esac > /dev/null
+}
 
 # Linux (Flatpak id org.herbsdownloadmanager.app)
 for s in 16 24 32 48 64 128 256 512; do
