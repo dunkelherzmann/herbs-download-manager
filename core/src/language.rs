@@ -4,6 +4,10 @@
 //! it: the file is copied to the data folder's `languages/` and kept across updates. A text missing from a language
 //! shows in English.
 //!
+//! Each piece of work may keep its texts in area files, `languages/<area>.<code>.json`: the build adds them to their
+//! language's main file (build.rs, language_merge.rs), so the built-in languages and Export are still one whole file
+//! each. A key may be in only one file of a language.
+//!
 //! A text with something that changes in it is a template: `{name}` marks where `fill` puts each value, so a
 //! translation can move them. A text that depends on a number has `.one` and `.other` keys (`plural`).
 
@@ -13,9 +17,9 @@ use std::sync::{Arc, LazyLock};
 #[cfg(not(test))]
 use std::sync::RwLock;
 
-/// The English file, complete for this version: the one Export saves.
-pub const ENGLISH_FILE: &str = include_str!("../languages/en.json");
-const BUILT_IN: [&str; 2] = [ENGLISH_FILE, include_str!("../languages/es.json")];
+/// The English file, complete for this version (en.json with its area files): the one Export saves.
+pub const ENGLISH_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/en.json"));
+const BUILT_IN: [&str; 2] = [ENGLISH_FILE, include_str!(concat!(env!("OUT_DIR"), "/es.json"))];
 
 /// One language's texts.
 #[derive(Debug, Clone, PartialEq)]
