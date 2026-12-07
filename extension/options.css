@@ -18,3 +18,4 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .example { margin: 6px 0 0; font-size: 12px; }
 .help { margin-top: 18px; font-size: 12px; }
 code { font-size: 12px; }
+.notice { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
