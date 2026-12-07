@@ -27,6 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** The main screen (design/android/layout.md): list, chips, search, selection, Delete with Undo, the footer. */
 class MainScreenTest : Base() {
@@ -448,6 +450,44 @@ class MainScreenTest : Base() {
         waitFor("1 put back")
         assertTrue(File(dl, "small.bin").exists())
         rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithText("small.bin").assertIsDisplayed()
+    }
+
+    /**
+     * bugs.md 2026-12-05: the twice-a-second reading of the list ran on a background thread and set the list there, so
+     * the screen's collectors resumed on that thread (the Compose test's dispatcher runs them where they're resumed)
+     * and one ended in `View.requestLayout` (`CalledFromWrongThreadException`). Readings made off the main thread
+     * reach the list on the main thread, and the screen survives a stream of them.
+     */
+    @Test fun readingsOfTheListMadeInTheBackgroundReachTheScreenOnTheMainThread() {
+        val id = addDirect("$L/small.bin", start = false)
+        waitFor("small.bin")
+        val offMain = java.util.concurrent.atomic.AtomicInteger()
+        val seen = java.util.concurrent.atomic.AtomicInteger()
+        val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+            // drop(1): the value a collector gets as it starts comes on the thread that starts it (this one).
+            model.rows.drop(1).collect {
+                seen.incrementAndGet()
+                if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) offMain.incrementAndGet()
+            }
+        }
+        var failed: Throwable? = null
+        val reader = Thread {
+            try {
+                for (i in 0 until 300) {
+                    model.core.setConnections(id, (i % 8 + 1).toUInt())
+                    model.refresh()
+                    Thread.sleep(5)
+                }
+            } catch (e: Throwable) { failed = e }
+        }
+        reader.start()
+        reader.join()
+        rule.waitForIdle()
+        watch.cancel()
+        failed?.let { throw AssertionError("a background reading failed: $it", it) }
+        assertTrue("the list changed ${seen.get()} times", seen.get() > 1)
+        assertEquals("readings that reached the list off the main thread", 0, offMain.get())
         rule.onNodeWithText("small.bin").assertIsDisplayed()
     }
 

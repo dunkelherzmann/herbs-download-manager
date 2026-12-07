@@ -7,6 +7,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Environment
+import android.os.Looper
 import com.herbertcisneros.herbsdownloadmanager.core.AddPlan
 import com.herbertcisneros.herbsdownloadmanager.core.AddResult
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadManager
@@ -28,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -86,6 +88,15 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private var heldBack: List<ULong> = emptyList()
     private var queueHeld = false
 
+    /** What one reading of the list found; [n] counts the readings, so an older one never replaces a newer one. */
+    private class Reading(
+        val n: Long, val rows: List<DownloadRow>, val queueRunning: Boolean, val queueText: String?,
+        val segments: Map<ULong, List<SegmentInfo>>,
+    )
+    private val reading = Any()
+    private var readings = 0L
+    /** The newest reading shown (main thread only). */
+    private var shownReading = 0L
     private var poll: Job? = null
     /** Set by Quit: a reading of the list already under way then changes nothing (it could start the service again). */
     @Volatile private var closed = false
@@ -93,31 +104,53 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     init {
         Words.use(ctx, dataDir.path)
         core.useAppTrash(File(dataDir, "Trash").path)
-        refresh()
+        // Nothing collects the list before the model exists, so its first reading is shown on any thread.
+        read()?.let(::show)
         poll = scope.launch {
             while (true) {
                 delay(500)
-                refresh()
+                val r = read() ?: continue
+                withContext(Dispatchers.Main) { show(r) }
             }
         }
     }
 
-    /** Reads the list again (twice a second, and at once after each action). */
+    /**
+     * Reads the list again (twice a second, and at once after each action). It may be read on any thread, but it
+     * reaches the list on the main thread, where the screen's collectors resume: set from the poll's thread, one ended
+     * in `View.requestLayout` there (bugs.md 2026-12-05). A call off the main thread returns once it's shown.
+     */
     fun refresh() {
-        if (closed) return
-        try {
-            val rows = core.rows()
-            _rows.value = rows
-            _queueRunning.value = core.queueRunning()
-            _queueText.value = core.queueText()
-            _segments.value = rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
-                .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) }
-            if (closed) return
-            Background.update(ctx, this, rows, _queueRunning.value, _queueText.value)
+        val r = read() ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) show(r) else runBlocking(Dispatchers.Main) { show(r) }
+    }
+
+    private fun read(): Reading? {
+        if (closed) return null
+        return try {
+            synchronized(reading) {
+                val rows = core.rows()
+                Reading(
+                    ++readings, rows, core.queueRunning(), core.queueText(),
+                    rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
+                        .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) },
+                )
+            }
         } catch (e: IllegalStateException) {
             // The list was let go while it was read (Quit, or a test's new list): nothing to show any more.
             if (!closed) throw e
+            null
         }
+    }
+
+    private fun show(r: Reading) {
+        if (closed || r.n <= shownReading) return
+        shownReading = r.n
+        _rows.value = r.rows
+        _queueRunning.value = r.queueRunning
+        _queueText.value = r.queueText
+        _segments.value = r.segments
+        Background.update(ctx, this, r.rows, r.queueRunning, r.queueText)
     }
 
     fun refreshTrash() {
