@@ -73,7 +73,8 @@ test("only Android, docs, designs, tracker fragments and top-level Markdown: the
     assert.match(r.out, /^security: passed/m);
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: passed/m);
-    assert.deepEqual(r.calls, ["slot linux|linux-vm", "slot windows", "worker linux", "worker windows"]);
+    // The pr tier asks for the Linux VM first (no picture tests there).
+    assert.deepEqual(r.calls, ["slot linux-vm|linux", "slot windows", "worker linux-vm", "worker windows"]);
 });
 
 for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",

@@ -135,7 +135,9 @@ test("check.sh gives both machines --alone only where there are slots, and its r
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /\[ -f "\$SLOT" \] && ALONE=--alone/);
     assert.equal(text.match(/^ *\$ALONE \\$/gm)?.length, 2);
-    assert.equal(text.match(/hdm-check-target(&&)? cargo test --workspace/g)?.length, 2);
+    // Both runs build into the shared folder and run the tier's cargo tests (stop-check-jobs.py: "cargo test" in it).
+    assert.equal(text.match(/hdm-check-target(&&| &&) \$CARGO_RUN"/g)?.length, 2);
+    for (const run of text.match(/^ *(pr|gui|full)\) CARGO_RUN="[^"]*"/gm)) assert.match(run, /cargo test/);
 });
 
 // scripts/stop-check-jobs.py by hand: a bare machine name once stopped every check there, another session's with them
