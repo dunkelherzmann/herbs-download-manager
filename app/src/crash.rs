@@ -25,6 +25,8 @@ pub fn install(dir: PathBuf) {
         if !again {
             native::panicked();
             let _ = write(&dir, &system, &what, &place, &std::backtrace::Backtrace::force_capture().to_string());
+            // Again once written: the stack can take seconds to read, and the abort that follows is judged from here.
+            native::panicked();
             WROTE.with(|w| w.set(Some(std::time::Instant::now())));
         }
         before(info);
@@ -125,9 +127,22 @@ mod native {
     pub const SAME_CRASH: std::time::Duration = std::time::Duration::from_secs(2);
     /// When the panic hook last wrote a report, in seconds since 1970 (0: never).
     static PANICKED: AtomicI64 = AtomicI64::new(0);
+    /// The thread it wrote it on: only that thread's abort is the panic's.
+    #[cfg(unix)]
+    static PANICKED_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
     pub fn panicked() {
+        #[cfg(unix)]
+        // SAFETY: pthread_self has no preconditions.
+        PANICKED_ON.store(unsafe { libc::pthread_self() } as usize, Ordering::SeqCst);
         PANICKED.store(now(), Ordering::SeqCst);
+    }
+
+    /// Whether a signal was sent from outside (kill, raise, sigqueue) rather than raised by a fault: Linux gives those
+    /// a code of 0 or below, the Mac SI_USER (0x10001) and up; a fault's code is small and positive (SEGV_MAPERR 1).
+    #[cfg(unix)]
+    fn sent(code: libc::c_int) -> bool {
+        code <= 0 || (cfg!(target_vendor = "apple") && code >= 0x10000)
     }
 
     /// Seconds since 1970, safe in a signal handler.
@@ -346,7 +361,9 @@ mod native {
         // system's.
         unsafe {
             let ready = READY.load(Ordering::SeqCst);
-            let a_panics = sig == libc::SIGABRT && now() - PANICKED.load(Ordering::SeqCst) <= SAME_CRASH.as_secs() as i64;
+            let a_panics = sig == libc::SIGABRT
+                && PANICKED_ON.load(Ordering::SeqCst) == libc::pthread_self() as usize
+                && now() - PANICKED.load(Ordering::SeqCst) <= SAME_CRASH.as_secs() as i64;
             if !ready.is_null() && !a_panics && !WRITTEN.swap(true, Ordering::SeqCst) {
                 let what: &[u8] = match sig {
                     libc::SIGSEGV => b"SIGSEGV (bad memory access)",
@@ -363,7 +380,7 @@ mod native {
             }
             // A fault comes back by itself on return, to the old action with its own details (Rust's stack overflow
             // message); an abort, or a signal sent from outside (kill), is sent again.
-            if sig == libc::SIGABRT || info.is_null() || (*info).si_code <= 0 {
+            if sig == libc::SIGABRT || info.is_null() || sent((*info).si_code) {
                 libc::raise(sig);
             }
         }

@@ -10,10 +10,24 @@ use std::process::Command;
 fn child() {
     let (Some(how), Some(dir)) = (std::env::var_os("HDM_CRASH_CHILD"), std::env::var_os("HDM_CRASH_DIR")) else { return };
     hdm_app::crash::install(dir.into());
+    // No Windows Error Reporting dialog holding the child on a desktop: the crash still ends it as before.
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode};
+        // SAFETY: sets this process's own error mode.
+        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+    }
     match how.to_str() {
         // SAFETY: none: this child exists to crash.
         Some("memory") => unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) },
         Some("abort") => std::process::abort(),
+        // Sent from outside, as `kill -SEGV` sends it: no fault comes back, so the handler sends it again.
+        #[cfg(unix)]
+        Some("kill") => {
+            // SAFETY: sends this process a signal.
+            unsafe { libc::kill(libc::getpid(), libc::SIGSEGV) };
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
         // A panic where it can't unwind: Rust aborts straight after the panic hook.
         Some("panic in C") => {
             extern "C" fn callback() {
@@ -37,7 +51,11 @@ fn crash(how: &str, dir: &Path) -> String {
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
-        let signal = if how == "memory" { [libc::SIGSEGV, libc::SIGBUS] } else { [libc::SIGABRT, libc::SIGABRT] };
+        let signal = match how {
+            "memory" => [libc::SIGSEGV, libc::SIGBUS],
+            "kill" => [libc::SIGSEGV, libc::SIGSEGV],
+            _ => [libc::SIGABRT, libc::SIGABRT],
+        };
         assert!(status.signal().is_some_and(|s| signal.contains(&s)), "ended by the crash's own signal, as without the report: {status:?}");
     }
     let reports: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")).collect();
@@ -84,5 +102,15 @@ fn an_abort_leaves_a_report() {
     let dir = scratch("abort");
     let text = crash("abort", &dir);
     assert!(text.contains("crashed: SIGABRT"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `kill -SEGV` from outside leaves a report and still ends the app by that signal.
+#[cfg(unix)]
+#[test]
+fn a_crash_signal_sent_from_outside_leaves_a_report_and_ends_the_app() {
+    let dir = scratch("kill");
+    let text = crash("kill", &dir);
+    assert!(text.contains("crashed: SIGSEGV"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
