@@ -20,7 +20,7 @@ use crate::{system::System, theme};
 /// The window's size while it offers a version.
 pub const SIZE: egui::Vec2 = vec2(540.0, 420.0);
 /// Its size while it updates.
-pub const PROGRESS_SIZE: egui::Vec2 = vec2(420.0, 220.0);
+pub const PROGRESS_SIZE: egui::Vec2 = vec2(440.0, 260.0);
 /// Its size for a check's answer.
 pub const ANSWER_SIZE: egui::Vec2 = vec2(420.0, 180.0);
 
@@ -323,13 +323,13 @@ impl Updater {
                 }
             }
             State::Updating { release, progress } => {
-                if steps(ui, &release, &progress, &self.install, false) || esc {
+                if steps(ui, &release, &progress, &self.install) || esc {
                     progress.cancel.store(true, Ordering::Relaxed);
                 }
                 self.state = State::Updating { release, progress };
             }
             State::Failed { release, heading, body, page } => {
-                steps(ui, &release, &Progress::default(), &self.install, true);
+                steps(ui, &release, &Progress::default(), &self.install);
                 let show_hover = fill(t::SHOW_PAGE_HOVER, &[("version", &release.version)]);
                 let mut buttons = vec![(t::OK, t::ALERT_OK_HOVER, Style::Default)];
                 if page {
@@ -345,7 +345,7 @@ impl Updater {
                 }
             }
             State::HandedOver { release, file } => {
-                steps(ui, &release, &Progress::default(), &self.install, true);
+                steps(ui, &release, &Progress::default(), &self.install);
                 let heading = fill(t::DOWNLOADED, &[("version", &release.version)]);
                 let body = self.install.what_to_do(&release.version);
                 let show = System::CURRENT.show_in_folder();
@@ -405,11 +405,13 @@ enum Choice {
 }
 
 /// The offer: the icon, "Herb's DM 0.2.40 is available", what this copy is, the release's notes, and Skip This
-/// Version · Later · Update (Download on the Flatpak). `dimmed` while an alert is over it.
-fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, dimmed: bool) -> Option<Choice> {
+/// Version · Later · Update (Download on the Flatpak). `under_alert` while an alert lies over it, which takes Return;
+/// the alert's own backdrop dims it (disabling it as well kept the alert from showing while the pointer rested on
+/// Update).
+fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, under_alert: bool) -> Option<Choice> {
     let mut choice = None;
     let p = theme::of(ui);
-    ui.add_enabled_ui(!dimmed, |ui| {
+    ui.scope(|ui| {
         ui.vertical_centered(|ui| {
             ui.add_space(4.0);
             if let Some(icon) = widgets::app_icon(ui.ctx()) {
@@ -455,7 +457,7 @@ fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, dimme
             });
         });
     });
-    if !dimmed && choice.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+    if !under_alert && choice.is_none() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
         choice = Some(Choice::Update);
     }
     choice
@@ -464,12 +466,12 @@ fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, dimme
 /// The update under way: the icon beside "Updating Herb's DM to 0.2.40", the size so far, the bar, the four steps
 /// (Downloading, Checking SHA-256, Replacing, Restarting; a download-only copy has the first two) and Cancel. True
 /// when Cancel is pressed.
-fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install, dimmed: bool) -> bool {
+fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install) -> bool {
     let mut cancel = false;
     let p = theme::of(ui);
     let (done, total) = (progress.done.load(Ordering::Relaxed), progress.total.load(Ordering::Relaxed));
     let step = progress.step.load(Ordering::Relaxed);
-    ui.add_enabled_ui(!dimmed, |ui| {
+    ui.scope(|ui| {
         ui.horizontal_top(|ui| {
             if let Some(icon) = widgets::app_icon(ui.ctx()) {
                 ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(48.0, 48.0)));
@@ -483,7 +485,10 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install,
                 let sizes = [("done", hd_core::format::bytes(done)), ("total", hd_core::format::bytes(total))];
                 ui.label(RichText::new(fill(t::SIZE_OF, &[("done", &sizes[0].1), ("total", &sizes[1].1)])).color(p.secondary));
                 let fraction = if total > 0 { done as f32 / total as f32 } else { 0.0 };
-                ui.add(egui::ProgressBar::new(fraction.min(1.0)).desired_height(6.0).fill(theme::accent(ui.visuals().dark_mode)));
+                let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), egui::Sense::hover());
+                ui.painter().rect_filled(bar, 3.0, p.separator);
+                let filled = egui::Rect::from_min_size(bar.min, vec2(bar.width() * fraction.clamp(0.0, 1.0), bar.height()));
+                ui.painter().rect_filled(filled, 3.0, theme::accent(ui.visuals().dark_mode));
                 ui.add_space(8.0);
                 let mut names = vec![t::STEP_DOWNLOADING, t::STEP_CHECKING];
                 if install.replaces_itself() {
