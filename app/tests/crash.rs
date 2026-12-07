@@ -14,6 +14,13 @@ fn child() {
         // SAFETY: none: this child exists to crash.
         Some("memory") => unsafe { std::ptr::null_mut::<u8>().add(16).write_volatile(1) },
         Some("abort") => std::process::abort(),
+        // A panic where it can't unwind: Rust aborts straight after the panic hook.
+        Some("panic in C") => {
+            extern "C" fn callback() {
+                panic!("a panic in a C callback");
+            }
+            callback();
+        }
         _ => {}
     }
 }
@@ -57,6 +64,16 @@ fn a_bad_memory_access_leaves_a_report_with_the_version_and_the_address() {
     assert!(text.contains("crashed: ") && text.contains("0x10"), "what and the address it touched: {text}");
     // The notice at the next start finds it as it finds a panic's.
     assert!(hdm_app::crash::last(&dir).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The panic's report, with its stack, is the one: the abort Rust follows it with adds none.
+#[cfg(unix)]
+#[test]
+fn a_panic_that_cannot_unwind_leaves_one_report_with_its_stack() {
+    let dir = scratch("panic-in-c");
+    let text = crash("panic in C", &dir);
+    assert!(text.contains("a panic in a C callback") && text.contains("panicked at"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

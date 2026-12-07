@@ -18,7 +18,15 @@ pub fn install(dir: PathBuf) {
         }
         let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".into());
         let place = info.location().map_or_else(|| "unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
-        let _ = write(&dir, &system, &what, &place, &std::backtrace::Backtrace::force_capture().to_string());
+        // A panic where it can't unwind panics again on the same thread ("panic in a function that cannot unwind"),
+        // then aborts: the first report, with the stack that matters, is the one.
+        thread_local!(static WROTE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+        let again = WROTE.with(|w| w.get().is_some_and(|at| at.elapsed() < native::SAME_CRASH));
+        if !again {
+            native::panicked();
+            let _ = write(&dir, &system, &what, &place, &std::backtrace::Backtrace::force_capture().to_string());
+            WROTE.with(|w| w.set(Some(std::time::Instant::now())));
+        }
         before(info);
     }));
 }
@@ -111,6 +119,25 @@ mod native {
     /// The local time's offset from UTC, in seconds, kept current while the app runs (a clock change, a new time
     /// zone): working it out in the handler isn't safe.
     static OFFSET: AtomicI64 = AtomicI64::new(0);
+
+    /// A panic's report written this long before an abort is that abort's: Rust aborts straight after a panic where it
+    /// can't unwind, and the panic's report has the stack.
+    pub const SAME_CRASH: std::time::Duration = std::time::Duration::from_secs(2);
+    /// When the panic hook last wrote a report, in seconds since 1970 (0: never).
+    static PANICKED: AtomicI64 = AtomicI64::new(0);
+
+    pub fn panicked() {
+        PANICKED.store(now(), Ordering::SeqCst);
+    }
+
+    /// Seconds since 1970, safe in a signal handler.
+    fn now() -> i64 {
+        #[cfg(unix)]
+        // SAFETY: time() with no pointer is async-signal-safe.
+        return unsafe { libc::time(std::ptr::null_mut()) } as i64;
+        #[cfg(not(unix))]
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    }
 
     fn refresh_zone() {
         OFFSET.store(i64::from(chrono::Local::now().offset().local_minus_utc()), Ordering::SeqCst);
@@ -319,7 +346,8 @@ mod native {
         // system's.
         unsafe {
             let ready = READY.load(Ordering::SeqCst);
-            if !ready.is_null() && !WRITTEN.swap(true, Ordering::SeqCst) {
+            let a_panics = sig == libc::SIGABRT && now() - PANICKED.load(Ordering::SeqCst) <= SAME_CRASH.as_secs() as i64;
+            if !ready.is_null() && !a_panics && !WRITTEN.swap(true, Ordering::SeqCst) {
                 let what: &[u8] = match sig {
                     libc::SIGSEGV => b"SIGSEGV (bad memory access)",
                     libc::SIGBUS => b"SIGBUS (bad memory access)",
