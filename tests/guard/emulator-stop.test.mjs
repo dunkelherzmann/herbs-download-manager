@@ -63,7 +63,7 @@ if not os.environ.get("STANDIN_UNLISTED"): open(sys.argv[2], "w").close()
 signal.signal(signal.SIGTERM, lambda *a: (time.sleep(3), sys.exit(0)))
 time.sleep(300)`;
   // `emulator -list-avds` (emulator.sh's AVD check) only lists, as the real one does.
-  exe(join(sdk, 'emulator/emulator'), `[ "$1" = -list-avds ] && { echo hdm-stop-test; exit 0; }\necho x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test`);
+  exe(join(sdk, 'emulator/emulator'), `[ "$1" = -list-avds ] && { echo hdm-stop-test; exit 0; }\necho x >> '${launches}'\nexec '${PY}' -c '${py}' '${state}' '${listed}' qemu-system-test -avd hdm-stop-test "$@"`);
   exe(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), 'echo hdm-stop-test');
   const env = { HOME: home, HDM_AVD: 'hdm-stop-test', PATH: `/usr/bin:/bin:/usr/sbin:/sbin`, XDG_CACHE_HOME: join(home, '.cache') };
   const pid = () => (existsSync(state) ? Number(readFileSync(state, 'utf8').trim()) : 0);
@@ -147,6 +147,28 @@ test('a start while the emulator is still booting (its run was killed during the
     assert.equal(start.status, 0, start.stdout + start.stderr);
     assert.equal(s.count(), 1, 'a second emulator was started beside the booting one');
     assert.match(start.stdout, /ready/);
+  } finally {
+    s.done();
+  }
+});
+
+test('a running emulator started without env.sh\'s drawing arguments is stopped, flushed, and started with them', { skip }, async () => {
+  // A run from a branch whose env.sh had no -gpu host started the Linux emulator on lavapipe; the next run reused it,
+  // and 62 of BrowseTest's 67 tests lost window focus (2026-12-07).
+  const s = scratch();
+  try {
+    const first = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env: s.env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const old = s.pid();
+    const env = { ...s.env, HDM_EMU_ARGS: '-gpu host' };
+    const again = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: 60000 });
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    assert.equal(s.count(), 2, 'the emulator without -gpu host was reused');
+    assert.ok(!alive(old), 'the old emulator still runs beside the new one');
+    assert.match(s.adbCalls(), /shell sync[\s\S]*emu kill/, 'the old one was stopped without a flush');
+    const same = spawnSync('sh', ['android/scripts/emulator.sh'], { cwd: s.repo, env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(same.status, 0, same.stdout + same.stderr);
+    assert.equal(s.count(), 2, 'one started with -gpu host is reused as it is');
   } finally {
     s.done();
   }

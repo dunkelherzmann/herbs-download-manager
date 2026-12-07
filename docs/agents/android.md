@@ -67,14 +67,19 @@
   storage, which is another mount (`Base.kt`). With both on one mount the Trash's plain `rename` passed every test and
   failed on a phone (EXDEV), so the core copies across mounts (`core/src/manager/app_trash.rs`).
 - **The Linux worker's emulator** (2026-12-06; the Mac's one emulator was the crew's bottleneck): `test-app.sh --on
-  linux …` and `test-core.sh --on linux` (`android/scripts/on-worker.sh`) take the `emulator-linux` slot, then through
+  linux …` and `test-core.sh --on linux` (`android/scripts/on-worker.sh`) take the `emulator-linux` slot and then the
+  `linux` slot, so no `check.sh` or mutants build runs beside the emulator (with one beside it, BrowseTest's real
+  sites stayed at about:blank, still loading; 2026-12-07), then through
   Master Control (`mc-exec`) test the branch as pushed to origin (a commit not pushed yet is refused) in
   `~/.cache/hdm-android-run` on Linux, a worktree of its clone kept between runs so Gradle and cargo build only what
   changed, and exit as the run there exits; its log comes back as `android/app/build/test-app-linux.log`. It reads the checkout's commit only once its slot is granted, so a commit made while the run waits in the queue is the one tested: commit nothing to that branch until it starts, and run a red proof (the test on main's code) from a branch and worktree of its own (2026-12-07). There
   `env.sh` picks `~/Android/Sdk` (platform-tools, emulator, cmdline-tools 24 (10.0 knew no `pixel_8`), build-tools
   36, NDK 28.2.13676358, the android-36 google_apis x86_64 image), Ubuntu's JDK 21 and the x86_64 ABI (`HDM_ABI`: `build-core.sh`, `test-core.sh` and the
   app's `abiFilters` follow it; arm64 stays the default everywhere else) and its own AVD `hdm-test`, a Pixel 8 like the
-  Mac's that `emulator.sh` makes the first time (KVM; not the crew's 320x640 `crew-test`, too small for the tests); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
+  Mac's that `emulator.sh` makes the first time (KVM; not the crew's 320x640 `crew-test`, too small for the tests),
+  drawn on the host's GPU (`HDM_EMU_ARGS=-gpu host`: on the CPU renderer, lavapipe, BrowseTest ran 37 minutes at a
+  load of 13-16 and its full-screen test timed out; on the GPU, 17 minutes at 3-5; `emulator.sh` restarts, flushed,
+  one left running without those arguments by a run from an older branch); `cargo-ndk` and the `x86_64-linux-android` target are in `~/.cargo`. One `mc-exec` lasts at most an hour:
   split a longer run by class. Pictures (`shots.sh`) and the release-build check stay on the Mac's arm64 emulator,
   as phones are arm64.
 - **The Windows worker's emulator** (2026-12-06): `test-app.sh --on windows …` and `test-core.sh --on windows` work as
@@ -92,6 +97,11 @@
   reached adb as `C:/Program Files/Git/data/local/tmp/x`, and the push of `core/tests/media` ran 24 minutes, then adb
   died of `bad_alloc`. A file pushed from Windows has no execute bit, so `test-core.sh` makes each test program
   executable on the phone. `test-core.sh --on windows` takes about 2 minutes once built.
+- **A hung test on a worker poisons the next run there** (#208, Windows `crew-test`, 2026-12-07): when a test hangs,
+  `mc-exec` kills the run after its hour, but the emulator's instrumentation keeps running, so the next `test-app.sh`
+  run on that worker (even on main) runs no test and times out too. Before trusting a comparison run, read the
+  logcat timestamps in its result folder, and first stop that worker's emulator with `emulator.sh stop` while holding
+  its slot.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on

@@ -3,7 +3,9 @@
 # On the Mac: the one SDK in ~/Library (Homebrew's cmdline-tools look in a folder of their own, so the tools inside the
 # SDK are the ones used), arm64 (the emulator runs arm64 images natively, as the phones do).
 # On the Linux worker (`test-app.sh --on linux`, docs/agents/android.md): ~/Android/Sdk, Ubuntu's JDK 21, x86_64 (the
-# emulator runs x86_64 images with KVM), ~/.cache.
+# emulator runs x86_64 images with KVM), ~/.cache. Its emulator draws on the host's GPU (HDM_EMU_ARGS, the Iris Xe
+# through Mesa): on the default renderer (lavapipe, which draws on the CPU) BrowseTest's full-screen test timed out
+# with a load average of 13-16; on the GPU it passed, at 3-5, in 17 minutes instead of 37 (2026-12-07).
 # The test emulator is hdm-test on both, a Pixel 8 (emulator.sh makes it): the tests are written for a phone's screen,
 # and the crew's 320x640 crew-test left text out of sight (2026-12-06).
 # On the Windows worker (`--on windows`), in Git's sh: the SDK in %LOCALAPPDATA%, the JDK 21 that JAVA_HOME names,
@@ -15,6 +17,7 @@ Linux)
     export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
     export ANDROID_HOME="$HOME/Android/Sdk"
     export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+    export HDM_EMU_ARGS="${HDM_EMU_ARGS:--gpu host}"
     export PATH="$HOME/.cargo/bin:$PATH"
     ;;
 MINGW*|MSYS*)
