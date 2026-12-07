@@ -70,5 +70,5 @@ test("with no log to keep, the log's own path is printed", () =>
 test("check.sh names the kept copy in a machine's failure line", () => {
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /keep-failed-log\.sh" "\$LOGS\/\$m\.log" "\$m" "\$COMMIT"/);
-    assert.match(text, /echo "\$m: FAILED \(\$COMMIT\), see \$kept"/);
+    assert.match(text, /echo "\$m: FAILED \(\$COMMIT\)\$on, see \$kept"/);
 });

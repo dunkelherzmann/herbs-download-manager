@@ -44,9 +44,11 @@ test("a folder that can't be removed is said and doesn't change the run's status
 
 test("check.sh runs both machines through it, each removing its own folder", () => {
     const text = fs.readFileSync(checkSh, "utf8");
-    assert.match(text, /in_slot linux 0 sh "\$ROOT\/scripts\/check-worker\.sh" "\$LINUX_MACHINE"/);
+    assert.match(text, /in_slot "\$LINUX_SLOT" 0 sh "\$ROOT\/scripts\/check-worker\.sh" "\$LINUX_MACHINE"/);
     assert.match(text, /in_slot windows 0 sh "\$ROOT\/scripts\/check-worker\.sh" "\$WINDOWS_MACHINE"/);
     assert.match(text, /git worktree remove --force \/tmp\/\$DIR/);
+    // In the Mac's Linux VM the picture tests draw on lavapipe, named outright (wgpu's own pick crashed there).
+    assert.match(text, /if \[ \$LINUX_MACHINE = linux-vm \]; then export VK_ICD_FILENAMES=\/usr\/share\/vulkan\/icd\.d\/lvp_icd\.json; fi/);
     assert.match(text, /git worktree remove --force %TEMP%\\\\\$DIR/);
 });
 
