@@ -166,11 +166,17 @@ fn main() -> eframe::Result {
         .with_min_inner_size([760.0, 420.0])
         // Windows shows it without taking the focus; the Mac hands the focus back below.
         .with_active(!background);
+    // Windows: the app's own drop target takes links and text as well as files (drop_target.rs), in place of winit's.
+    #[cfg(windows)]
+    {
+        viewport = viewport.with_drag_and_drop(false);
+    }
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
         viewport = viewport.with_icon(icon);
     }
     let mut options = eframe::NativeOptions { viewport, persistence_path: Some(data_dir.join("window.ron")), ..Default::default() };
     hdm_app::graphics(&mut options.wgpu_options.wgpu_setup);
+    hdm_app::drop_target::before_launch();
     let shared = Shared::default();
     loop {
         let app = shared.clone();
@@ -189,6 +195,7 @@ fn main() -> eframe::Result {
                 }
                 let layout = cc.storage.and_then(|s| s.get_string(LAYOUT_KEY)).unwrap_or_default();
                 let desktop = hdm_app::desktop_native::Native::new(&cc.egui_ctx, &manager);
+                hdm_app::drop_target::install(cc);
                 #[cfg(windows)]
                 hdm_app::desktop_native::quit_at_sign_out(cc);
                 // The browser extension reaches the app through hdm beside it (§13): tell the browsers where it is. A test
