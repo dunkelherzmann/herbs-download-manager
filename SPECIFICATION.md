@@ -821,7 +821,9 @@ with the Mac window's colours in each.
 download arrow coming in from above and a blue light on the right of its base, on a blue macOS-style rounded square
 with a dark blue rim. `icon/make.sh` draws it for every platform: `app/packaging/mac/AppIcon.icns`,
 `app/packaging/linux/icons/hicolor/` (PNG sizes and the SVG, named after the Flatpak id) and
-`app/packaging/windows/icons/app.ico`.
+`app/packaging/windows/icons/app.ico`, and the app's own copies in `app/assets/` (the `.exe`'s icon, and the window,
+tray, notification and alert icon). Only the Mac's keep the macOS grid's margin round the square; on Linux and
+Windows the square fills its tile like the other apps' icons, with a slim border at 64 px and up and none below.
 
 ## 1. Platforms and build
 
