@@ -1000,7 +1000,7 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     #[cfg(windows)]
     sparse::clear(&job.file);
     let part = part_path(&dest);
-    let named = tokio::task::spawn_blocking(move || name_finished(&part, &dest, |from, to| std::fs::rename(from, to), RENAME_WAITS))
+    let named = tokio::task::spawn_blocking(move || name_finished(&part, &dest, rename_no_replace, RENAME_WAITS))
         .await
         .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
     match named {
@@ -2216,8 +2216,13 @@ fn retry_after(headers: &reqwest::header::HeaderMap, now: std::time::SystemTime)
     let wait = match value.parse::<u64>() {
         Ok(secs) => Duration::from_secs(secs),
         Err(_) => {
-            let at = std::time::UNIX_EPOCH + Duration::from_secs(http::parse_http_date(value)?);
-            at.duration_since(now).unwrap_or_default()
+            // A date years ahead is the cap; one past year 9999 isn't a date (and its seconds could overflow).
+            let year: u64 = value.split_whitespace().nth(3)?.parse().ok()?;
+            if year > 9999 {
+                return None;
+            }
+            let now = now.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Duration::from_secs(http::parse_http_date(value)?.saturating_sub(now))
         }
     };
     Some(wait.clamp(Duration::from_secs(1), RETRY_AFTER_CAP))
@@ -2336,6 +2341,36 @@ fn name_finished(part: &Path, wanted: &Path, rename: impl Fn(&Path, &Path) -> st
         }
     }
     Err(last.unwrap_or_else(|| std::io::Error::other("no free file name")))
+}
+
+/// Renames `from` to `to` unless a file has that name: then `AlreadyExists`, and neither is touched. On Unix a hard
+/// link, then the old name removed; a drive without links (FAT32, exFAT) renames after a last check instead.
+#[cfg(unix)]
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(from, to) {
+        // The file has its name: a part file left behind can't take it from it.
+        Ok(()) => {
+            let _ = std::fs::remove_file(from);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) if std::fs::symlink_metadata(to).is_ok() => Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists)),
+        Err(_) => std::fs::rename(from, to),
+    }
+}
+
+/// Renames `from` to `to` unless a file has that name: then `AlreadyExists`, and neither is touched (`MoveFileExW`
+/// without MOVEFILE_REPLACE_EXISTING, which `std::fs::rename` sets).
+#[cfg(windows)]
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (from, to) = (wide(from), wide(to));
+    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } != 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
 }
 
 /// A rename that may pass in a moment: the file held by an antivirus or the indexer (access denied, a sharing or
@@ -2541,6 +2576,21 @@ mod tests {
     }
 
     #[test]
+    fn the_finishing_rename_never_replaces_a_file() {
+        let dir = crate::scratch::Scratch::dir("rename-no-replace");
+        let (part, dest) = (dir.join("f.bin.hdpart"), dir.join("f.bin"));
+        std::fs::write(&part, b"data").unwrap();
+        std::fs::write(&dest, b"theirs").unwrap();
+        assert_eq!(rename_no_replace(&part, &dest).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&part).unwrap(), b"data");
+        std::fs::remove_file(&dest).unwrap();
+        rename_no_replace(&part, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"data");
+        assert!(!part.exists());
+    }
+
+    #[test]
     fn a_copy_that_fails_leaves_the_part_file_and_no_half_file() {
         let dir = crate::scratch::Scratch::dir("give-name-nocopy");
         // The part file is gone (as if another program took it): nothing to copy.
@@ -2566,6 +2616,10 @@ mod tests {
         assert_eq!(read("86400"), Some(Duration::from_secs(300)));
         assert_eq!(read("Sun, 06 Nov 1994 09:49:37 GMT"), Some(Duration::from_secs(300)));
         assert_eq!(read("Sun, 06 Nov 1994 08:00:00 GMT"), Some(Duration::from_secs(1)));
+        assert_eq!(read("Fri, 31 Dec 9999 23:59:59 GMT"), Some(Duration::from_secs(300)));
+        // Years no clock can hold are ignored, never a panic.
+        assert_eq!(read("Sun, 06 Nov 40000 08:49:37 GMT"), None);
+        assert_eq!(read("Sun, 06 Nov 99999999999999 08:49:37 GMT"), None);
         assert_eq!(read("0"), Some(Duration::from_secs(1)));
         assert_eq!(read("soon"), None);
         assert_eq!(retry_after(&HeaderMap::new(), now), None);
