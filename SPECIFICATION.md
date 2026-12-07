@@ -1054,11 +1054,12 @@ of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folde
 Every request goes through the proxy the system is set to use, and directly when there is none; this computer's own
 servers are always reached directly. On Linux the app asks the desktop for each address (GIO, through the desktop's
 portal in the Flatpak), so GNOME's settings, automatic setup scripts and the usual environment variables all count.
-On the Mac and Windows the system's fixed proxy settings (and the environment variables) are followed, and when the
-system uses automatic setup (an automatic setup script, PAC, or automatic discovery) the app asks the system for each
-address: the Mac through CFNetwork, which runs the script as the system does (read again after five minutes),
+On the Mac and Windows the app asks the system for each address, with its settings as they are at that moment, so
+the proxy a Wi-Fi network or a VPN brings (or takes away) is followed without a restart: fixed proxies with their
+exceptions, and automatic setup (an automatic setup script, PAC, or automatic discovery), the Mac through CFNetwork,
+which runs the script as the system does (read again after five minutes, and at once when the settings change),
 Windows through WinHTTP (the script, or "Automatically detect settings"; when it can't be read or run, the fixed
-proxy). A test copy can name its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never
+proxy). A proxy the environment variables name is used instead, as it is. A test copy can name its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never
 change for a test. HTTP and SOCKS proxies are both used.
 
 ## 10. Stop and resume

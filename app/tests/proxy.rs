@@ -75,3 +75,72 @@ fn linux_asks_the_desktops_portal() {
     let url = reqwest::Url::parse("http://example.com/").unwrap();
     assert_eq!(resolve(&url), None);
 }
+
+/// A lookup reads the settings again each time, and makes its answer anew once they changed (a Wi-Fi network or a
+/// VPN brings its own), without a restart.
+#[test]
+fn a_lookup_follows_settings_that_change() {
+    use std::sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}};
+    let setting = Arc::new(Mutex::new(Some("http://first:3128")));
+    let made = Arc::new(AtomicU32::new(0));
+    let (read, count) = (setting.clone(), made.clone());
+    let resolve = hdm_app::proxy::following(
+        move || *read.lock().unwrap(),
+        move |proxy: &&str| {
+            count.fetch_add(1, Ordering::SeqCst);
+            let proxy = proxy.to_string();
+            Some(Arc::new(move |_: &reqwest::Url| Some(proxy.clone())))
+        },
+    );
+    let url = reqwest::Url::parse("http://files.example.test/a.zip").unwrap();
+    assert_eq!(resolve(&url).as_deref(), Some("http://first:3128"));
+    assert_eq!(resolve(&url).as_deref(), Some("http://first:3128"));
+    assert_eq!(made.load(Ordering::SeqCst), 1, "unchanged settings keep their lookup");
+    *setting.lock().unwrap() = Some("http://second:8080");
+    assert_eq!(resolve(&url).as_deref(), Some("http://second:8080"), "the new network's proxy");
+    *setting.lock().unwrap() = None;
+    assert_eq!(resolve(&url), None, "settings that can't be read: directly");
+}
+
+/// The Mac and Windows always follow the system's settings, so a proxy a network brings later is used (before, a
+/// computer with no automatic setup at launch never asked again).
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn the_system_is_followed_without_automatic_setup() {
+    if ["http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"].iter().any(|v| std::env::var_os(v).is_some()) {
+        eprintln!("the environment names a proxy here: the client follows it");
+        return;
+    }
+    assert!(hdm_app::proxy::resolver(None).is_some(), "a resolver that reads the system's settings at each lookup");
+}
+
+/// A fixed proxy set after launch is used at the next lookup, its exceptions go directly, and taking it away goes
+/// directly again.
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn a_fixed_proxy_set_later_is_followed() {
+    use hdm_app::proxy::{Settings, finder};
+    use std::sync::{Arc, Mutex};
+    #[cfg(target_os = "macos")]
+    let (none, fixed) = (Settings::fixed(None, 0, &[]), Settings::fixed(Some("10.9.8.7"), 3128, &["intranet.example"]));
+    #[cfg(windows)]
+    let (none, fixed) = (
+        Settings { auto_detect: false, script: None, fixed: None, bypass: None },
+        Settings { auto_detect: false, script: None, fixed: Some("10.9.8.7:3128".into()), bypass: Some("intranet.example".into()) },
+    );
+    let now = Arc::new(Mutex::new(0));
+    let read = now.clone();
+    let settings = [none, fixed];
+    let resolve = hdm_app::proxy::following(move || {
+        let i = *read.lock().unwrap();
+        Some(settings[i].clone())
+    }, finder);
+    let url = reqwest::Url::parse("http://files.example.test/a.zip").unwrap();
+    assert_eq!(resolve(&url), None, "no proxy set: directly");
+    *now.lock().unwrap() = 1;
+    assert_eq!(resolve(&url).as_deref(), Some("http://10.9.8.7:3128"), "the proxy set since");
+    let intranet = reqwest::Url::parse("http://intranet.example/a.zip").unwrap();
+    assert_eq!(resolve(&intranet), None, "an exception goes directly");
+    *now.lock().unwrap() = 0;
+    assert_eq!(resolve(&url), None, "taken away: directly again");
+}

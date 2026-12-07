@@ -1,0 +1,3 @@
+- [x] **Mac and Windows: a proxy change was followed only after a restart** (*found* 2026-12-07, Herbert's approved list, item 9). The Mac's and Windows' proxy settings were read once at launch (Linux asks for each address), so after joining another Wi-Fi network or turning a VPN on or off, downloads went through the old proxy, or none, until the app restarted. Fixed in #PR: the settings are read again at each lookup and the lookup is made anew when they changed, fixed proxies included.
+  - [x] Mac
+  - [x] Windows
