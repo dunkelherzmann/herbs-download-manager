@@ -50,7 +50,7 @@ Symbols, one colour.
 | Address bar, search fields | 40 dp, fully rounded, 8 dp from the sides |
 | Sheets | handle 32 × 4 dp; ☰'s grid tiles 44 × 36 dp with an 11 sp name; text rows 40 dp, 15 sp; a sheet ends at its last line |
 | Notes | 48 dp, 8 dp over the bottom row or the commands; Found on this page and Tabs' circles ride above them |
-| List rows | downloads 76 dp, pages and tabs 64 dp; 15 sp over 12.5 sp |
+| List rows | downloads 76 dp, taller when a long name wraps; pages and tabs 64 dp; 15 sp over 12.5 sp |
 
 **Spanish and large text** (his rule; nothing cut off, nothing drawn over anything): titles and rows wrap to more lines
 rather than cut (a long file name breaks after - . _); the top app bar and the command rows grow, a title that won't

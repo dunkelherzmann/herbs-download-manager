@@ -2,3 +2,5 @@
   - [ ] Android
 - [ ] **Android: `BrowseTest.aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3` fails: the saved file doesn't start as an MP3** (*found in testing* 2026-12-07, on main at e42f2d1e and on this branch, the Mac's hdm-test emulator, twice each). The download finishes with an `.mp3` name, but its first bytes are neither `ID3` nor an MPEG frame ("an MP3 at its start", `BrowseTest.kt:470`).
   - [ ] Android
+- [ ] **Android mockups: the older phone mockups still cut a long name with …** (*found in review* 2026-12-07, the Designer on this fix, low). `main-light.svg`, `main-dark.svg`, `main-menu*.svg` and the other screens drawn by `design/android/phone/mockups.py`'s `row()` show "ubuntu-24.04.2-desktop-amd64.i…" on one line in a fixed 76 dp row, while `spanish-large.svg`, `layout.md` and the app wrap it after - . _. `row()` should wrap the name and grow the row, and its callers place the rows below by height.
+  - [ ] Android
