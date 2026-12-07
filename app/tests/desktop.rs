@@ -294,6 +294,18 @@ mod login {
         set_agent_in(&agents, LABEL, &exe(), false).expect("turning off twice is fine");
     }
 
+    /// macOS doesn't take a freshly written agent as switched off in Login Items, or the checkbox would turn itself
+    /// off again at once.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_new_launch_agent_is_not_taken_as_switched_off() {
+        let dir = scratch("agent-status");
+        let agents = dir.join("LaunchAgents");
+        let label = format!("org.herbsdownloadmanager.app.login.status-{}", std::process::id());
+        set_agent_in(&agents, &label, &exe(), true).unwrap();
+        assert!(!switched_off(&agents.join(format!("{label}.plist"))));
+    }
+
     #[test]
     fn the_autostart_entry_starts_this_copy_in_the_background() {
         let entry = autostart_entry(&exe());
@@ -301,6 +313,10 @@ mod login {
         assert!(exec.ends_with(" --background"), "{exec}");
         assert_eq!(exec_program(&exec), exe().to_string_lossy());
         assert_eq!(exec_line(Path::new("/opt/hdm/herbs-download-manager")), "/opt/hdm/herbs-download-manager --background", "quoted only when it must be");
+        // A field code's % is written %% (the desktop entry spec), and read back as one.
+        let percent = Path::new("/home/h/100% done/herbs-download-manager");
+        assert_eq!(exec_line(percent), "\"/home/h/100%% done/herbs-download-manager\" --background");
+        assert_eq!(exec_program(&exec_line(percent)), percent.to_string_lossy());
         // Turned off in the desktop's settings.
         assert_eq!(autostart_exec(&format!("{entry}Hidden=true\n")), None);
         assert_eq!(autostart_exec(&entry.replace("X-GNOME-Autostart-enabled=true", "X-GNOME-Autostart-enabled=false")), None);

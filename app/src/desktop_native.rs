@@ -955,8 +955,8 @@ pub mod login {
         } else {
             s.into_owned()
         };
-        // The desktop entry's own string escape doubles each backslash again.
-        format!("{} --background", quoted.replace('\\', "\\\\"))
+        // The desktop entry's own string escape doubles each backslash again, and a field code's % is written %%.
+        format!("{} --background", quoted.replace('\\', "\\\\").replace('%', "%%"))
     }
 
     /// The entry that starts `exe --background` at login.
@@ -989,7 +989,7 @@ pub mod login {
 
     /// The program an Exec line starts (its first word, unquoted).
     pub fn exec_program(exec: &str) -> String {
-        let exec = exec.replace("\\\\", "\\");
+        let exec = exec.replace("\\\\", "\\").replace("%%", "%");
         let Some(rest) = exec.strip_prefix('"') else {
             return exec.split_whitespace().next().unwrap_or("").to_string();
         };
@@ -1114,13 +1114,25 @@ pub mod login {
         }
     }
 
+    /// Switched off in System Settings ▸ General ▸ Login Items ▸ Allow in the Background: macOS then says the agent
+    /// needs the user's approval (SMAppService's status for a LaunchAgent of the user's own, macOS 13+).
+    #[cfg(target_os = "macos")]
+    pub fn switched_off(plist: &Path) -> bool {
+        use objc2::msg_send;
+        use objc2::runtime::AnyClass;
+        use objc2_foundation::{NSString, NSURL};
+        let Some(class) = AnyClass::get(c"SMAppService") else { return false };
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&plist.to_string_lossy()));
+        let status: isize = unsafe { msg_send![class, statusForLegacyURL: &*url] };
+        status == 2
+    }
+
     #[cfg(target_os = "macos")]
     mod system {
         use std::path::{Path, PathBuf};
 
         use objc2::msg_send;
         use objc2::runtime::AnyClass;
-        use objc2_foundation::{NSString, NSURL};
 
         #[link(name = "ServiceManagement", kind = "framework")]
         unsafe extern "C" {}
@@ -1129,27 +1141,16 @@ pub mod login {
             std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/LaunchAgents"))
         }
 
-        /// Switched off in System Settings ▸ General ▸ Login Items ▸ Allow in the Background: macOS then says the
-        /// agent needs the user's approval (SMAppService's status for a LaunchAgent of the user's own, macOS 13+).
-        fn turned_off(plist: &Path) -> bool {
-            let Some(class) = AnyClass::get(c"SMAppService") else { return false };
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&plist.to_string_lossy()));
-            let status: isize = unsafe { msg_send![class, statusForLegacyURL: &*url] };
-            status == 2
-        }
-
         pub fn opens(exe: &Path) -> bool {
-            agents().is_some_and(|dir| super::agent_in(&dir, super::LABEL, exe) && !turned_off(&dir.join(format!("{}.plist", super::LABEL))))
+            agents().is_some_and(|dir| super::agent_in(&dir, super::LABEL, exe) && !super::switched_off(&dir.join(format!("{}.plist", super::LABEL))))
         }
 
         pub fn set(exe: &Path, on: bool) -> Result<(), String> {
             let dir = agents().ok_or("No home folder")?;
             super::set_agent_in(&dir, super::LABEL, exe, on).map_err(|e| format!("Can't change the login item: {e}"))?;
-            if !on {
-                // Loaded since the last login: let launchd forget it now too.
-                let uid = unsafe { libc::getuid() };
-                let _ = std::process::Command::new("/bin/launchctl").arg("bootout").arg(format!("gui/{uid}/{}", super::LABEL)).stderr(std::process::Stdio::null()).status();
-            } else if turned_off(&dir.join(format!("{}.plist", super::LABEL))) {
+            // Off only removes the entry: launchd may have started this very copy from it (no KeepAlive, so nothing
+            // starts again until the next login), and unloading the job would end the app.
+            if on && super::switched_off(&dir.join(format!("{}.plist", super::LABEL))) {
                 if let Some(class) = AnyClass::get(c"SMAppService") {
                     let _: () = unsafe { msg_send![class, openSystemSettingsLoginItems] };
                 }
