@@ -33,6 +33,8 @@ function envOn(system, extra = {}) {
     exe(join(bin, 'uname'), `[ "$1" = -s ] && echo ${system} || echo x86_64`);
     exe(join(bin, 'adb'), '[ "$1" = push ] && echo "${MSYS_NO_PATHCONV:-converted}"; exit 0');
     exe(join(bin, 'python'), 'echo "python $*"');
+    // env.sh's Windows adb runs under Git's timeout; GitHub's macOS runner has no timeout of its own.
+    exe(join(bin, 'timeout'), 'shift; exec "$@"');
     const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin`, ...extra };
     const r = spawnSync('sh', ['-c', `. '${join(ROOT, 'android/scripts/env.sh')}'; echo "$HDM_ABI|$HDM_AVD|$ANDROID_HOME|$JAVA_HOME|$HDM_CACHE|$(python3 -V)|\${HDM_EMU_ARGS:-}|$(adb push a /data/local/tmp/b)"`], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
