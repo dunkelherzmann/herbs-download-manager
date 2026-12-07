@@ -2,7 +2,7 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Links dropped on the Add Links window itself aren't taken on the Mac and Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Add Links is a window of its own there, and only the main window has a drop target, so a link dropped on Add Links does nothing; dropped on the main window it joins Add Links' list, as §5.3 says. Fixed: every window of the app gets the same drop target as it opens (`drop_target::cover_windows`); on the Mac, text dropped on Add Links joined its list in a live test; on Windows, selected text from Edge and a file
+- [x] **Links dropped on the Add Links window itself aren't taken on the Mac and Windows** (*found in testing* 2026-12-07, fix/open-with-and-drop). Add Links is a window of its own there, and only the main window has a drop target, so a link dropped on Add Links does nothing; dropped on the main window it joins Add Links' list, as §5.3 says. Fixed: every window of the app gets the same drop target as it opens (`drop_target::cover_windows`); on the Mac, text dropped on Add Links joined its list in a live test; on Windows, selected text from Edge and a file
   from Explorer dropped on Add Links joined its list, with the window dimmed and "Drop links to add them" while dragged.
   - [x] Mac
   - [x] Windows
