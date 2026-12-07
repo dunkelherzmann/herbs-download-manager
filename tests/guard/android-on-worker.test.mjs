@@ -6,8 +6,8 @@
 // uname and adb: no worker or emulator is needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,7 +95,11 @@ test('env.sh in Windows\' Git sh puts a time limit on every adb call, and a call
 // local), with the scripts under test and stand-ins for mc-exec (answers `status`, prints `said`) and slot.py.
 // With `worker`, mc-exec runs the command for real in a stand-in worker home whose clone came from origin, the test
 // script swapped for `git rev-parse HEAD`, so the run shows which commit the worker's folder tested.
-function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false } = {}) {
+// Master Control's jobs come from a stand-in mctl: `jobs` lists the scratch `jobs.json` and, while the stand-in
+// mc-exec runs, the run it was given (its exact command); `kill` notes the job's id in `events` and answers
+// `killState`. `records` are earlier runs' records on the Mac ({ name, owner, command }), and `during` is shell run
+// by the stand-in mc-exec when it gets the run, with $RECORDS (the records' folder) and $SCRATCH set. `events` holds mc-exec's and mctl's calls in order.
+function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed = true, status = 0, said = '12 tests, 0 failed', slotHeld = true, worker = false, jobs = [], records = [], killState = 'exited', during = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'android-on-linux-'));
   try {
     const repo = join(dir, 'repo');
@@ -104,7 +108,7 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
     for (const f of ['test-app.sh', 'test-core.sh', 'on-worker.sh']) {
       if (existsSync(join(ROOT, 'android/scripts', f))) copyFileSync(join(ROOT, 'android/scripts', f), join(repo, 'android/scripts', f));
     }
-    copyFileSync(join(ROOT, 'scripts/check-worker.sh'), join(repo, 'scripts/check-worker.sh'));
+    for (const f of ['check-worker.sh', 'stop-check-jobs.py']) copyFileSync(join(ROOT, 'scripts', f), join(repo, 'scripts', f));
     writeFileSync(join(repo, 'README'), 'x\n');
     git(repo, 'init', '-q', '-b', 'feat/x');
     git(repo, 'add', '.');
@@ -126,7 +130,32 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
     const real = worker
       ? `case "$2" in *hdm-android-run*) HOME='${workerHome}' exec sh -c "$(printf '%s' "$2" | sed 's#sh android/scripts/test-[a-z]*\\.sh[^;]*;#git rev-parse HEAD;#')";; esac\n`
       : '';
-    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; 'echo %TEMP%') echo 'C:\\Temp'; exit 0;; esac\n${real}echo '${said}'\nexit ${status}`);
+    const events = join(dir, 'events');
+    const running = join(dir, 'running');
+    const cache = join(dir, 'cache');
+    const recordsDir = join(cache, 'hdm-on-worker', machine);
+    for (const r of records) {
+      mkdirSync(join(recordsDir, r.name), { recursive: true });
+      writeFileSync(join(recordsDir, r.name, 'command'), r.command);
+      writeFileSync(join(recordsDir, r.name, 'owner'), `${r.owner}\n`);
+    }
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
+    exe(join(bin, 'mctl'), [
+      'import json, os, sys',
+      `d = ${JSON.stringify(dir)}`,
+      'tool, args = sys.argv[3], json.loads(sys.argv[4])',
+      'jobs = json.load(open(os.path.join(d, "jobs.json")))',
+      'r = os.path.join(d, "running")',
+      'if os.path.exists(r): jobs.append({"id": 99, "pid": 1, "command": open(r).read(), "state": "running"})',
+      'if tool == "jobs": print(json.dumps({"jobs": jobs}))',
+      'if tool == "kill":',
+      '    open(os.path.join(d, "events"), "a").write(f"kill {args[\'id\']}\\n")',
+      '    if args["id"] == 99 and os.path.exists(r): os.remove(r)',
+      `    print(json.dumps({"state": ${JSON.stringify(killState)}}))`,
+    ].join('\n'), '/usr/bin/env python3');
+    exe(join(bin, 'mc-exec'), `printf '%s\\n' "$*" >> '${calls}'\ncase "$2" in --get) exit 0;; 'echo %TEMP%') echo 'C:\\Temp'; exit 0;; esac\n`
+      + `echo "run $(printf '%s' "$2" | cut -c1-40)" >> '${events}'\nprintf '%s' "$2" > '${running}'\nRECORDS='${recordsDir}' SCRATCH='${dir}'\n${during}\n`
+      + `${real}echo '${said}'\nrm -f '${running}'\nexit ${status}`);
     const home = join(dir, 'home');
     const slotCalls = join(dir, 'slot-calls');
     exe(join(home, '.agents/library/herberts-preferences/scripts/slot.py'), [
@@ -135,12 +164,13 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
       'cmd = sys.argv[sys.argv.index("--") + 1:]',
       'sys.exit(subprocess.call(cmd))',
     ].join('\n'), '/usr/bin/env python3');
-    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` };
+    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, MCTL: join(bin, 'mctl'), HDM_CACHE: cache };
     if (slotHeld) env.SLOT_HELD = '1';
     else delete env.SLOT_HELD;
     const r = spawnSync('sh', [join(repo, 'android/scripts', script), '--on', machine, ...args], { cwd: repo, env, encoding: 'utf8', timeout: 30000 });
     const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
-    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls), head: git(repo, 'rev-parse', 'HEAD') };
+    const left = existsSync(recordsDir) ? readdirSync(recordsDir) : [];
+    return { status: r.status, out: r.stdout + r.stderr, mc: read(calls), slot: read(slotCalls), head: git(repo, 'rev-parse', 'HEAD'), events: read(events), seen: read(join(dir, 'seen')), left };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -277,4 +307,72 @@ test('test-app.sh --on refuses a machine without a test emulator', () => {
   const r = onLinux({ machine: 'mac' });
   assert.equal(r.status, 2, r.out);
   assert.equal(r.mc, '');
+});
+
+// A run on the worker goes on when on-worker.sh is killed on the Mac, and the next run's checkout and Gradle build
+// then share ~/.cache/hdm-android-run with it. Each run keeps a record of its own on the Mac (its exact command, which
+// carries its run id, and its pid), the next run stops what a record names before it starts, and nothing is ever
+// stopped by a process's name.
+test('on-worker.sh keeps a record of its run while it goes, with the exact command it gave Master Control, and removes it after', () => {
+  for (const machine of ['linux', 'windows']) {
+    const r = onLinux({ machine, during: 'for d in "$RECORDS"/*/; do cat "$d/command"; done > "$SCRATCH/seen"' });
+    assert.equal(r.status, 0, r.out);
+    const run = r.mc.split('\n').find((l) => l.includes('hdm-android-run') || l.includes('sh.exe')).replace(/^[a-z]+ /, '');
+    assert.equal(r.seen, run, `${machine}: the record names the run's exact command`);
+    assert.match(machine === 'linux' ? run : shOnWindows(`windows ${run}`), /HDM_RUN=feat-x-\d{14}-\d+;/, 'the command carries its own run id');
+    assert.deepEqual(r.left, [], `${machine}: the record is gone once the run ends`);
+  }
+});
+
+test('on-worker.sh first stops the run an earlier on-worker.sh left going (killed outright), by its record, and only that run', () => {
+  const left = 'HDM_RUN=feat-y-20261207120000-4242; rm -f /tmp/hdm-android-test-app.log; cd ~/Projects/herbs-download-manager';
+  const r = onLinux({
+    // Its owner's pid is now another program's (this test's node): only a live on-worker.sh owns a record.
+    records: [{ name: 'feat-y-20261207120000-4242', owner: process.pid, command: left }],
+    jobs: [
+      { id: 7, pid: 70, command: left, state: 'running' },
+      { id: 8, pid: 80, command: 'cd ~/.cache/hdm-android-run && sh android/scripts/test-app.sh', state: 'running' },
+      { id: 9, pid: 90, command: `${left} `, state: 'running' },
+    ],
+  });
+  assert.equal(r.status, 0, r.out);
+  const ev = r.events.trim().split('\n');
+  assert.equal(ev[0], 'kill 7', `the left run is stopped first: ${r.events}`);
+  assert.ok(!ev.includes('kill 8') && !ev.includes('kill 9'), `nothing else is stopped, however alike: ${r.events}`);
+  assert.match(ev[1], /^run /, 'then the run goes');
+  assert.deepEqual(r.left, [], 'its record is gone');
+});
+
+test('on-worker.sh runs nothing beside a left run it couldn\'t stop, and keeps that run\'s record', () => {
+  const left = 'HDM_RUN=feat-y-20261207120000-4242; true';
+  const r = onLinux({
+    records: [{ name: 'feat-y-20261207120000-4242', owner: 999999, command: left }],
+    jobs: [{ id: 7, pid: 70, command: left, state: 'running' }],
+    killState: 'running',
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /may still be going on linux/);
+  assert.doesNotMatch(r.events, /^run /m, 'nothing ran');
+  assert.deepEqual(r.left, ['feat-y-20261207120000-4242']);
+});
+
+test('on-worker.sh runs nothing beside a live on-worker.sh\'s run on the same machine', () => {
+  const owner = spawn('sh', ['-c', 'sleep 30; :', 'android/scripts/on-worker.sh'], { stdio: 'ignore' });
+  try {
+    const r = onLinux({ records: [{ name: 'feat-y-20261207120000-1', owner: owner.pid, command: 'HDM_RUN=feat-y; true' }] });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, new RegExp(`another run is going on linux .*Mac pid ${owner.pid}`));
+    assert.equal(r.events, '', 'nothing stopped, nothing ran');
+    assert.deepEqual(r.left, ['feat-y-20261207120000-1']);
+  } finally {
+    owner.kill();
+  }
+});
+
+test('on-worker.sh stopped with TERM on the Mac stops its own run on the worker, then removes its record', () => {
+  // slot.py passes a TERM on to on-worker.sh alone; check-worker.sh, its child, never got it, and the run went on.
+  const r = onLinux({ during: 'kill -TERM "$(cat "$RECORDS"/*/owner)"; sleep 5 >/dev/null 2>&1' });
+  assert.equal(r.status, 143, r.out);
+  assert.match(r.events, /^kill 99$/m, `its run is stopped: ${r.events}`);
+  assert.deepEqual(r.left, []);
 });
