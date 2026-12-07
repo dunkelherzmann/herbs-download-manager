@@ -1,0 +1,6 @@
+- [ ] **extension-to-folder.sh empties the Browser Extension folder before copying** (*found* 2026-12-07, Reviewer on PR #255, low). A copy that fails partway (disk full, a source it can't read) leaves the folder Edge loads empty or partial until the next run; the script does exit non-zero. Copy into a folder beside it first, then swap.
+  - [ ] Mac
+  - [ ] Linux
+- [ ] **With a newer extension already in the folder, the Mac and Linux script stops before its Downloads cleanup** (*found* 2026-12-07, Reviewer on PR #255, low). The old "Herb's DM extension <version>" folders stay in Downloads, and the Mac doesn't write the store zip, while the Windows steps still delete the old folders. All three should do the cleanup the same way.
+  - [ ] Mac
+  - [ ] Linux
