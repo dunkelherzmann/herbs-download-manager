@@ -91,6 +91,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private val heldFile = File(dataDir, "wifi-held.json")
     private var heldBack: List<ULong> = emptyList()
     private var queueHeld = false
+    /** The last reading of the list taken before the hold. */
+    private var heldAt = 0L
 
     /** What one reading of the list found; [n] counts the readings, so an older one never replaces a newer one. */
     private class Reading(
@@ -163,7 +165,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         // A held download removed from the list waits no more (else the service would wait for Wi-Fi for nothing).
         val held = synchronized(this) {
             val ids = r.rows.map { it.id }.toSet()
-            if (heldBack.any { it !in ids }) { heldBack = heldBack.filter { it in ids }; saveHeld() }
+            // Only a reading taken after the hold: an older one, shown late, may not have the download yet.
+            if (r.n > heldAt && heldBack.any { it !in ids }) { heldBack = heldBack.filter { it in ids }; saveHeld() }
             onlyWifi.value && onWifi.value != true && (heldBack.isNotEmpty() || queueHeld)
         }
         Background.update(ctx, this, r.rows, r.queueRunning, r.queueText, held)
@@ -224,6 +227,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         synchronized(this) {
             if (heldForWifi) {
                 if (heldBack.isEmpty() && !queueHeld) {
+                    heldAt = synchronized(reading) { readings }
                     heldBack = core.rows().filter { it.status.isRunning }.map { it.id }
                     queueHeld = core.queueRunning()
                     core.pause(heldBack)
