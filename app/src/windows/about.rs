@@ -70,7 +70,11 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
         ui.add(egui::Label::new(RichText::new(text("about.notice")).small().color(secondary)).wrap());
         let licence = ui.link(text("about.licence")).on_hover_text(LICENCE_HOVER);
         if licence.clicked() {
-            ui.data_mut(|d| d.insert_temp(showing, true));
+            let top = top_id(ui.ctx());
+            ui.data_mut(|d| {
+                d.insert_temp(showing, true);
+                d.insert_temp(top, true);
+            });
         }
         on_link = home.has_focus() || licence.has_focus();
         ui.add_space(6.0);
@@ -79,10 +83,14 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
         }
     });
     // Return is OK's, unless a link has the keyboard: then it opens that link, and only that.
-    if !on_link && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+    if !on_link && pressed_return(ui) {
         action = Some(Action::Close);
     }
     action
+}
+
+fn top_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("about licence top", ctx.viewport_id()))
 }
 
 fn scrolled_id(ctx: &egui::Context) -> egui::Id {
@@ -113,9 +121,27 @@ fn licence(ui: &mut Ui) -> bool {
     let height = (ui.available_height() - button_room).max(60.0);
     // The keyboard scrolls it too: the arrows by a line, Page Up and Down by a screen, Home and End to the ends.
     let step = ui.text_style_height(&egui::TextStyle::Body) * 2.0;
-    let keys = [(egui::Key::ArrowDown, -step), (egui::Key::ArrowUp, step), (egui::Key::PageDown, -(height - step)), (egui::Key::PageUp, height - step), (egui::Key::End, -1e6), (egui::Key::Home, 1e6)];
-    let delta: f32 = keys.iter().filter(|(key, _)| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, *key))).map(|(_, d)| d).sum();
-    let out = egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+    // Space pages down and Shift+Space up, as in a browser (Shift+Space first: Space alone would take it too).
+    let page = height - step;
+    let (none, shift) = (egui::Modifiers::NONE, egui::Modifiers::SHIFT);
+    let keys = [
+        (shift, egui::Key::Space, page),
+        (none, egui::Key::Space, -page),
+        (none, egui::Key::ArrowDown, -step),
+        (none, egui::Key::ArrowUp, step),
+        (none, egui::Key::PageDown, -page),
+        (none, egui::Key::PageUp, page),
+        (none, egui::Key::End, -1e6),
+        (none, egui::Key::Home, 1e6),
+    ];
+    let delta: f32 = keys.iter().filter(|(m, key, _)| ui.input_mut(|i| i.consume_key(*m, *key))).map(|(_, _, d)| d).sum();
+    // Licence opens at the top each time, not where it was left.
+    let top = top_id(ui.ctx());
+    let mut area = egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]);
+    if ui.data_mut(|d| d.remove_temp::<bool>(top)).unwrap_or(false) {
+        area = area.vertical_scroll_offset(0.0);
+    }
+    let out = area.show(ui, |ui| {
         if delta != 0.0 {
             ui.scroll_with_delta_animation(vec2(0.0, delta), egui::style::ScrollAnimation::none());
         }
@@ -138,8 +164,16 @@ fn licence(ui: &mut Ui) -> bool {
             back = true;
         }
     });
-    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+    if pressed_return(ui) {
         back = true;
     }
     back
+}
+
+/// Return pressed this frame, not repeated: a held Return that opened Licence doesn't go straight back.
+fn pressed_return(ui: &Ui) -> bool {
+    ui.input_mut(|i| {
+        let fresh = i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, .. }));
+        i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) && fresh
+    })
 }

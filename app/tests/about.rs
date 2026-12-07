@@ -122,4 +122,42 @@ fn return_on_the_licence_link_opens_licence_and_the_keys_scroll_it() {
     h.key_press(egui::Key::Home);
     h.run_steps(3);
     assert_eq!(at(&h), 0.0);
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    let space = at(&h);
+    assert!(space > 100.0, "Space scrolled {space} pt");
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Space);
+    h.run_steps(3);
+    assert!(at(&h) < space, "Shift+Space didn't scroll back");
+
+    // Return goes back to About.
+    h.key_press(egui::Key::End);
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(h.state().0.is_none(), "Return in Licence closed About");
+    h.get_by_label(t::ABOUT_NAME);
+
+    // Licence opens at the top again, not where it was left.
+    h.get_by_label(&text("about.licence")).click();
+    h.run_steps(3);
+    assert_eq!(at(&h), 0.0, "Licence reopened part-way down");
+}
+
+#[test]
+fn a_held_return_on_the_licence_link_stays_on_licence() {
+    let mut h = alone(Theme::Light);
+    h.get_by_label(&text("about.licence")).focus();
+    h.run_steps(1);
+    // Held down: the first press opens Licence, and the key's repeats (egui marks them) don't go back to About.
+    h.key_down(egui::Key::Enter);
+    h.run_steps(2);
+    h.key_down(egui::Key::Enter);
+    h.run_steps(2);
+    h.key_down(egui::Key::Enter);
+    h.run_steps(2);
+    h.key_up(egui::Key::Enter);
+    h.run_steps(2);
+    assert!(h.state().0.is_none());
+    h.get_by_label_contains(&text("about.licence.notice"));
 }
