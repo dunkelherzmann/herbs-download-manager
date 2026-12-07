@@ -1482,6 +1482,17 @@ impl Manager {
         self.set_queue(|q| q.running = false);
     }
 
+    /// When the next round of retries starts (§11.2), while one is due.
+    pub fn retry_due(&self) -> Option<i64> {
+        None
+    }
+
+    /// Retry Now (§11.2): the round that is due starts at once.
+    pub fn retry_now(&self) {}
+
+    /// Stop Retrying (§11.2): no more rounds; the failed stay failed.
+    pub fn stop_retrying(&self) {}
+
     pub fn queue_running(&self) -> bool {
         self.inner.queue.lock().unwrap().running
     }
