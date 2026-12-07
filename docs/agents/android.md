@@ -109,7 +109,11 @@
   `mc-exec` kills the run after its hour, but the emulator's instrumentation keeps running, so the next `test-app.sh`
   run on that worker (even on main) runs no test and times out too. Before trusting a comparison run, read the
   logcat timestamps in its result folder, and first stop that worker's emulator with `emulator.sh stop` while holding
-  its slot.
+  its slot. On Windows a run killed at the hour also went on itself (#267, 2026-12-08): Master Control's
+  `taskkill /T` follows Windows' parent links, which Git's `sh` breaks, so Gradle and the tests ran on unseen. There
+  `on-worker.sh` now has the run end itself first, under Git's `timeout` (`HDM_RUN_LIMIT`, 3300 s), which stops its whole
+  process group, Windows programs too; and each run stops the group the last one left in `/tmp/hdm-android-run.pgid`
+  when it's still an Android test run.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on
