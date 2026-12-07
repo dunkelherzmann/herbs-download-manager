@@ -27,6 +27,21 @@ struct World {
     _root: hd_core::scratch::Scratch,
 }
 
+/// A fixed port another run of these tests may hold for a test's length (another worktree's check): wait for it,
+/// up to two minutes, rather than fail on "Address already in use".
+fn bind_fixed(rt: &tokio::runtime::Runtime, port: u16) -> MockServer {
+    let until = Instant::now() + Duration::from_secs(120);
+    loop {
+        match rt.block_on(MockServer::bind(&format!("127.0.0.1:{port}"))) {
+            Ok(server) => return server,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(e) => panic!("port {port} for the pictures' links stayed taken for two minutes (another run of these tests?): {e}"),
+        }
+    }
+}
+
 fn world(name: &str) -> World {
     let rt = tokio::runtime::Runtime::new().unwrap();
     // The tests that take pictures use a fixed port, so the links in them read the same on every run. Ports below
@@ -37,7 +52,7 @@ fn world(name: &str) -> World {
         _ => None,
     };
     let server = match port {
-        Some(p) => rt.block_on(MockServer::bind(&format!("127.0.0.1:{p}"))).unwrap(),
+        Some(p) => bind_fixed(&rt, p),
         None => rt.block_on(MockServer::start()).unwrap(),
     };
     server.put("/files/report.pdf", MockFile::new(pattern(1_000_000, 1)));
