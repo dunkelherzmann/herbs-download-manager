@@ -536,5 +536,3 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Windows
 - [x] 2026-12-06 (Mac): Requested (Herbert, "Apply proposals" and "adopt 1 to 6", item 5): path-scoped agent rules. `.claude/rules/{checking,extension,linux-windows,testing,android}.md` each name the files they cover (`paths:`) and point to the matching `docs/agents/*.md`, so Claude Code loads the pointer when an agent reads or edits those files rather than relying on it remembering. `CLAUDE.md` keeps its own pointers for Codex. Checked: a probe rule loaded in a desktop-app session on the first Read of a matching file; every glob matches files in the repo.
   - [x] Mac
-- [x] 2026-12-07 (Mac, *asked by the Overlord*: bring impeccable's Android checks into the agent notes): **Android proof pictures in night mode and at font scale 1.3.** `docs/agents/android.md` says to read both phone settings first, set them only while holding the emulator, restore them after, say whether the emulator or a phone made each picture, and check contrast, 48 dp touch targets, sp type, error wording and steady busy states against design.md conventions 15 to 17.
-  - [x] Android
