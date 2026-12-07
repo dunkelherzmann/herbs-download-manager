@@ -94,7 +94,7 @@ test("pr tier (the default): the Mac in full; Linux and Windows build, unit-test
         assert.equal(c.status, 0, c.out);
         assert.match(c.out, /^tier: pr \(/);
         for (const m of ["linux-vm", "windows"]) {
-            assert.match(c.on(m), /cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins --test logic 2>&1 && cargo clippy --workspace --all-targets 2>&1/, m);
+            assert.match(c.on(m), /cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins --test logic 2>&1 && cargo test -p hdm-app --doc 2>&1 && cargo clippy --workspace --all-targets 2>&1/, m);
             assert.doesNotMatch(c.on(m), /--test about|--test common/, m);
         }
         assert.ok(c.calls.includes("mac build") && c.calls.includes("mac test") && c.calls.includes("gitleaks"), c.calls.join(", "));
@@ -154,6 +154,35 @@ for (const [what, env] of [["a machine failing", { FAIL_WORKER: "windows" }], ["
         }
     });
 }
+
+test("full tier with uncommitted tracked changes: refused before anything runs, nothing recorded", () => {
+    const r = repo();
+    try {
+        write(path.join(r.repo, "app/tests/logic.rs"), "changed\n", 0o644);
+        const c = check(r, { CHECK_FULL: "1" });
+        assert.equal(c.status, 2, c.out);
+        assert.match(c.out, /uncommitted changes/);
+        assert.deepEqual(c.calls, []);
+        assert.equal(r.refs(), "");
+    } finally {
+        r.remove();
+    }
+});
+
+test("full tier, the tree already recorded through another commit: said so, no warning", () => {
+    const r = repo();
+    try {
+        assert.equal(check(r, { CHECK_FULL: "1" }).status, 0);
+        git("-C", r.repo, "commit", "-q", "--allow-empty", "-m", "same tree");
+        git("-C", r.repo, "push", "-q", "origin", "feat/x");
+        const c = check(r, { CHECK_FULL: "1" });
+        assert.equal(c.status, 0, c.out);
+        assert.match(c.out, /^full check recorded: refs\/checks\/full\/\w+ \(already there\)$/m);
+        assert.doesNotMatch(c.out, /warning/);
+    } finally {
+        r.remove();
+    }
+});
 
 test("an unknown tier stops before anything runs", () => {
     const r = repo();

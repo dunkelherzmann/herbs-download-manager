@@ -65,6 +65,11 @@ if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse "origin/$
     exit 2
 fi
 COMMIT="$(git -C "$ROOT" rev-parse --short HEAD)"
+# A full run is recorded for the commit's tree, so the Mac must test exactly that: no uncommitted tracked changes.
+if [ "$TIER" = full ] && [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+    echo "check.sh: uncommitted changes in $ROOT: a full check proves the commit, so commit or stash them first" >&2
+    exit 2
+fi
 
 # Every change to extension/ raises its manifest's version: compared with where the branch left main.
 git -C "$ROOT" fetch -q origin main || { echo "check.sh: can't fetch origin/main" >&2; exit 2; }
@@ -135,7 +140,7 @@ for f in "$ROOT"/app/tests/*.rs; do
 done
 case "$TIER" in
     pr) CARGO_RUN="cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins$UNIT_TESTS 2>&1 \
-&& cargo clippy --workspace --all-targets 2>&1" ;;
+&& cargo test -p hdm-app --doc 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
     gui) CARGO_RUN="cargo test -p hdm-app${GUI_TESTS:- --test none-found} 2>&1" ;;
     full) CARGO_RUN="cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
 esac
@@ -234,7 +239,10 @@ done
 # The record names the tree, so the merge of this commit into main, with the same tree, counts too.
 if [ "$TIER" = full ] && [ "$failed" = 0 ] && [ "$(cat "$LOGS"/*.status | sort -u)" = 0 ]; then
     TREE="$(git -C "$ROOT" rev-parse "HEAD^{tree}")"
-    if git -C "$ROOT" push -q origin "HEAD:refs/checks/full/$TREE"; then
+    # The same tree reached through another commit is recorded already: a push would be refused as not a fast-forward.
+    if git -C "$ROOT" ls-remote --exit-code -q origin "refs/checks/full/$TREE" >/dev/null 2>&1; then
+        echo "full check recorded: refs/checks/full/$TREE (already there)"
+    elif git -C "$ROOT" push -q origin "HEAD:refs/checks/full/$TREE"; then
         echo "full check recorded: refs/checks/full/$TREE"
     else
         echo "warning: couldn't record the full check on origin; installs of this commit will ask for one" >&2
