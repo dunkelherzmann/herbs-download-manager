@@ -11,26 +11,26 @@ the site lists, Open at login and updating itself are the desktop's (Part II). A
 
 ---
 
-## Part I §11.2 Retry rounds (new)
+## Part I §11.2 Retrying failed downloads (new)
 
 The queue's Scheduler group gains:
 
 | Id | Setting | Default | Range |
 |---|---|---|---|
 | Q5 | Retry failed downloads | Off | |
-| Q6 | Rounds | 3 | 1–10 |
-| Q7 | Wait between rounds | 5 minutes | 1, 2, 5, 10, 15, 30 or 60 minutes |
+| Q6 | Retries | 3 | 1–10 |
+| Q7 | Wait between retries | 5 minutes | 1, 2, 5, 10, 15, 30 or 60 minutes |
 
 - When the queue is done (§11.1) and Q5 is on, the downloads that failed **for a reason that may pass** wait Q7, then
-  go back in the queue in the order they were added and run as any waiting download, while fewer than Q6 rounds have
-  been tried. A reason that may pass: the network (no connection, a name that didn't resolve, a dropped or refused
+  go back in the queue in the order they were added and run as any waiting download, while fewer than Q6 retries have
+  been made. Each time is a round. A reason that may pass: the network (no connection, a name that didn't resolve, a dropped or refused
   connection, a timeout) or a busy server (408, 429, 500, 502, 503, 504, and FTP's 421 and 4xx replies). Not one that
   won't: a missing file (404, 410), a refusal (401, 403, a sign-in asked for, §9.1), *File changed on the server*,
   a checksum that doesn't match, a full disk, a name the system refuses, or a stop by the user.
 - Each round is the queue's own: S6 (retries per source) still applies inside every attempt, and a round is counted
   per download, so one added after round 1 starts at round 1.
-- While waiting, the footer says "Queue done · 2 failed · round 2 of 3 in 4:12", with **Retry Now** (start the round
-  at once) and **Stop** (no more rounds; the failed stay failed). A failed download's status reads "Failed · retry 2
+- While waiting, the footer says "Queue done · 2 failed · retry 2 of 3 in 4:12", with **Retry Now** (start the round
+  at once) and **Stop Retrying** (no more rounds; the failed stay failed). A failed download's status reads "Failed · retry 2
   of 3 in 4:12". A download the user resumes, restarts or deletes leaves the rounds; Stop Queue and Stop All stop them
   too.
 - After the last round the failed stay failed, with their last reason, and the queue is done; Q4 (When the queue is done:
@@ -38,7 +38,7 @@ The queue's Scheduler group gains:
 - A round due while the app was closed or the computer slept runs when the app next looks, once (like §11.1's times).
   Kept in `queue.json` (each download's round and when the next is due) and `settings.json` under `schedule.retry`.
 
-Part III gets: "§11.2's retry rounds work as on the desktop, set in Settings' Scheduler group."
+Part III gets: "§11.2's retries of failed downloads work as on the desktop, set in Settings' Scheduler group."
 
 ## Part I §17 FTP (new)
 
@@ -132,20 +132,26 @@ Settings ▸ General:
   **Check for Updates…**. A request whose answer hasn't changed is answered "not modified" and costs nothing. Only
   the address and a User-Agent naming the app and its version are sent. A test copy (`HD_DATA_DIR` set) never checks
   by itself.
+- **Newer only.** A release is newer when its tag's version is higher than this copy's; every other release, the
+  older apps' `v0.1.*` among them, counts as up to date, so a check before the first 0.2.N release says "up to
+  date", never an error. Only the SHA-256 GitHub publishes and `SHA256SUMS.txt` are trusted; both were seen on
+  v0.1.221's files and are to be proven again on the first 0.2.N release.
 - **Found.** A newer version (by its tag, `v0.2.40`) opens the **Software Update** window (`update-available`): "Herb's Download Manager 0.2.40
-  is out", "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
-  **Update** (the default). Later leaves a footer note "Version 0.2.40 is out" with **Update…** until the app quits;
+  is available", "You have 0.2.31.", the release's notes under "What's new", and **Skip This Version** · **Later** ·
+  **Update** (the default). Later leaves a footer note "Version 0.2.40 is available" with **Update…** until the app quits;
   Skip This Version doesn't ask again until a newer one. A check started by hand that finds nothing says "Herb's DM
   0.2.31 is the newest version."
-- **Update** downloads this copy's own file from the release (the Mac zip, the Windows installer or zip, the Linux
-  binary's archive or the Flatpak bundle), shows its progress ("12.4 of 38.0 MB") with Cancel, and checks it against
+- **Update** downloads this copy's own file from the release (the Mac zip, the Windows installer or zip, the Flatpak bundle, or the Linux binary's
+  archive once `release.sh` publishes it: until then the portable Linux binary only says a new version is available
+  and opens the release page), shows its progress ("12.4 of 38.0 MB") with Cancel, and checks it against
   the SHA-256 GitHub publishes for it and the release's `SHA256SUMS.txt`: both must be there and match. A mismatch
   throws the file away and says "The update couldn't be checked: the downloaded file's SHA-256 doesn't match the one
   GitHub publishes, so it was thrown away and this copy is unchanged." with **Show Release Page** · **OK**.
-- **Replacing.** Downloads running are paused first, asked as Quit asks (§10). Then each copy replaces itself and
+- **Replacing.** Downloads running are paused first, asked as Quit asks (§10): "Downloads are running. Pause them
+  and update?" with **Cancel** (the default, as for Quit) and **Pause and Update**. Then each copy replaces itself and
   opens again, the downloads resuming as after any quit: on the Mac the new app takes the old one's place (the old
   one to the Trash); on Windows the installer runs silently for an installed copy (asking for administrator rights
-  only for an all-users install), and a portable `.exe` is swapped; the portable Linux binary is swapped.
+  only for an all-users install), and a portable `.exe` is swapped; the portable Linux binary is swapped once its archive is published.
 - **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy in
   a folder the user can't write: the checked file goes to Downloads and the alert says what to do ("Open it to
   install it over this copy", "Move Herb's DM to Applications, then update"), with **Show in Finder** (Show in Folder).
