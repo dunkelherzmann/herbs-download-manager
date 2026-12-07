@@ -1,0 +1,3 @@
+- [ ] 2026-12-07 (Mac, Linux): **Grey secondary text is too faint in light mode.** *Found by the Designer while checking the Settings pages.* The light theme's secondary grey (`app/src/theme.rs`: #808080 on the Mac, #808084 on Linux) gives about 3.9:1 on the white window, under the 4.5:1 that small text needs; Windows' #767676 reaches 4.54:1. It is every window's hints, dimmed labels and last-checked lines, so the fix retakes every window's light pictures and is its own piece.
+  - [ ] Mac
+  - [ ] Linux
