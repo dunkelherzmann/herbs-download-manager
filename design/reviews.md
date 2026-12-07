@@ -83,3 +83,6 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-06 · Android phone redraw change 1 built (ShotsTest pictures, light and dark, at 53bbafeb): two Browser buttons on Downloads, No open tabs look, ← tooltip unnamed, Check all · Designer FAIL, 4 high · round 1 · @ f53a98e4+changes · logged late, from the hand-over note
 - 2026-12-06 · Android phone redraw change 1 built (PR 197, pictures at 87b5eca1): one Browser, No open tabs like No incognito tabs, ← 'Navigate up: back to …', Select all · Designer PASS, 0 high · round 2 · @ f53a98e4+changes · lows for later redraw pieces: Search into the top bar, Downloads' empty state tile, Spanish ← tooltip picture (added after), main controls.json frame
 - 2026-12-06 · Android phone redraw change 1 built (PR 197): Spanish ← tooltip 'Navegar hacia arriba: volver a la descarga', light and dark · Designer PASS, 0 high · round 3 · @ 8beaa247 · lows for later: tip pictures' controls.json miss the top bar and tooltip; main controls.json frame
+- 2026-12-07 · README.md · Designer FAIL, 1 high · @ f73794b2
+- 2026-12-07 · README.md · Designer FAIL, 1 high · @ 0cb22750+changes
+- 2026-12-07 · README.md · Designer FAIL, 1 high · @ 494237e4+changes
