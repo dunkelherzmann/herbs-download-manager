@@ -680,7 +680,22 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
             let host = url.host_str().unwrap_or("").to_string();
             let (client, vault, dress) = (client.clone(), req.vault.clone(), req.dress.clone());
             let sent = async move {
-                http::send_matching(&client, &url, |c| signed_as(c.get(url.clone()), &url, &vault, dress.as_ref()).header(RANGE, "bytes=0-").header(ACCEPT_ENCODING, "identity")).await
+                let ask = |ranged: bool| {
+                    let (client, url, vault, dress) = (&client, &url, &vault, &dress);
+                    async move {
+                        http::send_matching(client, url, |c| {
+                            let rb = signed_as(c.get(url.clone()), url, vault, dress.as_ref()).header(ACCEPT_ENCODING, "identity");
+                            if ranged { rb.header(RANGE, "bytes=0-") } else { rb }
+                        })
+                        .await
+                    }
+                };
+                // An empty file has no byte 0 to send, so servers (S3 among them) answer 416: asked again without a
+                // range, it comes as an ordinary empty answer.
+                match ask(true).await {
+                    Ok(r) if r.status() == StatusCode::RANGE_NOT_SATISFIABLE => ask(false).await,
+                    other => other,
+                }
             };
             let wait = tuning.first_answer_timeout;
             asks.spawn(async move { (i, host, tokio::time::timeout(wait, sent).await) });
@@ -1449,6 +1464,8 @@ impl Job {
             StatusCode::PARTIAL_CONTENT => Err(Problem::Transient(text("error.wrongRange"))),
             // A full answer to a range request with If-Range: the file is no longer the same.
             StatusCode::OK => Err(Problem::FileChanged),
+            // The range was there when the download began: the file is shorter now.
+            StatusCode::RANGE_NOT_SATISFIABLE => Err(Problem::FileChanged),
             other => Err(status_problem(other)),
         }
     }
