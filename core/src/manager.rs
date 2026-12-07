@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::{self, FileKind};
 use crate::limit::Limiter;
 use crate::schedule::{Event, WhenDone};
-use crate::settings::Settings;
+use crate::settings::{SetAside, Settings};
 use crate::transfer::{self, Control, Outcome, Progress, Request, ResumeState, Tuning};
 
 mod app_trash;
@@ -311,6 +311,8 @@ struct Slot {
 
 struct Inner {
     dir: PathBuf,
+    /// The list or settings set aside at the start, for the app to say once (§10).
+    damaged: Vec<SetAside>,
     slots: Mutex<Vec<Slot>>,
     tuning: Tuning,
     queue: Mutex<Queue>,
@@ -387,6 +389,21 @@ fn promote(e: &mut Entry, new: &str) {
     }
 }
 
+/// The hold one copy of the app keeps on its list while it runs (§10), released when dropped (or the app ends).
+pub struct ListLock(#[allow(dead_code)] std::fs::File);
+
+/// Takes the list in `dir` for this copy of the app: `None` while another copy holds it. Two launches at once (two
+/// right-click Download Now with the app closed) would otherwise both run and write over each other's list.
+pub fn lock_list(dir: &Path) -> std::io::Result<Option<ListLock>> {
+    std::fs::create_dir_all(dir)?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("instance.lock"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(ListLock(file))),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
+}
+
 impl Manager {
     /// Opens the list kept in `dir` (created when missing). Downloads that were running come back Paused.
     pub fn open(dir: &Path) -> std::io::Result<Manager> {
@@ -405,11 +422,12 @@ impl Manager {
 
     fn open_inner(dir: &Path, tuning: Tuning, saved_sign_ins: bool) -> std::io::Result<Manager> {
         std::fs::create_dir_all(dir.join("state"))?;
-        let entries: Vec<Entry> = match std::fs::read(dir.join("downloads.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(e),
-        };
+        // A list that can't be read never stops the app (§10): it is set aside and the last good copy read instead.
+        let (entries, list_aside) =
+            crate::settings::read_kept(dir, "downloads.json", |b| serde_json::from_slice::<Vec<Entry>>(b).ok())?;
+        let entries = entries.unwrap_or_default();
+        let (saved_settings, settings_aside) = Settings::load_kept(dir)?;
+        let damaged: Vec<SetAside> = list_aside.into_iter().chain(settings_aside).collect();
         let slots = entries
             .into_iter()
             .map(|mut entry| {
@@ -433,7 +451,7 @@ impl Manager {
             .ok()
             .and_then(|b| serde_json::from_slice::<Queue>(&b).ok())
             .unwrap_or_default();
-        let settings = Settings::load(dir).unwrap_or_else(|| {
+        let settings = saved_settings.unwrap_or_else(|| {
             let mut s = Settings::default();
             s.downloads_at_once = queue.at_once.unwrap_or(s.downloads_at_once);
             s.clamped()
@@ -442,6 +460,7 @@ impl Manager {
         let manager = Manager {
             inner: Arc::new(Inner {
                 dir: dir.to_path_buf(),
+                damaged,
                 slots: Mutex::new(slots),
                 tuning,
                 queue: Mutex::new(queue),
@@ -523,15 +542,16 @@ impl Manager {
         self.inner.dir.join("state").join(format!("{id}.json"))
     }
 
-    /// Writes `downloads.json` (temporary file, then rename).
+    /// Writes `downloads.json`, synced before it replaces the old one, which is kept as `downloads.json.bak`.
     fn save(&self) {
         let entries: Vec<Entry> = self.inner.slots.lock().unwrap().iter().map(|s| s.entry.clone()).collect();
         let Ok(text) = serde_json::to_vec_pretty(&entries) else { return };
-        let path = self.inner.dir.join("downloads.json");
-        let tmp = self.inner.dir.join("downloads.json.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(tmp, path);
-        }
+        let _ = crate::settings::write_kept(&self.inner.dir, "downloads.json", &text, true);
+    }
+
+    /// The list or settings the app couldn't read at its start and set aside (§10), for the window to say once.
+    pub fn damaged(&self) -> Vec<SetAside> {
+        self.inner.damaged.clone()
     }
 
     /// What adding a link would do (§7.1 M5, §5.6): become a mirror of an unfinished download of the same file (the
@@ -1535,10 +1555,7 @@ impl Manager {
 
     fn save_queue(&self, q: &Queue) {
         if let Ok(text) = serde_json::to_vec_pretty(q) {
-            let tmp = self.inner.dir.join("queue.json.tmp");
-            if std::fs::write(&tmp, text).is_ok() {
-                let _ = std::fs::rename(tmp, self.inner.dir.join("queue.json"));
-            }
+            let _ = crate::settings::write_kept(&self.inner.dir, "queue.json", &text, false);
         }
     }
 
