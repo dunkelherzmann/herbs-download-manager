@@ -49,6 +49,32 @@ pub fn hovering() -> bool {
     HOVERING.load(Ordering::SeqCst)
 }
 
+/// The number of the drag now over a window, where whether it holds links is read off the window's thread (Wayland):
+/// an answer that comes after the drag left or was dropped must not dim the window again.
+static DRAG: Mutex<u64> = Mutex::new(0);
+
+/// A drag came over a window: its number, for `hover_if_current`.
+pub fn drag_entered() -> u64 {
+    let mut drag = DRAG.lock().unwrap_or_else(|e| e.into_inner());
+    *drag += 1;
+    *drag
+}
+
+/// The drag left or was dropped: the window stops dimming, and a late answer about it changes nothing.
+pub fn drag_ended() {
+    let mut drag = DRAG.lock().unwrap_or_else(|e| e.into_inner());
+    *drag += 1;
+    set_hovering(false);
+}
+
+/// Whether drag `n` holds links, once read; ignored when that drag is over.
+pub fn hover_if_current(n: u64, on: bool) {
+    let drag = DRAG.lock().unwrap_or_else(|e| e.into_inner());
+    if *drag == n {
+        set_hovering(on);
+    }
+}
+
 /// The files a launch was handed: every argument after `--open` (Linux's Open With, `--open %F`), or all of them
 /// when the first isn't an option (Windows' Open With and a drop on the `.exe` or its shortcut give bare paths).
 /// Only files that exist count.
@@ -65,6 +91,19 @@ pub fn file_args(args: &[String]) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_answer_about_a_drag_that_left_does_not_dim_the_window() {
+        let drag = drag_entered();
+        drag_ended();
+        hover_if_current(drag, true);
+        assert!(!hovering(), "the drag left before its links were read");
+        let drag = drag_entered();
+        hover_if_current(drag, true);
+        assert!(hovering(), "the drag still over the window");
+        drag_ended();
+        assert!(!hovering());
+    }
 
     #[test]
     fn a_launch_takes_the_files_it_was_handed_and_nothing_else() {

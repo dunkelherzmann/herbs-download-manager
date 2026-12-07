@@ -236,7 +236,7 @@ mod win {
     use windows::core::BOOL;
     use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, POINTL};
     use windows::Win32::System::Threading::GetCurrentThreadId;
-    use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, IsWindowVisible};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, IsWindow, IsWindowVisible};
     use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
     use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
     use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
@@ -365,6 +365,8 @@ mod win {
     /// Every window the app has opened since on this thread (egui's other windows): winit's drop target, which
     /// takes files only, is replaced by the app's, once.
     pub fn cover_windows() {
+        // A closed window's handle may come back as a new window's: forget the closed ones.
+        COVERED.with(|c| c.borrow_mut().retain(|h| unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool()));
         unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> BOOL {
             if unsafe { IsWindowVisible(hwnd) }.as_bool() && !COVERED.with(|c| c.borrow().contains(&(hwnd.0 as isize))) {
                 cover(hwnd);
@@ -475,6 +477,7 @@ mod wayland {
     impl smithay_clipboard::DropHandler for Drops {
         fn enter(&self, conn: &Connection, offer: DragOffer) {
             let serial = offer.serial;
+            let drag = crate::drops::drag_entered();
             let Some(kind) = kind_of(&offer) else {
                 offer.accept_mime_type(serial, None);
                 offer.set_actions(DndAction::empty(), DndAction::empty());
@@ -491,7 +494,7 @@ mod wayland {
                     offer.set_actions(DndAction::empty(), DndAction::empty());
                     let _ = conn.flush();
                 }
-                crate::drops::set_hovering(take);
+                crate::drops::hover_if_current(drag, take);
             });
         }
 
@@ -502,11 +505,11 @@ mod wayland {
         }
 
         fn leave(&self) {
-            crate::drops::set_hovering(false);
+            crate::drops::drag_ended();
         }
 
         fn drop_performed(&self, conn: &Connection, offer: DragOffer) {
-            crate::drops::set_hovering(false);
+            crate::drops::drag_ended();
             let Some(kind) = kind_of(&offer) else { return };
             let conn = conn.clone();
             std::thread::spawn(move || {
