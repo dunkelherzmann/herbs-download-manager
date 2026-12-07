@@ -2,7 +2,6 @@
 //! something that changes in it is a template: `{name}` marks where `fill` puts each value, so a translation can
 //! move them.
 
-pub mod download;
 pub mod settings;
 pub mod main_window;
 
