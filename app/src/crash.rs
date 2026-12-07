@@ -394,6 +394,11 @@ mod native {
             // from outside (kill -SEGV) comes back by no fault, and the Mac doesn't say which it was (si_code 2
             // either way).
             if let Some(before) = BEFORE.get() {
+                // Ours is done: each signal goes back to its old action, so the abort that Rust's overflow message
+                // ends with doesn't come back here, a second frame on a signal stack too small for it on Linux.
+                for (i, &s) in SIGNALS.iter().enumerate() {
+                    libc::sigaction(s, &before[i], std::ptr::null_mut());
+                }
                 let old = &before[SIGNALS.iter().position(|&s| s == sig).unwrap_or(0)];
                 let h = old.sa_sigaction;
                 if h != libc::SIG_DFL && h != libc::SIG_IGN && h != crashed as *const () as usize {
