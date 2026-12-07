@@ -85,18 +85,6 @@ class BrowseTest : Base() {
         settleKeyboard()
     }
 
-    /** Whether the keyboard is on screen (the window's insets, as Android reports them). */
-    private fun keyboardShown(): Boolean {
-        var up = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()
-            val insets = activity?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
-            up = insets?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-        }
-        return up
-    }
-
     /**
      * A new tab's field takes the keyboard: wait until it has come, put it away and wait until it has gone, before a
      * page opens, as a person's typing does. A page opened while the keyboard was still sliding up was laid out for

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.customActions
@@ -74,19 +76,27 @@ fun TabScaffold(
     titleColor: Color = bandColor(),
     titleStart: (@Composable () -> Unit)? = null,
     titleEnd: @Composable RowScope.() -> Unit = {},
+    /** Something in the title row's place (Downloads' search field [32]). */
+    topBar: (@Composable () -> Unit)? = null,
     foot: @Composable ColumnScope.() -> Unit = {},
-    /** A field over the row has the keyboard: the field rides on it and the row goes under it [32, 63]. */
+    /** A field has the keyboard: the row goes under it, and a field over the row rides on it [32, 63]. */
     typing: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        topBar = { TitleRow(title, subtitle, titleColor, titleStart ?: if (ui.pushed) { { NavigateUp(ui) } } else null, titleEnd) },
+        topBar = { if (topBar != null) topBar() else TitleRow(title, subtitle, titleColor, titleStart ?: if (ui.pushed) { { NavigateUp(ui) } } else null, titleEnd) },
         bottomBar = {
             Surface(color = bandColor()) {
                 Column(Modifier.navigationBarsPadding().imePadding()) {
                     foot()
-                    // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.)
-                    val keyboard = keyboardUp()
+                    // (Only while the keyboard is up: a field keeps its focus after the keyboard is put away.) Its inset,
+                    // the one imePadding places the row by, from the keyboard's first frame: isImeVisible turned true
+                    // only after the keyboard was drawn, so pictures caught the row riding on it.
+                    val ime = androidx.compose.foundation.layout.WindowInsets.ime
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val keyboard by androidx.compose.runtime.remember(ime, density) {
+                        androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 }
+                    }
                     if (!(typing && keyboard) && !ui.pushed) ButtonRow(ui)
                 }
             }

@@ -1338,7 +1338,8 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
 The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads tab): §2's
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
-and one line of text, Pause, Resume or Retry at the row's end, and Search downloads at the foot. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
+bar into the search field (← · the field with ✕; the chips count only what matches). The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
 
 ## 3. No toolbar, no Keep on Top
 
@@ -1452,7 +1453,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
   Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
   ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
-  Search downloads, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
+  History's search, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito
   tabs and New incognito tab; holding it, from either home, switches between your tabs and the incognito ones. Back
