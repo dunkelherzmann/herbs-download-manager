@@ -2,7 +2,6 @@
 //! something that changes in it is a template: `{name}` marks where `fill` puts each value, so a translation can
 //! move them.
 
-pub mod add;
 pub mod download;
 pub mod settings;
 pub mod main_window;
@@ -21,9 +20,23 @@ pub fn text_with(key: &str, values: &[(&str, &str)]) -> String {
     hd_core::language::text_with(key, values)
 }
 
-/// A text naming the Return key as this system's keyboards do: Return on the Mac, Enter on PC keyboards.
-pub fn keyed(text: &str) -> String {
-    if crate::system::System::CURRENT == crate::system::System::Mac { text.to_string() } else { text.replace("(Return)", "(Enter)") }
+/// A text naming the Return key as this system's keyboards do: Return on the Mac, Enter on PC keyboards. A text from
+/// the language files has a `{return}` place for it; the English texts still kept here say "(Return)".
+pub fn keyed(words: &str) -> String {
+    keyed_on(crate::system::System::CURRENT, words)
+}
+
+/// `keyed` as `system` writes it.
+pub fn keyed_on(system: crate::system::System, words: &str) -> String {
+    let mac = system == crate::system::System::Mac;
+    let key = if mac { text("desktop.key.return") } else { text("desktop.key.enter") };
+    let words = if mac { words.to_string() } else { words.replace("(Return)", "(Enter)") };
+    fill(&words, &[("return", &key)])
+}
+
+/// A text that depends on a number (its `.one` and `.other` keys), with `{n}` and the other places filled in.
+pub fn plural(key: &str, n: u64, values: &[(&str, &str)]) -> String {
+    hd_core::language::plural(key, n, values)
 }
 
 /// A template with its `{name}` places filled in.
@@ -58,5 +71,14 @@ mod tests {
         assert_eq!(fill("{n} of {total} shown", &[("n", "2"), ("total", "8")]), "2 of 8 shown");
         assert_eq!(fill("Delete “{name}”?", &[("name", "a {n}.zip"), ("n", "3")]), "Delete “a {n}.zip”?",
                    "a value is never filled in again");
+    }
+
+    #[test]
+    fn the_return_key_is_named_as_each_system_names_it() {
+        use crate::system::System;
+        assert_eq!(keyed_on(System::Mac, &text("desktop.add.downloadIt.hover")), "Download: start it now (Return)");
+        assert_eq!(keyed_on(System::Windows, &text("desktop.add.downloadIt.hover")), "Download: start it now (Enter)");
+        assert_eq!(keyed_on(System::Linux, "Sign in (Return)"), "Sign in (Enter)", "the English texts kept in the app");
+        assert_eq!(keyed_on(System::Mac, "Sign in (Return)"), "Sign in (Return)");
     }
 }

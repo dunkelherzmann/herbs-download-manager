@@ -587,7 +587,7 @@ fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
     }
     h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(file)));
     h.run_steps(3);
-    assert!(matches!(h.state().dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::add::DROP_NO_LINKS));
+    assert!(matches!(h.state().dialog(), Some(Dialog::Tell { heading, .. }) if *heading == hdm_app::text::text("desktop.add.dropNoLinks")));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -596,7 +596,7 @@ fn text_without_links_dropped_from_a_browser_says_so() {
     let _pictures = both("drop_text_no_links_alert", |h| {
         h.state_mut().0.drop_text("just some words from a page");
         h.run_steps(3);
-        assert!(matches!(h.state().dialog(), Some(Dialog::Tell { body, .. }) if body == hdm_app::text::add::DROP_TEXT_NO_LINKS_BODY));
+        assert!(matches!(h.state().dialog(), Some(Dialog::Tell { body, .. }) if *body == hdm_app::text::text("desktop.add.dropTextNoLinks.body")));
     });
 }
 

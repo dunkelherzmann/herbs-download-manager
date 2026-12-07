@@ -74,9 +74,9 @@ impl Open {
 
     pub fn title(&self) -> String {
         match &self.kind {
-            Kind::NewDownload(_) => crate::text::add::NEW_DOWNLOAD.into(),
+            Kind::NewDownload(_) => crate::text::text("desktop.add.newDownload"),
             Kind::AddLinks(w) => w.title(),
-            Kind::Batch(_) => crate::text::add::BATCH.into(),
+            Kind::Batch(_) => crate::text::text("desktop.add.batch"),
             Kind::Download(w) => w.title(),
             Kind::Settings(_) => crate::text::settings::TITLE.into(),
             Kind::About => crate::text::main_window::WINDOW_ABOUT.into(),
