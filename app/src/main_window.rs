@@ -16,9 +16,8 @@ use crate::engine::Engine;
 use crate::icons::{self, Icon};
 use crate::list::{self, Column, Layout, Selection};
 use crate::system::System;
-use crate::text::{fill, main_window as t};
+use crate::text::{fill, main_window as t, text, text_with};
 use crate::theme;
-use crate::text::add as ta;
 use crate::windows::{self, Action, Kind, Open};
 use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
@@ -523,7 +522,7 @@ impl MainWindow {
         let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
         let hovering = hovering || crate::drops::hovering();
         if hovering {
-            drop_overlay(ui, self.drop_words());
+            drop_overlay(ui, &self.drop_words());
         }
         let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         if !paths.is_empty() {
@@ -532,8 +531,8 @@ impl MainWindow {
     }
 
     /// What the drop overlay says: with Add Links open, what is dropped joins its list (§5.3).
-    pub(crate) fn drop_words(&self) -> &'static str {
-        if self.windows.iter().any(|w| matches!(w.kind, Kind::AddLinks(_))) { ta::DROP_LINKS } else { t::DROP_LINKS_HERE }
+    pub(crate) fn drop_words(&self) -> String {
+        if self.windows.iter().any(|w| matches!(w.kind, Kind::AddLinks(_))) { crate::text::text("desktop.add.dropLinks") } else { t::DROP_LINKS_HERE.into() }
     }
 
     /// The links in dropped files: text, web pages, Markdown (§5.7), or a message when there are none.
@@ -541,7 +540,7 @@ impl MainWindow {
         let text: String = paths.iter().filter_map(|p| hd_core::links::text_of_file(p)).collect::<Vec<_>>().join("\n");
         let links = hd_core::links::find(&text);
         if links.is_empty() {
-            self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::NO_LINKS_IN_BODY.into() });
+            self.dialog = Some(Dialog::Tell { heading: crate::text::text("desktop.add.dropNoLinks"), body: crate::text::text("desktop.add.noLinksIn.body") });
         } else {
             self.add_links(links);
         }
@@ -551,7 +550,7 @@ impl MainWindow {
     pub fn drop_text(&mut self, text: &str) {
         let links = hd_core::links::find(text);
         if links.is_empty() {
-            self.dialog = Some(Dialog::Tell { heading: ta::DROP_NO_LINKS.into(), body: ta::DROP_TEXT_NO_LINKS_BODY.into() });
+            self.dialog = Some(Dialog::Tell { heading: crate::text::text("desktop.add.dropNoLinks"), body: crate::text::text("desktop.add.dropTextNoLinks.body") });
         } else {
             self.add_links(links);
         }
@@ -1116,12 +1115,15 @@ impl MainWindow {
             Dialog::Quit => alert(&ctx, t::QUIT_ASK, t::QUIT_BODY, &[cancel, (t::PAUSE_AND_QUIT, t::QUIT_HOVER, Style::Plain)], 0, Some(0), |_| {}),
             // As on the Mac, Esc gives no answer: one of the three must be chosen.
             Dialog::NameInUse { heading, body, more, rest } => {
-                let replace_hover = fill(ta::REPLACE_HOVER, &[("trash", trash)]);
-                let buttons = [(ta::SKIP, ta::SKIP_HOVER, Style::Plain), (ta::REPLACE, replace_hover.as_str(), Style::Danger), (ta::KEEP_BOTH, ta::KEEP_BOTH_HOVER, Style::Default)];
+                let replace_hover = text_with("desktop.add.replace.hover", &[("trash", trash)]);
+                let (skip, skip_hover) = (crate::text::text("desktop.add.skip"), crate::text::text("desktop.add.skip.hover"));
+                let (replace, keep, keep_hover) =
+                    (crate::text::text("desktop.add.replace"), crate::text::text("desktop.add.keepBoth"), crate::text::text("desktop.add.keepBoth.hover"));
+                let buttons = [(skip.as_str(), skip_hover.as_str(), Style::Plain), (replace.as_str(), replace_hover.as_str(), Style::Danger), (keep.as_str(), keep_hover.as_str(), Style::Default)];
                 let more = *more;
                 alert(&ctx, heading, body, &buttons, 2, None, |ui| {
                     if more {
-                        ui.add(crate::widgets::Tick::new(rest, ta::SAME_FOR_REST));
+                        ui.add(crate::widgets::Tick::new(rest, text("desktop.add.sameForRest")));
                     }
                 })
             }
@@ -1533,7 +1535,7 @@ impl MainWindow {
     pub fn add_links(&mut self, links: Vec<String>) {
         let Some(manager) = self.manager.clone() else { return };
         if links.is_empty() {
-            self.note(ta::NO_LINKS.into());
+            self.note(text("desktop.add.noLinks"));
             return;
         }
         for open in &mut self.windows {
@@ -1570,7 +1572,7 @@ impl MainWindow {
     fn links_from(&mut self, text: Option<String>) {
         let links = hd_core::links::find(&text.unwrap_or_default());
         if links.is_empty() {
-            self.dialog = Some(Dialog::Tell { heading: ta::CLIPBOARD_NO_LINKS.into(), body: ta::CLIPBOARD_NO_LINKS_BODY.into() });
+            self.dialog = Some(Dialog::Tell { heading: crate::text::text("desktop.add.clipboardNoLinks"), body: crate::text::text("desktop.add.clipboardNoLinks.body") });
         } else {
             self.add_links(links);
         }
@@ -1578,7 +1580,7 @@ impl MainWindow {
 
     /// Import Links (§5.7): the links in one or more text files.
     fn import(&mut self) {
-        let Some(files) = rfd::FileDialog::new().set_title(ta::IMPORT_TITLE).add_filter(ta::IMPORT_FILES, &["*"]).pick_files() else { return };
+        let Some(files) = rfd::FileDialog::new().set_title(text("desktop.add.import.title")).add_filter(text("desktop.add.importFiles"), &["*"]).pick_files() else { return };
         let mut text = String::new();
         for f in &files {
             if let Some(t) = hd_core::links::text_of_file(f) {
@@ -1589,10 +1591,10 @@ impl MainWindow {
         let links = hd_core::links::find(&text);
         if links.is_empty() {
             let heading = match files.as_slice() {
-                [one] => fill(ta::NO_LINKS_IN, &[("name", &one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())]),
-                _ => ta::NO_LINKS_IN_THESE.into(),
+                [one] => text_with("desktop.add.noLinksIn", &[("name", &one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())]),
+                _ => crate::text::text("desktop.add.noLinksInThese"),
             };
-            self.dialog = Some(Dialog::Tell { heading, body: ta::NO_LINKS_IN_BODY.into() });
+            self.dialog = Some(Dialog::Tell { heading, body: crate::text::text("desktop.add.noLinksIn.body") });
             return;
         }
         self.add_links(links);
@@ -1603,14 +1605,14 @@ impl MainWindow {
         let Some(manager) = self.manager.clone() else { return };
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let Some(path) = rfd::FileDialog::new()
-            .set_title(ta::EXPORT_TITLE)
-            .set_file_name(fill(ta::EXPORT_NAME, &[("date", &date)]))
+            .set_title(text("desktop.add.export.title"))
+            .set_file_name(text_with("desktop.add.exportName", &[("date", &date)]))
             .save_file()
         else {
             return;
         };
         if let Err(e) = std::fs::write(&path, manager.links_tree(ids)) {
-            self.dialog = Some(Dialog::Tell { heading: ta::NOT_SAVED.into(), body: e.to_string() });
+            self.dialog = Some(Dialog::Tell { heading: text("desktop.add.notSaved"), body: e.to_string() });
         }
     }
 
@@ -1666,7 +1668,7 @@ impl MainWindow {
         let opened = self.windows.len() > self.windows_shown;
         let drop_words = self.drop_words();
         for (i, open) in self.windows.iter_mut().enumerate() {
-            if let Some(a) = open.show(ctx, on_top, drop_words, quit) {
+            if let Some(a) = open.show(ctx, on_top, &drop_words, quit) {
                 actions.push((i, a));
             }
             if let Kind::AddLinks(w) = &mut open.kind

@@ -62,9 +62,23 @@ thread_local! {
     static CURRENT: std::cell::RefCell<Arc<Language>> = std::cell::RefCell::new(Arc::new(ENGLISH.clone()));
 }
 
+// A built-in language one thread speaks in place of the app's (`set_for_this_thread`).
+#[cfg(not(test))]
+thread_local! {
+    static THIS_THREAD: std::cell::RefCell<Option<Arc<Language>>> = const { std::cell::RefCell::new(None) };
+}
+
 #[cfg(not(test))]
 fn current() -> Arc<Language> {
-    CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone()
+    THIS_THREAD.with(|t| t.borrow().clone()).unwrap_or_else(|| CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone())
+}
+
+/// For the desktop app's window tests, which run side by side in one process: this thread's texts in a built-in
+/// language (`None`: the app's again), leaving every other thread's as they are.
+#[cfg(not(test))]
+pub fn set_for_this_thread(code: Option<&str>) {
+    let lang = code.map(|code| Arc::new(built_in().find(|l| l.code.eq_ignore_ascii_case(code)).unwrap_or_else(|| ENGLISH.clone())));
+    THIS_THREAD.with(|t| *t.borrow_mut() = lang);
 }
 
 #[cfg(not(test))]
