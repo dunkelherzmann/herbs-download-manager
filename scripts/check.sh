@@ -119,10 +119,11 @@ is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
 # The Linux check takes whichever is free first of the Linux worker (linux) and the Mac's arm64 Linux VM (linux-vm):
 # emulator runs held the one linux slot 20 to 55 minutes at a time while check.sh waited (2026-12-07). slot.py names
 # the lane it granted in {lane}, which is also that machine's Master Control name. A machine named in HDM_LINUX_HOST
-# (or a setup without slot.py) keeps the one linux slot. Down only when every lane is down.
+# (or a setup without slot.py) keeps the one linux slot; naming the worker itself ("linux", as the main checkout's
+# hosts.env does) doesn't: it pinned every run there while the VM sat idle (2026-12-08). Down only when every lane is down.
 # The pr tier, with no picture tests, asks for the VM first, leaving the worker to the runs that need its GPU.
 LINUX_SLOT=linux
-if [ -f "$SLOT" ] && [ -z "${HDM_LINUX_HOST:-}" ]; then
+if [ -f "$SLOT" ] && [ "$LINUX_MACHINE" = linux ]; then
     LINUX_SLOT="linux|linux-vm"
     [ "$TIER" = pr ] && LINUX_SLOT="linux-vm|linux"
     LINUX_MACHINE="{lane}"

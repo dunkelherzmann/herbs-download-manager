@@ -1,0 +1,2 @@
+- [x] 2026-12-08 (Mac): **check.sh never used the Mac's Linux VM: six checks waited 92 min/h behind an emulator run on the Linux worker.** *Found in use.* The main checkout's untracked `scripts/hosts.env` says `HDM_LINUX_HOST=linux` (the default), and any value pinned the one `linux` slot. Only a value naming another machine pins it now (`tests/release/check-down.test.mjs`).
+  - [x] Mac
