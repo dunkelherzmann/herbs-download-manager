@@ -492,8 +492,13 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
     var kept by remember { mutableStateOf<List<org.mozilla.geckoview.TranslationsController.RuntimeTranslation.LanguageModel>>(emptyList()) }
     LaunchedEffect(Unit) {
         cacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { browserCacheSize(ctx) }.getOrDefault(0L) }
-        com.herbertcisneros.herbsdownloadmanager.browser.Gecko.start(ctx)
-        keptLanguages().accept({ kept = it.orEmpty() }, { kept = emptyList() })
+        // Gecko answers only on a thread with a Handler: the main one (the effect may resume on another).
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            runCatching {
+                com.herbertcisneros.herbsdownloadmanager.browser.Gecko.start(ctx)
+                keptLanguages().accept({ kept = it.orEmpty() }, { kept = emptyList() })
+            }.onFailure { android.util.Log.w("HDMBROWSE", "the kept languages' sizes are unknown", it) }
+        }
     }
     TopAlertDialog(
         onDismissRequest = onDone, title = { Text(t("settings.deleteBrowsing.title")) },
