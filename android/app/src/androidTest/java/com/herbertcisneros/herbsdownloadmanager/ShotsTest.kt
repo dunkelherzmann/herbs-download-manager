@@ -1440,6 +1440,8 @@ class ShotsTest : Base() {
         shot("tip-history-search-clear", wait = 300)
         waitGone("Clear search:", 15)
         rule.onNodeWithContentDescription("Clear search").performClick()
+        // The open search's ← (Close search) stands where Navigate up goes, and Clear history… comes back once it closes.
+        rule.onNodeWithTag("close-search").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.onNodeWithContentDescription("Navigate up").performTouchInput { longClick() }
         shot("tip-history-back", wait = 300)
