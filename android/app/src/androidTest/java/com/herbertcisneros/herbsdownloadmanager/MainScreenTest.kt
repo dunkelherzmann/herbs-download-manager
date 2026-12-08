@@ -253,7 +253,8 @@ class MainScreenTest : Base() {
                     onMain { Words.pick(ctx, model.dataDir.path, lang) }
                     // A new window, as after a change of language (the pictures' run).
                     relaunch()
-                    rule.waitForIdle()
+                    // 🔍 is dimmed until the list is back.
+                    waitFor("small.bin")
                     rule.searchField()
                     rule.waitForIdle()
                     check("empty, at $scale, $lang")
