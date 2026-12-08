@@ -531,14 +531,14 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
                            "size" to sizeText(kept.sumOf { it.size }))) { languages = it }
             }
         },
+        dismissButton = { CancelButton(onDone) },
         // In the main text colour, as Clear History?'s Clear (one look for the two questions).
-        dismissButton = { TextButton(colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
+        confirmButton = { TextButton(modifier = Modifier.testTag("question-action"), colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
             com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.deleteData(ui.model.ctx, cookies, cache, permissions, languages)
             if (tabs) ui.closeAll(note = false, webOnly = true)
             ui.model.showNote(t("settings.dataDeleted"))
             onDone()
         }, enabled = cookies || cache || tabs || permissions || languages) { Text(t("browserData.clear")) } },
-        confirmButton = { Button(onClick = onDone) { Text(t("common.cancel")) } },
     )
 }
 

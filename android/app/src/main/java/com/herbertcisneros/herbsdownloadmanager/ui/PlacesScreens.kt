@@ -178,9 +178,10 @@ private fun ClearHistoryQuestion(places: Places, onDismiss: () -> Unit) {
                 }
             }
         },
-        dismissButton = {
+        dismissButton = { CancelButton(onDismiss) },
+        confirmButton = {
             val ctx = LocalContext.current
-            TextButton(colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
+            TextButton(modifier = Modifier.testTag("question-action"), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), onClick = {
                 // The last page goes too when it was in the range: Browse doesn't reopen a page just cleared.
                 val last = Browser.lastPage(ctx)
                 if (last != null && places.history.value.any { it.url == last && it.at >= since }) Browser.forgetLastPage(ctx)
@@ -188,7 +189,6 @@ private fun ClearHistoryQuestion(places: Places, onDismiss: () -> Unit) {
                 onDismiss()
             }, enabled = places.countSince(since) > 0) { Text(t("places.clear.go")) }
         },
-        confirmButton = { Button(onClick = onDismiss) { Text(t("common.cancel")) } },
     )
 }
 

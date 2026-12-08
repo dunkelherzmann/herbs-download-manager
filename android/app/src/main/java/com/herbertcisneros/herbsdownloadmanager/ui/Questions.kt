@@ -29,7 +29,7 @@ import com.herbertcisneros.herbsdownloadmanager.core.CoreException
 import com.herbertcisneros.herbsdownloadmanager.core.expandBatch
 import com.herbertcisneros.herbsdownloadmanager.core.findLinks
 
-/** The questions and small forms over a screen. Each ends at its last line; Cancel is the safe default. */
+/** The questions and small forms over a screen. Each ends at its last line; Cancel, on the left, is the safe default. */
 @Composable
 fun Questions(ui: Ui, ask: Ask) {
     val model = ui.model
@@ -39,19 +39,19 @@ fun Questions(ui: Ui, ask: Ask) {
         Ask.About -> AboutDialog(done)
         Ask.Quit -> Question(
             t("questions.quit.title"), t("questions.quit.text"),
-            t("questions.quit.action"), safeFirst = true, onDismiss = done,
+            t("questions.quit.action"), onDismiss = done,
         ) { done(); quit(ui) }
         is Ask.Delete -> DeleteQuestion(ui, ask.ids, done)
         is Ask.PauseAnyway -> {
             val names = model.rows.value.filter { it.id in ask.ids && !it.resumable }.joinToString { "“${it.name}”" }
             Question(
                 t("questions.pauseAnyway.title"), t("questions.pauseAnyway.text", "names" to names),
-                t("questions.pauseAnyway.action"), safeFirst = true, onDismiss = done,
+                t("questions.pauseAnyway.action"), onDismiss = done,
             ) { done(); model.pause(ask.ids) }
         }
         is Ask.Restart -> Question(
             t("questions.restart.title"), t("questions.restart.text"),
-            t("questions.restart.action"), safeFirst = true, onDismiss = done,
+            t("questions.restart.action"), onDismiss = done,
         ) { done(); model.restart(ask.ids) }
         is Ask.Rename -> row(ask.id)?.let { r ->
             TextQuestion(t("questions.rename"), t("questions.name"), r.name, t("questions.rename"), done) { name ->
@@ -96,17 +96,30 @@ fun CoreException.text(): String = when (this) {
     is CoreException.Message -> text
 }
 
-/** A question with a safe Cancel (the default, filled when `safeFirst`) and the action. */
+/**
+ * A question that reads | Cancel | action |, Cancel the default (filled) on the left (enhancements.md 2026-12-08,
+ * Herbert: Cancel left of the action, still the default). `safeFirst` no longer changes anything: every question is
+ * safe first (TrashScreen and SettingsScreen still pass it).
+ */
 @Composable
-fun Question(title: String, text: String, action: String, safeFirst: Boolean = false, onDismiss: () -> Unit, onAction: () -> Unit) {
+fun Question(
+    title: String, text: String, action: String,
+    @Suppress("UNUSED_PARAMETER") safeFirst: Boolean = true,
+    onDismiss: () -> Unit, onAction: () -> Unit,
+) {
     TopAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        dismissButton = { if (safeFirst) TextButton(onClick = onAction) { Text(action) } else TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
-        confirmButton = { if (safeFirst) Button(onClick = onDismiss) { Text(t("common.cancel")) } else Button(onClick = onAction) { Text(action) } },
+        dismissButton = { CancelButton(onDismiss) },
+        confirmButton = { TextButton(onClick = onAction, modifier = Modifier.testTag("question-action")) { Text(action) } },
     )
 }
+
+/** A question's Cancel: the filled default, left of the action (its dialog's `dismissButton`). */
+@Composable
+fun CancelButton(onClick: () -> Unit) =
+    Button(onClick = onClick, modifier = Modifier.testTag("question-cancel")) { Text(t("common.cancel")) }
 
 /** A one-field form; `apply` returns why it can't, or null when done. */
 @Composable
@@ -147,12 +160,12 @@ private fun DeleteQuestion(ui: Ui, ids: List<ULong>, onDismiss: () -> Unit) {
                 Choice(t("questions.removeEntries"), t("questions.removeEntriesLine"), !files) { files = false }
             }
         },
-        dismissButton = { TextButton(onClick = {
+        dismissButton = { CancelButton(onDismiss) },
+        confirmButton = { TextButton(onClick = {
             onDismiss(); ui.selection.removeAll(ids)
             if (files) ui.model.deleteForGood(ids) else ui.model.delete(ids, false)
             if (ui.screen is Screen.Detail) ui.back()
         }, modifier = Modifier.testTag("confirm-delete")) { Text(t("common.delete")) } },
-        confirmButton = { Button(onClick = onDismiss) { Text(t("common.cancel")) } },
     )
 }
 
