@@ -93,7 +93,7 @@ class ReaderTest : Base() {
 
     /**
      * At the largest text on a 320 dp phone a sign-in's site breaks only after a dot or dash (not "example.co" / "m"),
-     * and the line under it only before a "·", its parts whole (not "someone · for" / "downloads ·" / "encrypted").
+     * and the line under it between its parts (not "someone · for" / "downloads ·" / "encrypted").
      */
     @Test fun atTheLargestTextASignInsRowBreaksOnlyBetweenItsParts() {
         model.core.createAdminPassword("correct horse")
@@ -108,7 +108,11 @@ class ReaderTest : Base() {
                 val detail = rule.onNodeWithText("someone", substring = true, useUnmergedTree = true)
                 val lines = breaks(detail)
                 assertTrue("the detail line wraps (the check would prove nothing)", lines.isNotEmpty())
-                assertTrue("the detail line breaks inside a part or after a \"·\": $lines", lines.all { (before, after) -> before == ' ' && after == '·' })
+                // Between parts (a new line, the "·" dropped), or at a space of a part wider than the line; never
+                // inside a word, never with a "·" at a line's end.
+                val text = layoutOf(detail).layoutInput.text.text
+                assertTrue("the detail line breaks inside a word: $lines in \"$text\"", lines.all { (before, _) -> before.isWhitespace() })
+                assertFalse("a line of the detail ends with a \"·\": \"$text\"", text.lines().any { it.trimEnd().endsWith("·") })
             }
         }
     }

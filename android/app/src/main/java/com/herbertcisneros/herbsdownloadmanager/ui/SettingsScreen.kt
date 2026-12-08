@@ -300,13 +300,13 @@ fun SignInsScreen(ui: Ui) {
                 items(rows, key = { it.site }) { r ->
                     ListItem(
                         // At the largest text on a narrow phone the site's name breaks only after its dots and
-                        // dashes ("example.co" / "m" before), and the line under it only before a "·", each part
-                        // whole ("someone · for" / "downloads ·" before; the Designer on #147).
+                        // dashes ("example.co" / "m" before), and the line under it between its parts, the "·" there
+                        // dropped ("someone · for" / "downloads ·" before; the Designer on #147).
                         headlineContent = { FileName(r.site) },
                         supportingContent = {
                             val from = if (r.site in com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.fromBrowse(core.let { ui.model.ctx })) t("settings.savedFromBrowse") else t("settings.forDownloads")
-                            Text(listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }
-                                .joinToString(" ·\u00A0") { it.replace(' ', '\u00A0') })
+                            PartsText(listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }
+                                .joinToString(" · "), androidx.compose.material3.LocalTextStyle.current, androidx.compose.material3.LocalContentColor.current)
                         },
                         trailingContent = { TextButton(onClick = { delete = r.site }) { Text(t("common.delete")) } },
                         modifier = Modifier.clickable(enabled = !locked) {
