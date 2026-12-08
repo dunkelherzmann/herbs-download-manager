@@ -21,6 +21,11 @@ fn request(url: String, dir: &std::path::Path, connections: u32) -> Request {
     Request { url, folder: dir.to_path_buf(), name: None, connections, connections_per_server: 32, retries: 5, ..Request::default() }
 }
 
+/// How long a test waits for something the engine must do: generous, since on a loaded machine (8 copies of this
+/// binary at once on Windows) a pause took over 5 s to end. The tests wait on the thing itself, so a fast machine
+/// never waits this long; it only bounds a hang.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 fn fast() -> Tuning {
     Tuning {
         stall_timeout: Duration::from_millis(500),
@@ -116,7 +121,10 @@ async fn without_ranges_one_connection_reads_to_the_end() {
     file.ranges = false;
     server.put("/plain.bin", file);
     let dir = folder("plain");
-    let (outcome, progress) = run(request(server.url("/plain.bin"), &dir, 32), fast()).await;
+    // No stall timeout to reconnect on: a loaded machine paused the one connection past 500 ms once, and the reconnect
+    // (from the start, as there are no ranges) was the second request.
+    let tuning = Tuning { stall_timeout: PATIENCE, ..fast() };
+    let (outcome, progress) = run(request(server.url("/plain.bin"), &dir, 32), tuning).await;
     assert_eq!(std::fs::read(finished(&outcome)).unwrap(), data);
     assert_eq!(server.stats("/plain.bin").requests, 1);
     assert!(!progress.resumable.load(Ordering::SeqCst));
@@ -184,19 +192,20 @@ async fn connections_a_server_turns_away_never_count_as_receiving() {
     let (control, progress, task) = spawn(request(server.url("/full.bin"), &dir, 16), tuning);
     let started = Instant::now();
     while progress.active.load(Ordering::SeqCst) < 3 {
-        assert!(started.elapsed() < Duration::from_secs(30), "three connections should start");
+        assert!(started.elapsed() < PATIENCE, "three connections should start");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     // Let it try again after a few refusal waits (200 ms each).
     let refused = server.stats("/full.bin").refused;
+    let started = Instant::now();
     while server.stats("/full.bin").refused < refused + 3 {
-        assert!(started.elapsed() < Duration::from_secs(60), "it should try again after each wait");
+        assert!(started.elapsed() < PATIENCE, "it should try again after each wait");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(progress.active.load(Ordering::SeqCst), 3, "it keeps the three the server accepted");
     assert_eq!(progress.peak.load(Ordering::SeqCst), 3, "never more than the server accepted");
     control.pause();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), task).await.unwrap().unwrap();
+    let outcome = tokio::time::timeout(PATIENCE, task).await.expect("the pause should end the download").unwrap();
     assert_eq!(outcome, Outcome::Paused);
 }
 
@@ -259,8 +268,14 @@ async fn pausing_stops_every_connection() {
     while progress.downloaded.load(Ordering::SeqCst) < 256 * 1024 {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    let paused = Instant::now();
     control.pause();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), task).await.unwrap().unwrap();
+    // Ending saves the state and syncs the partial file, which a loaded disk can hold up for seconds; a pause that
+    // didn't stop it would let the 16 MiB finish in about 2 s instead, and the outcome below says Finished.
+    let outcome = tokio::time::timeout(PATIENCE, task).await.expect("the pause should end the download").unwrap();
+    if std::env::var_os("HDM_PROBE").is_some() {
+        eprintln!("PROBE pause ended in {} ms", paused.elapsed().as_millis());
+    }
     assert_eq!(outcome, Outcome::Paused);
     assert_eq!(progress.active.load(Ordering::SeqCst), 0);
     assert!(dir.join("pause.bin.hdpart").exists(), "the partial file stays for resuming");
