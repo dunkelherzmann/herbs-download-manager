@@ -19,6 +19,7 @@ for mode in light dark; do
     [ -n "${SHOTS_TEST:-}" ] && tests=$(printf '%s' "$SHOTS_TEST" | tr ',' '\n' | sed "s|^|$cls#|" | paste -sd, -)
     sh scripts/test-app.sh "-Pandroid.testInstrumentationRunnerArguments.class=${tests:-$cls}" \
         "-Pandroid.testInstrumentationRunnerArguments.shots=$mode" "-Pandroid.testInstrumentationRunnerArguments.shotsDir=$dir" || true
+    hdm_device
     adb pull "/sdcard/Download/$dir/." "$out/" >/dev/null 2>&1 || true
     adb shell rm -rf "/sdcard/Download/$dir"
 done

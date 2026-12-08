@@ -29,7 +29,7 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
     const app = join(dir, 'android/app');
     mkdirSync(join(dir, 'android/scripts'), { recursive: true });
     copyFileSync(join(ROOT, 'android/scripts/test-app.sh'), join(dir, 'android/scripts/test-app.sh'));
-    writeFileSync(join(dir, 'android/scripts/env.sh'), ': # no SDK here\n');
+    writeFileSync(join(dir, 'android/scripts/env.sh'), 'hdm_device() { :; } # no SDK here\n');
     writeFileSync(join(dir, 'android/scripts/emulator.sh'), ': # the emulator is up\n');
     exe(join(dir, 'scripts/version.sh'), 'echo 0.1.600');
     exe(join(dir, 'target/release/hd-mock'), 'case "$*" in *--features*) echo "small sha256 abc";; esac');

@@ -9,6 +9,8 @@
 # emulator guard stops it, flushed, once its slot has been free 20 minutes.
 set -eu
 cd "$(dirname "$0")/../.."
+# Only the emulator itself, never a phone HDM_DEVICE or a caller's ANDROID_SERIAL names: settle and stop act on it.
+unset HDM_DEVICE ANDROID_SERIAL
 . android/scripts/env.sh
 avd=$HDM_AVD image="system-images;android-36;google_apis;$HDM_ABI"
 # The AVD's emulator process (qemu-system, with -avd in its arguments): after `adb emu kill` adb drops it in 2 s, but it

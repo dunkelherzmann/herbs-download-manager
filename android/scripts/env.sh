@@ -50,9 +50,33 @@ MINGW*|MSYS*)
 esac
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-# The test emulator, when it runs, is the device adb and Gradle use (hdm-play may run beside it on the Mac).
-if [ -z "${ANDROID_SERIAL:-}" ]; then
-    for d in $(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }'); do
-        if [ "$(adb -s "$d" emu avd name 2>/dev/null | head -1 | tr -d '\r')" = "$HDM_AVD" ]; then export ANDROID_SERIAL="$d"; fi
-    done
-fi
+# The device adb and Gradle use (ANDROID_SERIAL): the test emulator $HDM_AVD when it runs (hdm-play may run beside it
+# on the Mac), never another device by itself; HDM_DEVICE=phone takes the one phone attached by USB (or adb over Wi-Fi)
+# and HDM_DEVICE=SERIAL that device. With Herbert's Pixel plugged into the Mac, plain adb refused ("more than one
+# device") or, with the emulator stopped, would have run the tests on his phone (2026-12-08). A script that is about to
+# use the device calls hdm_device, which stops the run, saying why, when there is none: env.sh is also sourced by
+# emulator.sh before the emulator runs, so it can't stop there itself.
+hdm_pick() {
+    [ -z "${ANDROID_SERIAL:-}" ] || return 0
+    case "${HDM_DEVICE:-}" in
+    '')
+        for d in $(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }'); do
+            if [ "$(adb -s "$d" emu avd name 2>/dev/null | head -1 | tr -d '\r')" = "$HDM_AVD" ]; then export ANDROID_SERIAL="$d"; fi
+        done ;;
+    phone)
+        _phones=$(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ { print $1 }')
+        [ "$(printf '%s' "$_phones" | grep -c .)" != 1 ] || export ANDROID_SERIAL="$_phones" ;;
+    *) export ANDROID_SERIAL="$HDM_DEVICE" ;;
+    esac
+}
+hdm_pick
+hdm_device() {
+    hdm_pick
+    [ -z "${ANDROID_SERIAL:-}" ] || return 0
+    if [ "${HDM_DEVICE:-}" = phone ]; then
+        echo "android: HDM_DEVICE=phone needs exactly one phone attached; adb lists: $(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ { printf "%s ", $1 }')(set HDM_DEVICE=SERIAL)" >&2
+    else
+        echo "android: the test emulator $HDM_AVD isn't running: start it with android/scripts/emulator.sh, or set HDM_DEVICE=phone (or a device's serial) to use a phone" >&2
+    fi
+    exit 2
+}
