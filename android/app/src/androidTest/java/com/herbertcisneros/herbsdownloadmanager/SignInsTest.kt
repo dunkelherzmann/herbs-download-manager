@@ -104,8 +104,8 @@ class SignInsTest : Base() {
             """{"protection":{"kind":"plain"},"sites":[{"site":"$host","user":"herb","referer":"$pageUrl",""" +
                 """"secret":{"plain":{"password":"test-password","cookies":"hdm=page"}}}]}""")
         quitAndStart()
-        waitFor("passwords", 30)
-        waitFor("cookies")
+        waitFor("no longer saves passwords", 30)
+        waitFor("Cookies from saved site logins were kept")
         assertFalse(File(model.dataDir, "sign-ins.json").exists())
         assertFalse("the old password is still on disk", kept().contains("test-password"))
         val guarded = addDirect("$L/browse/guarded.bin")

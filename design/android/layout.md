@@ -558,7 +558,7 @@ Copilot, sign-in, rewards and news feed are left out.
     the app keeps nothing.
   - **A server's login for a download** [28] (spec §9.1, Part III): over any screen, "HOST asks for a user name and
     password", "Sign in to download “NAME”. The app keeps this sign-in until it quits and never saves it." (or "… and
-    N more from this site"), **User name**, **Password** (autofill as above), **Cancel** · **Sign In** (filled). Refused,
+    N more from this site"), **Username**, **Password** (autofill as above), **Cancel** · **Sign in** (filled). Refused,
     it asks again with the user name filled in and "That user name and password weren't accepted. Sign in again."
     Cancel leaves the download failed.
   - **Choose file** [80]: Android's own sheet (Files, Photos, Camera, as the page asks). The page gets only the picked file.

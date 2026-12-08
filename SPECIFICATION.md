@@ -1697,7 +1697,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the site in sight decides it.
 - **Server logins and kept cookies** (§9.1; layout.md [28], [79]): the app saves no password and has no Administrator
   Password. A server's login is asked for in the same box as the desktop's (§9.1) and kept until the app quits; its
-  **User name** and **Password** fields are marked for Android's autofill, so the phone's password manager (Google's,
+  **Username** and **Password** fields are marked for Android's autofill, so the phone's password manager (Google's,
   Bitwarden…) fills and saves them, as it does a page's own login fields. The cookies, referer and site of a download
   added from a normal (not incognito) page are kept in `site-cookies` in the data folder, encrypted with AES-GCM under
   a key in the Android Keystore that never leaves it, so a paused download still resumes after a restart; Settings ▸

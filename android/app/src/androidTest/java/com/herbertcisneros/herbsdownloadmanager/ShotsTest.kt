@@ -966,7 +966,7 @@ class ShotsTest : Base() {
 
     /** ☰ ▸ Full Screen and a page in it (enhancements.md 2026-12-03), on Wikipedia. */
     /** The redraw's last screens (H30) at text size 1.3 and the states other runs miss: a running queue with downloads
-     *  waiting, Site logins' first Add and list, the search engine picker, Remove Deutsch?, the browser's sign-in box. */
+     *  waiting, a server's login box and its second ask, the search engine picker, Remove Deutsch?. */
     @Test fun redrawGapPictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
@@ -999,7 +999,7 @@ class ShotsTest : Base() {
         fontScale(1.3f) {
             // A server's login box (hd-mock's login.bin: HTTP Basic), refused once: asked again with its user name.
             val login = addDirect("$L/login.bin")
-            waitFor("asks for a user name and password", 60)
+            waitFor(com.herbertcisneros.herbsdownloadmanager.t("login.heading", "host" to android.net.Uri.parse(L).host), 60)
             shot("large-login")
             rule.onNode(hasText("Username") and hasSetTextAction()).performTextInput("herb")
             rule.onNode(hasText("Password") and hasSetTextAction()).performTextInput("wrong")
@@ -1253,7 +1253,7 @@ class ShotsTest : Base() {
         shot("delete-browsing-data")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         val login = addDirect("$L/login.bin")
-        waitFor("asks for a user name and password", 60)
+        waitFor(com.herbertcisneros.herbsdownloadmanager.t("login.heading", "host" to android.net.Uri.parse(L).host), 60)
         shot("login")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         model.core.remove(listOf(login), true)
