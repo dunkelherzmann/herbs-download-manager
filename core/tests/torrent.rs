@@ -19,7 +19,7 @@ fn content(len: usize, seed: u32) -> Vec<u8> {
 }
 
 fn torrent_file() -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/torrent/test.torrent")).unwrap()
+    std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/torrent/test.torrent")).unwrap()
 }
 
 fn scratch(name: &str) -> PathBuf {
