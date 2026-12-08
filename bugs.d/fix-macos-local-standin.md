@@ -1,2 +1,0 @@
-- [x] 2026-12-08 (Mac, *holdup*): **GitHub cancels the macOS job on pull requests when it has no Mac runner free.** 9 of 22 jobs that afternoon, each after 15 minutes in the queue. Fix: `.github/local-check/macos.sh` repeats the job's steps, and `pr-land.sh` runs it on the Mac when GitHub gives the job no runner.
-  - [x] Mac
