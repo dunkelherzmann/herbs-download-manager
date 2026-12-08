@@ -1,0 +1,2 @@
+- [ ] **Flaky test on CI: `a_deleted_file_waits_in_the_trash_and_restore_puts_it_and_its_download_back` failed where the change can't reach it** (*found by pr-land* 2026-12-08, dunkelherzmann/herbs-download-manager#289's rust (ubuntu-24.04) job, attempt 1: https://github.com/dunkelherzmann/herbs-download-manager/actions/runs/47987366005/job/147210978305). `restore_from_trash` returned no error, but reading the file at its old path failed with NotFound (core/tests/app_trash.rs:73). The same job passed at 8ae17910, which differs only in tracker lines. Rerun once.
+  - [ ] Linux

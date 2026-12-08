@@ -15,6 +15,8 @@
 # - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout; skipped when the branch changed
 #   only android/ (outside android/scripts/), docs/, design/, bugs.d/, enhancements.d/ or top-level .md files
 #   ("mac: skipped").
+# - Linux and Windows are skipped too in the pr and gui tiers when the branch changed only docs/, design/, bugs.d/,
+#   enhancements.d/ or top-level .md files other than THIRD-PARTY-NOTICES.md ("linux: skipped (docs only ...)").
 # - Linux and Windows, through Master Control (mc-exec): the tier's cargo tests in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
 #   ~/.cache/hdm-check-target. Before building, scripts/worker-disk.py removes that folder once it is over DISK_CAP_GB
@@ -126,6 +128,18 @@ if [ -f "$SLOT" ] && [ -z "${HDM_LINUX_HOST:-}" ]; then
     LINUX_MACHINE="{lane}"
 fi
 linux_down() { for lane in $(printf '%s' "$LINUX_SLOT" | tr '|' ' '); do is_down "$lane" || return 1; done; }
+# A branch that changed only docs, designs, tracker fragments or top-level Markdown (not THIRD-PARTY-NOTICES.md, which
+# ships in the app and a test reads) builds the same code as main, so the pr and gui tiers leave Linux and Windows to
+# other runs ("linux: skipped (docs only ...)"), the set scripts/full-check-gate.sh treats as no code change. Windows
+# was 94% busy while docs-only PRs queued for it (trial T13, 2026-12-08). android/ isn't in it: a Rust test reads it.
+# Security still runs; the full tier runs everything. A file moved out of code counts by its old path (--no-renames).
+CHANGED="$(git -C "$ROOT" diff --name-only --no-renames "$BASE" HEAD)"
+DOCS_ONLY=""
+if [ "$TIER" != full ] && [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -q -x 'THIRD-PARTY-NOTICES.md' \
+    && ! printf '%s\n' "$CHANGED" | grep -v -E '^(docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
+    DOCS_ONLY="docs only: the same code as main"
+    for m in linux windows; do echo "$DOCS_ONLY" >"$LOGS/$m.log"; echo skipped >"$LOGS/$m.status"; done
+fi
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
 if [ "$TIER" = gui ]; then
@@ -169,7 +183,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # (a Windows check failed at once on this, 2026-12-07). In the Linux VM the picture tests draw on lavapipe's Vulkan
 # driver, named outright: left to choose, wgpu's tests ran six at a time crashed (SIGSEGV) in 2 runs of 4 there, and
 # none in 8 on lavapipe (2026-12-07).
-if linux_down; then echo down >"$LOGS/linux.status"; else
+if [ -n "$DOCS_ONLY" ]; then :; elif linux_down; then echo down >"$LOGS/linux.status"; else
 (in_slot "$LINUX_SLOT" 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "echo hdm-check-machine: $LINUX_MACHINE \
     && if [ $LINUX_MACHINE = linux-vm ]; then export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json; fi \
     && cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
@@ -188,7 +202,7 @@ fi
 # twice the size (2026-12-06, bugs.md).
 # The skill junctions a Windows worktree may get come off first, each as a link only: removing through one would reach
 # the library it points at.
-if is_down windows; then echo down >"$LOGS/windows.status"; else
+if [ -n "$DOCS_ONLY" ]; then :; elif is_down windows; then echo down >"$LOGS/windows.status"; else
 (in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
@@ -208,8 +222,7 @@ fi
 # (2026-12-07). THIRD-PARTY-NOTICES.md goes into the Mac app and a test reads it, so it counts. The one Rust test that
 # reads android/ (every_key_is_known_and_used) runs the same on Linux and Windows; android/scripts/ counts, since the
 # Mac's node tests (tests/guard) run those scripts. A branch with no change at all runs it too, and a file moved into
-# a skipped folder counts by its old path as well (--no-renames).
-CHANGED="$(git -C "$ROOT" diff --name-only --no-renames "$BASE" HEAD)"
+# a skipped folder counts by its old path as well (--no-renames, in CHANGED above).
 if [ "$TIER" = gui ]; then
     echo "gui tier" >"$LOGS/mac.log"
     echo skipped >"$LOGS/mac.status"
