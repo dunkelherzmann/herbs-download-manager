@@ -1,7 +1,8 @@
 # Third-party code built into Herb's Download Manager
 
 The app is MIT-licensed ([LICENSE](LICENSE)). Some of what is built into it comes under licences of its own. This file
-covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the torrent engine (§19), the Inter font the Linux
+covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the torrent engine (§19), the
+archive readers that unpack downloads (§20), the Inter font the Linux
 and Windows apps draw their windows with, and the fonts egui builds into the Mac, Linux and Windows apps.
 
 ## Fraunhofer FDK AAC (AAC decoder)
@@ -143,6 +144,48 @@ amm-info@iis.fraunhofer.de
   - Copyright © 2015-2020 the fiat-crypto authors. (MIT)
   - Copyright © 2017 - 2025, Stephan Mueller <smueller@chronox.de>. (Jitter Entropy; BSD-3-Clause, as Amazon elects)
   - mlkem-native and mldsa-native (Apache-2.0 OR ISC OR MIT)
+
+## Archive readers (unpacking)
+
+- **What:** the pure-Rust readers that unpack finished archives (SPECIFICATION.md §20):
+  [sevenz-rust2](https://github.com/hasenbanck/sevenz-rust2) 0.27 (7z) and
+  [lzma-rust2](https://github.com/hasenbanck/lzma-rust2) 0.26 (LZMA, LZMA2 and .xz), both Apache-2.0;
+  [tar](https://crates.io/crates/tar) 0.4, [flate2](https://crates.io/crates/flate2) 1.1 (.gz) and
+  [bzip2](https://crates.io/crates/bzip2) 0.6, each MIT or Apache-2.0; [ruzstd](https://crates.io/crates/ruzstd) 0.9
+  (.zst), MIT; and libbz2-rs-sys 0.2, the Rust translation of bzip2 that the bzip2 crate reads with.
+- **Licence:** as above (https://www.apache.org/licenses/LICENSE-2.0, https://opensource.org/license/mit). Their
+  source is unchanged and published on crates.io; none carries a NOTICE file. libbz2-rs-sys is under bzip2's own
+  licence (bzip2-1.0.6), whose notice is:
+
+```
+The original program, "bzip2", the associated library "libbzip2", and all documentation, are
+Copyright (C) 1996-2021 Julian R Seward.
+Copyright (C) 2019-2020 Federico Mena Quintero
+Copyright (C) 2021 Micah Snyder
+
+This Rust translation, "libbzip2-rs" is a derived work based on "bzip2" and "libbzip2", and is
+Copyright (C) 2024-2025 Trifecta Tech Foundation and contributors
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. The origin of this software must not be misrepresented; you must not claim that you wrote the original software.
+   If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is
+   not required.
+3. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original
+   software.
+4. The name of the author may not be used to endorse or promote products derived from this software without specific
+   prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL
+THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## Symphonia (sound decoder)
 

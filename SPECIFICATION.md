@@ -42,6 +42,7 @@ was drawn from, with sources.
 | §13 Browser extension | the page's button, how downloads are asked for | the desktop's browsers, native messaging, Edge | runs inside the app's own browser |
 | §15 Streams and page scans | all of it | the extension's list, pages out of sight | Found on this page, pages out of sight |
 | §16 The Android app | | | in-app browser, tabs, History, Favorites, Incognito |
+| §20 Unpacking archives | the readers, split sets, passwords, safety | | |
 | §14 Reference apps | the appendix, after Part III | | |
 
 # Part I: Shared core
@@ -905,6 +906,37 @@ until then.
 - **Android:** HTTPS trackers fail until librqbit's fix for Android's certificate check (its #722) is in; DHT, UDP
   and HTTP trackers work.
 
+## 20. Unpacking archives
+
+The core unpacks a finished archive (`core/src/unpack`); the settings that turn it on (S27, S28), the row's texts and
+the **Unpack** command come with the apps' part of this feature.
+
+- **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
+  `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
+  crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
+  "Photos.rar uses a kind of compression Herb's DM can't read". The format is told by the name's ending.
+- **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
+  taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
+  out under its own name ("Album", "Album 2"). Everything is unpacked into a hidden folder beside the archive first
+  and moved into place only once all of it went in. A Mac's `__MACOSX` folder of resource forks is left out.
+- **Progress:** the share of the archive read so far, "Unpacking 45%"; then "Finished · unpacked into Photos".
+- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part, once every part in the same folder is
+  finished; any part names the set. Until then: "Waiting for parts 3 and 4" (the parts not there yet, up to the
+  highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
+  test with a real spanned ZIP.
+- **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
+  the caller asks again, at most three times (`PASSWORD_TRIES`). A password given for an archive that has none is
+  ignored.
+- **Safety,** the same for every format: an entry's name is split on `/` and `\`, and left out when it is absolute,
+  holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
+  is fitted as §5.6 fits names. Links (symbolic and hard), devices and the like aren't made. The entries left out are
+  listed in the result. Unpacking stops when what was written would pass the disk's free space less 1 GB ("Not
+  enough space to unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped: Photos.zip would
+  unpack to more than 10 GB"), or 100,000 entries. Files that may run (a Unix mode with an x bit) stay runnable.
+- **Failures** remove what was unpacked and leave the archive as it was, naming the cause: "Photos.zip is damaged",
+  the password and space messages above.
+- Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
+
 # Part II: Desktop only (Mac, Linux, Windows)
 
 The desktop app's window, toolbar and icons follow AB Download Manager's layout; its menus are in one Main Menu (☰),
@@ -1584,6 +1616,22 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 The queue's state is in Downloads' status line. The scheduler has the start and stop times and the days. §11.2's
 retries of failed downloads work as on the desktop.
+
+### 11.1 The scheduler starts on time
+
+- The start and stop times (Q1, Q2) set an exact alarm with Android (`AlarmManager.setExactAndAllowWhileIdle`), so
+  the queue starts and stops at its minute even when the app is closed or the phone is idle (Doze). When the alarm
+  goes off, the app starts its download service in the background, and the queue starts (or stops) as at the time on
+  the desktop. The next alarm is set each time the schedule changes, after each alarm, after the phone restarts, after
+  the app is updated, after the clock or time zone changes, and when Alarms & reminders is allowed.
+- Android lets an app set exact alarms only with the **Alarms & reminders** permission. While it isn't given and a
+  start or stop time is on, Settings ▸ Scheduler shows a row under the times: "Start on time: not allowed", with
+  **Allow…** opening Android's page for it. Without it, the app sets an inexact alarm, which Android may deliver up to
+  an hour late while the phone is idle, and Android may not let the app start downloading from the background then:
+  the queue starts the next time the app is opened. The row's hover text says so. The row is gone once it is allowed.
+- The Downloads status line says "Queue starts at 01:00" as today. When the time comes and the network is
+  missing or only mobile data while Only on Wi-Fi is on, the queue starts and its downloads wait, as when started by
+  hand.
 
 ## 12. No command line
 

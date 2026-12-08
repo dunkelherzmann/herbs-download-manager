@@ -495,7 +495,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
                 ctx.applicationContext,
                 File(ctx.filesDir, "hdm").apply { mkdirs() },
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            ).also { model = it; it.watchNetwork() }
+            ).also { model = it; it.watchNetwork(); ScheduleAlarms.follow(it) }
         }
 
         /** Tests: a fresh list in its own folder (the old one is let go). */

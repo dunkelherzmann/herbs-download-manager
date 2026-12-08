@@ -1,0 +1,5 @@
+- [ ] **Unpacking archives in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB10.* `core/src/unpack` unpacks ZIP, 7z (split `.7z.001` sets too) and tar with gz, bz2, xz or zst, with pure-Rust readers (SPECIFICATION.md Part I §20): into a folder beside the archive ("Photos 2" when taken, no second folder around a single top one), with progress, passwords asked for again on a wrong one, names that would leave the folder and links left out, and stops at the disk's reserve, 100 times and 10 GB, or 100,000 entries, removing what was unpacked. RAR and spanned ZIPs stay packed. Proven by `core/tests/unpack.rs` with real archives from the Mac's bsdtar and zip. Nothing shows in the apps until the settings, the row's texts and Unpack are built, so no box is ticked here.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

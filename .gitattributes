@@ -5,3 +5,6 @@
 *.png binary
 *.ico binary
 *.icns binary
+# Real archives the unpacking tests read: never touched as text (core/tests/fixtures/unpack/make.sh makes them).
+core/tests/fixtures/unpack/* binary
+core/tests/fixtures/unpack/make.sh -binary text eol=lf diff merge

@@ -135,8 +135,10 @@ test("check.sh gives both machines --alone only where there are slots, and its r
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /\[ -f "\$SLOT" \] && ALONE=--alone/);
     assert.equal(text.match(/^ *\$ALONE --pictures \S+ \\$/gm)?.length, 2);
-    // Both runs build into the shared folder and run the tier's cargo tests (stop-check-jobs.py: "cargo test" in it).
-    assert.equal(text.match(/hdm-check-target(&&| &&) \$CARGO_RUN"/g)?.length, 2);
+    // Both runs build into hdm-check-target or hdm-check-target-<lock> ($TARGET) and run the tier's cargo tests
+    // (stop-check-jobs.py: "hdm-check-target" and "cargo test" in it).
+    assert.equal(text.match(/\$TARGET(&&| &&) \$CARGO_RUN"/g)?.length, 2);
+    assert.match(text, /^TARGET=hdm-check-target$/m);
     for (const run of text.match(/^ *(pr|gui|full)\) CARGO_RUN="[^"]*"/gm)) assert.match(run, /cargo test/);
 });
 

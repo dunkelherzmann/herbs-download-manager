@@ -15,6 +15,8 @@ symphonia = { version = "0.6.1", default-features = false, features = ["aac", "i
 hd-mock = { path = "../tools/hd-mock" }
 # test-util: the limit tests run on a paused clock (core/tests/limit_wake.rs).
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "test-util"] }
+# The unpacking tests write 7z archives no archiver makes: locked ones, and names that leave the folder.
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["compress", "aes256"] }
 
 [dependencies]
 aes = "0.8.4"
@@ -35,7 +37,7 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "time", "sync", "ma
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 # Import Links reads .docx and .odt (zip, deflate only) and .webloc and web archives (plists), §5.7.
 plist = { version = "1.10.4", default-features = false }
-zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "aes-crypto", "bzip2", "lzma", "xz", "ppmd"] }
 # MP3 when it's chosen and the sound isn't MP3 (§15.9): Symphonia reads the MP4 or ADTS file (pure Rust, MPL-2.0),
 # Fraunhofer FDK AAC decodes every kind of AAC, HE-AAC v1 and v2 too (its Rust version in third-party/fdk-aac, as
 # upstream has it; FDK AAC licence), and LAME encodes, built from the source bundled in mp3lame-sys (LGPL).
@@ -43,6 +45,13 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2
 symphonia = { version = "0.6.1", default-features = false, features = ["aac", "isomp4"] }
 fdk-aac = { package = "aac", path = "../third-party/fdk-aac" }
 mp3lame-encoder = "0.3.0"
+# Unpacking archives (core/src/unpack, SPECIFICATION.md §20): pure-Rust readers only (docs/torrents-and-archives.md).
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["aes256", "bzip2", "ppmd", "deflate"] }
+tar = { version = "0.4.46", default-features = false }
+flate2 = "1.1.11"
+bzip2 = "0.6.1"
+ruzstd = "0.9.1"
+lzma-rust2 = { version = "0.26.0", default-features = false, features = ["xz", "std"] }
 
 # Torrents (Part I §19): librqbit, pinned because its API changes between versions (Apache-2.0,
 # THIRD-PARTY-NOTICES.md). None of its TLS features: reqwest's rustls comes from above, with our ring provider.
@@ -60,7 +69,7 @@ trash = "5.3.0"
 [target."cfg(unix)".dependencies]
 libc = "0.2"
 
-[target."cfg(windows)".dependencies]
+[target.'cfg(windows)'.dependencies]
 # Win32_System_IO, Win32_System_Ioctl: sparse part files (core/src/transfer.rs).
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl"] }
 # The assembly aws-lc-sys (the torrents' SHA-1) ships already built, so a Windows build needs no NASM.
