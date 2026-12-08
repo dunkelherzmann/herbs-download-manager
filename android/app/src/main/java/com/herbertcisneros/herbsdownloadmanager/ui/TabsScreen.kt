@@ -268,7 +268,8 @@ private fun TabRowContent(ui: Ui, tab: AppTab, current: Boolean, card: Color, ba
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Only the tab in sight in bold (tabs.svg), so it stands out of the others.
+            Text(title, fontSize = 15.sp, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TipButton(Icons.Outlined.Close, t("tabs.close.label", "title" to title), t("tabs.close.tip", "title" to title)) { ui.close(tab.id) }
