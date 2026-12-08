@@ -247,20 +247,23 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 trash()
                 shot("$lang-trash-long-names-normal")
-                if (lang == "en") {
-                    // Select all's tooltip, then Deselect all's once every file is picked (each let go by a tap on
-                    // the title), and back to none picked.
-                    fun trashTip(name: String, label: String) {
-                        rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
-                        shot("tip-$name", wait = 300, controls = false)
-                        rule.onAllNodesWithText("Trash").onFirst().performClick()
-                        waitUntil { !rule.exists(":") }
-                    }
-                    trashTip("trash-select-all", "Select all")
-                    rule.onNodeWithContentDescription("Select all").performClick()
-                    trashTip("trash-deselect-all", "Deselect all")
-                    rule.onNodeWithContentDescription("Deselect all").performClick()
+                // Select all's tooltip, then Deselect all's once every file is picked (each let go by a tap on the
+                // title), and back to none picked; Spanish's longer tips at text scale 1.3.
+                val (title, all, none) = if (lang == "en") Triple("Trash", "Select all", "Deselect all")
+                                         else Triple("Papelera", "Seleccionar todo", "Deseleccionar todo")
+                fun trashTip(name: String, label: String) {
+                    rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+                    shot("tip-$name", wait = 300, controls = false)
+                    rule.onAllNodesWithText(title).onFirst().performClick()
+                    waitUntil { !rule.exists(":") }
                 }
+                fun tips() {
+                    trashTip("$lang-trash-select-all", all)
+                    rule.onNodeWithContentDescription(all).performClick()
+                    trashTip("$lang-trash-deselect-all", none)
+                    rule.onNodeWithContentDescription(none).performClick()
+                }
+                if (lang == "en") tips() else fontScale(1.3f) { tips() }
                 fontScale(2f) { shot("$lang-trash-long-names-large") }
             }
         } finally {

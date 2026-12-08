@@ -205,6 +205,12 @@ class Pic:
                 self.l(cx - 10 * k, cy + (i * 4 - 3) * k, cx + (ln - 10) * k, cy + (i * 4 - 3) * k, col, 1.6, "round")
             self.r(cx + 0 * k, cy - 4 * k, 9 * k, 12 * k, stroke=col, rx=2, sw=1.7)
             self.l(cx - 2 * k, cy - 5 * k, cx + 11 * k, cy - 5 * k, col, 1.7, "round")
+        elif kind == "restoretrash":   # Restore (Material's restore_from_trash): the bin with an arrow up in it
+            self.r(cx - 6 * k, cy - 5 * k, 12 * k, 14 * k, stroke=col, rx=2, sw=1.8)
+            self.l(cx - 9 * k, cy - 6 * k, cx + 9 * k, cy - 6 * k, col, 1.8, "round")
+            self.l(cx - 3 * k, cy - 9 * k, cx + 3 * k, cy - 9 * k, col, 1.8, "round")
+            self.l(cx, cy + 6 * k, cx, cy - 1 * k, col, 1.6, "round")
+            self.path(f"M{cx-3*k},{cy+2*k} L{cx},{cy-1*k} L{cx+3*k},{cy+2*k}", stroke=col, sw=1.6)
         elif kind in ("selectall", "deselect"):   # Material's select_all / deselect: a dashed square round a square
             self.r(cx - 9 * k, cy - 9 * k, 18 * k, 18 * k, stroke=col, sw=1.6, dash=True)
             self.r(cx - 4 * k, cy - 4 * k, 8 * k, 8 * k, stroke=col, sw=1.6)
@@ -1606,7 +1612,7 @@ def trash_screen(p, X, Y, picked):
     title_row(p, X, Y, "Trash", sub="3 files · 4.1 GB", right=40)
     # Select all at the row's right end, Deselect all once every file is picked (as Downloads' selection).
     p.g("deselect" if len(picked) == len(TRASHED) else "selectall", X + PW - 26, Y + SB + TITLE / 2, c["text"], 0.9)
-    o = action_bottom(p, X, Y, [("retry", "Restore", not picked), ("emptytrash", "Delete permanently", not picked),
+    o = action_bottom(p, X, Y, [("restoretrash", "Restore", not picked), ("emptytrash", "Delete permanently", not picked),
                                 ("deletesweep", "Empty trash", False)], tabs=TABS_N + 1)
     gesture_bar(p, X, Y)
     return o
