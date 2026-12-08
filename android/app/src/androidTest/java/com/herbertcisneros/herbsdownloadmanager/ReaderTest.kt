@@ -73,7 +73,7 @@ class ReaderTest : Base() {
     /**
      * The words of an image-with-caption block that have no caption class of their own, and a carousel-caption holding
      * only a heading, go with their pictures (both stayed as loose lines: bugs.md, #139's Reviewer); the article stays, a
-     * hero's heading too (#285's Reviewer).
+     * hero's heading and a paragraph in a wrapper that only says it has captions too (#285's Reviewer).
      */
     @Test fun readerViewLeavesOutAPicturesBlockCaptionAndASlidesHeadingCaption() {
         val shown = readerWords("$L/browse/caption-leftovers.html")
@@ -81,6 +81,7 @@ class ReaderTest : Base() {
         assertFalse("an image-with-caption's words stayed: ${shown.take(600)}", shown.contains("Keeper's cottage at dawn"))
         assertFalse("a carousel-caption's heading stayed: ${shown.take(800)}", shown.contains("Foghorn station slide"))
         assertTrue("a hero-caption's heading went: ${shown.take(400)}", shown.contains("Ledgers of the North Light"))
+        assertTrue("a media-has-captions wrapper's paragraph went: ${shown.take(800)}", shown.contains("walked to the village across the ice"))
     }
 
     private fun layoutOf(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {

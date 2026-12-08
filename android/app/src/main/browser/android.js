@@ -125,10 +125,12 @@
                 return words.some((w) => w.includes("caption")) && !words.some((w) => /^(with|has|have|no|captioned)$/.test(w));
               };
               // A picture and its caption in one block ("image-with-caption", "photo-caption"): its words are the
-              // caption even without a class of their own, so the block goes whole.
+              // caption even without a class of their own, so the block goes whole. Not a wrapper that only says
+              // whether its pictures have captions ("media-has-captions", "image-no-captions"; #285's Reviewer).
               const namesAPictureWithCaption = (name) => {
                 const words = wordsOf(name);
-                return words.some((w) => w.includes("caption")) && words.some((w) => /^(image|img|photo|picture|figure|media|thumb|thumbnail)s?$/.test(w));
+                return words.some((w) => w.includes("caption")) && words.some((w) => /^(image|img|photo|picture|figure|media|thumb|thumbnail)s?$/.test(w))
+                  && !words.some((w) => /^(has|have|no|captioned)$/.test(w));
               };
               const pictures = "img, picture, video, svg";
               const headings = "h1, h2, h3, h4, h5, h6";
