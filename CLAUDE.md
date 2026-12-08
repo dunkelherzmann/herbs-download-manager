@@ -28,7 +28,7 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
 - Work in your own worktree from the start (`git worktree add ~/Projects/wt-hdm-<topic> -b <branch> origin/main`), never in the shared checkout.
 - Never edit a shell script while a run of `scripts/check.sh` is in flight.
 - Never judge `scripts/check.sh` through `| tail`: merge only on exit status 0 and a `passed` line for every machine
-  (or its "skipped" line: down and owed, or a Mac with no change to check).
+  (or its "skipped" line: down and owed, or left to GitHub Actions or another tier).
 
 ## Trying the app
 

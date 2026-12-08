@@ -1,5 +1,5 @@
-// scripts/check.sh runs in tiers (trial T6, 2026-12-07): pr (the default) checks the Mac in full and leaves Linux and
-// Windows to GitHub Actions (trial T24, 2026-12-08); gui runs only the app's window and picture tests there, once per merge batch; full
+// scripts/check.sh runs in tiers (trial T6, 2026-12-07): pr (the default) runs only security here and leaves the Mac,
+// Linux and Windows to GitHub Actions (trials T24 and T27, 2026-12-08); gui runs only the app's window and picture tests there, once per merge batch; full
 // (CHECK_FULL=1) runs everything and records a pass on origin as refs/checks/full/<tree>, which installs and releases
 // need (scripts/full-check-gate.sh). Run here on a throwaway repository with stand-ins for slot.py, the worker runs,
 // the Mac build, gitleaks and cargo.
@@ -88,23 +88,34 @@ function check(r, env = {}) {
     return { status: run.status, out: run.stdout + run.stderr, calls, on };
 }
 
-test("pr tier (the default): the Mac in full; Linux and Windows are left to GitHub Actions (trial T24)", () => {
+test("pr tier (the default): security only; the Mac, Linux and Windows are left to GitHub Actions (trials T24, T27)", () => {
     const r = repo();
     try {
         const c = check(r);
         assert.equal(c.status, 0, c.out);
         assert.match(c.out, /^tier: pr \(/);
-        for (const m of ["linux", "windows"]) {
+        for (const m of ["mac", "linux", "windows"]) {
             assert.match(c.out, new RegExp(`^${m}: skipped \\(pr tier: GitHub Actions' build\\.yml checks it\\)$`, "m"), m);
         }
-        assert.deepEqual(c.calls.filter((x) => x.startsWith("worker")), [], "no worker runs in the pr tier");
-        assert.ok(!c.calls.some((x) => /^slot (linux|windows)/.test(x)), c.calls.join(", "));
-        assert.ok(c.calls.includes("mac build") && c.calls.includes("mac test") && c.calls.includes("gitleaks"), c.calls.join(", "));
-        assert.match(c.out, /^mac: passed/m);
+        assert.deepEqual(c.calls, ["gitleaks"], "no build, test, slot or worker run");
+        assert.match(c.out, /^security: passed/m);
         assert.equal(r.refs(), "", "a pr pass records no full check");
     } finally {
         r.remove();
     }
+});
+
+// What the pr tier leaves to GitHub Actions must be there: the macos job runs what check.sh runs on the Mac, and
+// pr-land.sh needs it passed (.github/required-checks), as it does the Linux and Windows jobs.
+test("the macos job runs check.sh's Mac commands, and the required checks name it", () => {
+    const file = (f) => fs.readFileSync(path.join(scripts, "..", f), "utf8");
+    const mac = file("scripts/check.sh").match(/in_slot mac \d+ sh -c '([^']+)'/)[1].split(" && ").map((c) => c.replace(" 2>&1", ""));
+    assert.ok(mac.includes("cargo clippy --workspace --all-targets"), mac.join(", "));
+    const job = file(".github/workflows/build.yml").match(/\n  macos:\n([\s\S]*?)\n  [a-z]+:\n/)[1];
+    const runs = [...job.matchAll(/^      - run: (.*)$/gm)].map((m) => m[1]);
+    assert.deepEqual(runs.filter((c) => mac.includes(c)), mac);
+    const required = file(".github/required-checks").split("\n").filter((l) => l && !l.startsWith("#"));
+    assert.deepEqual(required, ["macos", "rust (ubuntu-*)", "rust (windows-*)"]);
 });
 
 test("gui tier: only the window and picture tests on Linux and Windows; the Mac and security are skipped", () => {

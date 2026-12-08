@@ -1,8 +1,9 @@
 # Every pull request and every push to main, on GitHub's Mac, Linux and Windows runners. Back on 2026-11-10 when the
 # repo went public (Actions minutes are free for public repos; it was off while private, when they cost money).
-# Since trial T24 (2026-12-08) the rust jobs are each PR's Linux and Windows check: scripts/check.sh's pr tier runs only
-# the Mac, and pr-land.sh lands a PR only once the jobs in .github/required-checks passed at its head. Herbert's own
-# Linux and Windows machines run the window and picture tests per merge batch and the full check before installs.
+# Since trials T24 and T27 (2026-12-08) these jobs are each PR's Mac, Linux and Windows check: scripts/check.sh's pr
+# tier runs none of them, and pr-land.sh lands a PR only once the jobs in .github/required-checks passed at its head.
+# Herbert's own Linux and Windows machines run the window and picture tests per merge batch, and all three run the full
+# check before installs.
 name: Build
 on:
   pull_request:
@@ -18,6 +19,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Named in .github/required-checks, as the rust jobs are: rename it there too.
   macos:
     runs-on: macos-15
     steps:
@@ -35,6 +37,8 @@ jobs:
       # a menu, 2026-12-05). Only here may up to 24 pixels differ; on Herbert's machines (scripts/check.sh) none may.
       - run: printf '[mac]\nmax_failed_pixels = 24\n' > kittest.toml
       - run: scripts/test.sh
+      # As check.sh's Mac run: fails only on clippy's deny-level lints.
+      - run: cargo clippy --workspace --all-targets
       # As in the rust jobs below: a picture that differs only on this runner can then be looked at.
       - if: failure()
         uses: actions/upload-artifact@v4

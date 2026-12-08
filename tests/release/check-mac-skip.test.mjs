@@ -1,8 +1,7 @@
-// scripts/check.sh runs the Mac phase (build, tests, clippy) only when the branch changed something the Mac checks:
-// a branch that changed only android/, docs/, design/, bugs.d/, enhancements.d/ or top-level .md files prints
-// "mac: skipped (no change the Mac checks)" and leaves the Mac slot to other runs (Setup evaluation rec 3: the mac
-// slot was about 80% busy, and 28% of PRs changed only those). Linux and Windows still run, and so does security.
-// Run here on a throwaway repository with stand-ins for slot.py, the worker runs, the Mac build, gitleaks and cargo.
+// Which machines scripts/check.sh leaves out. The pr tier runs none (GitHub Actions does, trials T24 and T27): only
+// security here. The gui tier skips the Mac, and Linux and Windows too for a docs-only branch (trial T13). The full
+// tier runs everything. Run here on a throwaway repository with stand-ins for slot.py, the worker runs, the Mac build,
+// gitleaks and cargo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -67,47 +66,20 @@ function check(changed, moved = [], extra = {}) {
     }
 }
 
-test("only Android, docs, designs, tracker fragments and top-level Markdown: the Mac phase is skipped", () => {
-    const r = check(["android/app/src/main/A.kt", "docs/a.md", "design/w.svg", "bugs.d/fix-x.md",
-        "enhancements.d/feat-x.md", "SPECIFICATION.md", "README.md"]);
-    assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /^mac: skipped \(no change the Mac checks\)$/m);
-    assert.match(r.out, /^security: passed/m);
-    // The pr tier leaves Linux and Windows to GitHub Actions (trial T24).
-    assert.match(r.out, /^linux: skipped \(pr tier: /m);
-    assert.match(r.out, /^windows: skipped \(pr tier: /m);
-    assert.deepEqual(r.calls, [], "no slot taken, no worker run");
-});
-
-for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",
-    "ffi/src/c.rs", "THIRD-PARTY-NOTICES.md", "core/README.md", "android/scripts/test-app.sh"]) {
-    test(`${file} changed: the Mac phase runs`, () => {
-        const r = check(["android/app/src/main/A.kt", file]);
-        assert.equal(r.status, 0, r.out);
-        assert.match(r.out, /^mac: passed/m);
-        assert.ok(r.calls.includes("slot mac") && r.calls.includes("mac build") && r.calls.includes("mac test"), r.calls.join(", "));
-    });
-}
-
-test("a Mac file moved into a skipped folder: the Mac phase runs", () => {
-    const r = check([], [["core/src/a.rs", "docs/a.rs"]]);
-    assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /^mac: passed/m);
-});
-
-// Docs only (trial T13): Linux and Windows build the same code as main, so the gui tier leaves them to other runs (the pr
-// tier never runs them: GitHub Actions does, trial T24).
+// Docs only (trial T13): Linux and Windows build the same code as main, so the gui tier leaves them to other runs.
 const docs = ["docs/a.md", "design/w.svg", "bugs.d/fix-x.md", "enhancements.d/feat-x.md", "SPECIFICATION.md", "README.md"];
 
-test("only docs, designs, tracker fragments and top-level Markdown: Linux and Windows are skipped too", () => {
-    const r = check(docs);
-    assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /^linux: skipped \(pr tier: GitHub Actions' build\.yml checks it\)$/m);
-    assert.match(r.out, /^windows: skipped \(pr tier: GitHub Actions' build\.yml checks it\)$/m);
-    assert.match(r.out, /^mac: skipped/m);
-    assert.match(r.out, /^security: passed/m);
-    assert.deepEqual(r.calls, [], "no slot taken, no worker run");
-});
+for (const [what, changed] of [["code", ["core/src/a.rs", "Cargo.lock", "android/scripts/test-app.sh"]], ["docs", docs]]) {
+    test(`pr tier, ${what} changed: security only, no machine runs`, () => {
+        const r = check(changed);
+        assert.equal(r.status, 0, r.out);
+        for (const m of ["mac", "linux", "windows"]) {
+            assert.match(r.out, new RegExp(`^${m}: skipped \\(pr tier: GitHub Actions' build\\.yml checks it\\)$`, "m"), m);
+        }
+        assert.match(r.out, /^security: passed/m);
+        assert.deepEqual(r.calls, [], "no slot taken, no build, no worker run");
+    });
+}
 
 test("docs only in the gui tier (pr-land's run per land): Linux and Windows are skipped", () => {
     const r = check(docs, [], { CHECK_TIER: "gui" });

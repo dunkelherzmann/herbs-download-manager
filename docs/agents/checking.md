@@ -12,23 +12,27 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (2026-11-20; it also exits 1 even for `true`).
 
 - GitHub Actions checks every pull request (free since the repo went public, 2026-11-10;
-  `.github/workflows/build.yml`), and since trial T24 (2026-12-08) its `rust` jobs are each PR's Linux and Windows
-  check: every test, then clippy, on GitHub's Ubuntu and Windows runners, with cargo's build cached between runs
+  `.github/workflows/build.yml`), and since trials T24 and T27 (2026-12-08) its `macos` and `rust` jobs are each PR's
+  Mac, Linux and Windows check: every test, then clippy, on GitHub's runners, with cargo's build cached between runs
   (`Swatinem/rust-cache`, saved from main's runs). `.github/required-checks` names them, and the setup's `pr-land.sh`
   merges only once each has a passed run at the PR's head; a run GitHub never started counts as not passed (start one
   with `gh workflow run build.yml --ref BRANCH`). A new push to a PR cancels that PR's older run; pushes to main
-  don't cancel a run already going. Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and, in the gui and full tiers (below), the tier's cargo tests on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
+  don't cancel a run already going. Before merging, also check a pushed branch with `scripts/check.sh`, which in the default tier runs only security here and, in the gui and full tiers (below), the tier's cargo tests on the Linux and Windows machines (the Mac's build and tests: full only) through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
   Its Linux check takes whichever is free first of the Linux worker (`linux`) and the Mac's arm64 Linux VM
   (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
   `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
   linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
-  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. To prove a change on one lane, pin it in the gui or full tier: `CHECK_TIER=gui scripts/check.sh --linux-lane linux` (the real worker) or `--linux-lane linux-vm` (or `CHECK_LINUX_LANE`, which `check-log.py run` passes on); it takes that lane's slot only, and a down lane is skipped and owed, not moved. The pr tier refuses `--linux-lane`, and `--only` naming linux or windows, since it runs neither. In the VM the picture tests draw
+  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. To prove a change on one lane, pin it in the gui or full tier: `CHECK_TIER=gui scripts/check.sh --linux-lane linux` (the real worker) or `--linux-lane linux-vm` (or `CHECK_LINUX_LANE`, which `check-log.py run` passes on); it takes that lane's slot only, and a down lane is skipped and owed, not moved. The pr tier refuses `--linux-lane`, and `--only` naming mac, linux or windows, since it runs none of them. In the VM the picture tests draw
   on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
   tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   check.sh runs in tiers (trial T6, 2026-12-07; `CHECK_TIER`, printed on its first line):
-  - `pr` (the default, each PR): the Mac in full; Linux and Windows print "skipped (pr tier: GitHub Actions' build.yml
-    checks it)" and take no slot (trial T24, 2026-12-08: until then they built, unit-tested and linted each PR here,
-    and the two slots waited 24 to 27 hours a day).
+  - `pr` (the default, each PR): security only; the Mac, Linux and Windows print "skipped (pr tier: GitHub Actions'
+    build.yml checks it)" and take no slot (trials T24 and T27, 2026-12-08: until then each PR was built, tested and
+    linted here too, and the slots waited for hours a day).
+    Known risk, the Mac: GitHub's macOS runner sometimes starts late, or cancels a job that waited about 15 minutes
+    for it (`gh run watch` the run holding it, then `gh run rerun ID --failed`), and its picture tests let 24 pixels
+    differ where Herbert's Mac lets none, so a small picture change can land and show only in the full check before an
+    install.
   - `gui` (once per merge batch, on the combined batch): only the app's window and picture tests on Linux and Windows,
     the `app/tests/*.rs` files that use egui_kittest (`Harness`, snapshots), sorted from the checkout at run time, so a
     new test file sorts itself; the Mac and security print "skipped (gui tier)". Herb's AI Coding Setup's
@@ -77,12 +81,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   down (`slot.py down MACHINE`, from the agent queue's `crew-slots.json`): Herbert's rule is to reroute and not hold
   work for a machine that stops answering, so check.sh skips it with "MACHINE: skipped (down), owed", adds the branch
   and commit to the queue's `owed-checks.md` (`slot.py owe`), and passes if the machines that ran pass. Run the owed
-  check once the machine answers. The Mac phase also skips a branch that changed only `android/` (not
-  `android/scripts/`, which the Mac's node tests run), `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level
-  `.md` files (not `THIRD-PARTY-NOTICES.md`, which goes into the app): its
-  line reads "mac: skipped (no change the Mac checks)", and it owes nothing, since the Mac code is main's. Linux and
-  Windows still check it, on GitHub Actions in the pr tier (`every_key_is_known_and_used` reads `android/`), and
-  security still runs. A branch that changed only
+  check once the machine answers. A branch that changed only
   `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files (not `THIRD-PARTY-NOTICES.md`) skips Linux
   and Windows too in the gui tier ("linux: skipped (docs only: the same code as main)"), the set
   `scripts/full-check-gate.sh` counts as no code change; the full tier still runs every machine.

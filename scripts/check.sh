@@ -16,17 +16,16 @@
 # at the head is still the only way to exit 0. One machine's flake no longer costs a full rerun (#294, #297).
 #
 # Tiers (trial T6, 2026-12-07), from CHECK_TIER (pr by default) or CHECK_FULL=1 (full):
-# - pr: the Mac in full; Linux and Windows are skipped ("linux: skipped (pr tier: ...)"): GitHub Actions' build.yml
-#   builds, tests and lints every PR on Linux and Windows, and pr-land.sh lands only once those jobs passed at the PR's
-#   head (.github/required-checks; trial T24, 2026-12-08). The local Linux and Windows machines run only the gui tier.
+# - pr: only security runs here; the Mac, Linux and Windows are skipped ("mac: skipped (pr tier: ...)"): GitHub
+#   Actions' build.yml builds, tests and lints every PR on all three, and pr-land.sh lands only once those jobs passed
+#   at the PR's head (.github/required-checks; trials T24 and T27, 2026-12-08). Of the local machines, only Linux and
+#   Windows run per merge batch, in the gui tier.
 # - gui: only the app's window and picture tests (the app/tests/*.rs files that use egui_kittest), on Linux and Windows;
 #   the Mac and security are skipped. Run once per merge batch on the combined batch (Herb's AI Coding Setup's
 #   merge-queue.py and pr-land.sh).
 # - full: everything on every machine, the Mac even for a docs-only change. A full pass with no machine down records
 #   refs/checks/full/<tree> on origin, which installs and releases need (scripts/full-check-gate.sh).
-# - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout; skipped when the branch changed
-#   only android/ (outside android/scripts/), docs/, design/, bugs.d/, enhancements.d/ or top-level .md files
-#   ("mac: skipped").
+# - Mac (here, the full tier only): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout.
 # - Linux and Windows are skipped too in the gui tier when the branch changed only docs/, design/, bugs.d/,
 #   enhancements.d/ or top-level .md files other than THIRD-PARTY-NOTICES.md ("linux: skipped (docs only ...)").
 # - Linux and Windows, through Master Control (mc-exec): the tier's cargo tests in a throwaway worktree of
@@ -92,15 +91,15 @@ LOGS="$ROOT/.build/check"
 TIER="${CHECK_TIER:-pr}"
 [ "${CHECK_FULL:-}" = 1 ] && TIER=full
 case "$TIER" in
-    pr) echo "tier: pr (the Mac; linux and windows: GitHub Actions per PR, window and picture tests per merge batch; CHECK_FULL=1 runs all)" ;;
+    pr) echo "tier: pr (security; mac, linux and windows: GitHub Actions per PR, window and picture tests per merge batch; CHECK_FULL=1 runs all)" ;;
     gui) echo "tier: gui (linux and windows: window and picture tests only)" ;;
     full) echo "tier: full (every test on every machine)" ;;
     *) echo "check.sh: CHECK_TIER is pr, gui or full, not \"$TIER\"" >&2; exit 2 ;;
 esac
-# The pr tier runs no Linux or Windows check (GitHub Actions does, trial T24): a run asked for one (--linux-lane, or
-# --only naming linux or windows) refuses, rather than print "skipped" and pass having tested nothing (PR 313's review).
-if [ "$TIER" = pr ] && { [ -n "$LINUX_LANE" ] || case ",$ONLY," in *,linux,*|*,windows,*) true ;; *) false ;; esac; }; then
-    echo "check.sh: the pr tier runs no Linux or Windows check (GitHub Actions does): run it with CHECK_TIER=gui or CHECK_FULL=1" >&2
+# The pr tier runs no machine's check (GitHub Actions does, trials T24 and T27): a run asked for one (--linux-lane, or
+# --only naming mac, linux or windows) refuses, rather than print "skipped" and pass having tested nothing (PR 313's review).
+if [ "$TIER" = pr ] && { [ -n "$LINUX_LANE" ] || case ",$ONLY," in *,mac,*|*,linux,*|*,windows,*) true ;; *) false ;; esac; }; then
+    echo "check.sh: the pr tier runs no Mac, Linux or Windows check (GitHub Actions does): run it with CHECK_FULL=1 (CHECK_TIER=gui for Linux and Windows)" >&2
     exit 2
 fi
 mkdir -p "$LOGS"
@@ -196,9 +195,10 @@ elif [ -f "$SLOT" ] && [ "$LINUX_MACHINE" = linux ]; then
     LINUX_MACHINE="{lane}"
 fi
 linux_down() { for lane in $(printf '%s' "$LINUX_SLOT" | tr '|' ' '); do is_down "$lane" || return 1; done; }
-# The pr tier leaves Linux and Windows to GitHub Actions (trial T24, 2026-12-08): its runners are free for this public
-# repo, and the local Linux and Windows slots waited 24 to 27 hours a day on per-PR builds and unit tests. build.yml
-# builds, tests and lints every PR there; pr-land.sh needs those jobs passed at the PR's head (.github/required-checks).
+# The pr tier leaves every machine's check to GitHub Actions (Linux and Windows: trial T24; the Mac: trial T27, both
+# 2026-12-08): its runners are free for this public repo, and the local slots waited for hours a day on per-PR builds
+# and tests. build.yml builds, tests and lints every PR on all three; pr-land.sh needs those jobs passed at the PR's
+# head (.github/required-checks).
 # A branch that changed only docs, designs, tracker fragments or top-level Markdown (not THIRD-PARTY-NOTICES.md, which
 # ships in the app and a test reads) builds the same code as main, so the gui tier leaves Linux and Windows to other
 # runs too ("linux: skipped (docs only ...)"), the set scripts/full-check-gate.sh treats as no code change. Windows
@@ -312,25 +312,15 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; el
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 fi
 
-# The Mac phase runs only when the branch changed something it checks. A branch that changed only Android, docs,
-# designs, tracker fragments or top-level Markdown would build and test the same Mac code as main, so it leaves the
-# Mac slot to other runs ("mac: skipped"): the slot was about 80% busy, and 28% of PRs changed only those
-# (2026-12-07). THIRD-PARTY-NOTICES.md goes into the Mac app and a test reads it, so it counts. The one Rust test that
-# reads android/ (every_key_is_known_and_used) runs the same on Linux and Windows; android/scripts/ counts, since the
-# Mac's node tests (tests/guard) run those scripts. A branch with no change at all runs it too, and a file moved into
-# a skipped folder counts by its old path as well (--no-renames, in CHANGED above).
-if [ "$TIER" = gui ]; then
-    echo "gui tier" >"$LOGS/mac.log"
+# The Mac phase runs in the full tier only: GitHub Actions' macos job checks each PR (trial T27).
+if [ "$TIER" != full ]; then
+    if [ "$TIER" = gui ]; then echo "gui tier" >"$LOGS/mac.log"; else echo "$SKIP_WORKERS" >"$LOGS/mac.log"; fi
     echo skipped >"$LOGS/mac.status"
-elif [ "$TIER" = full ] || [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -E '^(THIRD-PARTY-NOTICES\.md|android/scripts/.*)$' \
-    || printf '%s\n' "$CHANGED" | grep -v -E '^(android|docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
-  if ! wanted mac; then reuse mac; else
+elif ! wanted mac; then
+    reuse mac
+else
     (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
     echo $? >"$LOGS/mac.status"
-  fi
-else
-    echo "no change the Mac checks" >"$LOGS/mac.log"
-    echo skipped >"$LOGS/mac.status"
 fi
 wait
 
