@@ -500,8 +500,8 @@ No bugs reported yet.
   - [x] Android
 - [x] **Android: at the largest font size the search hint is still cut on a very narrow phone** (*found in review* 2026-12-05, the large-text pictures; low, older than #142). At 320 dp across, beside Browse: “Search downl…”, “Buscar desca…”. Fixed: Search is now a field in the top app bar, with only ← beside it, and its hint shrinks to fit (`theSearchHintIsOneWholeLine`, 320 dp, English and Spanish).
   - [x] Android
-- [ ] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one.
-  - [ ] Android
+- [x] **Android: at the largest font size the chosen filter chip can be off the screen** (*found in review* 2026-12-05, the Designer on #147's pictures; low, older than #147). With Finished chosen and nothing in it, only “All” and “Downloading” show, neither selected; the chips don't scroll to the chosen one. Fixed in #273: the chips scroll to the chosen one (`MainScreenTest.atTheLargestTextTheChosenChipIsInSight`).
+  - [x] Android
 - [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
   - [ ] Android
 - [ ] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
