@@ -287,9 +287,12 @@ class MainScreenTest : Base() {
                     }
                 }
             }
+            // (🔍 is dimmed on an empty History: a page to search.)
+            model.places.visit("https://example.com/", "Example Domain")
             narrowPhone(360) {
                 onMain { Words.pick(ctx, model.dataDir.path, "es") }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                rule.searchField()
                 waitFor("Buscar en el historial")
                 assertOneWholeLine("Buscar en el historial")
             }
@@ -320,6 +323,7 @@ class MainScreenTest : Base() {
             try {
                 onMain { Words.pick(ctx, model.dataDir.path, "es") }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                rule.onNodeWithTag("search-button").performClick()
                 waitFor("Buscar en el historial")
                 fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
                 val before = height()
@@ -352,12 +356,15 @@ class MainScreenTest : Base() {
 
     /** At the largest text, in Spanish, History's search hint and Site Logins' commands are whole. */
     @Test fun atTheLargestTextHistorysHintAndSignInsCommandsAreWholeInSpanish() {
+        model.places.visit("https://example.com/", "Example Domain")
         fontScale(2f) {
             try {
                 onMain { Words.pick(ctx, model.dataDir.path, "es") }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                rule.searchField()
                 waitFor("Buscar en el historial")
                 assertWhole(rule.onNodeWithText("Buscar en el historial", useUnmergedTree = true))
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
                 waitFor("Contraseña de administrador")
                 val word = rule.onNodeWithText("Contraseña de administrador", useUnmergedTree = true)
@@ -399,6 +406,62 @@ class MainScreenTest : Base() {
                 val shown = layoutOf(line).layoutInput.text.text
                 assertTrue("the time $time is in \"$shown\"", shown.endsWith(time) || shown.endsWith(android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(at + 60_000))))
             }
+        }
+    }
+
+    /** At the largest text on a narrow phone a History row's two-line name is spaced as the lines under it: its lines
+     *  were 24 sp apart per 16 sp of text, the site and time's 16 per 12 (#147's Designer, bugs.md). */
+    @Test fun atTheLargestTextAHistoryRowsNameIsSpacedAsTheLinesUnderIt() {
+        model.places.visit("https://example.com/", "Example Domain")
+        fun spacing(node: androidx.compose.ui.test.SemanticsNodeInteraction): Float {
+            val style = layoutOf(node).layoutInput.style
+            return if (style.lineHeight.isEm) style.lineHeight.value else style.lineHeight.value / style.fontSize.value
+        }
+        fontScale(2f) {
+            narrowPhone {
+                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+                waitFor("Example Domain")
+                val name = rule.onNodeWithText("Example Domain", useUnmergedTree = true)
+                assertEquals("the name takes two lines", 2, layoutOf(name).lineCount)
+                val under = spacing(rule.onNodeWithText("example.com", substring = true, useUnmergedTree = true))
+                assertEquals("the name's lines are as far apart as the site and time's", under, spacing(name), 0.02f)
+            }
+        }
+    }
+
+    /** In Spanish, Favorites says "ninguno todavía" (a favorite, not "ninguna", a page), and its ☰ ▸ path is never
+     *  broken across lines; History's search result agrees with its count ("1 de 2 páginas contiene") (bugs.md). */
+    @Test fun inSpanishFavoritesAndHistorysWordsAgreeAndTheMenuPathStaysWhole() {
+        fun assertPathOnOneLine(node: androidx.compose.ui.test.SemanticsNodeInteraction, path: String) {
+            val text = layoutOf(node)
+            val words = text.layoutInput.text.text
+            val at = words.replace('\u00A0', ' ').indexOf(path)
+            assertTrue("\"$path\" is in \"$words\"", at >= 0)
+            assertEquals("\"$path\" is on one line of \"$words\"", text.getLineForOffset(at), text.getLineForOffset(at + path.length - 1))
+        }
+        try {
+            onMain { Words.pick(ctx, model.dataDir.path, "es") }
+            fontScale(2f) {
+                narrowPhone {
+                    go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
+                    waitFor("ninguno todavía")
+                    assertFalse(rule.exists("ninguna"))
+                    assertPathOnOneLine(rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo(), "☰ ▸ Añadir a favoritos")
+                    onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+                    model.places.addFavorite("https://example.com/", "Example Domain")
+                    go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
+                    waitFor("1 página")
+                    assertPathOnOneLine(rule.onNodeWithText("guarda aquí la página", substring = true, useUnmergedTree = true), "☰ ▸ Añadir a favoritos")
+                    onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
+                }
+            }
+            model.places.visit("https://example.org/", "Example Org")
+            model.places.visit("https://example.com/", "Example Domain")
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History)
+            rule.searchField().performTextInput("org")
+            waitFor("1 de 2 páginas contiene “org”")
+        } finally {
+            onMain { Words.pick(ctx, model.dataDir.path, null) }
         }
     }
 

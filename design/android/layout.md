@@ -65,8 +65,8 @@ to facebook's top buttons".
   + New Download in selection mode, which is still the Downloads tab. On the Tabs
   page the tab button shows pressed.
 - **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads has nothing
-  there (🔍 Search is in its title row [32], the browser a slot of the row); History's Search History
-  beside **Clear History…**; a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
+  there (🔍 Search is in its title row [32], the browser a slot of the row); History's **Clear History…**
+  alone (its 🔍 Search History is in its top app bar, as Downloads'); a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
   and Sign-ins; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
   Favorites and Site permissions have nothing there, only the row.
 - **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
@@ -378,7 +378,8 @@ and favorites. It should act as a browser." The address row stays exactly as app
   - On the other screens ☰ is unchanged; Browse is the way into the browser, and these items are reached from there.
 - **History** [49], a full screen like Trash:
   - A tab [99]. **Title row:** "History" over "7 pages".
-  - **Over the button row:** **Search History** (a 40 dp field, as Search downloads) and **Clear History…** [50] beside it (under it at large text, so the field keeps its width).
+  - **Title row:** 🔍 opens **Search History** in the top app bar (← · the field · ✕), as Search downloads [32]; dimmed while History is empty.
+  - **At the foot:** **Clear History…** [50] alone, a labelled command (icon over word); hidden while searching.
   - **The list:** newest first, grouped by day under "Today", "Yesterday", then the weekday and date. Each row: the
     site's small icon, the page's title, then site · time (at large text the title takes up to two lines, and the time
     its own where one line can't hold both). **Tap** opens the page in the browser. **✕** at the right
