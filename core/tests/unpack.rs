@@ -591,6 +591,7 @@ fn a_7z_entrys_attributes_say_link_or_runnable() {
         ("notes.txt", Some(UNIX | 0o100644 << 16), b"notes"),
         // Unix bits with no 0x8000 to say they are there: not read.
         ("unmarked.sh", Some(0o100755 << 16), b"#!/bin/sh\n"),
+        ("unmarked-link", Some(0o120777 << 16), b"not a link"),
         ("unix-link", Some(UNIX | 0o120777 << 16), b"/etc/passwd"),
         ("windows-link", Some(REPARSE), b"C:\\Windows"),
     ];
@@ -606,7 +607,7 @@ fn a_7z_entrys_attributes_say_link_or_runnable() {
     let dir = Scratch::new("unpack-7z-attributes");
     std::fs::write(dir.join("attributes.7z"), w.finish().unwrap().into_inner()).unwrap();
     let u = run(&dir.join("attributes.7z"), &Options::default()).unwrap();
-    assert_eq!(listing(&u.folder), ["notes.txt", "plain.txt", "tool.sh", "unmarked.sh"]);
+    assert_eq!(listing(&u.folder), ["notes.txt", "plain.txt", "tool.sh", "unmarked-link", "unmarked.sh"]);
     let mut left = u.left_out.clone();
     left.sort();
     assert_eq!(left, ["unix-link", "windows-link"]);
