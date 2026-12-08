@@ -12,7 +12,8 @@ use super::{Compression, Format};
 pub enum Kind {
     /// One whole archive; `stem` names the folder it unpacks into.
     Whole { format: Format, stem: String },
-    /// Part `number` of a 7z cut in pieces: `base` is the name before ".001".
+    /// Part `number` of a 7z cut in pieces: `base` is the name before ".001". Always three digits, as 7-Zip and
+    /// `split` name them, so each part has one name and a set has at most 999.
     SevenZipPart { base: String, number: u32 },
     /// A RAR in volumes (`.part1.rar`, `.part2.rar`…).
     RarPart { stem: String },
@@ -42,10 +43,10 @@ const ENDINGS: &[(&str, Format)] = &[
 pub fn kind(name: &str) -> Kind {
     // ASCII only, so a byte offset in it is one in `name` too.
     let lower = name.to_ascii_lowercase();
-    if let Some((base, number)) = numbered(&lower, ".7z.") {
+    if let Some((base, number)) = numbered(&lower, ".7z.", 3..=3) {
         return Kind::SevenZipPart { base: name[..base.len()].to_string(), number };
     }
-    if numbered(&lower, ".z").is_some_and(|(base, _)| !base.is_empty()) {
+    if numbered(&lower, ".z", 2..=usize::MAX).is_some_and(|(base, _)| !base.is_empty()) {
         return Kind::Spanned;
     }
     if let Some(rest) = lower.strip_suffix(".rar")
@@ -63,11 +64,12 @@ pub fn kind(name: &str) -> Kind {
     Kind::NotArchive
 }
 
-/// `name` split as "<base><mark><digits>" (".7z.001", ".z01"): the base (with its mark) and the number.
-fn numbered<'n>(name: &'n str, mark: &str) -> Option<(&'n str, u32)> {
+/// `name` split as "<base><mark><digits>" (".7z.001", ".z01"), with as many digits as `width` allows: the base (with
+/// its mark) and the number.
+fn numbered<'n>(name: &'n str, mark: &str, width: std::ops::RangeInclusive<usize>) -> Option<(&'n str, u32)> {
     let at = name.rfind(mark)?;
     let digits = &name[at + mark.len()..];
-    if digits.len() < 2 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if !width.contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     Some((&name[..at + mark.len() - 1], digits.parse().ok()?))

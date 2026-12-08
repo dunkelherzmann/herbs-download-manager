@@ -128,12 +128,23 @@ impl Default for Limits {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Options<'a> {
     pub password: Option<&'a str>,
     /// The download's link and the page it was found on, for the "from the internet" mark on every file.
     pub origin: Option<(&'a str, Option<&'a str>)>,
     pub limits: Limits,
+}
+
+/// The password never shows in a log.
+impl std::fmt::Debug for Options<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Options")
+            .field("password", &self.password.map(|_| "***"))
+            .field("origin", &self.origin)
+            .field("limits", &self.limits)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -270,7 +281,8 @@ fn settle(folder: &Path, stem: &str, temp: &Path, files: Vec<PathBuf>) -> std::i
     let to = free_name(folder, &names::fit(folder, &name));
     std::fs::rename(&from, &to)?;
     if from != temp {
-        std::fs::remove_dir(temp)?;
+        // Everything is in place by now: a hidden empty folder left behind isn't a failure.
+        let _ = std::fs::remove_dir(temp);
     }
     let files = files.into_iter().filter_map(|f| f.strip_prefix(&from).ok().map(|rest| to.join(rest))).collect();
     Ok((to, files))

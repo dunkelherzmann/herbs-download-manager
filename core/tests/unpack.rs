@@ -347,6 +347,27 @@ fn a_split_7z_waits_for_its_parts_then_unpacks() {
 }
 
 #[test]
+fn odd_part_names_dont_make_a_set() {
+    let dir = scratch("split-odd", &["big.7z.001"]);
+    // A huge part number from a server is no part: the plan doesn't count up to it.
+    let started = std::time::Instant::now();
+    assert!(matches!(unpack::plan(&dir.join("big.7z.001"), &["big.7z.4000000000".into()]), Plan::Ready(_)));
+    assert_eq!(unpack::plan(&dir.join("big.7z.4000000000"), &[]), Plan::NotArchive);
+    assert!(started.elapsed().as_secs() < 1);
+    // A second spelling of part 1 isn't joined in.
+    for n in ["big.7z.002", "big.7z.003"] {
+        std::fs::copy(fixture(n), dir.join(n)).unwrap();
+    }
+    std::fs::write(dir.join("big.7z.01"), b"x").unwrap();
+    std::fs::write(dir.join("big.7z.0001"), b"x").unwrap();
+    assert_eq!(ready(&dir.join("big.7z.001")).parts.len(), 3);
+    assert_eq!(unpack::plan(&dir.join("big.7z.01"), &[]), Plan::NotArchive);
+    // Its password never shows in a log.
+    let shown = format!("{:?}", Options { password: Some("secret"), ..Options::default() });
+    assert!(!shown.contains("secret"), "{shown}");
+}
+
+#[test]
 fn spanned_zips_stay_packed_and_rar_is_named() {
     let dir = Scratch::new("unpack-spanned");
     for n in ["Photos.z01", "Photos.zip", "Movie.part1.rar", "Movie.part2.rar", "Old.rar", "notes.txt", "Photos.7z"] {

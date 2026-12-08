@@ -883,7 +883,7 @@ the **Unpack** command come with the apps' part of this feature.
   out under its own name ("Album", "Album 2"). Everything is unpacked into a hidden folder beside the archive first
   and moved into place only once all of it went in. A Mac's `__MACOSX` folder of resource forks is left out.
 - **Progress:** the share of the archive read so far, "Unpacking 45%"; then "Finished · unpacked into Photos".
-- **Split archives:** `.7z.001`, `.002`… are read as one, from the first part, once every part in the same folder is
+- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part, once every part in the same folder is
   finished; any part names the set. Until then: "Waiting for parts 3 and 4" (the parts not there yet, up to the
   highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
