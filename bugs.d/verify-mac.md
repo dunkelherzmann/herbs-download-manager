@@ -1,0 +1,2 @@
+- [ ] **Flaky test on Windows: `the_rounds_stop_at_q6_and_q4_waits_for_the_last` saw the queue done before retry round 2** (*found in testing* 2026-12-08, HV-mac's check of #284, a trackers-only PR at 6d97d798). `core/tests/retry_rounds.rs:129`: `take_queue_done()` gave `Some(Sleep)` where round 2 was still due. Linux passed the same commit.
+  - [ ] Windows

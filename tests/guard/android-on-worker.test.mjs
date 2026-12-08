@@ -56,9 +56,10 @@ test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
 
 test('env.sh in Windows\' Git sh: the SDK in %LOCALAPPDATA%, its JDK 21, x86_64, the crew-test Pixel 7, ~/.cache, python for python3', () => {
   // Windows' python3 is the Microsoft Store's stand-in, which runs nothing.
-  // Its emulator draws in software: with the host's GPU the headless emulator stopped answering after a minute.
+  // Its emulator draws on the host's GPU with 4 GB: in software with 2 GB, BrowseTest stalled in the renderer within half
+  // an hour; with both changed it ran 62 tests in 34 minutes (2026-12-08).
   const [abi, avd, sdk, jdk, cache, py, emu] = envOn('MINGW64_NT-10.0-26200', { LOCALAPPDATA: '/c/Users/u/AppData/Local', JAVA_HOME: 'C:\\jdk-21' });
-  assert.deepEqual([abi, avd, sdk, jdk, cache, py, emu], ['x86_64', 'crew-test', '/c/Users/u/AppData/Local/Android/Sdk', 'C:\\jdk-21', '~/.cache', 'python -V', '-gpu swiftshader_indirect']);
+  assert.deepEqual([abi, avd, sdk, jdk, cache, py, emu], ['x86_64', 'crew-test', '/c/Users/u/AppData/Local/Android/Sdk', 'C:\\jdk-21', '~/.cache', 'python -V', '-gpu host -memory 4096']);
   // Linux draws on the host's GPU (the Iris Xe through Mesa): on lavapipe, which draws on the CPU, BrowseTest's
   // full-screen test timed out at a load of 13-16, and the class took 37 minutes instead of 17 (2026-12-07).
   assert.equal(envOn('Linux')[6], '-gpu host', 'Linux\'s emulator draws on the host\'s GPU');
@@ -254,7 +255,7 @@ test('test-app.sh --on linux removes the last run\'s log on Linux first: a run t
 
 // The run that Windows' cmd hands to Git's sh: base64, past cmd's quoting.
 const shOnWindows = (line) => {
-  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -o pipefail -c "\[ \$\{#1\} -gt 0 \] && echo \$1 \| base64 -d \| sh" _ ([A-Za-z0-9+/=]+)$/);
+  const m = line.match(/^windows "C:\\Program Files\\Git\\bin\\sh\.exe" -o pipefail -c "\[ \$\{#1\} -gt 0 \] && echo \$1 \| base64 -d \| timeout -k 30 3300 sh" _ ([A-Za-z0-9+/=]+)$/);
   assert.ok(m, line);
   return Buffer.from(m[1], 'base64').toString();
 };
@@ -273,6 +274,11 @@ test('test-app.sh --on windows runs the pushed branch in Git\'s sh on Windows, w
   // SDK's adb is found on Windows (%LOCALAPPDATA% expands there, not on the Mac).
   assert.match(run, /cygpath -u "\$LOCALAPPDATA"\)\/Android\/Sdk\/platform-tools\/adb\.exe"; timeout 60 "\$a" kill-server/);
   assert.ok(run.indexOf('kill-server') < run.indexOf('git fetch'), run);
+  // The run ends itself inside mc-exec's hour (timeout above) and first stops a group an earlier run left going.
+  assert.match(run, /o="\$\(cat \/tmp\/hdm-android-run\.pgid 2>\/dev\/null\)"/);
+  assert.match(run, /kill -9 -- -\$o/);
+  assert.match(run, /cat \/proc\/\$\$\/pgid >\/tmp\/hdm-android-run\.pgid/);
+  assert.ok(run.indexOf('hdm-android-run.pgid') < run.indexOf('kill-server'), run);
   assert.match(r.mc, /--get C:\\Temp\\hdm-android-test-app\.log /);
 });
 

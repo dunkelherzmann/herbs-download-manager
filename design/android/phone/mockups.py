@@ -570,9 +570,26 @@ def segbar(p, x, y, w, h, parts, rx=2):
             p.l(cx, y, cx, y + h, c["bg"], 1)
 
 
+NAME_GAP = 15 * 1.28   # one more line of a wrapped 15 sp name
+
+
+def name_lines(name, ctrl):
+    """A row's name in lines: it wraps after - . _ like the app's FileName (layout.md), never cut with …."""
+    return wrapc(name, 15, PW - 60 - (60 if ctrl else 16))
+
+
+def row_h(name, ctrl, h=76):
+    """A row's height: 76 dp, and a line more for each line its name wraps to."""
+    return h + NAME_GAP * (len(name_lines(name, ctrl)) - 1)
+
+
 def row(p, X, y, ftype, name, line2, state, prog=None, ctrl=None, checked=None, line2col=None, h=76):
-    """A download row: type icon, name, slim bar while unfinished, one secondary line, pause/resume at the right."""
+    """A download row: type icon, name (wrapped), slim bar while unfinished, one secondary line, pause/resume at the
+    right. Returns its height."""
     c = p.c
+    names = name_lines(name, ctrl)
+    ex = NAME_GAP * (len(names) - 1)
+    h += ex
     if checked is not None:
         p.r(X, y, PW, h, c["chipsel"] if checked else c["bg"])
         if checked:
@@ -584,17 +601,19 @@ def row(p, X, y, ftype, name, line2, state, prog=None, ctrl=None, checked=None, 
         p.ftile(X + 32, y + h / 2 - 2, ftype)
     nx = X + 60
     right = X + PW - (60 if ctrl else 16)
-    p.t(nx, y + 27, name, 15, maxw=right - nx)
+    for i, ln in enumerate(names):
+        p.t(nx, y + 27 + NAME_GAP * i, ln, 15)
     if prog is not None:
-        segbar(p, nx, y + 38, right - nx, 4, prog, rx=2)
-        p.t(nx, y + 61, line2, 12.5, line2col or c["dim"], maxw=right - nx)
+        segbar(p, nx, y + 38 + ex, right - nx, 4, prog, rx=2)
+        p.t(nx, y + 61 + ex, line2, 12.5, line2col or c["dim"], maxw=right - nx)
     else:
-        p.t(nx, y + 50, line2, 12.5, line2col or c["dim"], maxw=right - nx)
+        p.t(nx, y + 50 + ex, line2, 12.5, line2col or c["dim"], maxw=right - nx)
     if ctrl:
         cx, cy = X + PW - 32, y + h / 2
         p.circ(cx, cy, 20, c["btn"])
         p.g(ctrl, cx, cy, c["text"], 0.8)
     p.l(nx, y + h, X + PW, y + h, c["line"], 0.8)
+    return h
 
 
 UBU = [(0.18, "ok"), (0.07, "acc"), (0.08, "gap"), (0.15, "ok"), (0.05, "acc"), (0.12, "gap"), (0.14, "ok"),
@@ -640,10 +659,17 @@ def list_rows(p, X, y, rows, checked=None, bottom=None):
         if bottom is not None and y >= bottom:
             break
         chk = None if checked is None else (i in checked)
-        row(p, X, y, ft, name, l2, st, prog, None if checked is not None else ctrl, chk,
-            c["red"] if st == "failed" else None)
-        y += 76
+        y += row(p, X, y, ft, name, l2, st, prog, None if checked is not None else ctrl, chk,
+                 c["red"] if st == "failed" else None)
     return y
+
+
+def rows_top(rows, checked=False):
+    """Where each row starts, from 0, and where the last one ends (rows of different heights)."""
+    out = [0]
+    for r in rows:
+        out.append(out[-1] + row_h(r[1], None if checked else r[5]))
+    return out
 
 
 def vpn_banner(p, X, y):
@@ -842,9 +868,10 @@ def main_end(c):
                                "Long press on + New download")[i]))
         top = Y + SB + TITLE + 50
         yf = Y + PH - NAV - EROW
-        scroll = top + 76 * len(ROWS) + 8 - yf
-        first = int(scroll // 76)
-        list_rows(p, X, top - scroll + 76 * first, ROWS[first:], bottom=yf)
+        tops = rows_top(ROWS)
+        scroll = top + tops[-1] + 8 - yf
+        first = max(k for k in range(len(ROWS)) if tops[k] <= scroll)
+        list_rows(p, X, top - scroll + tops[first], ROWS[first:], bottom=yf)
         p.r(X, Y + SB, PW, top - Y - SB, c["bg"])
         status_bar(p, X, Y, notif=True)
         stopped = i == 1
@@ -929,7 +956,7 @@ def search(c):
     status_bar(p, X, Y, notif=True)
     found = [r for r in ROWS if "ubuntu" in r[1]]
     main_list(p, X, Y, rows=found, badges=False)   # the chips count the matches
-    p.t(X + PW / 2, Y + SB + TITLE + 50 + 76 * len(found) + 32, "2 of 12 downloads hold “ubuntu”", 12.5,
+    p.t(X + PW / 2, Y + SB + TITLE + 50 + rows_top(found)[-1] + 32, "2 of 12 downloads hold “ubuntu”", 12.5,
         c["faint"], "middle", italic=True)
     search_top(p, X, Y, "ubuntu")
     p.badge(X + PW - 14, Y + SB + 6, 32)
@@ -1554,15 +1581,18 @@ def trash_screen(p, X, Y, picked):
     y = Y + SB + TITLE
     for i, (ft, name, sub) in enumerate(TRASHED):
         on = i in picked
+        names = wrapc(name, 15, PW - 76)   # wrapped like the list's names
+        ex = NAME_GAP * (len(names) - 1)
         if on:
-            p.r(X, y, PW, 76, c["chipsel"])
-            p.circ(X + 32, y + 38, 14, c["acc"])
-            p.g("check", X + 32, y + 38, "#ffffff", 0.9)
+            p.r(X, y, PW, 76 + ex, c["chipsel"])
+            p.circ(X + 32, y + 38 + ex / 2, 14, c["acc"])
+            p.g("check", X + 32, y + 38 + ex / 2, "#ffffff", 0.9)
         else:
-            p.ftile(X + 32, y + 36, ft)
-        p.t(X + 60, y + 30, name, 15, maxw=PW - 76)
-        p.t(X + 60, y + 52, sub, 12.5, c["dim"], maxw=PW - 76)
-        y += 76
+            p.ftile(X + 32, y + 36 + ex / 2, ft)
+        for k, ln in enumerate(names):
+            p.t(X + 60, y + 30 + NAME_GAP * k, ln, 15)
+        p.t(X + 60, y + 52 + ex, sub, 12.5, c["dim"], maxw=PW - 76)
+        y += 76 + ex
         p.l(X + 60, y, X + PW, y, c["line"], 0.8)
     p.t(X + 16, y + 34, "Files stay here until you delete them permanently", 12.5, c["faint"], italic=True)
     p.t(X + 16, y + 52, "or empty the trash. Restore puts a file back", 12.5, c["faint"], italic=True)
@@ -3887,11 +3917,12 @@ def row_menu(c):
     X = px(0)
     phone(p, X, Y, cap(c, "Long press: selected, then its menu"))
     o = selection_screen(p, X, Y, {5}, SEL_ITEMS_FIN, "1 selected")
-    ry = Y + SB + TITLE + 50 + 76 * 6
+    tops = rows_top(ROWS, checked=True)
+    ry = Y + SB + TITLE + 50 + tops[6]
     w, items = 214, [("open", "Open file"), ("share", "Share file"), ("link", "Share link"), None,
                      ("trash", "Move to trash"), ("emptytrash", "Delete…")]
     h = 8 + sum(9 if it is None else 40 for it in items) + 8
-    mx, my = X + 60, ry - 76 * 4   # anchored on a row boundary, ending just above the pressed row
+    mx, my = X + 60, ry - (tops[6] - tops[2])   # anchored on a row boundary, ending just above the pressed row
     p.r(mx + 2, my + 3, w, h, "#00000022", rx=10)
     p.r(mx, my, w, h, c["sheet"], c["line"], rx=10, sw=0.8)
     y = my + 8
@@ -3933,12 +3964,13 @@ def list_thumbnails(c):
     y = Y + SB + TITLE + 50
     p.l(X, y, X + PW, y, c["line"], 0.8)
     for ft, name, line2, st, prog, ctrl, thumb in THUMB_ROWS:
-        row(p, X, y, ft, name, line2, st, prog, ctrl)
+        h = row(p, X, y, ft, name, line2, st, prog, ctrl)
         if thumb:
-            p.r(X + 12, y + 18, 40, 40, c["bg"])
-            p.r(X + 12, y + 18, 40, 40, thumb, rx=8)
-            p.path(f"M{X+14},{y+54} L{X+28},{y+38} L{X+38},{y+48} L{X+44},{y+42} L{X+50},{y+54} Z", "#ffffff55")
-        y += 76
+            t = y + h / 2 - 20   # the picture takes the icon's place, centred like it
+            p.r(X + 12, t, 40, 40, c["bg"])
+            p.r(X + 12, t, 40, 40, thumb, rx=8)
+            p.path(f"M{X+14},{t+36} L{X+28},{t+20} L{X+38},{t+30} L{X+44},{t+24} L{X+50},{t+36} Z", "#ffffff55")
+        y += h
     p.nb(X + 14, Y + SB + TITLE + 60, 3)
     downloads_tab_bottom(p, X, Y)
     gesture_bar(p, X, Y)
