@@ -58,12 +58,17 @@ impl Places {
         let mut set = self.chosen.lock().unwrap();
         for &id in chosen {
             let (part, real) = (self.part(id), self.real(id));
-            if !set.contains(&id) && part.exists() && !real.exists() {
+            if !set.contains(&id) && part.exists() {
                 open.remove(&id);
-                if let Some(parent) = real.parent() {
-                    std::fs::create_dir_all(parent)?;
+                if real.exists() {
+                    // The file was already in place (added again over its own files): the part kept beside it goes.
+                    std::fs::remove_file(&part)?;
+                } else {
+                    if let Some(parent) = real.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::rename(&part, &real)?;
                 }
-                std::fs::rename(&part, &real)?;
             }
         }
         *set = chosen.iter().copied().collect();
@@ -189,6 +194,21 @@ impl TorrentStorage for Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file already in place when it's chosen: a part kept for it before goes, rather than linger (librqbit
+    /// checks the file's own pieces and fetches what's missing).
+    #[test]
+    fn choosing_a_file_already_in_place_removes_its_old_part() {
+        let dir = std::env::temp_dir().join(format!("hdm-places-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let places = Places::new(&dir, vec![vec!["a".into()], vec!["b".into()]], &[0]);
+        places.with(1, |f| f.write_all(b"part")).unwrap();
+        std::fs::write(dir.join("b"), b"TEST in place").unwrap();
+        places.choose(&[0, 1]).unwrap();
+        assert!(!places.part(1).exists());
+        assert_eq!(std::fs::read(dir.join("b")).unwrap(), b"TEST in place");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A file chosen while pieces are being written into its part: every byte ends in the real file, none in a part
     /// made again after the move (the path was once decided before the lock that `choose` holds).

@@ -336,6 +336,11 @@ impl Engine {
             (Ok(Err(_)), Source::Magnet(_)) => return Err(crate::language::text("torrent.noDetails")),
         };
         let files = files_of(&listed.info);
+        // Two files on one place (names that fitting, case or accents make one) would write over each other.
+        let mut places = HashSet::new();
+        if !files.iter().all(|f| places.insert(crate::names::place_key(&f.path.iter().collect::<PathBuf>()))) {
+            return Err(crate::language::text("torrent.damaged"));
+        }
         let name = listed.info.name().map(|n| n.into_owned()).unwrap_or_else(|| listed.info_hash.as_string());
         let mut trackers = match source {
             Source::Magnet(link) => librqbit::Magnet::parse(link).map(|m| m.trackers).unwrap_or_default(),

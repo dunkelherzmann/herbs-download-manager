@@ -279,3 +279,17 @@ async fn a_file_longer_than_the_torrent_says_is_not_shared() {
     assert_eq!(std::fs::metadata(into.join("c.txt")).unwrap().len(), 6_000);
     engine.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_files_that_would_share_one_name_make_it_damaged() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("same-name");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    // "a:b" is fitted to "a_b"; "Notes" and "notes" are one file on the Mac's and Windows' disks.
+    for paths in [&[&["a:b"][..], &["a_b"]][..], &[&["Notes"], &["notes"]]] {
+        let details = engine.details(&Source::File(torrent_with(paths)), Duration::from_secs(5)).await;
+        let Err(problem) = details else { panic!("{paths:?} gave details") };
+        assert_eq!(problem, "The torrent file is damaged");
+    }
+    engine.stop().await;
+}
