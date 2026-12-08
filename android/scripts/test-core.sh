@@ -14,7 +14,7 @@ fi
 cd "$(dirname "$0")/../.."
 . android/scripts/env.sh
 mkdir -p .build
-adb get-state >/dev/null 2>&1 || { echo "test-core: no device: start one with android/scripts/emulator.sh" >&2; exit 2; }
+hdm_device
 # Android 8 (API 26), as build-core.sh builds the app's library: librqbit needs getifaddrs and pwritev (API 24).
 cargo ndk -t "$HDM_ABI" --platform 26 test -p hd-core --no-run > .build/android-build.log 2>&1 \
   || { tail -20 .build/android-build.log >&2; echo "test-core: the tests didn't build (.build/android-build.log)" >&2; exit 2; }
@@ -36,7 +36,8 @@ until mkdir "$lock" 2>/dev/null; do
   sleep 5
 done
 echo $$ > "$lock/pid"
-trap 'rm -rf "$lock"' EXIT
+# The programs and sample files leave the phone however the run ends: a failed push (set -e) left 6.5 GB there.
+trap 'adb shell "rm -rf $dev" </dev/null >/dev/null 2>&1; rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
 adb shell "rm -rf $dev && mkdir -p $dev/bin $dev/tmp $dev/repo/core/tests $dev/repo/tests"
 adb push -q core/tests/media "$dev/repo/core/tests/"
@@ -54,7 +55,9 @@ while read -r exe; do
   adb push -q "$exe" "$dev/bin/" </dev/null
   # adb shell would eat the list from standard input; a test program hung for 10 minutes is killed and fails.
   # chmod: a file pushed from Windows has no execute bit, and the phone refused to run it (exit 126).
-  out=$(adb shell "chmod 755 $dev/bin/$name && cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
+  # Each program (about 210 MB in a debug build) leaves the phone once it has run: kept, the 33 of them filled the
+  # emulator's 6.7 GB and the push of the last ones failed (2026-12-08).
+  out=$(adb shell "chmod 755 $dev/bin/$name && cd $dev/tmp && ${said}HD_CORE_DIR=$dev/repo/core TMPDIR=$dev/tmp HOME=$dev/tmp timeout 600 $dev/bin/$name 2>&1; s=\$?; rm -f $dev/bin/$name; echo; echo hdm-exit=\$s" </dev/null | tr -d '\r')
   echo "$out" | grep -E '^test result|^test .* FAILED$' | sed "s/^/$name: /"
   [ "$(echo "$out" | tail -1)" = hdm-exit=0 ] || { echo "$name: exited $(echo "$out" | tail -1)" >&2; failed=1; }
 done < .build/android-tests.txt

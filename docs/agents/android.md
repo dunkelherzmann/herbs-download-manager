@@ -27,11 +27,16 @@
   `tests/guard/emulator-stop.test.mjs`). The emulator keeps the DNS of
   the network it booted on: when internet tests fail with "didn't load: at about:blank", compare netsimd's
   `--host-dns` with `scutil --dns`, and after the Mac changes networks restart it while holding the emulator lock.
+- **Which device** (2026-12-08): the scripts use only the test emulator (env.sh's `HDM_AVD`), whatever else adb lists:
+  Herbert's Pixel may be plugged into the Mac. `HDM_DEVICE=phone` (the one phone attached) or `HDM_DEVICE=SERIAL`
+  picks a phone instead, and `test-app.sh` then starts no emulator. A script calls `hdm_device` before it uses the
+  device: with none it stops, saying why (`tests/guard/android-device.test.mjs`).
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
   sample files to `/data/local/tmp/hdm`, runs every one and exits 1 if any failed. Tests find their sample files
   through `hd_core::test_crate_dir()` (`HD_CORE_DIR` on the device): never `env!("CARGO_MANIFEST_DIR")` in a test.
   `cargo-ndk` drops cargo's JSON output, so the script finds the test programs by name; `adb shell` inside a
-  `while read` loop needs `</dev/null` or it eats the list.
+  `while read` loop needs `</dev/null` or it eats the list. Each test program (about 210 MB) leaves the phone once it has run, and
+  the folder when the script ends: kept, 33 of them filled the emulator's 6.7 GB (2026-12-08).
 - **What the core does differently on Android** (Part III of the spec lists every caveat): HTTPS trusts Android's
   own certificates (`core/src/http.rs`), no system Trash (`core/src/trash.rs` answers with an error; the app
   sets its own Trash folder with `Manager::set_trash_dir`), and no desktop browsers to register with (links come in
