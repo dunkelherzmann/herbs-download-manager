@@ -353,7 +353,8 @@ fun PagePrompts(ui: Ui, page: Page) {
         is PromptDelegate.ButtonPrompt -> TextBox(p, host, q.message, confirm = true, page)
         is PromptDelegate.TextPrompt -> TextAsk(p, host, q)
         is PromptDelegate.ChoicePrompt -> ChoiceAsk(p, q)
-        is PromptDelegate.AuthPrompt -> AuthAsk(ui, p, host, q, page.incognito)
+        // A 401 asks before the page's address moves on: the prompt's own address names the site.
+        is PromptDelegate.AuthPrompt -> AuthAsk(ui, p, q.authOptions.uri?.let { Uri.parse(it).host } ?: host, q, page.incognito)
         is PromptDelegate.FilePrompt -> FileAsk(p, q)
         is PromptDelegate.DateTimePrompt -> DateAsk(p, q)
         is PromptDelegate.ColorPrompt -> ColorAsk(p, q)

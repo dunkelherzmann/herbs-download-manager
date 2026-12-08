@@ -980,13 +980,16 @@ class ShotsTest : Base() {
             for (link in listOf("$L/slow.bin", "$L/sum.bin", "$L/small.bin")) addDirect(link, start = false)
             waitUntil { model.rows.value.size == 3 }
             rule.onNodeWithContentDescription("Start queue").performClick()
-            runCatching { waitUntil(30) { model.rows.value.count { it.status.isRunning } == 1 && model.rows.value.count { it.status.isWaiting } == 2 } }
+            // Downloading with bytes in, not Connecting.
+            runCatching { waitUntil(60) { model.rows.value.count { it.status is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Downloading && it.downloaded > 0u } == 1 && model.rows.value.count { it.status.isWaiting } == 2 } }
                 .onFailure { throw AssertionError("queue: ${model.rows.value.map { it.name + " " + it.status }}", it) }
             waitFor("2\u00A0waiting") // the status line keeps a number with its word (MainScreen.kt)
             shot("main-waiting")
+            // Stopped with slow.bin paused and the other two still waiting.
             model.stopQueue()
-            model.pause(model.rows.value.map { it.id })
-            waitUntil { !model.queueRunning.value }
+            model.pause(model.rows.value.filter { it.status.isRunning }.map { it.id })
+            runCatching { waitUntil(30) { !model.queueRunning.value && model.rows.value.none { it.status.isRunning } && model.rows.value.count { it.status.isWaiting } == 2 } }
+                .onFailure { throw AssertionError("stopped: ${model.rows.value.map { it.name + " " + it.status }}", it) }
             waitFor("Queue stopped")
             shot("main-stopped-waiting")
         } finally {
@@ -1025,6 +1028,7 @@ class ShotsTest : Base() {
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.runOnUiThread { B.shown!!.go("$L/login.bin") }
         waitUntil(30) { shown(androidx.compose.ui.test.hasTestTag("auth-user")) }
+        waitFor("Sign in to ${android.net.Uri.parse(L).host}") // the site, not "This page" (bugs.d)
         shot("browse-sign-in")
     }
 
