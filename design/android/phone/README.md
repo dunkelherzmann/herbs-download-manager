@@ -102,7 +102,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 - **One form each:** Select all (also in Add links), Username, Empty trash, Follow the phone (`language.png` now has
   it chosen, matching the Settings row); "the trash" lower case in running text, as Files by Google writes it, "Trash"
   only as a name. A finished download's selection dims Resume and Pause and enables Share (`row-menu.png`).
-- **Settings, Trash, History, Favorites, Language, Site logins, Site permissions, Add links, a download's screen**:
+- **Settings, Trash, History, Favorites, Language, Site permissions, Add links, a download's screen**:
   **pushed screens with ← at the top**, no bottom row and no tab. Their own commands stay at the foot, in thumb reach.
   `home-tooltips.png` draws ←'s tooltip ("Navigate up", back to Downloads).
 - **A download's screen** `detail*.png`: **Trash** added beside **Delete**, which now has the bin with ✕; the long
@@ -113,14 +113,14 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   page tab"; badge 24 moved off the Downloads glyph.
 - **Delete** `delete.png`: Trash with Undo and no question; Delete asks, "They can't be brought back. Move to trash
   keeps them instead", Cancel the filled default; "2 deleted" with no Undo.
-- **Site logins** `browse-more.png`: the Administrator password is created at the first login added in Settings ▸
-  Site logins ▸ Add, never at a web page's password. `prompts-more.png`: a page's login form is filled by Android's
-  autofill, not by Herb's DM (his 2026-12-03 choice); the old "Save password for…?" panel is gone.
+- **Logins** (2026-12-08, bugs.md H35): no Site logins screen and no Administrator password. A server's login for a
+  download is asked for in a box once per session, and every login field, a page's or that box's, is
+  filled and saved by Android's autofill, not by Herb's DM (his 2026-12-03 choice); the old "Save password for…?" panel
+  is gone (`prompts-more.png`).
 - **Words** (the Terms table below, aligned with `docs/terms.md`), in the pictures and in `layout.md`: Quit Herb's DM
   → **Exit**; Downloads at once → **Simultaneous downloads**; Note → **Description**; Sound language → **Audio
   language** (Spanish keeps Sonido); Remove only the entries → **Remove from list only**; Delete Forever →
-  **Delete permanently**; Delete Browsing Data → **Clear browsing data**; Sign-ins → **Site logins** (group: Logins and
-  servers); Leave (incognito) → **Close all** in the strip and **Close incognito tabs** in Tabs; Browse → **Browser**.
+  **Delete permanently**; Delete Browsing Data → **Clear browsing data**; Leave (incognito) → **Close all** in the strip and **Close incognito tabs** in Tabs; Browse → **Browser**.
 - **Android fit** (his rule of 2026-12-06: ideas from any system's apps must fit Android's conventions): each screen
   was checked against Material 3 and Android's own behaviour. They use the top app bar with ← ("Navigate up"),
   Android's Back with predictive back on pushed screens and sheets, bottom sheets for menus and short forms, popup
@@ -147,11 +147,9 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | Note | IDM: Description; JD: Comment | Description | `docs/terms.md` |
 | Sound language, AAC sound | JD: Audio file | Audio language, AAC audio (Spanish keeps Sonido) | `docs/terms.md` |
 | Remove only the entries | FDM: only remove from list | Remove from list only | `docs/terms.md` |
-| Sign-ins | IDM: Site Logins; FDM: Site Manager | Site logins | `docs/terms.md` (sentence case on Android) |
 | Browse | AB: Browser; 1DM, ADM: built-in browser | Browser | `docs/terms.md` |
 | Favorites | Edge: Favorites; Chrome, Firefox, AB, 1DM, ADM: Bookmarks | Favorites (kept) | `docs/terms.md`; Bookmarks is the other industry term |
 | Main menu | AB: Menu | Main menu (kept) | `docs/terms.md` (his name for ☰) |
-| Administrator password | no download manager has one; Firefox: Primary Password | Administrator password (kept) | `docs/terms.md` |
 | Incognito, New tab, History, HTTPS-Only mode | 1DM, Chrome, AB, Firefox | kept | `docs/terms.md` |
 | Finished, Connections, Restart, Retry, Add to queue, Start queue, Stop all | AB, JD, IDM | kept | `docs/terms.md` |
 | Delete Forever | Files by Google: Delete permanently | Delete permanently | Files by Google (not in `docs/terms.md`) |
@@ -199,7 +197,7 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 25 | Incognito tint and strip with Close all | Firefox, Brave, Chrome | Leave as is |
 | 26 | History and Favorites | Chrome, Firefox, Edge | Change: pushed, not tabs |
 | 27 | Firefox's features (find, reader, translate, menus, prompts, settings) | Firefox | Leave as is |
-| 28 | Site logins: the app's store, Administrator password; page fields to Android's autofill | Herbert's decisions | Leave as is (text fixed) |
+| 28 | Logins: a server's asked for once per session, every login field to Android's autofill, no store of the app's own | Herbert's decisions (2026-12-03, 2026-12-08) | Change: Site logins and the Administrator password removed |
 | 29 | Accessible label and long-press tooltip on every icon-only control | Android, his convention 9 | Take; Search, Browser and ← added |
 | 30 | Empty states | Files by Google, Chrome | Take (as before) |
 | 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which Herbert could not find (2026-12-08) | Change: the icon at the bar's end goes; the word stays Select all (his and Files by Google's), not Samsung's "All" |
@@ -222,6 +220,4 @@ page ↔ Downloads switch, the tab button and ☰ sit in the same places on both
   Files by Google writes it; "Trash" is the screen's and the menu item's name.
 - **Favorites** stays: Herbert's own word ("history (viewing/clearing), incognito mode and favorites") and Edge's.
   Bookmarks is the other industry term (Chrome, Firefox, Samsung Internet).
-- **Administrator password** stays: his house term across all his apps (secrets in the app's own store behind an
-  Administrator Password); Firefox's Primary Password is not taken.
 - **Search** is in the top app bar (section a).

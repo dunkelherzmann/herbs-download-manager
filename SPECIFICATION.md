@@ -367,7 +367,7 @@ the file, that mirror becomes its link.
 | S8 | Look for checksum files | On | fetches `<file>.sha256` (and `.sha512`, `.sha1`, `.md5`) next to the link and verifies with it |
 | S9 | Show a notification when a download finishes | On | with **Open** and **Show in Finder** (Show in Folder) buttons; clicking it shows the file. On Windows a toast, named for the app under its own AppUserModelID; where Windows shows no toast, the notification area's balloon, whose click shows the file. On the desktop a download that fails is announced too: **Download failed**, its name and why; clicking it brings the window back. Downloads started together (one Add Links, one add-on batch, Start All) are announced once, when the last of them stops: **Downloads finished** (**Some downloads failed**, **Downloads failed**), "2 downloaded, 1 failed" and up to three names, failed ones first; clicking it brings the window back. Start Queue starts the downloads waiting in it together; one left waiting in a stopped queue doesn't hold back its batch's notice. A download started on its own, or already running when the app opened, keeps its own notice |
 | S10 | Server limits | | how many servers limit connections, with **Forget** (§7.4) |
-| S11 | Site Logins | | Android only: how many are saved and how, with **Manage…** (§9.1) |
+| S11 | (none) | | Removed: no platform saves site logins; a server's login is asked for each session (§9.1, Part III) |
 | S12 | Keep the server's date for finished files | Off | the file gets the server's `Last-Modified` date instead of the time it finished |
 | S13 | Video stream quality | Highest | Highest, 2160p, 1440p, 1080p, 720p, 480p, 360p (§15) |
 | S14 | Audio language | The stream's own | the stream's own, or one of 24 languages, each named in its own language (§15) |
@@ -399,21 +399,8 @@ hand-written list alone until it's changed there.
   leaves the download failed and isn't asked again until the download runs again. A link that needed the browser's
   cookies, resumed after the app was restarted, fails the same way; starting it again from the browser brings fresh
   ones.
-- **Android** has no browser extension, so it keeps saving site logins:
-  - Site Logins are kept in `sign-ins.json` in the app's data folder, never in the system's keychain, and only the user's
-    account can read the file. As in Herb's Terminal, an **Administrator Password** encrypts passwords and cookies
-    (AES-256-GCM, with a key derived from it with PBKDF2-HMAC-SHA256, 600,000 rounds and a random salt); only the salt,
-    the round count and an encrypted check value are stored. Sites and user names stay readable.
-  - The first login added (Site logins ▸ **Add**) asks first, "Protect saved passwords": **Administrator password** and
-    **Repeat it**, then **Create**, or **Store as plain text instead**; **Cancel** adds nothing. Either way the login's
-    own form follows. The password needs at least 8 characters and can't be recovered.
-  - Encrypted site logins are locked when the app starts. The first download that needs one asks for the Administrator
-    Password, once per session.
-  - **Manage…** lists the site logins (site, username, a hidden password, cookies and referer, and how each is stored)
-    with **Add…**, **Edit…** (or a double-click), **Delete** (after a confirmation whose default is Cancel), **Unlock…**
-    or **Lock**, and **Create** or **Change Administrator Password…**. Changing it encrypts every sign-in again; leaving
-    the new password blank removes it, after a confirmation, and stores them as plain text. Under the list: "Downloads
-    from these sites use them. A page's own login fields go to the phone's password manager."
+- The Android app works the same way and saves no password either; what it keeps instead (a page's cookies, the
+  phone's password manager) is in Part III.
 
 ## 10. Stop and resume
 
@@ -1683,7 +1670,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
 - **The in-app browser** (Browser, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
   unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
 - **Two homes, and screens pushed over them** (layout.md [97–107], `design/android/phone/`): only Downloads (always
-  first, never closed) and web pages are tabs. Settings, Trash, History, Favorites, Language, Site logins, Site
+  first, never closed) and web pages are tabs. Settings, Trash, History, Favorites, Language, Site
   permissions, Add links and a download's screen open over the screen in sight, as Chrome and Firefox on phones open
   theirs: a 52 dp top app bar with ← ("Navigate up", its tooltip naming the screen under it) and the title, and no
   bottom row; ← or Android's Back (predictive back) returns to the screen under it, and one already open comes back to
@@ -1708,6 +1695,15 @@ The Android version's screens, words and behaviour are specified in `design/andr
   and Most visited; suggestions while typing; pull to reload; Settings ▸ Browser (search engine, text size, save
   passwords, site permissions, HTTPS-Only Mode, delete browsing data). uBlock Origin is one switch for all pages:
   the site in sight decides it.
+- **Server logins and kept cookies** (§9.1; layout.md [28], [79]): the app saves no password and has no Administrator
+  Password. A server's login is asked for in the same box as the desktop's (§9.1) and kept until the app quits; its
+  **Username** and **Password** fields are marked for Android's autofill, so the phone's password manager (Google's,
+  Bitwarden…) fills and saves them, as it does a page's own login fields. The cookies, referer and site of a download
+  added from a normal (not incognito) page are kept in `site-cookies` in the data folder, encrypted with AES-GCM under
+  a key in the Android Keystore that never leaves it, so a paused download still resumes after a restart; Settings ▸
+  Browser ▸ Delete browsing data ▸ Cookies forgets them. An earlier version's `sign-ins.json` is read once: its plain
+  cookies move to `site-cookies`, its passwords and encrypted logins are dropped, the file is deleted, and a note says
+  so once.
 - **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete All take items off this tab's
   list, with Undo, until Reload or another page.
 - **Found on this page folds** (layout.md [64]): a long press folds the floating button to a round one with the count

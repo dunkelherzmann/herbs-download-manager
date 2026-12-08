@@ -29,7 +29,7 @@ Symbols, one colour.
 2. **Every other full screen is pushed** [10] over the screen it was opened from: Android's top app bar (52 dp, ← and
    the title, or the title over one line), the content, and its commands at the foot as icons over words [11]. No
    button row, no tab: ← or Android's Back returns to where it came from. Settings, Trash, History, Favorites, a
-   download's screen, Add links, Language, Site logins and Site permissions are pushed screens.
+   download's screen, Add links, Language and Site permissions are pushed screens.
 3. **Only web pages are tabs** [24]. Tabs lists pages, in one mode at a time (PR #177: tap the tab button for Tabs,
    hold it to switch normal ↔ incognito, with a haptic tick and a note; the circles Close all / + New tab and Close
    Incognito Tabs / + New incognito tab). Downloads is no longer a row of Tabs: it is the home, one tap away from every
@@ -167,19 +167,18 @@ A **pushed screen**: ← "Settings", one scrolling list in groups, as `settings.
 - **Notifications:** When a download finishes · Check for a VPN.
 - **Streams:** Video quality · Audio language · Subtitles.
 - **Scheduler:** Start the queue at · Stop the queue at · Days.
-- **Logins and servers:** Site logins · Server limits.
+- **Servers:** Server limits.
 - **Network:** Only on Wi-Fi.
 - **Browser** (last): Search engine · Text size · Passwords · Site permissions · HTTPS-Only mode · Clear browsing data.
 
-Language (`language.png`: Follow the phone chosen, as the Settings row says), Site logins and Site permissions push
+Language (`language.png`: Follow the phone chosen, as the Settings row says) and Site permissions push
 their own pages (← back to Settings).
 - **Passwords** (Browser group): "Filled and saved by the phone's password manager"; it opens Android's "Passwords,
   passkeys & autofill" page (his choice, 2026-12-03).
-- **Site logins** [28] (group Logins and servers): the app's own store for downloads from servers that ask, with Add ·
-  Lock · Change password at the foot. The Administrator password is created when the first login is added there
-  (Add, `browse-more.png`), never from a web page. Its hint: "Downloads from these sites use them. A page's own login
-  fields go to the phone's password manager." A page's login form is filled by Android's autofill
-  (`prompts-more.png`).
+- **Servers** group: Server limits. No Site logins and no Administrator password (bugs.md H35): a server's login for a
+  download is asked for in a box [28] once per session and kept in memory until the app quits (`server-login.png`:
+  normal, refused, and at the largest text in Spanish, where the heading and text scroll with a scroll bar above fields
+  that stay in view). A page's login form is filled by Android's autofill (`prompts-more.png`).
 
 ## Questions and notes (`delete.png`, `quit.png`) [14]
 - **Remove, Trash and Delete** each ask their own question, Cancel (filled, the default) left of the action: the

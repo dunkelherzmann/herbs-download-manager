@@ -127,7 +127,7 @@ fn main() -> eframe::Result {
     }
     // §9.2: the system's proxy for each address, set before the Manager makes its client.
     hdm_app::proxy::install(hdm_app::proxy::test_pac(&args, test_copy));
-    let manager = match Manager::open_forgetting_sign_ins(&data_dir) {
+    let manager = match Manager::open(&data_dir) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("Herb's Download Manager can't open its download list in {}: {e}", data_dir.display());

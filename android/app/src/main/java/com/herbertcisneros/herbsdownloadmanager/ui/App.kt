@@ -23,8 +23,7 @@ sealed interface Screen {
     data object Main : Screen
     data class Detail(val id: ULong) : Screen
     data object Settings : Screen
-    data object SignIns : Screen
-    /** Settings ▸ Language, a page of the Settings tab. */
+        /** Settings ▸ Language, a page of the Settings tab. */
     data object Language : Screen
     /** Settings ▸ Site permissions, a page of the Settings tab [92]. */
     data object SitePermissions : Screen
@@ -65,6 +64,8 @@ data class NewRequest(
     val cookies: String? = null,
     val userAgent: String? = null,
     val from: String? = null,
+    /** From an incognito page: its cookies are used for this download, never kept. */
+    val incognito: Boolean = false,
 ) {
     /** What the page that started this download asks the link's server with, while the link is still the page's. */
     fun pageFor(link: String): com.herbertcisneros.herbsdownloadmanager.core.PageRequest? =
@@ -122,6 +123,9 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     private var nextTab = 1L
     var ask by mutableStateOf<Ask?>(null)
     var newDownload by mutableStateOf<NewRequest?>(null)
+    /** The server login asked for now ([LoginAsk]), and the downloads already asked for, once per failure. */
+    var login by mutableStateOf<Login?>(null)
+    val loginAsks = LoginAsks()
     val selection = mutableStateListOf<ULong>()
     /** The downloads the list shows now (its chip and search), for Select All. */
     var shown by mutableStateOf<List<ULong>>(emptyList())
@@ -454,7 +458,6 @@ fun App(ui: Ui) {
         Screen.Main -> MainScreen(ui)
         is Screen.Detail -> DetailScreen(ui, s.id)
         Screen.Settings -> SettingsScreen(ui)
-        Screen.SignIns -> SignInsScreen(ui)
         Screen.Language -> LanguageScreen(ui)
         Screen.SitePermissions -> SitePermissionsScreen(ui)
         Screen.Trash -> TrashScreen(ui)
@@ -467,6 +470,7 @@ fun App(ui: Ui) {
     HiddenPages()
     MainMenu(ui, ui.menu) { ui.menu = false }
     ui.newDownload?.let { NewDownloadSheet(ui, it) }
+    LoginAsk(ui)
     ui.ask?.let { Questions(ui, it) }
 }
 

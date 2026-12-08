@@ -4,6 +4,7 @@ import com.herbertcisneros.herbsdownloadmanager.t
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 
 import androidx.compose.material.icons.outlined.ArrowDropDown
 
@@ -354,7 +355,7 @@ fun PagePrompts(ui: Ui, page: Page) {
         is PromptDelegate.TextPrompt -> TextAsk(p, host, q)
         is PromptDelegate.ChoicePrompt -> ChoiceAsk(p, q)
         // A 401 asks before the page's address moves on: the prompt's own address names the site.
-        is PromptDelegate.AuthPrompt -> AuthAsk(ui, p, q.authOptions.uri?.let { Uri.parse(it).host } ?: host, q, page.incognito)
+        is PromptDelegate.AuthPrompt -> AuthAsk(p, q.authOptions.uri?.let { Uri.parse(it).host } ?: host, q)
         is PromptDelegate.FilePrompt -> FileAsk(p, q)
         is PromptDelegate.DateTimePrompt -> DateAsk(p, q)
         is PromptDelegate.ColorPrompt -> ColorAsk(p, q)
@@ -436,14 +437,13 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
 }
 
 /**
- * A site's sign-in box [79]: Sign in to SITE, Username, Password (with the eye), Remember in Sign-ins (on; hidden while
- * incognito), Cancel · Sign In. Remembered, it goes into the app's own Sign-ins, which downloads from the site use too.
+ * A site's sign-in box [79]: Sign in to SITE, Username, Password (with the eye), Cancel · Sign In. The app keeps
+ * nothing: the phone's password manager fills and saves the fields (bugs.md 2026-12-08).
  */
 @Composable
-private fun AuthAsk(ui: Ui, p: PagePrompt, host: String, q: PromptDelegate.AuthPrompt, incognito: Boolean) {
+private fun AuthAsk(p: PagePrompt, host: String, q: PromptDelegate.AuthPrompt) {
     var user by remember { mutableStateOf(q.authOptions.username.orEmpty()) }
     var pass by remember { mutableStateOf(q.authOptions.password.orEmpty()) }
-    var remember by remember { mutableStateOf(!incognito) }
     TopAlertDialog(
         onDismissRequest = { p.dismiss() },
         title = { Text(t("browse.prompt.signInTo", "host" to host)) },
@@ -451,42 +451,44 @@ private fun AuthAsk(ui: Ui, p: PagePrompt, host: String, q: PromptDelegate.AuthP
             Column {
                 // In plain words (prompts.png); Gecko's own message repeats the address in technical terms.
                 Text(t("browse.prompt.siteAsks"), Modifier.padding(bottom = 8.dp))
-                OutlinedTextField(user, { user = it }, label = { Text(t("browse.prompt.userName")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("auth-user"))
+                UserNameField(user, { user = it }, Modifier.testTag("auth-user"))
                 PasswordField(pass, { pass = it }, t("browse.prompt.password"), Modifier.padding(top = 8.dp).testTag("auth-password"))
-                if (!incognito) Row(Modifier.padding(top = 8.dp).clickable { remember = !remember }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(remember, { remember = it })
-                    Text(t("browse.prompt.remember"))
-                }
             }
         },
         dismissButton = { TextButton(onClick = { p.dismiss() }) { Text(t("common.cancel")) } },
         confirmButton = {
-            Button(onClick = {
-                if (remember && !incognito) saveSignIn(ui, host, user, pass)
-                p.answer(q.confirm(user, pass))
-            }, enabled = user.isNotEmpty()) { Text(t("browse.prompt.signIn")) }
+            Button(onClick = { p.answer(q.confirm(user, pass)) }, enabled = user.isNotEmpty()) { Text(t("browse.prompt.signIn")) }
         },
     )
 }
 
-/** A password field with the eye that shows what's typed. */
+/** A field's label on one line, smaller rather than broken inside a word ("Contraseña" at the largest text on a narrow phone). */
 @Composable
-fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+private fun FieldLabel(text: String) {
+    val size = androidx.compose.material3.LocalTextStyle.current.fontSize
+    Text(text, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+        minFontSize = 10.sp, maxFontSize = size, stepSize = 0.5.sp))
+}
+
+/** A user name field the phone's password manager fills (Android's autofill). */
+@Composable
+fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, isError: Boolean = false) =
+    OutlinedTextField(value, onValue, label = { FieldLabel(t("browse.prompt.userName")) }, singleLine = true, isError = isError,
+        modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Username })
+
+/** A password field with the eye that shows what's typed, which the phone's password manager fills. */
+@Composable
+fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value, onValue, label = { Text(label) }, singleLine = true, modifier = modifier.fillMaxWidth(),
+        value, onValue, label = { FieldLabel(label) }, singleLine = true,
+        isError = error != null, supportingText = error?.let { { Text(it) } },
+        modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Password },
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             TipButton(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, t("browse.prompt.showPassword.label"), t("browse.prompt.showPassword.tip")) { shown = !shown }
         },
     )
-}
-
-/** Keeps a sign-in in the app's Sign-ins, unless they're locked (then it's let go: they can't be changed). */
-private fun saveSignIn(ui: Ui, host: String, user: String, pass: String) {
-    val core = ui.model.core
-    runCatching { core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(host, user, pass, "", "")) }
-        .onSuccess { BrowserSettings.markFromBrowse(ui.model.ctx, host) }
 }
 
 /** Choose file [80]: Android's own picker; the page gets only the picked files. */

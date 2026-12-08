@@ -322,7 +322,6 @@ class ShotsTest : Base() {
         }
         val detail = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(done)
         val history = com.herbertcisneros.herbsdownloadmanager.ui.Screen.History
-        val signIns = com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns
         // The normal size.
         shot("en-downloads-normal")
         onMain { ui().selection.add(done) }
@@ -346,7 +345,6 @@ class ShotsTest : Base() {
             rule.waitForIdle()
             screen("es-detail-large", detail)
             screen("es-history-large-empty", history)
-            screen("es-signins-large", signIns)
             model.places.visit("https://example.com/", "Example Domain")
             screen("es-history-large", history)
             val favorites = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites
@@ -366,14 +364,17 @@ class ShotsTest : Base() {
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
                 rule.waitForIdle()
                 screen("es-history-large-narrow", history)
-                screen("es-signins-large-narrow", signIns)
                 screen("es-favorites-large-empty-narrow", favorites)
-                // Site Logins scrolled to the end of its text.
-                onMain { ui().go(signIns) }
-                Thread.sleep(800)
-                repeat(3) { rule.onNodeWithTag("empty-text", useUnmergedTree = true).performTouchInput { swipeUp() }; rule.waitForIdle() }
-                shot("es-signins-large-narrow-end")
-                rule.runOnUiThread { ui().back() }
+                // A server's login box, its words whole on a narrow phone.
+                val login = addDirect("$L/login.bin")
+                waitFor(com.herbertcisneros.herbsdownloadmanager.t("login.heading", "host" to android.net.Uri.parse(L).host), 60)
+                shot("es-login-large-narrow")
+                // Its heading and text scroll above the fields, with a scroll bar: scrolled to the end of the text.
+                rule.onNodeWithTag("login-text", useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+                shot("es-login-large-narrow-scrolled")
+                rule.onNode(hasText(com.herbertcisneros.herbsdownloadmanager.t("common.cancel")) and hasClickAction()).performClick()
+                model.core.remove(listOf(login), true)
+                model.refresh()
             }
             language(null)
         }
@@ -446,14 +447,10 @@ class ShotsTest : Base() {
         }
         val history = com.herbertcisneros.herbsdownloadmanager.ui.Screen.History
         val favorites = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites
-        val signIns = com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns
         shot("en-empty-downloads")
         screen("en-empty-history", history)
         screen("en-empty-favorites", favorites)
         model.places.visit("https://example.com/", "Example Domain")
-        model.core.createAdminPassword("correct horse")
-        for (site in listOf("example.com", "example.org")) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(site, "someone", "secret", "", ""))
-        model.core.lockSignIns()
         fontScale(2f) {
             for (lang in listOf("en", "es")) {
                 onMain { Words.pick(ctx, model.dataDir.path, lang) }
@@ -464,10 +461,8 @@ class ShotsTest : Base() {
                 narrowPhone {
                     shot("$lang-status-large-narrow")
                     screen("$lang-history-large-narrow", history)
-                    screen("$lang-signins-locked-large-narrow", signIns)
                 }
                 screen("$lang-history-large", history)
-                screen("$lang-signins-locked-large", signIns)
             }
             onMain { Words.pick(ctx, model.dataDir.path, null) }
             relaunch()
@@ -974,7 +969,7 @@ class ShotsTest : Base() {
 
     /** ☰ ▸ Full Screen and a page in it (enhancements.md 2026-12-03), on Wikipedia. */
     /** The redraw's last screens (H30) at text size 1.3 and the states other runs miss: a running queue with downloads
-     *  waiting, Site logins' first Add and list, the search engine picker, Remove Deutsch?, the browser's sign-in box. */
+     *  waiting, a server's login box and its second ask, the search engine picker, Remove Deutsch?. */
     @Test fun redrawGapPictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
@@ -1005,18 +1000,35 @@ class ShotsTest : Base() {
             model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce, speedLimit = before.speedLimit))
         }
         fontScale(1.3f) {
-            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-            rule.onNodeWithText("Add").performClick()
-            waitFor("Protect saved passwords")
-            shot("large-sign-ins-protect")
+            // A server's login box (hd-mock's login.bin: HTTP Basic), refused once: asked again with its user name.
+            val login = addDirect("$L/login.bin")
+            waitFor(com.herbertcisneros.herbsdownloadmanager.t("login.heading", "host" to android.net.Uri.parse(L).host), 60)
+            shot("large-login")
+            rule.onNode(hasText("Username") and hasSetTextAction()).performTextInput("herb")
+            rule.onNode(hasText("Password") and hasSetTextAction()).performTextInput("wrong")
+            rule.onNode(hasText("Sign in") and hasClickAction()).performClick()
+            waitFor("weren't accepted", 60)
+            shot("large-login-again")
             rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-            model.core.createAdminPassword("correct horse")
-            model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("files.example.org", "herbert", "secret", "", ""))
-            // Through Settings, as signInsPictures does: the screen reads the list when it opens.
-            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
-            rule.onNodeWithText("Site logins").performScrollTo().performClick()
-            waitFor("files.example.org")
-            shot("large-sign-ins-list")
+            model.core.remove(listOf(login), true)
+            model.refresh()
+            // The box's longest text: two downloads waiting on one server ("and 1 more from this site"), refused
+            // before (herb is still this session's login). The list is held until both have failed, so one reading
+            // shows both.
+            fun addLogin(q: String) = model.core.add("$L/login.bin?$q", emptyList(), dl.path, "TEST login $q.bin", null, 4u, false, null, false, false).id
+            val two = listOf(addLogin("a"), addLogin("b"))
+            model.holdList = true
+            try {
+                model.core.resume(two)
+                waitUntil(60) { model.core.rows().count { it.id in two && it.needsLogin != null } == 2 }
+            } finally {
+                model.holdList = false
+            }
+            waitFor("1 more from this site", 30)
+            shot("large-login-more")
+            rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+            model.core.remove(two, true)
+            model.refresh()
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
             rule.onNodeWithText("Search engine").performScrollTo().performClick()
             shot("large-settings-browser-engine")
@@ -1039,6 +1051,15 @@ class ShotsTest : Base() {
         waitUntil(30) { shown(androidx.compose.ui.test.hasTestTag("auth-user")) }
         waitFor("Sign in to ${android.net.Uri.parse(L).host}") // the site, not "This page" (bugs.d)
         shot("browse-sign-in")
+        // Last, since it restarts the app: the one-time note after an update from a version that saved site logins.
+        // Taken before the browser part, the restart left the next run's app crashing on its notification.
+        fontScale(1.3f) {
+            java.io.File(model.dataDir, "sign-ins.json").writeText("""{"protection":{"kind":"plain"},"sites":[]}""")
+            model = com.herbertcisneros.herbsdownloadmanager.AppModel.reset(ctx, model.dataDir, dl)
+            restartApp()
+            waitFor("no longer saves passwords", 30)
+            shot("large-note-passwords")
+        }
     }
 
     @Test fun fullScreenPictures() {
@@ -1251,7 +1272,7 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Search engine").performClick()
         shot("settings-browser-engine")
         back()
-        // Its pages and question: Site permissions, Delete Browsing Data…, Site Logins.
+        // Its pages and question: Site permissions, Delete Browsing Data…; a server's login box.
         rule.onNodeWithText("Site permissions").performScrollTo().performClick()
         waitFor("none yet")
         shot("site-permissions")
@@ -1260,25 +1281,12 @@ class ShotsTest : Base() {
         waitFor("Clear browsing data?")
         shot("delete-browsing-data")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        rule.onNodeWithText("Site logins").performScrollTo().performClick()
-        Thread.sleep(800)
-        shot("sign-ins")
-        // The first Add asks how to keep them; then a saved login and the list's hint.
-        rule.onNodeWithText("Add").performClick()
-        waitFor("Protect saved passwords")
-        shot("sign-ins-protect")
+        val login = addDirect("$L/login.bin")
+        waitFor(com.herbertcisneros.herbsdownloadmanager.t("login.heading", "host" to android.net.Uri.parse(L).host), 60)
+        shot("login")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        model.core.createAdminPassword("correct horse")
-        model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("files.example.org", "herbert", "secret", "", ""))
-        rule.onNodeWithContentDescription("Navigate up").performClick()
-        rule.onNodeWithText("Site logins").performScrollTo().performClick()
-        waitFor("files.example.org")
-        shot("sign-ins-list")
-        rule.onNodeWithText("files.example.org").performClick()
-        waitFor("Edit site login")
-        shot("sign-in-edit")
-        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        rule.onNodeWithContentDescription("Navigate up").performClick()
+        model.core.remove(listOf(login), true)
+        model.refresh()
 
         // Reader View and its text settings, Translate's question, on a real article (needs the internet).
         val ui = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!

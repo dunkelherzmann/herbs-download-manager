@@ -49,8 +49,8 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 | `prompts.png` | A page's drop-down list, a confirm box, a site's sign-in box, Android's file picker |
 | `prompts-more.png` | A video in full screen, “Open in Maps?”, “Save password for …?” (Not Now the default), a site asking for the location |
 | `new-tab.png` | The new tab page (Favorites, Most visited), suggestions while typing, pull to reload |
-| `settings-browser.png` | Settings ▸ Browser, Sign-ins with passwords, Site permissions, Delete Browsing Data |
-| `settings-browser-more.png` | Search engine, unlocking Sign-ins, Edit Sign-in, Text size's slider |
+| `settings-browser.png` | Settings ▸ Browser, Passwords (the phone's password manager), Site permissions, Delete Browsing Data |
+| `settings-browser-more.png` | Search engine, Text size's slider (its Sign-ins pictures predate their removal, 2026-12-08) |
 | `bar-tooltips.png` | Long-press tooltips of the button row's ‹ › Downloads ☰, and of ⟳ and the shield |
 | `browse-more.png` | HTTPS-Only Mode's “Secure site not available”, creating the Administrator Password at the first saved password, a link no app opens |
 | `share.png` | Herb's DM in Android's Sharesheet, and the shared page opening in a new tab of Herb's DM |
@@ -106,7 +106,7 @@ Every picture comes light and dark: `NAME.png` and `NAME-dark.png` (the Download
 - The in-app browser's layout (his ask), with the desktop extension's list and uBlock Origin's count and per-site switch.
 - Undo after Delete, the room under the list's end, and the Mirrors tab's Remove.
 - Each browser tab keeping its own Found on this page list and count, shown in its row in Tabs, and Leave ending every incognito tab at once.
-- Downloads in Edge's middle slot, Found on this page floating over the bars, one strip for a tab's mode, and one Sign-ins store for pages and downloads.
+- Downloads in Edge's middle slot, Found on this page floating over the bars, one strip for a tab's mode, and no password store of the app's own: the phone's password manager for pages and downloads.
 
 Nothing was copied: no other app's icons, text, colours or control shapes. The study's evidence is kept in
 `.investigation/` (untracked).

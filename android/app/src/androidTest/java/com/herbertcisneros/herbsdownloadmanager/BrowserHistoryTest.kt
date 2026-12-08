@@ -158,7 +158,7 @@ class BrowserHistoryTest : Base() {
 
         menu("History")
         rule.onNodeWithText("Clear history…").performClick()
-        waitFor("Takes visited pages out of History. Favorites, downloads and site logins stay.")
+        waitFor("Takes visited pages out of History. Favorites and downloads stay.")
         rule.onNode(hasText("Last hour") and hasText("2 pages") and hasClickAction()).assertExists()
         rule.onNode(hasText("Everything") and hasText("$total pages") and hasClickAction()).assertExists()
         // Cancel is the default and changes nothing.

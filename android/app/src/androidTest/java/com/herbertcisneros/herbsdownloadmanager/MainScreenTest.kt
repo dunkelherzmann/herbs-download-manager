@@ -357,21 +357,15 @@ class MainScreenTest : Base() {
     @Test fun atTheLargestTextAnEmptyScreensTextCanBeReadToItsEnd() {
         fontScale(2f) {
             narrowPhone {
-                // Downloads' own empty screen, and Site Logins' with a heading that wraps: centred, as its text.
+                // Downloads' own empty screen: centred, as its text.
                 rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo().let(::assertWhole)
                 assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No downloads yet", useUnmergedTree = true)).layoutInput.style.textAlign)
-                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("No site logins yet")
-                val text = rule.onNodeWithTag("empty-text", useUnmergedTree = true)
-                text.performScrollTo()
-                assertWhole(text)
-                assertEquals(androidx.compose.ui.text.style.TextAlign.Center, layoutOf(rule.onNodeWithText("No site logins yet", useUnmergedTree = true)).layoutInput.style.textAlign)
             }
         }
     }
 
-    /** At the largest text, in Spanish, History's search hint and Site Logins' commands are whole. */
-    @Test fun atTheLargestTextHistorysHintAndSignInsCommandsAreWholeInSpanish() {
+    /** At the largest text, in Spanish, History's search hint is whole. */
+    @Test fun atTheLargestTextHistorysHintIsWholeInSpanish() {
         model.places.visit("https://example.com/", "Example Domain")
         fontScale(2f) {
             try {
@@ -380,12 +374,6 @@ class MainScreenTest : Base() {
                 rule.searchField()
                 waitFor("Buscar en el historial")
                 assertWhole(rule.onNodeWithText("Buscar en el historial", useUnmergedTree = true))
-                androidx.test.espresso.Espresso.closeSoftKeyboard()
-                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Crear contraseña")
-                val word = rule.onNodeWithText("Crear contraseña", useUnmergedTree = true)
-                assertWhole(word)
-                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Crear contraseña".length)
             } finally {
                 onMain { Words.pick(ctx, model.dataDir.path, null) }
             }
@@ -511,72 +499,6 @@ class MainScreenTest : Base() {
             val below = name.fetchSemanticsNode().boundsInRoot
             assertTrue("\"Nothing here\" $above ends above the filter's name $below", above.bottom <= below.top)
         }
-    }
-
-    /** At the largest text on a narrow phone, the locked Site Logins explanation is whole. */
-    @Test fun atTheLargestTextTheLockedSignInsExplanationIsWhole() {
-        model.core.createAdminPassword("correct horse")
-        model.core.lockSignIns()
-        fontScale(2f) {
-            narrowPhone {
-                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Saved site logins are locked")
-                assertWhole(rule.onNodeWithText("Saved site logins are locked", substring = true, useUnmergedTree = true))
-            }
-        }
-    }
-
-    /** At the largest text in a short window the locked explanation scrolls with the sign-ins, which stay in reach. */
-    @Test fun atTheLargestTextALockedSignInIsStillInReachInAShortWindow() {
-        model.core.createAdminPassword("correct horse")
-        model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("example.com", "someone", "secret", "", ""))
-        model.core.lockSignIns()
-        fontScale(2f) {
-            // A window as short as half a split screen.
-            fun size(args: String, tall: (Int) -> Boolean) {
-                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm size $args").close()
-                waitUntil { tall(ctx.resources.configuration.screenHeightDp) }
-                Thread.sleep(2000)
-                rule.waitForIdle()
-            }
-            try {
-                size("1080x1300") { it < 520 }
-                go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Saved site logins are locked")
-                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasContentDescription("Edit example.com"))
-                // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
-                val delete = rule.onNodeWithContentDescription("Edit example.com").fetchSemanticsNode()
-                assertTrue("Delete is out of reach: ${delete.boundsInRoot} of ${delete.size}", delete.boundsInRoot.height >= delete.size.height - 1)
-            } finally {
-                size("reset") { it > 700 }
-            }
-        }
-    }
-
-    /** Locking with a long list open shows the explanation at the top, not scrolled out of sight above the first row. */
-    @Test fun lockingALongListOfSignInsShowsTheExplanation() {
-        model.core.createAdminPassword("correct horse")
-        for (n in 10..30) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("site$n.example.com", "someone", "secret", "", ""))
-        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-        waitFor("site10.example.com")
-        rule.onNodeWithText("Lock").performClick()
-        waitFor("locked")
-        rule.waitForIdle()
-        rule.onNodeWithText("Saved site logins are locked", substring = true, useUnmergedTree = true).assertIsDisplayed().let(::assertWhole)
-    }
-
-    /** A new window (the phone turned) keeps the place in a long list of sign-ins. */
-    @Test fun aNewWindowKeepsThePlaceInTheSignIns() {
-        model.core.createAdminPassword("correct horse")
-        for (n in 10..30) model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("site$n.example.com", "someone", "secret", "", ""))
-        go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-        waitFor("site10.example.com")
-        rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("site30.example.com"))
-        recreate()
-        // A row from the middle of the last screenful: a new list at the top doesn't reach it. (The very last row
-        // may come back a few pixels under the list's end.)
-        waitFor("site25.example.com")
-        rule.onNodeWithText("site25.example.com").assertIsDisplayed()
     }
 
     /** A command's word: whole, as large as the phone's text asks, on two lines at most and never broken inside a word. */

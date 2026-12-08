@@ -124,7 +124,6 @@ fun NavigateUp(ui: Ui) {
 private fun screenName(s: Screen): String = when (s) {
     Screen.Main -> t("main.downloads")
     Screen.Settings -> t("settings.title")
-    Screen.SignIns -> t("settings.signIns")
     Screen.Language -> t("languages.title")
     Screen.SitePermissions -> t("settings.sitePermissions")
     Screen.Trash -> t("trash.title")

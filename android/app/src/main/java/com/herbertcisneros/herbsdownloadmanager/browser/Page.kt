@@ -515,7 +515,7 @@ class Page(val context: Context, val hidden: Boolean = false, val incognito: Boo
             val cookies = Gecko.cookiesFor(link, incognito)
             Browser.onDownload?.invoke(
                 NewRequest(link, name, size, referer = page.ifEmpty { null }, cookies = cookies, userAgent = userAgent,
-                           from = Uri.parse(page).host ?: Uri.parse(link).host)
+                           from = Uri.parse(page).host ?: Uri.parse(link).host, incognito = incognito)
             )
         }
     }

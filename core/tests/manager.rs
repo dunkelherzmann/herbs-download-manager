@@ -1056,7 +1056,6 @@ fn a_link_that_needs_a_login_waits_for_one_then_finishes() {
     assert_eq!(row.needs_login.as_deref(), Some("127.0.0.1"), "{:?}", row.status);
     assert_eq!(m.waiting_for_login("127.0.0.1"), vec![id]);
 
-    m.vault().use_plain_text().unwrap();
     let sign_in = SignIn {
         site: "127.0.0.1".into(),
         user: "herb".into(),
@@ -1064,11 +1063,15 @@ fn a_link_that_needs_a_login_waits_for_one_then_finishes() {
         cookies: "s=1".into(),
         referer: "https://example.com/page".into(),
     };
-    m.vault().save_sign_in(sign_in).unwrap();
+    m.vault().remember_for_session(sign_in);
     m.resume(&m.waiting_for_login("127.0.0.1"));
     wait(&m, id, |s| *s == Status::Finished);
     assert_eq!(std::fs::read(m.rows()[0].path.clone().unwrap()).unwrap(), data);
     assert!(m.rows()[0].needs_login.is_none());
+    assert!(m.quit(Duration::from_secs(5)));
+    assert!(!dir.join("sign-ins.json").exists(), "the sign-in was written to disk");
+    let again = Manager::open(&dir).unwrap();
+    assert_eq!(again.vault().for_host("127.0.0.1"), hd_core::vault::Lookup::None, "kept only until the app quits");
 }
 
 #[test]

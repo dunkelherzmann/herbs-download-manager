@@ -3,6 +3,7 @@ package com.herbertcisneros.herbsdownloadmanager.browser
 import android.content.Context
 import android.util.Log
 import com.herbertcisneros.herbsdownloadmanager.AppModel
+import com.herbertcisneros.herbsdownloadmanager.SiteCookies
 import com.herbertcisneros.herbsdownloadmanager.t
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -194,6 +195,7 @@ object Gecko {
                         val model = AppModel.get(appContext)
                         val request = (message as? JSONObject)?.optString("json") ?: message.toString()
                         val text = model.core.browserMessage(request, model.saveFolder())
+                        if (sender.session?.settings?.usePrivateMode != true) keepCookies(model, request)
                         if (text.startsWith("{\"ok\":false")) Log.w(TAG, "the extension's request was refused: ${text.take(300)}")
                         model.refresh()
                         added(model, request, text)
@@ -209,6 +211,14 @@ object Gecko {
             }
             return result
         }
+    }
+
+    /** A normal page's add, scan or feed brings its cookies for downloads: kept between sessions ([SiteCookies]). */
+    private fun keepCookies(model: AppModel, request: String) = runCatching {
+        val r = JSONObject(request)
+        if (r.optString("command") !in setOf("add", "scan", "feed")) return@runCatching
+        val urls = r.optJSONArray("urls") ?: return@runCatching
+        SiteCookies.keep(model, (0 until urls.length()).map { urls.getString(it) }, r.optString("cookies"), r.optString("referer"))
     }
 
     /**
