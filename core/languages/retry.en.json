@@ -1,4 +1,5 @@
 {
   "retry.queueDone": "Queue done · {failed} failed, {toRetry} to retry · retry {n} of {of} in {time}",
-  "retry.status": "Failed · retry {n} of {of} in {time}"
+  "retry.status": "Failed · retry {n} of {of} in {time}",
+  "retry.statusHover": "{status}. Retry {n} of {of} starts in {time}, when the queue's failed downloads go back in it"
 }

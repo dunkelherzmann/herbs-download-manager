@@ -160,6 +160,10 @@ mod mac {
             fn about(&self, _: &AnyObject) {
                 crate::desktop::ask(crate::desktop::Asked::About);
             }
+            #[unsafe(method(hdmCheckForUpdates:))]
+            fn check_for_updates(&self, _: &AnyObject) {
+                crate::desktop::ask(crate::desktop::Asked::CheckForUpdates);
+            }
             #[unsafe(method(hdmSettings:))]
             fn settings(&self, _: &AnyObject) {
                 crate::desktop::ask(crate::desktop::Asked::Settings);
@@ -172,7 +176,7 @@ mod mac {
     );
 
     /// The menu bar's app menu as the spec has it (winit's own says the program's file name and has no Settings):
-    /// Herb's DM ▸ About Herb's Download Manager · Settings… ⌘, · Hide Herb's DM ⌘H · Hide Others ⌥⌘H · Show All ·
+    /// Herb's DM ▸ About Herb's Download Manager · Check for Updates… · Settings… ⌘, · Hide Herb's DM ⌘H · Hide Others ⌥⌘H · Show All ·
     /// Quit Herb's DM ⌘Q. Quit asks first while downloads run, as ☰'s does.
     pub fn app_menu() {
         use crate::text::main_window as t;
@@ -190,6 +194,8 @@ mod mac {
         };
         let cmd = NSEventModifierFlags::Command;
         add(t::ABOUT, sel!(hdmAbout:), "", NSEventModifierFlags::empty(), true);
+        // Where Sparkle apps put it (design/desktop/pelican-features P9).
+        add(t::CHECK_FOR_UPDATES, sel!(hdmCheckForUpdates:), "", NSEventModifierFlags::empty(), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         add(t::SETTINGS_MENU, sel!(hdmSettings:), ",", cmd, true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));

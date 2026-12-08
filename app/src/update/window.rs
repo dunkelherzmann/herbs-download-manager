@@ -129,6 +129,12 @@ impl Updater {
         self.later.as_ref().map(|r| r.version.as_str())
     }
 
+    /// Later: the window closes and the footer keeps the offer until the app quits.
+    pub fn put_off(&mut self, release: Release) {
+        self.state = State::Closed;
+        self.later = Some(release);
+    }
+
     /// The footer's Update…: the offer again.
     pub fn reopen(&mut self) {
         if let Some(release) = self.later.take() {
@@ -323,9 +329,9 @@ impl Updater {
             }
             State::Available(release) => match offer(ui, &release, &self.current, &self.install, false) {
                 Some(Choice::Skip) => store.set_updates(hd_core::settings::Updates { skipped: Some(release.version.clone()), ..store.updates() }),
-                Some(Choice::Later) => self.later = Some(release),
+                Some(Choice::Later) => self.put_off(release),
                 Some(Choice::Update) => self.update(&ctx, store, release, false),
-                None if esc => self.later = Some(release),
+                None if esc => self.put_off(release),
                 None => self.state = State::Available(release),
             },
             State::AskPause(release) => {
