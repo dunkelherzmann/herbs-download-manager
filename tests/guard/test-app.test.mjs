@@ -29,7 +29,9 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
     const app = join(dir, 'android/app');
     mkdirSync(join(dir, 'android/scripts'), { recursive: true });
     copyFileSync(join(ROOT, 'android/scripts/test-app.sh'), join(dir, 'android/scripts/test-app.sh'));
-    writeFileSync(join(dir, 'android/scripts/env.sh'), 'hdm_device() { :; }; hdm_on_phone() { false; } # no SDK here\n');
+    // No SDK here: env.sh is cut down to its hdm_on_phone line, taken from the real one.
+    const onPhone = readFileSync(join(ROOT, 'android/scripts/env.sh'), 'utf8').split('\n').find((l) => l.startsWith('hdm_on_phone()'));
+    writeFileSync(join(dir, 'android/scripts/env.sh'), `hdm_device() { :; }\n${onPhone}\n`);
     writeFileSync(join(dir, 'android/scripts/emulator.sh'), ': # the emulator is up\n');
     exe(join(dir, 'scripts/version.sh'), 'echo 0.1.600');
     // Like the real one it keeps serving until the run kills it; `mock` stands in for one that can't start.
