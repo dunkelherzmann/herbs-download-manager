@@ -643,6 +643,28 @@ mod tests {
     }
 
     #[test]
+    fn a_torrent_gets_a_folder_of_its_own_only_with_several_files_or_folders() {
+        let details = |paths: &[&[&str]]| Details {
+            name: "TEST show".into(),
+            hash: String::new(),
+            files: paths
+                .iter()
+                .enumerate()
+                .map(|(index, p)| File { index, path: p.iter().map(|s| s.to_string()).collect(), size: 1 })
+                .collect(),
+            pieces: 1,
+            piece_size: 16_384,
+            trackers: Vec::new(),
+            torrent: Vec::new(),
+            peers: Vec::new(),
+        };
+        let folder = Path::new("downloads");
+        assert_eq!(details(&[&["a.mkv"]]).folder_in(folder), folder);
+        assert_eq!(details(&[&["Sub", "a.mkv"]]).folder_in(folder), folder.join("TEST show"));
+        assert_eq!(details(&[&["a.mkv"], &["b.srt"]]).folder_in(folder), folder.join("TEST show"));
+    }
+
+    #[test]
     fn a_magnet_link_names_its_own_peers() {
         let s = Source::from_text_or_bytes(b"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&x.pe=127.0.0.1:6881".to_vec());
         assert!(matches!(s, Source::Magnet(_)));
