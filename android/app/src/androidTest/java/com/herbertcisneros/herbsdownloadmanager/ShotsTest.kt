@@ -247,6 +247,20 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 trash()
                 shot("$lang-trash-long-names-normal")
+                if (lang == "en") {
+                    // Select all's tooltip, then Deselect all's once every file is picked (each let go by a tap on
+                    // the title), and back to none picked.
+                    fun trashTip(name: String, label: String) {
+                        rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+                        shot("tip-$name", wait = 300, controls = false)
+                        rule.onAllNodesWithText("Trash").onFirst().performClick()
+                        waitUntil { !rule.exists(":") }
+                    }
+                    trashTip("trash-select-all", "Select all")
+                    rule.onNodeWithContentDescription("Select all").performClick()
+                    trashTip("trash-deselect-all", "Deselect all")
+                    rule.onNodeWithContentDescription("Deselect all").performClick()
+                }
                 fontScale(2f) { shot("$lang-trash-long-names-large") }
             }
         } finally {

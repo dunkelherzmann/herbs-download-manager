@@ -541,6 +541,8 @@
   "trash.files.other": "{n} files",
   "trash.title": "Trash",
   "trash.restore": "Restore",
+  "trash.selectAllTip": "Select all: select every file in the trash",
+  "trash.deselectAllTip": "Deselect all: unselect every file in the trash",
   "trash.deleteForever": "Delete permanently",
   "trash.empty": "Empty trash",
   "trash.justNow": "just now",

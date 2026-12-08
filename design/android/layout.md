@@ -310,7 +310,7 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
 
 Herb's DM's own Trash (decision 2), from ☰ ▸ Trash: a tab [99].
 
-- **Title row:** "Trash" over "3 files · 4.1 GB".
+- **Title row:** "Trash" over "3 files · 4.1 GB", and at its right end **Select All**, which reads **Deselect All** once every file is picked (as Downloads' selection mode).
 - **Over the button row** [104]: Restore · Delete Forever · Empty Trash. Restore and Delete Forever act on the picked files and are dimmed until one is picked.
 - **Rows:** the file's icon (a tick once picked), its name, then size · the folder it came from · when it was deleted. Tap a row to pick it.
 - Under the list: "Files stay here until you delete them forever or empty the Trash. Restore puts a file back in its folder and its download back in the list."
