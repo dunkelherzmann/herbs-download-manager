@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material3.Button
@@ -125,7 +125,7 @@ fun LanguageScreen(ui: Ui) {
                     supportingContent = { Text(line) },
                     leadingContent = { RadioButton(selected = chosen, onClick = null) },
                     trailingContent = info?.takeIf { it.imported }?.let { lang ->
-                        { TipButton(Icons.Outlined.Delete, t("languages.remove.tip", "language" to lang.name), t("languages.remove.tip", "language" to lang.name)) { remove = lang } }
+                        { TipButton(Icons.Outlined.DeleteForever, t("languages.remove.tip", "language" to lang.name), t("languages.remove.tip", "language" to lang.name)) { remove = lang } }
                     },
                     modifier = Modifier.testTag("language:${code ?: "system"}")
                         .selectable(selected = chosen, role = Role.RadioButton) { pick(code) },
