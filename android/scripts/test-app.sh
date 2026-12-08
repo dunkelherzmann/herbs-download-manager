@@ -18,7 +18,9 @@ if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
 fi
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
-sh ../scripts/emulator.sh >/dev/null
+# The emulator, unless HDM_DEVICE names a phone; emulator.sh runs in a shell of its own, so hdm_device finds its serial.
+[ -n "${HDM_DEVICE:-}" ] || sh ../scripts/emulator.sh >/dev/null
+hdm_device
 # The older lock stays while copies of this script from before slot.py may still run in other worktrees.
 lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-emulator.lock"
 until mkdir "$lock" 2>/dev/null; do

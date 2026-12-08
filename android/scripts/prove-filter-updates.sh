@@ -8,6 +8,7 @@ if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
 fi
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
+hdm_device
 lock="$HOME/Library/Caches/hdm-test-emulator.lock"
 until mkdir "$lock" 2>/dev/null; do
     if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi

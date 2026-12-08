@@ -1,0 +1,96 @@
+// The Android scripts test on the test emulator (env.sh's HDM_AVD) and on no other device unless HDM_DEVICE names it.
+// On 2026-12-08 Herbert plugged his Pixel into the Mac: plain adb refuses when two devices are attached, and with the
+// emulator stopped it would have run the tests on his phone. A stand-in adb lists the devices: no emulator or phone
+// is needed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const skip = process.platform === 'win32';
+const EMULATOR = 'emulator-5554';
+const PIXEL = '61050DLCR002GC';
+
+function exe(path, body) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+  chmodSync(path, 0o755);
+}
+
+// A scratch tree with the real env.sh (and `script`, when given) and an adb that lists `devices`, says the emulator
+// is hdm-test, and notes every call. Runs `cmd` in sh from the tree's root.
+function run(devices, cmd, { env: extra = {}, script } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'android-device-'));
+  try {
+    mkdirSync(join(dir, 'android/scripts'), { recursive: true });
+    copyFileSync(join(ROOT, 'android/scripts/env.sh'), join(dir, 'android/scripts/env.sh'));
+    if (script) copyFileSync(join(ROOT, 'android/scripts', script), join(dir, 'android/scripts', script));
+    const bin = join(dir, 'bin');
+    const calls = join(dir, 'adb-calls');
+    exe(join(bin, 'uname'), `[ "$1" = -s ] && echo Darwin || echo arm64`);
+    exe(join(bin, 'adb'), [
+      `echo "$ANDROID_SERIAL|$*" >> '${calls}'`,
+      `case "$*" in`,
+      `  devices) echo 'List of devices attached'; ${devices.map((d) => `printf '%s\\tdevice\\n' ${d};`).join(' ')} ;;`,
+      `  "-s emulator-"*" emu avd name") echo hdm-test; echo OK ;;`,
+      `esac`,
+    ].join('\n'));
+    exe(join(bin, 'cargo'), 'echo cargo ran >&2; exit 1');
+    const env = { HOME: join(dir, 'home'), PATH: `${bin}:/usr/bin:/bin`, ...extra };
+    const r = spawnSync('sh', ['-c', cmd], { cwd: dir, env, encoding: 'utf8', timeout: 30000 });
+    return { status: r.status, out: r.stdout.trim(), err: r.stderr, adb: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const pick = (devices, env) => run(devices, '. android/scripts/env.sh; hdm_device; echo "$ANDROID_SERIAL"', { env });
+
+test('with the emulator and a phone attached, the emulator is the device', { skip }, () => {
+  const r = pick([PIXEL, EMULATOR]);
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, EMULATOR);
+});
+
+test('with only a phone attached and no HDM_DEVICE, nothing runs on it: the script stops and says why', { skip }, () => {
+  const r = pick([PIXEL]);
+  assert.equal(r.status, 2, r.out + r.err);
+  assert.equal(r.out, '');
+  assert.match(r.err, /test emulator hdm-test isn't running: start it with android\/scripts\/emulator\.sh, or set HDM_DEVICE=phone/);
+  // Only the listing and the emulator check, never a command sent to the phone.
+  assert.doesNotMatch(r.adb, /shell|push|install/);
+});
+
+test('HDM_DEVICE=phone takes the phone, even beside the emulator', { skip }, () => {
+  const r = pick([EMULATOR, PIXEL], { HDM_DEVICE: 'phone' });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, PIXEL);
+});
+
+test('HDM_DEVICE=phone with two phones attached stops and names them', { skip }, () => {
+  const r = pick([PIXEL, 'R5CT1234'], { HDM_DEVICE: 'phone' });
+  assert.equal(r.status, 2, r.out + r.err);
+  assert.match(r.err, /exactly one phone.*61050DLCR002GC R5CT1234/);
+});
+
+test('HDM_DEVICE=SERIAL takes that device', { skip }, () => {
+  const r = pick([PIXEL, EMULATOR], { HDM_DEVICE: 'R5CT1234' });
+  assert.equal(r.out, 'R5CT1234');
+});
+
+test('test-core.sh with only a phone attached stops before building or touching the phone', { skip }, () => {
+  const r = run([PIXEL], 'sh android/scripts/test-core.sh', { script: 'test-core.sh' });
+  assert.equal(r.status, 2, r.out + r.err);
+  assert.match(r.err, /hdm-test isn't running/);
+  assert.doesNotMatch(r.err, /cargo ran/);
+  assert.doesNotMatch(r.adb, /shell|push/);
+});
+
+test('emulator.sh never takes a phone for its emulator, whatever HDM_DEVICE or ANDROID_SERIAL says', { skip }, () => {
+  const src = readFileSync(join(ROOT, 'android/scripts/emulator.sh'), 'utf8');
+  const unset = src.indexOf('unset HDM_DEVICE ANDROID_SERIAL');
+  assert.ok(unset > 0 && unset < src.indexOf('. android/scripts/env.sh'), 'emulator.sh must unset both before sourcing env.sh');
+});
