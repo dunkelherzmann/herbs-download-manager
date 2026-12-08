@@ -229,14 +229,20 @@ fn download_pressed_while_the_link_is_checked_waits_for_the_answer() {
     let w = world("slow-page");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let link = format!("http://{}/video/1", listener.local_addr().unwrap());
+    // The server holds its answer until the test has checked the waiting window, not for a fixed time: a test thread
+    // starved under load once took longer than a fixed 1.5 s to reach the check and saw Add Links already open.
+    let answer = std::sync::Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+    let gate = answer.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
+            let gate = gate.clone();
             std::thread::spawn(move || {
                 use std::io::{Read, Write};
                 let mut buf = [0u8; 4096];
                 let _ = stream.read(&mut buf);
-                std::thread::sleep(Duration::from_millis(1500));
+                let (released, cond) = &*gate;
+                drop(cond.wait_while(released.lock().unwrap(), |released| !*released).unwrap());
                 let body = "<html><body>no files</body></html>";
                 let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             });
@@ -249,6 +255,8 @@ fn download_pressed_while_the_link_is_checked_waits_for_the_answer() {
     h.run_steps(2);
     assert!(w.manager.rows().is_empty(), "nothing is added before the server answers");
     assert_eq!(h.state().0.window_titles(), vec![text("desktop.add.newDownload")], "the window waits for the answer");
+    *answer.0.lock().unwrap() = true;
+    answer.1.notify_all();
     wait(&mut h, "the answer, then Add Links for the page", |m| m.window_titles().iter().any(|t| t.starts_with("Add ")));
     assert!(w.manager.rows().is_empty(), "the page itself is never downloaded");
 }
