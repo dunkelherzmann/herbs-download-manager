@@ -195,11 +195,12 @@ class Pic:
             self.r(cx - 6 * k, cy - 5 * k, 12 * k, 14 * k, stroke=col, rx=2, sw=1.8)
             self.l(cx - 9 * k, cy - 6 * k, cx + 9 * k, cy - 6 * k, col, 1.8, "round")
             self.l(cx - 3 * k, cy - 9 * k, cx + 3 * k, cy - 9 * k, col, 1.8, "round")
-        elif kind == "emptytrash":  # the can with nothing left in it: a sweep of three lines beside it
-            self.r(cx - 8 * k, cy - 5 * k, 11 * k, 14 * k, stroke=col, rx=2, sw=1.8)
-            self.l(cx - 10 * k, cy - 6 * k, cx + 5 * k, cy - 6 * k, col, 1.8, "round")
-            for i in range(3):
-                self.l(cx + 6 * k, cy + (i * 4 - 2) * k, cx + 10 * k, cy + (i * 4 - 2) * k, col, 1.6, "round")
+        elif kind == "emptytrash":  # Delete (Material's delete_forever, as built): the bin with an x in it
+            self.r(cx - 6 * k, cy - 5 * k, 12 * k, 14 * k, stroke=col, rx=2, sw=1.8)
+            self.l(cx - 9 * k, cy - 6 * k, cx + 9 * k, cy - 6 * k, col, 1.8, "round")
+            self.l(cx - 3 * k, cy - 9 * k, cx + 3 * k, cy - 9 * k, col, 1.8, "round")
+            self.l(cx - 3 * k, cy - 1 * k, cx + 3 * k, cy + 5 * k, col, 1.6, "round")
+            self.l(cx + 3 * k, cy - 1 * k, cx - 3 * k, cy + 5 * k, col, 1.6, "round")
         elif kind == "listremove":  # Remove (Material's playlist_remove): list lines with a small x at their foot
             self.l(cx - 10 * k, cy - 7 * k, cx + 8 * k, cy - 7 * k, col, 1.8, "round")
             self.l(cx - 10 * k, cy - 1 * k, cx + 8 * k, cy - 1 * k, col, 1.8, "round")
@@ -1479,7 +1480,7 @@ def language(c):
         p.t(X + 56, y + 29, lab, 15)
         for i, ln in enumerate(lines):
             p.t(X + 56, y + 48 + 18 * i, ln, 12.5, c["dim"])
-        if imported:   # Remove, which asks first: the bin with lines, as Delete (not Trash's plain bin)
+        if imported:   # Remove, which asks first: the bin with an x, as Delete (not Trash's plain bin)
             p.g("emptytrash", X + PW - 30, y + h / 2, c["text"], 0.9)
         y += h + 6
     y += 8
@@ -4257,7 +4258,7 @@ def big_commands(p, X, Y, cmds, f, fill=None, dim=()):
     y = top
     for r, hh in zip(rows, hs):
         for i, (ic, w) in enumerate(r):
-            cx = X + cw * i + cw / 2
+            cx = X + (PW - cw * len(r)) / 2 + cw * i + cw / 2   # a shorter last row is centred, as built
             col = c["off"] if w in dim else c["text"]
             p.g(ic, cx, y + 18, col, 0.85)
             for j, ln in enumerate(wrap(w, 11.5 * f, cw - 8)):

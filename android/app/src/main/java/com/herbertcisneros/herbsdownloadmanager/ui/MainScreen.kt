@@ -143,6 +143,7 @@ fun MainScreen(ui: Ui) {
     var focusSearch by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val selecting = ui.selection.isNotEmpty()
+    val thumbnailsOn by model.showThumbnails.collectAsState()
     val closeSearch = { search = ""; searchOpen = false; focusManager.clearFocus() }
     // Downloads removed meanwhile drop out of the selection.
     LaunchedEffect(rows) { ui.selection.retainAll(rows.map { it.id }.toSet()) }
@@ -182,11 +183,13 @@ fun MainScreen(ui: Ui) {
         foot = {
             if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }
         },
+        // The bottom row gives way to the commands (layout.md, selection.svg).
+        bottomRow = !selecting,
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
-            if (selecting) SelectAllRow(allShown, shown.any { it.id in ui.selection }, shown.isNotEmpty()) { ui.selectAllShown() }
+            if (selecting) SelectAllRow(allShown, shown.any { it.id in ui.selection }, shown.isNotEmpty(), wide = thumbnailsOn) { ui.selectAllShown() }
             VpnNote(ui)
             // "2 of 12 downloads hold “ubuntu”" under the rows (search.png).
             val result: (@Composable () -> Unit)? = if (searchOpen && search.isNotEmpty()) { {
@@ -532,7 +535,7 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
  * when every download shown is, and its word then reads Deselect all. The whole row is the target.
  */
 @Composable
-fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, onClick: () -> Unit) {
+fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, wide: Boolean = false, onClick: () -> Unit) {
     val word = if (all) t("main.deselectAll") else t("main.selectAll")
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -540,10 +543,14 @@ fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, onClick: () -> Unit)
             .padding(horizontal = 16.dp).testTag("select-all"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            when { all -> Icons.Filled.CheckCircle; some -> Icons.Filled.RemoveCircle; else -> Icons.Outlined.RadioButtonUnchecked },
-            contentDescription = null, tint = if (all || some) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // In the rows' own box column: with thumbnails on, a row's circle sits in a 40 dp square (Designer, H28).
+        val box = @Composable {
+            Icon(
+                when { all -> Icons.Filled.CheckCircle; some -> Icons.Filled.RemoveCircle; else -> Icons.Outlined.RadioButtonUnchecked },
+                contentDescription = null, tint = if (all || some) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (wide) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { box() } else box()
         Spacer(Modifier.width(16.dp))
         Text(word, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }

@@ -81,6 +81,8 @@ fun TabScaffold(
     foot: @Composable ColumnScope.() -> Unit = {},
     /** A field has the keyboard: the row goes under it, and a field over the row rides on it [32, 63]. */
     typing: Boolean = false,
+    /** The bottom row; off while selection mode's commands take its place. */
+    bottomRow: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -97,7 +99,7 @@ fun TabScaffold(
                     val keyboard by androidx.compose.runtime.remember(ime, density) {
                         androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 }
                     }
-                    if (!(typing && keyboard) && !ui.pushed) ButtonRow(ui)
+                    if (bottomRow && !(typing && keyboard) && !ui.pushed) ButtonRow(ui)
                 }
             }
         },

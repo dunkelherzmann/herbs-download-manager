@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.RestoreFromTrash
@@ -64,7 +64,8 @@ fun TrashScreen(ui: Ui) {
             if (items.isNotEmpty()) SelectAllRow(allPicked, picked.isNotEmpty(), true) {
                 if (allPicked) picked.clear() else picked.addAll(items.map { it.id }.filter { it !in picked })
             }
-            LazyColumn(Modifier.weight(1f, fill = false)) {
+            // The note scrolls with the files, as their last line: at large text a row is never cut off above it.
+            LazyColumn(Modifier.weight(1f)) {
                 items(items, key = { it.id.toLong() }) { item ->
                     val on = item.id in picked
                     Row(
@@ -75,7 +76,7 @@ fun TrashScreen(ui: Ui) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (on) Icons.Outlined.CheckCircle else Icons.AutoMirrored.Outlined.InsertDriveFile, null,
+                            if (on) Icons.Filled.CheckCircle else Icons.AutoMirrored.Outlined.InsertDriveFile, null,
                             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(16.dp))
@@ -83,16 +84,18 @@ fun TrashScreen(ui: Ui) {
                             FileName(item.name)
                             val at = item.deleted.toLong() * 1000
                             val ago = agoText(at)
-                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago), lines = if (largeText()) 2 else 1)
+                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago), lines = if (largeText()) 3 else 1)
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+                item {
+                    Text(
+                        t("trash.note"),
+                        Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Text(
-                t("trash.note"),
-                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
     ask?.let { (ids, all) ->

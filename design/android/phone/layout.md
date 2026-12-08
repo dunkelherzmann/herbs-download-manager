@@ -77,7 +77,7 @@ Top to bottom:
    row: the band of Search downloads and Browse (56 dp) is gone.
    - **Long press** (`row-menu.png`) [5]: the row is selected (selection mode, below) and its menu opens beside it:
      **Open file · Share file · Share link | Remove… · Move to trash… · Delete…** [32] (Remove… with the list and ✕,
-     Move to trash… the plain bin, Delete… the bin with lines; each asks first, `delete.png`). Closed with nothing
+     Move to trash… the plain bin, Delete… the bin with ✕; each asks first, `delete.png`). Closed with nothing
      chosen, the row stays selected.
    - **Show thumbnails** (`list-thumbnails.png`, Settings ▸ Files) [3, 12]: pictures, videos and songs show a small
      picture in place of the type's icon; off, the type's icon.
@@ -104,10 +104,10 @@ the keyboard opens under the list, the chips count what matches, "2 of 12 downlo
   all**. The whole row is the touch target. It acts on the downloads the chip shows (as before).
 - **The bottom row gives way** to the commands, icons over words, six slots (60 dp on a 360 dp phone): **Resume ·
   Pause · Remove · Trash · Delete · More** [32]: Remove (the list with ✕), Trash (the plain bin) and Delete (the bin
-  with lines) side by side, mildest first (his decision of 2026-12-08). One that doesn't apply is dimmed. A long press
+  with ✕) side by side, mildest first (his decision of 2026-12-08). One that doesn't apply is dimmed. A long press
   reaches it with the row's menu open (`row-menu.png`).
 - **More** opens the sheet with the rest of the context menu, **Share** now among it (second, after Open): Open ·
-  Share · Rename… · Move to… · Description… | Add mirror… · Connections ▸ · Restart | Copy link · Properties.
+  Share · Rename… · Move to… · Description… | Add mirror… · Connections ▸ (while it runs) · Restart | Copy link · Properties.
 
 ### Remove, Trash and Delete (`delete.png`, `delete-done.png`) [14, 32]
 Three commands (Herbert, 2026-12-08), each asking first. A question names the count ("1 download" for one); its
@@ -129,7 +129,7 @@ app's menu as text rows, ending at Exit.
   Add to favorites (Remove from favorites) · Find in page · Share · Desktop site | Reader view · Translate · Save as
   PDF · Print | Full screen (dimmed on a blank tab; `full-screen.png`).
 - **Text rows:** File ▸ · Tasks ▸ · Help ▸ | Trash · Settings · About Herb's Download Manager | **Exit**.
-- **Tasks ▸** (as approved, `main-menu.png`): Resume · Pause | Start queue · Stop queue | Stop all | Add mirror… ·
+- **Tasks ▸** (as approved, `main-menu.png`): Select all | Resume · Pause | Start queue · Stop queue | Stop all | Add mirror… ·
   Properties | Rename… · Move to… · Description… | **Remove ▸** · **Move to trash ▸** · **Delete ▸** [32], each
   holding Selected… | All finished… · All unfinished… · All missing files… · Entire list…; every item asks its
   command's question (`delete.png`; `main-menu.png` draws Remove ▸).
@@ -186,7 +186,7 @@ A **pushed screen** (was a tab), as File Manager+'s recycle bin (his decision 2)
 then the **Select all row** [31] under the title and over the files, as Downloads' selection (box empty, dash or
 ticked; **Select all**, **Deselect all** once every file is picked; no icon in the title row, 2026-12-08); rows with the size, the folder it came from and when; tap to pick; at the foot **Restore · Delete permanently · Empty
 trash**; Empty trash and Delete permanently ask, Cancel (filled, the default) left of the action. Glyphs: Restore the bin with an arrow up
-(Material's restore_from_trash; ↻ is Restart's), Delete permanently the bin with lines (as Delete everywhere), Empty trash its own (Material's delete_sweep: lines sweeping into a bin).
+(Material's restore_from_trash; ↻ is Restart's), Delete permanently the bin with ✕ (as Delete everywhere); a command left alone on its row is centred, Empty trash its own (Material's delete_sweep: lines sweeping into a bin).
 **Wording:** "the trash" in running text, lower case, as Files by Google writes it ("Move to trash", "2 moved to the
 trash"); "Trash" only as the screen's and the menu item's name.
 

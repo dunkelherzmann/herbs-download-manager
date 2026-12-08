@@ -239,6 +239,7 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 shot("$lang-long-names-normal")
                 fontScale(2f) { shot("$lang-long-names-large") }
+                selectionPictures(lang)
             }
             language(null)
             model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
@@ -262,6 +263,39 @@ class ShotsTest : Base() {
         } finally {
             language(null)
         }
+    }
+
+    /**
+     * Selection mode's six commands, Select all and the three questions in the list's language, at 100% and 200%; then
+     * a download's own screen at 200% (Designer, H28: the Spanish row was not pictured).
+     */
+    private fun selectionPictures(lang: String) {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        rule.onNodeWithText("ubuntu-24.04.2-desktop-amd64.iso").performTouchInput { longClick() }
+        rule.waitForIdle()
+        device.pressBack() // the long-press menu goes; the download stays selected
+        rule.waitForIdle()
+        shot("$lang-selection-normal")
+        fontScale(2f) { shot("$lang-selection-large") }
+        rule.onNodeWithTag("select-all").performClick()
+        shot("$lang-selection-all")
+        if (lang == "es") {
+            for ((word, name) in listOf("Quitar" to "remove", "Papelera" to "trash-question", "Eliminar" to "delete")) {
+                rule.onNode(hasText(word) and hasClickAction()).performClick()
+                shot("es-$name")
+                rule.onNode(hasText("Cancelar") and hasAnyAncestor(isDialog())).performClick()
+            }
+        }
+        device.pressBack() // out of selection mode
+        rule.waitForIdle()
+        val id = model.rows.value.first { it.name == "ubuntu-24.04.2-desktop-amd64.iso" }.id
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id))
+        }
+        rule.waitForIdle()
+        fontScale(2f) { shot("$lang-detail-large") }
+        device.pressBack()
+        rule.waitForIdle()
     }
 
     /** The other screens large text changes, and the changed rows at the normal size beside them
@@ -754,7 +788,7 @@ class ShotsTest : Base() {
         model.pause(listOf(id))
         model.rememberFolder(dl.path)
         waitUntil { !model.rows.value.first { it.id == id }.status.isRunning }
-        model.deleteNow(model.rows.value.filter { it.status.isFinished }.map { it.id }, true)
+        model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
         menu()
         rule.onNodeWithText("Trash").performClick()
         waitFor("small.bin")

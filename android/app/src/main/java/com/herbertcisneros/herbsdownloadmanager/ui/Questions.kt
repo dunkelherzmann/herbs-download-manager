@@ -44,13 +44,13 @@ fun Questions(ui: Ui, ask: Ask) {
         // Remove, Trash and Delete, each a command of its own that asks first (enhancements.md 2026-12-08, Herbert:
         // "clear (remove from list), trash (send to bin) and delete (delete permanently)", then "change clear to remove").
         is Ask.Remove -> Question(
-            tn("questions.removeDownloads", ask.ids.size), t("questions.removeText"), t("common.remove"), onDismiss = done,
+            tn("questions.removeDownloads", ask.ids.size), tn("questions.removeText", ask.ids.size), t("common.remove"), onDismiss = done,
         ) { done(); ui.dropAll(ask.ids) { model.delete(it, false) } }
         is Ask.Trash -> Question(
-            tn("questions.trashDownloads", ask.ids.size), t("questions.trashText"), t("main.moveToTrash"), onDismiss = done,
+            tn("questions.trashDownloads", ask.ids.size), tn("questions.trashText", ask.ids.size), t("main.moveToTrash"), onDismiss = done,
         ) { done(); ui.dropAll(ask.ids) { model.trash(it) } }
         is Ask.Delete -> Question(
-            tn("questions.deleteDownloadsForGood", ask.ids.size), t("questions.deleteText"), t("common.delete"), onDismiss = done,
+            tn("questions.deleteDownloadsForGood", ask.ids.size), tn("questions.deleteText", ask.ids.size), t("common.delete"), onDismiss = done,
         ) { done(); ui.dropAll(ask.ids) { model.deleteForGood(it) } }
         is Ask.PauseAnyway -> {
             val names = model.rows.value.filter { it.id in ask.ids && !it.resumable }.joinToString { "“${it.name}”" }

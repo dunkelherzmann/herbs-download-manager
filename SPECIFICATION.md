@@ -1574,7 +1574,8 @@ desktop's context menu (§4.1).
 ## 6. A download's screen
 
 A download's screen opens over the list with ← (§16), with §6's Info, Connections, Mirrors and Options, and
-Pause or Resume, Restart, Copy Link, Share and Delete over the button row.
+Pause or Resume, Restart, Share, Remove, Trash and Delete over the button row; Copy link is the button beside the
+link on Info.
 
 ## 7. Mirrors
 

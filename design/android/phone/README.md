@@ -71,6 +71,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   opens the field there); the status line drops "Queue running", which the queue button shows. **Browse lost its word**: the globe stands alone in the row, as every slot does, and its name
   (Browser) is its tooltip and TalkBack label. + stays filled in the middle (as Edge's +; a FAB at the bottom right,
   as ADM and FDM, would sit on the rows' Pause buttons).
+- (Rows 31 and 32 below supersede this list's long-press menu, Select all and Tasks.)
 - **Long press** `row-menu.png` (new): the row is selected and its menu opens (Open file, Share file, Share link, Move
   to trash, Delete…), as decided; closed with nothing chosen, it stays selected. `selection.png`'s first panel is
   captioned selection mode, pointing to this picture.
@@ -87,14 +88,14 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   in the trash, three in selection mode) and end above the gesture bar; numbers keep their units (no-break space).
 - **☰ ▸ Tasks** `main-menu.png`: **Move to trash ▸** (Selected · All finished · All unfinished · All missing files ·
   Entire list) above Delete ▸, as the approved `../layout.md` has it.
-- **Empty trash** has its own glyph (Material's delete_sweep), apart from Delete permanently's bin with lines.
+- **Empty trash** has its own glyph (Material's delete_sweep), apart from Delete permanently's bin with ✕.
 - **History** `history.png`: 🔍 Search history moves to History's top app bar, as on Downloads (Chrome's and
   Firefox's History keep their search there too); Clear history… stays alone at the foot.
 - **Notification** `notification.png`: the folded notification's bar is the accent blue, as he approved on 2026-12-02
   (`design/reviews.md`); the single download's bar keeps the bar of segments.
 - **Smaller fixes:** Exit's question is "Exit while downloads run?"; About shows "Version 0.2.N" with "core 0.2.N"
   under it, smaller and grey (as the app's AboutDialog); Full screen's ⤡ has its tooltip ("Leave full screen");
-  removing an imported language uses the bin with lines; the long-press menu sits on a row boundary.
+  removing an imported language uses the bin with ✕; the long-press menu sits on a row boundary.
 - **Round 5:** "address bar" everywhere (Chrome's and Edge's word); 🔍 dimmed on an empty Downloads, as on an empty
   History; the Spanish trash shows its hint; the full-screen tooltip points at its button; web pages without a video
   carry no copied "release video" block.
@@ -104,7 +105,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 - **Settings, Trash, History, Favorites, Language, Site logins, Site permissions, Add links, a download's screen**:
   **pushed screens with ← at the top**, no bottom row and no tab. Their own commands stay at the foot, in thumb reach.
   `home-tooltips.png` draws ←'s tooltip ("Navigate up", back to Downloads).
-- **A download's screen** `detail*.png`: **Trash** added beside **Delete**, which now has the bin with lines; the long
+- **A download's screen** `detail*.png`: **Trash** added beside **Delete**, which now has the bin with ✕; the long
   title ends in ….
 - **☰**: only on the two homes, still the last slot; its sheet unchanged but for **Exit** and the Full screen tile.
 - **Tabs** `tabs*`: PR #177's design kept whole; **Downloads has no row** (Chrome, Firefox, Edge list only
