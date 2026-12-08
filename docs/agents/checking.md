@@ -70,6 +70,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `DISK_MAX_LOCKS` (1) lock folders, this run's own counted, and removes the other locks' folders, least recently used
   first, while the disk is under `DISK_WARN_GB` (25, the Overlord's warn line) or short of `DISK_NEED_GB`. One folder
   per open branch's lock held 50 GB and left Linux 31 GB free (2026-12-08).
+  Every machine builds through sccache (`RUSTC_WRAPPER`) when it is installed there, so a cold build folder takes its
+  dependencies from the machine's shared compiler cache: `SCCACHE_GB_MAC` (30), `SCCACHE_GB_LINUX` (10) and
+  `SCCACHE_GB_WINDOWS` (20) keep each disk above the warn line, and each machine's log ends with `sccache:` lines
+  (requests, hits, misses, size). Install it with `cargo install sccache --locked --no-default-features`; without it a
+  machine builds as before (trial T25).
   Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),
   and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
   Merge only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which

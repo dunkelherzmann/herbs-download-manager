@@ -251,6 +251,17 @@ DISK_NEED_GB=20
 # line (DISK_WARN_GB): one folder per open branch's lock held 50 GB on Linux, down to 31 GB free (2026-12-08).
 DISK_WARN_GB=25
 DISK_MAX_LOCKS=1
+# Every machine builds through sccache (RUSTC_WRAPPER) when it is installed there (trial T25, 2026-12-08): a cold build
+# folder (a new Cargo.lock's, or one the disk cap removed whole: one gui-tier build is 27-34 GB on Linux, over
+# DISK_CAP_GB) takes its dependencies from the machine's shared compiler cache instead of compiling them again. Each
+# cache's size keeps its disk above the warn line beside the build folders (Linux: 233 GB, about 55 free with no build
+# folder; Windows about 110 free; the Mac 350). Each machine's log ends with the cache's lines (SCCACHE_STATS). Without
+# sccache a machine builds as before. The workspace's own crates build incrementally, which sccache doesn't cache.
+SCCACHE_GB_MAC=30
+SCCACHE_GB_LINUX=10
+SCCACHE_GB_WINDOWS=20
+SCCACHE_STATS='^(Compile requests|Cache hits|Cache misses|Cache size|Max cache size)'
+SCCACHE_FINDSTR='/c:"Compile requests" /c:"Cache hits" /c:"Cache misses" /c:"Cache size" /c:"Max cache size"'
 # A branch whose Cargo.lock differs from main's builds in a folder of its own, hdm-check-target-<lock>: switching the
 # shared folder between lock files recompiled most crates each time, so the branch with new crates and the runs on either
 # side of it took 385-399 s on Linux against about 225 (2026-12-08). worker-disk.py removes a lock's folder once no
@@ -286,8 +297,8 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted linux; then reuse linux; elif l
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && (git worktree unlock /tmp/$DIR 2>/dev/null || true) && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
     && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/$TARGET --cap-gb $DISK_CAP_GB --locks \$HOME/.cache/hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
-    && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/$TARGET && $CARGO_RUN" \
-    "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
+    && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/$TARGET && if command -v sccache >/dev/null; then export RUSTC_WRAPPER=sccache SCCACHE_CACHE_SIZE=${SCCACHE_GB_LINUX}G; sccache --zero-stats >/dev/null; fi && $CARGO_RUN" \
+    "(\$HOME/.cargo/bin/sccache --show-stats 2>/dev/null | grep -E '$SCCACHE_STATS' | sed 's/^/sccache: /' || true); cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
     $ALONE --pictures /tmp/$DIR \
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
 fi
@@ -304,8 +315,8 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; el
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
     && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\$TARGET --cap-gb $DISK_CAP_GB --locks %USERPROFILE%\\.cache\\hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
-    && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $CARGO_RUN" \
-    "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
+    && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& (if exist %USERPROFILE%\\.cargo\\bin\\sccache.exe set RUSTC_WRAPPER=sccache)&& (if exist %USERPROFILE%\\.cargo\\bin\\sccache.exe set SCCACHE_CACHE_SIZE=${SCCACHE_GB_WINDOWS}G)&& (if exist %USERPROFILE%\\.cargo\\bin\\sccache.exe sccache --zero-stats >nul)&& $CARGO_RUN" \
+    "(%USERPROFILE%\\.cargo\\bin\\sccache --show-stats 2>nul | findstr /b $SCCACHE_FINDSTR)& cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
     & git worktree remove --force %TEMP%\\$DIR" \
     $ALONE --pictures "%TEMP%\\$DIR" \
@@ -325,7 +336,7 @@ if [ "$TIER" = gui ]; then
 elif [ "$TIER" = full ] || [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -E '^(THIRD-PARTY-NOTICES\.md|android/scripts/.*)$' \
     || printf '%s\n' "$CHANGED" | grep -v -E '^(android|docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
   if ! wanted mac; then reuse mac; else
-    (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
+    (cd "$ROOT" && in_slot mac 6 env SCCACHE_GB=$SCCACHE_GB_MAC SCCACHE_STATS="$SCCACHE_STATS" sh -c 'if command -v sccache >/dev/null; then export RUSTC_WRAPPER=sccache SCCACHE_CACHE_SIZE=${SCCACHE_GB}G; sccache --zero-stats >/dev/null; fi; app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1; s=$?; if command -v sccache >/dev/null; then sccache --show-stats | grep -E "$SCCACHE_STATS" | sed "s/^/sccache: /"; fi; exit $s') >"$LOGS/mac.log" 2>&1
     echo $? >"$LOGS/mac.status"
   fi
 else

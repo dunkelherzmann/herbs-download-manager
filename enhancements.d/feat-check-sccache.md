@@ -1,0 +1,4 @@
+- [ ] 2026-12-08 (Mac, Linux, Windows): **Checks build through a shared compiler cache.** The Overlord, with Herbert's approval (trial T25): scripts/check.sh builds through sccache on every machine where it is installed, so a cold build folder (a new Cargo.lock's, or one the disk cap removed) takes its dependencies from the cache, sized to keep each disk above the warn line; each machine's log shows the cache's hits.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
