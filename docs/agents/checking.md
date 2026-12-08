@@ -66,8 +66,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   low on MACHINE" unless `DISK_NEED_GB` (20) are free. It grew to 65 GB and filled Linux's disk twice (2026-12-06).
   A branch whose Cargo.lock differs from main's builds in `hdm-check-target-<lock>` instead, so it doesn't make the
   shared folder recompile for everyone (Linux runs around MB7's new crates took 385-399 s against about 225,
-  2026-12-08); `worker-disk.py --locks` removes a lock's folder once no branch on origin has that lock, and the other
-  locks' folders oldest first when the disk is short.
+  2026-12-08); `worker-disk.py --locks` removes a lock's folder once no branch on origin has that lock, keeps at most
+  `DISK_MAX_LOCKS` (1) lock folders, this run's own counted, and removes the other locks' folders, least recently used
+  first, while the disk is under `DISK_WARN_GB` (25, the Overlord's warn line) or short of `DISK_NEED_GB`. One folder
+  per open branch's lock held 50 GB and left Linux 31 GB free (2026-12-08).
   Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),
   and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
   Merge only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which

@@ -111,12 +111,58 @@ test("lock folders no branch uses go; when space is short the oldest others go b
     assert.ok(fs.existsSync(base + "-eeeeeeeeeeee"), "swept without a list of branches");
 }));
 
+test("--max-locks keeps only the most recently used lock folders, its own counted; the run marks its own as used", () => scratch((dir) => {
+    const base = path.join(dir, "hdm-check-target");
+    const hours = (h) => (Date.now() - h * 3600e3) / 1000;
+    const age = { "-aaaaaaaaaaaa": 1, "-bbbbbbbbbbbb": 9, "-cccccccccccc": 5, "-dddddddddddd": 3 };
+    for (const name of ["", ...Object.keys(age)]) file(path.join(base + name, "x"), 10);
+    for (const [name, h] of Object.entries(age)) fs.utimesSync(base + name, hours(h), hours(h));
+    const all = "aaaaaaaaaaaa,bbbbbbbbbbbb,cccccccccccc,dddddddddddd";
+    // main's build (the shared folder): one variant may stay, the one used last.
+    let r = run("--target", base, "--cap-gb", "25", "--locks", base, "--keep-locks", all, "--max-locks", "1", "--need-gb", "0");
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(["", "-aaaaaaaaaaaa", "-bbbbbbbbbbbb", "-cccccccccccc", "-dddddddddddd"].filter((n) => fs.existsSync(base + n)),
+        ["", "-aaaaaaaaaaaa"], r.stdout);
+    assert.match(r.stdout, /linux removed .*hdm-check-target-bbbbbbbbbbbb, over the 1 lock folders kept \(least recently used first\)/);
+    assert.ok(r.stdout.indexOf("bbbbbbbbbbbb") < r.stdout.indexOf("cccccccccccc") && r.stdout.indexOf("cccccccccccc") < r.stdout.indexOf("dddddddddddd"), r.stdout);
+    // A branch's build in a variant of its own: that one is the variant kept, and it is marked as used now.
+    file(path.join(base + "-eeeeeeeeeeee", "x"), 10);
+    fs.utimesSync(base + "-eeeeeeeeeeee", hours(20), hours(20));
+    r = run("--target", base + "-eeeeeeeeeeee", "--cap-gb", "25", "--locks", base, "--keep-locks", all + ",eeeeeeeeeeee", "--max-locks", "1", "--need-gb", "0");
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(base + "-eeeeeeeeeeee") && fs.existsSync(base) && !fs.existsSync(base + "-aaaaaaaaaaaa"), r.stdout);
+    assert.ok(fs.statSync(base + "-eeeeeeeeeeee").mtimeMs > Date.now() - 60e3, "its own folder wasn't marked as used");
+    // A branch's first run, its own folder not made yet: it still counts, so the other variant goes.
+    r = run("--target", base + "-ffffffffffff", "--cap-gb", "25", "--locks", base, "--keep-locks", "eeeeeeeeeeee,ffffffffffff", "--max-locks", "1", "--need-gb", "0");
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(base + "-eeeeeeeeeeee") && fs.existsSync(base), r.stdout);
+}));
+
+test("--warn-gb removes other lock folders, least recently used first, while the disk is under the warn line", () => scratch((dir) => {
+    const base = path.join(dir, "hdm-check-target");
+    const hours = (h) => (Date.now() - h * 3600e3) / 1000;
+    for (const [name, h] of [["", 30], ["-aaaaaaaaaaaa", 2], ["-bbbbbbbbbbbb", 7], ["-cccccccccccc", 4]]) {
+        file(path.join(base + name, "x"), 10);
+        fs.utimesSync(base + name, hours(h), hours(h));
+    }
+    // The warn line is never reached here, but the build itself still has room: every other variant goes, no failure.
+    const r = run("--target", base + "-aaaaaaaaaaaa", "--cap-gb", "25", "--locks", base,
+        "--keep-locks", "aaaaaaaaaaaa,bbbbbbbbbbbb,cccccccccccc", "--warn-gb", "1000000", "--need-gb", "0");
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(base + "-bbbbbbbbbbbb") && !fs.existsSync(base + "-cccccccccccc"), r.stdout);
+    assert.ok(fs.existsSync(base + "-aaaaaaaaaaaa") && fs.existsSync(base), "its own or the shared folder was removed");
+    assert.ok(r.stdout.indexOf("bbbbbbbbbbbb") < r.stdout.indexOf("cccccccccccc"), `not least recently used first: ${r.stdout}`);
+    assert.match(r.stdout, /under the 1e\+06 GB warn line/);
+}));
+
 test("check.sh caps the shared build folder and checks the free space on both workers before building", () => {
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /^DISK_CAP_GB=25$/m);
     assert.match(text, /^DISK_NEED_GB=20$/m);
-    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/\$TARGET --cap-gb \$DISK_CAP_GB --locks \\\$HOME\/\.cache\/hdm-check-target\$KEEP_LOCKS --need-gb \$DISK_NEED_GB \\\n    && export PATH=\\\$HOME\/\.cargo\/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME\/\.cache\/\$TARGET && /);
-    assert.match(text, /&& cd \/d %TEMP%\\\\\$DIR \\\n    && python scripts\\\\worker-disk\.py --machine \$WINDOWS_MACHINE --target %USERPROFILE%\\\\\.cache\\\\\$TARGET --cap-gb \$DISK_CAP_GB --locks %USERPROFILE%\\\\\.cache\\\\hdm-check-target\$KEEP_LOCKS --need-gb \$DISK_NEED_GB \\\n    && set PATH=.*set CARGO_TARGET_DIR=%USERPROFILE%\\\\\.cache\\\\\$TARGET&& /);
+    assert.match(text, /^DISK_WARN_GB=25$/m);
+    assert.match(text, /^DISK_MAX_LOCKS=1$/m);
+    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/\$TARGET --cap-gb \$DISK_CAP_GB --locks \\\$HOME\/\.cache\/hdm-check-target\$KEEP_LOCKS --max-locks \$DISK_MAX_LOCKS --warn-gb \$DISK_WARN_GB --need-gb \$DISK_NEED_GB \\\n    && export PATH=\\\$HOME\/\.cargo\/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME\/\.cache\/\$TARGET && /);
+    assert.match(text, /&& cd \/d %TEMP%\\\\\$DIR \\\n    && python scripts\\\\worker-disk\.py --machine \$WINDOWS_MACHINE --target %USERPROFILE%\\\\\.cache\\\\\$TARGET --cap-gb \$DISK_CAP_GB --locks %USERPROFILE%\\\\\.cache\\\\hdm-check-target\$KEEP_LOCKS --max-locks \$DISK_MAX_LOCKS --warn-gb \$DISK_WARN_GB --need-gb \$DISK_NEED_GB \\\n    && set PATH=.*set CARGO_TARGET_DIR=%USERPROFILE%\\\\\.cache\\\\\$TARGET&& /);
     // A branch whose Cargo.lock differs from main's builds in a folder of its own, named for its lock.
     assert.match(text, /^    TARGET=hdm-check-target-\$\{LOCK\}$/m);
     // A failed machine's summary names the cause.

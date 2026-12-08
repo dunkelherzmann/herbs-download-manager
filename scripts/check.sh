@@ -32,7 +32,8 @@
 # - Linux and Windows, through Master Control (mc-exec): the tier's cargo tests in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
 #   ~/.cache/hdm-check-target (hdm-check-target-<lock> for a branch whose Cargo.lock differs from main's). Before building, scripts/worker-disk.py removes that folder once it is over DISK_CAP_GB
-#   and stops the machine's check with "disk low on MACHINE" unless DISK_NEED_GB are free there.
+#   keeps at most DISK_MAX_LOCKS lock folders, removes more while the disk is under DISK_WARN_GB free, and stops the
+#   machine's check with "disk low on MACHINE" unless DISK_NEED_GB are free there.
 # - On every machine, after the tests: `cargo clippy --workspace --all-targets`. It fails only on clippy's deny-level
 #   lints (real bugs); warnings are left alone, so there is no `-D warnings`.
 # - First, without running anything: if the branch changed extension/, it must raise "version" in
@@ -245,6 +246,11 @@ esac
 # build starts cold; a build needs DISK_NEED_GB free beside it, or the machine's check fails naming the cause.
 DISK_CAP_GB=25
 DISK_NEED_GB=20
+# At most DISK_MAX_LOCKS hdm-check-target-<lock> folders stay on a worker, this run's own counted, the least recently
+# used going first; and other lock folders go, least recently used first, while the disk is under the Overlord's warn
+# line (DISK_WARN_GB): one folder per open branch's lock held 50 GB on Linux, down to 31 GB free (2026-12-08).
+DISK_WARN_GB=25
+DISK_MAX_LOCKS=1
 # A branch whose Cargo.lock differs from main's builds in a folder of its own, hdm-check-target-<lock>: switching the
 # shared folder between lock files recompiled most crates each time, so the branch with new crates and the runs on either
 # side of it took 385-399 s on Linux against about 225 (2026-12-08). worker-disk.py removes a lock's folder once no
@@ -279,7 +285,7 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted linux; then reuse linux; elif l
     && cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && (git worktree unlock /tmp/$DIR 2>/dev/null || true) && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
-    && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/$TARGET --cap-gb $DISK_CAP_GB --locks \$HOME/.cache/hdm-check-target$KEEP_LOCKS --need-gb $DISK_NEED_GB \
+    && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/$TARGET --cap-gb $DISK_CAP_GB --locks \$HOME/.cache/hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
     && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/$TARGET && $CARGO_RUN" \
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
     $ALONE --pictures /tmp/$DIR \
@@ -297,7 +303,7 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; el
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
-    && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\$TARGET --cap-gb $DISK_CAP_GB --locks %USERPROFILE%\\.cache\\hdm-check-target$KEEP_LOCKS --need-gb $DISK_NEED_GB \
+    && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\$TARGET --cap-gb $DISK_CAP_GB --locks %USERPROFILE%\\.cache\\hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
     && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $CARGO_RUN" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
