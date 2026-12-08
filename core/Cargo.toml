@@ -53,6 +53,15 @@ bzip2 = "0.6.1"
 ruzstd = "0.9.1"
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["xz", "std"] }
 
+# Torrents (Part I §19): librqbit, pinned because its API changes between versions (Apache-2.0,
+# THIRD-PARTY-NOTICES.md). None of its TLS features: reqwest's rustls comes from above, with our ring provider.
+# Its pieces' SHA-1 comes from aws-lc-rs ("sha1-ring" in its helper crates; the other choice is OpenSSL).
+librqbit = { version = "=9.1.0", default-features = false }
+librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+librqbit-sha1-wrapper = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+# The errors of librqbit's storage trait, which core/src/torrent/storage.rs implements.
+anyhow = "1"
+
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # Android has no system Trash for files: the app keeps its own Trash folder (core/src/trash.rs).
 trash = "5.3.0"
@@ -63,6 +72,8 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 # Win32_System_IO, Win32_System_Ioctl: sparse part files (core/src/transfer.rs).
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl"] }
+# The assembly aws-lc-sys (the torrents' SHA-1) ships already built, so a Windows build needs no NASM.
+aws-lc-sys = { version = "0.47", features = ["prebuilt-nasm"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

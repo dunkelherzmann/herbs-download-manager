@@ -869,6 +869,43 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
   kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
 
+## 19. Torrents
+
+The core's torrent engine, built on librqbit 9.1.0 (`core/src/torrent`, `docs/torrents-and-archives.md`). The windows
+that use it come with their own pieces of the work: `design/desktop/mdm-features/spec-proposal.md` §19 has their text
+until then.
+
+- **Adding.** A `magnet:` link or a `.torrent` file. A magnet link first gets the torrent's details from peers, up to
+  60 seconds ("No peer sent the torrent's details: try again later"); the peers it names itself (`x.pe`) are asked
+  first. The details are the torrent's name, info hash, files (padding files left out), size, pieces and trackers. Its
+  files show as a tree, folders first, each folder with the size of what's in it, and under it "12 of 14 files ·
+  3.8 GB" for the files chosen. A torrent with folders or several files gets a folder named after it.
+- **Choosing files.** Only the files chosen are written, also when chosen or unchosen while it runs. A piece shared by
+  a chosen file and one not chosen keeps the other file's part in the hidden `.hdparts` folder in the torrent's
+  folder, and that part moves into place when its file is chosen later. Progress and size count the chosen files only.
+- **Progress:** bytes and pieces it has, ↓ and ↑ speeds, the peers connected and how many sent something
+  ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"), and per peer its address, client and speeds.
+- **Checking.** Every piece is checked against the torrent's hash as it arrives. A torrent added again (after a
+  restart) checks the pieces already in its files and carries on from them.
+- **Sharing.** S25 (After a torrent finishes): Share until ratio 1.0 (the default: it stops once it has sent as much
+  as the size of its chosen files), Stop at once, or Share until stopped. S26: the upload speed limit (off by default).
+  S5 holds for torrents' downloading. S25, S26 and the listening port are kept in `settings.json` under `torrents`.
+- **Network.** DHT, peer exchange, local peer discovery, and HTTP and UDP trackers; TCP only (uTP is off). The
+  listening port is chosen at random (49152 to 65535) the first time and kept, and opened on the router with UPnP when
+  the router allows it. A SOCKS proxy carries outgoing peer connections and HTTP(S) trackers; UDP trackers, the DHT and
+  peers that reach out come in directly. An HTTP proxy carries the trackers only. Trackers' names are looked up by the
+  system (secure DNS can't be handed to librqbit), or by the proxy with `socks5h://`. Peers that take only encrypted
+  connections can't be reached yet. Neither how much of the torrent each peer has nor each tracker's status is
+  available from librqbit: the trackers are listed by address.
+- **Failures** name the cause: "The torrent file is damaged", and the disk's free space ("Not enough space in …"),
+  checked before it starts against what's left to download. A new torrent never writes over a file already in its
+  folder, chosen or not (it names the file and says it is already there), so the app asks about it first (§5.6); a torrent added again
+  after a restart, or sharing files already there, carries on from them; a file longer than the torrent says is never
+  its file. Every part of a file's path in a torrent is fitted like any file's name (§5.6), so no drive, stream or
+  device name in a torrent reaches the disk.
+- **Android:** HTTPS trackers fail until librqbit's fix for Android's certificate check (its #722) is in; DHT, UDP
+  and HTTP trackers work.
+
 ## 20. Unpacking archives
 
 The core unpacks a finished archive (`core/src/unpack`); the settings that turn it on (S27, S28), the row's texts and
@@ -1579,6 +1616,22 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 The queue's state is in Downloads' status line. The scheduler has the start and stop times and the days. §11.2's
 retries of failed downloads work as on the desktop.
+
+### 11.1 The scheduler starts on time
+
+- The start and stop times (Q1, Q2) set an exact alarm with Android (`AlarmManager.setExactAndAllowWhileIdle`), so
+  the queue starts and stops at its minute even when the app is closed or the phone is idle (Doze). When the alarm
+  goes off, the app starts its download service in the background, and the queue starts (or stops) as at the time on
+  the desktop. The next alarm is set each time the schedule changes, after each alarm, after the phone restarts, after
+  the app is updated, after the clock or time zone changes, and when Alarms & reminders is allowed.
+- Android lets an app set exact alarms only with the **Alarms & reminders** permission. While it isn't given and a
+  start or stop time is on, Settings ▸ Scheduler shows a row under the times: "Start on time: not allowed", with
+  **Allow…** opening Android's page for it. Without it, the app sets an inexact alarm, which Android may deliver up to
+  an hour late while the phone is idle, and Android may not let the app start downloading from the background then:
+  the queue starts the next time the app is opened. The row's hover text says so. The row is gone once it is allowed.
+- The Downloads status line says "Queue starts at 01:00" as today. When the time comes and the network is
+  missing or only mobile data while Only on Wi-Fi is on, the queue starts and its downloads wait, as when started by
+  hand.
 
 ## 12. No command line
 

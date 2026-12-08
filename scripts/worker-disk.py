@@ -2,16 +2,20 @@
 """Keeps a worker's disk from filling before scripts/check.sh or scripts/mutants.sh builds there.
 
     worker-disk.py --machine NAME --need-gb N [--on PATH]
-                   [--target DIR --cap-gb C]
+                   [--target DIR --cap-gb C [--locks BASE [--keep-locks A,B]]]
                    [--sweep DIR --prefix P [--keep A,B] [--dead C,D] [--stale-hours H]]
 
 In this order:
 - --target: a build folder over C GB is removed whole, so the next build starts cold. check.sh's shared
   CARGO_TARGET_DIR grew to 65 GB one branch after another and filled the Linux disk (2026-12-06).
+- --locks: check.sh builds a branch whose Cargo.lock differs from main's in BASE-<lock>, a folder of its own, since
+  switching the shared folder between lock files recompiled most crates each time (Linux runs of 385-399 s against
+  about 225, 2026-12-08). A BASE-<lock> folder whose lock no branch on origin has any more (--keep-locks, the Mac's
+  list) is removed; without --keep-locks none is.
 - --sweep: removes DIR's entries named P<name>, P<name>.out, .diff or .tmp that a mutants run left behind: at once
   for the names in --dead (their run on the Mac has gone), never for those in --keep (their run is going), and
   others once nothing in them has changed for H hours (24), as check.sh does with its own folders.
-- Then fails with "disk low on NAME" (exit 3) unless the disk holding --on (or --target, or the current folder) has
+- Then fails with "disk low on NAME" (exit 3) unless, after removing the other BASE-<lock> folders oldest first, the disk holding --on (or --target, or the current folder) has
   N GB free, so the run stops with the cause named and not with a build's "No space left on device".
 
 Links and Windows junctions are removed as links: removing through one would reach the folder it points at (a
@@ -19,6 +23,7 @@ worktree's skill junctions lead to the skills library). Python 3.8 or later, on 
 """
 import argparse
 import os
+import re
 import shutil
 import stat
 import sys
@@ -93,6 +98,23 @@ def remove(path):
     return failed + 1
 
 
+def lock_folders(base, target):
+    """[(lock, path)] of the BASE-<lock> folders beside BASE, its own (target) and BASE itself left out."""
+    if not base:
+        return []
+    base = base.rstrip("/\\")
+    parent, stem = os.path.dirname(base) or ".", os.path.basename(base) + "-"
+    own = os.path.normcase(os.path.abspath(target)) if target else None
+    out = []
+    for entry in sorted(os.listdir(parent)) if os.path.isdir(parent) else []:
+        lock = entry[len(stem):]
+        path = os.path.join(parent, entry)
+        if (entry.startswith(stem) and re.fullmatch(r"[0-9a-f]{7,40}", lock) and os.path.isdir(path)
+                and os.path.normcase(os.path.abspath(path)) != own):
+            out.append((lock, path))
+    return out
+
+
 def names(text):
     return {n for n in (text or "").split(",") if n}
 
@@ -108,6 +130,8 @@ def main():
     p.add_argument("--on")
     p.add_argument("--target")
     p.add_argument("--cap-gb", type=float)
+    p.add_argument("--locks")
+    p.add_argument("--keep-locks")
     p.add_argument("--sweep")
     p.add_argument("--prefix")
     p.add_argument("--keep")
@@ -125,6 +149,16 @@ def main():
             left = remove(a.target)
             print("worker-disk: %s removed %s (%s, over its %g GB cap)%s" % (
                 a.machine, a.target, gb(used), a.cap_gb, "; %d entries couldn't be removed" % left if left else ""))
+
+    locks = lock_folders(a.locks, a.target)
+    if a.keep_locks is not None:
+        keep = names(a.keep_locks)
+        for lock, path in list(locks):
+            if lock not in keep:
+                left = remove(path)
+                locks.remove((lock, path))
+                print("worker-disk: %s removed %s, no open branch's Cargo.lock%s" % (
+                    a.machine, path, "; %d entries couldn't be removed" % left if left else ""))
 
     if a.sweep and os.path.isdir(a.sweep):
         keep, dead = names(a.keep), names(a.dead)
@@ -148,6 +182,12 @@ def main():
     while not os.path.exists(on):
         on = os.path.dirname(os.path.abspath(on))
     free = shutil.disk_usage(on).free
+    for lock, path in sorted(locks, key=lambda lp: newest(lp[1])):
+        if free >= a.need_gb * GB:
+            break
+        remove(path)
+        print("worker-disk: %s removed %s, the oldest other lock folder, for room" % (a.machine, path))
+        free = shutil.disk_usage(on).free
     if free < a.need_gb * GB:
         print("disk low on %s: %s free on %s, a build here needs %g GB; free some space there" % (
             a.machine, gb(free), os.path.abspath(on), a.need_gb), file=sys.stderr)

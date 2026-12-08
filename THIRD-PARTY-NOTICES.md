@@ -1,8 +1,8 @@
 # Third-party code built into Herb's Download Manager
 
 The app is MIT-licensed ([LICENSE](LICENSE)). Some of what is built into it comes under licences of its own. This file
-covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the archive readers that
-unpack downloads (§20), the Inter font the Linux
+covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the torrent engine (§19), the
+archive readers that unpack downloads (§20), the Inter font the Linux
 and Windows apps draw their windows with, and the fonts egui builds into the Mac, Linux and Windows apps.
 
 ## Fraunhofer FDK AAC (AAC decoder)
@@ -120,6 +120,30 @@ amm-info@iis.fraunhofer.de
   (github.com/dunkelherzmann/herbs-download-manager), with the exact versions of both crates in `Cargo.lock`. To use a
   changed LAME, change or replace those crates' source and build the app again (`cargo build`; the README says how
   for each system), and the app links your LAME instead.
+
+## librqbit (torrents)
+
+- **What:** [librqbit](https://github.com/ikatson/rqbit) 9.1.0 by Igor Katson and its crates (librqbit-core,
+  -bencode, -buffers, -clone-to-owned, -dht, -dualstack-sockets, -lsd, -peer-protocol, -sha1-wrapper,
+  -tracker-comms, -upnp, -utp), the torrent engine (SPECIFICATION.md §19).
+- **Licence:** Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Its source is unchanged and published
+  on crates.io and GitHub; it carries no NOTICE file.
+
+## AWS-LC (SHA-1 for torrents)
+
+- **What:** [aws-lc-rs](https://github.com/aws/aws-lc-rs) 1.19.0 and aws-lc-sys 0.47.0, Amazon's AWS Libcrypto (a fork
+  of BoringSSL, itself a fork of OpenSSL), which librqbit uses to check torrent pieces (SHA-1).
+- **Licence:** ISC AND (Apache-2.0 OR ISC) for aws-lc-rs. aws-lc-sys combines Apache-2.0, ISC, MIT and BSD-3-Clause
+  parts; its `LICENSE` file, unchanged in its crates.io source, gives every part in full. The notices of the parts
+  built into the app:
+  - Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved. (Apache-2.0 OR ISC; s2n-bignum: Apache-2.0
+    OR ISC OR MIT-0)
+  - Copyright © 2014-2024 Google Inc. (BoringSSL; ISC, newer parts Apache-2.0)
+  - Copyright © 1998-2011 The OpenSSL Project. All rights reserved. (Apache-2.0), with the original SSLeay
+    copyright where OpenSSL-derived files carry it
+  - Copyright © 2015-2020 the fiat-crypto authors. (MIT)
+  - Copyright © 2017 - 2025, Stephan Mueller <smueller@chronox.de>. (Jitter Entropy; BSD-3-Clause, as Amazon elects)
+  - mlkem-native and mldsa-native (Apache-2.0 OR ISC OR MIT)
 
 ## Archive readers (unpacking)
 

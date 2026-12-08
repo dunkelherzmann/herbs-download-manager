@@ -1,0 +1,5 @@
+- [ ] **The torrent engine in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB7.* `core/src/torrent` runs torrents on librqbit 9.1.0 (SPECIFICATION.md Part I §19): adds a magnet link or a .torrent file after checking the disk has room, fetches a magnet's details (60 seconds, then "No peer sent the torrent's details: try again later"), lists the files as a tree, chooses files also while one runs (files not chosen are never written), pauses, resumes after a restart from the pieces it has, reports speeds, peers and progress, and shares after finishing as S25 and S26 set (ratio 1.0, stop at once, or until stopped), on a listening port chosen at random once and kept. Proven by `core/tests/torrent.rs` with two local sessions and no internet. Nothing shows in the apps until the torrent windows are built, so no box is ticked here.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

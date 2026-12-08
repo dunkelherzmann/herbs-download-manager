@@ -51,20 +51,22 @@ pub fn fit(folder: &Path, name: &str) -> String {
 /// name for two spellings of an accent ("é" as one letter or as "e" and its accent), as the Mac's does. Asked of a
 /// name the list holds, on every system: a disk that tells them apart loses only a number by it.
 pub fn same_place(a: &Path, b: &Path) -> bool {
+    place_key(a) == place_key(b)
+}
+
+/// A path as `same_place` compares it: two paths with one key name one place.
+pub fn place_key(p: &Path) -> Vec<String> {
     // Unicode's canonical caseless match: accents spelled one way, then the case folded, then spelled one way again.
     // Lower, upper, then lower, so letters with two lower-case forms ("σ" and "ς") and the capital sharp s match.
     let nfd = icu_normalizer::DecomposingNormalizerBorrowed::new_nfd();
-    let fold = |p: &Path| -> Vec<String> {
-        p.components()
-            .map(|c| {
-                let name = nfd.normalize(&c.as_os_str().to_string_lossy()).into_owned();
-                let folded: String =
-                    name.chars().flat_map(char::to_lowercase).flat_map(char::to_uppercase).flat_map(char::to_lowercase).collect();
-                nfd.normalize(&folded).into_owned()
-            })
-            .collect()
-    };
-    fold(a) == fold(b)
+    p.components()
+        .map(|c| {
+            let name = nfd.normalize(&c.as_os_str().to_string_lossy()).into_owned();
+            let folded: String =
+                name.chars().flat_map(char::to_lowercase).flat_map(char::to_uppercase).flat_map(char::to_lowercase).collect();
+            nfd.normalize(&folded).into_owned()
+        })
+        .collect()
 }
 
 /// `name` with `over` bytes cut from the end of its stem, its extension kept ("Rain Rain.mp4" less 5 is "Rain.mp4").

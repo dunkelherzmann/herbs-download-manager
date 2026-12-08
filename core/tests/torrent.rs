@@ -1,0 +1,296 @@
+//! Torrents (Part I §19) between two engines on this computer, with no internet: one shares the fixture's files, the
+//! other downloads them. `fixtures/torrent/test.torrent` is "TEST torrent" with three files, 16 KiB pieces, whose
+//! bytes `content` makes (a.bin 300,000 bytes, Sub/b.bin 200,000, c.txt 5,000; byte i is (i × 31 + seed) mod 251).
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use hd_core::torrent::{Adding, AfterFinish, Config, Details, Engine, Source, State, Torrent};
+
+const HASH: &str = "cc35ab29073482c16e55c3d3d13ee20e0b1d3e72";
+const FILES: [(&str, usize, u32); 3] = [("a.bin", 300_000, 7), ("Sub/b.bin", 200_000, 13), ("c.txt", 5_000, 29)];
+
+/// Free space is pretended for the whole process, so the tests take turns.
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn content(len: usize, seed: u32) -> Vec<u8> {
+    (0..len).map(|i| ((i as u64 * 31 + u64::from(seed)) % 251) as u8).collect()
+}
+
+fn torrent_file() -> Vec<u8> {
+    std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/torrent/test.torrent")).unwrap()
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("hdm-torrent-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn config(folder: &Path) -> Config {
+    Config {
+        folder: folder.to_path_buf(),
+        listen: SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0),
+        upnp: false,
+        dht: false,
+        proxy: None,
+        download_limit: None,
+        upload_limit: None,
+    }
+}
+
+/// An engine sharing the fixture's files, and where peers reach it.
+async fn seeder(name: &str) -> (Engine, Torrent, SocketAddr) {
+    let folder = scratch(&format!("{name}-seed"));
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    let into = details.folder_in(&folder);
+    for (path, len, seed) in FILES {
+        let file = into.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content(len, seed)).unwrap();
+    }
+    let torrent = engine.add(&details, &into, &all(&details), Adding::Existing, false).await.unwrap();
+    wait_for(&engine, &torrent, "the seeder to check its files", |s| s.finished).await;
+    let address = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), engine.port().unwrap());
+    (engine, torrent, address)
+}
+
+fn all(details: &Details) -> Vec<usize> {
+    details.files.iter().map(|f| f.index).collect()
+}
+
+async fn wait_for(engine: &Engine, torrent: &Torrent, what: &str, done: impl Fn(&hd_core::torrent::Status) -> bool) {
+    let start = std::time::Instant::now();
+    loop {
+        let s = engine.status(torrent);
+        if done(&s) {
+            return;
+        }
+        if start.elapsed() > Duration::from_secs(60) {
+            panic!("waited 60 s for {what}; last status {s:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+fn assert_file(folder: &Path, path: &str, len: usize, seed: u32) {
+    let got = std::fs::read(folder.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+    assert!(got == content(len, seed), "{path} differs from what was shared");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_magnet_link_gets_its_details_from_a_peer_and_finishes() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("magnet").await;
+    let folder = scratch("magnet");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&x.pe={at}");
+    let details = engine.details(&Source::Magnet(magnet), Duration::from_secs(20)).await.unwrap();
+    assert_eq!(details.name, "TEST torrent");
+    assert_eq!(details.hash, HASH);
+    assert_eq!(details.size(), 505_000);
+    assert_eq!(details.pieces, 31);
+    let into = details.folder_in(&folder);
+    assert_eq!(into, folder.join("TEST torrent"));
+    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false).await.unwrap();
+    wait_for(&engine, &torrent, "the download to finish", |s| s.finished).await;
+    let status = engine.status(&torrent);
+    assert_eq!((status.have, status.pieces_have, status.pieces), (505_000, 31, 31));
+    for (path, len, s) in FILES {
+        assert_file(&into, path, len, s);
+    }
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_file_downloads_only_the_files_chosen() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("chosen").await;
+    let folder = scratch("chosen");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    // c.txt only (the files' indexes follow the torrent: a.bin 0, Sub/b.bin 1, c.txt 2).
+    let mut torrent = engine.add(&details, &into, &[2], Adding::New, false).await.unwrap();
+    assert_eq!(torrent.size(), 5_000);
+    wait_for(&engine, &torrent, "the chosen file", |s| s.finished).await;
+    assert_file(&into, "c.txt", 5_000, 29);
+    assert!(!into.join("a.bin").exists(), "a.bin wasn't chosen but was written");
+    // c.txt's first piece is shared with b.bin's end: that end waits in .hdparts, not in b.bin.
+    assert!(!into.join("Sub").exists(), "Sub/b.bin wasn't chosen but was written");
+    assert!(into.join(hd_core::torrent::PARTS).join("1").exists(), "the shared piece wasn't kept");
+
+    // Ticked while it runs: b.bin is downloaded too, starting from the piece kept.
+    engine.choose(&mut torrent, &[1, 2]).await.unwrap();
+    assert_eq!(torrent.size(), 205_000);
+    wait_for(&engine, &torrent, "the file ticked later", |s| s.finished && s.have == 205_000).await;
+    assert_file(&into, "Sub/b.bin", 200_000, 13);
+    assert!(!into.join("a.bin").exists());
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_resumes_from_the_pieces_on_the_disk() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("resume").await;
+    let folder = scratch("resume");
+    let mut cfg = config(&folder);
+    // Slow enough to stop it half way.
+    cfg.download_limit = Some(100_000);
+    let engine = Engine::start(cfg.clone()).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false).await.unwrap();
+    wait_for(&engine, &torrent, "some pieces", |s| s.have >= 160_000).await;
+    engine.stop().await;
+    drop(engine);
+
+    // The app opens again: the torrent is added again, paused, with no peer to ask.
+    let engine = Engine::start(cfg).await.unwrap();
+    details.peers.clear();
+    let torrent = engine.add(&details, &into, &all(&details), Adding::Existing, true).await.unwrap();
+    wait_for(&engine, &torrent, "the check of what's on the disk", |s| s.state != State::Checking).await;
+    let kept = engine.status(&torrent).have;
+    assert!((160_000..505_000).contains(&kept), "kept {kept} bytes");
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sharing_stops_at_ratio_one() {
+    let _turn = TURN.lock().await;
+    let (seed, shared, at) = seeder("ratio").await;
+    assert!(!seed.stop_sharing_if_done(&shared, AfterFinish::ShareToRatio, 0).await, "nothing sent yet");
+    let folder = scratch("ratio");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let torrent = engine.add(&details, &details.folder_in(&folder), &all(&details), Adding::New, false).await.unwrap();
+    wait_for(&engine, &torrent, "the download to finish", |s| s.finished).await;
+    let sent = seed.status(&shared).uploaded;
+    assert!(sent >= 505_000, "the seeder sent {sent} bytes");
+    assert!(!seed.stop_sharing_if_done(&shared, AfterFinish::ShareUntilStopped, sent).await);
+    assert!(seed.stop_sharing_if_done(&shared, AfterFinish::ShareToRatio, sent).await);
+    assert_eq!(seed.status(&shared).state, State::Paused);
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn not_enough_space_fails_before_starting() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("space");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    let into = details.folder_in(&folder);
+    hd_core::disk::pretend_free_space(Some(1_000));
+    let added = engine.add(&details, &into, &all(&details), Adding::New, false).await;
+    hd_core::disk::pretend_free_space(None);
+    let Err(problem) = added else { panic!("added with 1,000 bytes free") };
+    assert!(problem.contains("Not enough space"), "{problem}");
+    assert!(!into.join("a.bin").exists());
+    engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_torrent_file_says_so() {
+    let engine = Engine::start(config(&scratch("damaged"))).await.unwrap();
+    let mut bytes = torrent_file();
+    bytes.truncate(bytes.len() / 2);
+    let Err(problem) = engine.details(&Source::File(bytes), Duration::from_secs(5)).await else { panic!("read") };
+    assert_eq!(problem, "The torrent file is damaged");
+    engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_magnet_link_no_peer_answers_gives_up() {
+    let engine = Engine::start(config(&scratch("nobody"))).await.unwrap();
+    let magnet = Source::Magnet(format!("magnet:?xt=urn:btih:{HASH}"));
+    let Err(problem) = engine.details(&magnet, Duration::from_secs(2)).await else { panic!("no peer, but details") };
+    assert_eq!(problem, "No peer sent the torrent's details: try again later");
+    engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_already_in_the_folder_is_never_overwritten() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("in-use");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    let into = details.folder_in(&folder);
+    std::fs::create_dir_all(&into).unwrap();
+    std::fs::write(into.join("c.txt"), "TEST his own notes").unwrap();
+    // Chosen or not: a file not chosen that is on the disk would be written in place.
+    for chosen in [all(&details), vec![0]] {
+        let added = engine.add(&details, &into, &chosen, Adding::New, false).await;
+        let Err(problem) = added else { panic!("added over a file already there") };
+        assert_eq!(details.in_use(&into), vec![into.join("c.txt")]);
+        assert!(problem.contains("c.txt"), "{problem}");
+        assert_eq!(std::fs::read_to_string(into.join("c.txt")).unwrap(), "TEST his own notes");
+    }
+    engine.stop().await;
+}
+
+/// A bencoded torrent with two files at these paths, five bytes each (the piece hash is never checked here).
+fn torrent_with(paths: &[&[&str]]) -> Vec<u8> {
+    let s = |t: &str| format!("{}:{t}", t.len());
+    let files: String = paths
+        .iter()
+        .map(|p| format!("d6:lengthi5e4:pathl{}ee", p.iter().map(|c| s(c)).collect::<String>()))
+        .collect();
+    let mut out = format!("d4:infod5:filesl{files}e4:name{}12:piece lengthi16384e6:pieces20:", s("TEST odd names")).into_bytes();
+    out.extend([0u8; 20]);
+    out.extend(b"ee");
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_name_cannot_leave_the_torrents_folder() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("odd-names");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let torrent = torrent_with(&[&["C:evil.txt"], &["Sub", "CON"], &["a:stream"]]);
+    let details = engine.details(&Source::File(torrent), Duration::from_secs(5)).await.unwrap();
+    let paths: Vec<Vec<String>> = details.files.iter().map(|f| f.path.clone()).collect();
+    // As every file's name is fitted (§5.6): no drive, stream or device name reaches the disk.
+    assert_eq!(paths, [vec!["C_evil.txt"], vec!["Sub", "CON_"], vec!["a_stream"]]);
+    engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_longer_than_the_torrent_says_is_not_shared() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("longer");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    let into = details.folder_in(&folder);
+    std::fs::create_dir_all(&into).unwrap();
+    std::fs::write(into.join("c.txt"), vec![b'x'; 6_000]).unwrap();
+    let added = engine.add(&details, &into, &[2], Adding::Existing, false).await;
+    let Err(problem) = added else { panic!("shared a file longer than the torrent's") };
+    assert!(problem.contains("c.txt"), "{problem}");
+    assert_eq!(std::fs::metadata(into.join("c.txt")).unwrap().len(), 6_000);
+    engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_files_that_would_share_one_name_make_it_damaged() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("same-name");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    // "a:b" is fitted to "a_b"; "Notes" and "notes" are one file on the Mac's and Windows' disks.
+    // A file can't also be a folder of another.
+    for paths in [&[&["a:b"][..], &["a_b"]][..], &[&["Notes"], &["notes"]], &[&["a"], &["a", "b"]]] {
+        let details = engine.details(&Source::File(torrent_with(paths)), Duration::from_secs(5)).await;
+        let Err(problem) = details else { panic!("{paths:?} gave details") };
+        assert_eq!(problem, "The torrent file is damaged");
+    }
+    engine.stop().await;
+}
