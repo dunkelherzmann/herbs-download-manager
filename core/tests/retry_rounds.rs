@@ -86,11 +86,19 @@ fn a_busy_server_is_retried_after_the_wait_and_a_missing_file_is_not() {
     look(&m, 1);
 
     assert_eq!(m.take_queue_done(), None, "Q4 waits while a round is due");
+    // Q7's 5 minutes from when the queue was done; real time runs on under the clock, so a busy machine shows less.
+    let due = m.retry_due().expect("round 1 is due");
+    let most = due - m.scheduler_now();
+    assert!((240..=300).contains(&most), "round 1 starts Q7's 5 minutes after the queue was done, not {most} s from now");
     let footer = m.queue_text().unwrap_or_default();
-    assert!(footer.starts_with("Queue done · 2 failed, 1 to retry · retry 1 of 3 in "), "{footer}");
-    assert!(footer.ends_with("5:00") || footer.ends_with("4:59"), "{footer}");
     let row = status_text(&m, busy_id);
-    assert!(row.starts_with("Failed · retry 1 of 3 in ") && (row.ends_with("5:00") || row.ends_with("4:59")), "{row}");
+    let least = due - m.scheduler_now();
+    assert!(footer.starts_with("Queue done · 2 failed, 1 to retry · retry 1 of 3 in "), "{footer}");
+    assert!(row.starts_with("Failed · retry 1 of 3 in "), "{row}");
+    for text in [&footer, &row] {
+        let shown = text.rsplit(' ').next().and_then(|t| t.split_once(':')).map(|(m, s)| m.parse::<i64>().unwrap() * 60 + s.parse::<i64>().unwrap());
+        assert!(shown.is_some_and(|t| (least..=most).contains(&t)), "{text}: the wait left is {least}..{most} s");
+    }
     assert_eq!(status_text(&m, gone_id), "Failed (404 Not Found)", "a missing file isn't retried");
     // What the main window's Retry Now and Stop Retrying act on, and a waiting download's status hover.
     let round = m.retry_round().expect("a round is due");
@@ -413,10 +421,11 @@ fn resume_restart_and_delete_take_a_download_out_of_the_rounds() {
                 m.remove(&[id], false);
             }
         }
+        // At once: once it fails again it may get rounds of its own when the queue is done (§11.2).
+        assert_eq!(m.retry_due(), None, "{name}: it left the rounds");
         if name != "delete" {
             wait_until(&format!("{name}: it failed again"), || failed(&m, id));
         }
-        assert_eq!(m.retry_due(), None, "{name}: it left the rounds");
     }
 }
 
