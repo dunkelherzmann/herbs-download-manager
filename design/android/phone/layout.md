@@ -95,6 +95,10 @@ page, or share a link from another app."; the tab button reads 0. A filter with 
 ### Search (`search.png`) [19]
 🔍 in the top app bar turns the bar into the search field (Files by Google, ADM): ← closes it, ✕ clears the text,
 the keyboard opens under the list, the chips count what matches, "2 of 12 downloads hold "ubuntu""; Back closes it.
+With nothing matching, "Nothing here", the filter's name and the result line start under the chips, not centred in
+what the keyboard leaves, and scroll when taller: at the largest text on a narrow phone the result line stays whole
+above the keyboard (the second phone, drawn 360 dp wide; at 320 dp the line wraps further, still under the chips).
+The result line keeps the theme's secondary text colour (onSurfaceVariant); the mockup's light grey only stands in for it.
 
 ### Selection mode (`selection.png`) [5, 31, 32]
 - **Top app bar** in the tint: ✕ (Close selection) and "2 selected". Back or ✕ leaves.
