@@ -25,9 +25,14 @@ SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 # emulator-windows also holds that machine's slot (linux, windows) as the speeds were measured. So the run it grants
 # takes no slot of its own (SLOT_HELD): nesting `slot.py run linux` inside it would wait on itself. SLOT_LANE names
 # the lane it got. A branch whose commit origin hasn't got can run only on the Mac: a worker tests origin's copy.
+# pick-lane.py looks first (slot.py status): the Mac's emulator when its slot is free, else the fastest worker whose
+# emulator and build slots are both free (emulator-linux+linux, taken together as emulator-any would), else
+# emulator-any. emulator-any alone took emulator-linux, and the linux slot with it, while three check.sh runs waited
+# there and the Mac's emulator sat free (2026-12-08).
 if [ "$machine" = any ]; then
     if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
-        lanes=emulator-any
+        lanes="$(python3 "$ROOT/android/scripts/pick-lane.py" 2>/dev/null)" || lanes=emulator-any
+        [ -n "$lanes" ] || lanes=emulator-any
         b="$(git -C "$ROOT" branch --show-current)"
         if [ -z "$b" ] || ! git -C "$ROOT" fetch -q origin "$b" 2>/dev/null \
             || [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse FETCH_HEAD)" ]; then

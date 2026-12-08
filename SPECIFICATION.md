@@ -496,7 +496,11 @@ Settings has a Scheduler group:
   won't pass is counted, not retried), and a failed download's status reads "Failed · retry 2 of 3 in 4:12" (its
   reason stays with it). **Retry Now** starts the round at once; **Stop Retrying** ends the
   rounds, the failed stay failed and the queue is done. A download the user resumes, restarts or deletes leaves the
-  rounds; Stop Queue and Stop All end them too, and so does turning Q5 off. A download still in a round when they
+  rounds; Stop Queue and Stop All end them too, and so does turning Q5 off. On the desktop, Retry Now and Stop Retrying
+  follow the footer's words ("Retry Now: start retry 2 of 3 now instead of waiting", "Stop Retrying: no more retries;
+  the 2 downloads stay failed"), and a waiting download's status hover gives its reason and when its round starts
+  ("Failed (connection reset). Retry 2 of 3 starts in 4:12, when the queue's failed downloads go back in it"); the
+  Status column is first sized for that text. A download still in a round when they
   end (running, or waiting its turn) gets no further round in that queue run; the next queue run gives it rounds.
 - After the last round the failed stay failed, with their last reason, and the queue is done; Q4 (When the queue is
   done: quit, sleep or shut down) waits until then, so it never runs while a round is still due.
@@ -957,7 +961,7 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 | L5 | Time Left | estimated time left |
 | L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data |
 | L7 | Mirrors | while it runs, sources in use / known ("2 / 3"); otherwise how many of its sources gave it data, of those known ("2 of 3"; a finished download from an older list counts its link) |
-| L8 | Date Added | default sort, newest first |
+| L8 | Date Added | default sort, newest first; "Today at 10:48", "Yesterday at 09:02" or "3 Nov 2026 at 17:20", in the language in use (L9 too) |
 | L9 | Date Finished | |
 | L10 | Location | destination folder |
 | L11 | Description | the user's own description (§4.1); shown by default, after Name |
@@ -1012,13 +1016,13 @@ Windows' Exit has no key, so Ctrl+Q does nothing there.
 
 | Menu | Items |
 |---|---|
-| Herb's DM (macOS menu bar only) | About Herb's Download Manager · Settings… ⌘, · Hide Herb's DM / Hide Others / Show All · Quit Herb's DM ⌘Q |
+| Herb's DM (macOS menu bar only) | About Herb's Download Manager · Check for Updates… · Settings… ⌘, · Hide Herb's DM / Hide Others / Show All · Quit Herb's DM ⌘Q |
 | File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W · (Linux: Exit) |
 | Edit | standard (Undo, Cut, Copy, Paste, Select All) · Find ⌘F (opens the find bar) |
 | Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫, All Finished, All Unfinished, All Missing Files, Entire List) | <!-- humanize: ok -->
 | View | Show Sidebar ⌃⌘S · Keep on Top ⌃⌘T (checkmark while on: every window of the app stays above other apps' windows, full-screen ones included; remembered) · Columns ▸ · Show Download Window ⌘O |
 | Window | standard (macOS); Minimize ⌘M · Zoom · — · Bring All to Front (Windows, Linux) |
-| Help | Herb's Download Manager Help ⌘? (F1 on Linux and Windows): opens the guide, `HELP.md`, on the project's page |
+| Help | Herb's Download Manager Help ⌘? (F1 on Linux and Windows): opens the guide, `HELP.md`, on the project's page · — · Check for Updates… (§18) | <!-- humanize: ok -->
 | (end of the Main Menu) | Settings… ⌘, · About Herb's Download Manager · — · Hide Herb's DM ⌘H (macOS; Ctrl+H on Windows, which closes the window to the notification area) · Quit Herb's DM ⌘Q |
 
 **About Herb's Download Manager** shows the app's icon, name, version and core version ("Version 0.1.178 (core

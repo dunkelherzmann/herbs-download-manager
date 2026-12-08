@@ -24,6 +24,16 @@ pub trait Engine {
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         None
     }
+    /// The round of retries the queue waits for (§11.2): the footer offers Retry Now and Stop Retrying.
+    fn retry_round(&self) -> Option<hd_core::manager::RetryRound> {
+        None
+    }
+    /// A failed download's status hover while it waits for its round (§11.2).
+    fn retry_hover(&self, _id: u64) -> Option<String> {
+        None
+    }
+    fn retry_now(&self) {}
+    fn stop_retrying(&self) {}
     fn resume(&self, ids: &[u64]);
     fn pause(&self, ids: &[u64]);
     fn pause_all(&self);
@@ -95,6 +105,18 @@ impl Engine for Manager {
     }
     fn watch_clipboard(&self) -> bool {
         self.settings().watch_clipboard
+    }
+    fn retry_round(&self) -> Option<hd_core::manager::RetryRound> {
+        Manager::retry_round(self)
+    }
+    fn retry_hover(&self, id: u64) -> Option<String> {
+        Manager::retry_hover(self, id)
+    }
+    fn retry_now(&self) {
+        Manager::retry_now(self)
+    }
+    fn stop_retrying(&self) {
+        Manager::stop_retrying(self)
     }
     fn resume(&self, ids: &[u64]) {
         Manager::resume(self, ids)

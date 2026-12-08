@@ -356,6 +356,32 @@ fn links_dragged_over_add_links_say_drop_links_to_add_them() {
     }
 }
 
+#[test]
+fn add_links_columns_are_as_wide_whether_its_links_answered_before_it_first_showed_or_after() {
+    // The list's first frame is egui's sizing pass, where each column shrinks to what it shows. A server that answers
+    // before that frame left no "Checking…" in the Size column, so it came out narrower than when the answers came
+    // later (a fast or a slow machine: the drop picture failed at random on GitHub's macOS runner).
+    let w = world("columns");
+    let links = vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt")];
+    let link_x = |answered_first: bool| {
+        let mut h = main_window(&w);
+        h.state_mut().0.add_links(links.clone());
+        if answered_first {
+            let Kind::AddLinks(a) = window_mut(&mut h) else { panic!() };
+            for item in &mut a.items {
+                let size = if item.url.ends_with("report.pdf") { 1_000_000 } else { 20_000 };
+                item.size = Some(size);
+                item.size_text = hd_core::format::bytes(size);
+                item.known = hdm_app::windows::add_links::Known::File;
+            }
+        }
+        wait(&mut h, "every link checked", |m| matches!(&m.windows[0].kind, Kind::AddLinks(a) if a.items.iter().all(|i| i.known == hdm_app::windows::add_links::Known::File)));
+        h.run_steps(2);
+        h.get_by_label(&links[1]).rect().left()
+    };
+    assert_eq!(link_x(true), link_x(false), "the Link column starts at the same place");
+}
+
 /// The words of every text drawn in `shapes`.
 fn words(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
     fn walk(shape: &egui::Shape, out: &mut Vec<String>) {

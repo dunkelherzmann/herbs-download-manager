@@ -92,6 +92,13 @@ fn a_busy_server_is_retried_after_the_wait_and_a_missing_file_is_not() {
     let row = status_text(&m, busy_id);
     assert!(row.starts_with("Failed · retry 1 of 3 in ") && (row.ends_with("5:00") || row.ends_with("4:59")), "{row}");
     assert_eq!(status_text(&m, gone_id), "Failed (404 Not Found)", "a missing file isn't retried");
+    // What the main window's Retry Now and Stop Retrying act on, and a waiting download's status hover.
+    let round = m.retry_round().expect("a round is due");
+    assert_eq!((round.number, round.times, round.failed, round.to_retry), (1, 3, 2, 1));
+    let hover = m.retry_hover(busy_id).unwrap_or_default();
+    assert!(hover.starts_with("Failed (503 Service Unavailable). Retry 1 of 3 starts in "), "{hover}");
+    assert!(hover.ends_with(", when the queue's failed downloads go back in it"), "{hover}");
+    assert_eq!(m.retry_hover(gone_id), None, "no round for a missing file");
 
     serve(&s, "/busy.bin");
     look(&m, 4 * 60);
@@ -104,6 +111,7 @@ fn a_busy_server_is_retried_after_the_wait_and_a_missing_file_is_not() {
     look(&m, 1);
     assert_eq!(m.take_queue_done(), Some(WhenDone::Sleep), "the queue is done after the last round");
     assert_eq!(m.queue_text().unwrap_or_default(), "Queue running, then sleeps");
+    assert_eq!(m.retry_round(), None, "no round once the queue is done");
 }
 
 #[test]

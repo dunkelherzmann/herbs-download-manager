@@ -342,6 +342,12 @@ impl AddLinks {
             ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
             let (table_left, spacing) = (ui.cursor().left(), ui.spacing().item_spacing.x);
             let full = ui.max_rect();
+            // The list's first frame (egui's sizing pass) shrinks each column to what it shows then. Every row starts at
+            // "Checking…", so the Size column never goes below it: it is as wide whether the links' answers came before
+            // that frame or after (a fast or a slow machine), and "Checking…" is never cut.
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let checking = ui.fonts_mut(|f| f.layout_no_wrap(text("desktop.add.checking"), font, egui::Color32::WHITE).size().x);
+            let size_least = checking.max(60.0);
             TableBuilder::new(ui)
                 .id_salt("add links")
                 .striped(true)
@@ -351,7 +357,7 @@ impl AddLinks {
                 .cell_layout(Layout::left_to_right(Align::Center))
                 .column(Column::exact(28.0))
                 .column(Column::remainder().at_least(140.0).clip(true))
-                .column(Column::initial(150.0).at_least(60.0).clip(true))
+                .column(Column::initial(150.0).at_least(size_least).clip(true))
                 .column(Column::initial(120.0).at_least(60.0).clip(true))
                 .column(Column::initial(260.0).at_least(80.0).clip(true))
                 .header(26.0, |mut header| {
