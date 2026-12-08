@@ -47,7 +47,11 @@ mock1=$!
 mock2=$!
 # Stopped on the Mac (killed), its tests would go on running on the phone and tap over the next run's (14 helper tests
 # failed so, 2026-12-03): the tests and the app are stopped on the phone too.
-stop_phone() { adb shell am force-stop com.herbertcisneros.herbsdownloadmanager.test >/dev/null 2>&1; adb shell am force-stop com.herbertcisneros.herbsdownloadmanager >/dev/null 2>&1; }
+# On a phone, Wi-Fi is turned back on too: WifiOnlyTest turns it off, and a run killed meanwhile left it off.
+stop_phone() {
+    adb shell am force-stop com.herbertcisneros.herbsdownloadmanager.test >/dev/null 2>&1; adb shell am force-stop com.herbertcisneros.herbsdownloadmanager >/dev/null 2>&1
+    if hdm_on_phone; then adb shell svc wifi enable >/dev/null 2>&1; fi
+}
 trap 'kill $mock1 $mock2 2>/dev/null; stop_phone; rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
 for p in $P $((P + 1)) $((P + 2)) $((P + 10)); do adb reverse tcp:$p tcp:$p >/dev/null; done

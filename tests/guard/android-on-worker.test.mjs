@@ -108,14 +108,14 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
     const repo = join(dir, 'repo');
     mkdirSync(join(repo, 'android/scripts'), { recursive: true });
     mkdirSync(join(repo, 'scripts'), { recursive: true });
-    for (const f of ['test-app.sh', 'test-core.sh', 'on-worker.sh']) {
+    for (const f of ['test-app.sh', 'test-core.sh', 'on-worker.sh', 'slot-lane.sh']) {
       if (existsSync(join(ROOT, 'android/scripts', f))) copyFileSync(join(ROOT, 'android/scripts', f), join(repo, 'android/scripts', f));
     }
     for (const f of ['check-worker.sh', 'stop-check-jobs.py']) copyFileSync(join(ROOT, 'scripts', f), join(repo, 'scripts', f));
     // The Mac's own emulator run: stand-ins for emulator.sh and env.sh note that it ran here, with which slot held.
     const macRun = join(dir, 'mac-run');
     mkdirSync(join(repo, 'android/app'), { recursive: true });
-    exe(join(repo, 'android/scripts/emulator.sh'), `echo emulator.sh >> '${macRun}'`);
+    exe(join(repo, 'android/scripts/emulator.sh'), `echo "emulator.sh${'$'}{1:+ $1}" >> '${macRun}'`);
     writeFileSync(join(repo, 'android/scripts/env.sh'), `echo "local $(basename "$0") SLOT_HELD=\${SLOT_HELD:-} $*" >> '${macRun}'; echo '${said}'; exit ${status}\n`);
     writeFileSync(join(repo, 'README'), 'x\n');
     git(repo, 'init', '-q', '-b', 'feat/x');
@@ -169,7 +169,8 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
     const home = join(dir, 'home');
     const slotCalls = join(dir, 'slot-calls');
     exe(join(home, '.agents/library/herberts-preferences/scripts/slot.py'), [
-      'import os, subprocess, sys',
+      'import json, os, subprocess, sys',
+      'if sys.argv[1] == "status": print(json.dumps({"slots": {"emulator": {"waiting": []}}})); sys.exit(0)',
       `open(${JSON.stringify(slotCalls)}, "a").write(" ".join(sys.argv[1:]) + "\\n")`,
       'cmd = sys.argv[sys.argv.index("--") + 1:]',
       '# The lane granted: the first of the run\'s lanes, or for emulator-any the one the test gives (GIVE_LANE).',
@@ -345,7 +346,7 @@ test('test-app.sh --on any on the Mac\'s lane runs the tests here, holding only 
   assert.equal(r.slot.trim().split('\n').length, 1, r.slot);
   assert.match(r.slot, /^run emulator-any /);
   assert.equal(r.mc, '', 'nothing went to a worker');
-  assert.equal(r.mac.trim(), 'local test-app.sh SLOT_HELD=1 -Pa.class=x.AboutTest', 'test-app.sh ran here with its arguments, inside the granted slot');
+  assert.equal(r.mac.trim().split('\n')[0], 'local test-app.sh SLOT_HELD=1 -Pa.class=x.AboutTest', 'test-app.sh ran here with its arguments, inside the granted slot');
   assert.match(r.out, /12 tests, 0 failed/);
   const f = onLinux({ machine: 'any', slotHeld: false, lane: 'emulator', status: 1 });
   assert.equal(f.status, 1, 'a failed run here fails');
@@ -354,7 +355,8 @@ test('test-app.sh --on any on the Mac\'s lane runs the tests here, holding only 
 test('test-core.sh --on any on the Mac\'s lane starts the emulator first (test-core.sh starts none)', () => {
   const r = onLinux({ machine: 'any', script: 'test-core.sh', slotHeld: false, lane: 'emulator', said: 'test-core: passed' });
   assert.equal(r.status, 0, r.out);
-  assert.deepEqual(r.mac.trim().split('\n'), ['emulator.sh', 'local test-core.sh SLOT_HELD=1']);
+  // On the Mac the emulator is stopped after the run, as after a direct run's fallback (nobody waits for it here).
+  assert.deepEqual(r.mac.trim().split('\n').map((l) => l.trim()), ['emulator.sh', 'local test-core.sh SLOT_HELD=1', ...(process.platform === 'darwin' ? ['emulator.sh stop'] : [])]);
   const l = onLinux({ machine: 'any', script: 'test-core.sh', slotHeld: false, lane: 'emulator-linux', said: 'test-core: passed' });
   assert.equal(l.status, 0, l.out);
   assert.match(l.mc, /android\/scripts\/emulator\.sh .*&& .*android\/scripts\/test-core\.sh/);

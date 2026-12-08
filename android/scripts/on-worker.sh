@@ -53,7 +53,8 @@ if [ "$machine" = any ]; then
             export SLOT_HELD=1
             # test-core.sh starts no emulator.
             [ "$script" = test-core ] && { sh "$ROOT/android/scripts/emulator.sh" >/dev/null || exit 2; }
-            exec sh "$ROOT/android/scripts/$script.sh" "$@" ;;
+            # As a direct run's fallback: the emulator is stopped after the run when nobody waits for it (slot-lane.sh).
+            exec sh "$ROOT/android/scripts/slot-lane.sh" run sh "$ROOT/android/scripts/$script.sh" "$@" ;;
         *) echo "on-worker: slot.py gave an unknown emulator lane ($SLOT_LANE)" >&2; exit 2 ;;
     esac
     echo "on-worker: on $machine's emulator"

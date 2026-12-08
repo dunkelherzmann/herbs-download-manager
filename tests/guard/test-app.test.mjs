@@ -125,6 +125,14 @@ test('an hd-mock that cannot start (its port taken) fails the run at once, sayin
   assert.ok(Date.now() - t < 20000, 'it gave up at once');
 });
 
+test('a phone run turns Wi-Fi back on when it ends (WifiOnlyTest turns it off); an emulator run leaves it', () => {
+  const phone = run({ xml: ONE_TEST, env: { HDM_DEVICE: 'phone' } });
+  assert.equal(phone.status, 0, phone.out);
+  assert.match(phone.adb, /^shell svc wifi enable$/m);
+  const emulator = run({ xml: ONE_TEST });
+  assert.doesNotMatch(emulator.adb, /svc wifi/);
+});
+
 test('a phone run uses ports of its own (8580-8582, 8590), on both sides of adb reverse; an emulator run keeps 8480', () => {
   for (const env of [{ HDM_DEVICE: 'phone' }, { SLOT_LANE: 'phone' }]) {
     const r = run({ xml: ONE_TEST, env });
