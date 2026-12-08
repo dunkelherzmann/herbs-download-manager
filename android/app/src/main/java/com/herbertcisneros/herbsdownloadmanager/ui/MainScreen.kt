@@ -350,14 +350,15 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
     val scroll = rememberScrollState()
     val edge = with(LocalDensity.current) { 12.dp.roundToPx() }
     val rtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    // Where the row and the chosen chip are on screen (px): read when the effect runs, never its keys, so a scroll by
-    // hand doesn't start it. Their widths are its keys.
-    val place = remember { IntArray(2) }
-    var widths by remember { mutableStateOf(0 to 0) }
-    LaunchedEffect(chosen, widths) {
-        val (rowWidth, chipWidth) = widths
-        if (rowWidth == 0 || chipWidth == 0) return@LaunchedEffect
+    // Where the row and the chosen chip are on screen and the chip's width (px): read when the effect runs, never its
+    // keys, so neither a scroll by hand nor a count growing a digit starts it. The row's width is its key.
+    val place = remember { IntArray(3) }
+    var rowWidth by remember { mutableStateOf(0) }
+    LaunchedEffect(chosen, rowWidth) {
+        if (rowWidth == 0) return@LaunchedEffect
         withFrameNanos {} // the chosen chip's place after this choice's layout
+        val chipWidth = place[2]
+        if (chipWidth == 0) return@LaunchedEffect
         val left = place[1] - place[0]
         val right = left + chipWidth
         val by = when {
@@ -371,7 +372,7 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
         if (by != 0) scroll.scrollBy((if (rtl) -by else by).toFloat())
     }
     Row(
-        Modifier.onGloballyPositioned { place[0] = it.positionInWindow().x.toInt(); widths = it.size.width to widths.second }
+        Modifier.onGloballyPositioned { place[0] = it.positionInWindow().x.toInt(); rowWidth = it.size.width }
             .horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -380,7 +381,7 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
             FilterChip(
                 selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterName(f)} $n") },
                 leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
-                modifier = if (f == chosen) Modifier.onGloballyPositioned { place[1] = it.positionInWindow().x.toInt(); widths = widths.first to it.size.width } else Modifier,
+                modifier = if (f == chosen) Modifier.onGloballyPositioned { place[1] = it.positionInWindow().x.toInt(); place[2] = it.size.width } else Modifier,
             )
         }
     }
