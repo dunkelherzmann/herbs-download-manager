@@ -668,6 +668,7 @@
   "browse.suggest.favorite": "Favorito",
   "browse.suggest.history": "Historial",
   "browse.fullScreen.leave": "Salir de pantalla completa",
+  "browse.fullScreen.leaveTip": "Salir de pantalla completa: volver a mostrar la barra de direcciones y los botones",
   "browse.address.description": "Dirección",
   "browse.address.placeholder": "Buscar o escribir URL",
   "browse.address.clear.label": "Borrar dirección",

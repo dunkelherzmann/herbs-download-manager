@@ -271,15 +271,23 @@ private fun FullScreen(on: Boolean, turn: Boolean) {
  * Full Screen's way back (enhancements.md 2026-12-03): a 40 dp round see-through button at the right edge, a little
  * above the middle, that a finger can drag up or down out of the page's way; a tap brings the bars back.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave: () -> Unit) {
     var y by remember { mutableStateOf(0f) }
     Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
         .offset { androidx.compose.ui.unit.IntOffset(0, y.toInt()) }
         .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); y += dy } }) {
-        androidx.compose.material3.IconButton(onClick = onLeave,
-            modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
-            Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
+        // Its tooltip on a long press, as every icon button's (full-screen.svg).
+        androidx.compose.material3.TooltipBox(
+            positionProvider = BelowInside,
+            tooltip = { androidx.compose.material3.PlainTooltip { Text(t("browse.fullScreen.leaveTip")) } },
+            state = androidx.compose.material3.rememberTooltipState(),
+        ) {
+            androidx.compose.material3.IconButton(onClick = onLeave,
+                modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
+                Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
+            }
         }
     }
 }

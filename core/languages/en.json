@@ -668,6 +668,7 @@
   "browse.suggest.favorite": "Favorite",
   "browse.suggest.history": "History",
   "browse.fullScreen.leave": "Leave full screen",
+  "browse.fullScreen.leaveTip": "Leave full screen: show the address bar and the buttons again",
   "browse.address.description": "Address",
   "browse.address.placeholder": "Search or URL",
   "browse.address.clear.label": "Clear address",
