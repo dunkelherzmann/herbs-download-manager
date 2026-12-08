@@ -9,7 +9,7 @@ const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 test('the stand-in runs the macos job\'s build, test and clippy steps in its order', () => {
     const job = read('.github/workflows/build.yml').match(/^  macos:\n([\s\S]*?)(?=^  \S)/m)[1];
     // The runner's own setup (its Rust target and picture tolerance) isn't part of the check.
-    const steps = [...job.matchAll(/^      - run: (.*)$/gm)].map((m) => m[1].trim())
+    const steps = [...job.matchAll(/^(?:      - |        )run: (.*)$/gm)].map((m) => m[1].trim())
         .filter((c) => !c.startsWith('rustup ') && !c.startsWith('printf '));
     assert.deepEqual(steps, ['app/scripts/build-mac.sh', 'scripts/test.sh', 'cargo clippy --workspace --all-targets']);
     const script = read('.github/local-check/macos.sh');
