@@ -110,16 +110,13 @@ until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]
 # 2026-12-08), Android stays booted but every app's first frame waits for good, and each later run's tests waited out
 # their 10 minutes on a frozen screen. A screenshot that doesn't come in 30 s restarts it, once.
 if [ -z "${HDM_EMU_FRESH:-}" ]; then
-    adb shell screencap -p /data/local/tmp/hdm-alive.png </dev/null >/dev/null 2>&1 &
-    shot=$!
-    n=0
-    while [ $n -lt 30 ] && kill -0 $shot 2>/dev/null; do sleep 1; n=$((n + 1)); done
-    if kill -0 $shot 2>/dev/null; then
-        kill $shot 2>/dev/null
+    # The adb program itself (env.sh's adb is a function with its own 700 s limit), the phone's path kept as written.
+    shot=0
+    MSYS_NO_PATHCONV=1 timeout 30 adb shell screencap -p /data/local/tmp/hdm-alive.png </dev/null >/dev/null 2>&1 || shot=$?
+    if [ "$shot" = 124 ]; then
         echo "emulator: $avd doesn't draw (no screenshot in 30 s): restarting it" >&2
         sh android/scripts/emulator.sh stop || exit 1
-        HDM_EMU_FRESH=1 exec sh android/scripts/emulator.sh
+        ANDROID_SERIAL= HDM_EMU_FRESH=1 exec sh android/scripts/emulator.sh
     fi
-    wait $shot 2>/dev/null || true
 fi
 echo "emulator: ready (Android $(adb shell getprop ro.build.version.release | tr -d '\r'))"
