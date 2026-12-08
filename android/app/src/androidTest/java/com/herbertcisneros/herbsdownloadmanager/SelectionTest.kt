@@ -120,7 +120,13 @@ class SelectionTest : Base() {
         rule.onNodeWithText("Remove").performClick()
         rule.onNodeWithText("Entire list…").performClick()
         // The question opens as the menu's sheet slides away: wait until it is in sight.
-        waitUntil { runCatching { inDialog("Remove 3 downloads from the list?").assertIsDisplayed() }.isSuccess }
+        try {
+            waitUntil { runCatching { inDialog("Remove 3 downloads from the list?").assertIsDisplayed() }.isSuccess }
+        } catch (e: Throwable) {
+            val nodes = rule.onAllNodes(hasText("Remove", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .joinToString { "${it.config} @ ${it.boundsInRoot}" }
+            throw AssertionError("Remove's question isn't in sight; ask=${Ui.last!!.ask}; nodes: $nodes", e)
+        }
         action().performClick()
         waitUntil { model.rows.value.isEmpty() }
         assertEquals(3, dl.listFiles().orEmpty().count { it.isFile })

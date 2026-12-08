@@ -221,8 +221,11 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
             // each asks first, so every item ends in "…" (enhancements.md 2026-12-08).
             Page.Remove, Page.Trash, Page.Delete -> {
                 backTo(Page.Tasks, when (page) { Page.Remove -> t("common.remove"); Page.Trash -> t("menu.moveToTrash"); else -> t("common.delete") })
+                // The page read now: closing the menu (before the item's action runs) sets it back to Root, which read
+                // as Delete (SelectionTest.tasksHasRemove).
+                val which = page
                 val act: (List<ULong>) -> Unit = { ids ->
-                    ui.ask = when (page) { Page.Remove -> Ask.Remove(ids); Page.Trash -> Ask.Trash(ids); else -> Ask.Delete(ids) }
+                    ui.ask = when (which) { Page.Remove -> Ask.Remove(ids); Page.Trash -> Ask.Trash(ids); else -> Ask.Delete(ids) }
                 }
                 item(t("menu.selectedAsk"), chosen.isNotEmpty()) { act(targets) }
                 HorizontalDivider()
