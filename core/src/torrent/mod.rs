@@ -156,6 +156,25 @@ impl Details {
             folder.to_path_buf()
         }
     }
+
+    /// Its files already on the disk in `into` (the folder `add` is given), chosen or not: a new torrent would write
+    /// over them, so the app asks about each (§5.6) before adding it.
+    pub fn in_use(&self, into: &Path) -> Vec<PathBuf> {
+        self.files
+            .iter()
+            .map(|f| f.path.iter().fold(into.to_path_buf(), |p, s| p.join(s)))
+            .filter(|p| std::fs::symlink_metadata(p).is_ok())
+            .collect()
+    }
+}
+
+/// How a torrent is added: whether the files already on the disk are its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Adding {
+    /// Added for the first time: a file of the same name already there is someone else's, and stops it.
+    New,
+    /// Its files are there already, to check and carry on from: the app opening again, or sharing files you have.
+    Existing,
 }
 
 /// A torrent in the engine.
@@ -346,7 +365,22 @@ impl Engine {
     /// Adds a torrent whose details are known, with only the `chosen` files, into `folder` (`Details::folder_in`).
     /// Pieces already in its files are checked and kept, so adding it again after a restart resumes it. Fails before
     /// starting when the disk hasn't room for what's left.
-    pub async fn add(&self, details: &Details, folder: &Path, chosen: &[usize], paused: bool) -> Result<Torrent, String> {
+    pub async fn add(
+        &self,
+        details: &Details,
+        folder: &Path,
+        chosen: &[usize],
+        adding: Adding,
+        paused: bool,
+    ) -> Result<Torrent, String> {
+        // A new torrent never writes over a file that is already there (§5.6 asks about it first).
+        if adding == Adding::New
+            && let Some(path) = details.in_use(folder).first()
+        {
+            let name = path.strip_prefix(folder).unwrap_or(path).to_string_lossy().into_owned();
+            let place = folder.to_string_lossy().into_owned();
+            return Err(crate::language::text_with("torrent.inUse", &[("name", &name), ("folder", &place)]));
+        }
         let wanted: Vec<&File> = details.files.iter().filter(|f| chosen.contains(&f.index)).collect();
         let size: u64 = wanted.iter().map(|f| f.size).sum();
         let on_disk: u64 = wanted
@@ -460,9 +494,13 @@ impl Engine {
 
     /// The peers it's connected to, with their speeds over the last second or more.
     pub fn peers(&self, torrent: &Torrent) -> Vec<Peer> {
-        let Some(live) = torrent.handle.live() else { return Vec::new() };
-        let snapshot = live.per_peer_stats_snapshot(Default::default());
         let id = torrent.handle.id();
+        let Some(live) = torrent.handle.live() else {
+            // Paused: its peers' counters start again when it resumes, and so do their speeds.
+            self.samples.lock().unwrap().retain(|(t, _), _| *t != id);
+            return Vec::new();
+        };
+        let snapshot = live.per_peer_stats_snapshot(Default::default());
         let now = Instant::now();
         let mut samples = self.samples.lock().unwrap();
         let mut peers: Vec<Peer> = snapshot

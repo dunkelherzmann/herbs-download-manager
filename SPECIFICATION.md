@@ -897,7 +897,9 @@ until then.
   connections can't be reached yet. Neither how much of the torrent each peer has nor each tracker's status is
   available from librqbit: the trackers are listed by address.
 - **Failures** name the cause: "The torrent file is damaged", and the disk's free space ("Not enough space in …"),
-  checked before it starts against what's left to download.
+  checked before it starts against what's left to download. A new torrent never writes over a file already in its
+  folder, chosen or not ("“c.txt” is already in …"), so the app asks about it first (§5.6); a torrent added again
+  after a restart, or sharing files already there, carries on from them.
 - **Android:** HTTPS trackers fail until librqbit's fix for Android's certificate check (its #722) is in; DHT, UDP
   and HTTP trackers work.
 
