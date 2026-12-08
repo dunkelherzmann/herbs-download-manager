@@ -40,6 +40,7 @@ trap 'rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
 adb shell "rm -rf $dev && mkdir -p $dev/bin $dev/tmp $dev/repo/core/tests $dev/repo/tests"
 adb push -q core/tests/media "$dev/repo/core/tests/"
+adb push -q core/tests/fixtures "$dev/repo/core/tests/"
 adb push -q extension "$dev/repo/"
 adb push -q VERSION "$dev/repo/"
 # The version the tests were built as (core/build.rs): version.txt, which build-core.sh writes, or HDM_VERSION.
