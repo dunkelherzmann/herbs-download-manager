@@ -38,6 +38,13 @@ class ScheduleAlarmTest : Base() {
         return if (i < 0) null else lines.getOrNull(i + 1)
     }
 
+    /** When our alarm goes off (ms since 1970), from the line before its tag ("Alarm{… type 0 origWhen 1765… …}"). */
+    private fun alarmAt(): Long? {
+        val lines = shell("dumpsys alarm").lines()
+        val i = lines.indexOfFirst { it.contains("*walarm*:${ScheduleAlarms.FIRE}") }
+        return if (i < 1) null else Regex("""origWhen (\d+)""").find(lines[i - 1])?.groupValues?.get(1)?.toLong()
+    }
+
     private fun exact(line: String) = Regex("""window=(-?\d+)""").find(line)?.groupValues?.get(1) == "0"
 
     private fun minutesOf(at: Long) = Date(at).let { SimpleDateFormat("HH:mm", Locale.ROOT).format(it) }
@@ -85,8 +92,8 @@ class ScheduleAlarmTest : Base() {
         ScheduleAlarms.follow(model)
         val start = (minutesOf(System.currentTimeMillis()) + 120) % (24 * 60)
         model.setSettings(model.settings.value.copy(scheduleStart = start.toUInt(), scheduleStop = null))
-        val hhmm = "%02d:%02d".format(start / 60, start % 60)
-        waitUntil(10) { alarmLine()?.contains(hhmm) == true }
+        val expected = ScheduleAlarms.next(ScheduleAlarms.timesOf(model.settings.value), System.currentTimeMillis())!!.at
+        waitUntil(10) { alarmAt() == expected }
         assertTrue("exact once allowed: ${alarmLine()}", exact(alarmLine()!!))
         model.setSettings(model.settings.value.copy(scheduleStart = null))
         waitUntil(10) { alarmLine() == null }
@@ -99,13 +106,13 @@ class ScheduleAlarmTest : Base() {
             val found = ctx.packageManager.queryBroadcastReceivers(Intent(action).setPackage(ctx.packageName), 0)
             assertTrue("$action reaches ScheduleAlarmReceiver", found.any { it.activityInfo.name.endsWith(".ScheduleAlarmReceiver") })
         }
-        ScheduleAlarms.set(ctx, ScheduleAlarms.Times(3 * 60, null, every))
-        waitUntil(10) { alarmLine() != null }
+        val at = ScheduleAlarms.set(ctx, ScheduleAlarms.Times(3 * 60, null, every))!!.at
+        waitUntil(10) { alarmAt() == at }
         // A restart: Android has forgotten every alarm, and the app isn't running.
         ctx.getSystemService(android.app.AlarmManager::class.java).cancel(ScheduleAlarms.pending(ctx, true))
         waitUntil(10) { alarmLine() == null }
         ScheduleAlarmReceiver().onReceive(ctx, Intent(Intent.ACTION_BOOT_COMPLETED))
-        waitUntil(10) { alarmLine()?.contains("03:00") == true }
+        waitUntil(10) { alarmAt() == at }
         ScheduleAlarms.set(ctx, ScheduleAlarms.Times(null, null, every))
         waitUntil(10) { alarmLine() == null }
     }
@@ -132,7 +139,7 @@ class ScheduleAlarmTest : Base() {
         assertTrue("on its minute: ${ScheduleAlarms.firedAt - target} ms late", ScheduleAlarms.firedAt - target < 15_000)
         waitUntil(10) { model.core.queueRunning() }
         // The next alarm, tomorrow at the same minute.
-        waitUntil(10) { alarmLine()?.contains("%02d:%02d".format(start / 60, start % 60)) == true }
+        waitUntil(10) { alarmAt() == ScheduleAlarms.next(ScheduleAlarms.timesOf(model.settings.value), target)!!.at }
         model.setSettings(model.settings.value.copy(scheduleStart = null))
     }
 
