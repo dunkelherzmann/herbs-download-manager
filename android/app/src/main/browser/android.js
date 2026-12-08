@@ -119,14 +119,32 @@
               // Only a caption itself: a wrapper whose class says it has captions ("has-captions",
               // "article-with-captions", "captioned"), or one that is a page part or holds a heading, paragraphs or many
               // words, stays: removing it would leave Reader View with nothing (the Reviewer, #118).
+              const wordsOf = (name) => name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().split(/[-_]+/);
               const namesACaption = (name) => {
-                const words = name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().split(/[-_]+/);
+                const words = wordsOf(name);
                 return words.some((w) => w.includes("caption")) && !words.some((w) => /^(with|has|have|no|captioned)$/.test(w));
               };
-              const caption = (el) => el.localName === "figcaption" || (!["caption", "html", "body", "main", "article", "section"].includes(el.localName)
-                && [...el.classList].some(namesACaption) && !el.querySelector("p, h1, h2, h3, h4, h5, h6, article, section")
-                && el.textContent.trim().split(/\s+/).length <= 60);
-              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (caption(el)) el.remove();
+              // A picture and its caption in one block ("image-with-caption", "photo-caption"): its words are the
+              // caption even without a class of their own, so the block goes whole.
+              const namesAPictureWithCaption = (name) => {
+                const words = wordsOf(name);
+                return words.some((w) => w.includes("caption")) && words.some((w) => /^(image|img|photo|picture|figure|media|thumb|thumbnail)s?$/.test(w));
+              };
+              const pictures = "img, picture, video, svg";
+              const headings = "h1, h2, h3, h4, h5, h6";
+              const pagePart = (el) => ["caption", "html", "body", "main", "article", "section"].includes(el.localName);
+              const short = (el) => el.textContent.trim().split(/\s+/).length <= 60;
+              // A caption that is only a heading (Bootstrap's carousel-caption: a slide's picture and its title over
+              // it): all its words are in headings and its picture is beside it.
+              const onlyHeadings = (el) => {
+                const rest = el.cloneNode(true);
+                for (const h of rest.querySelectorAll(headings)) h.remove();
+                return rest.textContent.trim() === "" && !!el.parentElement?.querySelector(pictures);
+              };
+              const caption = (el) => el.localName === "figcaption" || (!pagePart(el) && short(el) && !el.querySelector("article, section") && (
+                ([...el.classList].some(namesACaption) && (!el.querySelector(`p, ${headings}`) || (!el.querySelector("p") && onlyHeadings(el))))
+                || ([...el.classList].some(namesAPictureWithCaption) && !!el.querySelector(pictures) && !el.querySelector(headings))));
+              for (const el of doc.querySelectorAll("figcaption, [class*='caption' i]")) if (el.isConnected && caption(el)) el.remove();
               // An infobox (Wikipedia's box beside the article: its title, a picture, label and value rows) left its
               // title and rows as loose lines once its picture went: the box goes whole. Only `.infobox`: an older
               // site's layout table around the whole article holds pictures too (paulgraham.com).

@@ -299,10 +299,14 @@ fun SignInsScreen(ui: Ui) {
                 if (locked) item { Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
                 items(rows, key = { it.site }) { r ->
                     ListItem(
-                        headlineContent = { Text(r.site) },
+                        // At the largest text on a narrow phone the site's name breaks only after its dots and
+                        // dashes ("example.co" / "m" before), and the line under it only before a "·", each part
+                        // whole ("someone · for" / "downloads ·" before; the Designer on #147).
+                        headlineContent = { FileName(r.site) },
                         supportingContent = {
                             val from = if (r.site in com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.fromBrowse(core.let { ui.model.ctx })) t("settings.savedFromBrowse") else t("settings.forDownloads")
-                            Text(listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }.joinToString(" · "))
+                            Text(listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }
+                                .joinToString(" ·\u00A0") { it.replace(' ', '\u00A0') })
                         },
                         trailingContent = { TextButton(onClick = { delete = r.site }) { Text(t("common.delete")) } },
                         modifier = Modifier.clickable(enabled = !locked) {
