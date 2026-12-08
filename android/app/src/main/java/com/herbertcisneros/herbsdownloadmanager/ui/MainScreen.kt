@@ -203,9 +203,14 @@ fun MainScreen(ui: Ui) {
             when {
                 rows.isEmpty() -> Empty()
                 // While searching it starts under the chips and scrolls: centred in what the keyboard leaves, large
-                // text cut the result line to one line (search.svg's second phone, H31).
+                // text cut the result line to one line (search.svg's second phone, H31). Taller than that space, it
+                // rests at its end, so the result line is whole above the keyboard.
                 shown.isEmpty() -> Column(Modifier.fillMaxSize()
-                                              .then(if (searchOpen) Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp) else Modifier)
+                                              .then(if (searchOpen) {
+                                                  val scroll = rememberScrollState()
+                                                  LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+                                                  Modifier.verticalScroll(scroll).padding(vertical = 24.dp)
+                                              } else Modifier)
                                               .padding(horizontal = 16.dp),
                                           verticalArrangement = if (searchOpen) Arrangement.Top else Arrangement.Center,
                                           horizontalAlignment = Alignment.CenterHorizontally) {

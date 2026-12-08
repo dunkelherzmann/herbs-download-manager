@@ -324,8 +324,8 @@ class MainScreenTest : Base() {
                 val nothing = rule.onNodeWithTag("nothing-here", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
                 val gap = with(rule.density) { (nothing - field).toDp().value }
                 assertTrue("“Nothing here” starts $gap dp under the search field", gap < 140)
-                // Taller than what the keyboard leaves, it scrolls, and the result line is whole there.
-                rule.onNodeWithText("a long search word”", substring = true, useUnmergedTree = true).performScrollTo().let(::assertWhole)
+                // Taller than what the keyboard leaves, it rests at its end: the result line is whole without a scroll.
+                assertWhole(rule.onNodeWithText("a long search word”", substring = true, useUnmergedTree = true))
             }
         }
     }
