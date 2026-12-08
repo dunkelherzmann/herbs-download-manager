@@ -60,9 +60,15 @@ fn harness(fake: &Fake, theme: Theme) -> Harness<'static, App> {
 
 /// `step` seconds a frame: the harness gives each click its own frame, and a double-click needs them within 0.3 s.
 fn harness_stepping(fake: &Fake, theme: Theme, step: f32) -> Harness<'static, App> {
+    harness_of(fake, theme, step, |w| w)
+}
+
+/// The window as `more` finishes it (its updater, its engine), drawn `step` seconds a frame.
+fn harness_of(fake: &Fake, theme: Theme, step: f32, more: impl FnOnce(MainWindow) -> MainWindow) -> Harness<'static, App> {
     let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None)
         .with_clock(noon)
         .with_home(Some("/Users/test".into()));
+    let window = more(window);
     let builder = Harness::builder()
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
         .with_pixels_per_point(2.0)
@@ -920,4 +926,137 @@ fn keep_on_top_on_gnome_says_what_it_needs() {
         h.run_steps(2);
         assert!(h.state().dialog().is_none());
     }
+}
+
+/// The list as the mockup main-retry draws it: two downloads failed for a reason that may pass, waiting for retry 2
+/// of 3, and a missing file (404) that stays failed.
+fn waiting_for_retries() -> Fake {
+    let mut rows = sample();
+    for r in rows.iter_mut() {
+        match r.id {
+            1 | 3 => *r = common::row(r.id, &r.name.clone(), Status::Finished),
+            2 | 4 => {
+                r.status = Status::Failed("connection reset".into());
+                r.status_text = "Failed · retry 2 of 3 in 4:12".into();
+                r.speed = 0;
+                r.time_left = None;
+                r.connections_text = String::new();
+                r.mirrors_text = "1 of 1".into();
+            }
+            _ => {}
+        }
+    }
+    let fake = Fake::with(rows);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.queue_running = true;
+        s.retry = Some(hd_core::manager::RetryRound { number: 2, times: 3, failed: 3, to_retry: 2, wait: "4:12".into() });
+        for id in [2, 4] {
+            s.retry_hovers.insert(id, "Failed (connection reset). Retry 2 of 3 starts in 4:12, when the queue's failed downloads go back in it".into());
+        }
+    }
+    fake
+}
+
+/// §11.2 and design/desktop/pelican-features main-retry: the footer offers Retry Now and Stop Retrying while the
+/// queue waits for a round, a waiting row's hover says when its round starts, and Stop Retrying ends the rounds.
+#[test]
+fn a_queue_waiting_for_a_retry_offers_retry_now_and_stop_retrying() {
+    let mut pictures = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&waiting_for_retries(), theme);
+        row_named!(h, "Big Buck Bunny.mp4").click();
+        h.run_steps(3);
+        picture(&mut h, &format!("main_window/retry_{}_{suffix}", common::SYSTEM), &mut pictures);
+        for (name, words) in [("stop", t::STOP_RETRYING), ("now", t::RETRY_NOW)] {
+            h.get_by_label(words).hover();
+            h.run_steps(4);
+            picture(&mut h, &format!("main_window/retry_hover_{name}_{}_{suffix}", common::SYSTEM), &mut pictures);
+        }
+        h.get_all_by_label("Failed · retry 2 of 3 in 4:12").next().unwrap().hover();
+        h.run_steps(4);
+        picture(&mut h, &format!("main_window/retry_hover_status_{}_{suffix}", common::SYSTEM), &mut pictures);
+    }
+    let fake = waiting_for_retries();
+    let mut h = harness(&fake, Theme::Light);
+    assert_eq!(h.state().footer_text(), "0 active · Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12");
+    h.get_by_label(t::STOP_RETRYING).hover();
+    h.run_steps(4);
+    h.get_by_label("Stop Retrying: no more retries; the 2 downloads stay failed");
+    h.get_by_label(t::RETRY_NOW).click();
+    h.run_steps(2);
+    assert_eq!(fake.calls(), ["retry_now"]);
+    h.get_by_label(t::STOP_RETRYING).click();
+    h.run_steps(3);
+    assert_eq!(fake.calls(), ["retry_now", "stop_retrying"]);
+    assert!(h.query_by_label(t::STOP_RETRYING).is_none() && h.query_by_label(t::RETRY_NOW).is_none(), "no round left: no buttons");
+}
+
+/// A copy that can't be one the tests replace, offering 0.2.40 to 0.2.31; its address answers nothing.
+fn updater() -> hdm_app::update::window::Updater {
+    let install = hdm_app::update::replace::Install::Portable { exe: "/nonexistent/hdm-test/herbs-download-manager".into() };
+    hdm_app::update::window::Updater::with(install, "0.2.31", "http://127.0.0.1:9/releases/latest")
+}
+
+fn release() -> hdm_app::update::Release {
+    hdm_app::update::parse_release(
+        r#"{"tag_name": "v0.2.40", "html_url": "https://github.com/dunkelherzmann/herbs-download-manager/releases/tag/v0.2.40", "body": "Faster starts.", "assets": []}"#,
+    )
+    .unwrap()
+}
+
+/// §18 and design/desktop/pelican-features main-update: Later leaves "Version 0.2.40 is available" with Update… in
+/// the footer, and Update… opens the offer again.
+#[test]
+fn later_leaves_the_newer_version_in_the_footer_and_update_opens_it_again() {
+    let put_off = |w: MainWindow| {
+        let mut u = updater();
+        u.put_off(release());
+        w.with_updater(u)
+    };
+    let mut pictures = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness_of(&Fake::with(sample()), theme, 0.25, put_off);
+        row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click();
+        h.run_steps(3);
+        picture(&mut h, &format!("main_window/update_{}_{suffix}", common::SYSTEM), &mut pictures);
+        h.get_by_label(t::UPDATE_BUTTON).hover();
+        h.run_steps(4);
+        picture(&mut h, &format!("main_window/update_hover_{}_{suffix}", common::SYSTEM), &mut pictures);
+    }
+    let mut h = harness_of(&Fake::with(sample()), Theme::Light, 0.25, put_off);
+    h.get_by_label("Version 0.2.40 is available");
+    h.get_by_label(t::UPDATE_BUTTON).hover();
+    h.run_steps(4);
+    h.get_by_label("Update: show what's new in 0.2.40 and update");
+    assert!(!h.state().update_window_open());
+    h.get_by_label(t::UPDATE_BUTTON).click();
+    h.run_steps(2);
+    assert!(h.state().update_window_open(), "Update… shows the offer again");
+    assert!(h.query_by_label(t::UPDATE_BUTTON).is_none(), "the footer gives the offer back to the window");
+}
+
+/// ☰ ▸ Help ▸ Check for Updates… asks at once and shows the answer (here: none, as nothing answers).
+#[test]
+fn check_for_updates_in_help_asks_at_once() {
+    let root = hd_core::scratch::Scratch::dir("hdm-app-window-check");
+    let manager = hd_core::manager::Manager::open(&root.join("data")).unwrap();
+    let mut pictures = SnapshotResults::new();
+    pictures.extend(both("main_menu_help_check", |h| {
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+        h.run_steps(3);
+        h.get_by_label(t::HELP).hover();
+        h.run_steps(4);
+        h.get_by_label(t::CHECK_FOR_UPDATES).hover();
+        h.run_steps(4);
+    }));
+    let mut h = harness_of(&Fake::with(sample()), Theme::Light, 0.25, |w| w.with_manager(manager).with_updater(updater()));
+    assert!(!h.state().update_window_open());
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.run_steps(3);
+    h.get_by_label(t::HELP).hover();
+    h.run_steps(4);
+    h.get_by_label(t::CHECK_FOR_UPDATES).click();
+    h.run_steps(3);
+    assert!(h.state().update_window_open(), "the check shows its window");
 }

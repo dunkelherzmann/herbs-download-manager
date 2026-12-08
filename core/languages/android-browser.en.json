@@ -1,0 +1,5 @@
+{
+  "browserData.clear": "Clear data",
+  "browserData.frees": "Frees {size}",
+  "browserData.languages": "{languages}, {size}"
+}

@@ -133,6 +133,9 @@ pub struct State {
     pub queue_done: Option<hd_core::schedule::WhenDone>,
     /// Settings ▸ Show a notification when a download finishes (S9) turned off.
     pub quiet: bool,
+    /// The round of retries the queue waits for (§11.2), and each waiting download's status hover.
+    pub retry: Option<hd_core::manager::RetryRound>,
+    pub retry_hovers: std::collections::HashMap<u64, String>,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -198,6 +201,10 @@ impl Engine for Fake {
     }
     fn queue_text(&self) -> Option<String> {
         let s = self.0.lock().unwrap();
+        if let Some(r) = &s.retry {
+            let values = [("failed", r.failed.to_string()), ("toRetry", r.to_retry.to_string()), ("n", r.number.to_string()), ("of", r.times.to_string()), ("time", r.wait.clone())];
+            return Some(hd_core::language::text_with("retry.queueDone", &values.iter().map(|(k, v)| (*k, v.as_str())).collect::<Vec<_>>()));
+        }
         let waiting = s.rows.iter().filter(|r| r.status == Status::Waiting).count();
         // As the engine words it (Manager::queue_text).
         match (s.queue_running, waiting) {
@@ -209,6 +216,21 @@ impl Engine for Fake {
     }
     fn any_running(&self) -> bool {
         self.0.lock().unwrap().rows.iter().any(|r| r.status.is_running())
+    }
+    fn retry_round(&self) -> Option<hd_core::manager::RetryRound> {
+        self.0.lock().unwrap().retry.clone()
+    }
+    fn retry_hover(&self, id: u64) -> Option<String> {
+        self.0.lock().unwrap().retry_hovers.get(&id).cloned()
+    }
+    fn retry_now(&self) {
+        self.call("retry_now".into());
+    }
+    fn stop_retrying(&self) {
+        self.call("stop_retrying".into());
+        let mut s = self.0.lock().unwrap();
+        s.retry = None;
+        s.retry_hovers.clear();
     }
     fn sign_in(&self, host: &str, user: &str, password: &str) {
         self.call(format!("sign_in {host} {user} {password}"));

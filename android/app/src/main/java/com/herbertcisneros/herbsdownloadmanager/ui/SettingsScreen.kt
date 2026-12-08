@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.setValue
@@ -177,7 +178,7 @@ fun SettingsScreen(ui: Ui) {
                     items(p.options.size) { i -> Choice(p.options[i], null, i == p.chosen) { p.apply(i); pick = null } }
                 }
             },
-            confirmButton = { TextButton(onClick = { pick = null }) { Text(t("common.cancel")) } },
+            confirmButton = { TextButton(colors = mainTextButton(), onClick = { pick = null }) { Text(t("common.cancel")) } },
         )
     }
     if (limit) {
@@ -450,7 +451,7 @@ private fun BrowserGroup(ui: Ui) {
     if (pickEngine) TopAlertDialog(
         onDismissRequest = { pickEngine = false }, title = { Text(t("settings.searchEngine")) },
         text = { Column { for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false } } },
-        confirmButton = { TextButton(onClick = { pickEngine = false }) { Text(t("common.cancel")) } },
+        confirmButton = { TextButton(colors = mainTextButton(), onClick = { pickEngine = false }) { Text(t("common.cancel")) } },
     )
     if (sizing) {
         var now by remember { mutableStateOf(size.toFloat()) }
@@ -472,6 +473,10 @@ private fun BrowserGroup(ui: Ui) {
     if (deleting) DeleteBrowsingData(ui) { deleting = false }
 }
 
+/** A choice dialog's Cancel in the main text colour, as Delete's and Clear's (one look for every question). */
+@Composable
+private fun mainTextButton() = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+
 /** Delete Browsing Data [95]: what to delete, each with what it means; can't be undone, so it asks (Cancel the default). */
 @Composable
 private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
@@ -481,21 +486,41 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
     var permissions by remember { mutableStateOf(false) }
     var languages by remember { mutableStateOf(false) }
     val open = ui.tabs.count { it.root is Screen.Web && (it.root as Screen.Web).incognito.not() }
+    // The sizes [95]: what the cache frees and the languages kept (each line as before until it's known, or when 0).
+    val ctx = ui.model.ctx
+    var cacheBytes by remember { mutableStateOf(0L) }
+    var kept by remember { mutableStateOf<List<org.mozilla.geckoview.TranslationsController.RuntimeTranslation.LanguageModel>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        cacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { browserCacheSize(ctx) }.getOrDefault(0L) }
+        // Gecko answers only on a thread with a Handler: the main one (the effect may resume on another).
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            runCatching {
+                com.herbertcisneros.herbsdownloadmanager.browser.Gecko.start(ctx)
+                keptLanguages().accept({ kept = it.orEmpty() }, { kept = emptyList() })
+            }.onFailure { android.util.Log.w("HDMBROWSE", "the kept languages' sizes are unknown", it) }
+        }
+    }
     TopAlertDialog(
         onDismissRequest = onDone, title = { Text(t("settings.deleteBrowsing.title")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                // What stays, under the title (settings-browser.svg), then the choices.
+                Text(t("settings.dataStays"), Modifier.padding(bottom = 8.dp))
+                // Each box on the text's edge: the checkbox's own 12 dp of touch room hangs out to the left.
                 @Composable fun box(on: Boolean, title: String, line: String, set: (Boolean) -> Unit) =
                     Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(on, set)
-                        Column { Text(title); Secondary(line) }
+                        androidx.compose.material3.Checkbox(on, set, Modifier.offset(x = (-12).dp))
+                        Column(Modifier.offset(x = (-8).dp)) { Text(title); Secondary(line) }
                     }
                 box(cookies, t("settings.cookiesAndSiteData"), t("settings.cookiesLine")) { cookies = it }
-                box(cache, t("settings.cachedFiles"), t("settings.cachedLine")) { cache = it }
+                box(cache, t("settings.cachedFiles"),
+                    if (cacheBytes > 0) t("browserData.frees", "size" to sizeText(cacheBytes)) else t("settings.cachedLine")) { cache = it }
                 box(tabs, t("settings.openTabsTitle"), tn("settings.openTabs", open)) { tabs = it }
                 box(permissions, t("settings.sitePermissions"), t("settings.permissionsLine")) { permissions = it }
-                box(languages, t("settings.translationLanguages"), t("settings.translationLine")) { languages = it }
-                Text(t("settings.dataStays"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+                box(languages, t("settings.translationLanguages"),
+                    if (kept.isEmpty()) t("settings.translationLine")
+                    else t("browserData.languages", "languages" to kept.joinToString(", ") { it.language?.localizedDisplayName ?: it.language?.code.orEmpty() },
+                           "size" to sizeText(kept.sumOf { it.size }))) { languages = it }
             }
         },
         // In the main text colour, as Clear History?'s Clear (one look for the two questions).
@@ -504,7 +529,7 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
             if (tabs) ui.closeAll(note = false, webOnly = true)
             ui.model.showNote(t("settings.dataDeleted"))
             onDone()
-        }, enabled = cookies || cache || tabs || permissions || languages) { Text(t("common.delete")) } },
+        }, enabled = cookies || cache || tabs || permissions || languages) { Text(t("browserData.clear")) } },
         confirmButton = { Button(onClick = onDone) { Text(t("common.cancel")) } },
     )
 }

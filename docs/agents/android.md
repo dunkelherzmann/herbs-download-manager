@@ -102,6 +102,9 @@
   the same 25 tests (`slot.py speed`), skips a lane whose machine is down and gives the top commission first pick.
   For a worker's lane it also holds that machine's `linux` or `windows` slot, so the run takes no slot of its own
   (`on-worker.sh any`, `SLOT_LANE` names the lane it got): a nested `slot.py run linux` would wait on its own run.
+  `android/scripts/pick-lane.py` looks first: the Mac's emulator when its slot is free, else the fastest worker whose
+  emulator and build slots are both free (taken together), else `emulator-any`, so a free Mac emulator wins over a worker
+  whose `linux` slot has check.sh runs waiting (2026-12-08).
   A commit origin hasn't got, or a detached HEAD (no branch to fetch), waits only for the Mac's emulator (a worker tests origin's copy of a branch). Use it for any run
   that needs no Mac-only pictures; plain `test-app.sh` stays on the Mac (pictures, the release-build check, and the
   worker's own inner run, which must never pick a lane again).

@@ -35,6 +35,19 @@ object Gecko {
     const val UBO_ID = "uBlock0@raymondhill.net"
     private const val HOST = "org.herbsdownloadmanager.hdm"
 
+    /**
+     * Find in Page's marks (layout.md [67], find-reader.svg): every match pale yellow, the current one orange, each the
+     * mockup's colour at 55% over the page, with the page's text colour on it; light pages and dark ones. Gecko marks
+     * the other matches in its "highlight" colour and the current one in its "attention" colour (its own were magenta
+     * and green, the current one no stronger than the rest).
+     */
+    private val FIND_MARKS = listOf(
+        "ui.textHighlightBackground" to "#f8e7ae", "ui.textHighlightForeground" to "#1f1f1f",
+        "ui.textSelectAttentionBackground" to "#eeb673", "ui.textSelectAttentionForeground" to "#1f1f1f",
+        "ui.textHighlightBackground.dark" to "#615529", "ui.textHighlightForeground.dark" to "#eeeeee",
+        "ui.textSelectAttentionBackground.dark" to "#a16a26", "ui.textSelectAttentionForeground.dark" to "#eeeeee",
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
     lateinit var runtime: GeckoRuntime
@@ -62,9 +75,26 @@ object Gecko {
         val settings = GeckoRuntimeSettings.Builder()
             .consoleOutput(true)
             .aboutConfigEnabled(false)
-        // Tests: Gecko preferences the instrumented tests write before the first Browse (BrowseTest); debug builds only.
+        // The app's own Gecko preferences (FIND_MARKS), and in debug builds those the instrumented tests write before the
+        // first Browse (BrowseTest). GeckoView reads them from a config file it is given, in release builds too.
+        val prefs = StringBuilder("prefs:\n")
+        for ((name, colour) in FIND_MARKS) prefs.append("  $name: \"$colour\"\n")
+        // The test file's prefs join the app's; its other sections (env:, args:) are kept as they are.
+        val rest = StringBuilder()
         val testConfig = java.io.File(appContext.filesDir, "geckoview-config.yaml")
-        if (com.herbertcisneros.herbsdownloadmanager.BuildConfig.DEBUG && testConfig.exists()) settings.configFilePath(testConfig.path)
+        if (com.herbertcisneros.herbsdownloadmanager.BuildConfig.DEBUG && testConfig.exists()) {
+            var section = ""
+            for (line in testConfig.readLines()) {
+                if (line.isNotBlank() && !line.startsWith(" ")) section = line.trim()
+                when {
+                    section == "prefs:" -> if (line.startsWith(" ")) prefs.append(line).append('\n')
+                    section.isNotEmpty() -> rest.append(line).append('\n')
+                }
+            }
+        }
+        val config = java.io.File(appContext.filesDir, "gecko-prefs.yaml")
+        // A file that can't be written (a full disk) only loses the colours: Gecko still starts.
+        if (runCatching { config.writeText(prefs.toString() + rest) }.isSuccess) settings.configFilePath(config.path)
         // Text size (Settings ▸ Browser [88]): the app's own, not the phone's font scale on top of it.
         settings.automaticFontSizeAdjustment(false).fontSizeFactor(BrowserSettings.textSize(appContext) / 100f)
         runtime = GeckoRuntime.create(appContext, settings.build())

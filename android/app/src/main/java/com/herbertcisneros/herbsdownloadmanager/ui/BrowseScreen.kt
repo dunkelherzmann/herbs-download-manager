@@ -204,9 +204,10 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
-            // Found on this page above the bars, and above a note while one shows [64].
+            // Found on this page above the bars, and above a note while one shows [64]; none while Find is open, so the
+            // page's matches stay clear (find-reader.svg).
             Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                if (!editing && !page.fullScreen && !page.immersive && !blank) FoundButton(page) { found = true }
+                if (!editing && !page.finding && !page.fullScreen && !page.immersive && !blank) FoundButton(page) { found = true }
                 NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
             }
             // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
@@ -519,7 +520,8 @@ private fun ShieldPanel(page: Page, onClose: () -> Unit) {
 fun incognitoScheme(): ColorScheme {
     val dark = isSystemInDarkTheme()
     val text = Color(0xFFF1EEFA)
-    val dim = if (dark) Color(0xFFB9B0D2) else Color(0xFFC4BBDC)
+    // 4.5:1 or more on the current tab's violet card in Tabs, too.
+    val dim = if (dark) Color(0xFFB9B0D2) else Color(0xFFCCC4E2)
     return FilesDark.copy(
         surface = if (dark) Color(0xFF352C4F) else Color(0xFF3D3358),
         onSurface = text,

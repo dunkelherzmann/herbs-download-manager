@@ -52,6 +52,10 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     val queueRunning: StateFlow<Boolean> = _queueRunning
     private val _queueText = MutableStateFlow<String?>(null)
     val queueText: StateFlow<String?> = _queueText
+    /** The list or settings set aside as the list was opened (spec §10), said once on Downloads; empty once said. */
+    private val _damaged = MutableStateFlow(core.damaged())
+    val damaged: StateFlow<List<com.herbertcisneros.herbsdownloadmanager.core.SetAside>> = _damaged
+    fun damagedSaid() { _damaged.value = emptyList() }
     private val _note = MutableStateFlow<Note?>(null)
     val note: StateFlow<Note?> = _note
     private val _settings = MutableStateFlow(core.settings())

@@ -1,4 +1,5 @@
 {
   "retry.queueDone": "Cola terminada · {failed} con error, {toRetry} por reintentar · reintento {n} de {of} en {time}",
-  "retry.status": "Error · reintento {n} de {of} en {time}"
+  "retry.status": "Error · reintento {n} de {of} en {time}",
+  "retry.statusHover": "{status}. El reintento {n} de {of} empieza en {time}, cuando las descargas con error vuelven a la cola"
 }

@@ -166,6 +166,12 @@ pub fn sound_only_name(name: Option<String>, url: String) -> String {
     hd_core::media::sound_only_name(&name.unwrap_or_else(|| hd_core::media::download::stream_name(&url)))
 }
 
+/// A stream's file name from its link (`…/clip/index.m3u8` is `clip.mp4`): New Download's Name for a stream link.
+#[uniffi::export]
+pub fn stream_name(url: String) -> String {
+    hd_core::media::download::stream_name(&url)
+}
+
 /// Whether a link is a stream's playlist or manifest by its address (`.m3u8`, `.mpd`).
 #[uniffi::export]
 pub fn is_stream_link(url: String) -> bool {
@@ -392,6 +398,17 @@ pub struct LinkInfo {
     pub page: bool,
 }
 
+/// A list or settings file the core couldn't read at its start and set aside (§10), for the app to say once.
+#[derive(uniffi::Record)]
+pub struct SetAside {
+    /// `downloads.json` or `settings.json`.
+    pub file: String,
+    /// The name it is kept under in the data folder: `downloads.json.damaged-20261207-071200`.
+    pub kept_as: String,
+    /// The copy kept before the last save was read instead; otherwise the app started without it.
+    pub from_backup: bool,
+}
+
 /// One file a page scan found (§15).
 #[derive(uniffi::Record)]
 pub struct FoundLink {
@@ -432,6 +449,19 @@ impl DownloadManager {
         Manager::open(std::path::Path::new(&data_dir))
             .map(|inner| std::sync::Arc::new(DownloadManager { inner }))
             .map_err(|e| CoreError::Io { text: e.to_string() })
+    }
+
+    /// The list or settings set aside as the list was opened (§10); empty when everything was read.
+    pub fn damaged(&self) -> Vec<SetAside> {
+        self.inner
+            .damaged()
+            .into_iter()
+            .map(|d| SetAside {
+                file: d.file.to_string(),
+                kept_as: d.moved_to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                from_backup: d.from_backup,
+            })
+            .collect()
     }
 
     /// Adds a link; `start` runs it at once, otherwise it waits in the queue. A link to the same file as an

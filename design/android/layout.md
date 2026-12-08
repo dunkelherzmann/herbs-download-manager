@@ -593,9 +593,10 @@ Copilot, sign-in, rewards and news feed are left out.
   - **DNS over HTTPS** isn't in Browse's settings: Android's own Private DNS (Settings ▸ Network) covers every app.
     The app's Settings ▸ Network has **Secure DNS** for its downloads (off by default; approved 2026-12-07,
     `design/desktop/mdm-features/spec-proposal.md` §9.3, `design/android/mdm-features/settings-network.png`).
-  - **Delete Browsing Data** [95]: a dialog: Cookies and site data (on) · Cached pictures and files (on, with the size) ·
-    Open tabs · Site permissions · Translation languages, each with what it means; "Favorites, sign-ins, History and
-    downloads stay." **Delete** · **Cancel** (filled, the default). It can't be undone, so it asks; then "Browsing data
+  - **Clear Browsing Data** [95]: a dialog, "Clear browsing data?", with "Favorites, site logins, History and
+    downloads stay." under its title, then Cookies and site data (on) · Cached pictures and files (on, what it frees) · Open tabs ·
+    Site permissions · Translation languages (the ones kept and their size), each with what it means. **Clear data** ·
+    **Cancel** (filled, the default). It can't be undone, so it asks; then "Browsing data
     deleted". History has its own Clear History [50].
 
 **From** (rows 62–96 of `references.md`): Edge for Android's arrangement (bars at the bottom, five equal slots, the menu

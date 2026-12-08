@@ -120,6 +120,28 @@ fn hide_hides_and_a_show_asked_from_outside_brings_the_window_back() {
 }
 
 #[test]
+fn check_for_updates_from_the_app_menu_brings_the_window_back_and_quit_still_outranks_it() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let (fake, desktop) = (Fake::with(sample()), Recorder::default());
+    let mut h = harness(&fake, &desktop);
+    h.state_mut().0.run_command(hdm_app::commands::Command::Hide);
+    h.run_steps(2);
+    desktop.clear();
+    // The Mac app menu's Check for Updates… while the window is closed to the menu bar.
+    hdm_app::desktop::ask(hdm_app::desktop::Asked::CheckForUpdates);
+    h.run_steps(2);
+    assert_eq!(desktop.calls(), ["show"], "the check's answer is shown over the main window, so it comes back");
+
+    // Quit and Check for Updates asked in one frame: Quit wins.
+    let finished: Vec<Row> = sample().into_iter().filter(|r| !r.status.is_running()).collect();
+    let mut h = harness(&Fake::with(finished), &Recorder::default());
+    hdm_app::desktop::ask(hdm_app::desktop::Asked::Quit);
+    hdm_app::desktop::ask(hdm_app::desktop::Asked::CheckForUpdates);
+    h.run_steps(2);
+    assert!(h.state().0.quitting(), "Quit isn't lost to a later ask");
+}
+
+#[test]
 fn quit_asked_from_the_icon_quits_or_asks_first_while_downloads_run() {
     let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let (fake, desktop) = (Fake::with(sample()), Recorder::default());

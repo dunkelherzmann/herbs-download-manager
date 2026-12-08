@@ -1047,8 +1047,13 @@ class ShotsTest : Base() {
         waitUntil(15) { page.title == "Picked noble" }
         menu()
         rule.onNodeWithTag("tile:Find in page").performClick()
+        // Typed only once the keyboard is up and the page has its short height: typed before, Gecko found in the tall
+        // view and the dark picture showed no match in sight. Then the picture waits for Find's scroll to stop.
+        keyboardFor(rule.onNodeWithTag("find"))
+        settled { geckoOnScreen().toShortString() }
         rule.onNodeWithTag("find").performTextInput("needle")
         waitFor("1 of 3")
+        settled { pageView(page) }
         shot("find")
         // Nothing matches: "0 of 0" in the error colour, ▲ ▼ dimmed.
         rule.onNodeWithTag("find").performTextInput("zzz")
@@ -1060,8 +1065,14 @@ class ShotsTest : Base() {
         // Settings ▸ Browser (settings-browser.png).
         menu()
         rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Search engine").performScrollTo()
+        // The whole Browser group in sight, its title to its last row, with nothing over it.
+        rule.onNodeWithText("Clear browsing data…").performScrollTo()
+        rule.onAllNodes(hasText("Browser") and hasAnyAncestor(androidx.compose.ui.test.hasScrollAction())).onFirst().performScrollTo()
         Thread.sleep(800)
+        // Its last row whole in sight (assertIsDisplayed passes for a few pixels of it).
+        rule.onNodeWithText("Clear browsing data…").fetchSemanticsNode().let { row ->
+            org.junit.Assert.assertTrue("the group's last row is cut: ${row.boundsInRoot}", row.boundsInRoot.height >= row.size.height - 1)
+        }
         shot("settings-browser")
         rule.onNodeWithText("Search engine").performClick()
         shot("settings-browser-engine")
@@ -1150,6 +1161,23 @@ class ShotsTest : Base() {
         shot("translate-done")
         rule.onNode(hasText("Show original") and hasClickAction()).performClick()
     }
+
+    /** Until [state] reads the same three times in a row, a quarter second apart (at most 8 s). */
+    private fun settled(state: () -> String) {
+        var last = state()
+        var same = 0
+        for (round in 1..32) {
+            Thread.sleep(250)
+            val now = state()
+            if (now == last) { if (++same == 2) return } else { same = 0; last = now }
+        }
+    }
+
+    /** The page's own size and scroll (android.js's hdm-player `view`), as text. */
+    private fun pageView(page: com.herbertcisneros.herbsdownloadmanager.browser.Page): String =
+        (kotlinx.coroutines.runBlocking {
+            com.herbertcisneros.herbsdownloadmanager.browser.Gecko.ask(org.json.JSONObject().put("type", "hdm-player").put("tabId", page.tabId), 10)
+        } as? org.json.JSONObject)?.optJSONObject("view")?.let { "${it.opt("height")} ${it.opt("scrollY")} ${it.opt("visualTop")}" } ?: ""
 
     /** Where the page's view is on the screen, in pixels. */
     private fun geckoOnScreen(): android.graphics.Rect {
