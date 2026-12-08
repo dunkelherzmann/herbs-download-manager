@@ -112,6 +112,8 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private var poll: Job? = null
     /** Set by Quit: a reading of the list already under way then changes nothing (it could start the service again). */
     @Volatile private var closed = false
+    /** Tests only: while set the list isn't read, as when a download changes and changes back between two readings. */
+    @Volatile var holdList = false
 
     init {
         runCatching {
@@ -145,7 +147,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     }
 
     private fun read(): Reading? {
-        if (closed) return null
+        if (closed || holdList) return null
         return try {
             synchronized(reading) {
                 val rows = core.rows()

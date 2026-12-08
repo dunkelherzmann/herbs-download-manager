@@ -77,6 +77,31 @@ class SignInsTest : Base() {
         assertTrue(status(id) is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed)
     }
 
+    /**
+     * The race the pictures found: Sign in restarts the download and the server refuses it again before the list is
+     * read, so the next list equals the one shown and the screen gets no new list. The box must still ask again.
+     */
+    @Test fun aLoginRefusedAgainBeforeTheListIsReadIsAskedForAgain() {
+        val host = android.net.Uri.parse(L).host!!
+        val id = addDirect("$L/login.bin")
+        waitFor(asks, 60)
+        field(ContentType.Username).performTextInput("herb")
+        field(ContentType.Password).performTextInput("wrong")
+        model.holdList = true
+        try {
+            rule.onNodeWithText("Sign in").performClick()
+            waitUntil(30) { model.core.signedInUser(host) == "herb" }
+            // Restarted and refused again (a local server answers in milliseconds), all unseen by the list.
+            Thread.sleep(3000)
+            val row = model.core.rows().first { it.id == id }
+            assertTrue("not refused again: ${row.status}", row.needsLogin != null)
+        } finally {
+            model.holdList = false
+        }
+        runCatching { waitFor("weren't accepted", 15) }
+            .getOrElse { throw AssertionError("the box didn't ask again; on screen: ${onScreen()}", it) }
+    }
+
     @Test fun settingsHasNoSiteLoginsOrAdministratorPasswordButOpensThePhonesPasswords() {
         go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
         waitFor("Server limits")
