@@ -123,16 +123,17 @@ object BrowserSettings {
     fun httpsOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("httpsOnly", false)
     fun setHttpsOnly(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("httpsOnly", on).apply()
 
-    /** Sign-ins saved from Browse before passwords went to the phone's own password manager: Sign-ins still marks them. */
-    fun fromBrowse(ctx: Context): Set<String> = prefs(ctx).getStringSet("signInsFromBrowse", emptySet()) ?: emptySet()
-    fun markFromBrowse(ctx: Context, site: String) = prefs(ctx).edit().putStringSet("signInsFromBrowse", fromBrowse(ctx) + site).apply()
+    /** Marks of sign-ins saved from Browse, kept by builds that had site logins: gone with them. */
+    fun forgetSignInMarks(ctx: Context) = prefs(ctx).edit().remove("signInsFromBrowse").apply()
 
     /**
      * Delete Browsing Data [95]: cookies and site data, the cache, site permissions and translation languages, as
-     * chosen (open tabs are the Ui's). Favorites, sign-ins, History and downloads stay.
+     * chosen (open tabs are the Ui's); cookies go from what downloads keep too ([SiteCookies]). Favorites, History
+     * and downloads stay.
      */
     fun deleteData(ctx: Context, cookies: Boolean, cache: Boolean, permissions: Boolean, languages: Boolean): GeckoResult<Void> {
         var flags = 0L
+        if (cookies) com.herbertcisneros.herbsdownloadmanager.SiteCookies.forget(com.herbertcisneros.herbsdownloadmanager.AppModel.get(ctx))
         if (cookies) flags = flags or StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.SITE_DATA or StorageController.ClearFlags.DOM_STORAGES
         if (cache) flags = flags or StorageController.ClearFlags.ALL_CACHES
         if (permissions) SitePermissions.forgetAll(ctx)

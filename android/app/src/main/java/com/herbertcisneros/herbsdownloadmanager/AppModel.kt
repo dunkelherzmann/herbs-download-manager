@@ -122,6 +122,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         }
         Words.use(ctx, dataDir.path)
         core.useAppTrash(File(dataDir, "Trash").path)
+        SiteCookies.restore(this)
         // Nothing collects the list before the model exists, so its first reading is shown on any thread.
         read()?.let(::show)
         poll = scope.launch {
@@ -295,6 +296,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         val go = start && !heldForWifi
         // A page's download goes as the page asked for it (its cookies, address and the browser's User-Agent).
         val page = request?.pageFor(url)
+        if (page != null && request.incognito != true) SiteCookies.keep(this, listOf(url), page.cookies.orEmpty(), page.referer.orEmpty())
         val r = if (page != null) core.addFromPage(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly, page)
         else core.add(url, mirrors, folder, chosen, size, connections, go, early, stream, soundOnly)
         if (start && !go) showNote(t("model.waitingForWifi"))

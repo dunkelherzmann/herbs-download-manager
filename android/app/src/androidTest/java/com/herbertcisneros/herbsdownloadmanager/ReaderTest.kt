@@ -83,46 +83,4 @@ class ReaderTest : Base() {
         assertTrue("a hero-caption's heading went: ${shown.take(400)}", shown.contains("Ledgers of the North Light"))
         assertTrue("an image-has-captions wrapper's paragraph went: ${shown.take(800)}", shown.contains("walked to the village across the ice"))
     }
-
-    private fun layoutOf(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {
-        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
-        return layouts.single()
-    }
-
-    /** Where each line but the last of `node`'s text ends: the character before the break and the one after it. */
-    private fun breaks(node: androidx.compose.ui.test.SemanticsNodeInteraction): List<Pair<Char, Char>> {
-        val layout = layoutOf(node)
-        val text = layout.layoutInput.text.text
-        return (0 until layout.lineCount - 1).map { layout.getLineEnd(it).let { end -> text[end - 1] to text[end] } }
-    }
-
-    /**
-     * At the largest text on a 320 dp phone a sign-in's site breaks only after a dot or dash (not "example.co" / "m"),
-     * and the line under it between its parts (not "someone · for" / "downloads ·" / "encrypted").
-     */
-    @Test fun atTheLargestTextASignInsRowBreaksOnlyBetweenItsParts() {
-        model.core.createAdminPassword("correct horse")
-        model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("downloads.example-mirror.com", "someone", "secret", "", ""))
-        fontScale(2f) {
-            narrowPhone {
-                onMain { ui.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns) }
-                waitFor("downloads.example-mirror.com")
-                val site = breaks(rule.onNodeWithText("downloads.example-mirror.com", useUnmergedTree = true))
-                assertTrue("the site's name wraps (the check would prove nothing)", site.isNotEmpty())
-                assertTrue("the site's name breaks inside a word: $site", site.all { (before, _) -> before == '​' || before in ".-" })
-                // The parts: "someone", "· for downloads" ("encrypted" is the title line's when all are). They take more than one line; a part breaks
-                // only where it is wider than the line, at a space, and no line ends with a "·".
-                val parts = listOf("someone", "·\u00A0for downloads").map { rule.onNodeWithText(it, useUnmergedTree = true) }
-                val tops = parts.map { it.fetchSemanticsNode().boundsInRoot.top }
-                assertTrue("the detail line is one line (the check would prove nothing): $tops", tops.distinct().size > 1)
-                for (part in parts) {
-                    val text = layoutOf(part).layoutInput.text.text
-                    assertTrue("\"$text\" breaks inside a word: ${breaks(part)}", breaks(part).all { (before, _) -> before.isWhitespace() })
-                    val layout = layoutOf(part)
-                    assertFalse("a line of \"$text\" ends with a \"·\"", (0 until layout.lineCount).any { text.substring(layout.getLineStart(it), layout.getLineEnd(it)).trimEnd().endsWith("·") })
-                }
-            }
-        }
-    }
 }
