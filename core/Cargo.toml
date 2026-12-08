@@ -44,6 +44,15 @@ symphonia = { version = "0.6.1", default-features = false, features = ["aac", "i
 fdk-aac = { package = "aac", path = "../third-party/fdk-aac" }
 mp3lame-encoder = "0.3.0"
 
+# Torrents (Part I §19): librqbit, pinned because its API changes between versions (Apache-2.0,
+# THIRD-PARTY-NOTICES.md). None of its TLS features: reqwest's rustls comes from above, with our ring provider.
+# Its pieces' SHA-1 comes from aws-lc-rs ("sha1-ring" in its helper crates; the other choice is OpenSSL).
+librqbit = { version = "=9.1.0", default-features = false }
+librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+librqbit-sha1-wrapper = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+# The errors of librqbit's storage trait, which core/src/torrent/storage.rs implements.
+anyhow = "1"
+
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # Android has no system Trash for files: the app keeps its own Trash folder (core/src/trash.rs).
 trash = "5.3.0"

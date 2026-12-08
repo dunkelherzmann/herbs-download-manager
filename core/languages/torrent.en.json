@@ -1,0 +1,6 @@
+{
+  "torrent.files": "{chosen} of {total} files · {size}",
+  "torrent.peers": "{n} peers ({sending} sending)",
+  "torrent.noDetails": "No peer sent the torrent's details: try again later",
+  "torrent.damaged": "The torrent file is damaged"
+}
