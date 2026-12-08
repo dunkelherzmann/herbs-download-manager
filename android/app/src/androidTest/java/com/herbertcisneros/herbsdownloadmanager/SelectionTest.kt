@@ -28,7 +28,7 @@ class SelectionTest : Base() {
     private fun threeFinished() {
         addDirect("$L/small.bin")
         addDirect("$L/sum.bin")
-        addDirect("$L/bad.bin")
+        addDirect("$L/sum.bin.sha256")
         waitUntil { model.rows.value.size == 3 && model.rows.value.all { it.status.isFinished } }
     }
 
@@ -45,7 +45,7 @@ class SelectionTest : Base() {
 
         selectRow(first)
         rule.onNode(hasText("Remove") and hasClickAction()).performClick()
-        inDialog("Remove 1 download?").assertIsDisplayed()
+        inDialog("Remove 1 download from the list?").assertIsDisplayed()
         cancel().performClick()
         assertEquals(3, model.rows.value.size)
         rule.onNode(hasText("Remove") and hasClickAction()).performClick()
@@ -67,7 +67,7 @@ class SelectionTest : Base() {
 
         selectRow(third)
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
-        inDialog("Delete 1 download?").assertIsDisplayed()
+        inDialog("Delete 1 download permanently?").assertIsDisplayed()
         // One action, no choice of two: Remove is its own command now.
         rule.onNodeWithText("Remove from list only").assertDoesNotExist()
         action().performClick()
@@ -119,7 +119,7 @@ class SelectionTest : Base() {
         rule.onNodeWithText("Tasks").performClick()
         rule.onNodeWithText("Remove").performClick()
         rule.onNodeWithText("Entire list…").performClick()
-        inDialog("Remove 3 downloads?").assertIsDisplayed()
+        inDialog("Remove 3 downloads from the list?").assertIsDisplayed()
         action().performClick()
         waitUntil { model.rows.value.isEmpty() }
         assertEquals(3, dl.listFiles().orEmpty().count { it.isFile })

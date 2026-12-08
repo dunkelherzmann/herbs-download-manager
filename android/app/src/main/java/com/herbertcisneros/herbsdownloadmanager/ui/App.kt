@@ -44,6 +44,8 @@ sealed interface Screen {
 sealed interface Ask {
     data object About : Ask
     data object Quit : Ask
+    data class Remove(val ids: List<ULong>) : Ask
+    data class Trash(val ids: List<ULong>) : Ask
     data class Delete(val ids: List<ULong>) : Ask
     data class PauseAnyway(val ids: List<ULong>) : Ask
     data class Restart(val ids: List<ULong>) : Ask
@@ -426,6 +428,13 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     fun targets(): List<ULong> = when (val s = screen) {
         is Screen.Detail -> listOf(s.id)
         else -> selection.toList()
+    }
+
+    /** Remove, Trash or Delete, once its question is answered: the downloads leave the selection, and their own tab. */
+    fun dropAll(ids: List<ULong>, act: (List<ULong>) -> Unit) {
+        selection.removeAll(ids)
+        act(ids)
+        if ((screen as? Screen.Detail)?.id in ids) back()
     }
 
     /** Pause, asking first for downloads that would start over (android-bugs.md: Windows paused without asking). */

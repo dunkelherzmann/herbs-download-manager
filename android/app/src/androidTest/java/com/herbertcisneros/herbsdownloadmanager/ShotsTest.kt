@@ -247,21 +247,14 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 trash()
                 shot("$lang-trash-long-names-normal")
-                // Select all's tooltip, then Deselect all's once every file is picked (each let go by a tap on the
-                // title), and back to none picked; Spanish's longer tips at text scale 1.3.
-                val (title, all, none) = if (lang == "en") Triple("Trash", "Select all", "Deselect all")
-                                         else Triple("Papelera", "Seleccionar todo", "Deseleccionar todo")
-                fun trashTip(name: String, label: String) {
-                    rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
-                    shot("tip-$name", wait = 300, controls = false)
-                    rule.onAllNodesWithText(title).onFirst().performClick()
-                    waitUntil { !rule.exists(":") }
-                }
+                // Select all, a word over the files: picked all (it reads Deselect all), then none again; Spanish's
+                // longer words at text scale 1.3.
+                val (all, none) = if (lang == "en") "Select all" to "Deselect all" else "Seleccionar todo" to "Deseleccionar todo"
                 fun tips() {
-                    trashTip("$lang-trash-select-all", all)
-                    rule.onNodeWithContentDescription(all).performClick()
-                    trashTip("$lang-trash-deselect-all", none)
-                    rule.onNodeWithContentDescription(none).performClick()
+                    rule.onNodeWithText(all).performClick()
+                    shot("$lang-trash-deselect-all")
+                    rule.onNodeWithText(none).performClick()
+                    shot("$lang-trash-select-all")
                 }
                 if (lang == "en") tips() else fontScale(1.3f) { tips() }
                 fontScale(2f) { shot("$lang-trash-long-names-large") }

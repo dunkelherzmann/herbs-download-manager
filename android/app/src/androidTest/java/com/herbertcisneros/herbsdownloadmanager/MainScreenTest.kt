@@ -84,12 +84,12 @@ class MainScreenTest : Base() {
             val id = model.rows.value.single().id
             InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
             waitFor("1 selected")
-            for (word in listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")) assertCommandWord(word)
+            for (word in listOf("Resume", "Pause", "Remove", "Trash", "Delete", "More")) assertCommandWord(word)
             // Spanish's longer words too.
             try {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
                 rule.waitForIdle()
-                for (word in listOf("Reanudar", "Pausar", "Papelera", "Eliminar", "Compartir", "Más")) assertCommandWord(word)
+                for (word in listOf("Reanudar", "Pausar", "Quitar", "Papelera", "Eliminar", "Más")) assertCommandWord(word)
             } finally {
                 InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
             }
@@ -126,7 +126,7 @@ class MainScreenTest : Base() {
             val id = model.rows.value.single().id
             InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.selection.add(id) }
             waitFor("1 selected")
-            assertEquals(1, listOf("Resume", "Pause", "Trash", "Delete", "Share", "More")
+            assertEquals(1, listOf("Resume", "Pause", "Remove", "Trash", "Delete", "More")
                 .map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }.distinct().size)
         }
     }
@@ -738,11 +738,9 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.single().status.isFinished }
         selectRow("small.bin")
         rule.onNodeWithText("1 selected").assertIsDisplayed()
-        rule.onNodeWithText("Delete").performClick()
-        rule.onNodeWithText("Delete 1 download?").assertIsDisplayed()
-        rule.onNodeWithText("Delete the files for good").assertIsSelected()
-        rule.onNodeWithText("Remove from list only").performClick()
-        rule.onNodeWithTag("confirm-delete").performClick()
+        rule.onNode(hasText("Remove") and hasClickAction()).performClick()
+        rule.onNodeWithText("Remove 1 download from the list?").assertIsDisplayed()
+        rule.onNodeWithTag("question-action").performClick()
         waitFor("1 removed")
         rule.onNodeWithText("small.bin").assertDoesNotExist()
         assertTrue(File(dl, "small.bin").exists())
@@ -755,8 +753,9 @@ class MainScreenTest : Base() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
         selectRow("small.bin")
-        // Trash asks nothing: Undo and ☰ ▸ Trash bring it back.
+        // Trash asks first; Undo and ☰ ▸ Trash bring it back.
         rule.onNodeWithText("Trash").performClick()
+        rule.onNodeWithTag("question-action").performClick()
         waitFor("1 moved to the trash")
         assertFalse(File(dl, "small.bin").exists())
         rule.onNodeWithContentDescription("Main menu").performClick()
@@ -864,9 +863,9 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
         selectRow("small.bin")
         waitFor("1 selected")
-        rule.onNodeWithContentDescription("Select all").performClick()
+        rule.onNodeWithTag("select-all").performClick()
         waitFor("2 selected")
-        rule.onNodeWithContentDescription("Deselect all").performClick()
+        rule.onNodeWithText("Deselect all").performClick()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
         rule.onNodeWithContentDescription("Main menu", substring = true).performClick()
         rule.onNodeWithText("Tasks").performClick()
@@ -942,7 +941,7 @@ class MainScreenTest : Base() {
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Tasks").performClick()
         rule.onNodeWithText("Move to trash").performClick()
-        rule.onNodeWithText("All finished").assertIsDisplayed()
+        rule.onNodeWithText("All finished…").assertIsDisplayed()
         // (Its title row goes back to Tasks.)
         rule.onNodeWithText("Move to trash").performClick()
         rule.onNodeWithText("Delete").performClick()
@@ -962,9 +961,8 @@ class MainScreenTest : Base() {
         addDirect("$L/sum.bin")
         waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
         selectRow("small.bin")
-        rule.onNodeWithText("Delete").performClick()
-        rule.onNodeWithText("Delete the files for good").assertIsSelected()
-        rule.onNodeWithTag("confirm-delete").performClick()
+        rule.onNode(hasText("Delete") and hasClickAction()).performClick()
+        rule.onNodeWithTag("question-action").performClick()
         waitFor("1 deleted")
         assertFalse(File(dl, "small.bin").exists())
         assertEquals(listOf("sum.bin"), model.rows.value.map { it.name })
@@ -975,7 +973,8 @@ class MainScreenTest : Base() {
         rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
         assertTrue(File(dl, "sum.bin").exists())
         rule.onNodeWithText("sum.bin").performTouchInput { longClick() }
-        rule.onNodeWithText("Move to trash").performClick()
+        rule.onNodeWithText("Move to trash…").performClick()
+        rule.onNodeWithTag("question-action").performClick()
         waitFor("1 moved to the trash")
         assertFalse(File(dl, "sum.bin").exists())
         waitUntil { model.trash.value.size == 1 }
@@ -999,7 +998,8 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
         rule.onNodeWithText("1 selected").assertIsDisplayed()
-        rule.onNodeWithText("Move to trash").assertIsEnabled()
+        rule.onNodeWithText("Remove…").assertIsEnabled()
+        rule.onNodeWithText("Move to trash…").assertIsEnabled()
         rule.onNodeWithText("Delete…").assertIsEnabled()
         rule.onNodeWithText("Open file").assertIsEnabled()
         rule.onNodeWithText("Share file").assertIsEnabled()

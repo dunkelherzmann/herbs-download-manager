@@ -29,16 +29,16 @@ class TrashTest : Base() {
     @Test fun selectAllPicksEveryFileAndDeselectAllPicksNone() {
         twoInTheTrash()
         rule.onNodeWithText("Restore").assertIsNotEnabled()
-        rule.onNodeWithContentDescription("Select all").performClick()
+        rule.onNodeWithText("Select all").performClick()
         rule.onNodeWithText("Restore").assertIsEnabled()
         rule.onNodeWithText("Delete permanently").assertIsEnabled()
-        rule.onNodeWithContentDescription("Select all").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Deselect all").performClick()
+        rule.onNodeWithText("Select all").assertDoesNotExist()
+        rule.onNodeWithText("Deselect all").performClick()
         rule.onNodeWithText("Restore").assertIsNotEnabled()
-        rule.onNodeWithContentDescription("Deselect all").assertDoesNotExist()
+        rule.onNodeWithText("Deselect all").assertDoesNotExist()
         // One file picked by hand: Select all adds the rest.
         rule.onNodeWithText("small.bin").performClick()
-        rule.onNodeWithContentDescription("Select all").performClick()
+        rule.onNodeWithText("Select all").performClick()
         rule.onNodeWithText("Restore").performClick()
         waitFor("2 restored")
         waitUntil { model.trash.value.isEmpty() }

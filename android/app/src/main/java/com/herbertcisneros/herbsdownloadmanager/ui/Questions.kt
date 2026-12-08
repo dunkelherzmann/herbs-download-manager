@@ -41,7 +41,17 @@ fun Questions(ui: Ui, ask: Ask) {
             t("questions.quit.title"), t("questions.quit.text"),
             t("questions.quit.action"), onDismiss = done,
         ) { done(); quit(ui) }
-        is Ask.Delete -> DeleteQuestion(ui, ask.ids, done)
+        // Remove, Trash and Delete, each a command of its own that asks first (enhancements.md 2026-12-08, Herbert:
+        // "clear (remove from list), trash (send to bin) and delete (delete permanently)", then "change clear to remove").
+        is Ask.Remove -> Question(
+            tn("questions.removeDownloads", ask.ids.size), t("questions.removeText"), t("common.remove"), onDismiss = done,
+        ) { done(); ui.dropAll(ask.ids) { model.delete(it, false) } }
+        is Ask.Trash -> Question(
+            tn("questions.trashDownloads", ask.ids.size), t("questions.trashText"), t("main.moveToTrash"), onDismiss = done,
+        ) { done(); ui.dropAll(ask.ids) { model.trash(it) } }
+        is Ask.Delete -> Question(
+            tn("questions.deleteDownloadsForGood", ask.ids.size), t("questions.deleteText"), t("common.delete"), onDismiss = done,
+        ) { done(); ui.dropAll(ask.ids) { model.deleteForGood(it) } }
         is Ask.PauseAnyway -> {
             val names = model.rows.value.filter { it.id in ask.ids && !it.resumable }.joinToString { "“${it.name}”" }
             Question(
@@ -139,33 +149,6 @@ fun TextQuestion(title: String, label: String, initial: String, action: String, 
         confirmButton = {
             Button(onClick = { problem = apply(text.trim()); if (problem == null) onDismiss() }, enabled = allowEmpty || text.isNotBlank()) { Text(action) }
         },
-    )
-}
-
-/**
- * Delete (enhancements.md 2026-12-03, Herbert: "Trash sends the file to the bin, while delete deletes it permanently"):
- * the files deleted for good (the default), or only the entries taken off the list (the files stay, and Undo puts the
- * entries back). Deleting can't be undone, so Cancel is the default; Move to Trash is the way to keep them.
- */
-@Composable
-private fun DeleteQuestion(ui: Ui, ids: List<ULong>, onDismiss: () -> Unit) {
-    var files by remember { mutableStateOf(true) }
-    val n = ids.size
-    TopAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tn("questions.deleteDownloads", n)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                Choice(t("questions.deleteFiles"), t("questions.deleteFilesLine"), files) { files = true }
-                Choice(t("questions.removeEntries"), t("questions.removeEntriesLine"), !files) { files = false }
-            }
-        },
-        dismissButton = { CancelButton(onDismiss) },
-        confirmButton = { TextButton(onClick = {
-            onDismiss(); ui.selection.removeAll(ids)
-            if (files) ui.model.deleteForGood(ids) else ui.model.delete(ids, false)
-            if (ui.screen is Screen.Detail) ui.back()
-        }, modifier = Modifier.testTag("confirm-delete")) { Text(t("common.delete")) } },
     )
 }
 

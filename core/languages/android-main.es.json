@@ -4,5 +4,17 @@
   "main.damagedListEmpty": "La lista de descargas estaba dañada y no quedaba ninguna copia anterior, así que la lista empieza vacía.",
   "main.damagedSettingsKept": "Los ajustes estaban dañados, así que vuelven los de antes de su último cambio.",
   "main.damagedSettingsEmpty": "Los ajustes estaban dañados, así que vuelven a sus valores predeterminados.",
-  "main.damagedWhere": "El archivo dañado se guarda como {file} en la carpeta de datos de la app."
+  "main.damagedWhere": "El archivo dañado se guarda como {file} en la carpeta de datos de la app.",
+  "main.removeDots": "Quitar…",
+  "main.moveToTrashDots": "Mover a la papelera…",
+  "questions.removeDownloads.one": "¿Quitar {n} descarga de la lista?",
+  "questions.removeDownloads.other": "¿Quitar {n} descargas de la lista?",
+  "questions.removeText": "Sus archivos se quedan en Download.",
+  "questions.trashDownloads.one": "¿Mover {n} descarga a la papelera?",
+  "questions.trashDownloads.other": "¿Mover {n} descargas a la papelera?",
+  "questions.trashText": "Sus archivos van a la papelera (☰ ▸ Papelera), donde puedes restaurarlos.",
+  "questions.deleteText": "Sus archivos se borran del teléfono. No se puede deshacer.",
+  "questions.deleteDownloadsForGood.one": "¿Eliminar {n} descarga definitivamente?",
+  "questions.deleteDownloadsForGood.other": "¿Eliminar {n} descargas definitivamente?",
+  "detail.copyLinkTip": "Copiar enlace: pone la dirección de la descarga en el portapapeles"
 }

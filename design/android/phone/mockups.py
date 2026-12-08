@@ -200,6 +200,12 @@ class Pic:
             self.l(cx - 10 * k, cy - 6 * k, cx + 5 * k, cy - 6 * k, col, 1.8, "round")
             for i in range(3):
                 self.l(cx + 6 * k, cy + (i * 4 - 2) * k, cx + 10 * k, cy + (i * 4 - 2) * k, col, 1.6, "round")
+        elif kind == "listremove":  # Remove (Material's playlist_remove): list lines with a small x at their foot
+            self.l(cx - 10 * k, cy - 7 * k, cx + 8 * k, cy - 7 * k, col, 1.8, "round")
+            self.l(cx - 10 * k, cy - 1 * k, cx + 8 * k, cy - 1 * k, col, 1.8, "round")
+            self.l(cx - 10 * k, cy + 5 * k, cx - 1 * k, cy + 5 * k, col, 1.8, "round")
+            self.l(cx + 3 * k, cy + 3 * k, cx + 9 * k, cy + 9 * k, col, 1.8, "round")
+            self.l(cx + 9 * k, cy + 3 * k, cx + 3 * k, cy + 9 * k, col, 1.8, "round")
         elif kind == "deletesweep":  # Empty trash (Material's delete_sweep): lines sweeping into a small bin
             for i, ln in enumerate((7, 5, 3)):
                 self.l(cx - 10 * k, cy + (i * 4 - 3) * k, cx + (ln - 10) * k, cy + (i * 4 - 3) * k, col, 1.6, "round")
@@ -698,7 +704,27 @@ def vpn_banner(p, X, y):
     return y + h
 
 
-def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, checked=None, above=56):
+SELALL = 48   # selection mode's Select all row, over the list
+
+
+def select_all_row(p, X, y, state):
+    """Selection mode's Select all (Samsung One UI's "All" box over the rows' boxes, in the same column, with its
+    word): empty when none, a dash when some, ticked when all, then it reads Deselect all. The whole row is the
+    touch target."""
+    c = p.c
+    p.r(X, y, PW, SELALL, c["bg"])
+    if state == "none":
+        p.circ(X + 32, y + SELALL / 2, 13, stroke=c["dim"])
+    else:
+        p.circ(X + 32, y + SELALL / 2, 14, c["acc"])
+        p.g("check" if state == "all" else "minus", X + 32, y + SELALL / 2, "#ffffff", 0.9 if state == "all" else 0.8)
+    p.t(X + 60, y + SELALL / 2 + 5, "Deselect all" if state == "all" else "Select all", 15, bold=True)
+    p.l(X, y + SELALL, X + PW, y + SELALL, c["line"], 0.8)
+    return y + SELALL
+
+
+def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, checked=None, above=56,
+              select_all=None):
     """The Downloads tab's middle: the filter chips under its title, then the list down to the bottom block."""
     c = p.c
     y = Y + SB + TITLE
@@ -710,6 +736,8 @@ def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, che
     p.l(X, y, X + PW, y, c["line"], 0.8)
     if banner:
         y = vpn_banner(p, X, y)
+    if select_all:
+        y = select_all_row(p, X, y, select_all)
     return list_rows(p, X, y, rows, checked=checked, bottom=Y + PH - NAV - (0 if MODE == "pushed" else EROW) - above)
 
 
@@ -778,15 +806,18 @@ def dialog(p, X, Y, title, lines=(), options=(), buttons=(), icon=False):
     dy = Y + SB + HDR + 20
     # measure first, then draw
     subs = [wrap(o[1], 12, dw - 70) for o in options]
-    h = 24 + (64 if icon else 0) + 30 + 20 * len(lines) + (8 if options else 0) + \
+    tl = wrap(title, 18, (dw - 48) / 1.1)          # a long title wraps, never cut
+    lines = [w for ln in lines for w in wrap(ln, 14, dw - 48)]
+    h = 24 + (64 if icon else 0) + 30 + 24 * (len(tl) - 1) + 20 * len(lines) + (8 if options else 0) + \
         sum(40 + 16 * len(sl) for sl in subs) + 16 + 40 + 20
     p.r(dx, dy, dw, h, c["sheet"], rx=24)
     y = dy + 24
     if icon:
         app_icon(p, X + PW / 2, y + 24, 48)
         y += 64
-    p.t(dx + 24, y + 20, title, 18, bold=True, maxw=dw - 48)
-    y += 30
+    for j, ln in enumerate(tl):
+        p.t(dx + 24, y + 20 + 24 * j, ln, 18, bold=True)
+    y += 30 + 24 * (len(tl) - 1)
     for ln in lines:
         p.t(dx + 24, y + 16, ln, 14, c["dim"], maxw=dw - 48)
         y += 20
@@ -999,20 +1030,20 @@ def keyboard(p, X, Y):
     return Y + PH - 270
 
 
-SEL_ITEMS_2 = [("play", "Resume", False), ("pause", "Pause", False), ("trash", "Trash", False),
-               ("emptytrash", "Delete", False), ("share", "Share", True), ("more", "More", False)]
-SEL_ITEMS_FIN = [("play", "Resume", True), ("pause", "Pause", True), ("trash", "Trash", False),
-                 ("emptytrash", "Delete", False), ("share", "Share", False), ("more", "More", False)]
-SEL_ITEMS_1 = [("play", "Resume", False), ("pause", "Pause", True), ("trash", "Trash", False),
-               ("emptytrash", "Delete", False), ("share", "Share", True), ("more", "More", False)]
+# Herbert, 2026-12-08: Remove, Trash and Delete are three commands, side by side from the mildest; Share moves to More
+# so that six slots stay (60 dp each on a 360 dp phone).
+SEL_ITEMS_2 = [("play", "Resume", False), ("pause", "Pause", False), ("listremove", "Remove", False),
+               ("trash", "Trash", False), ("emptytrash", "Delete", False), ("more", "More", False)]
+SEL_ITEMS_FIN = [("play", "Resume", True), ("pause", "Pause", True), ("listremove", "Remove", False),
+                 ("trash", "Trash", False), ("emptytrash", "Delete", False), ("more", "More", False)]
+SEL_ITEMS_1 = SEL_ITEMS_2[:1] + [("pause", "Pause", True)] + SEL_ITEMS_2[2:]
 
 
-def selection_screen(p, X, Y, checked, items, title):
+def selection_screen(p, X, Y, checked, items, title, sel_all="some"):
     c = p.c
     status_bar(p, X, Y, c["chipsel"], notif=True)
-    title_row(p, X, Y, title, lead="close", fill=c["chipsel"], right=90)
-    p.t(X + PW - 18, Y + SB + TITLE / 2 + 5, "Select all", 14, c["acc"], "end", bold=True)
-    main_list(p, X, Y, badges=False, checked=checked, above=58)
+    title_row(p, X, Y, title, lead="close", fill=c["chipsel"])
+    main_list(p, X, Y, badges=False, checked=checked, above=58, select_all=sel_all)
     return action_bottom(p, X, Y, items, fill=c["chipsel"], mid="new")
 
 
@@ -1038,19 +1069,25 @@ def menu_height(items):
 
 
 def selection(c):
-    p = new_pic(c, 2)
+    p = new_pic(c, 3)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "Selection mode (menu: row-menu.png)"))
     o = selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
     p.nb(X + 200, Y + SB + 18, 5)
-    p.badge(X + PW * 0.6, o["top"] + 6, 104)
+    p.nb(X + 150, Y + SB + TITLE + 50 + 14, 31)
+    p.nb(X + PW * 0.5, o["top"] + 6, 32)
     p.badge(X + PW - 30, o["top"] + 6, 11)
     gesture_bar(p, X, Y)
     X = px(1)
+    phone(p, X, Y, cap(c, "Select all ticked: it reads Deselect all"))
+    selection_screen(p, X, Y, set(range(len(ROWS))), SEL_ITEMS_2, "12 selected", sel_all="all")
+    p.nb(X + 170, Y + SB + TITLE + 50 + 14, 31)
+    gesture_bar(p, X, Y)
+    X = px(2)
     phone(p, X, Y, cap(c, "More: the rest of the context menu"))
     selection_screen(p, X, Y, {3}, SEL_ITEMS_1, "1 selected")
     scrim(p, X, Y)
-    items = [("Open", None, True), ("Rename…", None, True), ("Move to…", None, True), ("Description…",), None,
+    items = [("Open", None, True), ("Share", None, True), ("Rename…", None, True), ("Move to…", None, True), ("Description…",), None,
              ("Add mirror…",), ("Connections", "chev"), ("Restart",), None, ("Copy link",), ("Properties",)]
     sh = 64 + 8 + menu_height(items) + 8
     ys = sheet_top(p, X, Y + PH - INSET - sh)
@@ -1063,7 +1100,8 @@ def selection(c):
 
 TASKS_MENU = [("Resume",), ("Pause", None, True), None, ("Start queue", None, True), ("Stop queue",), None,
               ("Stop all",), None, ("Add mirror…", None, True), ("Properties", None, True), None,
-              ("Rename…", None, True), ("Move to…", None, True), ("Description…", None, True), None, ("Move to trash", "chev"), ("Delete", "chev")]
+              ("Rename…", None, True), ("Move to…", None, True), ("Description…", None, True), None, ("Remove", "chev"), ("Move to trash", "chev"),
+              ("Delete", "chev")]
 
 
 DELETE_MENU = [("Selected…", None, True), None, ("All finished…",), ("All unfinished…",), ("All missing files…",),
@@ -1075,7 +1113,7 @@ def main_menu(c):
     Y = PY
     for i, (sub, capt) in enumerate(((None, "☰ on Downloads: new tabs, then every command"),
                                      (("Tasks", TASKS_MENU), "☰ ▸ Tasks (nothing selected)"),
-                                     (("Delete", DELETE_MENU), "☰ ▸ Tasks ▸ Delete"))):
+                                     (("Remove", DELETE_MENU), "☰ ▸ Tasks ▸ Remove (Trash, Delete alike)"))):
         X = px(i)
         phone(p, X, Y, cap(c, capt))
         downloads_tab(p, X, Y, badges=False)
@@ -1083,6 +1121,8 @@ def main_menu(c):
         top = menu_sheet(p, X, Y, kind="app", sub=sub, badges=(i == 0))
         if i:
             p.badge(X + PW - 26, top + 30, 2)
+        if i == 2:
+            p.nb(X + PW - 56, top + 30, 32)
         gesture_bar(p, X, Y)
     save(p, "main-menu")
 
@@ -1192,8 +1232,9 @@ def add_links(c):
     save(p, "add-links")
 
 
-DETAIL_ACTIONS = [("pause", "Pause", False), ("retry", "Restart", False), ("copy", "Copy link", False),
-                  ("share", "Share", True), ("trash", "Trash", False), ("emptytrash", "Delete", False)]
+# Remove joins (Herbert, 2026-12-08); Copy link moves beside the link on Info, so six slots stay.
+DETAIL_ACTIONS = [("pause", "Pause", False), ("retry", "Restart", False), ("share", "Share", True),
+                  ("listremove", "Remove", False), ("trash", "Trash", False), ("emptytrash", "Delete", False)]
 
 
 def detail_top(p, X, Y):
@@ -1232,6 +1273,7 @@ TABS = ["Info", "Connections", "Mirrors", "Options"]
 def detail_bottom(p, X, Y):
     o = action_bottom(p, X, Y, DETAIL_ACTIONS, tabs=TABS_N + 1)
     p.badge(X + PW - 12, o["top"] + 6, 104)
+    p.nb(X + PW * 0.58, o["top"] + 6, 32)
     return o
 
 
@@ -1309,7 +1351,10 @@ def detail_info(c):
             ("Checksum", "SHA-256 from the .sha256 file, at the end")]
     for lab, val in rows:
         p.t(X + 16, y + 24, lab, 12.5, c["dim"])
-        p.t(X + 16, y + 44, val, 14.5, maxw=PW - 32)
+        p.t(X + 16, y + 44, val, 14.5, maxw=PW - (72 if lab == "Link" else 32))
+        if lab == "Link":   # Copy link, an icon with its tooltip, as Description's pencil
+            p.g("copy", X + PW - 32, y + 34, c["text"], 0.9)
+            p.nb(X + PW - 14, y + 16, 32)
         y += 52
     p.badge(X + PW - 12, y - 40, 23)
     p.l(X + 16, y + 2, X + PW - 16, y + 2)
@@ -1589,7 +1634,9 @@ TRASHED = [("ZIP", "photos-backup-october.zip", "2.1 GB · from Download · dele
 
 def trash_screen(p, X, Y, picked):
     c = p.c
-    y = Y + SB + TITLE
+    # Select all as Downloads' selection [31]: a row under the title, over the files (2026-12-08); no icon in the bar.
+    y = select_all_row(p, X, Y + SB + TITLE,
+                       "all" if len(picked) == len(TRASHED) else "some" if picked else "none")
     for i, (ft, name, sub) in enumerate(TRASHED):
         on = i in picked
         names = wrapc(name, 15, PW - 76)   # wrapped like the list's names
@@ -1609,9 +1656,7 @@ def trash_screen(p, X, Y, picked):
     p.t(X + 16, y + 52, "or empty the trash. Restore puts a file back", 12.5, c["faint"], italic=True)
     p.t(X + 16, y + 70, "in its folder and its download back in the list.", 12.5, c["faint"], italic=True)
     status_bar(p, X, Y)
-    title_row(p, X, Y, "Trash", sub="3 files · 4.1 GB", right=40)
-    # Select all at the row's right end, Deselect all once every file is picked (as Downloads' selection).
-    p.g("deselect" if len(picked) == len(TRASHED) else "selectall", X + PW - 26, Y + SB + TITLE / 2, c["text"], 0.9)
+    title_row(p, X, Y, "Trash", sub="3 files · 4.1 GB")
     o = action_bottom(p, X, Y, [("restoretrash", "Restore", not picked), ("emptytrash", "Delete permanently", not picked),
                                 ("deletesweep", "Empty trash", False)], tabs=TABS_N + 1)
     gesture_bar(p, X, Y)
@@ -1625,14 +1670,15 @@ def trash(c):
     X = px(0)
     phone(p, X, Y, cap(c, "☰ ▸ Trash: tap a file to pick it"))
     o = trash_screen(p, X, Y, {0})
-    p.badge(X + PW - 56, Y + SB + 26, 40)
+    p.badge(X + PW - 24, Y + SB + 26, 40)
+    p.nb(X + 150, Y + SB + TITLE + 14, 31)
     p.badge(X + PW - 14, o["top"] + 6, 104)
     X = px(1)
     phone(p, X, Y, cap(c, "Empty trash asks first"))
     trash_screen(p, X, Y, set())
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Empty the trash?", ["3 files (4.1 GB) are deleted for good.", "This can't be undone."],
-                   [], [("Empty trash", "text"), ("Cancel", "filled")])
+                   [], [("Cancel", "filled"), ("Empty trash", "text")])
     p.badge(X + PW - 30, dy + 6, 40)
     save(p, "trash")
 
@@ -1722,34 +1768,47 @@ def about(c):
     save(p, "about")
 
 
+# Herbert, 2026-12-08: "distinct options ... remove (remove from list), trash (send to bin) and delete (delete
+# permanently)". Each asks first: Cancel, the filled default, on the left; the action a text button on the right.
+QUESTIONS = [
+    ("Remove", "Remove 2 downloads from the list?", ["Their files stay in Download."], "Remove",
+     "2 removed from the list", "Undo"),
+    ("Trash", "Move 2 downloads to the trash?", ["Their files go to the trash (☰ ▸ Trash), where you can restore them."],
+     "Move to trash", "2 moved to the trash", "Undo"),
+    ("Delete", "Delete 2 downloads permanently?", ["Their files are erased from the phone. This can't be undone."],
+     "Delete", "2 deleted", None),
+]
+
+
 def delete(c):
-    """Trash and Delete are two commands (Herbert, 2026-12-03): Trash asks nothing and has Undo; Delete asks, the files
-    for good by default, Cancel the default button; deleted for good has no Undo."""
+    """The three questions, side by side: Remove, Trash, Delete (each from selection mode, the row's menu, a
+    download's screen or ☰ ▸ Tasks)."""
+    p = new_pic(c, 3)
+    Y = PY
+    for i, (cmd, title, lines, act, _, _) in enumerate(QUESTIONS):
+        X = px(i)
+        phone(p, X, Y, cap(c, f"{cmd}: its own question"))
+        selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
+        scrim(p, X, Y)
+        dy, _ = dialog(p, X, Y, title, lines, [], [("Cancel", "filled"), (act, "text")])
+        p.nb(X + PW - 30, dy + 6, 32)
+        gesture_bar(p, X, Y)
+    save(p, "delete")
+
+
+def delete_done(c):
+    """After each answer: a note, with Undo for Remove and Trash; deleted permanently has none."""
     p = new_pic(c, 3)
     Y = PY
     left = [r for i, r in enumerate(ROWS) if i not in (0, 3)]
     status = "1 active · 3.1 MB/s · 2 waiting"
-    X = px(0)
-    phone(p, X, Y, cap(c, "Trash: no question, Undo"))
-    o = downloads_tab(p, X, Y, rows=left, badges=False, note=("2 moved to the trash", "Undo"), status=status)
-    p.nb(X + PW - 14, o["note"] - 4, 14)
-    gesture_bar(p, X, Y)
-    X = px(1)
-    phone(p, X, Y, cap(c, "Delete: the question, Cancel the default"))
-    selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
-    scrim(p, X, Y)
-    dy, _ = dialog(p, X, Y, "Delete 2 downloads?", [],
-                   [("Delete the files for good", "They can't be brought back. Move to trash keeps them instead", True),
-                    ("Remove from list only", "The files stay in Download", False)],
-                   [("Delete", "text"), ("Cancel", "filled")])
-    p.nb(X + PW - 30, dy + 6, 14)
-    gesture_bar(p, X, Y)
-    X = px(2)
-    phone(p, X, Y, cap(c, "…deleted for good: no Undo"))
-    o = downloads_tab(p, X, Y, rows=left, badges=False, note=("2 deleted", None), status=status)
-    p.nb(X + PW - 14, o["note"] - 4, 14)
-    gesture_bar(p, X, Y)
-    save(p, "delete")
+    for i, (cmd, _, _, _, note, undo) in enumerate(QUESTIONS):
+        X = px(i)
+        phone(p, X, Y, cap(c, f"…{cmd}: " + ("a note with Undo" if undo else "a note, no Undo")))
+        o = downloads_tab(p, X, Y, rows=left, badges=False, note=(note, undo), status=status)
+        p.nb(X + PW - 14, o["note"] - 4, 14)
+        gesture_bar(p, X, Y)
+    save(p, "delete-done")
 
 
 def quit_question(c):
@@ -3931,11 +3990,11 @@ def row_menu(c):
     phone(p, X, Y, cap(c, "Long press: selected, then its menu"))
     o = selection_screen(p, X, Y, {5}, SEL_ITEMS_FIN, "1 selected")
     tops = rows_top(ROWS, checked=True)
-    ry = Y + SB + TITLE + 50 + tops[6]
+    ry = Y + SB + TITLE + 50 + SELALL + tops[6]
     w, items = 214, [("open", "Open file"), ("share", "Share file"), ("link", "Share link"), None,
-                     ("trash", "Move to trash"), ("emptytrash", "Delete…")]
+                     ("listremove", "Remove…"), ("trash", "Move to trash…"), ("emptytrash", "Delete…")]
     h = 8 + sum(9 if it is None else 40 for it in items) + 8
-    mx, my = X + 60, ry - (tops[6] - tops[2])   # anchored on a row boundary, ending just above the pressed row
+    mx, my = X + 60, ry - h - 4   # ends just above the pressed row
     p.r(mx + 2, my + 3, w, h, "#00000022", rx=10)
     p.r(mx, my, w, h, c["sheet"], c["line"], rx=10, sw=0.8)
     y = my + 8
@@ -3948,11 +4007,12 @@ def row_menu(c):
         p.t(mx + 52, y + 25, it[1], 15)
         y += 40
     p.nb(mx + w - 4, my + 4, 3)
+    p.nb(mx + w - 4, my + h - 3 * 40 - 4, 32)
     gesture_bar(p, X, Y)
     X = px(1)
     phone(p, X, Y, cap(c, "Closed with nothing chosen: still selected"))
     selection_screen(p, X, Y, {5}, SEL_ITEMS_FIN, "1 selected")
-    p.nb(X + 300, Y + SB + 46, 5)
+    p.nb(X + 150, Y + SB + TITLE + 50 + 14, 31)
     gesture_bar(p, X, Y)
     save(p, "row-menu")
 
@@ -4107,9 +4167,9 @@ WORDS = {
                           ("screen-recording-draft.mp4", "1.9\u00a0GB · from Download · deleted Nov 29"),
                           ("notes-backup.tar", "120\u00a0MB · from Backups · deleted Nov 20")],
                trashcmd=[("retry", "Restore"), ("emptytrash", "Delete permanently"), ("deletesweep", "Empty trash")],
-               sel="2\u00a0selected", selall="Select all",
-               selcmd=[("play", "Resume"), ("pause", "Pause"), ("trash", "Trash"), ("emptytrash", "Delete"),
-                       ("share", "Share"), ("more", "More")]),
+               sel="2\u00a0selected", selall="Select all", deselall="Deselect all",
+               selcmd=[("play", "Resume"), ("pause", "Pause"), ("listremove", "Remove"), ("trash", "Trash"),
+                       ("emptytrash", "Delete"), ("more", "More")]),
     "es": dict(dl="Descargas", status="2 activas · 9,3\u00a0MB/s · 2\u00a0en\u00a0espera",
                chips=[("Todas", 12), ("Descargando", 2), ("En pausa", 4)],
                rows=[("ubuntu-24.04.2-desktop-amd64.iso", "1,9\u00a0GB / 4,0\u00a0GB · 6,2\u00a0MB/s · faltan 6\u00a0min", "pause"),
@@ -4123,9 +4183,9 @@ WORDS = {
                           ("notes-backup.tar", "120\u00a0MB · de Backups · eliminado el 20 nov")],
                trashcmd=[("retry", "Restaurar"), ("emptytrash", "Eliminar definitivamente"),
                          ("deletesweep", "Vaciar papelera")],
-               sel="2\u00a0seleccionadas", selall="Seleccionar todo",
-               selcmd=[("play", "Reanudar"), ("pause", "Pausar"), ("trash", "Papelera"), ("emptytrash", "Eliminar"),
-                       ("share", "Compartir"), ("more", "Más")]),
+               sel="2\u00a0seleccionadas", selall="Seleccionar todo", deselall="Deseleccionar todo",
+               selcmd=[("play", "Reanudar"), ("pause", "Pausar"), ("listremove", "Quitar"), ("trash", "Papelera"),
+                       ("emptytrash", "Eliminar"), ("more", "Más")]),
 }
 
 
@@ -4206,6 +4266,24 @@ def big_commands(p, X, Y, cmds, f, fill=None, dim=()):
     return top
 
 
+def big_select_all(p, X, y, f, state, word):
+    """select_all_row() at any text size: the word wraps rather than cut, and the row grows."""
+    c = p.c
+    lines = wrap(word, 15 * f * 1.1, PW - 76)
+    h = max(SELALL, 16 + 15 * f * 1.28 * len(lines))
+    p.r(X, y, PW, h, c["bg"])
+    if state == "none":
+        p.circ(X + 32, y + h / 2, 13, stroke=c["dim"])
+    else:
+        p.circ(X + 32, y + h / 2, 14, c["acc"])
+        p.g("check" if state == "all" else "minus", X + 32, y + h / 2, "#ffffff", 0.9 if state == "all" else 0.8)
+    ty = y + h / 2 - 15 * f * 1.28 * (len(lines) - 1) / 2 + 15 * f * 0.36
+    for k, ln in enumerate(lines):
+        p.t(X + 60, ty + 15 * f * 1.28 * k, ln, 15 * f, bold=True)
+    p.l(X, y + h, X + PW, y + h, c["line"], 0.8)
+    return y + h
+
+
 def big_rows(p, X, y, rows, f, bottom, checked=(), bar=True):
     c = p.c
     for i, (name, line2, ctrl) in enumerate(rows):
@@ -4279,6 +4357,7 @@ def spanish_large(c):
             MODE = "pushed"
             status_bar(p, X, Y)
             y = big_top(p, X, Y, W["trash"], W["trashsub"], f)
+            y = big_select_all(p, X, y, f, "none", W["selall"])
             top = big_commands(p, X, Y, W["trashcmd"], f, dim={w for _, w in W["trashcmd"][:2]})   # nothing picked
             yr = big_rows(p, X, y, [(n, l2, None) for n, l2 in W["trashrows"]], f, top, bar=False)
             hint = wrap(W["trashhint"], 12.5 * f, PW - 32)
@@ -4289,18 +4368,10 @@ def spanish_large(c):
         else:
             MODE = "pushed"
             status_bar(p, X, Y, c["chipsel"], notif=True)
-            right = tw(W["selall"], 14 * f * 1.1) - 4
-            one = tw(W["sel"], 20 * f * 1.1) + right <= PW - 56 - 12
-            if one:
-                y = big_top(p, X, Y, W["sel"], None, f, lead="close", fill=c["chipsel"], right=right)
-                p.t(X + PW - 12, Y + SB + 32, W["selall"], 14 * f, c["acc"], "end", bold=True)
-            else:   # no room beside the count: Select all takes a line of its own in the bar, still a button
-                y = big_top(p, X, Y, W["sel"], None, f, lead="close", fill=c["chipsel"])
-                p.r(X, y, PW, 14 * f * 1.6 + 12, c["chipsel"])
-                p.t(X + 56, y + 14 * f + 2, W["selall"], 14 * f, c["acc"], bold=True)
-                y += 14 * f * 1.6 + 12
+            y = big_top(p, X, Y, W["sel"], None, f, lead="close", fill=c["chipsel"])
             top = big_commands(p, X, Y, W["selcmd"], f, fill=c["chipsel"])
             y = big_chips(p, X, y + 8, W["chips"], f)
+            y = big_select_all(p, X, y, f, "some", W["selall"])
             big_rows(p, X, y, W["rows"], f, top, checked={0, 1})
             p.nb(X + PW - 16, top + 8, 30)
         gesture_bar(p, X, Y)
@@ -4357,5 +4428,6 @@ if __name__ == "__main__":
         browse_more(c)
         about(c)
         delete(c)
+        delete_done(c)
         quit_question(c)
         icon_sheet(c)

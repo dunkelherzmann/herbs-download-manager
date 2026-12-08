@@ -347,6 +347,8 @@ fun MoreSheet(ui: Ui, rows: List<DownloadRow>, onClose: () -> Unit) {
                 modifier = Modifier.then(if (enabled) Modifier.clickableRow { onClose(); action() } else Modifier),
             )
         item(t("common.open"), finished) { one?.path?.let { openFile(ctx, it) } }
+        // Share, from the selection's row (enhancements.md 2026-12-08: Remove took its place there).
+        item(t("common.share"), rows.isNotEmpty() && rows.all { it.status.isFinished && it.path != null }) { shareFiles(ctx, rows.mapNotNull { it.path }) }
         item(t("sheets.rename"), finished) { ui.ask = Ask.Rename(one!!.id) }
         item(t("sheets.moveTo"), finished) { ui.ask = Ask.Move(one!!.id) }
         item(t("sheets.note"), one != null) { ui.ask = Ask.Note(one!!.id) }

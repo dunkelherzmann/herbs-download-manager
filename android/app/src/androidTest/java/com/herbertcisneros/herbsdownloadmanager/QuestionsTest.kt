@@ -42,7 +42,7 @@ class QuestionsTest : Base() {
     @Test fun deletePutsCancelFirstAndCancelKeepsTheDownload() {
         val id = addDirect("$L/small.bin", start = false)
         ask(Ask.Delete(listOf(id)))
-        assertCancelFirstAndFilled("confirm-delete")
+        assertCancelFirstAndFilled("question-action")
         rule.onNodeWithTag("question-cancel").performClick()
         rule.waitForIdle()
         assertEquals(null, Ui.last!!.ask)

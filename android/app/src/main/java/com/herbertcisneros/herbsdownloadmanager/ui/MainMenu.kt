@@ -84,7 +84,7 @@ import kotlinx.coroutines.withContext
 /** Where HELP.md is read: the desktop app's page (the Android version has no page of its own). */
 const val HELP_PAGE = "https://github.com/dunkelherzmann/herbs-download-manager/blob/main/HELP.md"
 
-private enum class Page { Root, File, Tasks, Trash, Delete, Help }
+private enum class Page { Root, File, Tasks, Remove, Trash, Delete, Help }
 
 /**
  * ☰ Main Menu (layout.md [66, 105]), one sheet on every tab: a grid of labelled icons (New Tab, New Incognito Tab,
@@ -213,26 +213,26 @@ fun MainMenu(ui: Ui, open: Boolean, onClose: () -> Unit) {
                 item(t("menu.moveTo"), chosen.size == 1 && chosen[0].status.isFinished) { ui.ask = Ask.Move(targets[0]) }
                 item(t("menu.note"), chosen.size == 1) { ui.ask = Ask.Note(targets[0]) }
                 HorizontalDivider()
+                sub(t("common.remove"), Page.Remove)
                 sub(t("menu.moveToTrash"), Page.Trash)
                 sub(t("common.delete"), Page.Delete)
             }
-            // Move to Trash keeps the files in ☰ ▸ Trash, with Undo; Delete deletes them for good, asking first
-            // (enhancements.md 2026-12-03).
-            Page.Trash, Page.Delete -> {
-                val trash = page == Page.Trash
-                backTo(Page.Tasks, if (trash) t("menu.moveToTrash") else t("common.delete"))
-                val act: (List<ULong>) -> Unit = { ids -> if (trash) { ui.selection.removeAll(ids); model.trash(ids) } else ui.ask = Ask.Delete(ids) }
-                // Delete asks first, so its items end in "…" (whole words, for translations).
-                fun w(plain: String, ask: String) = t(if (trash) plain else ask)
-                item(w("menu.selected", "menu.selectedAsk"), chosen.isNotEmpty()) { act(targets) }
+            // Remove keeps the files where they are, Move to Trash keeps them in ☰ ▸ Trash, Delete deletes them for good;
+            // each asks first, so every item ends in "…" (enhancements.md 2026-12-08).
+            Page.Remove, Page.Trash, Page.Delete -> {
+                backTo(Page.Tasks, when (page) { Page.Remove -> t("common.remove"); Page.Trash -> t("menu.moveToTrash"); else -> t("common.delete") })
+                val act: (List<ULong>) -> Unit = { ids ->
+                    ui.ask = when (page) { Page.Remove -> Ask.Remove(ids); Page.Trash -> Ask.Trash(ids); else -> Ask.Delete(ids) }
+                }
+                item(t("menu.selectedAsk"), chosen.isNotEmpty()) { act(targets) }
                 HorizontalDivider()
                 val finished = rows.filter { it.status.isFinished }.map { it.id }
                 val unfinished = rows.filter { !it.status.isFinished }.map { it.id }
                 val missing = rows.filter { it.status.isFinished && it.path?.let { p -> !java.io.File(p).exists() } != false }.map { it.id }
-                item(w("menu.allFinished", "menu.allFinishedAsk"), finished.isNotEmpty()) { act(finished) }
-                item(w("menu.allUnfinished", "menu.allUnfinishedAsk"), unfinished.isNotEmpty()) { act(unfinished) }
-                item(w("menu.allMissingFiles", "menu.allMissingFilesAsk"), missing.isNotEmpty()) { act(missing) }
-                item(w("menu.entireList", "menu.entireListAsk"), rows.isNotEmpty()) { act(rows.map { it.id }) }
+                item(t("menu.allFinishedAsk"), finished.isNotEmpty()) { act(finished) }
+                item(t("menu.allUnfinishedAsk"), unfinished.isNotEmpty()) { act(unfinished) }
+                item(t("menu.allMissingFilesAsk"), missing.isNotEmpty()) { act(missing) }
+                item(t("menu.entireListAsk"), rows.isNotEmpty()) { act(rows.map { it.id }) }
             }
             Page.Help -> {
                 backTo(Page.Root, t("menu.help"))

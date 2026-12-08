@@ -158,6 +158,10 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | Leave Incognito | Chrome: Close Incognito tabs; Firefox: Close private tabs | Close incognito tabs | Chrome, Firefox |
 | Trash, Restore, Empty trash | Files by Google | kept | Files by Google |
 | Select all | Files by Google: Select all | Select all (kept) | Files by Google |
+| Deselect all | Gmail (web), Files by Google's Trash: Deselect all | Deselect all | Herbert's words |
+| Remove | the desktop app's Remove; ADM, 1DM: Remove (from list); Herbert: "change clear to remove" | Remove, Remove… | Herbert |
+| Move to trash, Trash | Files by Google: Move to trash | Move to trash… (menus), Trash (command row) | Files by Google |
+| Delete permanently | Files by Google: Delete permanently | "Delete 2 downloads permanently?"; the button Delete | Files by Google, Herbert ("delete permanently") |
 | Find in page, Desktop site, Reader view, Site permissions | Chrome, Firefox | kept | Chrome, Firefox |
 | ← tooltip | Android: Navigate up | Navigate up | Android |
 | address field | Chrome, Edge: address bar | address bar | Chrome, Edge |
@@ -197,6 +201,8 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 28 | Site logins: the app's store, Administrator password; page fields to Android's autofill | Herbert's decisions | Leave as is (text fixed) |
 | 29 | Accessible label and long-press tooltip on every icon-only control | Android, his convention 9 | Take; Search, Browser and ← added |
 | 30 | Empty states | Files by Google, Chrome | Take (as before) |
+| 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which Herbert could not find (2026-12-08) | Change: the icon at the bar's end goes; the word stays Select all (his and Files by Google's), not Samsung's "All" |
+| 32 | Remove · Trash · Delete as three commands, each with its own question, Cancel (filled) left of the action; notes with Undo for Remove and Trash | Asked by Herbert (2026-12-08); the desktop's Delete alert words (Remove takes them off the list and leaves the files); Files by Google (Move to trash, Delete permanently) | Take; Share moves into selection's More and Copy link to Info's Link row so six slots stay |
 
 ## What no app does well, so it stays ours
 
