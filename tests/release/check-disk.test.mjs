@@ -81,12 +81,44 @@ test("mutants leftovers go at once when their run has gone, never while it runs,
     assert.ok(fs.existsSync(path.join(dir, "hdm-check-other/x")), "a folder of another prefix was removed");
 }));
 
+test("lock folders no branch uses go; when space is short the oldest others go before \"disk low\"", () => scratch((dir) => {
+    const base = path.join(dir, "hdm-check-target");
+    const old = (Date.now() - 5 * 3600e3) / 1000, older = (Date.now() - 9 * 3600e3) / 1000;
+    for (const name of ["", "-aaaaaaaaaaaa", "-bbbbbbbbbbbb", "-cccccccccccc", "-dddddddddddd"]) file(path.join(base + name, "x"), 10);
+    file(path.join(dir, "hdm-check-other/x"), 10);
+    for (const [name, t] of [["-bbbbbbbbbbbb", older], ["-cccccccccccc", old]]) {
+        fs.utimesSync(path.join(base + name, "x"), t, t);
+        fs.utimesSync(base + name, t, t);
+    }
+    // a: this run's own; b, c: another open branch's; d: no branch's any more.
+    let r = run("--target", base + "-aaaaaaaaaaaa", "--cap-gb", "25", "--locks", base,
+        "--keep-locks", "bbbbbbbbbbbb,cccccccccccc", "--need-gb", "0");
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(base + "-dddddddddddd"), "a lock folder no branch uses was kept");
+    for (const name of ["", "-aaaaaaaaaaaa", "-bbbbbbbbbbbb", "-cccccccccccc"]) assert.ok(fs.existsSync(base + name), `${name || "the shared folder"} was removed`);
+    assert.ok(fs.existsSync(path.join(dir, "hdm-check-other/x")), "a folder of another name was removed");
+    assert.match(r.stdout, /linux removed .*hdm-check-target-dddddddddddd, no open branch's Cargo\.lock/);
+    // Short of space: the other branches' lock folders go, oldest first, then it still fails; its own and the shared stay.
+    r = run("--target", base + "-aaaaaaaaaaaa", "--cap-gb", "25", "--locks", base,
+        "--keep-locks", "bbbbbbbbbbbb,cccccccccccc", "--need-gb", "1000000");
+    assert.equal(r.status, 3);
+    assert.ok(!fs.existsSync(base + "-bbbbbbbbbbbb") && !fs.existsSync(base + "-cccccccccccc"), r.stdout);
+    assert.ok(fs.existsSync(base + "-aaaaaaaaaaaa") && fs.existsSync(base), "its own or the shared folder was removed");
+    assert.ok(r.stdout.indexOf("bbbbbbbbbbbb") < r.stdout.indexOf("cccccccccccc"), `not oldest first: ${r.stdout}`);
+    // Without --keep-locks (the Mac couldn't list the branches) nothing is swept.
+    file(path.join(base + "-eeeeeeeeeeee", "x"), 10);
+    assert.equal(run("--target", base, "--cap-gb", "25", "--locks", base, "--need-gb", "0").status, 0);
+    assert.ok(fs.existsSync(base + "-eeeeeeeeeeee"), "swept without a list of branches");
+}));
+
 test("check.sh caps the shared build folder and checks the free space on both workers before building", () => {
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /^DISK_CAP_GB=25$/m);
     assert.match(text, /^DISK_NEED_GB=20$/m);
-    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/hdm-check-target --cap-gb \$DISK_CAP_GB --need-gb \$DISK_NEED_GB \\\n    && export PATH=/);
-    assert.match(text, /&& cd \/d %TEMP%\\\\\$DIR \\\n    && python scripts\\\\worker-disk\.py --machine \$WINDOWS_MACHINE --target %USERPROFILE%\\\\\.cache\\\\hdm-check-target --cap-gb \$DISK_CAP_GB --need-gb \$DISK_NEED_GB \\\n    && set PATH=/);
+    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/\$TARGET --cap-gb \$DISK_CAP_GB --locks \\\$HOME\/\.cache\/hdm-check-target\$KEEP_LOCKS --need-gb \$DISK_NEED_GB \\\n    && export PATH=\\\$HOME\/\.cargo\/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME\/\.cache\/\$TARGET && /);
+    assert.match(text, /&& cd \/d %TEMP%\\\\\$DIR \\\n    && python scripts\\\\worker-disk\.py --machine \$WINDOWS_MACHINE --target %USERPROFILE%\\\\\.cache\\\\\$TARGET --cap-gb \$DISK_CAP_GB --locks %USERPROFILE%\\\\\.cache\\\\hdm-check-target\$KEEP_LOCKS --need-gb \$DISK_NEED_GB \\\n    && set PATH=.*set CARGO_TARGET_DIR=%USERPROFILE%\\\\\.cache\\\\\$TARGET&& /);
+    // A branch whose Cargo.lock differs from main's builds in a folder of its own, named for its lock.
+    assert.match(text, /^    TARGET=hdm-check-target-\$\{LOCK\}$/m);
     // A failed machine's summary names the cause.
     assert.match(text, /grep -E "disk low on\|panicked\|/);
 });
