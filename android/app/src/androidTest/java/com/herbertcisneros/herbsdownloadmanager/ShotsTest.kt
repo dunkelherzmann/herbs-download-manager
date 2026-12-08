@@ -1000,8 +1000,9 @@ class ShotsTest : Base() {
             rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
             model.core.createAdminPassword("correct horse")
             model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("files.example.org", "herbert", "secret", "", ""))
-            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main)
-            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+            // Through Settings, as signInsPictures does: the screen reads the list when it opens.
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
+            rule.onNodeWithText("Site logins").performScrollTo().performClick()
             waitFor("files.example.org")
             shot("large-sign-ins-list")
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
