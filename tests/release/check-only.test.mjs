@@ -146,6 +146,10 @@ test("--only takes only security, mac, linux and windows", () => {
         assert.equal(r.status, 2, r.out);
         assert.match(r.out, /--only takes security, mac, linux or windows, not "android"/);
         assert.equal(t.run(["--only"]).status, 2);
+        const glob = t.run(["--only", "*"]);
+        assert.equal(glob.status, 2, glob.out);
+        assert.match(glob.out, /not "\*"/);
+        assert.match(t.run(["--only", ","]).out, /--only names no machine/);
         assert.equal(t.run(["--bogus"]).status, 2);
     } finally { t.done(); }
 });

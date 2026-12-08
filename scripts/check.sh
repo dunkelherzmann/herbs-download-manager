@@ -59,9 +59,14 @@ while [ $# -gt 0 ]; do
         *) BRANCH="$1"; shift ;;
     esac
 done
+set -f  # a name like '*' stays itself, not the folder's files
 for m in $(printf '%s' "$ONLY" | tr ',' ' '); do
     case "$m" in security|mac|linux|windows) ;; *) echo "check.sh: --only takes security, mac, linux or windows, not \"$m\"" >&2; exit 2 ;; esac
 done
+set +f
+if [ -n "$ONLY" ] && [ -z "$(printf '%s' "$ONLY" | tr -d ', ')" ]; then
+    echo "check.sh: --only names no machine (security, mac, linux or windows)" >&2; exit 2
+fi
 [ -n "$BRANCH" ] || BRANCH="$(git -C "$ROOT" branch --show-current)"
 if [ -z "$BRANCH" ]; then  # a detached HEAD has no branch: git's "ambiguous argument 'origin/'" said nothing useful
     echo "check.sh: detached HEAD: check out a branch (pushed: the other machines test what's on GitHub)" >&2
