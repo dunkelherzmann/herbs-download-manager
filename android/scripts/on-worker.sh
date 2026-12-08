@@ -103,8 +103,18 @@ if [ "$machine" = windows ]; then
     # Idle adb clients pile up in the worker's Services session (about 20) and hung test-core.sh after its build for
     # 25 minutes (2026-12-07); a fresh adb server before each run clears them (env.sh also limits each adb call).
     kill='a="$(cygpath -u "$LOCALAPPDATA")/Android/Sdk/platform-tools/adb.exe"; timeout 60 "$a" kill-server >/dev/null 2>&1; '
-    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s%s\n}\n' "$kill" "$run" | base64 | tr -d '\n')"
-    run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -o pipefail -c \"[ \${#1} -gt 0 ] && echo \$1 | base64 -d | sh\" _ $run"
+    # Master Control stops a run at mc-exec's hour with `taskkill /T`, which follows Windows' parent links, and Git's sh
+    # breaks them: #267's run went on testing for minutes after its mc-exec ended, unseen, beside the next run's build
+    # (2026-12-08). So the run ends itself first: Git's `timeout` stops its whole process group, Windows programs
+    # (Gradle, adb, hd-mock) too, at HDM_RUN_LIMIT seconds, 5 minutes before mc-exec's hour. A run that still escaped
+    # (its Mac side killed outright) is stopped by the next one: each run writes its group to
+    # /tmp/hdm-android-run.pgid, and the next stops that group if one of its programs is still an Android test run.
+    # The slot gives the machine one emulator run at a time, so a group left there is a leftover.
+    sweep='o="$(cat /tmp/hdm-android-run.pgid 2>/dev/null)"; if [ -n "$o" ] && [ "$o" != "$(cat /proc/$$/pgid)" ]; then for p in /proc/[0-9]*; do
+[ "$(cat $p/pgid 2>/dev/null)" = "$o" ] && tr "\0" " " <$p/cmdline 2>/dev/null | grep -q -e android/scripts/ -e hdm-android-run && { echo "on-worker: a run left going here (group $o) stopped first"; kill -9 -- -$o 2>/dev/null; break; }; done; fi
+cat /proc/$$/pgid >/tmp/hdm-android-run.pgid; '
+    run="$(printf '{ SLOT_HELD=1; export SLOT_HELD; %s%s%s\n}\n' "$sweep" "$kill" "$run" | base64 | tr -d '\n')"
+    run="\"C:\\Program Files\\Git\\bin\\sh.exe\" -o pipefail -c \"[ \${#1} -gt 0 ] && echo \$1 | base64 -d | timeout -k 30 ${HDM_RUN_LIMIT:-3300} sh\" _ $run"
     clean="exit 0"
     log="$(mc-exec windows 'echo %TEMP%' | tr -d '\r')\\hdm-android-$script.log"
 fi
@@ -160,6 +170,9 @@ status=0
 sh "$ROOT/scripts/check-worker.sh" "$machine" "$run" "$clean" &
 checker=$!
 wait "$checker" || status=$?
+if [ "$machine" = windows ] && { [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; }; then
+    echo "on-worker: the run passed ${HDM_RUN_LIMIT:-3300} s on windows and stopped itself, Gradle and the tests too; its log stays in ~/.cache/hdm-android-run/$log there" >&2
+fi
 # A failed run may only have lost Master Control's link while its job goes on: the record stays until the job is gone.
 if [ "$status" -eq 0 ] || python3 "$JOBS" "$machine" --command "$run"; then
     rm -rf "$RECORDS/$RUN_ID"

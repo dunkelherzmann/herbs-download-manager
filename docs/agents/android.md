@@ -88,9 +88,14 @@
   none (`SLOT_HELD=1`), and its log comes back from `%TEMP%`. There `env.sh` picks the SDK in
   `%LOCALAPPDATA%\Android\Sdk` (cmdline-tools 24, build-tools 36, NDK 28.2.13676358, the android-36 google_apis x86_64
   image), the JDK 21 that `JAVA_HOME` names, x86_64 (WHPX), the crew's AVD `crew-test` (a Pixel 7, 1080x2400 at 420
-  dpi), `python` for `python3` (Windows' `python3` is the Microsoft Store's stand-in) and `-gpu swiftshader_indirect`
-  (`HDM_EMU_ARGS`): with the host's GPU the headless emulator stopped answering a minute after it booted, and `adb emu`
-  then hung for good. `emulator.sh` finds its AVD with `emulator -list-avds` (`avdmanager` is a `.bat` there), and
+  dpi), `python` for `python3` (Windows' `python3` is the Microsoft Store's stand-in) and `-gpu host -memory 4096`
+  (`HDM_EMU_ARGS`). With 2 GB the phone swapped and Android killed GeckoView's tabs, so 41 of BrowseTest's 62 tests
+  waited on pages that never loaded; with software drawing (`swiftshader_indirect`, `swangle`) the phone's renderer
+  hung within half an hour and stayed hung; with both changed BrowseTest ran 62 tests in 34 minutes and the whole
+  suite 193 in 41 (2026-12-08). Without `pgrep` there, `emulator.sh` keeps the arguments it started the emulator with in
+  `~/.cache/emulator-crew-test.args` and restarts one started with others, and waits through `tasklist` until a
+  stopped emulator's process has gone. On every machine a phone it finds running must give a screenshot within 30 s,
+  or it is restarted once. `emulator.sh` finds its AVD with `emulator -list-avds` (`avdmanager` is a `.bat` there), and
   `fetch-ubo.sh` takes `sha256sum` (Git's `sh` has no `shasum`). `cargo-ndk` and the `x86_64-linux-android` target are
   in `%USERPROFILE%\.cargo`. A first build there takes about 10 minutes. Git's `sh` rewrites an argument that looks
   like a path for a Windows program, so `env.sh` wraps `adb` with `MSYS_NO_PATHCONV=1`: without it `/data/local/tmp/x`
@@ -112,7 +117,11 @@
   `mc-exec` kills the run after its hour, but the emulator's instrumentation keeps running, so the next `test-app.sh`
   run on that worker (even on main) runs no test and times out too. Before trusting a comparison run, read the
   logcat timestamps in its result folder, and first stop that worker's emulator with `emulator.sh stop` while holding
-  its slot.
+  its slot. On Windows a run killed at the hour also went on itself (#267, 2026-12-08): Master Control's
+  `taskkill /T` follows Windows' parent links, which Git's `sh` breaks, so Gradle and the tests ran on unseen. There
+  `on-worker.sh` now has the run end itself first, under Git's `timeout` (`HDM_RUN_LIMIT`, 3300 s), which stops its whole
+  process group, Windows programs too; and each run stops the group the last one left in `/tmp/hdm-android-run.pgid`
+  when it's still an Android test run.
 - **The test emulator is shared by sessions**: `test-app.sh` and `prove-filter-updates.sh` take the `emulator` slot
   (`slot.py`, first come first served, `slot.py status` shows the queue; `check.sh` and `mutants.sh` take `mac`, `linux`
   and `windows` the same way), but anything a run leaves on
