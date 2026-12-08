@@ -2,6 +2,7 @@ package com.herbertcisneros.herbsdownloadmanager
 
 import com.herbertcisneros.herbsdownloadmanager.ui.LoginAsks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -13,7 +14,10 @@ class LoginAsksTest {
         val failed = listOf(1uL)
         assertEquals(1uL, asks.next(failed, open = false))
         assertNull("asked twice while the box is open", asks.next(failed, open = true))
+        val turn = asks.turn
         asks.signedIn(listOf(1uL))
+        // The list is unchanged (refused again before it looked), so only the turn makes the box look again.
+        assertNotEquals("Sign in didn't make the box look at the list again", turn, asks.turn)
         // The list's next look: failed for a login again, never seen running.
         assertEquals("the refused login wasn't asked for again", 1uL, asks.next(failed, open = false))
     }

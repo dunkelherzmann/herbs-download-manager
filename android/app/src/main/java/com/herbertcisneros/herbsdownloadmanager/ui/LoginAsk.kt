@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +31,10 @@ data class Login(val host: String, val name: String, val more: Int, val refused:
 class LoginAsks {
     private val asked = mutableSetOf<ULong>()
 
+    /** Bumped by Sign in: the list is looked at again even when it's unchanged (a StateFlow sends equal lists once). */
+    var turn by mutableIntStateOf(0)
+        private set
+
     /** The download to ask for now among `waiting` (those failed for a login), or null; none while a box is `open`. */
     fun next(waiting: List<ULong>, open: Boolean): ULong? {
         asked.retainAll(waiting.toSet())
@@ -42,6 +47,7 @@ class LoginAsks {
     /** Sign in restarted `ids`: their next refusal is asked for again. */
     fun signedIn(ids: Collection<ULong>) {
         asked.removeAll(ids.toSet())
+        turn++
     }
 }
 
@@ -54,12 +60,15 @@ class LoginAsks {
 fun LoginAsk(ui: Ui) {
     val model = ui.model
     val rows by model.rows.collectAsState()
-    LaunchedEffect(rows) {
-        val waiting = rows.filter { it.needsLogin != null }
+    LaunchedEffect(rows, ui.login, ui.loginAsks.turn) {
+        // The list as it is now, not as this effect was keyed: after Sign in, the one refresh() showed.
+        val waiting = model.rows.value.filter { it.needsLogin != null }
         val id = ui.loginAsks.next(waiting.map { it.id }, open = ui.login != null) ?: return@LaunchedEffect
         val row = waiting.first { it.id == id }
         val host = row.needsLogin!!
-        val refused = withContext(Dispatchers.IO) { model.core.signedInUser(host) }
+        // No suspension between marking it asked and showing the box: a cancelled effect would lose the ask.
+        // signedInUser only reads this session's logins in memory.
+        val refused = model.core.signedInUser(host)
         ui.login = Login(host, row.name, waiting.count { it.id != row.id && it.needsLogin == host }, refused)
     }
     val login = ui.login ?: return
@@ -68,10 +77,11 @@ fun LoginAsk(ui: Ui) {
         val tried = rows.filter { it.needsLogin == login.host }.map { it.id }.toSet()
         model.scope.launch(Dispatchers.IO) {
             // signIn restarts them, which clears their login mark at once: a refusal from here on is a new failure,
-            // asked for again even if it comes before the list shows them running.
+            // asked for again even if it comes before the list shows them running. refresh() returns once the list
+            // after the restart is shown, so the box never looks at the one from before it.
             model.core.signIn(login.host, user, password)
-            withContext(Dispatchers.Main) { ui.loginAsks.signedIn(tried) }
             model.refresh()
+            withContext(Dispatchers.Main) { ui.loginAsks.signedIn(tried) }
         }
     } }
 }
