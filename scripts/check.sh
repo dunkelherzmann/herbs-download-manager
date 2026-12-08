@@ -3,7 +3,13 @@
 # and Actions checks every pull request on GitHub's runners again (since 2026-11-10, .github/workflows/build.yml).
 # Merge only on this script's exit status 0 and a "passed" line per machine, never judged through `| tail` (#89).
 #
-#   scripts/check.sh [BRANCH]    (default: the current branch, which must be pushed)
+#   scripts/check.sh [--only MACHINE[,MACHINE]] [BRANCH]    (default: the current branch, which must be pushed)
+#
+# --only (or CHECK_ONLY, which check-log.py run passes on) reruns only the named ones of security, mac, linux and
+# windows, at the same commit and tier: the others count only from the earlier run's record of this exact commit
+# (.build/check/runs/SHA.TIER, written at the end of every run whose checkout stayed at the commit), and only where it
+# says "passed (COMMIT)". A machine with no such line fails ("not run (--only)"), so a passed line for every machine
+# at the head is still the only way to exit 0. One machine's flake no longer costs a full rerun (#294, #297).
 #
 # Tiers (trial T6, 2026-12-07), from CHECK_TIER (pr by default) or CHECK_FULL=1 (full):
 # - pr: the Mac in full; Linux and Windows build and run the unit tests (everything but the app's window and picture
@@ -44,7 +50,19 @@ for hosts in "$ROOT/scripts/hosts.env" "$(git -C "$ROOT" rev-parse --path-format
 done
 LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
-BRANCH="${1:-$(git -C "$ROOT" branch --show-current)}"
+ONLY="${CHECK_ONLY:-}" BRANCH=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --only) [ $# -ge 2 ] || { echo "check.sh: --only needs security, mac, linux or windows" >&2; exit 2; }; ONLY="$2"; shift 2 ;;
+        --only=*) ONLY="${1#--only=}"; shift ;;
+        -*) echo "check.sh: unknown option $1 (scripts/check.sh [--only MACHINE[,MACHINE]] [BRANCH])" >&2; exit 2 ;;
+        *) BRANCH="$1"; shift ;;
+    esac
+done
+for m in $(printf '%s' "$ONLY" | tr ',' ' '); do
+    case "$m" in security|mac|linux|windows) ;; *) echo "check.sh: --only takes security, mac, linux or windows, not \"$m\"" >&2; exit 2 ;; esac
+done
+[ -n "$BRANCH" ] || BRANCH="$(git -C "$ROOT" branch --show-current)"
 if [ -z "$BRANCH" ]; then  # a detached HEAD has no branch: git's "ambiguous argument 'origin/'" said nothing useful
     echo "check.sh: detached HEAD: check out a branch (pushed: the other machines test what's on GitHub)" >&2
     exit 2
@@ -59,7 +77,7 @@ case "$TIER" in
     *) echo "check.sh: CHECK_TIER is pr, gui or full, not \"$TIER\"" >&2; exit 2 ;;
 esac
 mkdir -p "$LOGS"
-rm -f "$LOGS"/*.status
+rm -f "$LOGS"/*.status "$LOGS"/*.reused
 
 if [ "$(git -C "$ROOT" branch --show-current)" != "$BRANCH" ]; then
     echo "check.sh: the Mac check runs on the current checkout; switch to $BRANCH first" >&2
@@ -74,6 +92,21 @@ COMMIT="$(git -C "$ROOT" rev-parse --short HEAD)"
 # The commit and tree this run tests, kept for the record at the end: a commit made meanwhile isn't what was tested.
 SHA="$(git -C "$ROOT" rev-parse HEAD)"
 TREE="$(git -C "$ROOT" rev-parse "HEAD^{tree}")"
+# --only: what this run runs, and the earlier run's record it takes the rest from (same commit, same tier).
+DIRTY_START="$(git -C "$ROOT" status --porcelain --untracked-files=no)"
+RECORD="$LOGS/runs/$SHA.$TIER"
+[ -n "$ONLY" ] && echo "only: $ONLY (the rest from the earlier run at $COMMIT, where it passed)"
+wanted() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) true ;; *) false ;; esac; }
+# A machine left out keeps the earlier run's line only when that says "passed (COMMIT)" (the record is the commit's
+# own); anything else (failed, down and owed, no record) fails it, naming what the record had.
+reuse() {
+    line="$(grep -s "^$1: " "$RECORD" | head -1)"
+    case "$line" in
+        "$1: passed ($COMMIT)"*) echo 0 >"$LOGS/$1.status" ;;
+        *) echo noprior >"$LOGS/$1.status"; line="${line:-no record of $1}" ;;
+    esac
+    printf '%s\n' "$line" >"$LOGS/$1.reused"
+}
 # A full run is recorded for the commit's tree, so the Mac must test exactly that: no uncommitted tracked changes.
 if [ "$TIER" = full ] && [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
     echo "check.sh: uncommitted changes in $ROOT: a full check proves the commit, so commit or stash them first" >&2
@@ -146,6 +179,8 @@ fi
 if [ "$TIER" = gui ]; then
     echo "gui tier" >"$LOGS/security.log"
     echo skipped >"$LOGS/security.status"
+elif ! wanted security; then
+    reuse security
 else
     (cd "$ROOT" && PATH="$HOME/.local/bin:$PATH" && gitleaks detect --no-banner --no-color --redact 2>&1 \
         && cargo audit 2>&1) >"$LOGS/security.log" 2>&1
@@ -184,7 +219,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # (a Windows check failed at once on this, 2026-12-07). In the Linux VM the picture tests draw on lavapipe's Vulkan
 # driver, named outright: left to choose, wgpu's tests ran six at a time crashed (SIGSEGV) in 2 runs of 4 there, and
 # none in 8 on lavapipe (2026-12-07).
-if [ -n "$DOCS_ONLY" ]; then :; elif linux_down; then echo down >"$LOGS/linux.status"; else
+if [ -n "$DOCS_ONLY" ]; then :; elif ! wanted linux; then reuse linux; elif linux_down; then echo down >"$LOGS/linux.status"; else
 (in_slot "$LINUX_SLOT" 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "echo hdm-check-machine: $LINUX_MACHINE \
     && if [ $LINUX_MACHINE = linux-vm ]; then export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json; fi \
     && cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
@@ -203,7 +238,7 @@ fi
 # twice the size (2026-12-06, bugs.md).
 # The skill junctions a Windows worktree may get come off first, each as a link only: removing through one would reach
 # the library it points at.
-if [ -n "$DOCS_ONLY" ]; then :; elif is_down windows; then echo down >"$LOGS/windows.status"; else
+if [ -n "$DOCS_ONLY" ]; then :; elif ! wanted windows; then reuse windows; elif is_down windows; then echo down >"$LOGS/windows.status"; else
 (in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
@@ -229,8 +264,10 @@ if [ "$TIER" = gui ]; then
     echo skipped >"$LOGS/mac.status"
 elif [ "$TIER" = full ] || [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -q -E '^(THIRD-PARTY-NOTICES\.md|android/scripts/.*)$' \
     || printf '%s\n' "$CHANGED" | grep -v -E '^(android|docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
+  if ! wanted mac; then reuse mac; else
     (cd "$ROOT" && in_slot mac 6 sh -c 'app/scripts/build-mac.sh && scripts/test.sh && cargo clippy --workspace --all-targets 2>&1') >"$LOGS/mac.log" 2>&1
     echo $? >"$LOGS/mac.status"
+  fi
 else
     echo "no change the Mac checks" >"$LOGS/mac.log"
     echo skipped >"$LOGS/mac.status"
@@ -238,12 +275,23 @@ fi
 wait
 
 failed=0
+PASSED_LINES=""
 for m in security mac linux windows; do
     s="$(cat "$LOGS/$m.status" 2>/dev/null || echo 1)"
     # Which machine ran it, where a lane was picked (linux or linux-vm).
     on="$(sed -n 's/^hdm-check-machine: \(.*\)/ on \1/p' "$LOGS/$m.log" 2>/dev/null | head -1)"
-    if [ "$s" = 0 ]; then
+    if [ "$s" = 0 ] && [ -f "$LOGS/$m.reused" ]; then
+        line="$(cat "$LOGS/$m.reused")"
+        echo "$line (earlier run, same commit)"
+        PASSED_LINES="$PASSED_LINES$line
+"
+    elif [ "$s" = noprior ]; then
+        failed=1
+        echo "$m: FAILED ($COMMIT), not run (--only $ONLY) and the earlier run at this commit didn't pass it ($(cat "$LOGS/$m.reused")): add it to --only, or run without --only"
+    elif [ "$s" = 0 ]; then
         echo "$m: passed ($COMMIT)$on"
+        PASSED_LINES="$PASSED_LINES$m: passed ($COMMIT)$on
+"
     elif [ "$s" = down ]; then
         python3 "$SLOT" owe "$m" "$ROOT" || failed=1
     elif [ "$s" = skipped ]; then
@@ -256,6 +304,14 @@ for m in security mac linux windows; do
         grep -E "disk low on|panicked|didn't start|FAILED|error(\[|:)|leaks found|^(RuleID|File|Crate|ID):|not found" "$LOGS/$m.log" | head -8 | sed 's/^/    /'
     fi
 done
+# This run's passes, fresh or kept, are the record a later --only run at this commit takes the rest from: only when
+# the checkout was the commit from start to end, so a Mac pass is the commit's own.
+if [ "$(git -C "$ROOT" rev-parse HEAD)" = "$SHA" ] && [ -z "$DIRTY_START" ] \
+    && [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
+    mkdir -p "$LOGS/runs"
+    printf '%s' "$PASSED_LINES" >"$RECORD"
+    find "$LOGS/runs" -type f -mtime +14 -exec rm -f {} + 2>/dev/null
+fi
 # A full pass on every machine, none down, is recorded on origin for installs and releases (scripts/full-check-gate.sh).
 # The record names the tree, so the merge of this commit into main, with the same tree, counts too.
 if [ "$TIER" = full ] && [ "$failed" = 0 ] && [ "$(cat "$LOGS"/*.status | sort -u)" = 0 ]; then

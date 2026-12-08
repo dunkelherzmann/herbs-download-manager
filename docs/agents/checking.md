@@ -36,6 +36,13 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   changes to tracked files; otherwise run `CHECK_FULL=1 scripts/check.sh` on main first. `HDM_INSTALL_UNCHECKED="reason"`
   lets one install through and prints the reason. To go back to full checks on every PR, the setup's `pr-land.sh` has
   one switch (`PLATFORM_TESTS_PER_LAND`), or run check.sh with `CHECK_FULL=1`.
+  One machine failed on a flake: rerun only it at the same commit and tier with `scripts/check.sh --only windows`
+  (`linux`, `mac`, `security`, or several: `--only linux,windows`; through check-log.py: `CHECK_ONLY=windows python3
+  …/check-log.py run`). The others count only from the earlier run's record of that exact commit and tier
+  (`.build/check/runs/SHA.TIER`, written by every run whose checkout stayed at the commit), and only where it says
+  "passed (COMMIT)"; their lines end "(earlier run, same commit)". A machine left out with no such pass fails ("not
+  run (--only …)"), so exit 0 still means a passed line for every machine at the head, which is all pr-land.sh and
+  merge-queue.py read. A new commit needs a full run. Before this, #294 and #297 each paid a full three-machine rerun.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
   To stop a check's jobs on a machine by hand, name them: `scripts/stop-check-jobs.py MACHINE --branch BRANCH` (that
