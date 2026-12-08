@@ -1037,16 +1037,6 @@ class ShotsTest : Base() {
             shot("large-language-remove")
             rule.onNodeWithText("Cancel").performClick()
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main)
-            // Last, as it covers the foot of the screen for a while: the one-time note after an update from a version
-            // that saved site logins.
-            java.io.File(model.dataDir, "sign-ins.json").writeText("""{"protection":{"kind":"plain"},"sites":[]}""")
-            model = com.herbertcisneros.herbsdownloadmanager.AppModel.reset(ctx, model.dataDir, dl)
-            restartApp()
-            waitFor("no longer saves passwords", 30)
-            shot("large-note-passwords")
-            // Gone before the next taps at the foot of the screen.
-            model.note.value?.let { model.clearNote(it) }
-            waitGone("no longer saves passwords")
         }
         // The browser's sign-in box, on a link that asks for a login (hd-mock's login.bin: HTTP Basic).
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
@@ -1058,6 +1048,15 @@ class ShotsTest : Base() {
         waitUntil(30) { shown(androidx.compose.ui.test.hasTestTag("auth-user")) }
         waitFor("Sign in to ${android.net.Uri.parse(L).host}") // the site, not "This page" (bugs.d)
         shot("browse-sign-in")
+        // Last, since it restarts the app: the one-time note after an update from a version that saved site logins.
+        // Taken before the browser part, the restart left the next run's app crashing on its notification.
+        fontScale(1.3f) {
+            java.io.File(model.dataDir, "sign-ins.json").writeText("""{"protection":{"kind":"plain"},"sites":[]}""")
+            model = com.herbertcisneros.herbsdownloadmanager.AppModel.reset(ctx, model.dataDir, dl)
+            restartApp()
+            waitFor("no longer saves passwords", 30)
+            shot("large-note-passwords")
+        }
     }
 
     @Test fun fullScreenPictures() {
