@@ -360,11 +360,12 @@ test('test-core.sh --on any on the Mac\'s lane starts the emulator first (test-c
   assert.match(l.mc, /android\/scripts\/emulator\.sh .*&& .*android\/scripts\/test-core\.sh/);
 });
 
-test('test-app.sh --on any with commits not pushed waits only for the Mac\'s emulator: a worker would test origin\'s older copy', () => {
-  const r = onLinux({ machine: 'any', slotHeld: false, pushed: false, lane: 'emulator-linux' });
+test('test-app.sh --on any with commits not pushed waits only for the Mac\'s phone or emulator: a worker would test origin\'s older copy', () => {
+  // android-any (trial T22): Herbert's Pixel, else the Mac's emulator; both are on the Mac.
+  const r = onLinux({ machine: 'any', slotHeld: false, pushed: false, lane: 'phone' });
   assert.equal(r.status, 0, r.out);
-  assert.match(r.slot, /^run emulator /);
-  assert.match(r.out, /isn't pushed as it is: only the Mac's emulator/);
+  assert.match(r.slot, /^run android-any /);
+  assert.match(r.out, /isn't pushed as it is: only the Mac's phone or emulator/);
   assert.equal(r.mc, '');
   assert.match(r.mac, /local test-app\.sh/);
 });
@@ -472,4 +473,15 @@ test('on-worker.sh drops a record that names no run (killed while it was written
   assert.equal(r.status, 0, r.out);
   assert.equal(r.events.split('\n').filter((l) => l.startsWith('kill')).length, 0, r.events);
   assert.deepEqual(r.left, []);
+});
+
+test('--on any on the phone lane (trial T22) runs here, on the phone, and starts no emulator', () => {
+  for (const script of ['test-app.sh', 'test-core.sh']) {
+    const r = onLinux({ machine: 'any', script, slotHeld: false, pushed: false, lane: 'phone', said: 'test-core: passed' });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /on-worker: on the phone/);
+    assert.equal(r.mc, '', `${script}: nothing ran on a worker`);
+    assert.match(r.mac, new RegExp(`local ${script.replace('.', '\\.')}`));
+    assert.doesNotMatch(r.mac, /local emulator\.sh/, `${script}: no emulator started`);
+  }
 });

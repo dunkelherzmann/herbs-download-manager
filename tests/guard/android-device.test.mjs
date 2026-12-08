@@ -94,3 +94,31 @@ test('emulator.sh never takes a phone for its emulator, whatever HDM_DEVICE or A
   const unset = src.indexOf('unset HDM_DEVICE ANDROID_SERIAL');
   assert.ok(unset > 0 && unset < src.indexOf('. android/scripts/env.sh'), 'emulator.sh must unset both before sourcing env.sh');
 });
+
+// Trial T22 (2026-12-08): Herbert's Pixel on the Mac's USB is the default lane, through slot.py's phone slot, and the
+// Mac's emulator the fallback (android-any). HDM_DEVICE=emulator or phone picks one.
+const lane = (system, device) => {
+  const dir = mkdtempSync(join(tmpdir(), 'slot-lane-'));
+  try {
+    exe(join(dir, 'uname'), `echo ${system}`);
+    const env = { PATH: `${dir}:/usr/bin:/bin`, ...(device === undefined ? {} : { HDM_DEVICE: device }) };
+    return spawnSync('sh', [join(ROOT, 'android/scripts/slot-lane.sh')], { env, encoding: 'utf8' }).stdout.trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('slot-lane.sh: on the Mac the phone first (android-any), the emulator or phone when asked; a worker keeps its emulator', { skip }, () => {
+  assert.equal(lane('Darwin'), 'android-any');
+  assert.equal(lane('Darwin', 'emulator'), 'emulator');
+  assert.equal(lane('Darwin', 'phone'), 'phone');
+  assert.equal(lane('Darwin', PIXEL), 'phone');
+  assert.equal(lane('Linux'), 'emulator');
+});
+
+test('in the phone slot the run is on the phone (no emulator started); HDM_DEVICE=emulator takes the emulator', { skip }, () => {
+  const on = (devices, env) => run(devices, '. android/scripts/env.sh; hdm_on_phone && echo phone || echo emulator; hdm_device; echo "$ANDROID_SERIAL"', { env }).out.split('\n');
+  assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'phone', ANDROID_SERIAL: PIXEL }), ['phone', PIXEL]);
+  assert.deepEqual(on([PIXEL, EMULATOR], { HDM_DEVICE: 'emulator' }), ['emulator', EMULATOR]);
+  assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'emulator', ANDROID_SERIAL: EMULATOR }), ['emulator', EMULATOR]);
+});

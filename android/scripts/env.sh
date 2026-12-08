@@ -53,13 +53,15 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 # The device adb and Gradle use (ANDROID_SERIAL): the test emulator $HDM_AVD when it runs (hdm-play may run beside it
 # on the Mac), never another device by itself; HDM_DEVICE=phone takes the one phone attached by USB (or adb over Wi-Fi)
 # and HDM_DEVICE=SERIAL that device. With Herbert's Pixel plugged into the Mac, plain adb refused ("more than one
-# device") or, with the emulator stopped, would have run the tests on his phone (2026-12-08). A script that is about to
+# device") or, with the emulator stopped, would have run the tests on his phone (2026-12-08). Since trial T22 that
+# phone is the default lane, but only through slot.py's phone slot (slot-lane.sh): slot.py sets ANDROID_SERIAL to it
+# and SLOT_LANE=phone; HDM_DEVICE=emulator asks for the emulator. A script that is about to
 # use the device calls hdm_device, which stops the run, saying why, when there is none: env.sh is also sourced by
 # emulator.sh before the emulator runs, so it can't stop there itself.
 hdm_pick() {
     [ -z "${ANDROID_SERIAL:-}" ] || return 0
     case "${HDM_DEVICE:-}" in
-    '')
+    ''|emulator)
         for d in $(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }'); do
             if [ "$(adb -s "$d" emu avd name 2>/dev/null | head -1 | tr -d '\r')" = "$HDM_AVD" ]; then export ANDROID_SERIAL="$d"; fi
         done ;;
@@ -70,6 +72,8 @@ hdm_pick() {
     esac
 }
 hdm_pick
+# True when this run is on a phone: the phone slot, or HDM_DEVICE naming one. Then no emulator is started.
+hdm_on_phone() { [ "${SLOT_LANE:-}" = phone ] || { [ -n "${HDM_DEVICE:-}" ] && [ "$HDM_DEVICE" != emulator ]; }; }
 hdm_device() {
     hdm_pick
     [ -z "${ANDROID_SERIAL:-}" ] || return 0

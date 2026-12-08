@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs the app's tests (Compose UI and instrumented) in the test emulator hdm-test and prints each failure's first
+# Runs the app's tests (Compose UI and instrumented) on Herbert's Pixel (the phone slot) or, when it is busy or missing,
+# the test emulator hdm-test (slot-lane.sh; HDM_DEVICE=emulator or phone picks one), and prints each failure's first
 # lines. Arguments go to Gradle: `test-app.sh -Pandroid.testInstrumentationRunnerArguments.class=…AboutTest`.
 # `test-app.sh --on linux …` runs them on the Linux worker's emulator instead (on-worker.sh), `--on windows` on Windows',
 # and `--on any` on the fastest free emulator of the three (slot.py's emulator-any).
@@ -14,19 +15,17 @@ fi
 # first served, and a killed run frees it at once (slot.py, Herbert's setup; `slot.py status` shows the queue).
 SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
-    SLOT_HELD=1 exec python3 "$SLOT" run emulator --gb 6 --who "test-app.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$0" "$@"
+    SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --gb 6 --who "test-app.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$0" "$@"
 fi
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
-# The emulator, unless HDM_DEVICE names a phone; emulator.sh runs in a shell of its own, so hdm_device finds its serial.
-[ -n "${HDM_DEVICE:-}" ] || sh ../scripts/emulator.sh >/dev/null
+# The emulator, unless the run is on a phone; emulator.sh runs in a shell of its own, so hdm_device finds its serial.
+hdm_on_phone || sh ../scripts/emulator.sh >/dev/null
 hdm_device
 # The older lock stays while copies of this script from before slot.py may still run in other worktrees.
+# A phone run has a lock of its own, so the phone and the emulator can each run one at once.
 lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-emulator.lock"
-# A phone run (HDM_DEVICE naming one, or slot.py's phone lane) has a lock of its own: the phone and the emulator can
-# each run one at once.
-on_phone() { [ "${SLOT_LANE:-}" = phone ] || { [ -n "${HDM_DEVICE:-}" ] && [ "$HDM_DEVICE" != emulator ]; }; }
-if on_phone; then lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-phone.lock"; fi
+if hdm_on_phone; then lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-phone.lock"; fi
 until mkdir "$lock" 2>/dev/null; do
     # A lock whose run has gone (killed) is taken over.
     if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi
@@ -39,7 +38,7 @@ echo $$ > "$lock/pid"
 # phone run's hd-mock found 8480 taken by an emulator run's and waited 41 minutes for it (2026-12-08). The pages give
 # their own port in their links, so each side of adb reverse uses the same one.
 P=8480
-if on_phone; then P=8580; fi
+if hdm_on_phone; then P=8580; fi
 (cd ../.. && cargo build -q --release -p hd-mock) || exit 1
 mkdir -p build
 ../../target/release/hd-mock --features --port $P >build/hd-mock.log 2>&1 &
