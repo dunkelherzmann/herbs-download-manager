@@ -23,7 +23,7 @@ Linux)
 MINGW*|MSYS*)
     sdk="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || printf '%s' "$LOCALAPPDATA")"
     export ANDROID_HOME="$sdk/Android/Sdk" JAVA_HOME
-    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="$HOME/.cache" HDM_EMU_ARGS="-gpu swiftshader_indirect"
+    export HDM_ABI="${HDM_ABI:-x86_64}" HDM_AVD="${HDM_AVD:-crew-test}" HDM_CACHE="$HOME/.cache" HDM_EMU_ARGS="-gpu swiftshader_indirect -memory 4096"
     export PATH="$HOME/.cargo/bin:$PATH"
     python3() { python "$@"; }
     # Git's sh rewrites an argument that looks like a path for a Windows program: adb's /data/local/tmp/x became

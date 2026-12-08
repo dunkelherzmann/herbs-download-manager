@@ -67,6 +67,20 @@ if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && avd_running \
     ANDROID_SERIAL=
     . android/scripts/env.sh
 fi
+# One running with less memory than HDM_EMU_ARGS's -memory (MB) asks for is restarted the same way, read from the
+# phone itself, so it works where ps can't list the emulator (Windows): with 2 GB the Windows phone swapped, Android
+# killed GeckoView's tab processes, and 41 of BrowseTest's 62 tests waited on pages that never loaded (2026-12-08).
+want=$(printf '%s\n' "${HDM_EMU_ARGS:-}" | sed -n 's/.*-memory \([0-9][0-9]*\).*/\1/p')
+if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "$want" ]; then
+    have=$(adb shell cat /proc/meminfo </dev/null 2>/dev/null | sed -n 's/^MemTotal: *\([0-9]*\) kB.*/\1/p')
+    # MemTotal is under the RAM given (the kernel's own share): 80 % of it counts as the size asked for.
+    if [ -n "$have" ] && [ "$have" -lt $((want * 1024 * 8 / 10)) ]; then
+        echo "emulator: $avd has $((have / 1024)) MB, not ${want}: restarting it" >&2
+        sh android/scripts/emulator.sh stop || exit 1
+        ANDROID_SERIAL=
+        . android/scripts/env.sh
+    fi
+fi
 if [ -z "${ANDROID_SERIAL:-}" ]; then
     [ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
     emulator -list-avds 2>/dev/null | tr -d '\r' | grep -qx "$avd" || echo no | avdmanager create avd -n "$avd" -k "$image" -d pixel_8
