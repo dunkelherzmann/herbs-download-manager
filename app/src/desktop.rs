@@ -1,13 +1,16 @@
 //! What the window asks of the system around it (§2, §9 S9, §10): to hide and bring it back, to keep the computer
-//! awake while downloads run, and to announce a finished or failed download. `Plain` does only what egui itself can (the
+//! awake while downloads run, and to announce a finished or failed download, or one summary for downloads started
+//! together (`Batches`). `Plain` does only what egui itself can (the
 //! tests); `crate::system_desktop::Native` is each system's own code. Other threads (a second launch through `hdm`'s
 //! door, the status area's icon) ask through `ask`, which the window reads in its next frame.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use hd_core::manager::Row;
+use hd_core::manager::{Row, Status};
+
+use crate::text::main_window as t;
 
 pub trait Desktop {
     /// Out of sight, the app still running: in the Dock (Mac), the status area (Linux), the notification area
@@ -37,6 +40,9 @@ pub trait Desktop {
     /// A download just failed, for `reason`, and S9 is on: announced as a finished one is, so a failure while the
     /// window is out of sight isn't missed.
     fn failed(&mut self, row: &Row, reason: &str);
+    /// Downloads started together all stopped, and S9 is on: one notice for them, `title` and `body` from
+    /// `Batches`; a click brings the window back.
+    fn summary(&mut self, _title: &str, _body: &str) {}
     /// True where a window can't be hidden, only closed (Wayland): closing it closes it for real, the app runs on
     /// without one (`away`), and Show opens a new one.
     fn closes_for_real(&self) -> bool {
@@ -59,6 +65,123 @@ impl Desktop for Plain {
     fn keep_awake(&mut self, _: bool) {}
     fn finished(&mut self, _: &Row) {}
     fn failed(&mut self, _: &Row, _: &str) {}
+}
+
+/// What a look at the list announces (S9).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Notice {
+    /// A download on its own finished.
+    Finished(Row),
+    /// A download on its own failed, and why.
+    Failed(Row, String),
+    /// Downloads started together all stopped: "Some downloads failed", "2 downloaded, 1 failed" and the names,
+    /// failed ones first.
+    Summary { title: &'static str, body: String },
+}
+
+/// Downloads that start within this of the last one to start join its batch: one Add Links, one add-on batch or
+/// Start All, however long adding them takes.
+const GATHER: Duration = Duration::from_secs(2);
+/// Names a summary gives before "and N more".
+const NAMES: usize = 3;
+
+/// Downloads started together, told once when the last of them stops (S9): Add Links with 200 files gives one
+/// notice, not 200. A download started on its own, or already running at the first look, keeps its own notice.
+#[derive(Default)]
+pub struct Batches {
+    looked: bool,
+    batches: Vec<Batch>,
+}
+
+struct Batch {
+    ids: Vec<u64>,
+    last_joined: Instant,
+    /// What each member ended as, in the order they ended; a member started again loses its entry.
+    ended: Vec<Notice>,
+}
+
+fn active(status: &Status) -> bool {
+    matches!(status, Status::Waiting) || status.is_running()
+}
+
+fn id_of(notice: &Notice) -> Option<u64> {
+    match notice {
+        Notice::Finished(r) | Notice::Failed(r, _) => Some(r.id),
+        Notice::Summary { .. } => None,
+    }
+}
+
+impl Batches {
+    /// Compares the list `before` with the list `now` (read at `at`) and says what to announce; nothing at the first
+    /// look. Call it at every read, notifications on or off, so it knows which downloads started together.
+    pub fn update(&mut self, before: &[Row], now: &[Row], at: Instant) -> Vec<Notice> {
+        if !self.looked {
+            self.looked = true;
+            return Vec::new();
+        }
+        let mut told = Vec::new();
+        for row in now {
+            let was = before.iter().find(|b| b.id == row.id).map(|b| &b.status);
+            let member = self.batches.iter().position(|b| b.ids.contains(&row.id));
+            if active(&row.status) && !was.is_some_and(active) {
+                match member {
+                    Some(i) => self.batches[i].ended.retain(|n| id_of(n) != Some(row.id)),
+                    None => match self.batches.iter_mut().rev().find(|b| at.saturating_duration_since(b.last_joined) <= GATHER) {
+                        Some(batch) => {
+                            batch.ids.push(row.id);
+                            batch.last_joined = at;
+                        }
+                        None => self.batches.push(Batch { ids: vec![row.id], last_joined: at, ended: Vec::new() }),
+                    },
+                }
+                continue;
+            }
+            let notice = match &row.status {
+                Status::Finished if was.is_some_and(|s| *s != Status::Finished) => Notice::Finished(row.clone()),
+                Status::Failed(reason) if was.is_some_and(|s| !matches!(s, Status::Failed(_))) => Notice::Failed(row.clone(), reason.clone()),
+                _ => continue,
+            };
+            match member {
+                Some(i) => self.batches[i].ended.push(notice),
+                None => told.push(notice),
+            }
+        }
+        let still = |id: &u64| now.iter().any(|r| r.id == *id && active(&r.status));
+        let (running, over): (Vec<Batch>, Vec<Batch>) = std::mem::take(&mut self.batches).into_iter().partition(|b| b.ids.iter().any(still));
+        self.batches = running;
+        for mut batch in over {
+            match batch.ended.len() {
+                0 => {}
+                1 => told.push(batch.ended.remove(0)),
+                _ => told.push(summary(&batch.ended)),
+            }
+        }
+        told
+    }
+}
+
+/// "Some downloads failed", "2 downloaded, 1 failed", then up to three names, failed ones first.
+fn summary(ended: &[Notice]) -> Notice {
+    let failed: Vec<&str> = ended.iter().filter_map(|n| if let Notice::Failed(r, _) = n { Some(r.name.as_str()) } else { None }).collect();
+    let finished: Vec<&str> = ended.iter().filter_map(|n| if let Notice::Finished(r) = n { Some(r.name.as_str()) } else { None }).collect();
+    let title = match (finished.is_empty(), failed.is_empty()) {
+        (_, true) => t::BATCH_FINISHED_TITLE,
+        (true, false) => t::BATCH_FAILED_TITLE,
+        (false, false) => t::BATCH_SOME_FAILED_TITLE,
+    };
+    let mut counts = Vec::new();
+    if !finished.is_empty() {
+        counts.push(t::N_DOWNLOADED.replace("{n}", &finished.len().to_string()));
+    }
+    if !failed.is_empty() {
+        counts.push(t::N_FAILED.replace("{n}", &failed.len().to_string()));
+    }
+    let names: Vec<&str> = failed.iter().chain(&finished).copied().collect();
+    let mut line = names.iter().take(NAMES).copied().collect::<Vec<_>>().join(", ");
+    if names.len() > NAMES {
+        line = format!("{line} {}", t::AND_N_MORE.replace("{n}", &(names.len() - NAMES).to_string()));
+    }
+    Notice::Summary { title, body: format!("{}\n{line}", counts.join(", ")) }
 }
 
 /// What another thread asks of the window.

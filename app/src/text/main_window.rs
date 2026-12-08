@@ -151,6 +151,13 @@ pub const OPEN: &str = "Open";
 /// The notification when a download finishes (S9): this title, the file's name under it.
 pub const FINISHED_TITLE: &str = "Download finished";
 pub const FAILED_TITLE: &str = "Download failed";
+/// One notice for downloads started together (S9): one of these titles, "2 downloaded, 1 failed" and the names under it.
+pub const BATCH_FINISHED_TITLE: &str = "Downloads finished";
+pub const BATCH_FAILED_TITLE: &str = "Downloads failed";
+pub const BATCH_SOME_FAILED_TITLE: &str = "Some downloads failed";
+pub const N_DOWNLOADED: &str = "{n} downloaded";
+pub const N_FAILED: &str = "{n} failed";
+pub const AND_N_MORE: &str = "and {n} more";
 pub const OPEN_HOVER: &str = "Open the file with its app";
 pub const OPEN_WITH: &str = "Open With";
 pub const OPEN_WITH_HOVER: &str = "Open the file with another app";

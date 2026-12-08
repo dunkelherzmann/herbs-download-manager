@@ -129,6 +129,11 @@ impl Desktop for Native {
             mac::notify_failed(row, reason);
         }
     }
+    fn summary(&mut self, title: &str, body: &str) {
+        if notifies() {
+            mac::notify_summary(title, body);
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -268,6 +273,8 @@ mod mac {
                     super::clicked(id, &action);
                 } else if let (false, Some(id)) = (dismissed, id.strip_prefix("failed-").and_then(|n| n.parse().ok())) {
                     super::clicked(id, "window");
+                } else if !dismissed && id.starts_with("batch-") {
+                    super::clicked(0, "window");
                 }
             }
         }
@@ -314,6 +321,15 @@ mod mac {
         content.setTitle(&NSString::from_str(crate::text::main_window::FAILED_TITLE));
         content.setBody(&NSString::from_str(&format!("{}\n{reason}", row.name)));
         post(content, &format!("failed-{}", row.id));
+    }
+
+    /// One notice for downloads started together; a click brings the window back.
+    pub fn notify_summary(title: &str, body: &str) {
+        static SENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(title));
+        content.setBody(&NSString::from_str(body));
+        post(content, &format!("batch-{}", SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     }
 
     fn post(content: Retained<UNMutableNotificationContent>, id: &str) {
@@ -388,6 +404,11 @@ impl Desktop for Native {
     fn failed(&mut self, row: &Row, reason: &str) {
         if notifies() {
             linux::notify_failed(row, reason);
+        }
+    }
+    fn summary(&mut self, title: &str, body: &str) {
+        if notifies() {
+            linux::notify_summary(title, body);
         }
     }
 }
@@ -572,16 +593,22 @@ mod linux {
 
     /// "Download finished" with Open and Show in Folder; a click on it shows the file too.
     pub fn notify(row: &Row) {
-        send(row.id, false, row.name.clone(), &["default", "", "open", t::OPEN, "show", t::SHOW_IN_FOLDER]);
+        send(row.id, false, t::FINISHED_TITLE, row.name.clone(), &["default", "", "open", t::OPEN, "show", t::SHOW_IN_FOLDER]);
     }
 
     /// "Download failed", the name and why; a click on it brings the window back.
     pub fn notify_failed(row: &Row, reason: &str) {
-        send(row.id, true, format!("{}\n{reason}", row.name), &["default", ""]);
+        send(row.id, true, t::FAILED_TITLE, format!("{}\n{reason}", row.name), &["default", ""]);
     }
 
-    fn send(id: u64, failed: bool, body: String, actions: &'static [&'static str]) {
-        let title = if failed { t::FAILED_TITLE } else { t::FINISHED_TITLE };
+    /// One notice for downloads started together; a click on it brings the window back.
+    pub fn notify_summary(title: &str, body: &str) {
+        send(0, true, title.to_string(), body.to_string(), &["default", ""]);
+    }
+
+    /// `to_window`: a click brings the window back rather than showing the file.
+    fn send(id: u64, to_window: bool, title: impl Into<String>, body: String, actions: &'static [&'static str]) {
+        let (failed, title) = (to_window, title.into());
         std::thread::spawn(move || {
             let send = || -> zbus::Result<()> {
                 let bus = bus().ok_or_else(|| zbus::Error::Failure("no session bus".into()))?;
@@ -591,7 +618,7 @@ mod linux {
                     "/org/freedesktop/Notifications",
                     Some("org.freedesktop.Notifications"),
                     "Notify",
-                    &(crate::APP_NAME, 0u32, crate::APP_ID, title, body.as_str(), actions, hints, -1i32),
+                    &(crate::APP_NAME, 0u32, crate::APP_ID, title.as_str(), body.as_str(), actions, hints, -1i32),
                 )?;
                 let number: u32 = reply.body().deserialize()?;
                 SHOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(number, (id, failed));
@@ -626,6 +653,11 @@ impl Desktop for Native {
     fn failed(&mut self, row: &Row, reason: &str) {
         if notifies() {
             win::toast_failed(row.id, &row.name, reason);
+        }
+    }
+    fn summary(&mut self, title: &str, body: &str) {
+        if notifies() {
+            win::toast_summary(title, body);
         }
     }
 }
@@ -823,6 +855,15 @@ mod win {
             escape(t::FAILED_TITLE),
             escape(name),
             escape(reason),
+        ));
+    }
+
+    /// One toast for downloads started together, a line of text each; a click on it brings the window back.
+    pub fn toast_summary(title: &str, body: &str) {
+        let lines: String = body.lines().map(|l| format!("<text>{}</text>", escape(l))).collect();
+        show_toast(format!(
+            "<toast launch=\"window:0\"><visual><binding template=\"ToastGeneric\"><text>{}</text>{lines}</binding></visual></toast>",
+            escape(title),
         ));
     }
 
