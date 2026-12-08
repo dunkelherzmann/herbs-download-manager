@@ -75,8 +75,7 @@ if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && command -v pgre
 fi
 # Where ps can't list the emulator (Windows), the arguments it was started with are kept in HDM_CACHE: one started with
 # others (or before they were kept) is restarted the same way. With 2 GB the Windows phone swapped and 41 of
-# BrowseTest's 62 tests waited on pages that never loaded; with swiftshader_indirect its renderer hung and took
-# Android's system server down (2026-12-08).
+# BrowseTest's 62 tests waited on pages that never loaded; with software drawing its renderer hung (2026-12-08).
 started="${HDM_CACHE:-.build}/emulator-$avd.args"
 if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && ! command -v pgrep >/dev/null 2>&1 \
     && [ "$(cat "$started" 2>/dev/null)" != "$HDM_EMU_ARGS" ]; then
@@ -107,7 +106,7 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
 fi
 # Waited for here too when it was already running: a run killed during the boot leaves it booting.
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do give_up boot; done
-# A phone it finds running must still draw: when the emulator's renderer hangs (Windows' swiftshader and swangle,
+# A phone it finds running must still draw: when the emulator's renderer hangs (Windows' software drawing,
 # 2026-12-08), Android stays booted but every app's first frame waits for good, and each later run's tests waited out
 # their 10 minutes on a frozen screen. A screenshot that doesn't come in 30 s restarts it, once.
 if [ -z "${HDM_EMU_FRESH:-}" ]; then
