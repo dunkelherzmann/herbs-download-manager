@@ -95,8 +95,21 @@ open class Base {
     /** Android makes the window anew (turning the phone, a theme change). */
     fun recreate() { scenario!!.recreate() }
 
-    fun waitFor(text: String, seconds: Long = 30, substring: Boolean = true) =
+    /** Waits for a text; given up, it says what was on screen instead (a bare timeout hid a phone-only failure). */
+    fun waitFor(text: String, seconds: Long = 30, substring: Boolean = true) = try {
         rule.waitUntil(seconds * 1000) { shown(hasText(text, substring = substring)) }
+    } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        throw AssertionError("“$text” not shown in $seconds s; on screen: ${onScreen()}", e)
+    }
+
+    /** The texts and labels of every window's Compose nodes. */
+    fun onScreen(): String = runCatching {
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+            n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().map { it.text } +
+                n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }.orEmpty() +
+                n.children.flatMap { walk(it) }
+        rule.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { walk(it) }.toString()
+    }.getOrElse { "(none: $it)" }
 
     /**
      * Sends a notification's tap and waits until the activity it brings has resumed again. MainActivity is
