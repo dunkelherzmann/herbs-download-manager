@@ -1,0 +1,4 @@
+- [x] **Linux arm64: `a_test_copy_downloads_checks_and_replaces_itself_from_a_published_release` always fails** (*found in testing* 2026-12-08, #287's gui run on linux-vm). The test built its release archive as `…-Linux-x86_64.tar.gz`, while the app asks for the build of the machine it runs on (`Install::file_name`, `std::env::consts::ARCH`), so on the Mac's arm64 Linux VM it wanted `…-Linux-aarch64.tar.gz` and the assert at `app/tests/update.rs:296` failed every gui run that landed there. The test now names the archive by the same arch as the app.
+  - [x] Linux
+- [ ] **Linux: `update::replace::tests::a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` failed once in CI** (*found in testing* 2026-12-08, run 47992105614 on #287, `rust (ubuntu-24.04)`). #287 touches only Android, design and translations, so it came from main's code. Not seen in main's own runs so far; likely timing under load.
+  - [ ] Linux

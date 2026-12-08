@@ -212,7 +212,8 @@ fn release_archive(dir: &Path, version: &str, marker: &[u8]) -> PathBuf {
     tar.extend(entry(&format!("{folder}/herbs-download-manager"), &std::fs::read(built_program()).unwrap(), b'0', "0000755"));
     tar.extend(entry(&format!("{folder}/hdm"), marker, b'0', "0000755"));
     tar.extend([0u8; 1024]);
-    let path = dir.join(format!("Herbs-Download-Manager-{version}-Linux-x86_64.tar.gz"));
+    // The build for the machine the test runs on, as the app names it (Install::file_name): linux-vm is arm64.
+    let path = dir.join(format!("Herbs-Download-Manager-{version}-Linux-{}.tar.gz", std::env::consts::ARCH));
     let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(&path).unwrap(), flate2::Compression::fast());
     gz.write_all(&tar).unwrap();
     gz.finish().unwrap();
