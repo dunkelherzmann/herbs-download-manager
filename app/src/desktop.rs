@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hd_core::manager::{Row, Status};
 
@@ -82,6 +82,8 @@ pub enum Notice {
 /// Downloads that start within this of the last one to start join its batch: one Add Links, one add-on batch or
 /// Start All, however long adding them takes.
 const GATHER: Duration = Duration::from_secs(2);
+/// Seconds since it was added within which a download first seen already ended counts as just started.
+const FRESH: u64 = 5;
 /// Names a summary gives before "and N more".
 const NAMES: usize = 3;
 
@@ -120,27 +122,30 @@ impl Batches {
             return Vec::new();
         }
         let mut told = Vec::new();
+        let clock = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         for row in now {
             let was = before.iter().find(|b| b.id == row.id).map(|b| &b.status);
-            let member = self.batches.iter().position(|b| b.ids.contains(&row.id));
+            let mut member = self.batches.iter().position(|b| b.ids.contains(&row.id));
             if active(&row.status) && !was.is_some_and(active) {
                 match member {
                     Some(i) => self.batches[i].ended.retain(|n| id_of(n) != Some(row.id)),
-                    None => match self.batches.iter_mut().rev().find(|b| at.saturating_duration_since(b.last_joined) <= GATHER) {
-                        Some(batch) => {
-                            batch.ids.push(row.id);
-                            batch.last_joined = at;
-                        }
-                        None => self.batches.push(Batch { ids: vec![row.id], last_joined: at, ended: Vec::new() }),
-                    },
+                    None => {
+                        self.join(row.id, at);
+                    }
                 }
                 continue;
             }
+            // Added just now and already ended (a fast server, between two reads): it started with the others.
+            // One brought back by Undo was added long ago.
+            let fresh = was.is_none() && row.added.saturating_add(FRESH) >= clock;
             let notice = match &row.status {
-                Status::Finished if was.is_some_and(|s| *s != Status::Finished) => Notice::Finished(row.clone()),
-                Status::Failed(reason) if was.is_some_and(|s| !matches!(s, Status::Failed(_))) => Notice::Failed(row.clone(), reason.clone()),
+                Status::Finished if fresh || was.is_some_and(|s| *s != Status::Finished) => Notice::Finished(row.clone()),
+                Status::Failed(reason) if fresh || was.is_some_and(|s| !matches!(s, Status::Failed(_))) => Notice::Failed(row.clone(), reason.clone()),
                 _ => continue,
             };
+            if fresh {
+                member = Some(self.join(row.id, at));
+            }
             match member {
                 Some(i) => self.batches[i].ended.push(notice),
                 None => told.push(notice),
@@ -157,6 +162,23 @@ impl Batches {
             }
         }
         told
+    }
+}
+
+impl Batches {
+    /// `id` started at `at`: it joins the batch the last download started within `GATHER` of, or a new one. Its index.
+    fn join(&mut self, id: u64, at: Instant) -> usize {
+        match self.batches.iter().rposition(|b| at.saturating_duration_since(b.last_joined) <= GATHER) {
+            Some(i) => {
+                self.batches[i].ids.push(id);
+                self.batches[i].last_joined = at;
+                i
+            }
+            None => {
+                self.batches.push(Batch { ids: vec![id], last_joined: at, ended: Vec::new() });
+                self.batches.len() - 1
+            }
+        }
     }
 }
 

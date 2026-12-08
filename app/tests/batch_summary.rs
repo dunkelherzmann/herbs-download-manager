@@ -127,6 +127,37 @@ fn a_member_retried_inside_its_batch_counts_once() {
     assert_eq!(summary(&b.update(&retried, &done, at(30_250))), [("Downloads finished".to_string(), "2 downloaded\na.zip, b.zip".to_string())]);
 }
 
+/// A row added just now (its `added` is the clock's), as a fast download is when the window first sees it.
+fn fresh(id: u64, name: &str, status: Status) -> Row {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    Row { added: now, ..row(id, name, status) }
+}
+
+#[test]
+fn downloads_that_end_before_the_window_sees_them_run_are_counted_too() {
+    let start = Instant::now();
+    let mut b = Batches::default();
+    b.update(&[], &[], start);
+    // A fast server: one is still waiting, two already finished or failed at the first read after the add.
+    let first = vec![fresh(1, "a.zip", Status::Finished), fresh(2, "b.zip", failed("404 Not Found")), fresh(3, "c.zip", Status::Waiting)];
+    assert!(b.update(&[], &first, start + Duration::from_millis(250)).is_empty(), "c.zip still waits");
+    let done = vec![fresh(1, "a.zip", Status::Finished), fresh(2, "b.zip", failed("404 Not Found")), fresh(3, "c.zip", Status::Finished)];
+    assert_eq!(summary(&b.update(&first, &done, start + Duration::from_millis(500))), [("Some downloads failed".to_string(), "2 downloaded, 1 failed\nb.zip, a.zip, c.zip".to_string())]);
+    // All of them ended at once: one summary straight away.
+    let mut b = Batches::default();
+    b.update(&[], &[], start);
+    let quick = vec![fresh(1, "a.zip", Status::Finished), fresh(2, "b.zip", Status::Finished)];
+    assert_eq!(summary(&b.update(&[], &quick, start + Duration::from_millis(250))), [("Downloads finished".to_string(), "2 downloaded\na.zip, b.zip".to_string())]);
+    // One on its own: its own notice.
+    let mut b = Batches::default();
+    b.update(&[], &[], start);
+    assert!(matches!(&b.update(&[], &[fresh(1, "a.zip", Status::Finished)], start + Duration::from_millis(250))[..], [Notice::Finished(r)] if r.name == "a.zip"));
+    // Finished downloads brought back (Undo of a remove) were added long ago: not announced.
+    let mut b = Batches::default();
+    b.update(&[], &[], start);
+    assert!(b.update(&[], &list(&[(1, "old.zip", Status::Finished), (2, "older.zip", failed("404"))]), start + Duration::from_millis(250)).is_empty());
+}
+
 // ── In the window ────────────────────────────────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Default)]
