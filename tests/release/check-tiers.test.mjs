@@ -71,7 +71,7 @@ function repo(changed = ["core/src/a.rs"]) {
     git("-C", r.repo, "commit", "-qm", "change");
     git("-C", r.repo, "push", "-q", "origin", "feat/x");
     r.env = { ...process.env, HOME: r.home, PATH: `${r.bin}:${process.env.PATH}`, LOG: r.log };
-    delete r.env.CHECK_FULL; delete r.env.CHECK_TIER; delete r.env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy
+    delete r.env.CHECK_FULL; delete r.env.CHECK_TIER; delete r.env.FULL_CHECK_EACH_PR; delete r.env.CHECK_LINUX_LANE;  // the outer run's tier must not reach the copy
     for (const k of ["HDM_LINUX_HOST", "HDM_WINDOWS_HOST", "CHECK_TIER", "CHECK_FULL", "HDM_INSTALL_UNCHECKED"]) delete r.env[k];
     r.refs = () => git("-C", r.repo, "ls-remote", "origin", "refs/checks/*").stdout.trim();
     r.tree = () => git("-C", r.repo, "rev-parse", "HEAD^{tree}").stdout.trim();

@@ -120,6 +120,10 @@ wanted() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) true ;; *) false ;; esa
 reuse() {
     line="$(grep -s "^$1: " "$RECORD" | head -1)"
     case "$line" in
+        # A pinned Linux lane (--linux-lane) takes only a pass from that lane.
+        "$1: passed ($COMMIT) on "*) if [ "$1" = linux ] && [ -n "$LINUX_LANE" ] && [ "${line##* on }" != "$LINUX_LANE" ]; then
+            echo noprior >"$LOGS/$1.status"; line="$line, not on the pinned lane $LINUX_LANE"
+        else echo 0 >"$LOGS/$1.status"; fi ;;
         "$1: passed ($COMMIT)"*) echo 0 >"$LOGS/$1.status" ;;
         *) echo noprior >"$LOGS/$1.status"; line="${line:-no record of $1}" ;;
     esac
