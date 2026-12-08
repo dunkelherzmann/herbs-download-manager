@@ -362,6 +362,9 @@ fn odd_part_names_dont_make_a_set() {
     std::fs::write(dir.join("big.7z.0001"), b"x").unwrap();
     assert_eq!(ready(&dir.join("big.7z.001")).parts.len(), 3);
     assert_eq!(unpack::plan(&dir.join("big.7z.01"), &[]), Plan::NotArchive);
+    std::fs::write(dir.join("big.7z.000"), b"x").unwrap();
+    assert_eq!(unpack::plan(&dir.join("big.7z.000"), &[]), Plan::NotArchive);
+    assert_eq!(ready(&dir.join("big.7z.001")).parts.len(), 3);
     // Its password never shows in a log.
     let shown = format!("{:?}", Options { password: Some("secret"), ..Options::default() });
     assert!(!shown.contains("secret"), "{shown}");

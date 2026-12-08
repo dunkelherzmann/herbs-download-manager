@@ -43,7 +43,7 @@ const ENDINGS: &[(&str, Format)] = &[
 pub fn kind(name: &str) -> Kind {
     // ASCII only, so a byte offset in it is one in `name` too.
     let lower = name.to_ascii_lowercase();
-    if let Some((base, number)) = numbered(&lower, ".7z.", 3..=3) {
+    if let Some((base, number)) = numbered(&lower, ".7z.", 3..=3).filter(|(_, n)| *n > 0) {
         return Kind::SevenZipPart { base: name[..base.len()].to_string(), number };
     }
     if numbered(&lower, ".z", 2..=usize::MAX).is_some_and(|(base, _)| !base.is_empty()) {
