@@ -44,7 +44,14 @@ fun LoginAsk(ui: Ui) {
     val login = ui.login ?: return
     androidx.compose.runtime.key(login) { LoginBox(login, { ui.login = null }) { user, password ->
         ui.login = null
-        model.scope.launch(Dispatchers.IO) { model.core.signIn(login.host, user, password); model.refresh() }
+        val tried = rows.filter { it.needsLogin == login.host }.map { it.id }.toSet()
+        model.scope.launch(Dispatchers.IO) {
+            // signIn restarts them, which clears their login mark at once: a refusal from here on is a new failure,
+            // asked for again even if it comes before the list shows them running.
+            model.core.signIn(login.host, user, password)
+            withContext(Dispatchers.Main) { ui.askedLogin.removeAll(tried) }
+            model.refresh()
+        }
     } }
 }
 
