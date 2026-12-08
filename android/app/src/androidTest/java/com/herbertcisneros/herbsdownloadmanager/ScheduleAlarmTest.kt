@@ -1,0 +1,153 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import android.content.Intent
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runners.MethodSorters
+import java.text.SimpleDateFormat
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The scheduler's exact alarm (spec Part III §11.1, enhancements.d/mb15-android-exact-scheduler.md): when it is set,
+ * read back from Android's own alarm list (`dumpsys alarm`), and the queue starting at its minute while the phone dozes.
+ * The first test runs while Alarms & reminders may still be refused (a fresh install); the rest allow it.
+ */
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class ScheduleAlarmTest : Base() {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private fun ms(text: String) = LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
+    private val every = List(7) { true }
+
+    private fun shell(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation
+        .executeShellCommand(command).use { ParcelFileDescriptor.AutoCloseInputStream(it).readBytes().decodeToString() }
+
+    /** Our alarm in Android's list: the line after its tag ("type=RTC_WAKEUP origWhen=… window=0 …"), or null. */
+    private fun alarmLine(): String? {
+        val lines = shell("dumpsys alarm").lines()
+        val i = lines.indexOfFirst { it.contains("*walarm*:${ScheduleAlarms.FIRE}") }
+        return if (i < 0) null else lines.getOrNull(i + 1)
+    }
+
+    private fun exact(line: String) = Regex("""window=(-?\d+)""").find(line)?.groupValues?.get(1) == "0"
+
+    private fun minutesOf(at: Long) = Date(at).let { SimpleDateFormat("HH:mm", Locale.ROOT).format(it) }
+        .split(":").let { (h, m) -> h.toInt() * 60 + m.toInt() }
+
+    private fun allowExact() {
+        shell("appops set ${ctx.packageName} SCHEDULE_EXACT_ALARM allow")
+        waitUntil(10) { ScheduleAlarms.exactAllowed(ctx) }
+    }
+
+    @Test fun aWithoutAlarmsAndRemindersTheAlarmIsInexactUntilItIsAllowed() {
+        ScheduleAlarms.follow(model)
+        model.setSettings(model.settings.value.copy(scheduleStart = 60u, scheduleStop = null))
+        waitUntil(10) { alarmLine() != null }
+        if (!ScheduleAlarms.exactAllowed(ctx)) {
+            assertFalse("inexact without Alarms & reminders: ${alarmLine()}", exact(alarmLine()!!))
+            // Allowing it sends SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED, and the alarm is set again, exact.
+            allowExact()
+        } else {
+            println("ScheduleAlarmTest: Alarms & reminders was already allowed (an earlier run); its inexact half is skipped")
+        }
+        waitUntil(15) { alarmLine()?.let(::exact) == true }
+    }
+
+    @Test fun bTheNextEventIsTheCoresStartOrStop() {
+        val t = ScheduleAlarms.Times(start = 60, stop = 7 * 60, days = every)
+        // 2026-12-08 is a Tuesday.
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-09T01:00"), true), ScheduleAlarms.next(t, ms("2026-12-08T12:00"), zone))
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-08T07:00"), false), ScheduleAlarms.next(t, ms("2026-12-08T03:00"), zone))
+        // Overnight, Monday only: Monday's start at 23:00, and its stop on Tuesday at 07:00.
+        val monday = ScheduleAlarms.Times(23 * 60, 7 * 60, listOf(true) + List(6) { false })
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-14T23:00"), true), ScheduleAlarms.next(monday, ms("2026-12-08T12:00"), zone))
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-15T07:00"), false), ScheduleAlarms.next(monday, ms("2026-12-15T00:30"), zone))
+        // A stop alone falls on its own day.
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-08T22:00"), false),
+            ScheduleAlarms.next(ScheduleAlarms.Times(null, 22 * 60, every), ms("2026-12-08T12:00"), zone))
+        // The clock skips 02:00 to 03:00 on 2026-03-29: 02:30 is an hour later.
+        assertEquals(ms("2026-03-29T03:30"), ScheduleAlarms.next(ScheduleAlarms.Times(150, null, every), ms("2026-03-29T00:00"), zone)!!.at)
+        assertNull(ScheduleAlarms.next(ScheduleAlarms.Times(null, null, every), ms("2026-12-08T12:00"), zone))
+        assertNull(ScheduleAlarms.next(ScheduleAlarms.Times(60, null, List(7) { false }), ms("2026-12-08T12:00"), zone))
+    }
+
+    @Test fun cTheAlarmFollowsTheScheduleAndGoesWhenItIsOff() {
+        allowExact()
+        ScheduleAlarms.follow(model)
+        val start = (minutesOf(System.currentTimeMillis()) + 120) % (24 * 60)
+        model.setSettings(model.settings.value.copy(scheduleStart = start.toUInt(), scheduleStop = null))
+        val hhmm = "%02d:%02d".format(start / 60, start % 60)
+        waitUntil(10) { alarmLine()?.contains(hhmm) == true }
+        assertTrue("exact once allowed: ${alarmLine()}", exact(alarmLine()!!))
+        model.setSettings(model.settings.value.copy(scheduleStart = null))
+        waitUntil(10) { alarmLine() == null }
+    }
+
+    @Test fun dAfterARestartOrAnUpdateTheAlarmIsSetAgain() {
+        allowExact()
+        // Android hands both to the receiver (as it does after the phone restarts and the app is updated).
+        for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            val found = ctx.packageManager.queryBroadcastReceivers(Intent(action).setPackage(ctx.packageName), 0)
+            assertTrue("$action reaches ScheduleAlarmReceiver", found.any { it.activityInfo.name.endsWith(".ScheduleAlarmReceiver") })
+        }
+        ScheduleAlarms.set(ctx, ScheduleAlarms.Times(3 * 60, null, every))
+        waitUntil(10) { alarmLine() != null }
+        // A restart: Android has forgotten every alarm, and the app isn't running.
+        ctx.getSystemService(android.app.AlarmManager::class.java).cancel(ScheduleAlarms.pending(ctx, true))
+        waitUntil(10) { alarmLine() == null }
+        ScheduleAlarmReceiver().onReceive(ctx, Intent(Intent.ACTION_BOOT_COMPLETED))
+        waitUntil(10) { alarmLine()?.contains("03:00") == true }
+        ScheduleAlarms.set(ctx, ScheduleAlarms.Times(null, null, every))
+        waitUntil(10) { alarmLine() == null }
+    }
+
+    @Test fun eTheQueueStartsAtItsMinuteWhileThePhoneDozes() {
+        allowExact()
+        ScheduleAlarms.follow(model)
+        val now = System.currentTimeMillis()
+        // The next minute, or the one after when it's under 25 seconds away.
+        val target = (now / 60_000 + if (60_000 - now % 60_000 < 25_000) 2 else 1) * 60_000
+        val start = minutesOf(target)
+        ScheduleAlarms.firedAt = 0
+        model.setSettings(model.settings.value.copy(scheduleStart = start.toUInt(), scheduleStop = null))
+        waitUntil(10) { alarmLine()?.let(::exact) == true }
+        assertFalse(model.core.queueRunning())
+        try {
+            shell("dumpsys battery unplug")
+            assertTrue(shell("dumpsys deviceidle force-idle"), shell("dumpsys deviceidle get deep").trim() == "IDLE")
+            waitUntil(150) { ScheduleAlarms.firedAt >= target }
+        } finally {
+            shell("dumpsys deviceidle unforce")
+            shell("dumpsys battery reset")
+        }
+        assertTrue("on its minute: ${ScheduleAlarms.firedAt - target} ms late", ScheduleAlarms.firedAt - target < 15_000)
+        waitUntil(10) { model.core.queueRunning() }
+        // The next alarm, tomorrow at the same minute.
+        waitUntil(10) { alarmLine()?.contains("%02d:%02d".format(start / 60, start % 60)) == true }
+        model.setSettings(model.settings.value.copy(scheduleStart = null))
+    }
+
+    @Test fun fOffWifiUnderOnlyOnWifiTheQueueStartsAndItsDownloadsWait() {
+        model.setOnlyWifi(true)
+        model.networkChanged(false)
+        addDirect("$L/slow.bin", start = false)
+        ScheduleAlarms.fired(ctx, start = true)
+        Thread.sleep(2_000)
+        assertFalse("waits off Wi-Fi: ${model.rows.value.single().status}", model.rows.value.single().status.isRunning)
+        // Back on Wi-Fi the queue the alarm started goes on, and so does its download.
+        model.networkChanged(true)
+        waitUntil { model.core.queueRunning() && model.rows.value.single().status.isRunning }
+        assertNotNull(model.queueText.value)
+        model.stopAll()
+        model.stopQueue()
+    }
+}

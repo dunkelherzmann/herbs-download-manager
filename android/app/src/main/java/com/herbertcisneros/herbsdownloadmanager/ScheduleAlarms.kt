@@ -33,6 +33,9 @@ object ScheduleAlarms {
     const val EXTRA_START = "start"
     private const val PREFS = "schedule-alarm"
 
+    /** When the alarm last went off (ms since 1970; 0: not since the app started), for the tests. */
+    @Volatile var firedAt = 0L
+
     /** The scheduler's times: minutes after midnight (null: off) and the chosen days, Monday first. */
     data class Times(val start: Int?, val stop: Int?, val days: List<Boolean>)
 
@@ -123,6 +126,7 @@ object ScheduleAlarms {
      * is made here. Its downloads go through the download service, and under Only on Wi-Fi off Wi-Fi they wait.
      */
     fun fired(ctx: Context, start: Boolean) {
+        firedAt = System.currentTimeMillis()
         val model = AppModel.get(ctx)
         if (start) {
             val until = System.currentTimeMillis() + 3_000
@@ -142,7 +146,8 @@ object ScheduleAlarms {
  */
 class ScheduleAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val done = goAsync()
+        // Null when called outside a broadcast (a test's direct call).
+        val done: PendingResult? = goAsync()
         Thread {
             try {
                 when (intent.action) {
@@ -152,7 +157,7 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.w("hdm", "the scheduler's alarm: $e")
             } finally {
-                done.finish()
+                done?.finish()
             }
         }.start()
     }
