@@ -2,7 +2,7 @@
 """Keeps a worker's disk from filling before scripts/check.sh or scripts/mutants.sh builds there.
 
     worker-disk.py --machine NAME --need-gb N [--on PATH]
-                   [--target DIR --cap-gb C [--locks BASE [--keep-locks A,B]]]
+                   [--target DIR --cap-gb C [--locks BASE [--keep-locks A,B] [--max-locks M] [--warn-gb W]]]
                    [--sweep DIR --prefix P [--keep A,B] [--dead C,D] [--stale-hours H]]
 
 In this order:
@@ -11,12 +11,17 @@ In this order:
 - --locks: check.sh builds a branch whose Cargo.lock differs from main's in BASE-<lock>, a folder of its own, since
   switching the shared folder between lock files recompiled most crates each time (Linux runs of 385-399 s against
   about 225, 2026-12-08). A BASE-<lock> folder whose lock no branch on origin has any more (--keep-locks, the Mac's
-  list) is removed; without --keep-locks none is.
+  list) is removed; without --keep-locks none is. With --max-locks, at most M BASE-<lock> folders stay, this run's own
+  counted, the others least recently used first (each run marks its own folder as used): one per open branch held
+  three variants, 50 GB, on the Linux disk (2026-12-08). A worker's slot runs one check build at a time, so no other
+  build is using them.
 - --sweep: removes DIR's entries named P<name>, P<name>.out, .diff or .tmp that a mutants run left behind: at once
   for the names in --dead (their run on the Mac has gone), never for those in --keep (their run is going), and
   others once nothing in them has changed for H hours (24), as check.sh does with its own folders.
-- Then fails with "disk low on NAME" (exit 3) unless, after removing the other BASE-<lock> folders oldest first, the disk holding --on (or --target, or the current folder) has
-  N GB free, so the run stops with the cause named and not with a build's "No space left on device".
+- Then, while the disk holding --on (or --target, or the current folder) has less than W GB free (--warn-gb, the
+  Overlord's warn line) or N, removes the other BASE-<lock> folders, least recently used first, and fails with
+  "disk low on NAME" (exit 3) unless N GB are free, so the run stops with the cause named and not with a build's
+  "No space left on device".
 
 Links and Windows junctions are removed as links: removing through one would reach the folder it points at (a
 worktree's skill junctions lead to the skills library). Python 3.8 or later, on Linux, Windows and the Mac.
@@ -115,6 +120,14 @@ def lock_folders(base, target):
     return out
 
 
+def last_used(path):
+    """When a lock folder was last built in: its own time, which each run sets on its folder (a walk of 20 GB is slow)."""
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return 0
+
+
 def names(text):
     return {n for n in (text or "").split(",") if n}
 
@@ -132,6 +145,8 @@ def main():
     p.add_argument("--cap-gb", type=float)
     p.add_argument("--locks")
     p.add_argument("--keep-locks")
+    p.add_argument("--max-locks", type=int)
+    p.add_argument("--warn-gb", type=float, default=0)
     p.add_argument("--sweep")
     p.add_argument("--prefix")
     p.add_argument("--keep")
@@ -150,6 +165,8 @@ def main():
             print("worker-disk: %s removed %s (%s, over its %g GB cap)%s" % (
                 a.machine, a.target, gb(used), a.cap_gb, "; %d entries couldn't be removed" % left if left else ""))
 
+    if a.target and os.path.isdir(a.target):
+        os.utime(a.target)  # used now: the least recently used lock folders go first
     locks = lock_folders(a.locks, a.target)
     if a.keep_locks is not None:
         keep = names(a.keep_locks)
@@ -159,6 +176,16 @@ def main():
                 locks.remove((lock, path))
                 print("worker-disk: %s removed %s, no open branch's Cargo.lock%s" % (
                     a.machine, path, "; %d entries couldn't be removed" % left if left else ""))
+
+    if a.max_locks is not None and a.locks:
+        own = a.target and lock_folders(a.locks, None) != locks   # this run builds in a BASE-<lock> folder itself
+        room = max(a.max_locks - (1 if own else 0), 0)
+        locks.sort(key=lambda lp: last_used(lp[1]), reverse=True)
+        for lock, path in reversed(locks[room:]):
+            left = remove(path)
+            print("worker-disk: %s removed %s, over the %d lock folders kept (least recently used first)%s" % (
+                a.machine, path, a.max_locks, "; %d entries couldn't be removed" % left if left else ""))
+        del locks[room:]
 
     if a.sweep and os.path.isdir(a.sweep):
         keep, dead = names(a.keep), names(a.dead)
@@ -182,11 +209,13 @@ def main():
     while not os.path.exists(on):
         on = os.path.dirname(os.path.abspath(on))
     free = shutil.disk_usage(on).free
-    for lock, path in sorted(locks, key=lambda lp: newest(lp[1])):
-        if free >= a.need_gb * GB:
+    want = max(a.need_gb, a.warn_gb) * GB
+    for lock, path in sorted(locks, key=lambda lp: last_used(lp[1])):
+        if free >= want:
             break
         remove(path)
-        print("worker-disk: %s removed %s, the oldest other lock folder, for room" % (a.machine, path))
+        print("worker-disk: %s removed %s, the least recently used other lock folder, for room (%s free, under the %g GB "
+              "warn line or the %g GB a build needs)" % (a.machine, path, gb(free), a.warn_gb, a.need_gb))
         free = shutil.disk_usage(on).free
     if free < a.need_gb * GB:
         print("disk low on %s: %s free on %s, a build here needs %g GB; free some space there" % (
