@@ -20,7 +20,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -335,19 +337,39 @@ fun FieldPill(
     }
 }
 
-/** All · Downloading · Paused · Finished · Unfinished, each with its count; the row scrolls sideways. */
+/**
+ * All · Downloading · Paused · Finished · Unfinished, each with its count; the row scrolls sideways, and to the chosen
+ * chip whenever it is past an edge: at large text on a narrow phone it can sit off the screen (bugs.md).
+ */
 @Composable
 private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val scroll = rememberScrollState()
+    val edge = with(LocalDensity.current) { 12.dp.roundToPx() }
+    // The row's left edge and width on screen, and the chosen chip's left edge and width (px, window coordinates).
+    var row by remember { mutableStateOf(0 to 0) }
+    var chip by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(chosen, row, chip) {
+        val (rowLeft, rowWidth) = row
+        val (chipLeft, chipWidth) = chip ?: return@LaunchedEffect
+        if (rowWidth == 0) return@LaunchedEffect
+        val left = chipLeft - rowLeft
+        val right = left + chipWidth
+        when {
+            right > rowWidth -> scroll.scrollBy((right - rowWidth + edge).toFloat())
+            left < 0 -> scroll.scrollBy((left - edge).toFloat())
+        }
+    }
+    Row(
+        Modifier.onGloballyPositioned { row = it.positionInWindow().x.toInt() to it.size.width }
+            .horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         for (f in Filter.entries) {
             val n = rows.count { filterMatches(f, it.status) }
-            // The chosen chip is scrolled into sight: at large text on a narrow phone it can sit past the edge (bugs.md).
-            val sight = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-            if (f == chosen) LaunchedEffect(chosen) { sight.bringIntoView() }
             FilterChip(
                 selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterName(f)} $n") },
                 leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
-                modifier = Modifier.bringIntoViewRequester(sight),
+                modifier = if (f == chosen) Modifier.onGloballyPositioned { chip = it.positionInWindow().x.toInt() to it.size.width } else Modifier,
             )
         }
     }
