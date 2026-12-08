@@ -1780,6 +1780,9 @@ impl Manager {
             (!due.is_empty()).then(|| (due, q.clone()))
         };
         if let Some((due, q)) = due {
+            if !self.inner.tuning.round_start_pause.is_zero() {
+                std::thread::sleep(self.inner.tuning.round_start_pause);
+            }
             {
                 let mut slots = self.inner.slots.lock().unwrap();
                 for slot in slots.iter_mut().filter(|s| due.contains(&s.entry.id) && s.running.is_none()) {

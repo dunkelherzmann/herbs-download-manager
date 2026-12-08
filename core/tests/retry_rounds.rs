@@ -120,7 +120,8 @@ fn the_rounds_stop_at_q6_and_q4_waits_for_the_last() {
     let s = rt.block_on(MockServer::start()).unwrap();
     busy(&s, "/busy.bin");
     let dir = folder("q6");
-    let m = open(&dir, 2, 1);
+    // Each round pauses as it starts, so the scheduler's own look every second comes in the middle: it must wait.
+    let m = open_tuned(&dir, 2, 1, Tuning { round_start_pause: Duration::from_millis(1200), ..Tuning::default() });
     let id = add(&m, &dir, s.url("/busy.bin"));
     m.start_queue();
     wait_until("the first run failed", || failed(&m, id));
