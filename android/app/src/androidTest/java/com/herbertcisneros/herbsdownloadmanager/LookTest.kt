@@ -39,7 +39,7 @@ class LookTest : Base() {
         assertEquals("2 waiting", footerText(0, "", 2, true, null))
         assertEquals("Nothing downloading", footerText(0, "", 0, true, "Queue running"))
         assertEquals("1 active · then quits", footerText(1, "", 0, true, "Queue running, then quits"))
-        assertEquals("Queue stopped, 3 waiting", footerText(0, "", 3, false, "Queue stopped, 3 waiting"))
+        assertEquals("Queue stopped · 3 waiting", footerText(0, "", 3, false, "Queue stopped, 3 waiting"))
     }
 
     @Test fun rowsNameAFolderByItsOwnName() {
