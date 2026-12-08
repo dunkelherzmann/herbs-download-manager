@@ -62,7 +62,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
@@ -587,7 +587,7 @@ private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
         Command(Icons.Outlined.PlaylistRemove, t("common.remove")) { ui.ask = Ask.Remove(ids) }
         Command(Icons.Outlined.Delete, t("main.trash")) { ui.ask = Ask.Trash(ids) }
         Command(Icons.Outlined.DeleteForever, t("common.delete")) { ui.ask = Ask.Delete(ids) }
-        Command(Icons.Outlined.MoreHoriz, t("common.more")) { more = true }
+        Command(Icons.Outlined.MoreVert, t("common.more")) { more = true }
     }
     if (more) MoreSheet(ui, rows) { more = false }
 }

@@ -54,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.herbertcisneros.herbsdownloadmanager.core.Settings
 import com.herbertcisneros.herbsdownloadmanager.core.WhenFileExists
@@ -290,7 +289,7 @@ fun SignInsScreen(ui: Ui) {
             }
             if (locked) Command(Icons.Outlined.LockOpen, t("settings.unlock")) { unlock = true }
             else Command(Icons.Outlined.Lock, t("settings.lock"), hasPassword) { core.lockSignIns(); version++ }
-            Command(Icons.Outlined.Key, if (hasPassword) t("settings.changeAdmin.action") else t("settings.adminPassword")) { password = true }
+            Command(Icons.Outlined.Key, if (hasPassword) t("settings.changeAdmin.action") else t("settings.createAdmin.action")) { password = true }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -387,7 +386,7 @@ private fun SignInForm(
                 val wide = Modifier.fillMaxWidth()
                 OutlinedTextField(site, { site = it }, label = { Text(t("settings.signIn.site")) }, singleLine = true, modifier = wide)
                 OutlinedTextField(user, { user = it }, label = { Text(t("settings.signIn.user")) }, singleLine = true, modifier = wide)
-                OutlinedTextField(pass, { pass = it }, label = { Text(t("settings.signIn.password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = wide)
+                PasswordField(pass, { pass = it }, t("settings.signIn.password"))
                 OutlinedTextField(cookies, { cookies = it }, label = { Text(t("settings.signIn.cookies")) }, modifier = wide)
                 OutlinedTextField(referer, { referer = it }, label = { Text(t("settings.signIn.referer")) }, singleLine = true, modifier = wide)
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -420,8 +419,7 @@ private fun PasswordForm(
             Column {
                 Text(text)
                 labels.forEachIndexed { i, l ->
-                    OutlinedTextField(values[i], { values[i] = it; problem = null }, label = { Text(l) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth())
+                    PasswordField(values[i], { values[i] = it; problem = null }, l)
                 }
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 extra?.invoke()

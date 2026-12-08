@@ -287,8 +287,9 @@ private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave:
             state = androidx.compose.material3.rememberTooltipState(),
         ) {
             // A 48 dp touch target around a 40 dp circle: the circle drawn on the button itself spread to 48 dp.
-            androidx.compose.material3.IconButton(onClick = onLeave, modifier = Modifier.size(48.dp).alpha(0.6f).testTag("leave-full-screen")) {
-                Box(Modifier.size(40.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.IconButton(onClick = onLeave, modifier = Modifier.size(48.dp).testTag("leave-full-screen")) {
+                // #2f2f2f at 67%, as full-screen.svg: the white glyph stays clear on a white page.
+                Box(Modifier.size(40.dp).background(androidx.compose.ui.graphics.Color(0xAB2F2F2F), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
                 }
             }
