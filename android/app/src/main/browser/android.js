@@ -134,9 +134,11 @@
               const headings = "h1, h2, h3, h4, h5, h6";
               const pagePart = (el) => ["caption", "html", "body", "main", "article", "section"].includes(el.localName);
               const short = (el) => el.textContent.trim().split(/\s+/).length <= 60;
-              // A caption that is only a heading (Bootstrap's carousel-caption: a slide's picture and its title over
-              // it): all its words are in headings and its picture is beside it.
+              // A slide's caption that is only a heading (Bootstrap's carousel-caption: a slide's picture and its title
+              // over it): its class names a slide, all its words are in headings and its picture is beside it. Not a
+              // hero's caption, whose heading is the article's title (the Reviewer, #285).
               const onlyHeadings = (el) => {
+                if (![...el.classList].some((c) => wordsOf(c).some((w) => /^(carousel|slide|slides|slider|slideshow|gallery)$/.test(w)))) return false;
                 const rest = el.cloneNode(true);
                 for (const h of rest.querySelectorAll(headings)) h.remove();
                 return rest.textContent.trim() === "" && !!el.parentElement?.querySelector(pictures);
