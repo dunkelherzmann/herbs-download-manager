@@ -1580,6 +1580,22 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 The queue's state is in Downloads' status line. The scheduler has the start and stop times and the days. §11.2's
 retries of failed downloads work as on the desktop.
 
+### 11.1 The scheduler starts on time
+
+- The start and stop times (Q1, Q2) set an exact alarm with Android (`AlarmManager.setExactAndAllowWhileIdle`), so
+  the queue starts and stops at its minute even when the app is closed or the phone is idle (Doze). When the alarm
+  goes off, the app starts its download service in the background, and the queue starts (or stops) as at the time on
+  the desktop. The next alarm is set each time the schedule changes, after each alarm, after the phone restarts, after
+  the app is updated, after the clock or time zone changes, and when Alarms & reminders is allowed.
+- Android lets an app set exact alarms only with the **Alarms & reminders** permission. While it isn't given and a
+  start or stop time is on, Settings ▸ Scheduler shows a row under the times: "Start on time: not allowed", with
+  **Allow…** opening Android's page for it. Without it, the app sets an inexact alarm, which Android may deliver up to
+  an hour late while the phone is idle, and Android may not let the app start downloading from the background then:
+  the queue starts the next time the app is opened. The row's hover text says so. The row is gone once it is allowed.
+- The Downloads status line says "Queue starts at 01:00" as today. When the time comes and the network is
+  missing or only mobile data while Only on Wi-Fi is on, the queue starts and its downloads wait, as when started by
+  hand.
+
 ## 12. No command line
 
 `hdm` and its MCP server have no place on Android: a phone has no terminal for them and no other app to answer.

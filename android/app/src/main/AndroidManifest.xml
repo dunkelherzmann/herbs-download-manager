@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The scheduler's start and stop at their minute (ScheduleAlarms): Alarms & reminders, which the user allows, and
+         setting the alarm again after the phone restarts. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Open in the Finished notification: whether an app opens the file, or Android's chooser should say none does. -->
     <queries>
         <intent>
@@ -81,6 +85,16 @@
                 android:value="Downloads of files the user started, which run until they finish or the user pauses them; a large file can take more than the 6 hours dataSync allows." />
         </service>
         <receiver android:name=".ShadeActions" android:exported="false" />
+        <!-- The scheduler's alarm, and what makes Android forget it (Android itself sends these, not exported). -->
+        <receiver android:name=".ScheduleAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
