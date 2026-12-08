@@ -62,6 +62,9 @@ class ReaderTest : Base() {
         rule.runOnUiThread { page.go(url) }
         runCatching { waitUntil(60) { Browser.shown?.url == url && !(Browser.shown?.loading ?: true) } }
             .onFailure { throw AssertionError("$url didn't load: at ${Browser.shown?.url}", it) }
+        // Reader View asks the page's tab, which the extension names only once it has looked the page through: the
+        // Reader View button's own sign (asked too early, it did nothing once in four runs).
+        runCatching { waitUntil(30) { page.readable } }.onFailure { throw AssertionError("$url isn't readable", it) }
         rule.runOnUiThread { page.readerView(true) }
         runCatching { waitUntil(30) { page.reader != null } }.onFailure { throw AssertionError("no Reader View for $url", it) }
         return Regex("<[^>]+>").replace(com.herbertcisneros.herbsdownloadmanager.ui.readableHtml(page.reader!!.html), " ")
