@@ -3567,7 +3567,7 @@ def browse_more(c):
     dx, ey, dw, _ = box(p, X, Y, "Protect saved passwords", ["Site logins are kept encrypted with the",
                                                               "Administrator password. Create it once;",
                                                               "it's asked for once a session."],
-                        extra=176, buttons=[("Create", "text"), ("Cancel", "filled")])
+                        extra=176, buttons=[("Cancel", "text"), ("Create", "filled")])
     field(p, dx + 20, ey + 18, dw - 40, "Administrator password", "••••••••••", trailing="eye")
     field(p, dx + 20, ey + 86, dw - 40, "Repeat it", "••••••••••")
     p.t(dx + 24, ey + 166, "Store as plain text instead", 14, c["acc"], bold=True)

@@ -111,9 +111,9 @@ class ReaderTest : Base() {
                 val site = breaks(rule.onNodeWithText("downloads.example-mirror.com", useUnmergedTree = true))
                 assertTrue("the site's name wraps (the check would prove nothing)", site.isNotEmpty())
                 assertTrue("the site's name breaks inside a word: $site", site.all { (before, _) -> before == '​' || before in ".-" })
-                // The parts: "someone", "· for downloads", "· encrypted". They take more than one line; a part breaks
+                // The parts: "someone", "· for downloads" ("encrypted" is the title line's when all are). They take more than one line; a part breaks
                 // only where it is wider than the line, at a space, and no line ends with a "·".
-                val parts = listOf("someone", "·\u00A0for downloads", "·\u00A0encrypted").map { rule.onNodeWithText(it, useUnmergedTree = true) }
+                val parts = listOf("someone", "·\u00A0for downloads").map { rule.onNodeWithText(it, useUnmergedTree = true) }
                 val tops = parts.map { it.fetchSemanticsNode().boundsInRoot.top }
                 assertTrue("the detail line is one line (the check would prove nothing): $tops", tops.distinct().size > 1)
                 for (part in parts) {

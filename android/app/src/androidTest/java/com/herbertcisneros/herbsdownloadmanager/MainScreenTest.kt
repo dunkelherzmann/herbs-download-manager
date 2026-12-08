@@ -536,9 +536,9 @@ class MainScreenTest : Base() {
                 size("1080x1300") { it < 520 }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
                 waitFor("Saved site logins are locked")
-                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("Delete"))
+                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasContentDescription("Edit example.com"))
                 // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
-                val delete = rule.onNodeWithText("Delete").fetchSemanticsNode()
+                val delete = rule.onNodeWithContentDescription("Edit example.com").fetchSemanticsNode()
                 assertTrue("Delete is out of reach: ${delete.boundsInRoot} of ${delete.size}", delete.boundsInRoot.height >= delete.size.height - 1)
             } finally {
                 size("reset") { it > 700 }

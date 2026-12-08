@@ -964,6 +964,65 @@ class ShotsTest : Base() {
     }
 
     /** ☰ ▸ Full Screen and a page in it (enhancements.md 2026-12-03), on Wikipedia. */
+    /** The redraw's last screens (H30) at text size 1.3 and the states other runs miss: a running queue with downloads
+     *  waiting, Site logins' first Add and list, the search engine picker, Remove Deutsch?, the browser's sign-in box. */
+    @Test fun redrawGapPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        fun go(screen: com.herbertcisneros.herbsdownloadmanager.ui.Screen) =
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(screen) }
+        // One at a time, three slow ones: the queue runs with two waiting.
+        val before = model.settings.value
+        model.setSettings(before.copy(downloadsAtOnce = 1u))
+        try {
+            repeat(3) { addDirect("$L/slow.bin?n=$it", start = false) }
+            waitUntil { model.rows.value.size == 3 }
+            rule.onNodeWithContentDescription("Start queue").performClick()
+            waitUntil { model.rows.value.count { it.status.isRunning } == 1 }
+            waitFor("2 waiting")
+            shot("main-waiting")
+            model.stopQueue()
+            model.pause(model.rows.value.map { it.id })
+            waitFor("Queue stopped")
+            shot("main-stopped-waiting")
+        } finally {
+            model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce))
+        }
+        fontScale(1.3f) {
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+            rule.onNodeWithText("Add").performClick()
+            waitFor("Protect saved passwords")
+            shot("large-sign-ins-protect")
+            rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+            model.core.createAdminPassword("correct horse")
+            model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("files.example.org", "herbert", "secret", "", ""))
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main)
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
+            waitFor("files.example.org")
+            shot("large-sign-ins-list")
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
+            rule.onNodeWithText("Search engine").performScrollTo().performClick()
+            shot("large-settings-browser-engine")
+            rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+            com.herbertcisneros.herbsdownloadmanager.core.languageImport(model.dataDir.path,
+                org.json.JSONObject().put("language.code", "de").put("language.name", "Deutsch").put("languages.title", "Sprache").toString())
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Language)
+            rule.onNodeWithContentDescription("Remove Deutsch").performClick()
+            shot("large-language-remove")
+            rule.onNodeWithText("Cancel").performClick()
+            go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main)
+        }
+        // The browser's sign-in box, on a link that asks for a login (hd-mock's login.bin: HTTP Basic).
+        val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { B.reset() }
+        rule.onNodeWithTag("browser-button").performClick()
+        waitUntil(90) { B.shown != null }
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.runOnUiThread { B.shown!!.go("$L/login.bin") }
+        waitUntil(30) { shown(androidx.compose.ui.test.hasTestTag("auth-user")) }
+        shot("browse-sign-in")
+    }
+
     @Test fun fullScreenPictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
@@ -983,6 +1042,10 @@ class ShotsTest : Base() {
         shot("full-screen", wait = 1500)
         rule.onNodeWithTag("leave-full-screen").performTouchInput { longClick() }
         shot("full-screen-tip", wait = 300, controls = false)
+        fontScale(1.3f) {
+            rule.onNodeWithTag("leave-full-screen").performTouchInput { longClick() }
+            shot("large-full-screen-tip", wait = 300, controls = false)
+        }
     }
 
     @Test fun browsePictures() {

@@ -1584,7 +1584,7 @@ class BrowseTest : Base() {
         hidden()
         // ⤡ has its tooltip on a long press, as every icon button (full-screen.svg); it goes by itself.
         rule.onNodeWithTag("leave-full-screen").performTouchInput { longClick() }
-        val tip = "Leave full screen: show the address bar and the buttons again"
+        val tip = "Show the address bar and the buttons again"
         waitUntil(10) { rule.exists(tip) }
         waitUntil(10) { !rule.exists(tip) }
         rule.onNodeWithTag("leave-full-screen").performClick()

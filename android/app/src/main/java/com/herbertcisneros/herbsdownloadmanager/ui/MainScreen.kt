@@ -611,7 +611,8 @@ fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queue
             val said = listOf(t("queue.runningWaiting", "n" to waiting), t("queue.running")).firstOrNull { queueText?.startsWith(it) == true }
             add(if (said == null) queueText.orEmpty() else queueText!!.removePrefix(said).removePrefix(", "))
         } else {
-            add(queueText ?: t("main.queueStopped"))
+            // The same " · " between every part: the core's "Queue stopped, 2 waiting" becomes "Queue stopped · 2 waiting".
+            add(if (queueText == t("queue.stoppedWaiting", "n" to waiting)) t("main.queueStopped") + " · " + t("main.waiting", "waiting" to waiting) else queueText ?: t("main.queueStopped"))
         }
     }
     return parts.filter { it.isNotBlank() }.joinToString(" · ")

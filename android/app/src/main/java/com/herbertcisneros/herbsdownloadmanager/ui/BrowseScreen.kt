@@ -276,18 +276,21 @@ private fun FullScreen(on: Boolean, turn: Boolean) {
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave: () -> Unit) {
     var y by remember { mutableStateOf(0f) }
+    // Its circle 10 dp from the edge, as full-screen.svg draws it.
     Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
         .offset { androidx.compose.ui.unit.IntOffset(0, y.toInt()) }
         .pointerInput(Unit) { detectVerticalDragGestures { change, dy -> change.consume(); y += dy } }) {
         // Its tooltip on a long press, as every icon button's (full-screen.svg).
         androidx.compose.material3.TooltipBox(
             positionProvider = BelowInside,
-            tooltip = { PlainTooltip { Text(t("browse.fullScreen.leaveTip")) } },
+            tooltip = { PlainTooltip { Column { Text(t("browse.fullScreen.leave"), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold); Text(t("browse.fullScreen.leaveTip")) } } },
             state = androidx.compose.material3.rememberTooltipState(),
         ) {
-            androidx.compose.material3.IconButton(onClick = onLeave,
-                modifier = Modifier.size(40.dp).alpha(0.6f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape).testTag("leave-full-screen")) {
-                Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
+            // A 48 dp touch target around a 40 dp circle: the circle drawn on the button itself spread to 48 dp.
+            androidx.compose.material3.IconButton(onClick = onLeave, modifier = Modifier.size(48.dp).alpha(0.6f).testTag("leave-full-screen")) {
+                Box(Modifier.size(40.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.FullscreenExit, contentDescription = t("browse.fullScreen.leave"), tint = androidx.compose.ui.graphics.Color.White)
+                }
             }
         }
     }

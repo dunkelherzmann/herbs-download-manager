@@ -345,9 +345,10 @@ class ScreensTest : Base() {
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Settings").performClick()
         rule.onNodeWithText("Site logins").performScrollTo().performClick()
-        rule.onNodeWithText("Administrator password").performClick()
-        rule.onNode(hasText("Current password") and hasSetTextAction()).performTextInput("correct horse")
+        // With a password the foot says Change password (settings-browser-more.png), as the form's own button.
         rule.onNodeWithText("Change password").performClick()
+        rule.onNode(hasText("Current password") and hasSetTextAction()).performTextInput("correct horse")
+        rule.onNode(hasText("Change password") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
         rule.onNodeWithText("Remove the Administrator password?").assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
         assertFalse(model.core.signInStore() == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.PLAIN)
