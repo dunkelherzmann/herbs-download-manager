@@ -35,12 +35,12 @@
   - [x] Linux
   - [x] Windows
   - [ ] Android
-- [ ] **Failures are silent** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Desktop: only a finished download is announced, one notification per file, so Add Links with 200 files gives 200 notifications and a download that fails while the window is hidden gives none. Android: only finished downloads are announced, and the group has no summary, so Android mutes some; notification permission is asked once ever, and a "Don't allow" leaves no message and no way back. Fix: one summary of finished and failed per batch; failed downloads announced; on Android a group summary and a way to the system's notification settings when they are off.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Failures are silent** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Desktop: only a finished download is announced, one notification per file, so Add Links with 200 files gives 200 notifications and a download that fails while the window is hidden gives none. Android: only finished downloads are announced, and the group has no summary, so Android mutes some; notification permission is asked once ever, and a "Don't allow" leaves no message and no way back. Fix: one summary of finished and failed per batch; failed downloads announced; on Android a group summary and a way to the system's notification settings when they are off.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
   - [x] Android
-  - Desktop: a failed download is announced (Download failed, its name and why); the one summary per batch is still open.
+  - Desktop: a failed download is announced (Download failed, its name and why); downloads started together give one summary (#307).
 - [x] **Android: no wake lock and no Wi-Fi lock while downloading** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). The manifest has no WAKE_LOCK and nothing takes either lock, so with the screen off Wi-Fi power saving can slow long downloads (not measured on a device). Fix: hold a partial wake lock and a Wi-Fi lock from the first download to the last.
   - [x] Android
 - [x] **Add-on: Firefox containers get the default container's cookies** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). `cookies.getAll({ url })` is called without `storeId` (extension/background.js), so a download from a Multi-Account Containers tab is sent with the wrong session and a login page or a 403 is saved as the file. Fix: pass the tab's `cookieStoreId`.
