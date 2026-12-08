@@ -329,7 +329,7 @@ impl MainWindow {
             }
             // A download that finished or failed, or one summary for downloads started together (S9); none at the
             // first read.
-            let notices = self.batches.update(&before, &self.rows, Instant::now());
+            let notices = self.batches.update(&before, &self.rows, self.engine.queue_running(), Instant::now());
             if !first && self.engine.notify_when_finished() {
                 for notice in notices {
                     match notice {

@@ -92,6 +92,8 @@ const NAMES: usize = 3;
 #[derive(Default)]
 pub struct Batches {
     looked: bool,
+    /// Whether the queue ran at the last read.
+    queue_ran: bool,
     batches: Vec<Batch>,
 }
 
@@ -102,8 +104,10 @@ struct Batch {
     ended: Vec<Notice>,
 }
 
-fn active(status: &Status) -> bool {
-    matches!(status, Status::Waiting) || status.is_running()
+/// Running, or waiting in a queue that runs: a download waiting in a stopped queue doesn't hold back its batch's
+/// summary, and starts again with the queue.
+fn active(status: &Status, queue_running: bool) -> bool {
+    (queue_running && matches!(status, Status::Waiting)) || status.is_running()
 }
 
 fn id_of(notice: &Notice) -> Option<u64> {
@@ -116,7 +120,8 @@ fn id_of(notice: &Notice) -> Option<u64> {
 impl Batches {
     /// Compares the list `before` with the list `now` (read at `at`) and says what to announce; nothing at the first
     /// look. Call it at every read, notifications on or off, so it knows which downloads started together.
-    pub fn update(&mut self, before: &[Row], now: &[Row], at: Instant) -> Vec<Notice> {
+    pub fn update(&mut self, before: &[Row], now: &[Row], queue_running: bool, at: Instant) -> Vec<Notice> {
+        let queue_ran = std::mem::replace(&mut self.queue_ran, queue_running);
         if !self.looked {
             self.looked = true;
             return Vec::new();
@@ -126,7 +131,7 @@ impl Batches {
         for row in now {
             let was = before.iter().find(|b| b.id == row.id).map(|b| &b.status);
             let mut member = self.batches.iter().position(|b| b.ids.contains(&row.id));
-            if active(&row.status) && !was.is_some_and(active) {
+            if active(&row.status, queue_running) && !was.is_some_and(|s| active(s, queue_ran)) {
                 match member {
                     Some(i) => self.batches[i].ended.retain(|n| id_of(n) != Some(row.id)),
                     None => {
@@ -151,7 +156,7 @@ impl Batches {
                 None => told.push(notice),
             }
         }
-        let still = |id: &u64| now.iter().any(|r| r.id == *id && active(&r.status));
+        let still = |id: &u64| now.iter().any(|r| r.id == *id && active(&r.status, queue_running));
         let (running, over): (Vec<Batch>, Vec<Batch>) = std::mem::take(&mut self.batches).into_iter().partition(|b| b.ids.iter().any(still));
         self.batches = running;
         for mut batch in over {
