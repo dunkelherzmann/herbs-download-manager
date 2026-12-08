@@ -23,7 +23,7 @@ const ONE_TEST = `<testsuite><testcase classname="com.x.AboutTest" name="shows"/
 
 // gradle: what the stand-in Gradle writes to its log; xml: the results it leaves (none when absent); installed: the
 // version code `adb shell dumpsys package` reports (none when absent).
-function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, pyEncoding }) {
+function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, pyEncoding, mock, env: extra = {} }) {
   const dir = mkdtempSync(join(tmpdir(), 'test-app-'));
   try {
     const app = join(dir, 'android/app');
@@ -32,7 +32,8 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
     writeFileSync(join(dir, 'android/scripts/env.sh'), 'hdm_device() { :; } # no SDK here\n');
     writeFileSync(join(dir, 'android/scripts/emulator.sh'), ': # the emulator is up\n');
     exe(join(dir, 'scripts/version.sh'), 'echo 0.1.600');
-    exe(join(dir, 'target/release/hd-mock'), 'case "$*" in *--features*) echo "small sha256 abc";; esac');
+    // Like the real one it keeps serving until the run kills it; `mock` stands in for one that can't start.
+    exe(join(dir, 'target/release/hd-mock'), mock ?? 'case "$*" in *--features*) echo "small sha256 abc";; esac; exec sleep 30');
     const results = join(app, 'build/outputs/androidTest-results/connected');
     exe(join(app, 'gradlew'), [
       `printf '%s\\n' '${gradleLog}'`,
@@ -53,6 +54,7 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, SLOT_HELD: '1' };
     if (cache) env.HDM_CACHE = join(home, '.cache');
     if (pyEncoding) env.PYTHONIOENCODING = pyEncoding;
+    Object.assign(env, extra);
     const r = spawnSync('sh', [join(dir, 'android/scripts/test-app.sh')], { env, encoding: 'utf8', timeout: 30000 });
     return { status: r.status, out: r.stdout + r.stderr, adb: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   } finally {
@@ -109,4 +111,25 @@ test('a failure whose text cp1252 cannot write is still printed in full', () => 
   assert.notEqual(r.status, 0, r.out);
   assert.match(r.out, /FAIL MainScreenTest\.menuPath\n {2}expected ☰ › Ajustes\n1 tests, 1 failed/);
   assert.doesNotMatch(r.out, /UnicodeEncodeError/);
+});
+
+// 2026-12-08: the phone and the emulator slots run at once on one Mac. A phone run's hd-mock found 8480 taken by an
+// emulator run's, exited, and the run waited 41 minutes for its "sha256" line.
+test('an hd-mock that cannot start (its port taken) fails the run at once, saying why', () => {
+  const t = Date.now();
+  const r = run({ xml: ONE_TEST, mock: 'echo \'Error: Os { code: 48, kind: AddrInUse, message: "Address already in use" }\'; exit 1' });
+  assert.notEqual(r.status, 0, r.out);
+  assert.match(r.out, /hd-mock didn't start on ports 8480-8482: Error: .*Address already in use.* \(another run holding them\?\)/);
+  assert.ok(Date.now() - t < 20000, 'it gave up at once');
+});
+
+test('a phone run uses ports of its own (8580-8582, 8590), on both sides of adb reverse; an emulator run keeps 8480', () => {
+  for (const env of [{ HDM_DEVICE: 'phone' }, { SLOT_LANE: 'phone' }]) {
+    const r = run({ xml: ONE_TEST, env });
+    assert.equal(r.status, 0, r.out);
+    for (const p of [8580, 8581, 8582, 8590]) assert.match(r.adb, new RegExp(`reverse tcp:${p} tcp:${p}`));
+    assert.doesNotMatch(r.adb, /tcp:8480/);
+  }
+  const e = run({ xml: ONE_TEST, env: { HDM_DEVICE: 'emulator' } });
+  assert.match(e.adb, /reverse tcp:8480 tcp:8480[\s\S]*reverse tcp:8490 tcp:8490/);
 });

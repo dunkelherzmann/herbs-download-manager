@@ -23,27 +23,45 @@ cd "$(dirname "$0")/../app"
 hdm_device
 # The older lock stays while copies of this script from before slot.py may still run in other worktrees.
 lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-emulator.lock"
+# A phone run (HDM_DEVICE naming one, or slot.py's phone lane) has a lock of its own: the phone and the emulator can
+# each run one at once.
+on_phone() { [ "${SLOT_LANE:-}" = phone ] || { [ -n "${HDM_DEVICE:-}" ] && [ "$HDM_DEVICE" != emulator ]; }; }
+if on_phone; then lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-phone.lock"; fi
 until mkdir "$lock" 2>/dev/null; do
     # A lock whose run has gone (killed) is taken over.
     if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi
     sleep 5
 done
 echo $$ > "$lock/pid"
-# The test servers (hd-mock) on the Mac, reached from the emulator through adb reverse: 8480-8482 the feature
-# servers ($L, $M1, $M2), 8490 a file without ranges that can't resume ($NR).
+# The test servers (hd-mock) on the Mac, reached from the device through adb reverse: P to P+2 the feature servers
+# ($L, $M1, $M2), P+10 a file without ranges that can't resume ($NR). P is 8480 on the emulator and 8580 on a phone
+# (HDM_DEVICE naming one, or slot.py's phone lane): the phone and the emulator slots run at once on one Mac, and a
+# phone run's hd-mock found 8480 taken by an emulator run's and waited 41 minutes for it (2026-12-08). The pages give
+# their own port in their links, so each side of adb reverse uses the same one.
+P=8480
+if on_phone; then P=8580; fi
 (cd ../.. && cargo build -q --release -p hd-mock) || exit 1
 mkdir -p build
-../../target/release/hd-mock --features --port 8480 >build/hd-mock.log 2>&1 &
+../../target/release/hd-mock --features --port $P >build/hd-mock.log 2>&1 &
 mock1=$!
-../../target/release/hd-mock --size 8 --mirrors 0 --port 8490 --no-ranges --rate 512 >/dev/null 2>&1 &
+../../target/release/hd-mock --size 8 --mirrors 0 --port $((P + 10)) --no-ranges --rate 512 >build/hd-mock-nr.log 2>&1 &
 mock2=$!
 # Stopped on the Mac (killed), its tests would go on running on the phone and tap over the next run's (14 helper tests
 # failed so, 2026-12-03): the tests and the app are stopped on the phone too.
 stop_phone() { adb shell am force-stop com.herbertcisneros.herbsdownloadmanager.test >/dev/null 2>&1; adb shell am force-stop com.herbertcisneros.herbsdownloadmanager >/dev/null 2>&1; }
 trap 'kill $mock1 $mock2 2>/dev/null; stop_phone; rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
-for p in 8480 8481 8482 8490; do adb reverse tcp:$p tcp:$p >/dev/null; done
-until grep -q sha256 build/hd-mock.log 2>/dev/null; do sleep 0.2; done
+for p in $P $((P + 1)) $((P + 2)) $((P + 10)); do adb reverse tcp:$p tcp:$p >/dev/null; done
+# Ready once it prints its files' sums; one that has exited (a port taken) or is silent for 60 s fails the run.
+waited=0
+until grep -q sha256 build/hd-mock.log 2>/dev/null; do
+    if ! kill -0 $mock1 2>/dev/null || [ $waited -ge 300 ]; then
+        echo "test-app: hd-mock didn't start on ports $P-$((P + 2)): $(tail -1 build/hd-mock.log 2>/dev/null) (another run holding them?)" >&2
+        exit 1
+    fi
+    sleep 0.2; waited=$((waited + 1))
+done
+kill -0 $mock2 2>/dev/null || { echo "test-app: hd-mock didn't start on port $((P + 10)): $(tail -1 build/hd-mock-nr.log 2>/dev/null)" >&2; exit 1; }
 sha="$(awk '/sha256/ { print $3 }' build/hd-mock.log)"
 # The emulator is shared: a run from a newer main leaves an app with a higher version code, and Gradle's install of
 # this older build is refused as a downgrade, its tests never run, and Gradle still said "0 tests" and exit 0 (#107,
@@ -59,8 +77,8 @@ if [ -n "$theirs" ] && [ "$theirs" -gt "$ours" ]; then
 fi
 a=-Pandroid.testInstrumentationRunnerArguments
 rm -rf build/outputs/androidTest-results/connected
-./gradlew -q connectedDebugAndroidTest "$a.L=http://127.0.0.1:8480" "$a.M1=http://127.0.0.1:8481" \
-    "$a.M2=http://127.0.0.1:8482" "$a.NR=http://127.0.0.1:8490" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
+./gradlew -q connectedDebugAndroidTest "$a.L=http://127.0.0.1:$P" "$a.M1=http://127.0.0.1:$((P + 1))" \
+    "$a.M2=http://127.0.0.1:$((P + 2))" "$a.NR=http://127.0.0.1:$((P + 10))" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
 status=$?
 # Any refused install fails the run, whatever Gradle's status, with the cause named.
 refused="$(grep -o -E 'INSTALL(_PARSE)?_FAILED_[A-Z_]+' build/test-app.log | sort -u | tr '\n' ' ')"

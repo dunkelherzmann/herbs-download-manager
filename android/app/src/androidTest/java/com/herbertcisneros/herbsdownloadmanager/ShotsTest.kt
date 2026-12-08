@@ -1005,7 +1005,8 @@ class ShotsTest : Base() {
         androidx.test.espresso.Espresso.pressBack()
         // The page on a named site (the phone itself, as BrowseTest maps it): uBlock Origin hides its ADVERT box there,
         // as it doesn't on a bare address.
-        rule.runOnUiThread { page.go("http://www.example.net:8480/browse/shots.html") }
+        // On $L's port: test-app.sh gives a phone run other ports than an emulator run.
+        rule.runOnUiThread { page.go(L.replace("127.0.0.1", "www.example.net") + "/browse/shots.html") }
         waitUntil(60) { page.url.contains("example.net") && page.blocked > 0 }
         Thread.sleep(3000)
         // (The page's guarded clip answers this site name with a sign-in request: not this picture's subject.)
