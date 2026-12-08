@@ -736,6 +736,22 @@ class MainScreenTest : Base() {
         assertEquals("clip.mp4", name())
     }
 
+    /** bugs.d/android-search-result-plural.md: with one download the result line says "download", in Spanish too. */
+    @Test fun aSearchOfOneDownloadSaysDownload() {
+        addDirect("$L/sum.bin", start = false)
+        waitFor("sum.bin")
+        rule.searchField().performTextInput("sum")
+        waitFor("1 of 1 download holds “sum”")
+        rule.searchField().performTextInput("x")
+        waitFor("0 of 1 download holds “sumx”")
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
+            waitFor("0 de 1 descarga contiene “sumx”")
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
+        }
+    }
+
     @Test fun searchShowsOnlyWhatMatchesAndClearShowsAll() {
         addDirect("$L/small.bin", start = false)
         addDirect("$L/sum.bin", start = false)
