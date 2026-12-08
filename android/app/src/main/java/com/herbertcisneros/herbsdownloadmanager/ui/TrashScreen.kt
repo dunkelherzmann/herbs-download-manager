@@ -18,7 +18,9 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,22 +40,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 
-/** Herb's DM's own Trash (layout.md, decision 2): Restore, Delete Forever, Empty Trash. */
+/** Herb's DM's own Trash (layout.md, decision 2): Restore, Delete Forever, Empty Trash; Select all and Deselect all as in Downloads. */
 @Composable
 fun TrashScreen(ui: Ui) {
     val model = ui.model
     val items by model.trash.collectAsState()
     val picked = remember { mutableStateListOf<ULong>() }
-    var ask by remember { mutableStateOf<List<ULong>?>(null) }
+    // The files to delete for good, and whether Empty trash asked: its question is its own even when the files
+    // picked are all of them (Delete permanently with every file picked asked "Empty the trash?").
+    var ask by remember { mutableStateOf<Pair<List<ULong>, Boolean>?>(null) }
     LaunchedEffect(Unit) { model.refreshTrash() }
     LaunchedEffect(items) { picked.retainAll(items.map { it.id }.toSet()) }
     val total = items.sumOf { it.size }
     val count = tn("trash.files", items.size)
-    TabScaffold(ui, t("trash.title"), "$count · ${bytesText(total)}", foot = {
+    val allPicked = items.isNotEmpty() && picked.containsAll(items.map { it.id })
+    TabScaffold(ui, t("trash.title"), "$count · ${bytesText(total)}", titleEnd = {
+        // Select all, or Deselect all once every file is picked (Downloads' selection has both).
+        if (allPicked) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("main.deselectAllTip")) { picked.clear() }
+        else if (items.isNotEmpty()) TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("main.selectAllTip")) {
+            picked.addAll(items.map { it.id }.filter { it !in picked })
+        }
+    }, foot = {
         CommandRow {
             Command(Icons.Outlined.RestoreFromTrash, t("trash.restore"), picked.isNotEmpty()) { model.restoreFromTrash(picked.toList()); picked.clear() }
-            Command(Icons.Outlined.DeleteForever, t("trash.deleteForever"), picked.isNotEmpty()) { ask = picked.toList() }
-            Command(Icons.Outlined.DeleteSweep, t("trash.empty"), items.isNotEmpty()) { ask = items.map { it.id } }
+            Command(Icons.Outlined.DeleteForever, t("trash.deleteForever"), picked.isNotEmpty()) { ask = picked.toList() to false }
+            Command(Icons.Outlined.DeleteSweep, t("trash.empty"), items.isNotEmpty()) { ask = items.map { it.id } to true }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -88,8 +99,7 @@ fun TrashScreen(ui: Ui) {
             )
         }
     }
-    ask?.let { ids ->
-        val all = ids.size == items.size && items.isNotEmpty()
+    ask?.let { (ids, all) ->
         val bytes = items.filter { it.id in ids }.sumOf { it.size }
         Question(
             if (all) t("trash.emptyQuestion") else t("trash.deleteForeverQuestion"),

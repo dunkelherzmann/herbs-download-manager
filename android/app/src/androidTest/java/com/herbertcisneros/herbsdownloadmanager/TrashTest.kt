@@ -62,6 +62,7 @@ class TrashTest : Base() {
         rule.onAllNodesWithTextExact("Delete permanently").let { it[it.fetchSemanticsNodes().size - 1].performClick() }
         waitUntil { model.trash.value.isEmpty() }
         // Empty trash still asks its own question.
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         twoInTheTrash()
         rule.onNodeWithText("Empty trash").performClick()
         rule.onNodeWithText("Empty the trash?").assertExists()
