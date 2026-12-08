@@ -56,8 +56,8 @@ fun TrashScreen(ui: Ui) {
     val allPicked = items.isNotEmpty() && picked.containsAll(items.map { it.id })
     TabScaffold(ui, t("trash.title"), "$count · ${bytesText(total)}", titleEnd = {
         // Select all, or Deselect all once every file is picked (Downloads' selection has both).
-        if (allPicked) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("main.deselectAllTip")) { picked.clear() }
-        else if (items.isNotEmpty()) TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("main.selectAllTip")) {
+        if (allPicked) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("trash.deselectAllTip")) { picked.clear() }
+        else if (items.isNotEmpty()) TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("trash.selectAllTip")) {
             picked.addAll(items.map { it.id }.filter { it !in picked })
         }
     }, foot = {

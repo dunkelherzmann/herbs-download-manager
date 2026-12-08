@@ -541,6 +541,8 @@
   "trash.files.other": "{n} archivos",
   "trash.title": "Papelera",
   "trash.restore": "Restaurar",
+  "trash.selectAllTip": "Seleccionar todo: selecciona todos los archivos de la papelera",
+  "trash.deselectAllTip": "Deseleccionar todo: deselecciona todos los archivos de la papelera",
   "trash.deleteForever": "Eliminar definitivamente",
   "trash.empty": "Vaciar papelera",
   "trash.justNow": "ahora mismo",

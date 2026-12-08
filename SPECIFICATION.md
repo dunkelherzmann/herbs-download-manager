@@ -42,6 +42,7 @@ was drawn from, with sources.
 | §13 Browser extension | the page's button, how downloads are asked for | the desktop's browsers, native messaging, Edge | runs inside the app's own browser |
 | §15 Streams and page scans | all of it | the extension's list, pages out of sight | Found on this page, pages out of sight |
 | §16 The Android app | | | in-app browser, tabs, History, Favorites, Incognito |
+| §20 Unpacking archives | the readers, split sets, passwords, safety | | |
 | §14 Reference apps | the appendix, after Part III | | |
 
 # Part I: Shared core
@@ -867,6 +868,37 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   the source has it (ffmpeg's join of two separate files starts each at zero instead). Protected tracks
   (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
   kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
+
+## 20. Unpacking archives
+
+The core unpacks a finished archive (`core/src/unpack`); the settings that turn it on (S27, S28), the row's texts and
+the **Unpack** command come with the apps' part of this feature.
+
+- **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
+  `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
+  crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
+  "Photos.rar uses a kind of compression Herb's DM can't read". The format is told by the name's ending.
+- **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
+  taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
+  out under its own name ("Album", "Album 2"). Everything is unpacked into a hidden folder beside the archive first
+  and moved into place only once all of it went in. A Mac's `__MACOSX` folder of resource forks is left out.
+- **Progress:** the share of the archive read so far, "Unpacking 45%"; then "Finished · unpacked into Photos".
+- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part, once every part in the same folder is
+  finished; any part names the set. Until then: "Waiting for parts 3 and 4" (the parts not there yet, up to the
+  highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
+  test with a real spanned ZIP.
+- **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
+  the caller asks again, at most three times (`PASSWORD_TRIES`). A password given for an archive that has none is
+  ignored.
+- **Safety,** the same for every format: an entry's name is split on `/` and `\`, and left out when it is absolute,
+  holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
+  is fitted as §5.6 fits names. Links (symbolic and hard), devices and the like aren't made. The entries left out are
+  listed in the result. Unpacking stops when what was written would pass the disk's free space less 1 GB ("Not
+  enough space to unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped: Photos.zip would
+  unpack to more than 10 GB"), or 100,000 entries. Files that may run (a Unix mode with an x bit) stay runnable.
+- **Failures** remove what was unpacked and leave the archive as it was, naming the cause: "Photos.zip is damaged",
+  the password and space messages above.
+- Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
 # Part II: Desktop only (Mac, Linux, Windows)
 

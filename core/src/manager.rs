@@ -349,6 +349,8 @@ struct Inner {
     limiter: Arc<Limiter>,
     /// Seconds added to the clock the scheduler reads, so tests can move time forward.
     clock_offset: std::sync::atomic::AtomicI64,
+    /// Held through each look of the scheduler (`tick`): the timer's and Retry Now's never run at once.
+    ticking: Mutex<()>,
     /// Held while `downloads.json` is written, so the list taken last is the one written last.
     saving: Mutex<()>,
 }
@@ -525,6 +527,7 @@ impl Manager {
                 vault: Arc::new(crate::vault::Vault::open(saved_sign_ins.then_some(dir))),
                 early: Mutex::new(Vec::new()),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
+                ticking: Mutex::new(()),
                 saving: Mutex::new(()),
             }),
             handle: runtime.handle().clone(),
@@ -1756,6 +1759,9 @@ impl Manager {
 
     /// Runs every second: fires the schedule's events (§11.1) and notices when the queue is done.
     fn tick(&self) {
+        // One look at a time: a look that ran between another's taking a due round and its downloads going back in
+        // the queue saw a queue waiting for a round with none left, and ended it early (Q4 slept mid-rounds).
+        let _ticking = self.inner.ticking.lock().unwrap_or_else(|e| e.into_inner());
         let now = self.clock();
         let schedule = self.inner.settings.lock().unwrap().schedule.clone();
         let event = {
@@ -1786,6 +1792,7 @@ impl Manager {
             (!due.is_empty()).then(|| (due, q.clone()))
         };
         if let Some((due, q)) = due {
+            std::thread::sleep(self.inner.tuning.round_start_pause);
             {
                 let mut slots = self.inner.slots.lock().unwrap();
                 for slot in slots.iter_mut().filter(|s| due.contains(&s.entry.id) && s.running.is_none()) {

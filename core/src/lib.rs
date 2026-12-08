@@ -22,6 +22,7 @@ pub mod segments;
 pub mod settings;
 pub mod transfer;
 pub mod trash;
+pub mod unpack;
 pub mod vault;
 pub mod web_mark;
 
