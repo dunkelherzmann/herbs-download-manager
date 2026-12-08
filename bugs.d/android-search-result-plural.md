@@ -1,1 +1,0 @@
-- [x] 2026-12-08: **Android's search line said "0 of 1 downloads" with only one download.** *Found by the Designer in H31's pictures.* The line's form followed only how many downloads match, so "downloads" stayed plural when the list holds one. With one download it now says "0 of 1 download holds x" (Spanish "0 de 1 descarga contiene x").
