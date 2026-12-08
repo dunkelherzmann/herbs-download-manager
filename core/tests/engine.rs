@@ -331,18 +331,26 @@ async fn resume_fetches_only_the_remaining_ranges() {
 #[tokio::test(flavor = "multi_thread")]
 async fn state_is_saved_while_downloading() {
     let server = MockServer::start().await.unwrap();
-    let mut file = MockFile::new(pattern(8 * MIB, 12));
+    // 32 MiB at 2 MiB/s a connection runs for about 4 s, time for a save slowed by a loaded disk (each one syncs the
+    // file and writes the state through a synced temp file, which took over 300 ms on Windows under load).
+    let mut file = MockFile::new(pattern(32 * MIB, 12));
     file.rate = Some(2 * MIB as u64);
     server.put("/s.bin", file);
     let dir = folder("saving");
     let tuning = Tuning { save_interval: Duration::from_millis(100), ..fast() };
     let (control, progress, task) = spawn(saving(&dir, server.url("/s.bin"), 4), tuning);
     wait_for_bytes(&progress, 2 * MIB as u64).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    // Read while it runs, as a crash would leave it.
-    let state = transfer::ResumeState::load(&dir.join("state.json")).unwrap();
-    let saved: u64 = state.segments.iter().map(|s| s.pos - s.start).sum();
-    assert!(saved >= MIB as u64, "{saved}");
+    // Read while it runs, as a crash would leave it, until a save shows at least 1 MiB.
+    let state = loop {
+        assert!(!task.is_finished(), "no save showed 1 MiB while it downloaded");
+        if let Ok(state) = transfer::ResumeState::load(&dir.join("state.json")) {
+            let saved: u64 = state.segments.iter().map(|s| s.pos - s.start).sum();
+            if saved >= MIB as u64 {
+                break state;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
     assert!(state.resumable && state.sources[0].validator.is_some());
     assert_eq!(state.dest, dir.join("s.bin"));
     control.pause();
