@@ -56,7 +56,7 @@ function check(changed, moved = [], extra = {}) {
         git("-C", repo, "push", "-q", "origin", "feat/x");
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
-        delete env.CHECK_FULL; delete env.CHECK_TIER; delete env.FULL_CHECK_EACH_PR; delete env.CHECK_LINUX_LANE;  // the outer run's tier must not reach the copy
+        delete env.CHECK_FULL; delete env.CHECK_TIER; delete env.FULL_CHECK_EACH_PR; delete env.CHECK_LINUX_LANE; delete env.CHECK_ONLY;  // the outer run (--only too)'s tier must not reach the copy
         Object.assign(env, extra);
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
         let calls = [];
@@ -73,10 +73,10 @@ test("only Android, docs, designs, tracker fragments and top-level Markdown: the
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^mac: skipped \(no change the Mac checks\)$/m);
     assert.match(r.out, /^security: passed/m);
-    assert.match(r.out, /^linux: passed/m);
-    assert.match(r.out, /^windows: passed/m);
-    // The pr tier asks for the Linux VM first (no picture tests there).
-    assert.deepEqual(r.calls, ["slot linux-vm|linux", "slot windows", "worker linux-vm", "worker windows"]);
+    // The pr tier leaves Linux and Windows to GitHub Actions (trial T24).
+    assert.match(r.out, /^linux: skipped \(pr tier: /m);
+    assert.match(r.out, /^windows: skipped \(pr tier: /m);
+    assert.deepEqual(r.calls, [], "no slot taken, no worker run");
 });
 
 for (const file of ["core/src/a.rs", "app/src/b.rs", "Cargo.lock", "scripts/x.sh", "tests/extension/y.test.js",
@@ -95,14 +95,15 @@ test("a Mac file moved into a skipped folder: the Mac phase runs", () => {
     assert.match(r.out, /^mac: passed/m);
 });
 
-// Docs only (trial T13): Linux and Windows build the same code as main, so the pr and gui tiers leave them to other runs.
+// Docs only (trial T13): Linux and Windows build the same code as main, so the gui tier leaves them to other runs (the pr
+// tier never runs them: GitHub Actions does, trial T24).
 const docs = ["docs/a.md", "design/w.svg", "bugs.d/fix-x.md", "enhancements.d/feat-x.md", "SPECIFICATION.md", "README.md"];
 
 test("only docs, designs, tracker fragments and top-level Markdown: Linux and Windows are skipped too", () => {
     const r = check(docs);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /^linux: skipped \(docs only: the same code as main\)$/m);
-    assert.match(r.out, /^windows: skipped \(docs only: the same code as main\)$/m);
+    assert.match(r.out, /^linux: skipped \(pr tier: GitHub Actions' build\.yml checks it\)$/m);
+    assert.match(r.out, /^windows: skipped \(pr tier: GitHub Actions' build\.yml checks it\)$/m);
     assert.match(r.out, /^mac: skipped/m);
     assert.match(r.out, /^security: passed/m);
     assert.deepEqual(r.calls, [], "no slot taken, no worker run");
@@ -111,8 +112,8 @@ test("only docs, designs, tracker fragments and top-level Markdown: Linux and Wi
 test("docs only in the gui tier (pr-land's run per land): Linux and Windows are skipped", () => {
     const r = check(docs, [], { CHECK_TIER: "gui" });
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /^linux: skipped \(docs only/m);
-    assert.match(r.out, /^windows: skipped \(docs only/m);
+    assert.match(r.out, /^linux: skipped \(docs only: the same code as main\)$/m);
+    assert.match(r.out, /^windows: skipped \(docs only: the same code as main\)$/m);
     assert.deepEqual(r.calls, []);
 });
 
@@ -124,16 +125,16 @@ test("docs only in the full tier: every machine runs", () => {
 });
 
 for (const file of ["THIRD-PARTY-NOTICES.md", "android/app/src/main/A.kt", "core/src/a.rs", "Cargo.lock", "LICENSE"]) {
-    test(`docs and ${file}: Linux and Windows run`, () => {
-        const r = check([...docs, file]);
+    test(`docs and ${file}: Linux and Windows run (gui tier)`, () => {
+        const r = check([...docs, file], [], { CHECK_TIER: "gui" });
         assert.equal(r.status, 0, r.out);
         assert.match(r.out, /^linux: passed/m);
         assert.match(r.out, /^windows: passed/m);
     });
 }
 
-test("a code file moved into docs/: Linux and Windows run", () => {
-    const r = check([], [["core/src/a.rs", "docs/a.rs"]]);
+test("a code file moved into docs/: Linux and Windows run (gui tier)", () => {
+    const r = check([], [["core/src/a.rs", "docs/a.rs"]], { CHECK_TIER: "gui" });
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: passed/m);
 });

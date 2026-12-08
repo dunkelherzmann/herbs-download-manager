@@ -59,10 +59,10 @@ function check({ down = "", failWorker = "", tier = "", hosts = "", args = [], l
         git("-C", repo, "checkout", "-qb", "feat/x");
         git("-C", repo, "push", "-q", "origin", "feat/x");
         if (hosts) write(path.join(repo, "scripts/hosts.env"), hosts, 0o644);  // untracked, as on the Mac
-        const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker, CHECK_TIER: tier || "pr" };
+        const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker, CHECK_TIER: tier || "full" };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST; delete env.CHECK_LINUX_LANE;
         if (lane) env.CHECK_LINUX_LANE = lane;
-        delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy (CHECK_TIER is set above)
+        delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR; delete env.CHECK_ONLY;  // the outer run (--only too)'s tier must not reach the copy (CHECK_TIER is set above)
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh"), ...args], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
@@ -72,12 +72,21 @@ function check({ down = "", failWorker = "", tier = "", hosts = "", args = [], l
     }
 }
 
+// The full tier (the default here) runs Linux and Windows; the pr tier leaves them to GitHub Actions (trial T24).
 test("every machine up: each is checked and passes, nothing is owed", () => {
     const r = check();
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: passed/m);
-    assert.deepEqual(r.calls.sort(), ["worker linux-vm", "worker windows"]);
+    assert.deepEqual(r.calls.sort(), ["worker linux", "worker windows"]);
+});
+
+test("pr tier: Linux and Windows aren't run, so a machine that is down owes nothing", () => {
+    const r = check({ tier: "pr", down: "windows linux linux-vm" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: skipped \(pr tier: /m);
+    assert.match(r.out, /^windows: skipped \(pr tier: /m);
+    assert.deepEqual(r.calls, [], "no worker run, slot or owed check");
 });
 
 test("Windows down: skipped and owed, and the run passes on the machines that answer", () => {
@@ -88,18 +97,18 @@ test("Windows down: skipped and owed, and the run passes on the machines that an
     assert.match(r.out, /^linux: passed/m);
     assert.match(r.out, /^windows: skipped \(down\), owed$/m);
     assert.doesNotMatch(r.out, /^windows: (passed|FAILED)/m);
-    assert.deepEqual(r.calls.sort(), [`owe windows ${r.repo}`, "worker linux-vm"].sort());
+    assert.deepEqual(r.calls.sort(), [`owe windows ${r.repo}`, "worker linux"].sort());
 });
 
 test("Windows down and Linux failing: the run still fails", () => {
-    const r = check({ down: "windows", failWorker: "linux-vm" });
+    const r = check({ down: "windows", failWorker: "linux" });
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /^linux: FAILED/m);
     assert.match(r.out, /^windows: skipped \(down\), owed$/m);
 });
 
-// The pr tier, with no picture tests, asks for the Mac's Linux VM first; gui and full, the Linux worker.
-for (const [tier, first, second] of [["pr", "linux-vm", "linux"], ["gui", "linux", "linux-vm"], ["full", "linux", "linux-vm"]]) {
+// gui and full ask for the Linux worker first, then the Mac's Linux VM.
+for (const [tier, first, second] of [["gui", "linux", "linux-vm"], ["full", "linux", "linux-vm"]]) {
     test(`${tier} tier, every machine up: Linux runs on ${first}, the first of its lanes, and its line says so`, () => {
         const r = check({ tier });
         assert.match(r.out, new RegExp(`^linux: passed \\(\\w+\\) on ${first}$`, "m"));
@@ -124,7 +133,7 @@ test("Linux down (the worker and the VM): skipped and owed the same way", () => 
 // A hosts.env naming the default machine (the main checkout's "HDM_LINUX_HOST=linux") pinned every run to the one
 // linux slot, leaving the VM idle while six checks queued behind an emulator run (2026-12-08).
 test("hosts.env naming the Linux worker itself: the Linux check still takes the VM's lane", () => {
-    const r = check({ hosts: "HDM_LINUX_HOST=linux\nHDM_WINDOWS_HOST=windows\n" });
+    const r = check({ hosts: "HDM_LINUX_HOST=linux\nHDM_WINDOWS_HOST=windows\n", down: "linux" });
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
 });
@@ -136,17 +145,17 @@ test("hosts.env naming another Linux machine: the check keeps the one linux slot
 });
 
 // --linux-lane pins the Linux check to one lane: with the pool, a proof meant for the real worker went to linux-vm
-// (2026-12-08). Without it every tier still takes its pool, the VM first in the pr tier (the tests above).
-for (const [how, opts] of [["--linux-lane linux", { args: ["--linux-lane", "linux"] }], ["--linux-lane=linux", { args: ["--linux-lane=linux"] }], ["CHECK_LINUX_LANE=linux", { lane: "linux" }]]) {
-    test(`${how}: the pr tier's Linux check runs on the worker, though the VM is free`, () => {
+// (2026-12-08). Without it the gui and full tiers take their pool, the worker first (the tests above).
+for (const [how, opts] of [["--linux-lane linux-vm", { args: ["--linux-lane", "linux-vm"] }], ["--linux-lane=linux-vm", { args: ["--linux-lane=linux-vm"] }], ["CHECK_LINUX_LANE=linux-vm", { lane: "linux-vm" }]]) {
+    test(`${how}: the full tier's Linux check runs on the VM, though the worker is free`, () => {
         const r = check(opts);
         assert.equal(r.status, 0, r.out);
-        assert.match(r.out, /^linux: passed \(\w+\) on linux$/m);
-        assert.deepEqual(r.calls.sort(), ["worker linux", "worker windows"]);
+        assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
+        assert.deepEqual(r.calls.sort(), ["worker linux-vm", "worker windows"]);
     });
 }
 
-test("--linux-lane linux-vm: the gui tier's Linux check runs on the VM, though the worker is free", () => {
+test("--linux-lane linux-vm in the gui tier: its Linux check runs on the VM, though the worker is free", () => {
     const r = check({ tier: "gui", args: ["--linux-lane", "linux-vm"] });
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
@@ -157,6 +166,23 @@ test("--linux-lane linux with the worker down: skipped and owed, not moved to th
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^linux: skipped \(down\), owed$/m);
     assert.deepEqual(r.calls.sort(), [`owe linux ${r.repo}`, "worker windows"].sort());
+});
+
+// The pr tier runs no Linux or Windows check (GitHub Actions does): asking it for one refuses, not a green run that
+// tested nothing (Reviewer, PR 313).
+for (const [how, opts] of [["--linux-lane linux", { args: ["--linux-lane", "linux"] }], ["CHECK_LINUX_LANE=linux", { lane: "linux" }],
+    ["--only linux", { args: ["--only", "linux"] }], ["--only mac,windows", { args: ["--only", "mac,windows"] }]]) {
+    test(`pr tier with ${how}: refused with the tiers that run it`, () => {
+        const r = check({ tier: "pr", ...opts });
+        assert.equal(r.status, 2, r.out);
+        assert.match(r.out, /the pr tier runs no Linux or Windows check .*CHECK_TIER=gui or CHECK_FULL=1/);
+        assert.deepEqual(r.calls, []);
+    });
+}
+
+test("pr tier with --only mac: runs as asked", () => {
+    const r = check({ tier: "pr", args: ["--only", "mac"] });
+    assert.doesNotMatch(r.out, /the pr tier runs no Linux/);
 });
 
 test("--linux-lane with another name, or beside a hosts.env naming another machine, stops with a message", () => {

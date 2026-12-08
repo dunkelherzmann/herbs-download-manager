@@ -11,22 +11,28 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `flatpak-builder --run`: since fusermount3 3.18 on the Linux machine, `--run` fails with "Failure spawning rofiles-fuse"
   (2026-11-20; it also exits 1 even for `true`).
 
-- GitHub Actions checks every pull request again (free since the repo went public, 2026-11-10;
-  `.github/workflows/build.yml`). Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and the tier's cargo tests (below) on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
+- GitHub Actions checks every pull request (free since the repo went public, 2026-11-10;
+  `.github/workflows/build.yml`), and since trial T24 (2026-12-08) its `rust` jobs are each PR's Linux and Windows
+  check: every test, then clippy, on GitHub's Ubuntu and Windows runners, with cargo's build cached between runs
+  (`Swatinem/rust-cache`, saved from main's runs). `.github/required-checks` names them, and the setup's `pr-land.sh`
+  merges only once each has a passed run at the PR's head; a run GitHub never started counts as not passed (start one
+  with `gh workflow run build.yml --ref BRANCH`). A new push to a PR cancels that PR's older run; pushes to main
+  don't cancel a run already going. Before merging, also check a pushed branch with `scripts/check.sh`, which runs the Mac build and tests here and, in the gui and full tiers (below), the tier's cargo tests on the Linux and Windows machines through Master Control (`mc-exec linux|windows "…"`; other machine names go in the untracked `scripts/hosts.env`, see `scripts/hosts.env.example`), then merge.
   Its Linux check takes whichever is free first of the Linux worker (`linux`) and the Mac's arm64 Linux VM
   (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
   `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
   linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
-  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. To prove a change on one lane, pin it: `scripts/check.sh --linux-lane linux` (the real worker) or `--linux-lane linux-vm` (or `CHECK_LINUX_LANE`, which `check-log.py run` passes on); it takes that lane's slot only, and a down lane is skipped and owed, not moved. In the VM the picture tests draw
+  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. To prove a change on one lane, pin it in the gui or full tier: `CHECK_TIER=gui scripts/check.sh --linux-lane linux` (the real worker) or `--linux-lane linux-vm` (or `CHECK_LINUX_LANE`, which `check-log.py run` passes on); it takes that lane's slot only, and a down lane is skipped and owed, not moved. The pr tier refuses `--linux-lane`, and `--only` naming linux or windows, since it runs neither. In the VM the picture tests draw
   on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
   tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   check.sh runs in tiers (trial T6, 2026-12-07; `CHECK_TIER`, printed on its first line):
-  - `pr` (the default, each PR): the Mac in full; Linux and Windows build, run the unit tests and clippy, which still
-    builds the window tests. The unit tests are everything but the app's window and picture tests, the
-    `app/tests/*.rs` files that use egui_kittest (`Harness`, snapshots), sorted from the checkout at run time, so a new
-    test file sorts itself. Its Linux check asks for the VM first (`linux-vm|linux`).
-  - `gui` (once per merge batch, on the combined batch): only those window and picture tests on Linux and Windows;
-    the Mac and security print "skipped (gui tier)". Herb's AI Coding Setup's `merge-queue.py` and `pr-land.sh` run it.
+  - `pr` (the default, each PR): the Mac in full; Linux and Windows print "skipped (pr tier: GitHub Actions' build.yml
+    checks it)" and take no slot (trial T24, 2026-12-08: until then they built, unit-tested and linted each PR here,
+    and the two slots waited 24 to 27 hours a day).
+  - `gui` (once per merge batch, on the combined batch): only the app's window and picture tests on Linux and Windows,
+    the `app/tests/*.rs` files that use egui_kittest (`Harness`, snapshots), sorted from the checkout at run time, so a
+    new test file sorts itself; the Mac and security print "skipped (gui tier)". Herb's AI Coding Setup's
+    `merge-queue.py` and `pr-land.sh` run it.
   - `full` (`CHECK_FULL=1`): everything on every machine, the Mac even for a docs-only branch. A pass with no machine
     down records `refs/checks/full/<tree>` on origin ("full check recorded"); a merge with the same tree counts too.
   Installs and releases need that record: `scripts/full-check-gate.sh` runs in `build-mac.sh --install`,
@@ -73,12 +79,13 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `android/scripts/`, which the Mac's node tests run), `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level
   `.md` files (not `THIRD-PARTY-NOTICES.md`, which goes into the app): its
   line reads "mac: skipped (no change the Mac checks)", and it owes nothing, since the Mac code is main's. Linux and
-  Windows still run (`every_key_is_known_and_used` reads `android/`), and so does security. A branch that changed only
+  Windows still check it, on GitHub Actions in the pr tier (`every_key_is_known_and_used` reads `android/`), and
+  security still runs. A branch that changed only
   `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files (not `THIRD-PARTY-NOTICES.md`) skips Linux
-  and Windows too in the pr and gui tiers ("linux: skipped (docs only: the same code as main)"), the set
+  and Windows too in the gui tier ("linux: skipped (docs only: the same code as main)"), the set
   `scripts/full-check-gate.sh` counts as no code change; the full tier still runs every machine.
   Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
-  on #101 (2026-11-10).
+  on #101 (2026-11-10). `pr-land.sh` waits for them, and refuses a PR whose required jobs have no run at its head.
   Every merge to main raises the version (`scripts/version.sh`), a docs-only one too: merge bookkeeping PRs (bugs.md
   ticks, notes) before building the installs, or the installed copies are one behind main (2026-11-17). A build from
   anything but main shows main's number plus `+branch.N`.

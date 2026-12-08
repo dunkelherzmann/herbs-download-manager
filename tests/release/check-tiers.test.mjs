@@ -1,5 +1,5 @@
-// scripts/check.sh runs in tiers (trial T6, 2026-12-07): pr (the default) checks the Mac in full and only builds and
-// unit-tests Linux and Windows; gui runs only the app's window and picture tests there, once per merge batch; full
+// scripts/check.sh runs in tiers (trial T6, 2026-12-07): pr (the default) checks the Mac in full and leaves Linux and
+// Windows to GitHub Actions (trial T24, 2026-12-08); gui runs only the app's window and picture tests there, once per merge batch; full
 // (CHECK_FULL=1) runs everything and records a pass on origin as refs/checks/full/<tree>, which installs and releases
 // need (scripts/full-check-gate.sh). Run here on a throwaway repository with stand-ins for slot.py, the worker runs,
 // the Mac build, gitleaks and cargo.
@@ -71,7 +71,7 @@ function repo(changed = ["core/src/a.rs"]) {
     git("-C", r.repo, "commit", "-qm", "change");
     git("-C", r.repo, "push", "-q", "origin", "feat/x");
     r.env = { ...process.env, HOME: r.home, PATH: `${r.bin}:${process.env.PATH}`, LOG: r.log };
-    delete r.env.CHECK_FULL; delete r.env.CHECK_TIER; delete r.env.FULL_CHECK_EACH_PR; delete r.env.CHECK_LINUX_LANE;  // the outer run's tier must not reach the copy
+    delete r.env.CHECK_FULL; delete r.env.CHECK_TIER; delete r.env.FULL_CHECK_EACH_PR; delete r.env.CHECK_LINUX_LANE; delete r.env.CHECK_ONLY;  // the outer run (--only too)'s tier must not reach the copy
     for (const k of ["HDM_LINUX_HOST", "HDM_WINDOWS_HOST", "CHECK_TIER", "CHECK_FULL", "HDM_INSTALL_UNCHECKED"]) delete r.env[k];
     r.refs = () => git("-C", r.repo, "ls-remote", "origin", "refs/checks/*").stdout.trim();
     r.tree = () => git("-C", r.repo, "rev-parse", "HEAD^{tree}").stdout.trim();
@@ -88,16 +88,17 @@ function check(r, env = {}) {
     return { status: run.status, out: run.stdout + run.stderr, calls, on };
 }
 
-test("pr tier (the default): the Mac in full; Linux and Windows build, unit-test and lint, no window tests", () => {
+test("pr tier (the default): the Mac in full; Linux and Windows are left to GitHub Actions (trial T24)", () => {
     const r = repo();
     try {
         const c = check(r);
         assert.equal(c.status, 0, c.out);
         assert.match(c.out, /^tier: pr \(/);
-        for (const m of ["linux-vm", "windows"]) {
-            assert.match(c.on(m), /cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins --test logic 2>&1 && cargo test -p hdm-app --doc 2>&1 && cargo clippy --workspace --all-targets 2>&1/, m);
-            assert.doesNotMatch(c.on(m), /--test about|--test common/, m);
+        for (const m of ["linux", "windows"]) {
+            assert.match(c.out, new RegExp(`^${m}: skipped \\(pr tier: GitHub Actions' build\\.yml checks it\\)$`, "m"), m);
         }
+        assert.deepEqual(c.calls.filter((x) => x.startsWith("worker")), [], "no worker runs in the pr tier");
+        assert.ok(!c.calls.some((x) => /^slot (linux|windows)/.test(x)), c.calls.join(", "));
         assert.ok(c.calls.includes("mac build") && c.calls.includes("mac test") && c.calls.includes("gitleaks"), c.calls.join(", "));
         assert.match(c.out, /^mac: passed/m);
         assert.equal(r.refs(), "", "a pr pass records no full check");
