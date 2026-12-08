@@ -1,7 +1,7 @@
 # Third-party code built into Herb's Download Manager
 
 The app is MIT-licensed ([LICENSE](LICENSE)). Some of what is built into it comes under licences of its own. This file
-covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the Inter font the Linux
+covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the torrent engine (§19), the Inter font the Linux
 and Windows apps draw their windows with, and the fonts egui builds into the Mac, Linux and Windows apps.
 
 ## Fraunhofer FDK AAC (AAC decoder)
@@ -119,6 +119,14 @@ amm-info@iis.fraunhofer.de
   (github.com/dunkelherzmann/herbs-download-manager), with the exact versions of both crates in `Cargo.lock`. To use a
   changed LAME, change or replace those crates' source and build the app again (`cargo build`; the README says how
   for each system), and the app links your LAME instead.
+
+## librqbit (torrents)
+
+- **What:** [librqbit](https://github.com/ikatson/rqbit) 9.1.0 by Igor Katson and its crates (librqbit-core,
+  -bencode, -buffers, -clone-to-owned, -dht, -dualstack-sockets, -lsd, -peer-protocol, -sha1-wrapper,
+  -tracker-comms, -upnp, -utp), the torrent engine (SPECIFICATION.md §19).
+- **Licence:** Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Its source is unchanged and published
+  on crates.io and GitHub; it carries no NOTICE file.
 
 ## Symphonia (sound decoder)
 

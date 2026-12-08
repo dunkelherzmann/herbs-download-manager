@@ -211,11 +211,14 @@ pub struct Peer {
     pub up: u64,
 }
 
+/// A peer of a torrent: the torrent's id in the engine and the peer's address.
+type PeerKey = (usize, String);
+
 /// The torrent engine: one librqbit session for the whole app, on the core's tokio runtime.
 pub struct Engine {
     session: Arc<Session>,
     /// Each peer's counters at the last look, for its speeds.
-    samples: Mutex<HashMap<(usize, String), (Instant, u64, u64)>>,
+    samples: Mutex<HashMap<PeerKey, (Instant, u64, u64)>>,
 }
 
 impl Engine {

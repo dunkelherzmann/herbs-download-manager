@@ -868,6 +868,39 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   (`ContentProtection`) are refused; live DASH (`type="dynamic"`) isn't recorded yet. A manifest from a page is
   kept as `manifests/<sha256>.mpd` in the data folder and downloaded from there.
 
+## 19. Torrents
+
+The core's torrent engine, built on librqbit 9.1.0 (`core/src/torrent`, `docs/torrents-and-archives.md`). The windows
+that use it come with their own pieces of the work: `design/desktop/mdm-features/spec-proposal.md` §19 has their text
+until then.
+
+- **Adding.** A `magnet:` link or a `.torrent` file. A magnet link first gets the torrent's details from peers, up to
+  60 seconds ("No peer sent the torrent's details: try again later"); the peers it names itself (`x.pe`) are asked
+  first. The details are the torrent's name, info hash, files (padding files left out), size, pieces and trackers. Its
+  files show as a tree, folders first, each folder with the size of what's in it, and under it "12 of 14 files ·
+  3.8 GB" for the files chosen. A torrent with folders or several files gets a folder named after it.
+- **Choosing files.** Only the files chosen are written, also when chosen or unchosen while it runs. A piece shared by
+  a chosen file and one not chosen keeps the other file's part in the hidden `.hdparts` folder in the torrent's
+  folder, and that part moves into place when its file is chosen later. Progress and size count the chosen files only.
+- **Progress:** bytes and pieces it has, ↓ and ↑ speeds, the peers connected and how many sent something
+  ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"), and per peer its address, client and speeds.
+- **Checking.** Every piece is checked against the torrent's hash as it arrives. A torrent added again (after a
+  restart) checks the pieces already in its files and carries on from them.
+- **Sharing.** S25 (After a torrent finishes): Share until ratio 1.0 (the default: it stops once it has sent as much
+  as the size of its chosen files), Stop at once, or Share until stopped. S26: the upload speed limit (off by default).
+  S5 holds for torrents' downloading. S25, S26 and the listening port are kept in `settings.json` under `torrents`.
+- **Network.** DHT, peer exchange, local peer discovery, and HTTP and UDP trackers; TCP only (uTP is off). The
+  listening port is chosen at random (49152 to 65535) the first time and kept, and opened on the router with UPnP when
+  the router allows it. A SOCKS proxy carries outgoing peer connections and HTTP(S) trackers; UDP trackers, the DHT and
+  peers that reach out come in directly. An HTTP proxy carries the trackers only. Trackers' names are looked up by the
+  system (secure DNS can't be handed to librqbit), or by the proxy with `socks5h://`. Peers that take only encrypted
+  connections can't be reached yet. Neither how much of the torrent each peer has nor each tracker's status is
+  available from librqbit: the trackers are listed by address.
+- **Failures** name the cause: "The torrent file is damaged", and the disk's free space ("Not enough space in …"),
+  checked before it starts against what's left to download.
+- **Android:** HTTPS trackers fail until librqbit's fix for Android's certificate check (its #722) is in; DHT, UDP
+  and HTTP trackers work.
+
 # Part II: Desktop only (Mac, Linux, Windows)
 
 The desktop app's window, toolbar and icons follow AB Download Manager's layout; its menus are in one Main Menu (☰),

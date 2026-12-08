@@ -158,7 +158,7 @@ async fn a_restart_resumes_from_the_pieces_on_the_disk() {
     let torrent = engine.add(&details, &into, &all(&details), true).await.unwrap();
     wait_for(&engine, &torrent, "the check of what's on the disk", |s| s.state != State::Checking).await;
     let kept = engine.status(&torrent).have;
-    assert!(kept >= 160_000 && kept < 505_000, "kept {kept} bytes");
+    assert!((160_000..505_000).contains(&kept), "kept {kept} bytes");
     engine.stop().await;
     seed.stop().await;
 }
