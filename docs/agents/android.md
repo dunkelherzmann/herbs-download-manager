@@ -27,10 +27,20 @@
   `tests/guard/emulator-stop.test.mjs`). The emulator keeps the DNS of
   the network it booted on: when internet tests fail with "didn't load: at about:blank", compare netsimd's
   `--host-dns` with `scutil --dns`, and after the Mac changes networks restart it while holding the emulator lock.
-- **Which device** (2026-12-08): the scripts use only the test emulator (env.sh's `HDM_AVD`), whatever else adb lists:
-  Herbert's Pixel may be plugged into the Mac. `HDM_DEVICE=phone` (the one phone attached) or `HDM_DEVICE=SERIAL`
-  picks a phone instead, and `test-app.sh` then starts no emulator. A script calls `hdm_device` before it uses the
-  device: with none it stops, saying why (`tests/guard/android-device.test.mjs`).
+- **The phone lane** (trial T22, 2026-12-08): Herbert's Pixel 10 (Android 17, arm64) on the Mac's USB is the
+  default test device, and the Mac's emulator `hdm-test` is the fallback. `test-app.sh`, `test-core.sh` and `shots.sh`
+  wait in slot.py's `android-any` (`android/scripts/slot-lane.sh`): the phone slot first, and the emulator slot when the
+  phone is busy, off USB or hot (slot.py's `phone` command shows its state; its serial is in agent-queue's `phone.json`,
+  never in this repo). slot.py sets `SLOT_LANE` and `ANDROID_SERIAL` for the lane it gives. `HDM_DEVICE=emulator` or
+  `HDM_DEVICE=phone` asks for one lane. It's a test phone (Herbert, 2026-12-08): runs reinstall HDM there and wipe its
+  data. He set it up for the tests: animations off, no screen lock, stay awake on power, charging limited to 80%
+  (`settings get secure charge_optimization_mode` is 1, and `dumpsys battery` says `Charging policy: 2`). Change
+  nothing else on it, and keep it on USB (Wi-Fi adb drops after reboots and network changes).
+- **Which device** (2026-12-08): outside the phone slot the scripts use only the test emulator (env.sh's `HDM_AVD`),
+  whatever else adb lists. `HDM_DEVICE=phone` (the one phone attached) or `HDM_DEVICE=SERIAL` picks a phone instead,
+  and the run then starts no emulator (`hdm_on_phone`). A script calls `hdm_device` before it uses the device: with
+  none it stops, saying why (`tests/guard/android-device.test.mjs`). A test-app run on the phone has a lock of its own
+  (`hdm-test-phone.lock`), so the phone and the emulator can each run one at a time.
 - **Core tests on Android**: `android/scripts/test-core.sh` builds `hd-core`'s tests for arm64, copies them and their
   sample files to `/data/local/tmp/hdm`, runs every one and exits 1 if any failed. Tests find their sample files
   through `hd_core::test_crate_dir()` (`HD_CORE_DIR` on the device): never `env!("CARGO_MANIFEST_DIR")` in a test.
