@@ -168,7 +168,7 @@ fun MainScreen(ui: Ui) {
         titleColor = if (selecting) selectionColor() else bandColor(),
         titleStart = if (selecting) { { TitleClose(t("main.leaveSelection"), t("main.leaveSelectionTip")) { ui.selection.clear() } } } else null,
         // Selecting while searching: the selection's title row stands over the field, whose words still pick the list.
-        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch, focusSearch) { focusSearch = false } } } else null,
+        topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch, focusSearch, onFocused = { focusSearch = false }) } } else null,
         titleEnd = {
             if (!selecting) {
                 TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
@@ -271,23 +271,27 @@ private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
 fun fieldButtonHeight(): androidx.compose.ui.unit.Dp = with(LocalDensity.current) { maxOf(40.dp, 20.sp.toDp() + 12.dp) }
 
 /**
- * Downloads' title row turned into the search field [32] (`search.png`): ← closes the search, the field takes the
- * rest, with ✕ once something is typed. It has the keyboard as it opens.
+ * A title row turned into the search field [32] (`search.png`, History's `history.png`): ← closes the search, the field
+ * takes the rest, with ✕ once something is typed. It has the keyboard as it opens. Downloads' words unless given.
  */
 @Composable
-private fun SearchRow(text: String, onText: (String) -> Unit, onClose: () -> Unit, focusNow: Boolean, onFocused: () -> Unit) {
+fun SearchRow(
+    text: String, onText: (String) -> Unit, onClose: () -> Unit, focusNow: Boolean, onFocused: () -> Unit,
+    hint: String = t("main.searchDownloads"), closeLabel: String = t("main.closeSearch"), closeTip: String = t("main.closeSearchTip"),
+    clearLabel: String = t("main.clearSearch"), clearTip: String = t("main.clearSearchTip"),
+) {
     val focus = remember { FocusRequester() }
     Surface(color = bandColor()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 52.dp).padding(start = 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("main.closeSearch"), t("main.closeSearchTip"), modifier = Modifier.testTag("close-search"), onClick = onClose)
+            TipButton(Icons.AutoMirrored.Outlined.ArrowBack, closeLabel, closeTip, modifier = Modifier.testTag("close-search"), onClick = onClose)
             // 8 dp from ← and from the edge, as every search field (layout.md's sizes).
             Spacer(Modifier.width(4.dp))
             FieldPill(
-                text, onText, t("main.searchDownloads"), icon = null,
-                clearLabel = t("main.clearSearch"), clearTip = t("main.clearSearchTip"),
+                text, onText, hint, icon = null,
+                clearLabel = clearLabel, clearTip = clearTip,
                 modifier = Modifier.weight(1f).testTag("search"),
                 fieldModifier = Modifier.focusRequester(focus),
             )
