@@ -31,17 +31,25 @@ class ScheduleAlarmTest : Base() {
     private fun shell(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation
         .executeShellCommand(command).use { ParcelFileDescriptor.AutoCloseInputStream(it).readBytes().decodeToString() }
 
+    /**
+     * The line of our alarm's tag among the alarms waiting ("tag=*walarm*:…" on a line of its own, its type on the next):
+     * the list also keeps a history ("Snapshot: type=RTC_WAKEUP tag=…") of alarms already gone.
+     */
+    private fun liveTag(lines: List<String>) = lines.indices.firstOrNull { i ->
+        lines[i].trim() == "tag=*walarm*:${ScheduleAlarms.FIRE}" && lines.getOrNull(i + 1)?.trim()?.startsWith("type=") == true
+    } ?: -1
+
     /** Our alarm in Android's list: the line after its tag ("type=RTC_WAKEUP origWhen=… window=0 …"), or null. */
     private fun alarmLine(): String? {
         val lines = shell("dumpsys alarm").lines()
-        val i = lines.indexOfFirst { it.contains("*walarm*:${ScheduleAlarms.FIRE}") }
+        val i = liveTag(lines)
         return if (i < 0) null else lines.getOrNull(i + 1)
     }
 
     /** When our alarm goes off (ms since 1970), from the line before its tag ("Alarm{… type 0 origWhen 1765… …}"). */
     private fun alarmAt(): Long? {
         val lines = shell("dumpsys alarm").lines()
-        val i = lines.indexOfFirst { it.contains("*walarm*:${ScheduleAlarms.FIRE}") }
+        val i = liveTag(lines)
         return if (i < 1) null else Regex("""origWhen (\d+)""").find(lines[i - 1])?.groupValues?.get(1)?.toLong()
     }
 
