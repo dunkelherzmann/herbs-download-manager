@@ -1,2 +1,0 @@
-- [x] 2026-12-07 (Mac, *asked by the Overlord*: bring impeccable's Android checks into the agent notes): **Android proof pictures in night mode and at font scale 1.3.** `docs/agents/android.md` says to read both phone settings first, set them only while holding the emulator, restore them after, say whether the emulator or a phone made each picture, and check contrast, 48 dp touch targets, sp type, error wording and steady busy states against design.md conventions 15 to 17.
-  - [x] Android

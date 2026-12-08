@@ -1,2 +1,0 @@
-- [x] **Android: an exact-time scheduler.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (a start time kept with an exact alarm). Board piece MB15: the start and stop times set an exact alarm (inexact without Alarms & reminders), set again after a restart, an update, a clock change and when it's allowed; Spec Part III §11.1. Settings ▸ Scheduler's "Start on time: not allowed" row is MB17's.
-  - [x] Android

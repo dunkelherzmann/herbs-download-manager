@@ -1,2 +1,0 @@
-- [x] 2026-12-08 (Mac): **Nothing could run check.sh's Linux check on the real Linux worker.** *Found in use* (proving #304, whose Linux proof went to linux-vm). Since #296 the default `HDM_LINUX_HOST=linux` takes the pooled lane, so the worker was never certain. `scripts/check.sh --linux-lane linux` (or `CHECK_LINUX_LANE=linux`) now pins it to the worker and its `linux` slot, `--linux-lane linux-vm` to the VM; the default pool is unchanged (`tests/release/check-down.test.mjs`).
-  - [x] Mac

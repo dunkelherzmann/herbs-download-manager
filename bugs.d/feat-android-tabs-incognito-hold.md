@@ -1,4 +1,0 @@
-- [x] **Android: a hold on the tab button right after New Tab did nothing** (*found* 2026-12-06, in this PR's relaunch test: a new tab's address field asks for the focus a few times until the keyboard shows; a request during the hold took the button row, which goes while typing, from under the finger). Fixed in #177: a touch on the tab stops those requests.
-  - [x] Android
-- [x] **Android: Tabs' Trash, Favorites and History rows have no second line** (*found* 2026-12-06, the Designer on #177's pictures, low; from main, not this PR): layout.md gives every Tabs row a line under its name (Trash's count, and so on), but `TabsScreen.kt` gives these three "". Moot since the pushed-screens change (enhancements.d/feat-android-pushed-screens.md): Tabs lists pages only, and those three open as screens over the homes (`TabsScreen.kt`, `describe`).
-  - [x] Android

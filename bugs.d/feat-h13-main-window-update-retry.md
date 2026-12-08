@@ -1,6 +1,0 @@
-- [ ] **A ☰ menu item's hover text can spread over the open menu** (*found in testing* 2026-12-08 by the Designer, on #269). In `main_menu_help_check_*` the hover of ☰ ▸ Help ▸ Check for Updates… covers the ☰ menu's About and Hide rows, and on Linux Quit's label (only "Ctrl+Q" shows). `design/desktop/pelican-features/main-update.png` wraps it to the Help submenu's width. It's the tooltip every ☰ item shares, so the fix goes to all of them: wrap each item's hover to the width of its own menu. Not fixed yet.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [x] **Linux: the self-update test failed again on the Linux worker** (*found in testing* 2026-12-08, check.sh at b6bfe58e on #269, which doesn't touch `app/src/update/replace.rs`). `update::replace::tests::a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` failed in the pr tier's unit tests and passed on the re-run. It's the same flake as bugs.d/feat-extension-folder.md's "Text file busy" entry, now seen outside GitHub's runner as well. **Fixed** with it (#300).
-  - [x] Linux
