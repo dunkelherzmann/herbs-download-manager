@@ -349,6 +349,8 @@ struct Inner {
     limiter: Arc<Limiter>,
     /// Seconds added to the clock the scheduler reads, so tests can move time forward.
     clock_offset: std::sync::atomic::AtomicI64,
+    /// Held while `downloads.json` is written, so the list taken last is the one written last.
+    saving: Mutex<()>,
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
@@ -523,6 +525,7 @@ impl Manager {
                 vault: Arc::new(crate::vault::Vault::open(saved_sign_ins.then_some(dir))),
                 early: Mutex::new(Vec::new()),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
+                saving: Mutex::new(()),
             }),
             handle: runtime.handle().clone(),
             _runtime: Some(Arc::new(runtime)),
@@ -593,7 +596,10 @@ impl Manager {
     }
 
     /// Writes `downloads.json`, synced before it replaces the old one, which is kept as `downloads.json.bak`.
+    /// One save at a time: a download ending takes the list and writes it apart from the Delete that may come
+    /// between, and without the lock its older list, written last, brought the deleted download back.
     fn save(&self) {
+        let _saving = self.inner.saving.lock().unwrap_or_else(|e| e.into_inner());
         let entries: Vec<Entry> = self.inner.slots.lock().unwrap().iter().map(|s| s.entry.clone()).collect();
         let Ok(text) = serde_json::to_vec_pretty(&entries) else { return };
         let _ = crate::settings::write_kept(&self.inner.dir, "downloads.json", &text, true);
