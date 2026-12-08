@@ -1534,7 +1534,7 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 - **Damaged data is said once** (Part I §10), as on the desktop: a message over Downloads names the file kept and
   whether the last good copy came back; OK puts it away.
 - **Trash and Delete are two commands:** Move to Trash puts the downloads' files in the app's own Trash (☰ ▸ Trash,
-  with Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
+  with Select all and Deselect all, Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
   the files for good or remove from the list only. Android's own trash isn't used.
 - **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
   wake lock and a Wi-Fi lock from the first running download to the last. Quit Herb's DM (☰) stops the service, asking
