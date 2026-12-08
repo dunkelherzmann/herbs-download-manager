@@ -31,7 +31,7 @@ class SignInsTest : Base() {
         .getOrElse { throw AssertionError("not finished: ${status(id)}; on screen: ${onScreen()}", it) }
     private val pageUrl get() = "$L/browse/page.html"
     /** The login box's heading; the row's error ("The server asks for…") must not match it. */
-    private val asks get() = "${android.net.Uri.parse(L).host} asks for a user name and password"
+    private val asks get() = "${android.net.Uri.parse(L).host} asks for a username and password"
 
     /** Every file the app keeps, as text: none may hold a password or a cookie in the clear. */
     private fun kept(): String = model.dataDir.walkTopDown().filter { it.isFile }.joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }

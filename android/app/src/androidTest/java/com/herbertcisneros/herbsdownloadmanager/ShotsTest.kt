@@ -1009,6 +1009,29 @@ class ShotsTest : Base() {
             rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
             model.core.remove(listOf(login), true)
             model.refresh()
+            // The box's longest text: two downloads waiting on one server ("and 1 more from this site"), refused
+            // before (herb is still this session's login). The list is held until both have failed, so one reading
+            // shows both.
+            fun addLogin(q: String) = model.core.add("$L/login.bin?$q", emptyList(), dl.path, "TEST login $q.bin", null, 4u, false, null, false, false).id
+            val two = listOf(addLogin("a"), addLogin("b"))
+            model.holdList = true
+            try {
+                model.core.resume(two)
+                waitUntil(60) { model.core.rows().count { it.id in two && it.needsLogin != null } == 2 }
+            } finally {
+                model.holdList = false
+            }
+            waitFor("1 more from this site", 30)
+            shot("large-login-more")
+            rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+            model.core.remove(two, true)
+            model.refresh()
+            // The one-time note after an update from a version that saved site logins.
+            java.io.File(model.dataDir, "sign-ins.json").writeText("""{"protection":{"kind":"plain"},"sites":[]}""")
+            model = com.herbertcisneros.herbsdownloadmanager.AppModel.reset(ctx, model.dataDir, dl)
+            restartApp()
+            waitFor("no longer saves passwords", 30)
+            shot("large-note-passwords")
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
             rule.onNodeWithText("Search engine").performScrollTo().performClick()
             shot("large-settings-browser-engine")

@@ -554,13 +554,13 @@ Copilot, sign-in, rewards and news feed are left out.
   - **Alert and confirm boxes** [78]: "SITE asks" (or "says"), the page's text, **Don't let this page ask again** (after
     a page's second box), and **OK** · **Cancel** (filled, the default) for a confirm; **OK** alone for an alert.
   - **Sign-in box** (a site's HTTP sign-in) [79]: "Sign in to SITE", Username, Password (with the eye), **Cancel** ·
-    **Sign In**. Both fields are marked for Android's autofill, so the phone's password manager fills and saves them;
+    **Sign in**. Both fields are marked for Android's autofill, so the phone's password manager fills and saves them;
     the app keeps nothing.
-  - **A server's login for a download** [28] (spec §9.1, Part III): over any screen, "HOST asks for a user name and
+  - **A server's login for a download** [28] (spec §9.1, Part III): over any screen, "HOST asks for a username and
     password", "Sign in to download “NAME”. The app keeps this sign-in until it quits and never saves it." (or "… and
     N more from this site"), **Username**, **Password** (autofill as above), **Cancel** · **Sign in** (filled). Refused,
-    it asks again with the user name filled in and "That user name and password weren't accepted. Sign in again."
-    Cancel leaves the download failed.
+    it asks again with the username filled in, both fields in the error colour and "That username and password
+    weren't accepted. Sign in again." under Password. Cancel leaves the download failed.
   - **Choose file** [80]: Android's own sheet (Files, Photos, Camera, as the page asks). The page gets only the picked file.
   - **Full screen** [81]: a page's video fills the phone, the bars and status bar hidden; it turns sideways with the
     phone; a note "Back leaves full screen" for a moment; Back leaves.

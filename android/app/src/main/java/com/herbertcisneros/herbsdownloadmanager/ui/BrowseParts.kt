@@ -464,16 +464,17 @@ private fun AuthAsk(p: PagePrompt, host: String, q: PromptDelegate.AuthPrompt) {
 
 /** A user name field the phone's password manager fills (Android's autofill). */
 @Composable
-fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier) =
-    OutlinedTextField(value, onValue, label = { Text(t("browse.prompt.userName")) }, singleLine = true,
+fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, isError: Boolean = false) =
+    OutlinedTextField(value, onValue, label = { Text(t("browse.prompt.userName")) }, singleLine = true, isError = isError,
         modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Username })
 
 /** A password field with the eye that shows what's typed, which the phone's password manager fills. */
 @Composable
-fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
         value, onValue, label = { Text(label) }, singleLine = true,
+        isError = error != null, supportingText = error?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Password },
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {

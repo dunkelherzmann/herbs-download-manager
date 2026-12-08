@@ -254,13 +254,23 @@ fun TopAlertDialog(
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box(Modifier.weight(1f, fill = false)) { text() } }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        if (startButton != null) {
-                            startButton()
-                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        }
+                    if (startButton != null) Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        startButton()
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         dismissButton?.invoke()
                         confirmButton()
+                    } else {
+                        // Buttons that don't fit side by side go on two lines (Material's dialog), never a label
+                        // broken inside a word (a long Spanish label at large text on a narrow phone).
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(
+                            Modifier.fillMaxWidth().padding(top = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
                     }
                 }
             }

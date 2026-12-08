@@ -1007,9 +1007,9 @@
   "extension.ask.formatsLabel": "Download this video as, or hide Herb's Download Manager's button here",
   "settings.noneYet": "none yet",
   "settings.group.servers": "Servers",
-  "login.heading": "{host} asks for a user name and password",
+  "login.heading": "{host} asks for a username and password",
   "login.body": "Sign in to download “{name}”. The app keeps this sign-in until it quits and never saves it.",
   "login.bodyMore": "Sign in to download “{name}” and {more} more from this site. The app keeps this sign-in until it quits and never saves it.",
-  "login.again": "That user name and password weren't accepted. Sign in again.",
+  "login.again": "That username and password weren't accepted. Sign in again.",
   "signIns.gone": "Herb's DM no longer saves passwords: your phone's password manager keeps them. Cookies from saved site logins were kept for downloads."
 }

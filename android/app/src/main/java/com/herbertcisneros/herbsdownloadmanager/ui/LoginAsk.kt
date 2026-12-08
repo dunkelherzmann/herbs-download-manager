@@ -2,6 +2,8 @@ package com.herbertcisneros.herbsdownloadmanager.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,15 +96,16 @@ private fun LoginBox(login: Login, onCancel: () -> Unit, signIn: (String, String
         onDismissRequest = onCancel,
         title = { Text(t("login.heading", "host" to login.host)) },
         text = {
-            Column {
-                val body = when {
-                    login.refused != null -> t("login.again")
-                    login.more == 0 -> t("login.body", "name" to login.name)
-                    else -> t("login.bodyMore", "name" to login.name, "more" to login.more)
-                }
+            // Scrolls rather than squeezing the fields away when a long heading at large text leaves little room.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val body = if (login.more == 0) t("login.body", "name" to login.name)
+                    else t("login.bodyMore", "name" to login.name, "more" to login.more)
                 Text(body, Modifier.padding(bottom = 8.dp))
-                UserNameField(user, { user = it })
-                PasswordField(password, { password = it }, t("browse.prompt.password"), Modifier.padding(top = 8.dp))
+                // Refused: the fields show it, in the error colour, as Material shows a failed sign-in.
+                val refused = login.refused != null
+                UserNameField(user, { user = it }, isError = refused)
+                PasswordField(password, { password = it }, t("browse.prompt.password"), Modifier.padding(top = 8.dp),
+                    error = if (refused) t("login.again") else null)
             }
         },
         // Cancel · Sign in, Cancel on the left (safe defaults).
