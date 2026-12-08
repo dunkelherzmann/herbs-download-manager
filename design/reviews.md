@@ -96,3 +96,4 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-07 · misterdownloadmanager features: takeover rules, downloads pop-up, torrents, unpacking, secure DNS, Android Open with and exact alarms (design/desktop/mdm-features, design/android/mdm-features) · Designer PASS, 0 high · round 2 · @ bc7ced4e · lows fixed in aca32df6: '14 peers' in the cell (Connections at 84, window 1265), Photos.zip in the list, the phone's Options tab drawn
 - 2026-12-07 · MDM feature mockups (design/*/mdm-features) · Overlord APPROVED · @ 1bb73dc0+changes
 - 2026-12-08 · TabsScreen.kt BrowseScreen.kt SettingsScreen.kt Gecko.kt (H21 pictures) · Designer FAIL, 1 high · @ 455957da
+- 2026-12-08 · TabsScreen.kt BrowseScreen.kt SettingsScreen.kt Gecko.kt (H21 pictures, round 2) · Designer PASS, 0 high · @ 12d7e328
