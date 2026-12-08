@@ -168,6 +168,23 @@ test("--linux-lane linux with the worker down: skipped and owed, not moved to th
     assert.deepEqual(r.calls.sort(), [`owe linux ${r.repo}`, "worker windows"].sort());
 });
 
+// The pr tier runs no Linux or Windows check (GitHub Actions does): asking it for one refuses, not a green run that
+// tested nothing (Reviewer, PR 313).
+for (const [how, opts] of [["--linux-lane linux", { args: ["--linux-lane", "linux"] }], ["CHECK_LINUX_LANE=linux", { lane: "linux" }],
+    ["--only linux", { args: ["--only", "linux"] }], ["--only mac,windows", { args: ["--only", "mac,windows"] }]]) {
+    test(`pr tier with ${how}: refused with the tiers that run it`, () => {
+        const r = check({ tier: "pr", ...opts });
+        assert.equal(r.status, 2, r.out);
+        assert.match(r.out, /the pr tier runs no Linux or Windows check .*CHECK_TIER=gui or CHECK_FULL=1/);
+        assert.deepEqual(r.calls, []);
+    });
+}
+
+test("pr tier with --only mac: runs as asked", () => {
+    const r = check({ tier: "pr", args: ["--only", "mac"] });
+    assert.doesNotMatch(r.out, /the pr tier runs no Linux/);
+});
+
 test("--linux-lane with another name, or beside a hosts.env naming another machine, stops with a message", () => {
     let r = check({ args: ["--linux-lane", "otherbox"] });
     assert.equal(r.status, 2, r.out);

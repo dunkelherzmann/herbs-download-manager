@@ -96,6 +96,12 @@ case "$TIER" in
     full) echo "tier: full (every test on every machine)" ;;
     *) echo "check.sh: CHECK_TIER is pr, gui or full, not \"$TIER\"" >&2; exit 2 ;;
 esac
+# The pr tier runs no Linux or Windows check (GitHub Actions does, trial T24): a run asked for one (--linux-lane, or
+# --only naming linux or windows) refuses, rather than print "skipped" and pass having tested nothing (PR 313's review).
+if [ "$TIER" = pr ] && { [ -n "$LINUX_LANE" ] || case ",$ONLY," in *,linux,*|*,windows,*) true ;; *) false ;; esac; }; then
+    echo "check.sh: the pr tier runs no Linux or Windows check (GitHub Actions does): run it with CHECK_TIER=gui or CHECK_FULL=1" >&2
+    exit 2
+fi
 mkdir -p "$LOGS"
 rm -f "$LOGS"/*.status "$LOGS"/*.reused
 

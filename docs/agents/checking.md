@@ -22,7 +22,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
   `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
   linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
-  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. To prove a change on one lane, pin it: `scripts/check.sh --linux-lane linux` (the real worker) or `--linux-lane linux-vm` (or `CHECK_LINUX_LANE`, which `check-log.py run` passes on); it takes that lane's slot only, and a down lane is skipped and owed, not moved. In the VM the picture tests draw
+  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. To prove a change on one lane, pin it in the gui or full tier: `CHECK_TIER=gui scripts/check.sh --linux-lane linux` (the real worker) or `--linux-lane linux-vm` (or `CHECK_LINUX_LANE`, which `check-log.py run` passes on); it takes that lane's slot only, and a down lane is skipped and owed, not moved. The pr tier refuses `--linux-lane`, and `--only` naming linux or windows, since it runs neither. In the VM the picture tests draw
   on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
   tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   check.sh runs in tiers (trial T6, 2026-12-07; `CHECK_TIER`, printed on its first line):
