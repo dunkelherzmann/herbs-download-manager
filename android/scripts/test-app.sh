@@ -68,6 +68,10 @@ if [ -n "$refused" ]; then
 fi
 python3 - build/outputs/androidTest-results/connected <<'PY' || { [ $status = 0 ] && status=1; }
 import sys, glob, xml.etree.ElementTree as ET
+# Windows' Python writes a pipe in cp1252, which has no ☰: a failure naming the menu crashed this summary, and the run
+# came back with no reason (H23, 2026-12-08). Its output is UTF-8 everywhere.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 tests = fails = 0
 for f in glob.glob(sys.argv[1] + "/**/*.xml", recursive=True):
     for case in ET.parse(f).getroot().iter("testcase"):

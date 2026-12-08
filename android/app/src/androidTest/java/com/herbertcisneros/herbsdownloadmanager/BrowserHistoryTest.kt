@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -118,8 +119,10 @@ class BrowserHistoryTest : Base() {
         waitFor("1 of 3 pages holds “bunny”")
         assertFalse(rule.exists("Blender"))
         rule.onNodeWithContentDescription("Clear search").performClick()
-        waitFor("Clear history…")
+        waitFor("Blender")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithTag("close-search").performClick()
+        waitFor("Clear history…")
 
         // ✕ takes one out at once, with Undo.
         rule.onNodeWithContentDescription("Remove $bunnyTitle from history").performClick()
@@ -179,9 +182,47 @@ class BrowserHistoryTest : Base() {
         waitFor("No pages yet")
         assertNull("a cleared last page isn't reopened", Browser.lastPage(ctx))
         rule.onNodeWithText("Pages you visit show here, newest first. Incognito pages don't.").assertExists()
-        // Nothing to search: the field is dimmed.
-        assertTrue(rule.onAllNodes(hasAnyAncestor(hasTestTag("search")) and androidx.compose.ui.test.isNotEnabled()).fetchSemanticsNodes().isNotEmpty())
+        // Nothing to search: 🔍 is dimmed, and so is Clear history….
+        rule.onNodeWithTag("search-button").assertIsNotEnabled()
+        rule.onNode(hasText("Clear history…") and hasClickAction()).assertIsNotEnabled()
         waitUntil { Places(model.dataDir).history.value.isEmpty() }
+    }
+
+    /** 🔍 in History's top app bar opens Search history there (history.png), the keyboard up; Clear history… goes while
+     *  searching; ← or Back closes it and shows every page again, still in History. Needs no page loaded. */
+    @Test fun historysSearchOpensInItsTopBarAndBackClosesIt() {
+        places.visit(bunny, "Big Buck Bunny - Wikipedia")
+        places.visit(blender, "Blender (software) - Wikipedia")
+        rule.runOnUiThread { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.History) }
+        waitFor("2 pages")
+        rule.onNodeWithText("Clear history…").assertExists()
+        assertFalse("no field before 🔍", shown(androidx.compose.ui.test.hasSetTextAction()))
+
+        rule.onNodeWithContentDescription("Search history").performClick()
+        rule.searchField().assertIsFocused()
+        assertFalse("the title row gave way to the field", rule.exists("2 pages"))
+        rule.searchField().performTextInput("bunny")
+        waitFor("1 of 2 pages holds “bunny”")
+        assertFalse(rule.exists("Blender"))
+        assertFalse("Clear history… is out of the way while searching", rule.exists("Clear history…"))
+
+        // Back (the keyboard put away first) closes the search, not History.
+        Espresso.closeSoftKeyboard()
+        Espresso.pressBack()
+        waitFor("Blender (software) - Wikipedia")
+        waitFor("2 pages")
+        rule.onNodeWithText("Clear history…").assertExists()
+        assertFalse(shown(androidx.compose.ui.test.hasSetTextAction()))
+
+        // ← too, and the next 🔍 starts empty.
+        rule.onNodeWithContentDescription("Search history").performClick()
+        rule.searchField().performTextInput("blender")
+        waitFor("1 of 2 pages holds “blender”")
+        rule.onNodeWithContentDescription("Close search").performClick()
+        waitFor("Big Buck Bunny - Wikipedia")
+        rule.onNodeWithContentDescription("Search history").performClick()
+        waitFor("Big Buck Bunny - Wikipedia")
+        assertFalse(rule.exists("holds"))
     }
 
     @Test fun favoritesAreAddedRenamedAndRemovedWithUndoAndSurviveARestart() {
