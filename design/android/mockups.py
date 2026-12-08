@@ -3087,7 +3087,7 @@ def prompts(c):
     web_page(p, X, Y, dy=PAGE, title="Index of /private", sub="files.example.org", button_text="Sign in")
     edge_bar(p, X, Y, url="files.example.org", blocked=0, found=0)
     scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Sign in to files.example.org", ["The site asks for a user name", "and password."],
+    dx, ey, dw, _ = box(p, X, Y, "Sign in to files.example.org", ["The site asks for a username", "and password."],
                         extra=184, buttons=[("Cancel", "text"), ("Sign In", "filled")])
     field(p, dx + 20, ey + 20, dw - 40, "User name", "herbert")
     field(p, dx + 20, ey + 88, dw - 40, "Password", "••••••••", trailing="eye")
@@ -3378,7 +3378,7 @@ def settings_browser_more(c):
     plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Search engine", ["For words typed in the address field"],
-                   [("Google", "As now", True), ("DuckDuckGo", "", False), ("Bing", "", False),
+                   [("Google", "", True), ("DuckDuckGo", "", False), ("Bing", "", False),
                     ("Startpage", "", False), ("Ecosia", "", False), ("Wikipedia", "", False)], [("Cancel", "text")])
     p.badge(X + PW - 30, dy + 6, 87)
     gesture_bar(p, X, Y)

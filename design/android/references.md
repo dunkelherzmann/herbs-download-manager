@@ -157,7 +157,7 @@ keep their ideas; where they say where a control sits, rows 62–66 and 96 now d
 | 76 | "New tab opened" with Show | Firefox's snackbar "New tab opened" with Switch (F5) | **Take** as our note [53], "Show" in our words |
 | 77 | A page's drop-down list as a choice dialog; dates, times, colours by Android's pickers | Firefox's choice, date and colour prompts (F6) | **Take**; Android's own pickers instead of drawing ours |
 | 78 | Alert and confirm boxes, with "Don't let this page ask again" | Firefox's prompts, with "Prevent this page from creating additional dialogs" (F6) | **Take** in plain words; **Cancel** is the default (filled) on a confirm, his safe default |
-| 79 | A site's sign-in box: User name, Password, Remember in Sign-ins | Firefox's auth prompt (F6); spec §9.1's sign-in question for downloads | **Change:** the same store as the downloads' Sign-ins, so a site signed into in Browse downloads too |
+| 79 | A site's sign-in box: Username, Password, Remember in Sign-ins | Firefox's auth prompt (F6); spec §9.1's sign-in question for downloads | **Change:** the same store as the downloads' Sign-ins, so a site signed into in Browse downloads too |
 | 80 | Choose file: Android's own sheet | Firefox hands the page's file input to Android (F6) | **Take** |
 | 81 | Full-screen video, turning with the phone, Back leaves | Firefox and Edge play page video full screen (GeckoView's full-screen request) | **Take** |
 | 82 | "Open in Maps?" for a link to another app, Cancel the default | Firefox's app-links question "Open this link in APP app?" with Cancel and Open (F8) | **Take**; its "Always open links in apps" is **left** (one question, no setting) |

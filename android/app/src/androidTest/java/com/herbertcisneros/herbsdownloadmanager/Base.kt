@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasText
@@ -187,7 +188,13 @@ open class Base {
  *  over the bars. */
 fun SemanticsNodeInteractionsProvider.searchField(): SemanticsNodeInteraction {
     val button = androidx.compose.ui.test.hasTestTag("search-button")
-    if (onAllNodes(button).fetchSemanticsNodes().isNotEmpty()) onNode(button).performClick()
+    if (onAllNodes(button).fetchSemanticsNodes().isNotEmpty()) {
+        // 🔍 is dimmed while the list is empty: a list still loading (a new window) gets 10 s to come back.
+        val enabled = androidx.compose.ui.test.isEnabled()
+        val until = System.currentTimeMillis() + 10_000
+        while (onAllNodes(button and enabled).fetchSemanticsNodes().isEmpty() && System.currentTimeMillis() < until) Thread.sleep(100)
+        onNode(button).assertIsEnabled().performClick()
+    }
     return onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search")))
 }
 

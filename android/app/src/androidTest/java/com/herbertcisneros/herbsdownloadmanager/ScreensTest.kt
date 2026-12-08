@@ -345,12 +345,48 @@ class ScreensTest : Base() {
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Settings").performClick()
         rule.onNodeWithText("Site logins").performScrollTo().performClick()
-        rule.onNodeWithText("Administrator password").performClick()
-        rule.onNode(hasText("Current password") and hasSetTextAction()).performTextInput("correct horse")
+        // With a password the foot says Change password (settings-browser-more.png), as the form's own button.
         rule.onNodeWithText("Change password").performClick()
+        rule.onNode(hasText("Current password") and hasSetTextAction()).performTextInput("correct horse")
+        rule.onNode(hasText("Change password") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
         rule.onNodeWithText("Remove the Administrator password?").assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
         assertFalse(model.core.signInStore() == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.PLAIN)
+    }
+
+    /** browse-more.png: the first site login added creates the Administrator password, and the list carries its hint. */
+    @Test fun theFirstSiteLoginAddedAsksForTheAdministratorPassword() {
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Site logins").performScrollTo().performClick()
+        rule.onNodeWithText("Add").performClick()
+        rule.onNodeWithText("Protect saved passwords").assertIsDisplayed()
+        rule.onNode(hasText("Administrator password") and hasSetTextAction()).performTextInput("correct horse")
+        rule.onNode(hasText("Repeat it") and hasSetTextAction()).performTextInput("correct horse")
+        rule.onNodeWithText("Create").performClick()
+        assertTrue(model.core.signInStore() == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.UNLOCKED)
+        // Straight on to the login itself.
+        rule.onNodeWithText("Add site login").assertIsDisplayed()
+        rule.onNode(hasText("Site") and hasSetTextAction()).performTextInput("example.com")
+        rule.onNode(hasText("Username") and hasSetTextAction()).performTextInput("someone")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("example.com")
+        rule.onNodeWithText("Downloads from these sites use them", substring = true).assertIsDisplayed()
+        assertTrue(model.core.signIns().single().encrypted)
+    }
+
+    /** Or they are kept as plain text, chosen once: the next Add goes straight to the form. */
+    @Test fun theFirstSiteLoginCanBeKeptAsPlainText() {
+        rule.onNodeWithContentDescription("Main menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Site logins").performScrollTo().performClick()
+        rule.onNodeWithText("Add").performClick()
+        rule.onNodeWithText("Store as plain text instead").performClick()
+        assertTrue(model.core.signInStore() == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.PLAIN)
+        rule.onNodeWithText("Add site login").assertIsDisplayed()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Add").performClick()
+        rule.onNodeWithText("Add site login").assertIsDisplayed()
     }
 
     @Test fun aboutsHomeLinkIsTheDesktopRepository() {

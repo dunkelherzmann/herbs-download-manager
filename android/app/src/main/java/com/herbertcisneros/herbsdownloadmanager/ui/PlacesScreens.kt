@@ -288,9 +288,13 @@ private fun PlaceRow(url: String, name: String, line: String, onOpen: () -> Unit
 
 /** The site's small icon: its first letter on a tile. */
 @Composable
-private fun SiteLetter(url: String) {
+private fun SiteLetter(url: String) = LetterTile(Places.letterOf(url))
+
+/** A letter on a small tile: a site's sign where it has no icon (History, Favorites, Site logins). */
+@Composable
+internal fun LetterTile(letter: String) {
     Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-        Text(Places.letterOf(url), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+        Text(letter, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
              color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -53,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.herbertcisneros.herbsdownloadmanager.core.Settings
 import com.herbertcisneros.herbsdownloadmanager.core.WhenFileExists
@@ -222,7 +222,7 @@ fun SettingsScreen(ui: Ui) {
         val limits = hostLimitsText(model.core.hostLimits())
         Question(t("settings.serverLimits"), limits.detail.ifEmpty { limits.summary }, t("settings.forget"), onDismiss = { hosts = false }) { model.core.forgetHostLimits(); hosts = false }
     }
-    problem?.let { p -> Question(t("settings.cantSaveThere"), p, t("common.ok"), onDismiss = { problem = null }) { problem = null } }
+    problem?.let { p -> Notice(t("settings.cantSaveThere"), p) { problem = null } }
 }
 
 private fun dayNames() = listOf(
@@ -272,6 +272,7 @@ fun SignInsScreen(ui: Ui) {
     var password by remember { mutableStateOf(false) }
     var unlock by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<String?>(null) }
+    var protect by remember { mutableStateOf(false) }
     val locked = store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.LOCKED
     val hasPassword = locked || store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.UNLOCKED
     val subtitle = when {
@@ -281,10 +282,14 @@ fun SignInsScreen(ui: Ui) {
     }
     TabScaffold(ui, t("settings.signIns"), subtitle, foot = {
         CommandRow {
-            Command(Icons.Outlined.PersonAdd, t("settings.add"), !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
+            // The first login added asks how to keep them (browse-more.png): never a web page's password.
+            Command(Icons.Outlined.PersonAdd, t("settings.add"), !locked) {
+                if (store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.NOT_CHOSEN) protect = true
+                else edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "")
+            }
             if (locked) Command(Icons.Outlined.LockOpen, t("settings.unlock")) { unlock = true }
             else Command(Icons.Outlined.Lock, t("settings.lock"), hasPassword) { core.lockSignIns(); version++ }
-            Command(Icons.Outlined.Key, t("settings.adminPassword")) { password = true }
+            Command(Icons.Outlined.Key, if (hasPassword) t("settings.changeAdmin.action") else t("settings.createAdmin.action")) { password = true }
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -299,6 +304,7 @@ fun SignInsScreen(ui: Ui) {
                 if (locked) item { Secondary(t("settings.signInsLocked"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
                 items(rows, key = { it.site }) { r ->
                     ListItem(
+                        leadingContent = { LetterTile(r.site.take(1).uppercase()) },
                         // At the largest text on a narrow phone the site's name breaks only after its dots and
                         // dashes ("example.co" / "m" before), and the line under it between its parts, the "·" kept
                         // with the part after it ("someone · for" / "downloads ·" before; the Designer on #147).
@@ -308,26 +314,34 @@ fun SignInsScreen(ui: Ui) {
                             // A row of parts (ListItem measures intrinsics, which PartsText's BoxWithConstraints
                             // can't give): each "·" goes with the part after it, as in the downloads list.
                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                                listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }
+                                // How they are kept only where the title line doesn't say it ("4 saved, encrypted").
+                                val kept = if (rows.all { it.encrypted }) "" else if (r.encrypted) t("settings.encrypted") else t("settings.plainText")
+                                listOf(r.user, from, kept).filter { it.isNotEmpty() }
                                     .forEachIndexed { i, part -> Text(if (i == 0) part else "·\u00A0$part") }
                             }
                         },
-                        trailingContent = { TextButton(onClick = { delete = r.site }) { Text(t("common.delete")) } },
+                        // ✎ edits or deletes it (settings-browser-more.png), as tapping the row does.
+                        trailingContent = {
+                            TipButton(Icons.Outlined.Edit, t("settings.signIn.editLabel", "site" to r.site), t("settings.signIn.editTip"), enabled = !locked) {
+                                edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(r.site, r.user, r.password.orEmpty(), r.cookies.orEmpty(), r.referer)
+                            }
+                        },
                         modifier = Modifier.clickable(enabled = !locked) {
                             edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(r.site, r.user, r.password.orEmpty(), r.cookies.orEmpty(), r.referer)
                         },
                     )
                 }
+                item { Secondary(t("settings.signInsHint"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
             }
         }
     }
     edit?.let { e ->
-        SignInForm(e, onDismiss = { edit = null }) { s ->
+        SignInForm(e, onDismiss = { edit = null }, onDelete = if (e.site.isEmpty()) null else ({ edit = null; delete = e.site })) { s ->
             try { core.saveSignIn(s); version++; null } catch (x: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { x.text() }
         }
     }
     delete?.let { site ->
-        Question(t("settings.deleteSignIn.title", "site" to site), t("settings.deleteSignIn.text"), t("common.delete"), safeFirst = true, onDismiss = { delete = null }) {
+        Question(t("settings.deleteSignIn.title", "site" to site), t("settings.deleteSignIn.text"), t("common.delete"), onDismiss = { delete = null }) {
             runCatching { core.deleteSignIn(site) }; delete = null; version++
         }
     }
@@ -335,10 +349,30 @@ fun SignInsScreen(ui: Ui) {
         if (core.unlockSignIns(p)) { version++; null } else t("settings.wrongPassword")
     }
     if (password) AdminPasswordForm(core, hasPassword) { password = false; version++ }
+    if (protect) {
+        val add = { protect = false; version++; edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
+        PasswordForm(
+            t("settings.protect.title"), t("settings.protect.text"), listOf(t("settings.adminPassword"), t("settings.protect.repeat")),
+            t("settings.protect.create"), { protect = false },
+            // Its words in line with the fields above it.
+            extra = {
+                TextButton(onClick = { runCatching { core.storeSignInsAsPlainText() }; add() },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) { Text(t("settings.protect.plain")) }
+            },
+        ) { (new, again) ->
+            when {
+                new != again -> t("settings.passwordsDontMatch")
+                else -> try { core.createAdminPassword(new); add(); null } catch (e: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { e.text() }
+            }
+        }
+    }
 }
 
 @Composable
-private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.NewSignIn, onDismiss: () -> Unit, save: (com.herbertcisneros.herbsdownloadmanager.core.NewSignIn) -> String?) {
+private fun SignInForm(
+    initial: com.herbertcisneros.herbsdownloadmanager.core.NewSignIn, onDismiss: () -> Unit, onDelete: (() -> Unit)?,
+    save: (com.herbertcisneros.herbsdownloadmanager.core.NewSignIn) -> String?,
+) {
     var site by remember { mutableStateOf(initial.site) }
     var user by remember { mutableStateOf(initial.user) }
     var pass by remember { mutableStateOf(initial.password) }
@@ -349,15 +383,22 @@ private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.Ne
         onDismissRequest = onDismiss, title = { Text(if (initial.site.isEmpty()) t("settings.signIn.add") else t("settings.signIn.edit")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(site, { site = it }, label = { Text(t("settings.signIn.site")) }, singleLine = true)
-                OutlinedTextField(user, { user = it }, label = { Text(t("settings.signIn.user")) }, singleLine = true)
-                OutlinedTextField(pass, { pass = it }, label = { Text(t("settings.signIn.password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                OutlinedTextField(cookies, { cookies = it }, label = { Text(t("settings.signIn.cookies")) })
-                OutlinedTextField(referer, { referer = it }, label = { Text(t("settings.signIn.referer")) }, singleLine = true)
+                val wide = Modifier.fillMaxWidth()
+                OutlinedTextField(site, { site = it }, label = { Text(t("settings.signIn.site")) }, singleLine = true, modifier = wide)
+                OutlinedTextField(user, { user = it }, label = { Text(t("settings.signIn.user")) }, singleLine = true, modifier = wide)
+                PasswordField(pass, { pass = it }, t("settings.signIn.password"))
+                OutlinedTextField(cookies, { cookies = it }, label = { Text(t("settings.signIn.cookies")) }, modifier = wide)
+                OutlinedTextField(referer, { referer = it }, label = { Text(t("settings.signIn.referer")) }, singleLine = true, modifier = wide)
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
+        // Delete · Cancel · Save when editing one (settings-browser-more.png).
+        dismissButton = {
+            Row {
+                onDelete?.let { TextButton(onClick = it) { Text(t("common.delete")) } }
+                TextButton(onClick = onDismiss) { Text(t("common.cancel")) }
+            }
+        },
         confirmButton = {
             Button(onClick = { problem = save(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn(site.trim(), user, pass, cookies, referer)); if (problem == null) onDismiss() }, enabled = site.isNotBlank()) { Text(t("common.save")) }
         },
@@ -366,7 +407,10 @@ private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.Ne
 
 /** Fields of passwords; `apply` gets them in order and returns why it can't, or null when done. */
 @Composable
-private fun PasswordForm(title: String, text: String, labels: List<String>, action: String, onDismiss: () -> Unit, apply: (List<String>) -> String?) {
+private fun PasswordForm(
+    title: String, text: String, labels: List<String>, action: String, onDismiss: () -> Unit,
+    extra: (@Composable () -> Unit)? = null, apply: (List<String>) -> String?,
+) {
     val values = remember { mutableStateListOf<String>().apply { repeat(labels.size) { add("") } } }
     var problem by remember { mutableStateOf<String?>(null) }
     TopAlertDialog(
@@ -375,9 +419,10 @@ private fun PasswordForm(title: String, text: String, labels: List<String>, acti
             Column {
                 Text(text)
                 labels.forEachIndexed { i, l ->
-                    OutlinedTextField(values[i], { values[i] = it; problem = null }, label = { Text(l) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    PasswordField(values[i], { values[i] = it; problem = null }, l)
                 }
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                extra?.invoke()
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
@@ -396,7 +441,7 @@ private fun AdminPasswordForm(core: com.herbertcisneros.herbsdownloadmanager.cor
         Question(
             t("settings.removeAdmin.title"),
             t("settings.removeAdmin.text"),
-            t("settings.removeAdmin.action"), safeFirst = true, onDismiss = { removing = false; onDone() },
+            t("settings.removeAdmin.action"), onDismiss = { removing = false; onDone() },
         ) {
             runCatching { core.changeAdminPassword("") }
             removing = false
@@ -458,7 +503,12 @@ private fun BrowserGroup(ui: Ui) {
 
     if (pickEngine) TopAlertDialog(
         onDismissRequest = { pickEngine = false }, title = { Text(t("settings.searchEngine")) },
-        text = { Column { for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false } } },
+        text = {
+            Column {
+                Secondary(t("settings.searchEngineLine"), Modifier.padding(bottom = 8.dp), lines = Int.MAX_VALUE)
+                for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false }
+            }
+        },
         confirmButton = { TextButton(colors = mainTextButton(), onClick = { pickEngine = false }) { Text(t("common.cancel")) } },
     )
     if (sizing) {

@@ -53,6 +53,8 @@ class MainScreenTest : Base() {
         rule.onNodeWithTag("browser-button").assertIsDisplayed()
         // Search is a 🔍 in the title row: no field until it's tapped (search.png).
         rule.onNodeWithTag("search-button").assertIsDisplayed()
+        // Dimmed with nothing to search, as on an empty History (phone/README.md, round 5).
+        rule.onNodeWithTag("search-button").assertIsNotEnabled()
         rule.onNodeWithTag("search").assertDoesNotExist()
         rule.onNodeWithContentDescription("New download").assertIsDisplayed()
         // No page open: the tab button reads 0, and Downloads' row has no ‹ (home-tooltips.png).
@@ -156,6 +158,8 @@ class MainScreenTest : Base() {
 
     /** At the largest text the search field keeps its height as typing starts: its two-line hint held it taller. */
     @Test fun atTheLargestTextTheSearchPillKeepsItsHeightWhileTyping() {
+        addDirect("$L/small.bin", start = false)  // 🔍 is dimmed on an empty Downloads
+        waitFor("small.bin")
         fontScale(2f) {
             rule.searchField()
             fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
@@ -169,6 +173,8 @@ class MainScreenTest : Base() {
     /** At the largest text the search field keeps its height after the window is made anew mid-search (a turn of the
      *  phone): the hint's measured height was lost and the field jumped when cleared (bugs.md). */
     @Test fun atTheLargestTextTheSearchFieldKeepsItsHeightAfterTheWindowIsMadeAnew() {
+        addDirect("$L/small.bin", start = false)  // 🔍 is dimmed on an empty Downloads
+        waitFor("small.bin")
         fontScale(2f) {
             rule.searchField()
             fun height() = rule.onNodeWithTag("search").fetchSemanticsNode().boundsInRoot.height
@@ -247,7 +253,8 @@ class MainScreenTest : Base() {
                     onMain { Words.pick(ctx, model.dataDir.path, lang) }
                     // A new window, as after a change of language (the pictures' run).
                     relaunch()
-                    rule.waitForIdle()
+                    // 🔍 is dimmed until the list is back.
+                    waitFor("small.bin")
                     rule.searchField()
                     rule.waitForIdle()
                     check("empty, at $scale, $lang")
@@ -267,6 +274,8 @@ class MainScreenTest : Base() {
     /** The search hint is one whole line: at the largest text on a 320 dp phone (it was cut beside Browse, “Buscar
      *  desca…”), and in Spanish History on a 360 dp phone at the normal size (it took two lines there) (bugs.md). */
     @Test fun theSearchHintIsOneWholeLine() {
+        addDirect("$L/small.bin", start = false)  // 🔍 is dimmed on an empty Downloads
+        waitFor("small.bin")
         fun assertOneWholeLine(hint: String) {
             val node = rule.onNodeWithText(hint, useUnmergedTree = true)
             assertWhole(node)
@@ -366,10 +375,10 @@ class MainScreenTest : Base() {
                 assertWhole(rule.onNodeWithText("Buscar en el historial", useUnmergedTree = true))
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Contraseña de administrador")
-                val word = rule.onNodeWithText("Contraseña de administrador", useUnmergedTree = true)
+                waitFor("Crear contraseña")
+                val word = rule.onNodeWithText("Crear contraseña", useUnmergedTree = true)
                 assertWhole(word)
-                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Contraseña de administrador".length)
+                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Crear contraseña".length)
             } finally {
                 onMain { Words.pick(ctx, model.dataDir.path, null) }
             }
@@ -527,9 +536,9 @@ class MainScreenTest : Base() {
                 size("1080x1300") { it < 520 }
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
                 waitFor("Saved site logins are locked")
-                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasText("Delete"))
+                rule.onNodeWithTag("sign-ins").performScrollToNode(androidx.compose.ui.test.hasContentDescription("Edit example.com"))
                 // The whole button: "displayed" is also said of the few pixels the list kept below the explanation.
-                val delete = rule.onNodeWithText("Delete").fetchSemanticsNode()
+                val delete = rule.onNodeWithContentDescription("Edit example.com").fetchSemanticsNode()
                 assertTrue("Delete is out of reach: ${delete.boundsInRoot} of ${delete.size}", delete.boundsInRoot.height >= delete.size.height - 1)
             } finally {
                 size("reset") { it > 700 }
@@ -921,7 +930,9 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Nothing downloading · Queue stopped").assertIsDisplayed()
         rule.onNodeWithContentDescription("Start queue").performClick()
         waitUntil { model.queueRunning.value }
-        waitFor("Queue running")
+        // Running, the queue button says so: the status line drops "Queue running" (phone/README.md).
+        rule.onNodeWithText("Nothing downloading").assertIsDisplayed()
+        rule.onNodeWithText("Queue running", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("Stop queue").performClick()
         waitUntil { !model.queueRunning.value }
     }

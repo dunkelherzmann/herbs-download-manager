@@ -353,7 +353,8 @@ fun PagePrompts(ui: Ui, page: Page) {
         is PromptDelegate.ButtonPrompt -> TextBox(p, host, q.message, confirm = true, page)
         is PromptDelegate.TextPrompt -> TextAsk(p, host, q)
         is PromptDelegate.ChoicePrompt -> ChoiceAsk(p, q)
-        is PromptDelegate.AuthPrompt -> AuthAsk(ui, p, host, q, page.incognito)
+        // A 401 asks before the page's address moves on: the prompt's own address names the site.
+        is PromptDelegate.AuthPrompt -> AuthAsk(ui, p, q.authOptions.uri?.let { Uri.parse(it).host } ?: host, q, page.incognito)
         is PromptDelegate.FilePrompt -> FileAsk(p, q)
         is PromptDelegate.DateTimePrompt -> DateAsk(p, q)
         is PromptDelegate.ColorPrompt -> ColorAsk(p, q)
@@ -435,7 +436,7 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
 }
 
 /**
- * A site's sign-in box [79]: Sign in to SITE, User name, Password (with the eye), Remember in Sign-ins (on; hidden while
+ * A site's sign-in box [79]: Sign in to SITE, Username, Password (with the eye), Remember in Sign-ins (on; hidden while
  * incognito), Cancel · Sign In. Remembered, it goes into the app's own Sign-ins, which downloads from the site use too.
  */
 @Composable

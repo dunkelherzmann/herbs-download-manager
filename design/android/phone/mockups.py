@@ -1877,7 +1877,7 @@ def quit_question(c):
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Exit while downloads run?",
                    ["They pause, and go on the next time", "you open Herb's DM."], [],
-                   [("Exit", "text"), ("Cancel", "filled")])
+                   [("Cancel", "filled"), ("Exit", "text")])
     p.badge(X + PW - 30, dy + 6, 34)
     gesture_bar(p, X, Y)
     save(p, "quit")
@@ -2210,7 +2210,7 @@ def history(c):
     dy, _ = dialog(p, X, Y, "Clear history?", ["Takes visited pages out of History.",
                                                "Favorites, downloads and site", "logins stay."],
                    [("Last hour", "2 pages", True), ("Today", "3 pages", False), ("Everything", "7 pages", False)],
-                   [("Clear", "text"), ("Cancel", "filled")])
+                   [("Cancel", "filled"), ("Clear", "text")])
     p.badge(X + PW - 30, dy + 6, 50)
     gesture_bar(p, X, Y)
     X = px(3)
@@ -3364,7 +3364,7 @@ def prompts(c):
     web_page(p, X, Y, dy=PAGE, title="Index of /private", sub="files.example.org", button_text="Sign in")
     edge_bar(p, X, Y, url="files.example.org", blocked=0, found=0)
     scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Sign in to files.example.org", ["The site asks for a user name", "and password."],
+    dx, ey, dw, _ = box(p, X, Y, "Sign in to files.example.org", ["The site asks for a username", "and password."],
                         extra=184, buttons=[("Cancel", "text"), ("Sign in", "filled")])
     field(p, dx + 20, ey + 20, dw - 40, "Username", "herbert")
     field(p, dx + 20, ey + 88, dw - 40, "Password", "••••••••", trailing="eye")
@@ -3567,7 +3567,7 @@ def browse_more(c):
     dx, ey, dw, _ = box(p, X, Y, "Protect saved passwords", ["Site logins are kept encrypted with the",
                                                               "Administrator password. Create it once;",
                                                               "it's asked for once a session."],
-                        extra=176, buttons=[("Create", "text"), ("Cancel", "filled")])
+                        extra=176, buttons=[("Cancel", "text"), ("Create", "filled")])
     field(p, dx + 20, ey + 18, dw - 40, "Administrator password", "••••••••••", trailing="eye")
     field(p, dx + 20, ey + 86, dw - 40, "Repeat it", "••••••••••")
     p.t(dx + 24, ey + 166, "Store as plain text instead", 14, c["acc"], bold=True)
@@ -3623,7 +3623,7 @@ def signins_screen(p, X, Y, rows=None):
         y = page_row(p, X, y, letter, t1, t2, "edit")
     hint = ["Downloads from these sites use them.", "A page's own login fields go to the",
             "phone's password manager."] if rows else \
-        ["No site logins yet. Add one for a server", "that asks for a user name and password."]
+        ["No site logins yet. Add one for a server", "that asks for a username and password."]
     for i, ln in enumerate(hint):
         p.t(X + PW / 2, y + 28 + 18 * i, ln, 12.5, c["faint"], "middle", italic=True)
     status_bar(p, X, Y)
@@ -3690,7 +3690,7 @@ def settings_browser_more(c):
     plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Search engine", ["For words typed in the address bar"],
-                   [("Google", "As now", True), ("DuckDuckGo", "", False), ("Bing", "", False),
+                   [("Google", "", True), ("DuckDuckGo", "", False), ("Bing", "", False),
                     ("Startpage", "", False), ("Ecosia", "", False), ("Wikipedia", "", False)], [("Cancel", "text")])
     p.badge(X + PW - 30, dy + 6, 87)
     gesture_bar(p, X, Y)

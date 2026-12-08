@@ -62,7 +62,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
@@ -172,7 +172,8 @@ fun MainScreen(ui: Ui) {
         topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch, focusSearch, onFocused = { focusSearch = false }) } } else null,
         titleEnd = {
             if (!selecting) {
-                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
+                // Dimmed on an empty Downloads, as on an empty History: nothing to search (phone/README.md, round 5).
+                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), enabled = rows.isNotEmpty(), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
                 Spacer(Modifier.width(4.dp))
                 QueueButton(running, model::startQueue, model::stopQueue)
             }
@@ -586,7 +587,7 @@ private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
         Command(Icons.Outlined.PlaylistRemove, t("common.remove")) { ui.ask = Ask.Remove(ids) }
         Command(Icons.Outlined.Delete, t("main.trash")) { ui.ask = Ask.Trash(ids) }
         Command(Icons.Outlined.DeleteForever, t("common.delete")) { ui.ask = Ask.Delete(ids) }
-        Command(Icons.Outlined.MoreHoriz, t("common.more")) { more = true }
+        Command(Icons.Outlined.MoreVert, t("common.more")) { more = true }
     }
     if (more) MoreSheet(ui, rows) { more = false }
 }
@@ -603,10 +604,23 @@ fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queue
         } else if (waiting == 0) {
             add(t("main.nothingDownloading"))
         }
-        add(queueText ?: if (running) (if (waiting > 0) t("main.queueRunningWaiting", "waiting" to waiting) else t("main.queueRunning")) else t("main.queueStopped"))
+        if (running) {
+            // The queue button shows that the queue runs (phone/README.md, round 4): the line keeps what waits and
+            // what the core adds after its "Queue running" (a schedule, "then quits", a round of retries).
+            if (waiting > 0) add(t("main.waiting", "waiting" to waiting))
+            // Any count: the core's text can be a moment older than the rows.
+            val said = listOf(anyCount("queue.runningWaiting"), Regex(Regex.escape(t("queue.running")))).firstNotNullOfOrNull { r -> queueText?.let { r.matchAt(it, 0) } }
+            add(if (said == null) queueText.orEmpty() else queueText!!.substring(said.range.last + 1).removePrefix(", "))
+        } else {
+            // The same " · " between every part: the core's "Queue stopped, 2 waiting" becomes "Queue stopped · 2 waiting".
+            add(if (queueText != null && anyCount("queue.stoppedWaiting").matches(queueText)) t("main.queueStopped") + " · " + t("main.waiting", "waiting" to waiting) else queueText ?: t("main.queueStopped"))
+        }
     }
     return parts.filter { it.isNotBlank() }.joinToString(" · ")
 }
+
+/** A text with a {n} count, matching any number there. */
+private fun anyCount(key: String): Regex = Regex(Regex.escape(t(key, "n" to "\u0000")).replace("\u0000", "\\E\\d+\\Q"))
 
 /** A filter's name in the app's language (read from the table, so a change of language redraws it). */
 fun filterName(f: com.herbertcisneros.herbsdownloadmanager.core.Filter): String = when (f) {

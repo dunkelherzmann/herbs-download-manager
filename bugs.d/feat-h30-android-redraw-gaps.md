@@ -1,0 +1,1 @@
+- [x] 2026-12-08: **Android's sign-in box for a site read "Sign in to This page".** *Found in the redraw's pictures* (H30). A server that asks for a user name and password asks before the page's address changes, so the box had no site to name. It now names the site from the request itself ("Sign in to files.example.org").

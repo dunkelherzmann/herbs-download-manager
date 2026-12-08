@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material3.Button
@@ -125,7 +125,7 @@ fun LanguageScreen(ui: Ui) {
                     supportingContent = { Text(line) },
                     leadingContent = { RadioButton(selected = chosen, onClick = null) },
                     trailingContent = info?.takeIf { it.imported }?.let { lang ->
-                        { TipButton(Icons.Outlined.Delete, t("languages.remove.tip", "language" to lang.name), t("languages.remove.tip", "language" to lang.name)) { remove = lang } }
+                        { TipButton(Icons.Outlined.DeleteForever, t("languages.remove.tip", "language" to lang.name), t("languages.remove.tip", "language" to lang.name)) { remove = lang } }
                     },
                     modifier = Modifier.testTag("language:${code ?: "system"}")
                         .selectable(selected = chosen, role = Role.RadioButton) { pick(code) },
@@ -154,27 +154,21 @@ fun LanguageScreen(ui: Ui) {
         )
     }
     remove?.let { lang ->
-        TopAlertDialog(
-            onDismissRequest = { remove = null },
-            dismissButton = { TextButton(onClick = { remove = null }) { Text(t("common.cancel")) } },
-            confirmButton = {
-                Button(onClick = {
-                    remove = null
-                    languageMessage = try {
-                        languageRemove(dataDir, lang.code)
-                        null
-                    } catch (e: CoreException) {
-                        e.text()
-                    }
-                    // The language in use removed: follow the phone again, so a choice stays shown.
-                    if (Words.pickedCode.equals(lang.code, true)) Words.pick(ctx, dataDir, null) else Words.use(ctx, dataDir)
-                    ui.model.refresh()
-                    version++
-                }) { Text(t("common.remove")) }
-            },
-            title = { Text(t("languages.remove.title", "language" to lang.name)) },
-            text = { Text(t("languages.remove.body")) },
-        )
+        // | Cancel | Remove |, Cancel the default (Question).
+        Question(t("languages.remove.title", "language" to lang.name), t("languages.remove.body"), t("common.remove"),
+            onDismiss = { remove = null }) {
+            remove = null
+            languageMessage = try {
+                languageRemove(dataDir, lang.code)
+                null
+            } catch (e: CoreException) {
+                e.text()
+            }
+            // The language in use removed: follow the phone again, so a choice stays shown.
+            if (Words.pickedCode.equals(lang.code, true)) Words.pick(ctx, dataDir, null) else Words.use(ctx, dataDir)
+            ui.model.refresh()
+            version++
+        }
     }
 }
 
