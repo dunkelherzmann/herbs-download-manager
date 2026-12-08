@@ -300,13 +300,17 @@ fun SignInsScreen(ui: Ui) {
                 items(rows, key = { it.site }) { r ->
                     ListItem(
                         // At the largest text on a narrow phone the site's name breaks only after its dots and
-                        // dashes ("example.co" / "m" before), and the line under it between its parts, the "·" there
-                        // dropped ("someone · for" / "downloads ·" before; the Designer on #147).
+                        // dashes ("example.co" / "m" before), and the line under it between its parts, the "·" kept
+                        // with the part after it ("someone · for" / "downloads ·" before; the Designer on #147).
                         headlineContent = { FileName(r.site) },
                         supportingContent = {
                             val from = if (r.site in com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.fromBrowse(core.let { ui.model.ctx })) t("settings.savedFromBrowse") else t("settings.forDownloads")
-                            PartsText(listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }
-                                .joinToString(" · "), androidx.compose.material3.LocalTextStyle.current, androidx.compose.material3.LocalContentColor.current)
+                            // A row of parts (ListItem measures intrinsics, which PartsText's BoxWithConstraints
+                            // can't give): each "·" goes with the part after it, as in the downloads list.
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                                listOf(r.user, from, if (r.encrypted) t("settings.encrypted") else t("settings.plainText")).filter { it.isNotEmpty() }
+                                    .forEachIndexed { i, part -> Text(if (i == 0) part else "·\u00A0$part") }
+                            }
                         },
                         trailingContent = { TextButton(onClick = { delete = r.site }) { Text(t("common.delete")) } },
                         modifier = Modifier.clickable(enabled = !locked) {

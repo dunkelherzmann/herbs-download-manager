@@ -105,14 +105,17 @@ class ReaderTest : Base() {
                 val site = breaks(rule.onNodeWithText("downloads.example-mirror.com", useUnmergedTree = true))
                 assertTrue("the site's name wraps (the check would prove nothing)", site.isNotEmpty())
                 assertTrue("the site's name breaks inside a word: $site", site.all { (before, _) -> before == '​' || before in ".-" })
-                val detail = rule.onNodeWithText("someone", substring = true, useUnmergedTree = true)
-                val lines = breaks(detail)
-                assertTrue("the detail line wraps (the check would prove nothing)", lines.isNotEmpty())
-                // Between parts (a new line, the "·" dropped), or at a space of a part wider than the line; never
-                // inside a word, never with a "·" at a line's end.
-                val text = layoutOf(detail).layoutInput.text.text
-                assertTrue("the detail line breaks inside a word: $lines in \"$text\"", lines.all { (before, _) -> before.isWhitespace() })
-                assertFalse("a line of the detail ends with a \"·\": \"$text\"", text.lines().any { it.trimEnd().endsWith("·") })
+                // The parts: "someone", "· for downloads", "· encrypted". They take more than one line; a part breaks
+                // only where it is wider than the line, at a space, and no line ends with a "·".
+                val parts = listOf("someone", "for downloads", "encrypted").map { rule.onNodeWithText(it, substring = true, useUnmergedTree = true) }
+                val tops = parts.map { it.fetchSemanticsNode().boundsInRoot.top }
+                assertTrue("the detail line is one line (the check would prove nothing): $tops", tops.distinct().size > 1)
+                for (part in parts) {
+                    val text = layoutOf(part).layoutInput.text.text
+                    assertTrue("\"$text\" breaks inside a word: ${breaks(part)}", breaks(part).all { (before, _) -> before.isWhitespace() })
+                    val layout = layoutOf(part)
+                    assertFalse("a line of \"$text\" ends with a \"·\"", (0 until layout.lineCount).any { text.substring(layout.getLineStart(it), layout.getLineEnd(it)).trimEnd().endsWith("·") })
+                }
             }
         }
     }
