@@ -6,14 +6,14 @@
   - [x] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **The app updates itself, the download checked against a published checksum.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study: "See if GitHub can be the source to update from, so we don't rely on an outside cloud service" (docs/self-update.md).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **The queue retries failed downloads over several rounds.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (queues that retry failed downloads over several rounds).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **The app updates itself, the download checked against a published checksum.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study: "See if GitHub can be the source to update from, so we don't rely on an outside cloud service" (docs/self-update.md).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **The queue retries failed downloads over several rounds.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (queues that retry failed downloads over several rounds).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **FTP downloads.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (FTP support).
   - [ ] Mac
   - [ ] Linux
