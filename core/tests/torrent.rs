@@ -286,7 +286,8 @@ async fn two_files_that_would_share_one_name_make_it_damaged() {
     let folder = scratch("same-name");
     let engine = Engine::start(config(&folder)).await.unwrap();
     // "a:b" is fitted to "a_b"; "Notes" and "notes" are one file on the Mac's and Windows' disks.
-    for paths in [&[&["a:b"][..], &["a_b"]][..], &[&["Notes"], &["notes"]]] {
+    // A file can't also be a folder of another.
+    for paths in [&[&["a:b"][..], &["a_b"]][..], &[&["Notes"], &["notes"]], &[&["a"], &["a", "b"]]] {
         let details = engine.details(&Source::File(torrent_with(paths)), Duration::from_secs(5)).await;
         let Err(problem) = details else { panic!("{paths:?} gave details") };
         assert_eq!(problem, "The torrent file is damaged");

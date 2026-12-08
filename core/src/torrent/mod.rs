@@ -336,9 +336,12 @@ impl Engine {
             (Ok(Err(_)), Source::Magnet(_)) => return Err(crate::language::text("torrent.noDetails")),
         };
         let files = files_of(&listed.info);
-        // Two files on one place (names that fitting, case or accents make one) would write over each other.
-        let mut places = HashSet::new();
-        if !files.iter().all(|f| places.insert(crate::names::place_key(&f.path.iter().collect::<PathBuf>()))) {
+        // Two files on one place (names that fitting, case or accents make one) would write over each other, and a
+        // file can't also be a folder of another ("a" and "a/b").
+        let mut keys: Vec<Vec<String>> =
+            files.iter().map(|f| crate::names::place_key(&f.path.iter().collect::<PathBuf>())).collect();
+        keys.sort();
+        if keys.windows(2).any(|w| w[1].starts_with(&w[0])) {
             return Err(crate::language::text("torrent.damaged"));
         }
         let name = listed.info.name().map(|n| n.into_owned()).unwrap_or_else(|| listed.info_hash.as_string());
