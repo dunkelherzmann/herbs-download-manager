@@ -3508,7 +3508,6 @@ def server_login(c):
     # the rest of the text is below, under the fields' edge: the scroll bar says so
     p.r(dx + dw - 14, dy + 24, 4, vh, c["line"], rx=2)
     p.r(dx + dw - 14, dy + 24, 4, vh * 0.55, c["dim"], rx=2)
-    p.l(dx + 16, dy + 24 + vh, dx + dw - 16, dy + 24 + vh, c["line"], 0.8)
     fy = dy + 24 + vh + 16
     field(p, dx + 20, fy, dw - 40, "Nombre de usuario", "", h=64)
     field(p, dx + 20, fy + 76, dw - 40, "Contraseña", "", h=64, trailing="eye")
