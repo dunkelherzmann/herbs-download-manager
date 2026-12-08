@@ -404,14 +404,16 @@ hand-written list alone until it's changed there.
     account can read the file. As in Herb's Terminal, an **Administrator Password** encrypts passwords and cookies
     (AES-256-GCM, with a key derived from it with PBKDF2-HMAC-SHA256, 600,000 rounds and a random salt); only the salt,
     the round count and an encrypted check value are stored. Sites and user names stay readable.
-  - The first save explains this and offers **Create Administrator Password…**, **Store as Plain Text** (with a second
-    confirmation) or **Not Now**. The password needs at least 8 characters and can't be recovered.
+  - The first login added (Site logins ▸ **Add**) asks first, "Protect saved passwords": **Administrator password** and
+    **Repeat it**, then **Create**, or **Store as plain text instead**; **Cancel** adds nothing. Either way the login's
+    own form follows. The password needs at least 8 characters and can't be recovered.
   - Encrypted site logins are locked when the app starts. The first download that needs one asks for the Administrator
     Password, once per session.
-  - **Manage…** lists the site logins (site, user name, a hidden password, cookies and referer, and how each is stored)
+  - **Manage…** lists the site logins (site, username, a hidden password, cookies and referer, and how each is stored)
     with **Add…**, **Edit…** (or a double-click), **Delete** (after a confirmation whose default is Cancel), **Unlock…**
     or **Lock**, and **Create** or **Change Administrator Password…**. Changing it encrypts every sign-in again; leaving
-    the new password blank removes it, after a confirmation, and stores them as plain text.
+    the new password blank removes it, after a confirmation, and stores them as plain text. Under the list: "Downloads
+    from these sites use them. A page's own login fields go to the phone's password manager."
 
 ## 10. Stop and resume
 
@@ -1543,7 +1545,7 @@ filters as a row of chips with their counts (no file-type groups), one row per d
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
 and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
 bar into the search field (← · the field with ✕; the chips count only what matches, and a line under the rows says
-how many of the downloads match). The chips scroll to the chosen one as the screen opens. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+how many of the downloads match). The chips scroll to the chosen one as the screen opens. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · 2 waiting"), without the desktop's "Queue running".
 
 ## 3. No toolbar, no Keep on Top
 
