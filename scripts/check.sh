@@ -3,7 +3,11 @@
 # and Actions checks every pull request on GitHub's runners again (since 2026-11-10, .github/workflows/build.yml).
 # Merge only on this script's exit status 0 and a "passed" line per machine, never judged through `| tail` (#89).
 #
-#   scripts/check.sh [--only MACHINE[,MACHINE]] [BRANCH]    (default: the current branch, which must be pushed)
+#   scripts/check.sh [--only MACHINE[,MACHINE]] [--linux-lane linux|linux-vm] [BRANCH]
+#                                            (default: the current branch, which must be pushed)
+#
+# --linux-lane (or CHECK_LINUX_LANE) runs the Linux check on that lane only: linux, the Linux worker, or linux-vm, the
+# Mac's Linux VM. Without it the check takes whichever is free first (below).
 #
 # --only (or CHECK_ONLY, which check-log.py run passes on) reruns only the named ones of security, mac, linux and
 # windows, at the same commit and tier: the others count only from the earlier run's record of this exact commit
@@ -52,12 +56,14 @@ for hosts in "$ROOT/scripts/hosts.env" "$(git -C "$ROOT" rev-parse --path-format
 done
 LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
-ONLY="${CHECK_ONLY:-}" BRANCH=""
+ONLY="${CHECK_ONLY:-}" BRANCH="" LINUX_LANE="${CHECK_LINUX_LANE:-}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --only) [ $# -ge 2 ] || { echo "check.sh: --only needs security, mac, linux or windows" >&2; exit 2; }; ONLY="$2"; shift 2 ;;
         --only=*) ONLY="${1#--only=}"; shift ;;
-        -*) echo "check.sh: unknown option $1 (scripts/check.sh [--only MACHINE[,MACHINE]] [BRANCH])" >&2; exit 2 ;;
+        --linux-lane) [ $# -ge 2 ] || { echo "check.sh: --linux-lane needs linux or linux-vm" >&2; exit 2; }; LINUX_LANE="$2"; shift 2 ;;
+        --linux-lane=*) LINUX_LANE="${1#--linux-lane=}"; shift ;;
+        -*) echo "check.sh: unknown option $1 (scripts/check.sh [--only MACHINE[,MACHINE]] [--linux-lane linux|linux-vm] [BRANCH])" >&2; exit 2 ;;
         *) BRANCH="$1"; shift ;;
     esac
 done
@@ -66,6 +72,13 @@ for m in $(printf '%s' "$ONLY" | tr ',' ' '); do
     case "$m" in security|mac|linux|windows) ;; *) echo "check.sh: --only takes security, mac, linux or windows, not \"$m\"" >&2; exit 2 ;; esac
 done
 set +f
+case "$LINUX_LANE" in
+    ""|linux|linux-vm) ;;
+    *) echo "check.sh: --linux-lane takes linux (the Linux worker) or linux-vm (the Mac's Linux VM), not \"$LINUX_LANE\"" >&2; exit 2 ;;
+esac
+if [ -n "$LINUX_LANE" ] && [ "$LINUX_MACHINE" != linux ]; then
+    echo "check.sh: --linux-lane picks a lane of the default Linux machines, but HDM_LINUX_HOST names $LINUX_MACHINE" >&2; exit 2
+fi
 if [ -n "$ONLY" ] && [ -z "$(printf '%s' "$ONLY" | tr -d ', ')" ]; then
     echo "check.sh: --only names no machine (security, mac, linux or windows)" >&2; exit 2
 fi
@@ -109,6 +122,10 @@ wanted() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) true ;; *) false ;; esa
 reuse() {
     line="$(grep -s "^$1: " "$RECORD" | head -1)"
     case "$line" in
+        # A pinned Linux lane (--linux-lane) takes only a pass from that lane.
+        "$1: passed ($COMMIT) on "*) if [ "$1" = linux ] && [ -n "$LINUX_LANE" ] && [ "${line##* on }" != "$LINUX_LANE" ]; then
+            echo noprior >"$LOGS/$1.status"; line="$line, not on the pinned lane $LINUX_LANE"
+        else echo 0 >"$LOGS/$1.status"; fi ;;
         "$1: passed ($COMMIT)"*) echo 0 >"$LOGS/$1.status" ;;
         *) echo noprior >"$LOGS/$1.status"; line="${line:-no record of $1}" ;;
     esac
@@ -161,8 +178,13 @@ is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
 # the lane it granted in {lane}, which is also that machine's Master Control name. A machine named in HDM_LINUX_HOST
 # (or a setup without slot.py) keeps the one linux slot; naming the worker itself ("linux", as the main checkout's
 # hosts.env does) doesn't: it pinned every run there while the VM sat idle (2026-12-08). Down only when every lane is down.
+# --linux-lane linux|linux-vm (CHECK_LINUX_LANE) pins the check to that one lane and its slot: with the pool nothing
+# could prove a change on the real worker, a proof meant for it went to linux-vm (2026-12-08).
 LINUX_SLOT=linux
-if [ -f "$SLOT" ] && [ "$LINUX_MACHINE" = linux ]; then
+if [ -n "$LINUX_LANE" ]; then
+    LINUX_SLOT="$LINUX_LANE"
+    LINUX_MACHINE="$LINUX_LANE"
+elif [ -f "$SLOT" ] && [ "$LINUX_MACHINE" = linux ]; then
     LINUX_SLOT="linux|linux-vm"
     LINUX_MACHINE="{lane}"
 fi

@@ -59,7 +59,7 @@ function setup() {
     const run = (args = [], extra = {}) => {
         fs.rmSync(log, { force: true });
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, FAIL: "" };
-        for (const k of ["HDM_LINUX_HOST", "HDM_WINDOWS_HOST", "CHECK_FULL", "CHECK_TIER", "CHECK_ONLY", "FULL_CHECK_EACH_PR"]) delete env[k];
+        for (const k of ["HDM_LINUX_HOST", "HDM_WINDOWS_HOST", "CHECK_FULL", "CHECK_TIER", "CHECK_ONLY", "FULL_CHECK_EACH_PR", "CHECK_LINUX_LANE"]) delete env[k];
         env.CHECK_TIER = "full";  // the pr tier leaves Linux and Windows to GitHub Actions (trial T24)
         Object.assign(env, extra);
         const r = spawnSync("sh", [path.join(repo, "scripts/check.sh"), ...args], { encoding: "utf8", env });
@@ -152,5 +152,20 @@ test("--only takes only security, mac, linux and windows", () => {
         assert.match(glob.out, /not "\*"/);
         assert.match(t.run(["--only", ","]).out, /--only names no machine/);
         assert.equal(t.run(["--bogus"]).status, 2);
+    } finally { t.done(); }
+});
+
+// A pinned Linux lane (--linux-lane) takes only a pass from that lane: a pass on the worker doesn't prove the VM.
+test("--linux-lane linux-vm with Linux left out: an earlier pass on linux doesn't count, one on linux-vm does", () => {
+    const t = setup();
+    try {
+        assert.equal(t.run().status, 0);  // the stand-in slot.py grants the pool's first lane, linux in the full tier
+        const r = t.run(["--only", "mac", "--linux-lane", "linux-vm"]);
+        assert.equal(r.status, 1, r.out);
+        assert.match(r.out, /^linux: FAILED .*on linux, not on the pinned lane linux-vm/m);
+        assert.equal(t.run(["--only", "linux", "--linux-lane", "linux-vm"]).status, 0);
+        const again = t.run(["--only", "mac", "--linux-lane", "linux-vm"]);
+        assert.equal(again.status, 0, again.out);
+        assert.match(again.out, /^linux: passed \([0-9a-f]+\) on linux-vm \(earlier run, same commit\)$/m);
     } finally { t.done(); }
 });
