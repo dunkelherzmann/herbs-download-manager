@@ -193,9 +193,10 @@ fun MainScreen(ui: Ui) {
             Chips(matching, filter) { model.setFilter(it) }
             if (selecting) SelectAllRow(allShown, shown.any { it.id in ui.selection }, shown.isNotEmpty(), wide = thumbnailsOn) { ui.selectAllShown() }
             VpnNote(ui)
-            // "2 of 12 downloads hold “ubuntu”" under the rows (search.png).
+            // "2 of 12 downloads hold “ubuntu”" under the rows (search.png); "0 of 1 download holds …" for a list of one.
             val result: (@Composable () -> Unit)? = if (searchOpen && search.isNotEmpty()) { {
-                Text(tn("main.searchResult", matching.size, "shown" to matching.size, "total" to rows.size, "search" to search),
+                Text(if (rows.size == 1) t("main.searchResult.ofOne", "shown" to matching.size, "search" to search)
+                     else tn("main.searchResult", matching.size, "shown" to matching.size, "total" to rows.size, "search" to search),
                      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), style = MaterialTheme.typography.bodySmall,
                      color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                      maxLines = if (largeText()) 4 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
