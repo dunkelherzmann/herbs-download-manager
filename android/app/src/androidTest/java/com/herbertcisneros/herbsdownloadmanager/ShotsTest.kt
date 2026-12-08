@@ -981,6 +981,8 @@ class ShotsTest : Base() {
         rule.onNodeWithTag("tile:Full screen").performClick()
         waitUntil(10) { page.immersive }
         shot("full-screen", wait = 1500)
+        rule.onNodeWithTag("leave-full-screen").performTouchInput { longClick() }
+        shot("full-screen-tip", wait = 300, controls = false)
     }
 
     @Test fun browsePictures() {
@@ -1180,6 +1182,21 @@ class ShotsTest : Base() {
         rule.onNodeWithText("Site logins").performScrollTo().performClick()
         Thread.sleep(800)
         shot("sign-ins")
+        // The first Add asks how to keep them; then a saved login and the list's hint.
+        rule.onNodeWithText("Add").performClick()
+        waitFor("Protect saved passwords")
+        shot("sign-ins-protect")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        model.core.createAdminPassword("correct horse")
+        model.core.saveSignIn(com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("files.example.org", "herbert", "secret", "", ""))
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithText("Site logins").performScrollTo().performClick()
+        waitFor("files.example.org")
+        shot("sign-ins-list")
+        rule.onNodeWithText("files.example.org").performClick()
+        waitFor("Edit site login")
+        shot("sign-in-edit")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         rule.onNodeWithContentDescription("Navigate up").performClick()
 
         // Reader View and its text settings, Translate's question, on a real article (needs the internet).
