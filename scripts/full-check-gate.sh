@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs and releases need a full check (trial T6, 2026-12-07): `CHECK_FULL=1 scripts/check.sh` passing on every
-# machine at the commit being built. Per-PR checks run only build and unit tests on Linux and Windows; their window and
-# picture tests run once per merge batch, and a full check before each install or release proves all three machines
-# on exactly what goes out.
+# machine at the commit being built. Each PR is checked on GitHub's runners, and Linux's and Windows' window and
+# picture tests run once per merge batch; a full check before each install or release proves all three machines on
+# exactly what goes out.
 #
 #   scripts/full-check-gate.sh [--rev REV] [DIR]
 #

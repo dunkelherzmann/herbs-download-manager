@@ -72,7 +72,7 @@ function check({ down = "", failWorker = "", tier = "", hosts = "", args = [], l
     }
 }
 
-// The full tier (the default here) runs Linux and Windows; the pr tier leaves them to GitHub Actions (trial T24).
+// The full tier (the default here) runs every machine; the pr tier leaves them to GitHub Actions (trials T24, T27).
 test("every machine up: each is checked and passes, nothing is owed", () => {
     const r = check();
     assert.equal(r.status, 0, r.out);
@@ -81,9 +81,10 @@ test("every machine up: each is checked and passes, nothing is owed", () => {
     assert.deepEqual(r.calls.sort(), ["worker linux", "worker windows"]);
 });
 
-test("pr tier: Linux and Windows aren't run, so a machine that is down owes nothing", () => {
+test("pr tier: no machine is run, so a machine that is down owes nothing", () => {
     const r = check({ tier: "pr", down: "windows linux linux-vm" });
     assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^mac: skipped \(pr tier: /m);
     assert.match(r.out, /^linux: skipped \(pr tier: /m);
     assert.match(r.out, /^windows: skipped \(pr tier: /m);
     assert.deepEqual(r.calls, [], "no worker run, slot or owed check");
@@ -168,21 +169,23 @@ test("--linux-lane linux with the worker down: skipped and owed, not moved to th
     assert.deepEqual(r.calls.sort(), [`owe linux ${r.repo}`, "worker windows"].sort());
 });
 
-// The pr tier runs no Linux or Windows check (GitHub Actions does): asking it for one refuses, not a green run that
-// tested nothing (Reviewer, PR 313).
+// The pr tier runs no machine's check (GitHub Actions does): asking it for one refuses, not a green run that tested
+// nothing (Reviewer, PR 313).
 for (const [how, opts] of [["--linux-lane linux", { args: ["--linux-lane", "linux"] }], ["CHECK_LINUX_LANE=linux", { lane: "linux" }],
-    ["--only linux", { args: ["--only", "linux"] }], ["--only mac,windows", { args: ["--only", "mac,windows"] }]]) {
+    ["--only linux", { args: ["--only", "linux"] }], ["--only mac", { args: ["--only", "mac"] }],
+    ["--only security,windows", { args: ["--only", "security,windows"] }]]) {
     test(`pr tier with ${how}: refused with the tiers that run it`, () => {
         const r = check({ tier: "pr", ...opts });
         assert.equal(r.status, 2, r.out);
-        assert.match(r.out, /the pr tier runs no Linux or Windows check .*CHECK_TIER=gui or CHECK_FULL=1/);
+        assert.match(r.out, /the pr tier runs no Mac, Linux or Windows check .*CHECK_FULL=1/);
         assert.deepEqual(r.calls, []);
     });
 }
 
-test("pr tier with --only mac: runs as asked", () => {
-    const r = check({ tier: "pr", args: ["--only", "mac"] });
-    assert.doesNotMatch(r.out, /the pr tier runs no Linux/);
+test("pr tier with --only security: runs as asked", () => {
+    const r = check({ tier: "pr", args: ["--only", "security"] });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^security: passed/m);
 });
 
 test("--linux-lane with another name, or beside a hosts.env naming another machine, stops with a message", () => {
