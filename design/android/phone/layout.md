@@ -59,7 +59,9 @@ fit beside its command takes the line under it; the bottom row has no words to c
 lines in a command row rather than shrink, and at 200% the commands go as many to a row as fit whole, so that no word is cut (a number and its unit,
 and "2 seleccionadas", are held together by no-break spaces; a title too wide beside ✕ or ← moves under it whole); the
 foot rows always end above the gesture bar. `spanish-large.png` draws Downloads, the trash (a pushed screen with its
-commands at its foot) and selection mode in Spanish, at 100% and at the phone's largest font size (200%).
+commands at its foot) and selection mode in Spanish, at 100% and at the phone's largest font size (200%). The Select
+all row reads **Seleccionar todo** (**Deseleccionar todo** once all are) and wraps rather than cut; selection's <!-- humanize: ok -->
+commands are **Reanudar · Pausar · Quitar · Papelera · Eliminar · Más**, going 3 + 3 at 200%.
 
 ## Downloads, the home (`main-light.png`, `main-dark.png`, `main-end.png`, `main-empty.png`, `home-tooltips.png`) [1–4]
 
@@ -74,8 +76,9 @@ Top to bottom:
    right end; tap a finished one to open it, an unfinished one for its screen). The list now runs down to the bottom
    row: the band of Search downloads and Browse (56 dp) is gone.
    - **Long press** (`row-menu.png`) [5]: the row is selected (selection mode, below) and its menu opens beside it:
-     **Open file · Share file · Share link | Move to trash · Delete…** (Delete… with the bin with lines). Closed with
-     nothing chosen, the row stays selected.
+     **Open file · Share file · Share link | Remove… · Move to trash… · Delete…** [32] (Remove… with the list and ✕,
+     Move to trash… the plain bin, Delete… the bin with ✕; each asks first, `delete.png`). Closed with nothing
+     chosen, the row stays selected.
    - **Show thumbnails** (`list-thumbnails.png`, Settings ▸ Files) [3, 12]: pictures, videos and songs show a small
      picture in place of the type's icon; off, the type's icon.
 5. **The VPN note** under the chips when no VPN is on [18] (as before, `vpn.png`).
@@ -93,13 +96,30 @@ page, or share a link from another app."; the tab button reads 0. A filter with 
 🔍 in the top app bar turns the bar into the search field (Files by Google, ADM): ← closes it, ✕ clears the text,
 the keyboard opens under the list, the chips count what matches, "2 of 12 downloads hold "ubuntu""; Back closes it.
 
-### Selection mode (`selection.png`) [5]
-- **Top app bar** in the tint: ✕ (Close selection), "2 selected", **Select all** at its right end (Deselect all once
-  all are). Back or ✕ leaves.
-- **The bottom row gives way** to the commands, icons over words: **Resume · Pause · Trash · Delete · Share · More**
-  (Trash, the plain bin, and Delete, the bin with lines, side by side, his decision of 2026-12-03). One that doesn't
-  apply is dimmed. A long press reaches it with the row's menu open (`row-menu.png`).
-- More opens the sheet with the rest of the context menu (as before).
+### Selection mode (`selection.png`) [5, 31, 32]
+- **Top app bar** in the tint: ✕ (Close selection) and "2 selected". Back or ✕ leaves.
+- **Select all row** [31] (2026-12-08, Herbert could not find the icon at the bar's end): a 48 dp row between the
+  chips and the list, its round box in the rows' own box column, then the word **Select all** (bold). The box is empty
+  when nothing is picked, shows a dash when some are, and is ticked when all are, the word then reading **Deselect
+  all**. The whole row is the touch target. It acts on the downloads the chip shows (as before).
+- **The bottom row gives way** to the commands, icons over words, six slots (60 dp on a 360 dp phone): **Resume ·
+  Pause · Remove · Trash · Delete · More** [32]: Remove (the list with ✕), Trash (the plain bin) and Delete (the bin
+  with ✕) side by side, mildest first (his decision of 2026-12-08). One that doesn't apply is dimmed. A long press
+  reaches it with the row's menu open (`row-menu.png`).
+- **More** opens the sheet with the rest of the context menu, **Share** now among it (second, after Open): Open ·
+  Share · Rename… · Move to… · Description… | Add mirror… · Connections ▸ (while it runs) · Restart | Copy link · Properties.
+
+### Remove, Trash and Delete (`delete.png`, `delete-done.png`) [14, 32]
+Three commands (Herbert, 2026-12-08), each asking first. A question names the count ("1 download" for one); its
+buttons are **Cancel** (filled, the default, on the left) and the action as a text button on the right:
+
+| Command | Title | Body | Action | Then the note |
+|---|---|---|---|---|
+| Remove | Remove 2 downloads from the list? | Their files stay in Download. | Remove | 2 removed from the list · Undo |
+| Trash | Move 2 downloads to the trash? | Their files go to the trash (☰ ▸ Trash), where you can restore them. | Move to trash | 2 moved to the trash · Undo |
+| Delete | Delete 2 downloads permanently? | Their files are erased from the phone. This can't be undone. | Delete | 2 deleted (no Undo) |
+
+The old Delete question with its two choices (Delete the files for good / Remove from list only) is gone.
 
 ## ☰ Main menu (`main-menu.png`, `browser-menu.png`) [6]
 
@@ -109,10 +129,10 @@ app's menu as text rows, ending at Exit.
   Add to favorites (Remove from favorites) · Find in page · Share · Desktop site | Reader view · Translate · Save as
   PDF · Print | Full screen (dimmed on a blank tab; `full-screen.png`).
 - **Text rows:** File ▸ · Tasks ▸ · Help ▸ | Trash · Settings · About Herb's Download Manager | **Exit**.
-- **Tasks ▸** (as approved, `main-menu.png`): Resume · Pause | Start queue · Stop queue | Stop all | Add mirror… ·
-  Properties | Rename… · Move to… · Description… | **Move to trash ▸** (Selected · All finished · All unfinished · All
-  missing files · Entire list; no question, a note with Undo) · **Delete ▸** (Selected… · All finished… · All
-  unfinished… · All missing files… · Entire list…; each asks).
+- **Tasks ▸** (as approved, `main-menu.png`): Select all | Resume · Pause | Start queue · Stop queue | Stop all | Add mirror… ·
+  Properties | Rename… · Move to… · Description… | **Remove ▸** · **Move to trash ▸** · **Delete ▸** [32], each
+  holding Selected… | All finished… · All unfinished… · All missing files… · Entire list…; every item asks its
+  command's question (`delete.png`; `main-menu.png` draws Remove ▸).
 - Trash, Settings, History and Favorites **push their screen** over the home (Back returns). A submenu takes the
   sheet's place with ← and its name. Drag down, Back or a tap outside closes it.
 
@@ -127,8 +147,9 @@ Download**. Any of the three, or ←, returns to the screen it came from.
 
 ## A download's screen (`detail.png`, `detail-info.png`) [9]
 A **pushed screen** (was a tab): ← the file name over its state; the bar of segments; the figures; the tabs **Info ·
-Connections · Mirrors · Options** (as before); at the foot **Pause · Restart · Copy link · Share · Trash · Delete**, icons over
-words, and **Trash** (plain bin) beside **Delete** (bin with lines). A long name ends in … in the bar. Tapping the
+Connections · Mirrors · Options** (as before); at the foot **Pause · Restart · Share · Remove · Trash · Delete** [32],
+icons over words, Remove, Trash and Delete side by side. **Copy link** moved to the Info tab, a copy icon at the Link
+row's end (tooltip "Copy link"), as the Description row has its pencil. A long name ends in … in the bar. Tapping the
 notification of one download opens it over Downloads, so Back shows the list.
 
 ## Settings (`settings.png`, `language.png`, `settings-browser.png`, `settings-browser-more.png`) [12, 27, 28]
@@ -155,18 +176,17 @@ their own pages (← back to Settings).
   (`prompts-more.png`).
 
 ## Questions and notes (`delete.png`, `quit.png`) [14]
-- **Trash** asks nothing: "2 moved to the trash" with **Undo**.
-- **Delete** asks "Delete 2 downloads?": ● **Delete the files for good** (the default choice: "They can't be brought back.
-  Move to trash keeps them instead") ○ **Remove from list only** ("The files stay in Download"); **Delete** · **Cancel** (filled, the
-  default). For good: "2 deleted", no Undo; entries only: "2 removed" with Undo.
+- **Remove, Trash and Delete** each ask their own question, Cancel (filled, the default) left of the action: the
+  table under Selection mode above (`delete.png`), then a note (`delete-done.png`), with Undo for Remove and Trash.
 - **Exit** while downloads run asks "Exit while downloads run?" ("They pause, and go on the next time you open
   Herb's DM."), Cancel the default.
 
 ## Trash (`trash.png`) [13]
 A **pushed screen** (was a tab), as File Manager+'s recycle bin (his decision 2): ← "Trash" over "3 files · 4.1 GB",
-and at the row's right end **Select all** (Deselect all once every file is picked), as Downloads' selection; rows with the size, the folder it came from and when; tap to pick; at the foot **Restore · Delete permanently · Empty
-trash**; Empty trash and Delete permanently ask, Cancel the default. Glyphs: Restore the bin with an arrow up
-(Material's restore_from_trash; ↻ is Restart's), Delete permanently the bin with lines (as Delete everywhere), Empty trash its own (Material's delete_sweep: lines sweeping into a bin).
+then the **Select all row** [31] under the title and over the files, as Downloads' selection (box empty, dash or
+ticked; **Select all**, **Deselect all** once every file is picked; no icon in the title row, 2026-12-08); rows with the size, the folder it came from and when; tap to pick; at the foot **Restore · Delete permanently · Empty
+trash**; Empty trash and Delete permanently ask, Cancel (filled, the default) left of the action. Glyphs: Restore the bin with an arrow up
+(Material's restore_from_trash; ↻ is Restart's), Delete permanently the bin with ✕ (as Delete everywhere); a command left alone on its row is centred, Empty trash its own (Material's delete_sweep: lines sweeping into a bin).
 **Wording:** "the trash" in running text, lower case, as Files by Google writes it ("Move to trash", "2 moved to the
 trash"); "Trash" only as the screen's and the menu item's name.
 

@@ -4,5 +4,20 @@
   "main.damagedListEmpty": "The download list was damaged and no earlier copy was left, so the list starts empty.",
   "main.damagedSettingsKept": "The settings were damaged, so the ones from before their last change are back.",
   "main.damagedSettingsEmpty": "The settings were damaged, so they are back to their defaults.",
-  "main.damagedWhere": "The damaged file is kept as {file} in the app's data folder."
+  "main.damagedWhere": "The damaged file is kept as {file} in the app's data folder.",
+  "main.removeDots": "Remove…",
+  "main.moveToTrashDots": "Move to trash…",
+  "questions.removeDownloads.one": "Remove {n} download from the list?",
+  "questions.removeDownloads.other": "Remove {n} downloads from the list?",
+  "questions.removeText.one": "Its file stays in Download.",
+  "questions.removeText.other": "Their files stay in Download.",
+  "questions.trashDownloads.one": "Move {n} download to the trash?",
+  "questions.trashDownloads.other": "Move {n} downloads to the trash?",
+  "questions.trashText.one": "Its file goes to the trash (☰ ▸ Trash), where you can restore it.",
+  "questions.trashText.other": "Their files go to the trash (☰ ▸ Trash), where you can restore them.",
+  "questions.deleteText.one": "Its file is erased from the phone. This can't be undone.",
+  "questions.deleteText.other": "Their files are erased from the phone. This can't be undone.",
+  "questions.deleteDownloadsForGood.one": "Delete {n} download permanently?",
+  "questions.deleteDownloadsForGood.other": "Delete {n} downloads permanently?",
+  "detail.copyLinkTip": "Copy link: put the download's address on the clipboard"
 }

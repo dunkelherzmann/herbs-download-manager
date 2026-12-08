@@ -48,8 +48,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Deselect
-import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.FilterChipDefaults
@@ -60,6 +59,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -143,6 +143,7 @@ fun MainScreen(ui: Ui) {
     var focusSearch by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val selecting = ui.selection.isNotEmpty()
+    val thumbnailsOn by model.showThumbnails.collectAsState()
     val closeSearch = { search = ""; searchOpen = false; focusManager.clearFocus() }
     // Downloads removed meanwhile drop out of the selection.
     LaunchedEffect(rows) { ui.selection.retainAll(rows.map { it.id }.toSet()) }
@@ -175,9 +176,6 @@ fun MainScreen(ui: Ui) {
                 Spacer(Modifier.width(4.dp))
                 QueueButton(running, model::startQueue, model::stopQueue)
             }
-            // Select All, or Deselect All once every download shown is selected.
-            else if (allShown) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("main.deselectAllTip")) { ui.selectAllShown() }
-            else TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("main.selectAllTip")) { ui.selectAllShown() }
         },
         // Open, the field is the only one that can have the keyboard: no focus flag of its own (one lagging behind a
         // remade field left the row over the keyboard in a picture run).
@@ -185,10 +183,13 @@ fun MainScreen(ui: Ui) {
         foot = {
             if (selecting) Surface(color = selectionColor()) { SelectionCommands(ui, rows.filter { it.id in ui.selection }) }
         },
+        // The bottom row gives way to the commands (layout.md, selection.svg).
+        bottomRow = !selecting,
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
+            if (selecting) SelectAllRow(allShown, shown.any { it.id in ui.selection }, shown.isNotEmpty(), wide = thumbnailsOn) { ui.selectAllShown() }
             VpnNote(ui)
             // "2 of 12 downloads hold “ubuntu”" under the rows (search.png).
             val result: (@Composable () -> Unit)? = if (searchOpen && search.isNotEmpty()) { {
@@ -431,7 +432,7 @@ private fun Empty() =
 /**
  * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,
  * ⏸ ▶ ↻. A long press selects it, then opens its menu (enhancements.md 2026-12-03): Open File, Share File, Share Link,
- * Move to Trash, Delete….
+ * Remove…, Move to Trash…, Delete… (each asks first).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -518,11 +519,40 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
         DropdownMenuItem(text = { Text(t("main.shareLink")) }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
             onClick = { menu = false; shareLink(ctx, row.url, row.name) })
         androidx.compose.material3.HorizontalDivider()
-        DropdownMenuItem(text = { Text(t("main.moveToTrash")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-            onClick = { menu = false; ui.selection.remove(row.id); ui.model.trash(listOf(row.id)) })
+        DropdownMenuItem(text = { Text(t("main.removeDots")) }, leadingIcon = { Icon(Icons.Outlined.PlaylistRemove, null) },
+            onClick = { menu = false; ui.ask = Ask.Remove(listOf(row.id)) })
+        DropdownMenuItem(text = { Text(t("main.moveToTrashDots")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+            onClick = { menu = false; ui.ask = Ask.Trash(listOf(row.id)) })
         DropdownMenuItem(text = { Text(t("main.deleteDots")) }, leadingIcon = { Icon(Icons.Outlined.DeleteForever, null) },
             onClick = { menu = false; ui.ask = Ask.Delete(listOf(row.id)) })
     }
+    }
+}
+
+/**
+ * Select all as a word over the list (enhancements.md 2026-12-08, Herbert couldn't find the icon at the title row's
+ * end), Samsung My Files' "All": a round box lined up with the rows' own, empty, a dash while some are picked, ticked
+ * when every download shown is, and its word then reads Deselect all. The whole row is the target.
+ */
+@Composable
+fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, wide: Boolean = false, onClick: () -> Unit) {
+    val word = if (all) t("main.deselectAll") else t("main.selectAll")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(enabled = any, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = word, onClick = onClick)
+            .padding(horizontal = 16.dp).testTag("select-all"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // In the rows' own box column: with thumbnails on, a row's circle sits in a 40 dp square (Designer, H28).
+        val box = @Composable {
+            Icon(
+                when { all -> Icons.Filled.CheckCircle; some -> Icons.Filled.RemoveCircle; else -> Icons.Outlined.RadioButtonUnchecked },
+                contentDescription = null, tint = if (all || some) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (wide) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { box() } else box()
+        Spacer(Modifier.width(16.dp))
+        Text(word, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
 }
 
@@ -542,20 +572,20 @@ fun rowLine(row: DownloadRow): String {
 /** "6 min left", or nothing when it isn't known. */
 fun timeLeft(row: DownloadRow): String? = row.timeLeftText.ifEmpty { null }?.let { t("main.timeLeft", "time" to it) }
 
-/** Selection mode's own row: Resume · Pause · Trash · Delete · Share · More, dimmed where they don't apply. */
+/**
+ * Selection mode's own row: Resume · Pause · Remove · Trash · Delete · More, dimmed where they don't apply. Remove,
+ * Trash and Delete each ask first (enhancements.md 2026-12-08); Share is in More.
+ */
 @Composable
 private fun SelectionCommands(ui: Ui, rows: List<DownloadRow>) {
-    val ctx = LocalContext.current
     var more by remember { mutableStateOf(false) }
     val ids = rows.map { it.id }
     CommandRow {
         Command(Icons.Outlined.PlayArrow, t("main.resume"), rows.any { it.status.isPaused || it.status.isFailed || it.status.isWaiting }) { ui.model.resume(ids) }
         Command(Icons.Outlined.Pause, t("main.pause"), rows.any { it.status.isRunning || it.status.isWaiting }) { ui.pause(ids) }
-        Command(Icons.Outlined.Delete, t("main.trash")) { ui.selection.removeAll(ids); ui.model.trash(ids) }
+        Command(Icons.Outlined.PlaylistRemove, t("common.remove")) { ui.ask = Ask.Remove(ids) }
+        Command(Icons.Outlined.Delete, t("main.trash")) { ui.ask = Ask.Trash(ids) }
         Command(Icons.Outlined.DeleteForever, t("common.delete")) { ui.ask = Ask.Delete(ids) }
-        Command(Icons.Outlined.Share, t("common.share"), rows.isNotEmpty() && rows.all { it.status.isFinished && it.path != null }) {
-            shareFiles(ctx, rows.mapNotNull { it.path })
-        }
         Command(Icons.Outlined.MoreHoriz, t("common.more")) { more = true }
     }
     if (more) MoreSheet(ui, rows) { more = false }

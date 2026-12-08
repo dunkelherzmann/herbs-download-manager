@@ -71,6 +71,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   opens the field there); the status line drops "Queue running", which the queue button shows. **Browse lost its word**: the globe stands alone in the row, as every slot does, and its name
   (Browser) is its tooltip and TalkBack label. + stays filled in the middle (as Edge's +; a FAB at the bottom right,
   as ADM and FDM, would sit on the rows' Pause buttons).
+- (Rows 31 and 32 below supersede this list's long-press menu, Select all and Tasks.)
 - **Long press** `row-menu.png` (new): the row is selected and its menu opens (Open file, Share file, Share link, Move
   to trash, Delete…), as decided; closed with nothing chosen, it stays selected. `selection.png`'s first panel is
   captioned selection mode, pointing to this picture.
@@ -87,14 +88,14 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   in the trash, three in selection mode) and end above the gesture bar; numbers keep their units (no-break space).
 - **☰ ▸ Tasks** `main-menu.png`: **Move to trash ▸** (Selected · All finished · All unfinished · All missing files ·
   Entire list) above Delete ▸, as the approved `../layout.md` has it.
-- **Empty trash** has its own glyph (Material's delete_sweep), apart from Delete permanently's bin with lines.
+- **Empty trash** has its own glyph (Material's delete_sweep), apart from Delete permanently's bin with ✕.
 - **History** `history.png`: 🔍 Search history moves to History's top app bar, as on Downloads (Chrome's and
   Firefox's History keep their search there too); Clear history… stays alone at the foot.
 - **Notification** `notification.png`: the folded notification's bar is the accent blue, as he approved on 2026-12-02
   (`design/reviews.md`); the single download's bar keeps the bar of segments.
 - **Smaller fixes:** Exit's question is "Exit while downloads run?"; About shows "Version 0.2.N" with "core 0.2.N"
   under it, smaller and grey (as the app's AboutDialog); Full screen's ⤡ has its tooltip ("Leave full screen");
-  removing an imported language uses the bin with lines; the long-press menu sits on a row boundary.
+  removing an imported language uses the bin with ✕; the long-press menu sits on a row boundary.
 - **Round 5:** "address bar" everywhere (Chrome's and Edge's word); 🔍 dimmed on an empty Downloads, as on an empty
   History; the Spanish trash shows its hint; the full-screen tooltip points at its button; web pages without a video
   carry no copied "release video" block.
@@ -104,7 +105,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 - **Settings, Trash, History, Favorites, Language, Site logins, Site permissions, Add links, a download's screen**:
   **pushed screens with ← at the top**, no bottom row and no tab. Their own commands stay at the foot, in thumb reach.
   `home-tooltips.png` draws ←'s tooltip ("Navigate up", back to Downloads).
-- **A download's screen** `detail*.png`: **Trash** added beside **Delete**, which now has the bin with lines; the long
+- **A download's screen** `detail*.png`: **Trash** added beside **Delete**, which now has the bin with ✕; the long
   title ends in ….
 - **☰**: only on the two homes, still the last slot; its sheet unchanged but for **Exit** and the Full screen tile.
 - **Tabs** `tabs*`: PR #177's design kept whole; **Downloads has no row** (Chrome, Firefox, Edge list only
@@ -158,6 +159,10 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | Leave Incognito | Chrome: Close Incognito tabs; Firefox: Close private tabs | Close incognito tabs | Chrome, Firefox |
 | Trash, Restore, Empty trash | Files by Google | kept | Files by Google |
 | Select all | Files by Google: Select all | Select all (kept) | Files by Google |
+| Deselect all | Gmail (web), Files by Google's Trash: Deselect all | Deselect all | Herbert's words |
+| Remove | the desktop app's Remove; ADM, 1DM: Remove (from list); Herbert: "change clear to remove" | Remove, Remove… | Herbert |
+| Move to trash, Trash | Files by Google: Move to trash | Move to trash… (menus), Trash (command row) | Files by Google |
+| Delete permanently | Files by Google: Delete permanently | "Delete 2 downloads permanently?"; the button Delete | Files by Google, Herbert ("delete permanently") |
 | Find in page, Desktop site, Reader view, Site permissions | Chrome, Firefox | kept | Chrome, Firefox |
 | ← tooltip | Android: Navigate up | Navigate up | Android |
 | address field | Chrome, Edge: address bar | address bar | Chrome, Edge |
@@ -197,6 +202,8 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 28 | Site logins: the app's store, Administrator password; page fields to Android's autofill | Herbert's decisions | Leave as is (text fixed) |
 | 29 | Accessible label and long-press tooltip on every icon-only control | Android, his convention 9 | Take; Search, Browser and ← added |
 | 30 | Empty states | Files by Google, Chrome | Take (as before) |
+| 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which Herbert could not find (2026-12-08) | Change: the icon at the bar's end goes; the word stays Select all (his and Files by Google's), not Samsung's "All" |
+| 32 | Remove · Trash · Delete as three commands, each with its own question, Cancel (filled) left of the action; notes with Undo for Remove and Trash | Asked by Herbert (2026-12-08); the desktop's Delete alert words (Remove takes them off the list and leaves the files); Files by Google (Move to trash, Delete permanently) | Take; Share moves into selection's More and Copy link to Info's Link row so six slots stay |
 
 ## What no app does well, so it stays ours
 

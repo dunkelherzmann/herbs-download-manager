@@ -1555,8 +1555,10 @@ top app bar.
 ☰ is a sheet on the two homes (Downloads and a page): a grid of labelled icons, then File, Tasks, Help, Trash, Settings,
 About and Exit.
 The desktop's Edit, View and Window menus aren't there, and shortcuts show only with a hardware keyboard attached. A
-long press on a download selects it and opens Open File, Share File, Share Link, Move to Trash and Delete…; selection
-mode's More holds the rest of the desktop's context menu (§4.1).
+long press on a download selects it and opens Open File, Share File, Share Link, Remove…, Move to Trash… and Delete…;
+selection mode's row is Resume, Pause, Remove, Trash, Delete and More, under a **Select all** row over the list (a round
+box and its word, Deselect all once every download shown is picked), and its More holds Share and the rest of the
+desktop's context menu (§4.1).
 
 ## 5. Adding downloads
 
@@ -1572,7 +1574,8 @@ mode's More holds the rest of the desktop's context menu (§4.1).
 ## 6. A download's screen
 
 A download's screen opens over the list with ← (§16), with §6's Info, Connections, Mirrors and Options, and
-Pause or Resume, Restart, Copy Link, Share and Delete over the button row.
+Pause or Resume, Restart, Share, Remove, Trash and Delete over the button row; Copy link is the button beside the
+link on Info.
 
 ## 7. Mirrors
 
@@ -1602,9 +1605,11 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 - **Damaged data is said once** (Part I §10), as on the desktop: a message over Downloads names the file kept and
   whether the last good copy came back; OK puts it away.
-- **Trash and Delete are two commands:** Move to Trash puts the downloads' files in the app's own Trash (☰ ▸ Trash,
-  with Select all and Deselect all, Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
-  the files for good or remove from the list only. Android's own trash isn't used.
+- **Remove, Trash and Delete are three commands** wherever downloads are picked (selection mode, the long-press menu,
+  a download's own screen, ☰ ▸ Tasks), each asking first with Cancel the default: Remove takes the entries off the
+  list and leaves their files in Download (Undo), Move to Trash puts the files in the app's own Trash (☰ ▸ Trash, with
+  its Select all row, Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`; Undo), and Delete
+  erases them from the phone for good. Android's own trash isn't used.
 - **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
   wake lock and a Wi-Fi lock from the first running download to the last. Quit Herb's DM (☰) stops the service, asking
   first while downloads run.

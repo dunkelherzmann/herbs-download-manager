@@ -15,12 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.outlined.RestoreFromTrash
-import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,13 +52,7 @@ fun TrashScreen(ui: Ui) {
     val total = items.sumOf { it.size }
     val count = tn("trash.files", items.size)
     val allPicked = items.isNotEmpty() && picked.containsAll(items.map { it.id })
-    TabScaffold(ui, t("trash.title"), "$count · ${bytesText(total)}", titleEnd = {
-        // Select all, or Deselect all once every file is picked (Downloads' selection has both).
-        if (allPicked) TipButton(Icons.Outlined.Deselect, t("main.deselectAll"), t("trash.deselectAllTip")) { picked.clear() }
-        else if (items.isNotEmpty()) TipButton(Icons.Outlined.SelectAll, t("main.selectAll"), t("trash.selectAllTip")) {
-            picked.addAll(items.map { it.id }.filter { it !in picked })
-        }
-    }, foot = {
+    TabScaffold(ui, t("trash.title"), "$count · ${bytesText(total)}", foot = {
         CommandRow {
             Command(Icons.Outlined.RestoreFromTrash, t("trash.restore"), picked.isNotEmpty()) { model.restoreFromTrash(picked.toList()); picked.clear() }
             Command(Icons.Outlined.DeleteForever, t("trash.deleteForever"), picked.isNotEmpty()) { ask = picked.toList() to false }
@@ -68,7 +60,12 @@ fun TrashScreen(ui: Ui) {
         }
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f, fill = false)) {
+            // Select all as a word over the files, as in Downloads' selection (enhancements.md 2026-12-08).
+            if (items.isNotEmpty()) SelectAllRow(allPicked, picked.isNotEmpty(), true) {
+                if (allPicked) picked.clear() else picked.addAll(items.map { it.id }.filter { it !in picked })
+            }
+            // The note scrolls with the files, as their last line: at large text a row is never cut off above it.
+            LazyColumn(Modifier.weight(1f)) {
                 items(items, key = { it.id.toLong() }) { item ->
                     val on = item.id in picked
                     Row(
@@ -79,7 +76,7 @@ fun TrashScreen(ui: Ui) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (on) Icons.Outlined.CheckCircle else Icons.AutoMirrored.Outlined.InsertDriveFile, null,
+                            if (on) Icons.Filled.CheckCircle else Icons.AutoMirrored.Outlined.InsertDriveFile, null,
                             tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(16.dp))
@@ -87,16 +84,18 @@ fun TrashScreen(ui: Ui) {
                             FileName(item.name)
                             val at = item.deleted.toLong() * 1000
                             val ago = agoText(at)
-                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago), lines = if (largeText()) 2 else 1)
+                            Secondary(t("trash.row", "size" to bytesText(item.size), "folder" to shortFolder(item.folder), "ago" to ago), lines = if (largeText()) 3 else 1)
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+                item {
+                    Text(
+                        t("trash.note"),
+                        Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Text(
-                t("trash.note"),
-                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
     ask?.let { (ids, all) ->

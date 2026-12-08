@@ -239,6 +239,7 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 shot("$lang-long-names-normal")
                 fontScale(2f) { shot("$lang-long-names-large") }
+                selectionPictures(lang)
             }
             language(null)
             model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
@@ -247,21 +248,14 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 trash()
                 shot("$lang-trash-long-names-normal")
-                // Select all's tooltip, then Deselect all's once every file is picked (each let go by a tap on the
-                // title), and back to none picked; Spanish's longer tips at text scale 1.3.
-                val (title, all, none) = if (lang == "en") Triple("Trash", "Select all", "Deselect all")
-                                         else Triple("Papelera", "Seleccionar todo", "Deseleccionar todo")
-                fun trashTip(name: String, label: String) {
-                    rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
-                    shot("tip-$name", wait = 300, controls = false)
-                    rule.onAllNodesWithText(title).onFirst().performClick()
-                    waitUntil { !rule.exists(":") }
-                }
+                // Select all, a word over the files: picked all (it reads Deselect all), then none again; Spanish's
+                // longer words at text scale 1.3.
+                val (all, none) = if (lang == "en") "Select all" to "Deselect all" else "Seleccionar todo" to "Deseleccionar todo"
                 fun tips() {
-                    trashTip("$lang-trash-select-all", all)
-                    rule.onNodeWithContentDescription(all).performClick()
-                    trashTip("$lang-trash-deselect-all", none)
-                    rule.onNodeWithContentDescription(none).performClick()
+                    rule.onNodeWithText(all).performClick()
+                    shot("$lang-trash-deselect-all")
+                    rule.onNodeWithText(none).performClick()
+                    shot("$lang-trash-select-all")
                 }
                 if (lang == "en") tips() else fontScale(1.3f) { tips() }
                 fontScale(2f) { shot("$lang-trash-long-names-large") }
@@ -269,6 +263,39 @@ class ShotsTest : Base() {
         } finally {
             language(null)
         }
+    }
+
+    /**
+     * Selection mode's six commands, Select all and the three questions in the list's language, at 100% and 200%; then
+     * a download's own screen at 200% (Designer, H28: the Spanish row was not pictured).
+     */
+    private fun selectionPictures(lang: String) {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        rule.onNodeWithText("ubuntu-24.04.2-desktop-amd64.iso").performTouchInput { longClick() }
+        rule.waitForIdle()
+        device.pressBack() // the long-press menu goes; the download stays selected
+        rule.waitForIdle()
+        shot("$lang-selection-normal")
+        fontScale(2f) { shot("$lang-selection-large") }
+        rule.onNodeWithTag("select-all").performClick()
+        shot("$lang-selection-all")
+        if (lang == "es") {
+            for ((word, name) in listOf("Quitar" to "remove", "Papelera" to "trash-question", "Eliminar" to "delete")) {
+                rule.onNode(hasText(word) and hasClickAction()).performClick()
+                shot("es-$name")
+                rule.onNode(hasText("Cancelar") and hasAnyAncestor(isDialog())).performClick()
+            }
+        }
+        device.pressBack() // out of selection mode
+        rule.waitForIdle()
+        val id = model.rows.value.first { it.name == "ubuntu-24.04.2-desktop-amd64.iso" }.id
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id))
+        }
+        rule.waitForIdle()
+        fontScale(2f) { shot("$lang-detail-large") }
+        device.pressBack()
+        rule.waitForIdle()
     }
 
     /** The other screens large text changes, and the changed rows at the normal size beside them
@@ -663,16 +690,19 @@ class ShotsTest : Base() {
         rule.onNodeWithText("More").performClick()
         shot("selection-more")
         back()
-        rule.onNode(hasText("Delete") and hasClickAction()).performClick()
-        shot("delete")
-        rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        // The three questions: Remove, Trash and Delete (enhancements.md 2026-12-08).
+        for ((word, name) in listOf("Remove" to "remove", "Trash" to "trash-question", "Delete" to "delete")) {
+            rule.onNode(hasText(word) and hasClickAction()).performClick()
+            shot(name)
+            rule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        }
         rule.onNodeWithContentDescription("Leave selection").performClick()
         menu()
         shot("main-menu")
         rule.onNodeWithText("Tasks").performClick()
         shot("main-menu-tasks")
-        rule.onNodeWithText("Delete").performClick()
-        shot("main-menu-tasks-delete")
+        rule.onNodeWithText("Remove").performClick()
+        shot("main-menu-tasks-remove")
         back()
         menu()
         rule.onNodeWithText("File").performClick()
@@ -758,7 +788,7 @@ class ShotsTest : Base() {
         model.pause(listOf(id))
         model.rememberFolder(dl.path)
         waitUntil { !model.rows.value.first { it.id == id }.status.isRunning }
-        model.deleteNow(model.rows.value.filter { it.status.isFinished }.map { it.id }, true)
+        model.trashNow(model.rows.value.filter { it.status.isFinished }.map { it.id })
         menu()
         rule.onNodeWithText("Trash").performClick()
         waitFor("small.bin")

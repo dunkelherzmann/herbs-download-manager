@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Pause
@@ -110,12 +111,9 @@ fun DetailScreen(ui: Ui, id: ULong) {
                 else -> Command(Icons.Outlined.PlayArrow, t("detail.resume"), row.status.isPaused || row.status.isFailed) { model.resume(listOf(id)) }
             }
             Command(Icons.Outlined.RestartAlt, t("detail.restart")) { ui.ask = Ask.Restart(listOf(id)) }
-            Command(Icons.Outlined.ContentCopy, t("detail.copyLink")) {
-                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
-                model.showNote(t("detail.linkCopied"))
-            }
             Command(Icons.Outlined.Share, t("common.share"), row.status.isFinished && row.path?.let { File(it).exists() } == true) { shareFiles(ctx, listOfNotNull(row.path)) }
-            Command(Icons.Outlined.Delete, t("detail.trash")) { model.trash(listOf(id)); ui.back() }
+            Command(Icons.Outlined.PlaylistRemove, t("common.remove")) { ui.ask = Ask.Remove(listOf(id)) }
+            Command(Icons.Outlined.Delete, t("detail.trash")) { ui.ask = Ask.Trash(listOf(id)) }
             Command(Icons.Outlined.DeleteForever, t("common.delete")) { ui.ask = Ask.Delete(listOf(id)) }
         }
     }) { pad ->
@@ -174,7 +172,14 @@ private fun InfoTab(ui: Ui, d: DownloadDetail) {
         if (row.status.isFinished && row.path?.let { File(it).exists() } != true) {
             Text(t("detail.fileGone"), color = MaterialTheme.colorScheme.error)
         }
-        Field(t("detail.link"), row.url)
+        // Copy link sits here, by the link (enhancements.md 2026-12-08: the bottom row gave its place to Remove).
+        Field(t("detail.link"), row.url) {
+            val ctx = LocalContext.current
+            TipButton(Icons.Outlined.ContentCopy, t("detail.copyLink"), t("detail.copyLinkTip")) {
+                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", row.url))
+                ui.model.showNote(t("detail.linkCopied"))
+            }
+        }
         Field(t("detail.folder"), folderName(row.folder))
         val total = row.size?.let { bytesText(it) } ?: t("detail.unknown")
         Field(t("detail.size"), if (row.resumable) t("detail.sizeResumable", "size" to total) else t("detail.sizeNoResume", "size" to total))
