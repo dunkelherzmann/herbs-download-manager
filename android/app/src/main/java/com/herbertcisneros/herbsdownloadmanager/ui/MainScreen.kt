@@ -172,7 +172,8 @@ fun MainScreen(ui: Ui) {
         topBar = if (searchOpen && !selecting) { { SearchRow(search, { search = it }, closeSearch, focusSearch, onFocused = { focusSearch = false }) } } else null,
         titleEnd = {
             if (!selecting) {
-                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
+                // Dimmed on an empty Downloads, as on an empty History: nothing to search (phone/README.md, round 5).
+                TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), enabled = rows.isNotEmpty(), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
                 Spacer(Modifier.width(4.dp))
                 QueueButton(running, model::startQueue, model::stopQueue)
             }
