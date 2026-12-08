@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.herbertcisneros.herbsdownloadmanager.t
 import kotlinx.coroutines.Dispatchers
@@ -94,13 +99,22 @@ private fun LoginBox(login: Login, onCancel: () -> Unit, signIn: (String, String
     var password by remember { mutableStateOf("") }
     TopAlertDialog(
         onDismissRequest = onCancel,
-        title = { Text(t("login.heading", "host" to login.host)) },
         text = {
-            // Scrolls rather than squeezing the fields away when a long heading at large text leaves little room.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                val body = if (login.more == 0) t("login.body", "name" to login.name)
-                    else t("login.bodyMore", "name" to login.name, "more" to login.more)
-                Text(body, Modifier.padding(bottom = 8.dp))
+            Column {
+                // The heading and its text scroll together, with a scroll bar, above fields that stay in view: at the
+                // largest text in Spanish on a narrow phone they don't fit (Designer round 2).
+                val scroll = rememberScrollState()
+                Column(Modifier.weight(1f, fill = false).testTag("login-text").scrollBar(scroll).verticalScroll(scroll).padding(end = 12.dp)) {
+                    Text(
+                        t("login.heading", "host" to login.host),
+                        Modifier.padding(bottom = 16.dp).semantics { heading() },
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                    val body = if (login.more == 0) t("login.body", "name" to login.name)
+                        else t("login.bodyMore", "name" to login.name, "more" to login.more)
+                    Text(body, Modifier.padding(bottom = 8.dp))
+                }
                 // Refused: the fields show it, in the error colour, as Material shows a failed sign-in.
                 val refused = login.refused != null
                 UserNameField(user, { user = it }, isError = refused)

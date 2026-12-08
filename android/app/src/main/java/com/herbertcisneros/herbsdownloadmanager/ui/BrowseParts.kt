@@ -462,10 +462,18 @@ private fun AuthAsk(p: PagePrompt, host: String, q: PromptDelegate.AuthPrompt) {
     )
 }
 
+/** A field's label on one line, smaller rather than broken inside a word ("Contraseña" at the largest text on a narrow phone). */
+@Composable
+private fun FieldLabel(text: String) {
+    val size = androidx.compose.material3.LocalTextStyle.current.fontSize
+    Text(text, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+        minFontSize = 10.sp, maxFontSize = size, stepSize = 0.5.sp))
+}
+
 /** A user name field the phone's password manager fills (Android's autofill). */
 @Composable
 fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, isError: Boolean = false) =
-    OutlinedTextField(value, onValue, label = { Text(t("browse.prompt.userName")) }, singleLine = true, isError = isError,
+    OutlinedTextField(value, onValue, label = { FieldLabel(t("browse.prompt.userName")) }, singleLine = true, isError = isError,
         modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Username })
 
 /** A password field with the eye that shows what's typed, which the phone's password manager fills. */
@@ -473,7 +481,7 @@ fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier =
 fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value, onValue, label = { Text(label) }, singleLine = true,
+        value, onValue, label = { FieldLabel(label) }, singleLine = true,
         isError = error != null, supportingText = error?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Password },
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),

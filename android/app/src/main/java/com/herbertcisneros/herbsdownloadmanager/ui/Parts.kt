@@ -71,6 +71,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -274,6 +276,26 @@ fun TopAlertDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * A thin scroll bar at the end edge while `state` can scroll, always shown so the reader sees there is more (Compose
+ * draws none). Put it before verticalScroll(state), so it draws over the visible part.
+ */
+fun Modifier.scrollBar(state: androidx.compose.foundation.ScrollState): Modifier = composed {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    drawWithContent {
+        drawContent()
+        val max = state.maxValue
+        if (max in 1 until Int.MAX_VALUE) {
+            val view = size.height
+            val width = 4.dp.toPx()
+            val thumb = maxOf(view * view / (view + max), 24.dp.toPx()).coerceAtMost(view)
+            val y = (view - thumb) * state.value / max
+            drawRoundRect(color, androidx.compose.ui.geometry.Offset(size.width - width, y),
+                androidx.compose.ui.geometry.Size(width, thumb), androidx.compose.ui.geometry.CornerRadius(width / 2))
         }
     }
 }

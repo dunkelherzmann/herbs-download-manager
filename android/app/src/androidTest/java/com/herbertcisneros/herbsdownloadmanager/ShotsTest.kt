@@ -369,6 +369,9 @@ class ShotsTest : Base() {
                 val login = addDirect("$L/login.bin")
                 waitFor(com.herbertcisneros.herbsdownloadmanager.t("login.heading", "host" to android.net.Uri.parse(L).host), 60)
                 shot("es-login-large-narrow")
+                // Its heading and text scroll above the fields, with a scroll bar: scrolled to the end of the text.
+                rule.onNodeWithTag("login-text", useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+                shot("es-login-large-narrow-scrolled")
                 rule.onNode(hasText(com.herbertcisneros.herbsdownloadmanager.t("common.cancel")) and hasClickAction()).performClick()
                 model.core.remove(listOf(login), true)
                 model.refresh()

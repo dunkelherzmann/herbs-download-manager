@@ -1469,7 +1469,7 @@ def settings(c):
          ("Check for a VPN", "swd1"), ("Streams", None), ("Video quality", "Highest"), ("Audio language", "The stream's own"),
          ("Subtitles", "None"), ("Scheduler", None), ("Start the queue at", "Off"), ("Stop the queue at", "Off"),
          ("Days", "Every day")],
-        [("Logins and servers", None), ("Site logins", "4 saved, encrypted"),
+        [("Servers", None),
          ("Server limits", "1 server limits connections"), ("Network", None),
          ("Only on Wi-Fi", "wifi0"), ("Browser", None), ("Search engine", "Google"),
          ("Text size", "100%, as the phone's"), ("Passwords", "Filled and saved by the phone's password manager"),
@@ -3365,10 +3365,9 @@ def prompts(c):
     edge_bar(p, X, Y, url="files.example.org", blocked=0, found=0)
     scrim(p, X, Y)
     dx, ey, dw, _ = box(p, X, Y, "Sign in to files.example.org", ["The site asks for a username", "and password."],
-                        extra=184, buttons=[("Cancel", "text"), ("Sign in", "filled")])
+                        extra=148, buttons=[("Cancel", "text"), ("Sign in", "filled")])
     field(p, dx + 20, ey + 20, dw - 40, "Username", "herbert")
     field(p, dx + 20, ey + 88, dw - 40, "Password", "••••••••", trailing="eye")
-    checkbox(p, dx + 22, ey + 156, True, "Remember in site logins", maxw=dw - 80)
     p.badge(X + PW - 30, Y + SB + 70, 79)
     gesture_bar(p, X, Y)
     X = px(3)
@@ -3449,6 +3448,76 @@ def prompts_more(c):
     p.badge(X + PW - 14, ys - 52, 91)
     gesture_bar(p, X, Y)
     save(p, "prompts-more")
+
+
+def server_login(c):
+    """A server's login for a download [28] (spec §9.1, Part III): asked once per failure over any screen, kept in
+    memory until the app quits; refused, asked again with the username filled in and the fields in the error colour.
+    At the largest text the heading and its text scroll, with a scroll bar, above fields that stay in view."""
+    p = new_pic(c, 3)
+    Y = PY
+
+    def login_box(X, title, lines, user, refused):
+        extra = 148 + (36 if refused else 0)
+        dx, ey, dw, _ = box(p, X, Y, title, lines, extra=extra, buttons=[("Cancel", "text"), ("Sign in", "filled")])
+        field(p, dx + 20, ey + 20, dw - 40, "Username", user)
+        field(p, dx + 20, ey + 88, dw - 40, "Password", "" if refused else "••••••••", trailing="eye")
+        if refused:
+            for fy in (ey + 20, ey + 88):
+                p.r(dx + 20, fy, dw - 40, 52, stroke=c["red"], rx=8, sw=1.6)
+            p.t(dx + 34, ey + 158, "That username and password weren't", 12, c["red"])
+            p.t(dx + 34, ey + 174, "accepted. Sign in again.", 12, c["red"])
+        return dx, ey, dw
+
+    X = px(0)
+    phone(p, X, Y, cap(c, "A download meets a server's login"))
+    downloads_tab(p, X, Y, badges=False)
+    scrim(p, X, Y)
+    login_box(X, "files.example.org asks for a username and password",
+              ["Sign in to download “report.pdf”. The", "app keeps this sign-in until it quits", "and never saves it."],
+              "", False)
+    p.nb(X + PW - 30, Y + SB + 70, 28)
+    gesture_bar(p, X, Y)
+
+    X = px(1)
+    phone(p, X, Y, cap(c, "Refused: asked again, username kept"))
+    downloads_tab(p, X, Y, badges=False)
+    scrim(p, X, Y)
+    login_box(X, "files.example.org asks for a username and password",
+              ["Sign in to download “report.pdf” and", "1 more from this site. The app keeps", "this sign-in until it quits and never",
+               "saves it."], "herbert", True)
+    p.nb(X + PW - 30, Y + SB + 70, 28)
+    gesture_bar(p, X, Y)
+
+    X = px(2)
+    phone(p, X, Y, cap(c, "Largest text, Spanish: the text scrolls"))
+    downloads_tab(p, X, Y, badges=False)
+    scrim(p, X, Y)
+    dx, dw, dy = X + 24, PW - 48, Y + SB + 64
+    vh = 250                                    # the scrolling part: heading and text
+    h = 24 + vh + 16 + 2 * 76 + 16 + 48 + 20
+    p.r(dx, dy, dw, h, c["sheet"], rx=24)
+    y = dy + 24
+    for ln in ("files.example.org pide", "un nombre de usuario", "y una contraseña"):
+        p.t(dx + 24, y + 24, ln, 24, bold=True)
+        y += 32
+    y += 12
+    for ln in ("Inicia sesión para", "descargar “report.pdf”.", "La app recuerda este", "inicio de sesión hasta"):
+        p.t(dx + 24, y + 20, ln, 18, c["dim"])
+        y += 26
+    # the rest of the text is below, under the fields' edge: the scroll bar says so
+    p.r(dx + dw - 14, dy + 24, 4, vh, c["line"], rx=2)
+    p.r(dx + dw - 14, dy + 24, 4, vh * 0.55, c["dim"], rx=2)
+    p.l(dx + 16, dy + 24 + vh, dx + dw - 16, dy + 24 + vh, c["line"], 0.8)
+    fy = dy + 24 + vh + 16
+    field(p, dx + 20, fy, dw - 40, "Nombre de usuario", "", h=64)
+    field(p, dx + 20, fy + 76, dw - 40, "Contraseña", "", h=64, trailing="eye")
+    by = fy + 2 * 76 + 8
+    button(p, dx + dw - 20 - 150, by, "Iniciar sesión", "filled", w=150, h=48)
+    button(p, dx + dw - 20 - 150 - 8 - 100, by, "Cancelar", "text", w=100, h=48)
+    p.nb(X + PW - 30, Y + SB + 70, 28)
+    gesture_bar(p, X, Y)
+    save(p, "server-login")
 
 
 def new_tab(c):
@@ -3541,8 +3610,8 @@ def home_tooltips(c):
 
 
 def browse_more(c):
-    """HTTPS-Only mode's page, creating the Administrator password on the first save, a link no app opens."""
-    p = new_pic(c, 3)
+    """HTTPS-Only mode's page and a link no app opens."""
+    p = new_pic(c, 2)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "HTTPS-Only mode: no secure version"))
@@ -3561,19 +3630,6 @@ def browse_more(c):
     p.badge(X + PW / 2 + 70, by + 4, 93)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "Site logins ▸ Add, the first: create the password"))
-    signins_screen(p, X, Y, rows=[])
-    scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Protect saved passwords", ["Site logins are kept encrypted with the",
-                                                              "Administrator password. Create it once;",
-                                                              "it's asked for once a session."],
-                        extra=176, buttons=[("Cancel", "text"), ("Create", "filled")])
-    field(p, dx + 20, ey + 18, dw - 40, "Administrator password", "••••••••••", trailing="eye")
-    field(p, dx + 20, ey + 86, dw - 40, "Repeat it", "••••••••••")
-    p.t(dx + 24, ey + 166, "Store as plain text instead", 14, c["acc"], bold=True)
-    p.badge(X + PW - 30, Y + SB + 70, 89)
-    gesture_bar(p, X, Y)
-    X = px(2)
     phone(p, X, Y, cap(c, "A link no app on the phone opens"))
     web_page(p, X, Y, dy=PAGE, title="Join the chat", sub="chat.example.com", button_text="Open in the chat app",
              pressed=True, video=False)
@@ -3611,29 +3667,10 @@ def set_rows(p, X, y, rows):
     return y
 
 
-SIGNINS = [("F", "forum.example.com", "herbert · for downloads"), ("F", "files.example.org", "herbert · for downloads"),
-           ("G", "git.example.net", "dunkelherzmann · for downloads"), ("M", "media.example.org", "listener · for downloads")]
-
-
-def signins_screen(p, X, Y, rows=None):
-    c = p.c
-    rows = SIGNINS if rows is None else rows
-    y = Y + SB + TITLE
-    for letter, t1, t2 in rows:
-        y = page_row(p, X, y, letter, t1, t2, "edit")
-    hint = ["Downloads from these sites use them.", "A page's own login fields go to the",
-            "phone's password manager."] if rows else \
-        ["No site logins yet. Add one for a server", "that asks for a username and password."]
-    for i, ln in enumerate(hint):
-        p.t(X + PW / 2, y + 28 + 18 * i, ln, 12.5, c["faint"], "middle", italic=True)
-    status_bar(p, X, Y)
-    title_row(p, X, Y, "Site logins", sub=f"{len(rows)} saved, encrypted · in Settings" if rows else "none yet · in Settings")
-    return action_bottom(p, X, Y, [("plus", "Add", False), ("lock", "Lock", not rows),
-                                   ("edit", "Change password", not rows)])
 
 
 def settings_browser(c):
-    p = new_pic(c, 4)
+    p = new_pic(c, 3)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "Settings, scrolled to Browser"))
@@ -3647,11 +3684,6 @@ def settings_browser(c):
     plain_tab(p, X, Y, "Settings")
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "Site logins: passwords, unlocked"))
-    signins_screen(p, X, Y)
-    p.badge(X + PW - 24, Y + SB + 26, 89)
-    gesture_bar(p, X, Y)
-    X = px(2)
     phone(p, X, Y, cap(c, "Settings ▸ Site permissions"))
     y = Y + SB + TITLE + 4
     for i, ln in enumerate(["A site asks before it uses your location,", "camera, microphone or notifications."]):
@@ -3665,11 +3697,11 @@ def settings_browser(c):
     plain_tab(p, X, Y, "Site permissions", sub="2 sites · in Settings")
     p.badge(X + PW - 24, Y + SB + 26, 92)
     gesture_bar(p, X, Y)
-    X = px(3)
+    X = px(2)
     phone(p, X, Y, cap(c, "Clear browsing data: what goes"))
     plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Clear browsing data?", ["Favorites, site logins, History and", "downloads stay."],
+    dx, ey, dw, _ = box(p, X, Y, "Clear browsing data?", ["Favorites, History and downloads stay."],
                         extra=5 * 50, buttons=[("Clear data", "text"), ("Cancel", "filled")])
     for i, (on, lab, sub) in enumerate(((True, "Cookies and site data", "Signs you out of most sites"),
                                         (True, "Cached pictures and files", "Frees 120 MB"),
@@ -3683,7 +3715,7 @@ def settings_browser(c):
 
 
 def settings_browser_more(c):
-    p = new_pic(c, 4)
+    p = new_pic(c, 2)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "Search engine"))
@@ -3695,27 +3727,6 @@ def settings_browser_more(c):
     p.badge(X + PW - 30, dy + 6, 87)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "Site logins while locked: unlock"))
-    signins_screen(p, X, Y)
-    scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Unlock site logins", ["Enter the Administrator password to see,",
-                                                      "edit and fill saved passwords."],
-                        extra=64, buttons=[("Cancel", "text"), ("Unlock", "filled")])
-    field(p, dx + 20, ey + 18, dw - 40, "Administrator password", "••••••••••", trailing="eye")
-    p.badge(X + PW - 30, Y + SB + 70, 89)
-    gesture_bar(p, X, Y)
-    X = px(2)
-    phone(p, X, Y, cap(c, "✎ on a site login: edit or delete"))
-    signins_screen(p, X, Y)
-    scrim(p, X, Y)
-    dx, ey, dw, _ = box(p, X, Y, "Edit site login", [], extra=218,
-                        buttons=[("Delete", "text"), ("Cancel", "text"), ("Save", "filled")])
-    field(p, dx + 20, ey + 18, dw - 40, "Site", "forum.example.com")
-    field(p, dx + 20, ey + 86, dw - 40, "Username", "herbert")
-    field(p, dx + 20, ey + 154, dw - 40, "Password", "••••••••", trailing="eye")
-    p.badge(X + PW - 30, Y + SB + 70, 89)
-    gesture_bar(p, X, Y)
-    X = px(3)
     phone(p, X, Y, cap(c, "Settings ▸ Browser ▸ Text size"))
     plain_tab(p, X, Y, "Settings")
     scrim(p, X, Y)
@@ -4473,6 +4484,7 @@ if __name__ == "__main__":
         long_press(c)
         prompts(c)
         prompts_more(c)
+        server_login(c)
         new_tab(c)
         settings_browser(c)
         settings_browser_more(c)
