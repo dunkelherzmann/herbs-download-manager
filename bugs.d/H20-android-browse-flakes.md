@@ -1,0 +1,5 @@
+- [ ] **Android and the add-on: the helper on a video that hasn't loaded its length saves another video of the page** (*found in testing* 2026-12-07, `BrowseTest.theHelpersPopUpSavesAStreamAsMkv` on the Linux worker's emulator, fix/android-browse-flakes at 391dedf). On the University of Oregon's Vimeo guide the helper was tapped on the 3:24 video while its player still reported 0 s and 0x0 (logcat: `page-button: video  0 s 0x0 blob none -> stream`). `itemForPlayer` (`extension/background.js`) matches a stream by length; with no length it fell back to the first stream listed, the guide's looping 0:27 background clip, and saved that as the MKV, with no word that it guessed. The test now waits until the player knows its length, as a person sees it before tapping. Still open in the add-on: with several streams on the page and no length to tell them apart, it should say "Play it first" rather than pick one.
+  - [ ] Android
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
