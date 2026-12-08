@@ -163,10 +163,10 @@ their own pages (← back to Settings).
   Herb's DM."), Cancel the default.
 
 ## Trash (`trash.png`) [13]
-A **pushed screen** (was a tab), as File Manager+'s recycle bin (his decision 2): ← "Trash" over "3 files · 4.1 GB";
-rows with the size, the folder it came from and when; tap to pick; at the foot **Restore · Delete permanently · Empty
-trash**; Empty trash and Delete permanently ask, Cancel the default. Glyphs: Restore ↻, Delete permanently the bin
-with lines (as Delete everywhere), Empty trash its own (Material's delete_sweep: lines sweeping into a bin).
+A **pushed screen** (was a tab), as File Manager+'s recycle bin (his decision 2): ← "Trash" over "3 files · 4.1 GB",
+and at the row's right end **Select all** (Deselect all once every file is picked), as Downloads' selection; rows with the size, the folder it came from and when; tap to pick; at the foot **Restore · Delete permanently · Empty
+trash**; Empty trash and Delete permanently ask, Cancel the default. Glyphs: Restore the bin with an arrow up
+(Material's restore_from_trash; ↻ is Restart's), Delete permanently the bin with lines (as Delete everywhere), Empty trash its own (Material's delete_sweep: lines sweeping into a bin).
 **Wording:** "the trash" in running text, lower case, as Files by Google writes it ("Move to trash", "2 moved to the
 trash"); "Trash" only as the screen's and the menu item's name.
 

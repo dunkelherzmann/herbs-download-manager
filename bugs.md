@@ -449,8 +449,8 @@ No bugs reported yet.
   - [x] Android
 - [x] **Android: the empty screens' headings differ in weight** (*found in review* 2026-12-05, the Designer; low). “No downloads yet” is medium; History's and Favorites' are bold; the mockups draw all three semibold. Every empty screen's heading is semibold. Fixed in #147.
   - [x] Android
-- [ ] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads “ninguna todavía” (should be “ninguno”); History's search result reads “1 de 1 página contienen” (“contiene”); the menu path breaks between ☰ and ▸.
-  - [ ] Android
+- [x] **Android: Spanish wording on the History and Favorites screens** (*found in review* 2026-12-05, the Designer; low). Favorites' count line reads "ninguna todavía" (should be "ninguno"); History's search result reads "1 de 1 página contienen" ("contiene"); the menu path breaks between ☰ and ▸. Favorites' count line has its own "ninguno todavía", the search result takes "contiene" for one page (its .one/.other pair), and no-break spaces keep "☰ ▸" with the command's first word ("☰ ▸ Añadir"), as the whole path is wider than a line at the largest text on a narrow phone. Fixed in #292 (`MainScreenTest.inSpanishFavoritesAndHistorysWordsAgreeAndTheMenuSignsStayWithTheirCommand`).
+  - [x] Android
 - [x] **Android: at the largest font size an empty filter's “Nothing here” may overlap the filter's name** (*found in review* 2026-12-05, #142's Reviewer; low, not measured, older than #142). Both sit in one box with a fixed 48 dp offset (MainScreen.kt). The two lines are stacked, whatever their height. Fixed in #147.
   - [x] Android
 - [x] **Android: at the largest font size the locked Sign-ins explanation is cut at one line** (*found in review* 2026-12-05, #142's Reviewer; low, older than #142). SettingsScreen.kt, a one-line second text. It takes as many lines as it needs (it was cut at the normal size too). Fixed in #147.
@@ -465,11 +465,11 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name. Fixed in #199 for the desktop (Linux and Windows ticked from shared code: the same core and app code, tests run by check.sh, not a live try); Android's New Download doesn't pass the stream's format yet (bugs.d/fix-format-name-check.md).
+- [x] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name. Fixed in #199 for the desktop (Linux and Windows ticked from shared code: the same core and app code, tests run by check.sh, not a live try); Android's New Download didn't pass the stream's format then; fixed in #210: ffi `planAdd` takes the stream and its sound-only choice and asks about the saved name (`ScreensTest.aStreamsSoundIsAskedAboutTheNameItIsSavedUnder`).
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - [ ] Android
+  - [x] Android
 - [x] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)". Fixed: the sound is joined and converted in the pieces folder and only the finished MP3 takes the name; Pause or Quit stops the conversion and keeps the pieces, and the next run finishes it under its own name.
   - [x] Mac
   - [x] Linux
@@ -545,8 +545,8 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Android: at the largest font size a History row's two-line title is spaced wider than the lines under it** (*found in review* 2026-12-06, the Designer on #147's pictures; low, noted, not judged a fault). On a 320 dp phone “Example” / “Domain” sit farther apart than the site and time.
-  - [ ] Android
+- [x] **Android: at the largest font size a History row's two-line title is spaced wider than the lines under it** (*found in review* 2026-12-06, the Designer on #147's pictures; low, noted, not judged a fault). On a 320 dp phone “Example” / “Domain” sit farther apart than the site and time. At large text the name's lines are 16 sp apart per 12 sp of text, as the lines under it. Fixed in #292 (`MainScreenTest.atTheLargestTextAHistoryRowsNameIsSpacedAsTheLinesUnderIt`).
+  - [x] Android
 - [x] **A stopped check's run went on on the worker machine** (*found* 2026-12-06: #144's check failed on Windows with LNK1104, its test .exe locked). A session stopped its `scripts/check.sh` in the background; that freed the Windows slot, but killing `mc-exec` doesn't stop the Master Control job, so its cargo ran on and #144's check started beside it 5 s later in the shared build folder. A check stopped with TERM, INT or HUP now stops its run on the machine first, and a check that holds the machine's slot stops any check run left there before it builds (a run killed outright can't stop anything), and builds nothing if it can't. Fixed in #149.
   - [x] Mac
   - [x] Linux

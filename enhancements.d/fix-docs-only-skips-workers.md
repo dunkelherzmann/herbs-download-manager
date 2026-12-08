@@ -1,0 +1,2 @@
+- [x] 2026-12-08 (Overlord, trial T13): docs-only branches skip Linux and Windows in check.sh. A branch that changed only `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files (not `THIRD-PARTY-NOTICES.md`) builds the same code as main, so the pr and gui tiers print "linux: skipped (docs only: the same code as main)" and the same for Windows, taking no slot; security still runs, and the full tier still runs everything. Windows was 94% busy while #282 and #288 (docs only) queued for it. Checked by `tests/release/check-mac-skip.test.mjs`.
+  - [x] Mac

@@ -94,6 +94,9 @@ pub struct Tuning {
     /// A server that accepts a request and sends no answer for this long counts as not answering, so a source that
     /// hangs never holds up the others.
     pub first_answer_timeout: Duration,
+    /// Tests only: how long the scheduler's look waits between taking a due round of retries and putting its
+    /// downloads back in the queue, so a test can prove another look never runs in between. None in the app.
+    pub round_start_pause: Duration,
 }
 
 impl Default for Tuning {
@@ -108,6 +111,7 @@ impl Default for Tuning {
             tick: Duration::from_secs(1),
             slow_after: Duration::from_secs(15),
             first_answer_timeout: Duration::from_secs(30),
+            round_start_pause: Duration::ZERO,
         }
     }
 }

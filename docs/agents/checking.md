@@ -17,7 +17,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
   `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
   linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
-  only when both are; `HDM_LINUX_HOST` (or no slot.py) keeps the one `linux` slot. In the VM the picture tests draw
+  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. In the VM the picture tests draw
   on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
   tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   check.sh runs in tiers (trial T6, 2026-12-07; `CHECK_TIER`, printed on its first line):
@@ -62,7 +62,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `android/scripts/`, which the Mac's node tests run), `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level
   `.md` files (not `THIRD-PARTY-NOTICES.md`, which goes into the app): its
   line reads "mac: skipped (no change the Mac checks)", and it owes nothing, since the Mac code is main's. Linux and
-  Windows still run (`every_key_is_known_and_used` reads `android/`), and so does security.
+  Windows still run (`every_key_is_known_and_used` reads `android/`), and so does security. A branch that changed only
+  `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files (not `THIRD-PARTY-NOTICES.md`) skips Linux
+  and Windows too in the pr and gui tiers ("linux: skipped (docs only: the same code as main)"), the set
+  `scripts/full-check-gate.sh` counts as no code change; the full tier still runs every machine.
   Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
   on #101 (2026-11-10).
   Every merge to main raises the version (`scripts/version.sh`), a docs-only one too: merge bookkeeping PRs (bugs.md

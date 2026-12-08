@@ -1,7 +1,5 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +28,7 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,45 +84,48 @@ import java.util.Locale
 private val BACK_TO_BROWSER get() = t("places.backToBrowser")
 
 /**
- * History (layout.md [49, 50]): the pages visited in the browser, newest first, by day; Search; ✕ takes one out with
- * Undo; Clear History… asks how far back. Reached from the browser's ☰; a tap opens the page there.
+ * History (layout.md [49, 50], `history.png`): the pages visited in the browser, newest first, by day; 🔍 in the top
+ * app bar opens Search history there, as on Downloads; ✕ takes one out with Undo; Clear history…, alone at the foot,
+ * asks how far back. Reached from the browser's ☰; a tap opens the page there.
  */
 @Composable
 fun HistoryScreen(ui: Ui) {
     val places = ui.model.places
     val visits by places.history.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
+    // 🔍 opened the field in the top bar; ← or Back closes it and shows every page again.
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Only the tap on 🔍 gives the field the keyboard, not a turn of the phone.
+    var focusSearch by rememberSaveable { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
-    BackHandler(enabled = search.isNotEmpty()) { search = "" }
-    val searching = search.isNotEmpty()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val closeSearch = { search = ""; searchOpen = false; focusManager.clearFocus() }
+    BackHandler(enabled = searchOpen) { closeSearch() }
+    // A history cleared to nothing has nothing to search.
+    LaunchedEffect(visits.isEmpty()) { if (visits.isEmpty() && searchOpen) closeSearch() }
+    val searching = searchOpen && search.isNotEmpty()
     val shown = if (searching) visits.filter { it.title.contains(search, true) || it.url.contains(search, true) } else visits
 
-    var typing by remember { mutableStateOf(false) }
-    TabScaffold(ui, t("places.history.title"), pagesText(visits.size), typing = typing, foot = {
-        // Search History beside Clear History… over the button row [49, 50]. At large text the button takes a line of
-        // its own: beside it, the field was too narrow for its hint.
-        val field: @Composable (Modifier) -> Unit = { m ->
-            FieldPill(search, { search = it }, t("places.history.search"), Icons.Outlined.Search, clearLabel = t("places.history.clearSearch.label"),
-                      clearTip = t("places.history.clearSearch.tip"), modifier = m.testTag("search")
-                          .onFocusChanged { typing = it.isFocused },
-                      enabled = visits.isNotEmpty())
-        }
-        val clear: @Composable () -> Unit = {
-            OutlinedButton(onClick = { clearing = true }, enabled = visits.isNotEmpty(), modifier = Modifier.height(fieldButtonHeight()),
-                           contentPadding = PaddingValues(horizontal = 14.dp)) {
-                Icon(Icons.Outlined.CleaningServices, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("places.history.clear"), fontWeight = FontWeight.Bold)
+    TabScaffold(
+        ui, t("places.history.title"), pagesText(visits.size),
+        topBar = if (searchOpen) { {
+            SearchRow(search, { search = it }, closeSearch, focusSearch, { focusSearch = false }, hint = t("places.history.search"),
+                      closeLabel = t("places.history.closeSearch"), closeTip = t("places.history.closeSearchTip"),
+                      clearLabel = t("places.history.clearSearch.label"), clearTip = t("places.history.clearSearch.tip"))
+        } } else null,
+        // Dimmed on an empty History, as on an empty Downloads.
+        titleEnd = {
+            TipButton(Icons.Outlined.Search, t("places.history.search"), t("places.history.searchTip"), enabled = visits.isNotEmpty(),
+                      modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
+        },
+        typing = searchOpen,
+        // Clear history… alone at the foot, out of the way while searching (the keyboard is up then).
+        foot = {
+            if (!searchOpen) CommandRow {
+                Command(Icons.Outlined.CleaningServices, t("places.history.clear"), visits.isNotEmpty()) { clearing = true }
             }
-        }
-        // While typing the row goes under the keyboard: a margin keeps Clear History…'s edge clear of it.
-        val edge = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = if (typing) 4.dp else 0.dp)
-        if (largeText()) Column(edge, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
-            field(Modifier.fillMaxWidth())
-            clear()
-        } else Row(edge, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            field(Modifier.weight(1f))
-            clear()
-        }
-    }) { pad ->
+        },
+    ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (visits.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.History, t("places.history.empty.title"), t("places.history.empty.text"))
@@ -199,7 +201,8 @@ fun FavoritesScreen(ui: Ui) {
     val places = ui.model.places
     val favorites by places.favorites.collectAsState()
     var editing by remember { mutableStateOf<Favorite?>(null) }
-    TabScaffold(ui, t("places.favorites.title"), pagesText(favorites.size)) { pad ->
+    // "ninguno todavía": a favorite's word, not a page's ("ninguna").
+    TabScaffold(ui, t("places.favorites.title"), pagesText(favorites.size, t("places.favorites.noneYet"))) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (favorites.isEmpty()) {
                 EmptyPlaces(Icons.Outlined.StarOutline, t("places.favorites.empty.title"), t("places.favorites.empty.text"))
@@ -271,7 +274,11 @@ private fun PlaceRow(url: String, name: String, line: String, onOpen: () -> Unit
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             // At large text the name takes two lines and a History row's time a line of its own, rather than be cut.
-            Text(name, maxLines = if (largeText()) 2 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
+            // Its two lines as close as the lines under it (bodySmall's 16 over 12 sp): bodyLarge's 24 over 16 sp set
+            // "Example" / "Domain" wider apart than the site and time (bugs.md).
+            val nameStyle = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp)
+            Text(name, maxLines = if (largeText()) 2 else 1, overflow = TextOverflow.Ellipsis,
+                 style = if (largeText()) nameStyle.copy(lineHeight = (16f / 12f).em) else nameStyle)
             if (largeText() && " · " in line) PartsText(line, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
             else Secondary(line)
         }

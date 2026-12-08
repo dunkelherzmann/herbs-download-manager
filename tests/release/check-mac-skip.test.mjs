@@ -25,9 +25,9 @@ sys.exit(2)
 const logged = (what) => `#!/bin/sh\necho "${what}" >>"$LOG"\nexit 0\n`;
 const ok = "#!/bin/sh\nexit 0\n";
 
-// Commits CHANGED (file paths) on feat/x over main, pushes it and runs check.sh there.
+// Commits CHANGED (file paths) on feat/x over main, pushes it and runs check.sh there (EXTRA: more environment).
 // MOVED: [from, to] pairs, each file committed on main first and moved on feat/x.
-function check(changed, moved = []) {
+function check(changed, moved = [], extra = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-mac-skip-test-"));
     try {
         const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
@@ -57,6 +57,7 @@ function check(changed, moved = []) {
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
         delete env.CHECK_FULL; delete env.CHECK_TIER; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy
+        Object.assign(env, extra);
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
@@ -92,4 +93,47 @@ test("a Mac file moved into a skipped folder: the Mac phase runs", () => {
     const r = check([], [["core/src/a.rs", "docs/a.rs"]]);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /^mac: passed/m);
+});
+
+// Docs only (trial T13): Linux and Windows build the same code as main, so the pr and gui tiers leave them to other runs.
+const docs = ["docs/a.md", "design/w.svg", "bugs.d/fix-x.md", "enhancements.d/feat-x.md", "SPECIFICATION.md", "README.md"];
+
+test("only docs, designs, tracker fragments and top-level Markdown: Linux and Windows are skipped too", () => {
+    const r = check(docs);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: skipped \(docs only: the same code as main\)$/m);
+    assert.match(r.out, /^windows: skipped \(docs only: the same code as main\)$/m);
+    assert.match(r.out, /^mac: skipped/m);
+    assert.match(r.out, /^security: passed/m);
+    assert.deepEqual(r.calls, [], "no slot taken, no worker run");
+});
+
+test("docs only in the gui tier (pr-land's run per land): Linux and Windows are skipped", () => {
+    const r = check(docs, [], { CHECK_TIER: "gui" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: skipped \(docs only/m);
+    assert.match(r.out, /^windows: skipped \(docs only/m);
+    assert.deepEqual(r.calls, []);
+});
+
+test("docs only in the full tier: every machine runs", () => {
+    const r = check(docs, [], { CHECK_FULL: "1" });
+    assert.match(r.out, /^linux: passed/m);
+    assert.match(r.out, /^windows: passed/m);
+    assert.match(r.out, /^mac: passed/m);
+});
+
+for (const file of ["THIRD-PARTY-NOTICES.md", "android/app/src/main/A.kt", "core/src/a.rs", "Cargo.lock", "LICENSE"]) {
+    test(`docs and ${file}: Linux and Windows run`, () => {
+        const r = check([...docs, file]);
+        assert.equal(r.status, 0, r.out);
+        assert.match(r.out, /^linux: passed/m);
+        assert.match(r.out, /^windows: passed/m);
+    });
+}
+
+test("a code file moved into docs/: Linux and Windows run", () => {
+    const r = check([], [["core/src/a.rs", "docs/a.rs"]]);
+    assert.match(r.out, /^linux: passed/m);
+    assert.match(r.out, /^windows: passed/m);
 });
