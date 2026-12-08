@@ -15,7 +15,8 @@ cd "$(dirname "$0")/../.."
 . android/scripts/env.sh
 mkdir -p .build
 adb get-state >/dev/null 2>&1 || { echo "test-core: no device: start one with android/scripts/emulator.sh" >&2; exit 2; }
-cargo ndk -t "$HDM_ABI" test -p hd-core --no-run > .build/android-build.log 2>&1 \
+# Android 8 (API 26), as build-core.sh builds the app's library: librqbit needs getifaddrs and pwritev (API 24).
+cargo ndk -t "$HDM_ABI" --platform 26 test -p hd-core --no-run > .build/android-build.log 2>&1 \
   || { tail -20 .build/android-build.log >&2; echo "test-core: the tests didn't build (.build/android-build.log)" >&2; exit 2; }
 # cargo-ndk drops cargo's JSON output: take the newest build of each test program (the library's and core/tests/*),
 # and stop if any is missing rather than run fewer.
@@ -39,6 +40,7 @@ trap 'rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
 adb shell "rm -rf $dev && mkdir -p $dev/bin $dev/tmp $dev/repo/core/tests $dev/repo/tests"
 adb push -q core/tests/media "$dev/repo/core/tests/"
+adb push -q core/tests/fixtures "$dev/repo/core/tests/"
 adb push -q extension "$dev/repo/"
 adb push -q VERSION "$dev/repo/"
 # The version the tests were built as (core/build.rs): version.txt, which build-core.sh writes, or HDM_VERSION.

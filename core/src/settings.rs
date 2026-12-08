@@ -62,6 +62,8 @@ pub struct Settings {
     pub open_at_login: bool,
     /// S20 and what checking for updates keeps (Part II §18).
     pub updates: Updates,
+    /// S25, S26 and the listening port (Part I §19).
+    pub torrents: crate::torrent::Settings,
 }
 
 /// S17: which sites S18 lists.
@@ -125,6 +127,7 @@ impl Default for Settings {
             takeover: Takeover::default(),
             open_at_login: false,
             updates: Updates::default(),
+            torrents: crate::torrent::Settings::default(),
         }
     }
 }
