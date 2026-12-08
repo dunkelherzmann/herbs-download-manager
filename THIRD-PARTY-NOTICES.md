@@ -128,6 +128,22 @@ amm-info@iis.fraunhofer.de
 - **Licence:** Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Its source is unchanged and published
   on crates.io and GitHub; it carries no NOTICE file.
 
+## AWS-LC (SHA-1 for torrents)
+
+- **What:** [aws-lc-rs](https://github.com/aws/aws-lc-rs) 1.19.0 and aws-lc-sys 0.47.0, Amazon's AWS Libcrypto (a fork
+  of BoringSSL, itself a fork of OpenSSL), which librqbit uses to check torrent pieces (SHA-1).
+- **Licence:** ISC AND (Apache-2.0 OR ISC) for aws-lc-rs. aws-lc-sys combines Apache-2.0, ISC, MIT and BSD-3-Clause
+  parts; its `LICENSE` file, unchanged in its crates.io source, gives every part in full. The notices of the parts
+  built into the app:
+  - Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved. (Apache-2.0 OR ISC; s2n-bignum: Apache-2.0
+    OR ISC OR MIT-0)
+  - Copyright (c) 2014-2024 Google Inc. (BoringSSL; ISC, newer parts Apache-2.0)
+  - Copyright (c) 1998-2011 The OpenSSL Project. All rights reserved. (Apache-2.0), with the original SSLeay
+    copyright where OpenSSL-derived files carry it
+  - Copyright (c) 2015-2020 the fiat-crypto authors. (MIT)
+  - Copyright (C) 2017 - 2025, Stephan Mueller <smueller@chronox.de>. (Jitter Entropy; BSD-3-Clause, as Amazon elects)
+  - mlkem-native and mldsa-native (Apache-2.0 OR ISC OR MIT)
+
 ## Symphonia (sound decoder)
 
 - **What:** [Symphonia](https://github.com/pdeljanov/Symphonia) 0.6 (symphonia, symphonia-core,
