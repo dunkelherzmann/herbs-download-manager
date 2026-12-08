@@ -186,13 +186,17 @@ fn find_file(folder: &Path, name: &str) -> Option<PathBuf> {
 /// One that prints nothing (a Windows window program) is named by its exit code; one that hangs is stopped.
 fn check_runs(program: &Path) -> Result<(), String> {
     use std::process::Stdio;
-    let mut child = Command::new(program)
-        .arg("--self-check")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))?;
+    // A program another thread starts just after the file was written holds it open for writing until that program
+    // runs, and Linux refuses to run a file open for writing ("Text file busy"): that passes in a moment.
+    let busy_until = std::time::Instant::now() + BUSY_TIME;
+    let mut child = loop {
+        match Command::new(program).arg("--self-check").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && std::time::Instant::now() < busy_until => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            spawned => break spawned.map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))?,
+        }
+    };
     // Both outputs are read while it runs, so a program that says a lot never waits on a full pipe.
     let stdout = child.stdout.take().map(drain);
     let stderr = child.stderr.take().map(drain);
@@ -240,6 +244,9 @@ fn drain(mut pipe: impl std::io::Read + Send + 'static) -> std::sync::mpsc::Rece
     });
     rx
 }
+
+/// How long a new program may stay "busy" (open for writing in another process) before it is taken as failing.
+const BUSY_TIME: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// How long a new program gets to answer `--self-check`.
 const SELF_CHECK_TIME: std::time::Duration = std::time::Duration::from_secs(30);
@@ -620,6 +627,23 @@ mod tests {
         let began = std::time::Instant::now();
         assert_eq!(check_runs(&program), Ok(()));
         assert!(began.elapsed() < std::time::Duration::from_secs(10));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_another_process_still_holds_open_for_writing_is_waited_for() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("selfcheck-busy");
+        let program = d.join("busy");
+        std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A program another thread starts just then holds the file open for writing a moment (Linux then refuses to
+        // run it: "Text file busy"); here one holds it for a second.
+        let writer = std::fs::OpenOptions::new().write(true).open(&program).unwrap();
+        let mut holder = Command::new("sleep").arg("1").stdin(writer).spawn().unwrap();
+        assert_eq!(check_runs(&program), Ok(()));
+        let _ = holder.wait();
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -2,5 +2,5 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Linux: the self-update test failed again on the Linux worker** (*found in testing* 2026-12-08, check.sh at b6bfe58e on #269, which doesn't touch `app/src/update/replace.rs`). `update::replace::tests::a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` failed in the pr tier's unit tests and passed on the re-run. It's the same flake as bugs.d/feat-extension-folder.md's "Text file busy" entry, now seen outside GitHub's runner as well. Not fixed yet.
-  - [ ] Linux
+- [x] **Linux: the self-update test failed again on the Linux worker** (*found in testing* 2026-12-08, check.sh at b6bfe58e on #269, which doesn't touch `app/src/update/replace.rs`). `update::replace::tests::a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` failed in the pr tier's unit tests and passed on the re-run. It's the same flake as bugs.d/feat-extension-folder.md's "Text file busy" entry, now seen outside GitHub's runner as well. **Fixed** with it (#300).
+  - [x] Linux
