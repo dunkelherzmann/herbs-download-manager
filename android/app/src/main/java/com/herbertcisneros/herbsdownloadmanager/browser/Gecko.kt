@@ -93,8 +93,8 @@ object Gecko {
             }
         }
         val config = java.io.File(appContext.filesDir, "gecko-prefs.yaml")
-        config.writeText(prefs.toString() + rest)
-        settings.configFilePath(config.path)
+        // A file that can't be written (a full disk) only loses the colours: Gecko still starts.
+        if (runCatching { config.writeText(prefs.toString() + rest) }.isSuccess) settings.configFilePath(config.path)
         // Text size (Settings ▸ Browser [88]): the app's own, not the phone's font scale on top of it.
         settings.automaticFontSizeAdjustment(false).fontSizeFactor(BrowserSettings.textSize(appContext) / 100f)
         runtime = GeckoRuntime.create(appContext, settings.build())
