@@ -134,7 +134,7 @@ for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"]) {
 test("check.sh gives both machines --alone only where there are slots, and its run matches what is swept", () => {
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /\[ -f "\$SLOT" \] && ALONE=--alone/);
-    assert.equal(text.match(/^ *\$ALONE \\$/gm)?.length, 2);
+    assert.equal(text.match(/^ *\$ALONE --pictures \S+ \\$/gm)?.length, 2);
     // Both runs build into the shared folder and run the tier's cargo tests (stop-check-jobs.py: "cargo test" in it).
     assert.equal(text.match(/hdm-check-target(&&| &&) \$CARGO_RUN"/g)?.length, 2);
     for (const run of text.match(/^ *(pr|gui|full)\) CARGO_RUN="[^"]*"/gm)) assert.match(run, /cargo test/);
@@ -181,8 +181,8 @@ for (const [args, code, stopped] of [
 
 test("check-worker.sh stops everything only with --alone, and by its own command when stopped", () => {
     const text = fs.readFileSync(script, "utf8");
-    // Stopped, it looks for its own command (twice when the first look finds nothing); --all only with --alone.
+    // Stopped, it looks for its own command (again, in a loop, while it finds nothing); --all only with --alone.
     assert.deepEqual([...text.matchAll(/python3 "\$jobs" "\$machine" (--\w+(?: "\$run")?)/g)].map((m) => m[1]),
-        ['--command "$run"', '--command "$run"', '--all']);
+        ['--command "$run"', '--all']);
     assert.match(text, /if \[ "\$alone" = --alone \]; then\n\s*python3 "\$jobs" "\$machine" --all/);
 });

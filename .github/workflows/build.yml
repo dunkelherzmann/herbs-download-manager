@@ -26,6 +26,15 @@ jobs:
       # a menu, 2026-12-05). Only here may up to 24 pixels differ; on Herbert's machines (scripts/check.sh) none may.
       - run: printf '[mac]\nmax_failed_pixels = 24\n' > kittest.toml
       - run: scripts/test.sh
+      # As in the rust jobs below: a picture that differs only on this runner can then be looked at.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-macos
+          path: |
+            app/tests/snapshots/**/*.new.png
+            app/tests/snapshots/**/*.diff.png
+          if-no-files-found: ignore
   rust:
     strategy:
       matrix:
