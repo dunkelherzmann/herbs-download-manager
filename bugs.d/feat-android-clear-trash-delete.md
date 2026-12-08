@@ -1,0 +1,2 @@
+- [ ] 2026-12-08 (Android): **ShotsTest.pictures failed once in dark mode at the Add sheet's Cancel.** *Found in testing (flake).* After the second mirror was typed and Back put the keyboard away, no clickable "Cancel" was found; the rerun passed. Back may have closed the sheet instead of the keyboard.
+  - [ ] Android
