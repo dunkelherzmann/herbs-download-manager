@@ -19,10 +19,18 @@ const RUN = "cd /tmp/hdm-check-mine && CARGO_TARGET_DIR=$HOME/.cache/hdm-check-t
 const LEFT = "set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\hdm-check-target&& cargo test --workspace 2>&1";
 
 // A stand-in Master Control: `mctl call M jobs|kill` over a list in a file, and an mc-exec that adds its run to the
-// list as a running job, which stays running when mc-exec dies, as on a real machine.
+// list as a running job, which stays running when mc-exec dies, as on a real machine. Each writes the list whole and
+// renames it in: an open(path, "w") empties the file first, and a test polling states() then read "" (2026-12-07).
+const SAVE = `
+def save(jobs):
+    with open(path + ".%d" % os.getpid(), "w") as f:
+        json.dump(jobs, f)
+    os.replace(path + ".%d" % os.getpid(), path)
+`;
 const MCTL = `#!/usr/bin/env python3
 import json, os, sys
 path = os.environ["JOBS"]
+${SAVE}
 jobs = json.load(open(path))
 tool = sys.argv[3]
 if os.environ.get("BROKEN") == tool:
@@ -34,22 +42,23 @@ else:
     job = next(j for j in jobs if j["id"] == n)
     if os.environ.get("BROKEN") != "stays":
         job["state"] = "killed"
-    json.dump(jobs, open(path, "w"))
+    save(jobs)
     print(json.dumps(job))
 `;
 const MC_EXEC = `#!/usr/bin/env python3
 import json, os, sys, time
 path = os.environ["JOBS"]
+${SAVE}
 jobs = json.load(open(path))
 with open(os.environ["CALLS"], "a") as f:
     f.write(sys.argv[2] + " | " + ",".join(str(j["id"]) for j in jobs if j["state"] == "running") + "\\n")
 if sys.argv[2] != "clean":
     jobs.append({"id": 100, "state": "running", "command": sys.argv[2]})
-    json.dump(jobs, open(path, "w"))
+    save(jobs)
     time.sleep(float(os.environ.get("TAKES", "0")))
     jobs = json.load(open(path))
     jobs[-1]["state"] = "exited"
-    json.dump(jobs, open(path, "w"))
+    save(jobs)
 `;
 
 function machine(jobs) {
@@ -116,12 +125,13 @@ for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"]) {
     test(`a check stopped with ${signal} stops its run on the machine before it ends`, { skip }, async () => {
         const m = machine(others());
         try {
-            const child = spawn("sh", [script, "windows", RUN, "clean"], { env: { ...m.env, TAKES: "20" }, stdio: "ignore" });
+            const child = spawn("sh", [script, "windows", RUN, "clean"], { env: { ...m.env, TAKES: "60" }, stdio: "ignore" });
             const ended = new Promise((resolve) => child.on("exit", (code, sig) => resolve(code ?? sig)));
-            for (let i = 0; i < 100 && m.states()[100] !== "running"; i++) await sleep(100);
+            // Generous waits for a loaded Mac (a stop took over 8 s beside 12 CPU burners); the run alone would last 60 s.
+            for (let i = 0; i < 300 && m.states()[100] !== "running"; i++) await sleep(100);
             assert.equal(m.states()[100], "running");
             child.kill(signal);
-            assert.equal(await Promise.race([ended, sleep(8000).then(() => "still running")]), 143);
+            assert.equal(await Promise.race([ended, sleep(30000).then(() => "still running")]), 143);
             // Only its own run: the others are someone else's to stop.
             assert.deepEqual(m.states(), { 1: "running", 2: "running", 3: "running", 4: "exited", 100: "killed" });
             assert.match(m.calls().at(-1), /^clean \|/);
