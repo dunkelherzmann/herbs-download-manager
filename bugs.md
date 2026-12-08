@@ -505,7 +505,7 @@ No bugs reported yet.
 - [ ] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a “·”** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone “example.co” / “m”; “someone · for” / “downloads ·” / “encrypted”.
   - [ ] Android
 - [ ] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
-  - [ ] Mac
+  - [x] Mac (not applicable, 2026-12-08, HV-mac: the desktop has no Administrator Password or saved sign-ins since the decision of 2026-12-04, so nothing can be locked)
   - [x] Linux (not applicable, 2026-12-07: the desktop has no Administrator Password or saved sign-ins since the decision of 2026-12-04, so nothing can be locked)
   - [ ] Windows
   - [ ] Android
