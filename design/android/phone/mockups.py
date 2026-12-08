@@ -207,11 +207,11 @@ class Pic:
             self.l(cx - 10 * k, cy + 5 * k, cx - 1 * k, cy + 5 * k, col, 1.8, "round")
             self.l(cx + 3 * k, cy + 3 * k, cx + 9 * k, cy + 9 * k, col, 1.8, "round")
             self.l(cx + 9 * k, cy + 3 * k, cx + 3 * k, cy + 9 * k, col, 1.8, "round")
-        elif kind == "deletesweep":  # Empty trash (Material's delete_sweep): lines sweeping into a small bin
+        elif kind == "deletesweep":  # Empty trash (Material's delete_sweep): a small bin, lines sweeping out on its right
             for i, ln in enumerate((7, 5, 3)):
-                self.l(cx - 10 * k, cy + (i * 4 - 3) * k, cx + (ln - 10) * k, cy + (i * 4 - 3) * k, col, 1.6, "round")
-            self.r(cx + 0 * k, cy - 4 * k, 9 * k, 12 * k, stroke=col, rx=2, sw=1.7)
-            self.l(cx - 2 * k, cy - 5 * k, cx + 11 * k, cy - 5 * k, col, 1.7, "round")
+                self.l(cx + 10 * k, cy + (i * 4 - 3) * k, cx - (ln - 10) * k, cy + (i * 4 - 3) * k, col, 1.6, "round")
+            self.r(cx - 9 * k, cy - 4 * k, 9 * k, 12 * k, stroke=col, rx=2, sw=1.7)
+            self.l(cx - 11 * k, cy - 5 * k, cx + 2 * k, cy - 5 * k, col, 1.7, "round")
         elif kind == "restoretrash":   # Restore (Material's restore_from_trash): the bin with an arrow up in it
             self.r(cx - 6 * k, cy - 5 * k, 12 * k, 14 * k, stroke=col, rx=2, sw=1.8)
             self.l(cx - 9 * k, cy - 6 * k, cx + 9 * k, cy - 6 * k, col, 1.8, "round")
