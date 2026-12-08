@@ -349,6 +349,8 @@ struct Inner {
     limiter: Arc<Limiter>,
     /// Seconds added to the clock the scheduler reads, so tests can move time forward.
     clock_offset: std::sync::atomic::AtomicI64,
+    /// Held through each look of the scheduler (`tick`): the timer's and Retry Now's never run at once.
+    ticking: Mutex<()>,
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
@@ -523,6 +525,7 @@ impl Manager {
                 vault: Arc::new(crate::vault::Vault::open(saved_sign_ins.then_some(dir))),
                 early: Mutex::new(Vec::new()),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
+                ticking: Mutex::new(()),
             }),
             handle: runtime.handle().clone(),
             _runtime: Some(Arc::new(runtime)),
@@ -1750,6 +1753,9 @@ impl Manager {
 
     /// Runs every second: fires the schedule's events (§11.1) and notices when the queue is done.
     fn tick(&self) {
+        // One look at a time: a look that ran between another's taking a due round and its downloads going back in
+        // the queue saw a queue waiting for a round with none left, and ended it early (Q4 slept mid-rounds).
+        let _ticking = self.inner.ticking.lock().unwrap_or_else(|e| e.into_inner());
         let now = self.clock();
         let schedule = self.inner.settings.lock().unwrap().schedule.clone();
         let event = {
