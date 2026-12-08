@@ -79,11 +79,21 @@ object Gecko {
         // first Browse (BrowseTest). GeckoView reads them from a config file it is given, in release builds too.
         val prefs = StringBuilder("prefs:\n")
         for ((name, colour) in FIND_MARKS) prefs.append("  $name: \"$colour\"\n")
+        // The test file's prefs join the app's; its other sections (env:, args:) are kept as they are.
+        val rest = StringBuilder()
         val testConfig = java.io.File(appContext.filesDir, "geckoview-config.yaml")
-        if (com.herbertcisneros.herbsdownloadmanager.BuildConfig.DEBUG && testConfig.exists())
-            testConfig.readLines().filter { it.startsWith("  ") }.forEach { prefs.append(it).append('\n') }
+        if (com.herbertcisneros.herbsdownloadmanager.BuildConfig.DEBUG && testConfig.exists()) {
+            var section = ""
+            for (line in testConfig.readLines()) {
+                if (line.isNotBlank() && !line.startsWith(" ")) section = line.trim()
+                when {
+                    section == "prefs:" -> if (line.startsWith(" ")) prefs.append(line).append('\n')
+                    section.isNotEmpty() -> rest.append(line).append('\n')
+                }
+            }
+        }
         val config = java.io.File(appContext.filesDir, "gecko-prefs.yaml")
-        config.writeText(prefs.toString())
+        config.writeText(prefs.toString() + rest)
         settings.configFilePath(config.path)
         // Text size (Settings ▸ Browser [88]): the app's own, not the phone's font scale on top of it.
         settings.automaticFontSizeAdjustment(false).fontSizeFactor(BrowserSettings.textSize(appContext) / 100f)
