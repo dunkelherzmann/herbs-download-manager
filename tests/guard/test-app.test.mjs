@@ -23,7 +23,7 @@ const ONE_TEST = `<testsuite><testcase classname="com.x.AboutTest" name="shows"/
 
 // gradle: what the stand-in Gradle writes to its log; xml: the results it leaves (none when absent); installed: the
 // version code `adb shell dumpsys package` reports (none when absent).
-function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false }) {
+function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, pyEncoding }) {
   const dir = mkdtempSync(join(tmpdir(), 'test-app-'));
   try {
     const app = join(dir, 'android/app');
@@ -52,6 +52,7 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false }
     else mkdirSync(join(home, 'Library/Caches'), { recursive: true });
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, SLOT_HELD: '1' };
     if (cache) env.HDM_CACHE = join(home, '.cache');
+    if (pyEncoding) env.PYTHONIOENCODING = pyEncoding;
     const r = spawnSync('sh', [join(dir, 'android/scripts/test-app.sh')], { env, encoding: 'utf8', timeout: 30000 });
     return { status: r.status, out: r.stdout + r.stderr, adb: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   } finally {
@@ -98,4 +99,14 @@ test('a failed test still fails the run', () => {
 test('on Linux the emulator lock goes in env.sh\'s cache folder (there is no ~/Library/Caches)', () => {
   const r = run({ xml: ONE_TEST, cache: true });
   assert.equal(r.status, 0, r.out);
+});
+
+// On Windows Python writes a pipe in cp1252, and a failure naming the ☰ menu crashed the summary before any result
+// came back (H23's MainScreenTest failure, 2026-12-08). PYTHONIOENCODING=cp1252 stands in for that here.
+test('a failure whose text cp1252 cannot write is still printed in full', () => {
+  const xml = `<testsuite><testcase classname="com.x.MainScreenTest" name="menuPath"><failure>expected ☰ › Ajustes</failure></testcase></testsuite>`;
+  const r = run({ xml, gradleStatus: 1, pyEncoding: 'cp1252' });
+  assert.notEqual(r.status, 0, r.out);
+  assert.match(r.out, /FAIL MainScreenTest\.menuPath\n {2}expected ☰ › Ajustes\n1 tests, 1 failed/);
+  assert.doesNotMatch(r.out, /UnicodeEncodeError/);
 });
