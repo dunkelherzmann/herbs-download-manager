@@ -431,7 +431,8 @@ class MainScreenTest : Base() {
 
     /** In Spanish, Favorites says "ninguno todavía" (a favorite, not "ninguna", a page), and its ☰ ▸ path is never
      *  broken across lines; History's search result agrees with its count ("1 de 2 páginas contiene") (bugs.md). */
-    @Test fun inSpanishFavoritesAndHistorysWordsAgreeAndTheMenuPathStaysWhole() {
+    @Test fun inSpanishFavoritesAndHistorysWordsAgreeAndTheMenuSignsStayWithTheirCommand() {
+        // At twice the size on a 320 dp phone the whole path is wider than a line: only ☰ ▸ and the command's first word are held together.
         fun assertPathOnOneLine(node: androidx.compose.ui.test.SemanticsNodeInteraction, path: String) {
             val text = layoutOf(node)
             val words = text.layoutInput.text.text
@@ -446,12 +447,12 @@ class MainScreenTest : Base() {
                     go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
                     waitFor("ninguno todavía")
                     assertFalse(rule.exists("ninguna"))
-                    assertPathOnOneLine(rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo(), "☰ ▸ Añadir a favoritos")
+                    assertPathOnOneLine(rule.onNodeWithTag("empty-text", useUnmergedTree = true).performScrollTo(), "☰ ▸ Añadir")
                     onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
                     model.places.addFavorite("https://example.com/", "Example Domain")
                     go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites)
                     waitFor("1 página")
-                    assertPathOnOneLine(rule.onNodeWithText("guarda aquí la página", substring = true, useUnmergedTree = true), "☰ ▸ Añadir a favoritos")
+                    assertPathOnOneLine(rule.onNodeWithText("guarda aquí la página", substring = true, useUnmergedTree = true), "☰ ▸ Añadir")
                     onMain { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.back() }
                 }
             }
