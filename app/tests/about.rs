@@ -85,7 +85,6 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "0xc0000005 crash on Windows: bugs.d/fix-quarantine-about-windows.md")]
 fn the_licence_is_license_word_for_word_with_its_paragraphs_rejoined() {
     let paragraphs = hdm_app::windows::about::licence_paragraphs();
     assert_eq!(paragraphs.len(), 5, "{paragraphs:?}");
