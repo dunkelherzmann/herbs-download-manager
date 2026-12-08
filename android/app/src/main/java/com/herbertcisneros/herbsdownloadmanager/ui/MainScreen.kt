@@ -209,7 +209,7 @@ fun MainScreen(ui: Ui) {
                                               .then(if (searchOpen) {
                                                   val scroll = rememberScrollState()
                                                   LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-                                                  Modifier.verticalScroll(scroll).padding(vertical = 24.dp)
+                                                  Modifier.verticalScroll(scroll).padding(top = 24.dp)
                                               } else Modifier)
                                               .padding(horizontal = 16.dp),
                                           verticalArrangement = if (searchOpen) Arrangement.Top else Arrangement.Center,
