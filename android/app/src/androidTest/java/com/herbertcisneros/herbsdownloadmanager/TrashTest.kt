@@ -46,12 +46,13 @@ class TrashTest : Base() {
     }
 
     /**
-     * Every file picked and Delete permanently pressed: the question is Delete permanently's, not Empty trash's (it
+     * Every file picked (one tap each) and Delete permanently pressed: the question is Delete permanently's, not Empty trash's (it
      * asked "Empty the trash?" whenever the files picked were all of them); Cancel keeps them, the action deletes them.
      */
     @Test fun deletingEveryPickedFileAsksDeletePermanently() {
         twoInTheTrash()
-        rule.onNodeWithContentDescription("Select all").performClick()
+        rule.onNodeWithText("small.bin").performClick()
+        rule.onNodeWithText("sum.bin").performClick()
         rule.onNodeWithText("Delete permanently").performClick()
         rule.onNodeWithText("Delete permanently?").assertExists()
         rule.onNodeWithText("Empty the trash?").assertDoesNotExist()
