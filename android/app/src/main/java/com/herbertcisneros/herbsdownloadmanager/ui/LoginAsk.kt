@@ -23,6 +23,29 @@ import kotlinx.coroutines.withContext
 data class Login(val host: String, val name: String, val more: Int, val refused: String?)
 
 /**
+ * Which failed download's login to ask for (bugs.md 2026-12-08): each failure once, so Cancel isn't asked again until
+ * the download runs again, and a refusal after Sign in is a new failure, asked for even when it comes before the list
+ * ever showed the download running.
+ */
+class LoginAsks {
+    private val asked = mutableSetOf<ULong>()
+
+    /** The download to ask for now among `waiting` (those failed for a login), or null; none while a box is `open`. */
+    fun next(waiting: List<ULong>, open: Boolean): ULong? {
+        asked.retainAll(waiting.toSet())
+        if (open) return null
+        val id = waiting.firstOrNull { it !in asked } ?: return null
+        asked += id
+        return id
+    }
+
+    /** Sign in restarted `ids`: their next refusal is asked for again. */
+    fun signedIn(ids: Collection<ULong>) {
+        asked.removeAll(ids.toSet())
+    }
+}
+
+/**
  * A download whose server wants a user name and password (SPECIFICATION.md §9.1, as on the desktop): asked once per
  * failure, over any screen. Signing in starts the downloads waiting for that site again; the login is kept in memory
  * until the app quits, never saved. Its fields are the phone's password manager's to fill (bugs.md 2026-12-08).
@@ -33,10 +56,8 @@ fun LoginAsk(ui: Ui) {
     val rows by model.rows.collectAsState()
     LaunchedEffect(rows) {
         val waiting = rows.filter { it.needsLogin != null }
-        ui.askedLogin.retainAll(waiting.map { it.id }.toSet())
-        if (ui.login != null) return@LaunchedEffect
-        val row = waiting.firstOrNull { it.id !in ui.askedLogin } ?: return@LaunchedEffect
-        ui.askedLogin += row.id
+        val id = ui.loginAsks.next(waiting.map { it.id }, open = ui.login != null) ?: return@LaunchedEffect
+        val row = waiting.first { it.id == id }
         val host = row.needsLogin!!
         val refused = withContext(Dispatchers.IO) { model.core.signedInUser(host) }
         ui.login = Login(host, row.name, waiting.count { it.id != row.id && it.needsLogin == host }, refused)
@@ -49,7 +70,7 @@ fun LoginAsk(ui: Ui) {
             // signIn restarts them, which clears their login mark at once: a refusal from here on is a new failure,
             // asked for again even if it comes before the list shows them running.
             model.core.signIn(login.host, user, password)
-            withContext(Dispatchers.Main) { ui.askedLogin.removeAll(tried) }
+            withContext(Dispatchers.Main) { ui.loginAsks.signedIn(tried) }
             model.refresh()
         }
     } }

@@ -125,7 +125,7 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     var newDownload by mutableStateOf<NewRequest?>(null)
     /** The server login asked for now ([LoginAsk]), and the downloads already asked for, once per failure. */
     var login by mutableStateOf<Login?>(null)
-    val askedLogin = mutableSetOf<ULong>()
+    val loginAsks = LoginAsks()
     val selection = mutableStateListOf<ULong>()
     /** The downloads the list shows now (its chip and search), for Select All. */
     var shown by mutableStateOf<List<ULong>>(emptyList())
