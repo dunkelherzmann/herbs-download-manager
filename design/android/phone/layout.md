@@ -98,6 +98,8 @@ the keyboard opens under the list, the chips count what matches, "2 of 12 downlo
 With nothing matching, "Nothing here", the filter's name and the result line start under the chips, not centred in
 what the keyboard leaves, and scroll when taller: at the largest text on a narrow phone the result line stays whole
 above the keyboard (the second phone, drawn 360 dp wide; at 320 dp the line wraps further, still under the chips).
+Taller than what the keyboard leaves, the column rests at its end: the result line stays whole and its heading
+scrolls out of view above.
 The result line keeps the theme's secondary text colour (onSurfaceVariant); the mockup's light grey only stands in for it.
 
 ### Selection mode (`selection.png`) [5, 31, 32]

@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -201,9 +202,19 @@ fun MainScreen(ui: Ui) {
             } } else null
             when {
                 rows.isEmpty() -> Empty()
-                shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center,
+                // While searching it starts under the chips and scrolls: centred in what the keyboard leaves, large
+                // text cut the result line to one line (search.svg's second phone, H31). Taller than that space, it
+                // rests at its end, so the result line is whole above the keyboard.
+                shown.isEmpty() -> Column(Modifier.fillMaxSize()
+                                              .then(if (searchOpen) {
+                                                  val scroll = rememberScrollState()
+                                                  LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+                                                  Modifier.verticalScroll(scroll).padding(top = 24.dp)
+                                              } else Modifier)
+                                              .padding(horizontal = 16.dp),
+                                          verticalArrangement = if (searchOpen) Arrangement.Top else Arrangement.Center,
                                           horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(t("main.nothingHere"), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(t("main.nothingHere"), Modifier.testTag("nothing-here"), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Secondary(filterName(filter), Modifier.padding(top = 4.dp))
                     result?.invoke()
                 }

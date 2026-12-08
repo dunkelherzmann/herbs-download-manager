@@ -318,6 +318,13 @@ class MainScreenTest : Base() {
             narrowPhone {
                 rule.searchField().performTextInput("a long search word")
                 rule.waitForIdle()
+                // It starts under the chips, not centred in what the keyboard leaves (search.svg's second phone): on
+                // the emulator, which shows no keyboard, centred put it far down.
+                val field = rule.searchField().fetchSemanticsNode().boundsInRoot.bottom
+                val nothing = rule.onNodeWithTag("nothing-here", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+                val gap = with(rule.density) { (nothing - field).toDp().value }
+                assertTrue("“Nothing here” starts $gap dp under the search field", gap < 140)
+                // Taller than what the keyboard leaves, it rests at its end: the result line is whole without a scroll.
                 assertWhole(rule.onNodeWithText("a long search word”", substring = true, useUnmergedTree = true))
             }
         }
