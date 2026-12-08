@@ -36,7 +36,7 @@ exit 0
 `;
 const ok = "#!/bin/sh\nexit 0\n";
 
-function check({ down = "", failWorker = "", tier = "" } = {}) {
+function check({ down = "", failWorker = "", tier = "", hosts = "" } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-down-test-"));
     try {
         const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
@@ -58,6 +58,7 @@ function check({ down = "", failWorker = "", tier = "" } = {}) {
         git("-C", repo, "push", "-q", "origin", "main");
         git("-C", repo, "checkout", "-qb", "feat/x");
         git("-C", repo, "push", "-q", "origin", "feat/x");
+        if (hosts) write(path.join(repo, "scripts/hosts.env"), hosts, 0o644);  // untracked, as on the Mac
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker, CHECK_TIER: tier || "pr" };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
         delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy (CHECK_TIER is set above)
@@ -117,4 +118,18 @@ test("Linux down (the worker and the VM): skipped and owed the same way", () => 
     assert.match(r.out, /^linux: skipped \(down\), owed$/m);
     assert.match(r.out, /^windows: passed/m);
     assert.deepEqual(r.calls.sort(), ["owe linux " + r.repo, "worker windows"].sort());
+});
+
+// A hosts.env naming the default machine (the main checkout's "HDM_LINUX_HOST=linux") pinned every run to the one
+// linux slot, leaving the VM idle while six checks queued behind an emulator run (2026-12-08).
+test("hosts.env naming the Linux worker itself: the Linux check still takes the VM's lane", () => {
+    const r = check({ hosts: "HDM_LINUX_HOST=linux\nHDM_WINDOWS_HOST=windows\n" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
+});
+
+test("hosts.env naming another Linux machine: the check keeps the one linux slot and runs there", () => {
+    const r = check({ hosts: "HDM_LINUX_HOST=otherbox\n", down: "linux-vm" });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls.sort(), ["worker otherbox", "worker windows"]);
 });
