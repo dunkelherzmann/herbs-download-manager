@@ -45,14 +45,15 @@ object ScheduleAlarms {
     fun timesOf(s: Settings) = Times(s.scheduleStart?.toInt(), s.scheduleStop?.toInt(), s.scheduleDays.ifEmpty { List(7) { true } })
 
     /**
-     * The first start or stop after `now`, as the core reckons it (`Schedule::next_event`): a chosen day's start, and its
-     * stop the same day, or the next day when it isn't after the start. A time the clock skips is an hour later.
+     * The starts and stops from the day before `now` to a week after, as the core reckons them (`Schedule::events_of`):
+     * a chosen day's start, and its stop the same day, or the next day when it isn't after the start. A time the clock
+     * skips is an hour later.
      */
-    fun next(t: Times, now: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm? {
-        if ((t.start == null && t.stop == null) || t.days.none { it }) return null
+    private fun events(t: Times, now: Long, zone: ZoneId): List<Alarm> {
+        if ((t.start == null && t.stop == null) || t.days.none { it }) return emptyList()
         fun at(day: LocalDate, minutes: Int) = ZonedDateTime.of(day, LocalTime.of(minutes / 60, minutes % 60), zone).toInstant().toEpochMilli()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        return (-1L..8L).flatMap { i ->
+        return (-8L..8L).flatMap { i ->
             val day = today.plusDays(i)
             if (!t.days.getOrElse(day.dayOfWeek.value - 1) { true }) return@flatMap emptyList()
             val overnight = t.start != null && t.stop != null && t.stop <= t.start
@@ -60,8 +61,16 @@ object ScheduleAlarms {
                 t.start?.let { Alarm(at(day, it), true) },
                 t.stop?.let { Alarm(at(if (overnight) day.plusDays(1) else day, it), false) },
             )
-        }.filter { it.at > now }.minByOrNull { it.at }
+        }
     }
+
+    /** The first start or stop after `now` (`Schedule::next_event`). */
+    fun next(t: Times, now: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm? =
+        events(t, now, zone).filter { it.at > now }.minByOrNull { it.at }
+
+    /** The latest start or stop no later than `now`: what the queue should be doing (`Schedule::last_event`). */
+    fun last(t: Times, now: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm? =
+        events(t, now, zone).filter { it.at <= now }.maxByOrNull { it.at }
 
     /** Whether Android lets the app set exact alarms (Alarms & reminders; always before Android 12). */
     fun exactAllowed(ctx: Context): Boolean =
@@ -123,16 +132,20 @@ object ScheduleAlarms {
     /**
      * The alarm went off: the list is opened (in a new process its first look at the schedule fires the event) and the
      * core's next looks given a moment. A start the core didn't make (a list that had never saved when it last looked)
-     * is made here. Its downloads go through the download service, and under Only on Wi-Fi off Wi-Fi they wait.
+     * is made here, unless a stop has come since (an inexact alarm delivered late). Its downloads go through the
+     * download service, and under Only on Wi-Fi off Wi-Fi they wait.
      */
-    fun fired(ctx: Context, start: Boolean) {
-        firedAt = System.currentTimeMillis()
+    fun fired(ctx: Context, start: Boolean, now: Long = System.currentTimeMillis()) {
+        firedAt = now
         val model = AppModel.get(ctx)
         if (start) {
             val until = System.currentTimeMillis() + 3_000
             while (!model.core.queueRunning() && System.currentTimeMillis() < until) Thread.sleep(200)
-            if (!model.core.queueRunning()) model.core.startQueue()
-            // Only on Wi-Fi: off Wi-Fi the rule stops the queue again and remembers it, so its downloads wait.
+            if (!model.core.queueRunning() && last(timesOf(model.settings.value), now)?.start == true) model.core.startQueue()
+            // Only on Wi-Fi: off Wi-Fi the rule stops the queue again and remembers it, so its downloads wait. In a new
+            // process Android says which network it is a moment after the list opens.
+            val known = System.currentTimeMillis() + 2_000
+            while (model.onWifi.value == null && System.currentTimeMillis() < known) Thread.sleep(100)
             model.onWifi.value?.let { model.networkChanged(it) }
         }
         model.refresh()

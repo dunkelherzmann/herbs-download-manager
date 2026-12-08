@@ -91,6 +91,9 @@ class ScheduleAlarmTest : Base() {
             ScheduleAlarms.next(ScheduleAlarms.Times(null, 22 * 60, every), ms("2026-12-08T12:00"), zone))
         // The clock skips 02:00 to 03:00 on 2026-03-29: 02:30 is an hour later.
         assertEquals(ms("2026-03-29T03:30"), ScheduleAlarms.next(ScheduleAlarms.Times(150, null, every), ms("2026-03-29T00:00"), zone)!!.at)
+        // What the queue should be doing: the latest start or stop.
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-08T07:00"), false), ScheduleAlarms.last(t, ms("2026-12-08T12:00"), zone))
+        assertEquals(ScheduleAlarms.Alarm(ms("2026-12-14T23:00"), true), ScheduleAlarms.last(monday, ms("2026-12-15T06:59"), zone))
         assertNull(ScheduleAlarms.next(ScheduleAlarms.Times(null, null, every), ms("2026-12-08T12:00"), zone))
         assertNull(ScheduleAlarms.next(ScheduleAlarms.Times(60, null, List(7) { false }), ms("2026-12-08T12:00"), zone))
     }
@@ -155,6 +158,8 @@ class ScheduleAlarmTest : Base() {
         model.setOnlyWifi(true)
         model.networkChanged(false)
         addDirect("$L/slow.bin", start = false)
+        // A start that has just come (the core counts a new schedule from now, so the receiver makes it).
+        model.setSettings(model.settings.value.copy(scheduleStart = minutesOf(System.currentTimeMillis()).toUInt(), scheduleStop = null))
         ScheduleAlarms.fired(ctx, start = true)
         Thread.sleep(2_000)
         assertFalse("waits off Wi-Fi: ${model.rows.value.single().status}", model.rows.value.single().status.isRunning)
@@ -164,5 +169,16 @@ class ScheduleAlarmTest : Base() {
         assertNotNull(model.queueText.value)
         model.stopAll()
         model.stopQueue()
+    }
+
+    @Test fun gAStartAlarmDeliveredAfterItsStopLeavesTheQueueOff() {
+        // An inexact alarm, late: its start and then its stop have both passed (each a minute or two ago).
+        val now = System.currentTimeMillis()
+        val minute = minutesOf(now)
+        model.setSettings(model.settings.value.copy(scheduleStart = ((minute + 24 * 60 - 2) % (24 * 60)).toUInt(),
+            scheduleStop = ((minute + 24 * 60 - 1) % (24 * 60)).toUInt()))
+        ScheduleAlarms.fired(ctx, start = true)
+        assertFalse("the queue stays off after its stop", model.core.queueRunning())
+        model.setSettings(model.settings.value.copy(scheduleStart = null, scheduleStop = null))
     }
 }
