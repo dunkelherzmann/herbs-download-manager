@@ -1,0 +1,5 @@
+- [x] **A download deleted just as it finished could come back in the list after a restart** (*found in testing* 2026-12-08, CI on #289: `app_trash::a_deleted_file_waits_in_the_trash_and_restore_puts_it_and_its_download_back` failed on ubuntu, where Restore said nothing went wrong but the file wasn't at its path). A finishing download writes the list after it lets go of it (`Manager::finished`), so a Delete could take and write the shorter list in between, and the finished download's older list, written last, put the deleted download back in `downloads.json`. After a restart it was in the list again, and Restore put the file back as "f (2).bin" because the name looked taken. Fixed: `Manager::save` writes one list at a time, so the list taken last is always written last. With a sleep between taking the list and writing it, the test failed on main every time, at the same line as on CI, and passes with the fix.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
