@@ -465,11 +465,11 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name. Fixed in #199 for the desktop (Linux and Windows ticked from shared code: the same core and app code, tests run by check.sh, not a live try); Android's New Download doesn't pass the stream's format yet (bugs.d/fix-format-name-check.md).
+- [x] **A stream saved in a format doesn't ask about a name in use** (*found in review* 2026-12-05). "When a file exists" is asked for the name a link comes with (`Rain.mp4`), not the one its format saves it under (`Rain.mkv`, `.m4a`, `.mp3`): a file under the saved name is never asked about, and the new download just takes a number. Worse, with `Rain.mp4` there and the stream added as MKV or sound only, the question is about `Rain.mp4`, and Replace moves that video to the Trash although the new file is saved beside it under another name. Fixed in #199 for the desktop (Linux and Windows ticked from shared code: the same core and app code, tests run by check.sh, not a live try); Android's New Download didn't pass the stream's format then; fixed in #210: ffi `planAdd` takes the stream and its sound-only choice and asks about the saved name (`ScreensTest.aStreamsSoundIsAskedAboutTheNameItIsSavedUnder`).
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - [ ] Android
+  - [x] Android
 - [x] **Quitting while a stream is converted to MP3 leaves the unconverted file under the `.mp3` name** (*found in review* 2026-12-05, not tried). The stream is first joined as MP4 sound under its `.mp3` name, its pieces removed, then converted; quit or a crash in between leaves that file, and the next run downloads it again beside it as "(2)". Fixed: the sound is joined and converted in the pieces folder and only the finished MP3 takes the name; Pause or Quit stops the conversion and keeps the pieces, and the next run finishes it under its own name.
   - [x] Mac
   - [x] Linux
