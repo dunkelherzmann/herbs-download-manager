@@ -1,0 +1,4 @@
+- [x] **Updater test `a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` fails with "Text file busy" now and then on Linux** (*found* 2026-12-07 by check.sh on Linux and GitHub's CI, run 47992105614 for #287; 4 failures). The test writes a small script and runs it at once. A program another test thread starts just then holds the script open for writing until it runs, and Linux refuses to run a file open for writing (ETXTBSY). The app does the same with a downloaded update: it unpacks `hdm`, then runs its self-check while other threads may be starting programs, so an update could fail the same way. **Fixed:** the self-check waits out a busy program (tries again every 50 ms, for up to 5 seconds) before naming it as failing. A new test holds the program open for writing from another process for a second: it failed with "Text file busy" on Linux before and passes now.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
