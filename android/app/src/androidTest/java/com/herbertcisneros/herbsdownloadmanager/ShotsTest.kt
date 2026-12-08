@@ -982,13 +982,12 @@ class ShotsTest : Base() {
             rule.onNodeWithContentDescription("Start queue").performClick()
             runCatching { waitUntil(30) { model.rows.value.count { it.status.isRunning } == 1 && model.rows.value.count { it.status.isWaiting } == 2 } }
                 .onFailure { throw AssertionError("queue: ${model.rows.value.map { it.name + " " + it.status }}", it) }
-            // The status line merges into the title row: read the unmerged tree.
-            runCatching { waitUntil(30) { onScreen().contains("2 waiting") } }.onFailure { throw AssertionError("“2 waiting” not on screen: ${onScreen()}", it) }
+            waitFor("2\u00A0waiting") // the status line keeps a number with its word (MainScreen.kt)
             shot("main-waiting")
             model.stopQueue()
             model.pause(model.rows.value.map { it.id })
-            // The status line merges into the title row: read the unmerged tree.
-            runCatching { waitUntil(30) { onScreen().contains("Queue stopped") } }.onFailure { throw AssertionError("“Queue stopped” not on screen: ${onScreen()}", it) }
+            waitUntil { !model.queueRunning.value }
+            waitFor("Queue stopped")
             shot("main-stopped-waiting")
         } finally {
             model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce, speedLimit = before.speedLimit))
