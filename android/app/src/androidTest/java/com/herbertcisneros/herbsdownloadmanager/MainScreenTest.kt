@@ -30,10 +30,22 @@ import org.junit.Test
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The main screen (design/android/layout.md): list, chips, search, selection, Delete with Undo, the footer. */
 class MainScreenTest : Base() {
+    @get:org.junit.Rule val testName = org.junit.rules.TestName()
+
+    /** aDamagedListIsSetAsideAndSaidOnce starts on a list that can't be read: a fresh folder with a damaged downloads.json. */
+    override fun beforeLaunch() {
+        if (testName.methodName != "aDamagedListIsSetAsideAndSaidOnce") return
+        val data = File(ctx.cacheDir, "test-damaged-${System.nanoTime()}/data").apply { mkdirs() }
+        File(data, "downloads.json").writeText("{ \"downloads\": [ not a list")
+        model = AppModel.reset(ctx, data, dl)
+        model.vpnChanged(true)
+    }
+
     @Test fun anEmptyListSaysHowToAddDownloads() {
         rule.onNodeWithText("No downloads yet").assertIsDisplayed()
         rule.onNodeWithText("Tap + to add a link, the globe to find files on a page, or share a link from another app.").assertIsDisplayed()
@@ -570,6 +582,63 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Nothing here").assertIsDisplayed()
     }
 
+    /** bugs.md 2026-12-05: at the largest text on a narrow phone the chosen chip is in sight as the screen opens; the
+     *  chips scroll to it (with Finished chosen only All and Downloading showed, neither selected). */
+    @Test fun atTheLargestTextTheChosenChipIsInSight() {
+        fontScale(2f) {
+            narrowPhone {
+                for ((filter, label) in listOf(Filter.FINISHED to "Finished 0", Filter.UNFINISHED to "Unfinished 0")) {
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync { model.setFilter(filter) }
+                    relaunch()
+                    waitFor(label)
+                    val chip = rule.onNodeWithText(label).fetchSemanticsNode()
+                    assertTrue("“$label” is in sight: ${chip.boundsInRoot} of ${chip.size}", chip.boundsInRoot.width >= chip.size.width - 1)
+                }
+            }
+        }
+    }
+
+    /** The search's result line stands under the rows, as the mockup has it (design/android/phone/search.svg). */
+    @Test fun theSearchsResultLineIsUnderTheRows() {
+        addDirect("$L/small.bin", start = false)
+        addDirect("$L/sum.bin", start = false)
+        waitFor("sum.bin")
+        rule.searchField().performTextInput("s")
+        waitFor("2 of 2 downloads hold “s”")
+        val line = rule.onNodeWithText("2 of 2 downloads hold “s”").fetchSemanticsNode().boundsInRoot
+        for (name in listOf("small.bin", "sum.bin")) {
+            val row = rule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot
+            assertTrue("$name's row $row ends above the result line $line", row.bottom <= line.top)
+        }
+    }
+
+    /**
+     * bugs.d/mdm-fixes.md: a list that can't be read never stops the app. It is set aside beside the list, the app starts
+     * with an empty one, and says so once: not again at the next start.
+     */
+    @Test fun aDamagedListIsSetAsideAndSaidOnce() {
+        waitFor("Herb's DM couldn't read its saved data")
+        rule.onNodeWithText("The download list was damaged and no earlier copy was left, so the list starts empty.", substring = true).assertExists()
+        val kept = model.dataDir.listFiles().orEmpty().map { it.name }.filter { it.startsWith("downloads.json.damaged-") }
+        assertEquals("the damaged list is kept beside it: ${model.dataDir.list()?.toList()}", 1, kept.size)
+        rule.onNodeWithText(kept.single(), substring = true).assertExists()
+        rule.onNodeWithText("OK").performClick()
+        waitGone("couldn't read its saved data")
+        relaunch()
+        rule.onNodeWithText("No downloads yet").assertIsDisplayed()
+        assertFalse(rule.exists("couldn't read its saved data"))
+    }
+
+    /** bugs.d/fix-format-name-check.md: New Download names a stream link after the stream (clip.mp4), not its playlist. */
+    @Test fun newDownloadNamesAStreamLinkAfterTheStream() {
+        rule.onNodeWithContentDescription("New download").performClick()
+        rule.onNodeWithTag("link").performTextInput("$L/clip/index.m3u8")
+        fun name() = rule.onNodeWithTag("name").fetchSemanticsNode().config
+            .getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.EditableText) { null }?.text.orEmpty()
+        waitUntil { name().isNotEmpty() }
+        assertEquals("clip.mp4", name())
+    }
+
     @Test fun searchShowsOnlyWhatMatchesAndClearShowsAll() {
         addDirect("$L/small.bin", start = false)
         addDirect("$L/sum.bin", start = false)
@@ -669,13 +738,18 @@ class MainScreenTest : Base() {
      */
     @Test fun aNoteLastsItsSecondsFromWhenItWasMadeOnTheNextScreen() {
         fun noteFor5sThenGo(text: String, go: () -> Unit) {
-            val made = System.nanoTime()
+            // Timed by the note's own clock, from its stamp to when the app takes it away: the test's waits on a busy
+            // emulator (10.1 s and 12.2 s on Linux) are no part of how long it showed.
             rule.runOnIdle { model.showNote(text, "Undo") {} }
+            val stamp = model.note.value!!.stamp
+            val gone = java.util.concurrent.atomic.AtomicLong()
+            model.scope.launch { model.note.first { it?.stamp != stamp }; gone.set(System.nanoTime()) }
             waitFor(text)
             Thread.sleep(5000)
             go()
             waitGone(text, 10)
-            val lasted = (System.nanoTime() - made) / 1_000_000
+            waitUntil(5) { gone.get() != 0L }
+            val lasted = (gone.get() - stamp) / 1_000_000
             assertTrue("“$text” lasted $lasted ms (8 s from when it was made)", lasted < 9500)
         }
         noteFor5sThenGo("Made on the list") {
