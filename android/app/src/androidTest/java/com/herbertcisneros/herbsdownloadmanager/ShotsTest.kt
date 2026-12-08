@@ -483,6 +483,15 @@ class ShotsTest : Base() {
                 shot("$lang-nothing-here-large")
                 narrowPhone { shot("$lang-nothing-here-large-narrow") }
                 onMain { model.setFilter(com.herbertcisneros.herbsdownloadmanager.core.Filter.ALL) }
+                // A search with no match, keyboard up: the column starts under the chips (search.svg's second phone).
+                narrowPhone {
+                    rule.searchField().performTextInput("a long search word")
+                    keyboardFor(rule.searchField())
+                    shot("$lang-search-nothing-large-narrow")
+                    rule.onNodeWithTag("close-search").performClick()
+                    androidx.test.espresso.Espresso.closeSoftKeyboard()
+                    rule.waitForIdle()
+                }
             }
             onMain { Words.pick(ctx, model.dataDir.path, null) }
             relaunch()
