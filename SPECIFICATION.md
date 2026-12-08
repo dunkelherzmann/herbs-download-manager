@@ -1468,7 +1468,8 @@ The list is the Downloads home, which is always there and never closes (`design/
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
 and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
-bar into the search field (← · the field with ✕; the chips count only what matches). The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
+bar into the search field (← · the field with ✕; the chips count only what matches, and "2 of 12 downloads hold
+“ubuntu”" stands under the rows). The chips scroll to the chosen one as the screen opens. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · Queue running, 2 waiting").
 
 ## 3. No toolbar, no Keep on Top
 
@@ -1526,6 +1527,8 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 ## 10. Stop and resume
 
+- **Damaged data is said once** (Part I §10), as on the desktop: a message over Downloads names the file kept and
+  whether the last good copy came back; OK puts it away.
 - **Trash and Delete are two commands:** Move to Trash puts the downloads' files in the app's own Trash (☰ ▸ Trash,
   with Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`), and Delete asks whether to delete
   the files for good or remove from the list only. Android's own trash isn't used.

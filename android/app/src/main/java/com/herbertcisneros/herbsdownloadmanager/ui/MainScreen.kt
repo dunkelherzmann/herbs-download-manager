@@ -20,6 +20,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -184,17 +185,21 @@ fun MainScreen(ui: Ui) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             // The chips stay in selection mode (selection.png).
             Chips(matching, filter) { model.setFilter(it) }
-            if (searchOpen && search.isNotEmpty()) {
-                Secondary(tn("main.searchResult", matching.size, "shown" to matching.size, "total" to rows.size, "search" to search), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                          lines = if (largeText()) 4 else 1)
-            }
             VpnNote(ui)
+            // "2 of 12 downloads hold “ubuntu”" under the rows (search.png).
+            val result: (@Composable () -> Unit)? = if (searchOpen && search.isNotEmpty()) { {
+                Text(tn("main.searchResult", matching.size, "shown" to matching.size, "total" to rows.size, "search" to search),
+                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                     maxLines = if (largeText()) 4 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            } } else null
             when {
                 rows.isEmpty() -> Empty()
                 shown.isEmpty() -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center,
                                           horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(t("main.nothingHere"), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Secondary(filterName(filter), Modifier.padding(top = 4.dp))
+                    result?.invoke()
                 }
                 // Nothing floats over the list any more: it ends just above the bars.
                 else -> LazyColumn(Modifier.fillMaxSize()) {
@@ -202,10 +207,37 @@ fun MainScreen(ui: Ui) {
                         DownloadListRow(ui, row, selected = row.id in ui.selection)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
+                    if (result != null) item(key = "search-result") { result() }
                 }
             }
         }
     }
+    DamagedMessage(ui)
+}
+
+/**
+ * What was set aside as the list was opened (spec §10: a damaged list never stops the app), said once in a message
+ * naming the file kept and whether the last good copy came back; OK or a tap outside puts it away for good.
+ */
+@Composable
+private fun DamagedMessage(ui: Ui) {
+    val damaged by ui.model.damaged.collectAsState()
+    if (damaged.isEmpty()) return
+    val body = damaged.joinToString("\n\n") { d ->
+        val what = when {
+            d.file == "settings.json" && d.fromBackup -> t("main.damagedSettingsKept")
+            d.file == "settings.json" -> t("main.damagedSettingsEmpty")
+            d.fromBackup -> t("main.damagedListKept")
+            else -> t("main.damagedListEmpty")
+        }
+        "$what ${t("main.damagedWhere", "file" to d.keptAs)}"
+    }
+    TopAlertDialog(
+        onDismissRequest = ui.model::damagedSaid,
+        title = { Text(t("main.damaged")) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = ui.model::damagedSaid) { Text(t("common.ok")) } },
+    )
 }
 
 /** Stop Queue (Start Queue while it's stopped) at the title row's right end: a 46 × 32 dp outlined pill. */
@@ -309,9 +341,13 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (f in Filter.entries) {
             val n = rows.count { filterMatches(f, it.status) }
+            // The chosen chip is scrolled into sight: at large text on a narrow phone it can sit past the edge (bugs.md).
+            val sight = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            if (f == chosen) LaunchedEffect(chosen) { sight.bringIntoView() }
             FilterChip(
                 selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterName(f)} $n") },
                 leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                modifier = Modifier.bringIntoViewRequester(sight),
             )
         }
     }

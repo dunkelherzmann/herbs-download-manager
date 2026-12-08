@@ -65,6 +65,7 @@ import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import com.herbertcisneros.herbsdownloadmanager.core.findLinks
 import com.herbertcisneros.herbsdownloadmanager.core.isStreamLink
+import com.herbertcisneros.herbsdownloadmanager.core.streamName
 import com.herbertcisneros.herbsdownloadmanager.core.spaceProblem
 import com.herbertcisneros.herbsdownloadmanager.isFinished
 import kotlinx.coroutines.Dispatchers
@@ -165,7 +166,8 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             return@LaunchedEffect
         }
         size = i.size
-        if (!nameTyped) name = i.name
+        // A stream link is named after the stream (`…/clip/index.m3u8` is clip.mp4), not after its playlist.
+        if (!nameTyped) name = if (isStreamLink(url)) streamName(url) else i.name
         val total = i.size?.let { bytesText(it) }
         var line = when {
             total != null && i.resumable -> t("sheets.resumable", "total" to total)
