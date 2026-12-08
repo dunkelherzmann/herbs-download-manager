@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isDialog
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -594,6 +595,22 @@ class MainScreenTest : Base() {
                     val chip = rule.onNodeWithText(label).fetchSemanticsNode()
                     assertTrue("“$label” is in sight: ${chip.boundsInRoot} of ${chip.size}", chip.boundsInRoot.width >= chip.size.width - 1)
                 }
+            }
+        }
+    }
+
+    /** The chips scroll to the chosen one only when it changes or the screen opens: a row the user scrolled by hand
+     *  away from it stays where it was left (#273's Reviewer: keyed on places, every scroll pulled it back). */
+    @Test fun theChipsStayWhereTheyAreScrolledByHand() {
+        fontScale(2f) {
+            narrowPhone {
+                waitFor("All 0")
+                rule.onNodeWithText("Downloading 0").performTouchInput { swipeLeft() }
+                rule.waitForIdle()
+                Thread.sleep(1000)
+                rule.waitForIdle()
+                val all = rule.onNodeWithText("All 0").fetchSemanticsNode()
+                assertTrue("the row stays scrolled away from the chosen “All 0”: ${all.boundsInRoot} of ${all.size}", all.boundsInRoot.width < all.size.width - 1)
             }
         }
     }

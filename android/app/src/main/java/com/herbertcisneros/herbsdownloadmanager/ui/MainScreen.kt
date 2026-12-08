@@ -20,6 +20,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -338,29 +340,38 @@ fun FieldPill(
 }
 
 /**
- * All · Downloading · Paused · Finished · Unfinished, each with its count; the row scrolls sideways, and to the chosen
- * chip whenever it is past an edge: at large text on a narrow phone it can sit off the screen (bugs.md).
+ * All · Downloading · Paused · Finished · Unfinished, each with its count; the row scrolls sideways. When the choice
+ * changes or the chips are measured anew (the screen opening, another text size) the row scrolls to the chosen chip if
+ * it is past an edge: at large text on a narrow phone it could sit off the screen (bugs.md). The user's own scrolling
+ * is left alone.
  */
 @Composable
 private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) -> Unit) {
     val scroll = rememberScrollState()
     val edge = with(LocalDensity.current) { 12.dp.roundToPx() }
-    // The row's left edge and width on screen, and the chosen chip's left edge and width (px, window coordinates).
-    var row by remember { mutableStateOf(0 to 0) }
-    var chip by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    LaunchedEffect(chosen, row, chip) {
-        val (rowLeft, rowWidth) = row
-        val (chipLeft, chipWidth) = chip ?: return@LaunchedEffect
-        if (rowWidth == 0) return@LaunchedEffect
-        val left = chipLeft - rowLeft
+    val rtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    // Where the row and the chosen chip are on screen (px): read when the effect runs, never its keys, so a scroll by
+    // hand doesn't start it. Their widths are its keys.
+    val place = remember { IntArray(2) }
+    var widths by remember { mutableStateOf(0 to 0) }
+    LaunchedEffect(chosen, widths) {
+        val (rowWidth, chipWidth) = widths
+        if (rowWidth == 0 || chipWidth == 0) return@LaunchedEffect
+        withFrameNanos {} // the chosen chip's place after this choice's layout
+        val left = place[1] - place[0]
         val right = left + chipWidth
-        when {
-            right > rowWidth -> scroll.scrollBy((right - rowWidth + edge).toFloat())
-            left < 0 -> scroll.scrollBy((left - edge).toFloat())
+        val by = when {
+            // A chip wider than the row shows its start.
+            chipWidth > rowWidth - 2 * edge -> if (rtl) right - rowWidth + edge else left - edge
+            left < 0 -> left - edge
+            right > rowWidth -> right - rowWidth + edge
+            else -> 0
         }
+        // Right to left, the scroll runs from the right edge: a positive step moves the row the other way.
+        if (by != 0) scroll.scrollBy((if (rtl) -by else by).toFloat())
     }
     Row(
-        Modifier.onGloballyPositioned { row = it.positionInWindow().x.toInt() to it.size.width }
+        Modifier.onGloballyPositioned { place[0] = it.positionInWindow().x.toInt(); widths = it.size.width to widths.second }
             .horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -369,7 +380,7 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
             FilterChip(
                 selected = f == chosen, onClick = { onChoose(f) }, label = { Text("${filterName(f)} $n") },
                 leadingIcon = if (f == chosen) { { Icon(Icons.Filled.Done, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
-                modifier = if (f == chosen) Modifier.onGloballyPositioned { chip = it.positionInWindow().x.toInt() to it.size.width } else Modifier,
+                modifier = if (f == chosen) Modifier.onGloballyPositioned { place[1] = it.positionInWindow().x.toInt(); widths = widths.first to it.size.width } else Modifier,
             )
         }
     }
