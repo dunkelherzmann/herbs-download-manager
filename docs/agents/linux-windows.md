@@ -75,9 +75,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   install.sh /app`) before taking a row for his copy. A Master Control `kill` of a job running `build-linux.sh` leaves
   its flatpak-builder running in the same build folder: find it (`pgrep -fa '^flatpak-builder'`) and stop its `bwrap`
   tree before the next build there (2026-12-06).
-- **Windows test builds use line tables only** (`set CARGO_PROFILE_DEV_DEBUG=line-tables-only`, as `scripts/check.sh`
-  does): full debug info takes about 10 GB more memory and twice the disk across its 24 jobs (2026-12-06). Set it for
-  your own `cargo test` there too, unless you need to inspect variables in a debugger.
+- **Linux and Windows test builds use line tables only** (`CARGO_PROFILE_DEV_DEBUG=line-tables-only`, as
+  `scripts/check.sh` does on both): full debug info takes twice the disk, and on Windows about 10 GB more memory across
+  its 24 jobs (2026-12-06). Set it for your own `cargo test` there too, unless you need to inspect variables in a
+  debugger.
 - **Never move the worker checkouts to another branch** (`git reset` there) while a suite runs on them: wait for the
   run's end, or use a second checkout.
 - **Testing a branch that isn't pushed** on Linux or Windows (`scripts/check.sh` tests only pushed branches): `git

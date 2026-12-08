@@ -161,7 +161,7 @@ test("check.sh caps the shared build folder and checks the free space on both wo
     assert.match(text, /^DISK_NEED_GB=20$/m);
     assert.match(text, /^DISK_WARN_GB=25$/m);
     assert.match(text, /^DISK_MAX_LOCKS=1$/m);
-    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/\$TARGET --cap-gb \$DISK_CAP_GB --locks \\\$HOME\/\.cache\/hdm-check-target\$KEEP_LOCKS --max-locks \$DISK_MAX_LOCKS --warn-gb \$DISK_WARN_GB --need-gb \$DISK_NEED_GB \\\n    && export PATH=\\\$HOME\/\.cargo\/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME\/\.cache\/\$TARGET && /);
+    assert.match(text, /&& cd \/tmp\/\$DIR \\\n    && python3 scripts\/worker-disk\.py --machine \$LINUX_MACHINE --target \\\$HOME\/\.cache\/\$TARGET --cap-gb \$DISK_CAP_GB --locks \\\$HOME\/\.cache\/hdm-check-target\$KEEP_LOCKS --max-locks \$DISK_MAX_LOCKS --warn-gb \$DISK_WARN_GB --need-gb \$DISK_NEED_GB \\\n    && export PATH=\\\$HOME\/\.cargo\/bin:\\\$PATH CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=\\\$HOME\/\.cache\/\$TARGET && /);
     assert.match(text, /&& cd \/d %TEMP%\\\\\$DIR \\\n    && python scripts\\\\worker-disk\.py --machine \$WINDOWS_MACHINE --target %USERPROFILE%\\\\\.cache\\\\\$TARGET --cap-gb \$DISK_CAP_GB --locks %USERPROFILE%\\\\\.cache\\\\hdm-check-target\$KEEP_LOCKS --max-locks \$DISK_MAX_LOCKS --warn-gb \$DISK_WARN_GB --need-gb \$DISK_NEED_GB \\\n    && set PATH=.*set CARGO_TARGET_DIR=%USERPROFILE%\\\\\.cache\\\\\$TARGET&& /);
     // A branch whose Cargo.lock differs from main's builds in a folder of its own, named for its lock.
     assert.match(text, /^    TARGET=hdm-check-target-\$\{LOCK\}$/m);

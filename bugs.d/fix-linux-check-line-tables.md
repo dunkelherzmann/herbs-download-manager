@@ -1,0 +1,2 @@
+- [x] 2026-12-08 (Linux, *found in testing*): **The Linux worker's disk fell to 23 GB free, under the line where it gets no work.** The check's build folder reached 42 GB: Linux built tests and clippy with full debug info, which Windows had already dropped. Fix: the Linux check run asks for line tables only too (panics still name file and line).
+  - [x] Linux
