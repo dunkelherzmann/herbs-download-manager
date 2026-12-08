@@ -975,7 +975,7 @@ class ShotsTest : Base() {
         val before = model.settings.value
         model.setSettings(before.copy(downloadsAtOnce = 1u))
         try {
-            for (server in listOf(L, M1, M2)) addDirect("$server/slow.bin", start = false)
+            for (link in listOf("$L/slow.bin", "$M1/slow.bin", "$L/sum.bin")) addDirect(link, start = false)
             waitUntil { model.rows.value.size == 3 }
             rule.onNodeWithContentDescription("Start queue").performClick()
             waitUntil { model.rows.value.count { it.status.isRunning } == 1 }
