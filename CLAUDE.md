@@ -33,12 +33,15 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
 
 ## Trying the app
 
-- Never quit, relaunch or click in Herbert's running copy. Run a test copy from `dist/` with `HD_DATA_DIR` (and
+- Never test or click in Herbert's running copy. Run a test copy from `dist/` with `HD_DATA_DIR` (and
   `HD_DOWNLOADS_DIR`) set to a scratch folder: it keeps its own list and its own UI settings. Read windows by the
   test copy's pid (`CGWindowListCopyWindowInfo`), or with computer-use when his copy isn't running.
-  `app/scripts/build-mac.sh --install` leaves his running copy alone; the new build loads at his next launch.
   A test copy's window looks like his app: he took one's test downloads ("Facebook mp3.mp3") for a bug (2026-12-05).
   Name test downloads as tests ("TEST reel as AAC") and quit the test copy as soon as its check is done.
+- Close whatever a step needs closed, his running copy too, gracefully, and reopen it after; never ask (his rule,
+  2026-12-08). `app/scripts/build-mac.sh --install` leaves his running copy on the old build: then quit it with
+  AppleScript (`quit app "Herb's Download Manager"`) and `open` the new one. On Windows `install-windows.ps1`
+  closes and reopens it.
 - Keys in a Mac test copy: Master Control's `click`/`key` with `window` answer `focus_refused` for it (2026-11-27),
   though `lsappinfo front` shows its pid in front. Bring it forward with a real click at a point of a screenshot of its
   window (no `window`), press its buttons with `press`, and send keys with System Events (`key code N`) only after
