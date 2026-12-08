@@ -20,6 +20,9 @@ pub fn zip<R: Read + Seek>(src: R, password: Option<&str>, sink: &mut Sink) -> R
             sink.folder(&name)?;
         } else if file.is_symlink() {
             sink.skip(&name)?;
+        } else if matches!(file.compression(), zip::CompressionMethod::Unsupported(_)) {
+            // Its reader would only fail on the first read, which reads as damage.
+            return Err(Failure::Unsupported);
         } else {
             let exec = file.unix_mode().is_some_and(|m| m & 0o111 != 0);
             sink.file(&name, &mut file, exec)?;

@@ -278,7 +278,7 @@ fn settle(folder: &Path, stem: &str, temp: &Path, files: Vec<PathBuf>) -> std::i
         [only] if only.is_dir() => (only.clone(), only.file_name().unwrap().to_string_lossy().into_owned()),
         _ => (temp.to_path_buf(), stem.to_string()),
     };
-    let to = free_name(folder, &names::fit(folder, &name));
+    let to = free_name(folder, &names::fit(folder, &name))?;
     std::fs::rename(&from, &to)?;
     if from != temp {
         // Everything is in place by now: a hidden empty folder left behind isn't a failure.
@@ -288,14 +288,13 @@ fn settle(folder: &Path, stem: &str, temp: &Path, files: Vec<PathBuf>) -> std::i
     Ok((to, files))
 }
 
-/// `name` in `folder`, or "name 2", "name 3"… when it's taken.
-fn free_name(folder: &Path, name: &str) -> PathBuf {
-    let mut n = 1;
-    loop {
+/// `name` in `folder`, or "name 2", "name 3"… when it's taken; past "name 10000" it gives up.
+fn free_name(folder: &Path, name: &str) -> std::io::Result<PathBuf> {
+    for n in 1..=10_000u32 {
         let path = folder.join(if n == 1 { name.to_string() } else { format!("{name} {n}") });
         if std::fs::symlink_metadata(&path).is_err() {
-            return path;
+            return Ok(path);
         }
-        n += 1;
     }
+    Err(std::io::Error::other("no free name"))
 }

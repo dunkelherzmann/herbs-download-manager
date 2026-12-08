@@ -914,7 +914,8 @@ the **Unpack** command come with the apps' part of this feature.
 - **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
   `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
   crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
-  "Photos.rar uses a kind of compression Herb's DM can't read". The format is told by the name's ending.
+  "Photos.rar uses a kind of compression Herb's DM can't read"; so does a ZIP or 7z packed with a method these crates
+  don't read, rather than calling it damaged. The format is told by the name's ending.
 - **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
   taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
   out under its own name ("Album", "Album 2"). Everything is unpacked into a hidden folder beside the archive first
