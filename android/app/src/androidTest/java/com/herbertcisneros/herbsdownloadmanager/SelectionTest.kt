@@ -119,7 +119,8 @@ class SelectionTest : Base() {
         rule.onNodeWithText("Tasks").performClick()
         rule.onNodeWithText("Remove").performClick()
         rule.onNodeWithText("Entire list…").performClick()
-        inDialog("Remove 3 downloads from the list?").assertIsDisplayed()
+        // The question opens as the menu's sheet slides away: wait until it is in sight.
+        waitUntil { runCatching { inDialog("Remove 3 downloads from the list?").assertIsDisplayed() }.isSuccess }
         action().performClick()
         waitUntil { model.rows.value.isEmpty() }
         assertEquals(3, dl.listFiles().orEmpty().count { it.isFile })
