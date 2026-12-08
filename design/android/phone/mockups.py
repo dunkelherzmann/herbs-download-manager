@@ -993,7 +993,7 @@ def search_top(p, X, Y, text):
 
 
 def search(c):
-    p = new_pic(c, 1)
+    p = new_pic(c, 2)
     X, Y = px(0), PY
     phone(p, X, Y, cap(c, "🔍 in the top app bar: the search field takes its place"))
     status_bar(p, X, Y, notif=True)
@@ -1005,7 +1005,64 @@ def search(c):
     p.badge(X + PW - 14, Y + SB + 6, 32)
     keyboard(p, X, Y)
     gesture_bar(p, X, Y)
+    search_nothing_large(p, px(1), Y)
     save(p, "search")
+
+
+def wrap(s, size, width):
+    """Splits s into lines no wider than width at size (tw's estimate)."""
+    lines, line = [], ""
+    for word in s.split(" "):
+        test = f"{line} {word}".strip()
+        if line and tw(test, size) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = test
+    return lines + [line]
+
+
+def search_nothing_large(p, X, Y):
+    """No download matches, at the largest text (font scale 2) with the keyboard up: the column starts under the chips
+    and scrolls, so the result line is whole above the keyboard (bugs.d, H31); centred, it was cut to one line."""
+    c = p.c
+    phone(p, X, Y, cap(c, "No match, largest text: the column starts at the top"))
+    status_bar(p, X, Y, notif=True)
+    k = 2                                          # font scale 2
+    y0 = Y + SB
+    big = 52 + 24                                  # the top app bar grows with the text
+    p.r(X, y0, PW, big, c["hdr"])
+    p.g("arrow", X + 26, y0 + big / 2, c["text"], 0.9)
+    p.r(X + 48, y0 + big / 2 - 28, PW - 60, 56, c["field"], c["acc"], rx=28, sw=1.6)
+    p.t(X + 64, y0 + big / 2 + 9, "ubuntu 26", 14 * k, maxw=PW - 140)
+    cxk = X + 64 + tw("ubuntu 26", 14 * k) + 4
+    p.l(cxk, y0 + big / 2 - 16, cxk, y0 + big / 2 + 16, c["text"], 1.6)
+    p.g("close", X + PW - 34, y0 + big / 2, c["dim"], 0.7)
+    # The chips, as large: the row scrolls sideways.
+    cy = y0 + big + 8
+    x = X + 12
+    for i, s in enumerate(("All  0", "Downloading  0", "Paused  0")):
+        w = tw(s, 13 * k) + 28 + (12 if i == 0 else 0)
+        p.r(x, cy, w, 52, c["chipsel"] if i == 0 else c["chip"], c["line"], rx=10)
+        if i == 0:
+            p.g("check", x + 16, cy + 26, c["text"], 0.9)
+        p.t(x + (30 if i == 0 else 14), cy + 35, s, 13 * k, bold=i == 0)
+        x += w + 8
+    p.r(X + PW - 24, cy - 2, 24, 56, c["bg"], op=0.75)
+    top = cy + 52 + 10
+    p.l(X, top, X + PW, top, c["line"], 0.8)
+    # The column: under the chips, not centred in what the keyboard leaves; it scrolls when taller than that space.
+    y = top + 24 + 16 * k
+    p.t(X + PW / 2, y, "Nothing here", 16 * k, anchor="middle", bold=True)
+    y += 14 * k + 12
+    p.t(X + PW / 2, y, "All downloads", 14 * k, c["dim"], "middle")
+    y += 12 + 12.5 * k
+    for line in wrap("0 of 12 downloads hold “ubuntu 26”", 12.5 * k, PW - 32):
+        p.t(X + PW / 2, y, line, 12.5 * k, c["faint"], "middle", italic=True)
+        y += 12.5 * k * 1.3
+    p.badge(X + 14, top + 22, 32)
+    keyboard(p, X, Y)
+    gesture_bar(p, X, Y)
 
 
 def keyboard(p, X, Y):
