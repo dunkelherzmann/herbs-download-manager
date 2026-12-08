@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Picks the emulator lane for `test-app.sh --on any` and `test-core.sh --on any` (on-worker.sh any) and prints the
+"""Picks the lane (Herbert's Pixel first, trial T22, then an emulator) for `test-app.sh --on any` and `test-core.sh --on any` (on-worker.sh any) and prints the
 slot.py resource to wait in.
 
 slot.py's emulator-any takes the fastest free lane by measured speed, and a worker's lane also takes that machine's
@@ -35,16 +35,20 @@ def is_free(slots, name):
     return not s.get("holder") and not s.get("waiting")
 
 
-def pick(slots, ranked, down=lambda name: False):
-    """The resource to wait in, given `slot.py status --json`'s slots, the worker lanes fastest first, and a test for a
-    lane or machine marked down."""
+def pick(slots, ranked, down=lambda name: False, phone_ready=False):
+    """The resource to wait in, given `slot.py status --json`'s slots, the worker lanes fastest first, a test for a
+    lane or machine marked down, and whether Herbert's Pixel is on USB and not hot (slot.py's phone_state)."""
+    phone_ready = phone_ready and not down("phone")
+    if phone_ready and is_free(slots, "phone"):
+        return "phone"
     if is_free(slots, "emulator") and not down("emulator"):
         return "emulator"
     for lane in ranked:
         base = TIE.get(lane)
         if base and is_free(slots, lane) and is_free(slots, base) and not down(lane) and not down(base):
             return f"{lane}+{base}"
-    return FALLBACK
+    # The phone and the Mac's emulator both busy: wait for whichever of the two frees first (trial T22).
+    return "android-any" if phone_ready else FALLBACK
 
 
 def load_slot():
@@ -63,7 +67,11 @@ def main():
     except Exception:
         print(FALLBACK)
         return 0
-    print(pick(slots, ranked, slot.down))
+    try:
+        ready = bool(slot.phone_state().get("ready"))
+    except Exception:
+        ready = False
+    print(pick(slots, ranked, slot.down, ready))
     return 0
 
 
@@ -97,6 +105,16 @@ def selftest():
     # Nothing free: emulator-any waits for the fastest lane, as before.
     s = {"emulator": queued, "emulator-linux": held, "emulator-windows": held, "linux": queued, "windows": held}
     assert pick(s, fast) == FALLBACK
+    # Trial T22: Herbert's Pixel first when it is ready and free; busy, the Mac's emulator; both busy, android-any.
+    s = {"phone": free, "emulator": free}
+    assert pick(s, fast, phone_ready=True) == "phone"
+    assert pick({"phone": held, "emulator": free}, fast, phone_ready=True) == "emulator"
+    s = {"phone": held, "emulator": queued, "emulator-linux": held, "emulator-windows": held}
+    assert pick(s, fast, phone_ready=True) == "android-any"
+    # Not ready (off USB, hot) or marked down: as before.
+    assert pick({"phone": free, "emulator": free}, fast) == "emulator"
+    s = {"phone": free, "emulator": held, "emulator-linux": held, "emulator-windows": held}
+    assert pick(s, fast, lambda n: n == "phone", True) == FALLBACK
     # Without slot.py the script still prints a resource.
     global SLOT
     old, SLOT = SLOT, "/nonexistent/slot.py"

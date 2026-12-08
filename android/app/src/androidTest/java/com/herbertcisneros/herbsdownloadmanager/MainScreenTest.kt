@@ -584,7 +584,7 @@ class MainScreenTest : Base() {
         val n = node.fetchSemanticsNode()
         val text = layoutOf(node)
         val words = text.layoutInput.text.text
-        assertFalse("\"$words\" doesn't fit its height", text.didOverflowHeight)
+        assertFalse("\"$words\" doesn't fit its height (${text.lineCount} lines, ${text.size} px drawn in ${n.size} px, font scale ${text.layoutInput.density.fontScale})", text.didOverflowHeight)
         // (didOverflowWidth says yes of whole words here: each line's own width is compared instead.)
         assertTrue("\"$words\" doesn't fit its width", (0 until text.lineCount).all { text.getLineRight(it) - text.getLineLeft(it) <= n.size.width + 1 })
         assertFalse("\"$words\" is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) })

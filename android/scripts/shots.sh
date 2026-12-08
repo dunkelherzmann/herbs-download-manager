@@ -4,6 +4,11 @@
 # (spanishPictures: the app in Spanish). SHOTS_CLASS=CLASS runs another test class that takes pictures when given
 # `shots` and `shotsDir` (BrowseTest's format tests: SHOTS_CLASS=BrowseTest SHOTS_TEST=a,b).
 set -eu
+# The whole run holds one device (slot-lane.sh: the phone first): both test-app.sh runs and the pulls go to it.
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
+    SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --gb 6 --who "shots.sh" -- sh "$(dirname "$0")/slot-lane.sh" run sh "$0" "$@"
+fi
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 out=app/build/shots

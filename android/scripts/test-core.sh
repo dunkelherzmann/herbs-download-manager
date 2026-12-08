@@ -1,7 +1,9 @@
 #!/bin/sh
-# Runs hd-core's tests on an Android device or emulator (adb's default, or ANDROID_SERIAL): builds them for the
+# Runs hd-core's tests on an Android device: on the Mac, Herbert's Pixel or, when it is busy or missing, the test
+# emulator (slot.py's android-any, slot-lane.sh; HDM_DEVICE=emulator or phone picks one); elsewhere the emulator
+# on-worker.sh started. Builds them for the
 # machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux and Windows), copies them and the sample files they read into
-# /data/local/tmp/hdm, runs each, and exits 1 if any test failed. Starts no emulator: android/scripts/emulator.sh does.
+# /data/local/tmp/hdm, runs each, and exits 1 if any test failed. On the Mac's emulator lane it starts the emulator.
 # `test-core.sh --on linux|windows` starts that worker's emulator and runs them there (on-worker.sh); `--on any` on the
 # fastest free emulator, the Mac's included (slot.py's emulator-any).
 set -eu
@@ -11,8 +13,14 @@ if [ "${1:-}" = --on ]; then
   shift 2
   exec sh "$(dirname "$0")/on-worker.sh" "$machine" test-core "$@"
 fi
+SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
+if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ] && [ "$(uname -s)" = Darwin ]; then
+  SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --who "test-core.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$(dirname "$0")/slot-lane.sh" run sh "$0" "$@"
+fi
 cd "$(dirname "$0")/../.."
 . android/scripts/env.sh
+# The emulator lane slot.py gave this run (on-worker.sh has started it already, and emulator.sh reuses a running one).
+if [ -n "${SLOT_LANE:-}" ] && ! hdm_on_phone; then sh android/scripts/emulator.sh >/dev/null || exit 2; fi
 mkdir -p .build
 hdm_device
 # Android 8 (API 26), as build-core.sh builds the app's library: librqbit needs getifaddrs and pwritev (API 24).
@@ -31,6 +39,7 @@ done
 dev=/data/local/tmp/hdm
 # One run at a time on the emulator, as test-app.sh: another session's run of this script would share (and remove) $dev.
 lock="$HDM_CACHE/hdm-test-emulator.lock"
+if hdm_on_phone; then lock="$HDM_CACHE/hdm-test-phone.lock"; fi
 until mkdir "$lock" 2>/dev/null; do
   if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi
   sleep 5

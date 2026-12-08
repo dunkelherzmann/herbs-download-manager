@@ -1,0 +1,6 @@
+- [x] **Android: ScreensTest.aStreamsSoundIsAskedAboutTheNameItIsSavedUnder fails on Herbert's Pixel** (*found in testing* 2026-12-08, trial T22). On the Pixel (Android 17) the stream's row left New download's Download button out of sight in the sheet, and the test's tap reached nothing, so the sheet stayed open with no question and no row. The test now scrolls to the button first (green on the Pixel). Base.waitFor also says what was on screen when it gives up.
+  - [x] Android
+- [x] **Android: WifiOnlyTest's lock test reads a log the Pixel doesn't keep** (*found in testing* 2026-12-08, trial T22). Android 17's `dumpsys wifi` on the Pixel has no `addLock:` history and lists only the locks held, so the test now accepts the lock listed under WifiLockManager.
+  - [x] Android
+- [ ] **Android: at the largest text on a narrow phone, the search's result line is cut while the keyboard is up** (*found in testing* 2026-12-08, trial T22, MainScreenTest.atTheLargestTextTheSearchsResultLineIsWhole on the Pixel). With no download matching, the "nothing here" column is centred in the space above the keyboard, which squeezes "0 of 1 downloads hold "…"" to one line (108 px of a 4-line text at font scale 2, 320 dp wide). The emulator shows no keyboard, so it passes there. Needs a scrollable empty state (a look change for the Designer).
+  - [ ] Android

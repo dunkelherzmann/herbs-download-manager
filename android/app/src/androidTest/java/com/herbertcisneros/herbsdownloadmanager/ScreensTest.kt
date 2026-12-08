@@ -90,7 +90,9 @@ class ScreensTest : Base() {
         typeLink("$L/clip/index.m3u8")
         waitUntil { rule.onNodeWithTag("size").fetchSemanticsNode().config.toString().let { "Checking" !in it && "Text = []" !in it } }
         rule.onNode(isToggleable()).performScrollTo().performClick()
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
+        // On the Pixel (trial T22) the stream's row left Download below the sheet's visible part, and a tap there reached
+        // nothing: the sheet stayed open, with no question and no row.
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performScrollTo().performClick()
         waitFor("“TEST clip.m4a” is already there")
         rule.onNodeWithText("Skip").performClick()
         Thread.sleep(500)

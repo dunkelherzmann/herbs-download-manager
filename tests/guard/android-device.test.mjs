@@ -94,3 +94,58 @@ test('emulator.sh never takes a phone for its emulator, whatever HDM_DEVICE or A
   const unset = src.indexOf('unset HDM_DEVICE ANDROID_SERIAL');
   assert.ok(unset > 0 && unset < src.indexOf('. android/scripts/env.sh'), 'emulator.sh must unset both before sourcing env.sh');
 });
+
+// Trial T22 (2026-12-08): Herbert's Pixel on the Mac's USB is the default lane, through slot.py's phone slot, and the
+// Mac's emulator the fallback (android-any). HDM_DEVICE=emulator or phone picks one.
+const lane = (system, device) => {
+  const dir = mkdtempSync(join(tmpdir(), 'slot-lane-'));
+  try {
+    exe(join(dir, 'uname'), `echo ${system}`);
+    const env = { PATH: `${dir}:/usr/bin:/bin`, ...(device === undefined ? {} : { HDM_DEVICE: device }) };
+    return spawnSync('sh', [join(ROOT, 'android/scripts/slot-lane.sh')], { env, encoding: 'utf8' }).stdout.trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('slot-lane.sh: on the Mac the phone first (android-any), the emulator or phone when asked; a worker keeps its emulator', { skip }, () => {
+  assert.equal(lane('Darwin'), 'android-any');
+  assert.equal(lane('Darwin', 'emulator'), 'emulator');
+  assert.equal(lane('Darwin', 'phone'), 'phone');
+  assert.equal(lane('Darwin', PIXEL), 'phone');
+  assert.equal(lane('Linux'), 'emulator');
+});
+
+test('in the phone slot the run is on the phone (no emulator started); HDM_DEVICE=emulator takes the emulator', { skip }, () => {
+  const on = (devices, env) => run(devices, '. android/scripts/env.sh; hdm_on_phone && echo phone || echo emulator; hdm_device; echo "$ANDROID_SERIAL"', { env }).out.split('\n');
+  assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'phone', ANDROID_SERIAL: PIXEL }), ['phone', PIXEL]);
+  assert.deepEqual(on([PIXEL, EMULATOR], { HDM_DEVICE: 'emulator' }), ['emulator', EMULATOR]);
+  assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'emulator', ANDROID_SERIAL: EMULATOR }), ['emulator', EMULATOR]);
+  // A serial named in HDM_DEVICE wins over the phone slot's (the configured phone): the run goes where it was sent.
+  assert.deepEqual(on([PIXEL, 'R5CX0001', EMULATOR], { SLOT_LANE: 'phone', ANDROID_SERIAL: PIXEL, HDM_DEVICE: 'R5CX0001' }), ['phone', 'R5CX0001']);
+});
+
+// A run that fell back to the Mac's emulator stops it afterwards when no run waits for it (it holds about 6 GB until the
+// crew's guard stops it 20 minutes later); one that asked for the emulator, or with a run waiting, leaves it running.
+const fallback = ({ lane: slotLane, device, waiting, status = 0 }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'slot-lane-run-'));
+  try {
+    copyFileSync(join(ROOT, 'android/scripts/slot-lane.sh'), join(dir, 'slot-lane.sh'));
+    writeFileSync(join(dir, 'emulator.sh'), `[ "$1" = stop ] && echo stopped >> '${dir}/calls'\n`);
+    exe(join(dir, 'bin/uname'), 'echo Darwin');
+    writeFileSync(join(dir, 'slot.py'), `import json; print(json.dumps({"slots": {"emulator": {"holder": {}, "waiting": [{}] * ${waiting}}}}))\n`);
+    const env = { PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, SLOT_PY: join(dir, 'slot.py'), SLOT_LANE: slotLane, ...(device ? { HDM_DEVICE: device } : {}) };
+    const r = spawnSync('sh', [join(dir, 'slot-lane.sh'), 'run', 'sh', '-c', `exit ${status}`], { env, encoding: 'utf8' });
+    return { status: r.status, stopped: existsSync(join(dir, 'calls')) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('slot-lane.sh run: android-any\'s fallback to the emulator stops it after the run unless a run waits for it', { skip }, () => {
+  assert.deepEqual(fallback({ lane: 'emulator', waiting: 0 }), { status: 0, stopped: true });
+  assert.deepEqual(fallback({ lane: 'emulator', waiting: 0, status: 3 }), { status: 3, stopped: true });
+  assert.deepEqual(fallback({ lane: 'emulator', waiting: 1 }), { status: 0, stopped: false });
+  assert.deepEqual(fallback({ lane: 'emulator', device: 'emulator', waiting: 0 }), { status: 0, stopped: false });
+  assert.deepEqual(fallback({ lane: 'phone', waiting: 0 }), { status: 0, stopped: false });
+});

@@ -61,6 +61,13 @@ class WifiOnlyTest : Base() {
         waitUntil(60) { model.onWifi.value == true }
         try {
             shell("svc wifi disable")
+            // With no mobile data to fall back to (Herbert's Pixel, trial T22: its LTE carries only calls) there is no
+            // default network, and the app keeps its last answer by design: nothing to follow there.
+            val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+            fun within(tenths: Int, what: () -> Boolean) = (1..tenths).any { what() || run { Thread.sleep(100); false } }
+            val wifi = { cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true } }
+            within(300) { !wifi() }
+            org.junit.Assume.assumeTrue("no network takes over from Wi-Fi on this device", within(200) { cm.activeNetwork != null })
             waitUntil(60) { model.onWifi.value == false }
         } finally {
             shell("svc wifi enable")
@@ -144,7 +151,9 @@ class WifiOnlyTest : Base() {
         waitUntil { Background.locksHeld }
         // Android's Wi-Fi service took it (Android 14 and later log it as the low-latency one, type 4). Its log keeps
         // the line after the release, so the release is checked on the lock itself.
-        assertTrue(wifiLocks().contains("addLock: WifiLock{hdm:downloads"))
+        // Android 17 on the Pixel (trial T22) keeps no such log; it lists the locks held instead.
+        val locks = wifiLocks()
+        assertTrue(locks, locks.contains("addLock: WifiLock{hdm:downloads") || locks.substringAfter("Dump of WifiLockManager", "").substringBefore("Dump of").contains("hdm:downloads"))
         model.pause(listOf(id))
         waitUntil { !Background.locksHeld }
     }

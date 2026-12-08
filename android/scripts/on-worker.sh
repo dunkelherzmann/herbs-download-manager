@@ -36,20 +36,25 @@ if [ "$machine" = any ]; then
         b="$(git -C "$ROOT" branch --show-current)"
         if [ -z "$b" ] || ! git -C "$ROOT" fetch -q origin "$b" 2>/dev/null \
             || [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse FETCH_HEAD)" ]; then
-            echo "on-worker: ${b:-this checkout} isn't pushed as it is: only the Mac's emulator can test it" >&2
-            lanes=emulator
+            echo "on-worker: ${b:-this checkout} isn't pushed as it is: only the Mac's phone or emulator can test it" >&2
+            lanes=android-any
         fi
         SLOT_HELD=1 exec python3 "$SLOT" run "$lanes" --who "$script.sh any ${b:-detached}" -- sh "$0" any "$script" "$@"
     fi
     case "${SLOT_LANE:-emulator}" in
         emulator-linux) machine=linux ;;
         emulator-windows) machine=windows ;;
+        phone)
+            echo "on-worker: on the phone"
+            export SLOT_HELD=1
+            exec sh "$ROOT/android/scripts/$script.sh" "$@" ;;
         emulator)
             echo "on-worker: on the Mac's emulator"
             export SLOT_HELD=1
             # test-core.sh starts no emulator.
             [ "$script" = test-core ] && { sh "$ROOT/android/scripts/emulator.sh" >/dev/null || exit 2; }
-            exec sh "$ROOT/android/scripts/$script.sh" "$@" ;;
+            # As a direct run's fallback: the emulator is stopped after the run when nobody waits for it (slot-lane.sh).
+            exec sh "$ROOT/android/scripts/slot-lane.sh" run sh "$ROOT/android/scripts/$script.sh" "$@" ;;
         *) echo "on-worker: slot.py gave an unknown emulator lane ($SLOT_LANE)" >&2; exit 2 ;;
     esac
     echo "on-worker: on $machine's emulator"

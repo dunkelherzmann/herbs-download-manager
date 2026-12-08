@@ -29,7 +29,9 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
     const app = join(dir, 'android/app');
     mkdirSync(join(dir, 'android/scripts'), { recursive: true });
     copyFileSync(join(ROOT, 'android/scripts/test-app.sh'), join(dir, 'android/scripts/test-app.sh'));
-    writeFileSync(join(dir, 'android/scripts/env.sh'), 'hdm_device() { :; } # no SDK here\n');
+    // No SDK here: env.sh is cut down to its hdm_on_phone line, taken from the real one.
+    const onPhone = readFileSync(join(ROOT, 'android/scripts/env.sh'), 'utf8').split('\n').find((l) => l.startsWith('hdm_on_phone()'));
+    writeFileSync(join(dir, 'android/scripts/env.sh'), `hdm_device() { :; }\n${onPhone}\n`);
     writeFileSync(join(dir, 'android/scripts/emulator.sh'), ': # the emulator is up\n');
     exe(join(dir, 'scripts/version.sh'), 'echo 0.1.600');
     // Like the real one it keeps serving until the run kills it; `mock` stands in for one that can't start.
@@ -121,6 +123,14 @@ test('an hd-mock that cannot start (its port taken) fails the run at once, sayin
   assert.notEqual(r.status, 0, r.out);
   assert.match(r.out, /hd-mock didn't start on ports 8480-8482: Error: .*Address already in use.* \(another run holding them\?\)/);
   assert.ok(Date.now() - t < 20000, 'it gave up at once');
+});
+
+test('a phone run turns Wi-Fi back on when it ends (WifiOnlyTest turns it off); an emulator run leaves it', () => {
+  const phone = run({ xml: ONE_TEST, env: { HDM_DEVICE: 'phone' } });
+  assert.equal(phone.status, 0, phone.out);
+  assert.match(phone.adb, /^shell svc wifi enable$/m);
+  const emulator = run({ xml: ONE_TEST });
+  assert.doesNotMatch(emulator.adb, /svc wifi/);
 });
 
 test('a phone run uses ports of its own (8580-8582, 8590), on both sides of adb reverse; an emulator run keeps 8480', () => {
