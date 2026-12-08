@@ -62,7 +62,7 @@ function check({ down = "", failWorker = "", tier = "", hosts = "", args = [], l
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker, CHECK_TIER: tier || "full" };
         delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST; delete env.CHECK_LINUX_LANE;
         if (lane) env.CHECK_LINUX_LANE = lane;
-        delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy (CHECK_TIER is set above)
+        delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR; delete env.CHECK_ONLY;  // the outer run (--only too)'s tier must not reach the copy (CHECK_TIER is set above)
         const run = spawnSync("sh", [path.join(repo, "scripts/check.sh"), ...args], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
