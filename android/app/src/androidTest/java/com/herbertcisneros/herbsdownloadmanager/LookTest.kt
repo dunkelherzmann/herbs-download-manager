@@ -40,6 +40,9 @@ class LookTest : Base() {
         assertEquals("Nothing downloading", footerText(0, "", 0, true, "Queue running"))
         assertEquals("1 active · then quits", footerText(1, "", 0, true, "Queue running, then quits"))
         assertEquals("Queue stopped · 3 waiting", footerText(0, "", 3, false, "Queue stopped, 3 waiting"))
+        // The core's count a moment older than the rows: still no second "Queue running" (review of #330).
+        assertEquals("1 active · 9.3 MB/s · 3 waiting", footerText(1, "9.3 MB/s", 3, true, "Queue running, 2 waiting"))
+        assertEquals("Queue stopped · 3 waiting", footerText(0, "", 3, false, "Queue stopped, 2 waiting"))
     }
 
     @Test fun rowsNameAFolderByItsOwnName() {

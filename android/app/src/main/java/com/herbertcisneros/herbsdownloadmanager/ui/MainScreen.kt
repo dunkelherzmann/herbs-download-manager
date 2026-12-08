@@ -608,15 +608,19 @@ fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queue
             // The queue button shows that the queue runs (phone/README.md, round 4): the line keeps what waits and
             // what the core adds after its "Queue running" (a schedule, "then quits", a round of retries).
             if (waiting > 0) add(t("main.waiting", "waiting" to waiting))
-            val said = listOf(t("queue.runningWaiting", "n" to waiting), t("queue.running")).firstOrNull { queueText?.startsWith(it) == true }
-            add(if (said == null) queueText.orEmpty() else queueText!!.removePrefix(said).removePrefix(", "))
+            // Any count: the core's text can be a moment older than the rows.
+            val said = listOf(anyCount("queue.runningWaiting"), Regex(Regex.escape(t("queue.running")))).firstNotNullOfOrNull { r -> queueText?.let { r.matchAt(it, 0) } }
+            add(if (said == null) queueText.orEmpty() else queueText!!.substring(said.range.last + 1).removePrefix(", "))
         } else {
             // The same " · " between every part: the core's "Queue stopped, 2 waiting" becomes "Queue stopped · 2 waiting".
-            add(if (queueText == t("queue.stoppedWaiting", "n" to waiting)) t("main.queueStopped") + " · " + t("main.waiting", "waiting" to waiting) else queueText ?: t("main.queueStopped"))
+            add(if (queueText != null && anyCount("queue.stoppedWaiting").matches(queueText)) t("main.queueStopped") + " · " + t("main.waiting", "waiting" to waiting) else queueText ?: t("main.queueStopped"))
         }
     }
     return parts.filter { it.isNotBlank() }.joinToString(" · ")
 }
+
+/** A text with a {n} count, matching any number there. */
+private fun anyCount(key: String): Regex = Regex(Regex.escape(t(key, "n" to "\u0000")).replace("\u0000", "\\E\\d+\\Q"))
 
 /** A filter's name in the app's language (read from the table, so a change of language redraws it). */
 fun filterName(f: com.herbertcisneros.herbsdownloadmanager.core.Filter): String = when (f) {
