@@ -13,8 +13,14 @@ cd "$(dirname "$0")/../.."
 avd=$HDM_AVD image="system-images;android-36;google_apis;$HDM_ABI"
 # The AVD's emulator process (qemu-system, with -avd in its arguments): after `adb emu kill` adb drops it in 2 s, but it
 # takes about 2 minutes to exit (the Mac, 2026-12-06), and a start meanwhile would boot a second copy of the AVD.
-# Without pgrep (Git's sh on Windows) only adb's list is looked at.
-avd_running() { command -v pgrep >/dev/null 2>&1 && pgrep -f "qemu-system.*-avd $avd( |\$)" >/dev/null 2>&1; }
+# Without pgrep (Git's sh on Windows) tasklist lists any qemu-system there: the emulator-windows slot holds the one
+# emulator, and a start while the stopped one still exits fails ("Running multiple emulators with the same AVD",
+# 2026-12-08).
+avd_running() {
+    if command -v pgrep >/dev/null 2>&1; then pgrep -f "qemu-system.*-avd $avd( |\$)" >/dev/null 2>&1
+    elif command -v tasklist >/dev/null 2>&1; then tasklist //NH //FI "IMAGENAME eq qemu-system-x86_64.exe" 2>/dev/null | grep -qi qemu-system
+    else return 1; fi
+}
 # Waits while the emulator's process runs and adb doesn't list it: one still exiting after a stop, or one booting
 # that adb doesn't list yet (a run killed during the boot leaves it running). Returns once the process has gone, or
 # adb lists it (ANDROID_SERIAL is then set); gives up after 4 minutes.
@@ -59,8 +65,8 @@ mkdir -p .build
 settle
 # One started without env.sh's drawing arguments (by a run from a branch with an older env.sh) is stopped, flushed, and
 # started again with them: reused, the Linux emulator stayed on lavapipe, drawing on the CPU, and 62 of BrowseTest's
-# 67 tests lost window focus (2026-12-07). Without ps listing it (Windows) it is taken as it is.
-if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && avd_running \
+# 67 tests lost window focus (2026-12-07). Without pgrep (Windows) the next check does it.
+if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && command -v pgrep >/dev/null 2>&1 && avd_running \
     && ! ps -eo args 2>/dev/null | grep -E "qemu-system.*-avd $avd( |\$)" | grep -qF -- "$HDM_EMU_ARGS"; then
     echo "emulator: $avd runs without $HDM_EMU_ARGS: restarting it" >&2
     sh android/scripts/emulator.sh stop || exit 1
