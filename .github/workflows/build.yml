@@ -20,6 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # Named in .github/required-checks, as the rust jobs are: rename it there too.
+  # GitHub often has no Mac runner free: .github/local-check/macos.sh repeats these steps on Herbert's Mac then.
   macos:
     runs-on: macos-15
     steps:
