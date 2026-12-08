@@ -1634,7 +1634,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
   Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
   ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
-  History's search, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
+  History's Clear History…, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito
   tabs and New incognito tab; holding it, from either home, switches between your tabs and the incognito ones. Back
@@ -1659,8 +1659,8 @@ The Android version's screens, words and behaviour are specified in `design/andr
 - **It acts as a browser** (layout.md [47–53]): the browser's ☰ has New Tab, New Incognito Tab, Favorites, History
   and Add to Favorites (Remove from Favorites on a saved page).
   - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each
-    address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); Search shows the pages
-    whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,
+    address once at its last visit, newest first, grouped by day (Today, Yesterday, the date); 🔍 in its top app bar opens Search History there (← closes it, as
+    on Downloads) and shows the pages whose title or address holds the text; ✕ takes one out with Undo; Clear History… asks how far back (Last hour,
     the default · Today · Everything, each with its count; Cancel the default) and can't be undone. A tap opens the
     page in the browser.
   - **Favorites** keep the page you're on under its title, in the order added; ✎ Edit Favorite renames one or

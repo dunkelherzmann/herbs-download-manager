@@ -1,0 +1,4 @@
+- [x] 2026-12-08 (Mac): **check.sh never used the Mac's Linux VM: six checks waited 92 min/h behind an emulator run on the Linux worker.** *Found in use.* The main checkout's untracked `scripts/hosts.env` says `HDM_LINUX_HOST=linux` (the default), and any value pinned the one `linux` slot. Only a value naming another machine pins it now (`tests/release/check-down.test.mjs`).
+  - [x] Mac
+- [x] 2026-12-08 (Linux): **The self-update window test failed on the Mac's arm64 Linux VM.** *Found in testing* (#296's gui tier, the first run that reached the VM). Its release archive was always named `Linux-x86_64`, while the app asks for its own machine's architecture (`aarch64` there). The archive now takes the machine's own (`app/tests/update.rs`).
+  - [x] Linux

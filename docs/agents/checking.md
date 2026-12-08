@@ -17,7 +17,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (`linux-vm`, a Lima VM slot.py starts and stops): slot.py's pooled lane `linux|linux-vm` puts the lane it granted in
   `{lane}`, the Master Control machine the check runs on, and the result line names it ("linux: passed (abc1234) on
   linux-vm"). Emulator runs held the one `linux` slot 20 to 55 minutes at a time (2026-12-07). Linux counts as down
-  only when both are; `HDM_LINUX_HOST` (or no slot.py) keeps the one `linux` slot. In the VM the picture tests draw
+  only when both are; `HDM_LINUX_HOST` naming another machine (or no slot.py) keeps the one `linux` slot; naming `linux` itself doesn't. In the VM the picture tests draw
   on lavapipe's Vulkan driver, named in `VK_ICD_FILENAMES`: left to wgpu's own pick, `app/tests/download.rs` (six
   tests at once) crashed with SIGSEGV in 2 runs of 4 there.
   check.sh runs in tiers (trial T6, 2026-12-07; `CHECK_TIER`, printed on its first line):
@@ -36,6 +36,13 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   changes to tracked files; otherwise run `CHECK_FULL=1 scripts/check.sh` on main first. `HDM_INSTALL_UNCHECKED="reason"`
   lets one install through and prints the reason. To go back to full checks on every PR, the setup's `pr-land.sh` has
   one switch (`PLATFORM_TESTS_PER_LAND`), or run check.sh with `CHECK_FULL=1`.
+  One machine failed on a flake: rerun only it at the same commit and tier with `scripts/check.sh --only windows`
+  (`linux`, `mac`, `security`, or several: `--only linux,windows`; through check-log.py: `CHECK_ONLY=windows python3
+  …/check-log.py run`). The others count only from the earlier run's record of that exact commit and tier
+  (`.build/check/runs/SHA.TIER`, written by every run whose checkout stayed at the commit), and only where it says
+  "passed (COMMIT)"; their lines end "(earlier run, same commit)". A machine left out with no such pass fails ("not
+  run (--only …)"), so exit 0 still means a passed line for every machine at the head, which is all pr-land.sh and
+  merge-queue.py read. A new commit needs a full run. Before this, #294 and #297 each paid a full three-machine rerun.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
   To stop a check's jobs on a machine by hand, name them: `scripts/stop-check-jobs.py MACHINE --branch BRANCH` (that
@@ -62,7 +69,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   `android/scripts/`, which the Mac's node tests run), `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level
   `.md` files (not `THIRD-PARTY-NOTICES.md`, which goes into the app): its
   line reads "mac: skipped (no change the Mac checks)", and it owes nothing, since the Mac code is main's. Linux and
-  Windows still run (`every_key_is_known_and_used` reads `android/`), and so does security.
+  Windows still run (`every_key_is_known_and_used` reads `android/`), and so does security. A branch that changed only
+  `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files (not `THIRD-PARTY-NOTICES.md`) skips Linux
+  and Windows too in the pr and gui tiers ("linux: skipped (docs only: the same code as main)"), the set
+  `scripts/full-check-gate.sh` counts as no code change; the full tier still runs every machine.
   Merge only when `gh pr checks` shows that every GitHub Actions job passed too: a failing Actions job was missed
   on #101 (2026-11-10).
   Every merge to main raises the version (`scripts/version.sh`), a docs-only one too: merge bookkeeping PRs (bugs.md

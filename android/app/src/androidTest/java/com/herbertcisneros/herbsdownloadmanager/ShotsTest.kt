@@ -247,6 +247,23 @@ class ShotsTest : Base() {
                 if (lang == "es") language("es")
                 trash()
                 shot("$lang-trash-long-names-normal")
+                // Select all's tooltip, then Deselect all's once every file is picked (each let go by a tap on the
+                // title), and back to none picked; Spanish's longer tips at text scale 1.3.
+                val (title, all, none) = if (lang == "en") Triple("Trash", "Select all", "Deselect all")
+                                         else Triple("Papelera", "Seleccionar todo", "Deseleccionar todo")
+                fun trashTip(name: String, label: String) {
+                    rule.onNodeWithContentDescription(label).performTouchInput { longClick() }
+                    shot("tip-$name", wait = 300, controls = false)
+                    rule.onAllNodesWithText(title).onFirst().performClick()
+                    waitUntil { !rule.exists(":") }
+                }
+                fun tips() {
+                    trashTip("$lang-trash-select-all", all)
+                    rule.onNodeWithContentDescription(all).performClick()
+                    trashTip("$lang-trash-deselect-all", none)
+                    rule.onNodeWithContentDescription(none).performClick()
+                }
+                if (lang == "en") tips() else fontScale(1.3f) { tips() }
                 fontScale(2f) { shot("$lang-trash-long-names-large") }
             }
         } finally {
@@ -309,8 +326,7 @@ class ShotsTest : Base() {
             screen("es-favorites-large-empty", favorites)
             // A word typed in each search field, beside the empty hints.
             onMain { ui().go(history) }
-            rule.onNodeWithTag("search").performClick()
-            rule.onNodeWithContentDescription(com.herbertcisneros.herbsdownloadmanager.t("places.history.search")).performTextInput("exa")
+            rule.searchField().performTextInput("exa")
             shot("es-history-large-typed")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             rule.runOnUiThread { ui().back() }
@@ -341,6 +357,50 @@ class ShotsTest : Base() {
         waitFor("small.bin")
         rule.onNodeWithText("small.bin").performClick()
         shot("en-trash-normal-picked")
+    }
+
+    /** History with its 🔍 in the top app bar, its search open, and Favorites in Spanish, at the normal size and at the
+     *  largest text on a 320 dp phone (SHOTS_TEST=historyFavoritesPictures). */
+    @Test fun historyFavoritesPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+        fun ui() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        fun screen(name: String, s: com.herbertcisneros.herbsdownloadmanager.ui.Screen, then: () -> Unit = {}) {
+            onMain { ui().go(s) }
+            Thread.sleep(800)
+            shot(name)
+            then()
+            rule.runOnUiThread { ui().back() }
+            rule.waitForIdle()
+        }
+        val history = com.herbertcisneros.herbsdownloadmanager.ui.Screen.History
+        val favorites = com.herbertcisneros.herbsdownloadmanager.ui.Screen.Favorites
+        val now = System.currentTimeMillis()
+        model.places.visit("https://media.example.org/podcast", "Release notes podcast", now - 26 * 3_600_000L)
+        model.places.visit("https://www.blender.org/", "Blender 4.3", now - 3_600_000L)
+        model.places.visit("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop", now - 120_000L)
+        model.places.visit("https://example.com/", "Example Domain", now)
+        screen("en-history", history) {
+            keyboardFor(rule.searchField())
+            rule.searchField().performTextInput("ubuntu")
+            Thread.sleep(500)
+            shot("en-history-search")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+        }
+        onMain { Words.pick(ctx, model.dataDir.path, "es") }
+        relaunch()
+        Thread.sleep(1000)
+        screen("es-favorites-empty", favorites)
+        fontScale(2f) {
+            narrowPhone {
+                screen("es-favorites-empty-large-narrow", favorites)
+                screen("es-history-large-narrow", history)
+                model.places.addFavorite("https://example.com/", "Example Domain")
+                screen("es-favorites-large-narrow", favorites)
+            }
+        }
+        onMain { Words.pick(ctx, model.dataDir.path, null) }
     }
 
     /** The large-text lows left from #142, in English and Spanish (SHOTS_TEST=largeTextLowsPictures): the header's
