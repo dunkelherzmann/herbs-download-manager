@@ -367,7 +367,7 @@ fn odd_part_names_dont_make_a_set() {
     assert_eq!(ready(&dir.join("big.7z.001")).parts.len(), 3);
     // Its password never shows in a log.
     let shown = format!("{:?}", Options { password: Some("secret"), ..Options::default() });
-    assert!(!shown.contains("secret"), "{shown}");
+    assert!(!shown.contains("secret") && shown.contains("password: Some(\"***\")"), "{shown}");
 }
 
 #[test]
