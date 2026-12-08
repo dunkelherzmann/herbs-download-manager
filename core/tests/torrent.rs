@@ -237,3 +237,45 @@ async fn a_file_already_in_the_folder_is_never_overwritten() {
     }
     engine.stop().await;
 }
+
+/// A bencoded torrent with two files at these paths, five bytes each (the piece hash is never checked here).
+fn torrent_with(paths: &[&[&str]]) -> Vec<u8> {
+    let s = |t: &str| format!("{}:{t}", t.len());
+    let files: String = paths
+        .iter()
+        .map(|p| format!("d6:lengthi5e4:pathl{}ee", p.iter().map(|c| s(c)).collect::<String>()))
+        .collect();
+    let mut out = format!("d4:infod5:filesl{files}e4:name{}12:piece lengthi16384e6:pieces20:", s("TEST odd names")).into_bytes();
+    out.extend([0u8; 20]);
+    out.extend(b"ee");
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_name_cannot_leave_the_torrents_folder() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("odd-names");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let torrent = torrent_with(&[&["C:evil.txt"], &["Sub", "CON"], &["a:stream"]]);
+    let details = engine.details(&Source::File(torrent), Duration::from_secs(5)).await.unwrap();
+    let paths: Vec<Vec<String>> = details.files.iter().map(|f| f.path.clone()).collect();
+    // As every file's name is fitted (§5.6): no drive, stream or device name reaches the disk.
+    assert_eq!(paths, [vec!["C_evil.txt"], vec!["Sub", "CON_"], vec!["a_stream"]]);
+    engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_longer_than_the_torrent_says_is_not_shared() {
+    let _turn = TURN.lock().await;
+    let folder = scratch("longer");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    let into = details.folder_in(&folder);
+    std::fs::create_dir_all(&into).unwrap();
+    std::fs::write(into.join("c.txt"), vec![b'x'; 6_000]).unwrap();
+    let added = engine.add(&details, &into, &[2], Adding::Existing, false).await;
+    let Err(problem) = added else { panic!("shared a file longer than the torrent's") };
+    assert!(problem.contains("c.txt"), "{problem}");
+    assert_eq!(std::fs::metadata(into.join("c.txt")).unwrap().len(), 6_000);
+    engine.stop().await;
+}

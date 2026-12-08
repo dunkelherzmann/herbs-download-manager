@@ -147,17 +147,36 @@ impl TorrentStorage for Storage {
         }
     }
 
+    /// librqbit names the folder by the torrent's own path parts: fitted here as the files' are (`files_of`).
     fn remove_directory_if_empty(&self, path: &Path) -> anyhow::Result<()> {
-        let path = self.0.folder.join(path);
+        let mut parts = Vec::new();
+        for part in path.components() {
+            match part {
+                std::path::Component::Normal(name) => parts.push(super::fit_part(&name.to_string_lossy())),
+                _ => return Ok(()),
+            }
+        }
+        let path = parts.iter().fold(self.0.folder.clone(), |p, s| p.join(s));
         if path.is_dir() && std::fs::read_dir(&path)?.next().is_none() {
             std::fs::remove_dir(&path)?;
         }
         Ok(())
     }
 
-    /// Only chosen files are given their length (librqbit asks for those alone).
+    /// Only chosen files are given their length (librqbit asks for those alone). A file already longer than the
+    /// torrent says isn't this torrent's file as it was: it fails rather than lose its end.
     fn ensure_file_length(&self, file_id: usize, length: u64) -> anyhow::Result<()> {
-        self.0.with(file_id, |f| if f.metadata()?.len() != length { f.set_len(length) } else { Ok(()) })
+        self.0.with(file_id, |f| {
+            let now = f.metadata()?.len();
+            if now > length {
+                let name = self.0.real(file_id);
+                Err(std::io::Error::other(format!("{} is larger than the torrent says", name.display())))
+            } else if now < length {
+                f.set_len(length)
+            } else {
+                Ok(())
+            }
+        })
     }
 
     /// Pausing: the files are closed, and the torrent goes on with a new storage over the same places.

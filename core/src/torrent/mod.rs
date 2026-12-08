@@ -373,19 +373,21 @@ impl Engine {
         adding: Adding,
         paused: bool,
     ) -> Result<Torrent, String> {
-        // A new torrent never writes over a file that is already there (§5.6 asks about it first).
-        if adding == Adding::New
-            && let Some(path) = details.in_use(folder).first()
-        {
-            let name = path.strip_prefix(folder).unwrap_or(path).to_string_lossy().into_owned();
-            let place = folder.to_string_lossy().into_owned();
-            return Err(crate::language::text_with("torrent.inUse", &[("name", &name), ("folder", &place)]));
+        // A new torrent never writes over a file that is already there (§5.6 asks about it first), and a file longer
+        // than the torrent says isn't its file either, however it's added.
+        let place = |f: &File| f.path.iter().fold(folder.to_path_buf(), |p, s| p.join(s));
+        let longer = details.files.iter().find(|&f| std::fs::metadata(place(f)).is_ok_and(|m| m.len() > f.size));
+        let stranger = if adding == Adding::New { details.in_use(folder).into_iter().next() } else { None };
+        if let Some(path) = stranger.or_else(|| longer.map(place)) {
+            let name = path.strip_prefix(folder).unwrap_or(&path).to_string_lossy().into_owned();
+            let shown = folder.to_string_lossy().into_owned();
+            return Err(crate::language::text_with("torrent.inUse", &[("name", &name), ("folder", &shown)]));
         }
         let wanted: Vec<&File> = details.files.iter().filter(|f| chosen.contains(&f.index)).collect();
         let size: u64 = wanted.iter().map(|f| f.size).sum();
         let on_disk: u64 = wanted
             .iter()
-            .map(|f| std::fs::metadata(f.path.iter().fold(folder.to_path_buf(), |p, s| p.join(s))).map(|m| m.len().min(f.size)).unwrap_or(0))
+            .map(|f| std::fs::metadata(place(f)).map(|m| m.len().min(f.size)).unwrap_or(0))
             .sum();
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         if let Some(problem) = crate::disk::space_problem(folder, size.saturating_sub(on_disk)) {
@@ -570,8 +572,18 @@ fn files_of(info: &librqbit::ValidatedTorrentMetaV1Info<librqbit::ByteBufOwned>)
     info.iter_file_details()
         .enumerate()
         .filter(|(_, d)| !d.attrs().padding)
-        .map(|(index, d)| File { index, path: d.filename.to_vec(), size: d.len })
+        .map(|(index, d)| {
+            let path = d.filename.to_vec().iter().map(|part| fit_part(part)).collect();
+            File { index, path, size: d.len }
+        })
         .collect()
+}
+
+/// One part of a file's path in a torrent, fitted as every file's name is (§5.6). librqbit refuses only `..` and
+/// slashes: a drive ("C:evil"), an NTFS stream ("a:b") or a device name ("CON") would otherwise reach the disk, and
+/// on Windows a drive would put the file outside the torrent's folder.
+pub(super) fn fit_part(part: &str) -> String {
+    crate::names::fit(Path::new(""), part)
 }
 
 /// Where to listen instead when every IPv6 address ([::]) can't be bound: every IPv4 one, on the same port.
