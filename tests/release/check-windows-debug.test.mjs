@@ -10,5 +10,5 @@ test("the Windows check builds tests and clippy with line tables only", () => {
     const runs = checkSh.split("\n").filter((l) => l.includes("CARGO_TARGET_DIR=%USERPROFILE%"));
     assert.equal(runs.length, 1);
     // cmd's `set` keeps for the rest of the command, clippy's run included; no space before && or it joins the value.
-    assert.match(runs[0], /set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& .*\$CARGO_RUN"/);
+    assert.match(runs[0], /set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& .*\$WINDOWS_RUN"/);
 });
