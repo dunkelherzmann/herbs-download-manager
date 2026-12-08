@@ -36,7 +36,7 @@ exit 0
 `;
 const ok = "#!/bin/sh\nexit 0\n";
 
-function check({ down = "", failWorker = "", tier = "", hosts = "" } = {}) {
+function check({ down = "", failWorker = "", tier = "", hosts = "", args = [], lane = "" } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hdm-check-down-test-"));
     try {
         const repo = path.join(dir, "repo"), origin = path.join(dir, "origin.git"), home = path.join(dir, "home");
@@ -60,9 +60,10 @@ function check({ down = "", failWorker = "", tier = "", hosts = "" } = {}) {
         git("-C", repo, "push", "-q", "origin", "feat/x");
         if (hosts) write(path.join(repo, "scripts/hosts.env"), hosts, 0o644);  // untracked, as on the Mac
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, DOWN: down, FAIL_WORKER: failWorker, CHECK_TIER: tier || "pr" };
-        delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST;
+        delete env.HDM_LINUX_HOST; delete env.HDM_WINDOWS_HOST; delete env.CHECK_LINUX_LANE;
+        if (lane) env.CHECK_LINUX_LANE = lane;
         delete env.CHECK_FULL; delete env.FULL_CHECK_EACH_PR;  // the outer run's tier must not reach the copy (CHECK_TIER is set above)
-        const run = spawnSync("sh", [path.join(repo, "scripts/check.sh")], { encoding: "utf8", env });
+        const run = spawnSync("sh", [path.join(repo, "scripts/check.sh"), ...args], { encoding: "utf8", env });
         let calls = [];
         try { calls = fs.readFileSync(log, "utf8").trim().split("\n"); } catch {}
         return { status: run.status, out: run.stdout + run.stderr, calls, repo: fs.realpathSync(repo) };
@@ -132,4 +133,37 @@ test("hosts.env naming another Linux machine: the check keeps the one linux slot
     const r = check({ hosts: "HDM_LINUX_HOST=otherbox\n", down: "linux-vm" });
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(r.calls.sort(), ["worker otherbox", "worker windows"]);
+});
+
+// --linux-lane pins the Linux check to one lane: with the pool, a proof meant for the real worker went to linux-vm
+// (2026-12-08). Without it every tier still takes its pool, the VM first in the pr tier (the tests above).
+for (const [how, opts] of [["--linux-lane linux", { args: ["--linux-lane", "linux"] }], ["--linux-lane=linux", { args: ["--linux-lane=linux"] }], ["CHECK_LINUX_LANE=linux", { lane: "linux" }]]) {
+    test(`${how}: the pr tier's Linux check runs on the worker, though the VM is free`, () => {
+        const r = check(opts);
+        assert.equal(r.status, 0, r.out);
+        assert.match(r.out, /^linux: passed \(\w+\) on linux$/m);
+        assert.deepEqual(r.calls.sort(), ["worker linux", "worker windows"]);
+    });
+}
+
+test("--linux-lane linux-vm: the gui tier's Linux check runs on the VM, though the worker is free", () => {
+    const r = check({ tier: "gui", args: ["--linux-lane", "linux-vm"] });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: passed \(\w+\) on linux-vm$/m);
+});
+
+test("--linux-lane linux with the worker down: skipped and owed, not moved to the VM", () => {
+    const r = check({ args: ["--linux-lane", "linux"], down: "linux" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /^linux: skipped \(down\), owed$/m);
+    assert.deepEqual(r.calls.sort(), [`owe linux ${r.repo}`, "worker windows"].sort());
+});
+
+test("--linux-lane with another name, or beside a hosts.env naming another machine, stops with a message", () => {
+    let r = check({ args: ["--linux-lane", "otherbox"] });
+    assert.equal(r.status, 2, r.out);
+    assert.match(r.out, /--linux-lane takes linux .* or linux-vm/);
+    r = check({ args: ["--linux-lane", "linux"], hosts: "HDM_LINUX_HOST=otherbox\n" });
+    assert.equal(r.status, 2, r.out);
+    assert.match(r.out, /HDM_LINUX_HOST names otherbox/);
 });
