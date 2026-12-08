@@ -153,7 +153,7 @@ class WifiOnlyTest : Base() {
         // the line after the release, so the release is checked on the lock itself.
         // Android 17 on the Pixel (trial T22) keeps no such log; it lists the locks held instead.
         val locks = wifiLocks()
-        assertTrue(locks, locks.contains("addLock: WifiLock{hdm:downloads") || locks.substringAfter("Dump of WifiLockManager").substringBefore("Dump of").contains("hdm:downloads"))
+        assertTrue(locks, locks.contains("addLock: WifiLock{hdm:downloads") || locks.substringAfter("Dump of WifiLockManager", "").substringBefore("Dump of").contains("hdm:downloads"))
         model.pause(listOf(id))
         waitUntil { !Background.locksHeld }
     }

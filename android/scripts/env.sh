@@ -59,7 +59,8 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 # use the device calls hdm_device, which stops the run, saying why, when there is none: env.sh is also sourced by
 # emulator.sh before the emulator runs, so it can't stop there itself.
 hdm_pick() {
-    [ -z "${ANDROID_SERIAL:-}" ] || return 0
+    # A serial named in HDM_DEVICE wins over the one slot.py's phone lane set (the configured phone).
+    case "${HDM_DEVICE:-}" in ''|emulator|phone) [ -z "${ANDROID_SERIAL:-}" ] || return 0 ;; esac
     case "${HDM_DEVICE:-}" in
     ''|emulator)
         for d in $(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }'); do

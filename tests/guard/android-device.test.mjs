@@ -121,6 +121,8 @@ test('in the phone slot the run is on the phone (no emulator started); HDM_DEVIC
   assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'phone', ANDROID_SERIAL: PIXEL }), ['phone', PIXEL]);
   assert.deepEqual(on([PIXEL, EMULATOR], { HDM_DEVICE: 'emulator' }), ['emulator', EMULATOR]);
   assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'emulator', ANDROID_SERIAL: EMULATOR }), ['emulator', EMULATOR]);
+  // A serial named in HDM_DEVICE wins over the phone slot's (the configured phone): the run goes where it was sent.
+  assert.deepEqual(on([PIXEL, 'R5CX0001', EMULATOR], { SLOT_LANE: 'phone', ANDROID_SERIAL: PIXEL, HDM_DEVICE: 'R5CX0001' }), ['phone', 'R5CX0001']);
 });
 
 // A run that fell back to the Mac's emulator stops it afterwards when no run waits for it (it holds about 6 GB until the
