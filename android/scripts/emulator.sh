@@ -67,19 +67,17 @@ if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && avd_running \
     ANDROID_SERIAL=
     . android/scripts/env.sh
 fi
-# One running with less memory than HDM_EMU_ARGS's -memory (MB) asks for is restarted the same way, read from the
-# phone itself, so it works where ps can't list the emulator (Windows): with 2 GB the Windows phone swapped, Android
-# killed GeckoView's tab processes, and 41 of BrowseTest's 62 tests waited on pages that never loaded (2026-12-08).
-want=$(printf '%s\n' "${HDM_EMU_ARGS:-}" | sed -n 's/.*-memory \([0-9][0-9]*\).*/\1/p')
-if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "$want" ]; then
-    have=$(adb shell cat /proc/meminfo </dev/null 2>/dev/null | sed -n 's/^MemTotal: *\([0-9]*\) kB.*/\1/p')
-    # MemTotal is under the RAM given (the kernel's own share): 80 % of it counts as the size asked for.
-    if [ -n "$have" ] && [ "$have" -lt $((want * 1024 * 8 / 10)) ]; then
-        echo "emulator: $avd has $((have / 1024)) MB, not ${want}: restarting it" >&2
-        sh android/scripts/emulator.sh stop || exit 1
-        ANDROID_SERIAL=
-        . android/scripts/env.sh
-    fi
+# Where ps can't list the emulator (Windows), the arguments it was started with are kept in HDM_CACHE: one started with
+# others (or before they were kept) is restarted the same way. With 2 GB the Windows phone swapped and 41 of
+# BrowseTest's 62 tests waited on pages that never loaded; with swiftshader_indirect its renderer hung and took
+# Android's system server down (2026-12-08).
+started="${HDM_CACHE:-.build}/emulator-$avd.args"
+if [ -n "${ANDROID_SERIAL:-}" ] && [ -n "${HDM_EMU_ARGS:-}" ] && ! command -v pgrep >/dev/null 2>&1 \
+    && [ "$(cat "$started" 2>/dev/null)" != "$HDM_EMU_ARGS" ]; then
+    echo "emulator: $avd was started without $HDM_EMU_ARGS: restarting it" >&2
+    sh android/scripts/emulator.sh stop || exit 1
+    ANDROID_SERIAL=
+    . android/scripts/env.sh
 fi
 if [ -z "${ANDROID_SERIAL:-}" ]; then
     [ -d "$ANDROID_HOME/system-images/android-36/google_apis/$HDM_ABI" ] || sdkmanager "$image"
@@ -97,6 +95,7 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
     }
     # HDM_EMU_ARGS: env.sh's extra arguments for the machine (software drawing on Windows), left unquoted to split.
     (detach emulator -avd "$avd" -no-window -no-audio -no-boot-anim -no-snapshot ${HDM_EMU_ARGS:-} </dev/null > .build/emulator.log 2>&1) &
+    mkdir -p "$(dirname "$started")" && printf '%s\n' "${HDM_EMU_ARGS:-}" > "$started"
     until . android/scripts/env.sh && [ -n "${ANDROID_SERIAL:-}" ]; do give_up start; done
 fi
 # Waited for here too when it was already running: a run killed during the boot leaves it booting.
