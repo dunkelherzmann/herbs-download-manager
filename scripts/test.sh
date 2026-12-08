@@ -21,6 +21,12 @@ if [ "$STATUS" != 0 ]; then
 fi
 rm -f "$LOG"
 
+# android/scripts/pick-lane.py: which emulator lane `test-app.sh --on any` waits in.
+if command -v python3 >/dev/null 2>&1; then
+    printf 'Script tests…\n'
+    python3 android/scripts/pick-lane.py --test || { echo "pick-lane.py tests failed (run: python3 android/scripts/pick-lane.py --test)" >&2; exit 1; }
+fi
+
 # The browser extension's background, run in Node with a stand-in browser (tests/extension).
 if command -v node >/dev/null 2>&1; then
     printf 'Extension and guard tests…\n'
