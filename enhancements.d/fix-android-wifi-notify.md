@@ -1,2 +1,0 @@
-- [x] **Only on Wi-Fi counts a Wi-Fi with no internet (a home network with only a NAS).** *Requested 2026-12-07 · Android.* His words: "Allow LAN-only Wi-Fi" (on the Reviewer's note that a Wi-Fi had to reach the internet to count). Shipped in #227: the network Android sends downloads over decides; a Wi-Fi without internet beside mobile data still waits, since Android sends the downloads over mobile data. Checked: `WifiOnlyTest.theDefaultWifiCountsWithOrWithoutInternet` on the Mac's emulator.
-  - [x] Android

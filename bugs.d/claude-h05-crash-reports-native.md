@@ -1,2 +1,0 @@
-- [ ] 2026-12-07 (Linux): **A crash signal sent from outside (kill -SEGV) gives a meaningless address in its report on Linux.** *Found in testing.* The report read "at address 0x3e8001f1590": for a signal sent with kill, Linux fills that field with the sender's pid and uid. Real faults give the right address; a sent signal (si_code 0 or below on Linux) should say it was sent, with no address.
-  - [ ] Linux

@@ -1,7 +1,0 @@
-- [ ] **Torrents: a part removed when its file appears from elsewhere** (*found in review* 2026-12-08, on #297). A file not chosen keeps the ends of pieces it shares with chosen files in `.hdparts`. If another program puts a file at that file's place while the torrent runs, and the file is then chosen, the part is removed while librqbit still counts those pieces as had, so the file can finish without those bytes. Copying the part over the file isn't safe: a part has gaps that read as zeros. The fix is to have librqbit check that file's pieces again when it's chosen.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
-- [x] **`engine::state_is_saved_while_downloading` failed once on Windows** (*found in testing* 2026-12-08, #297's check at 57e2d5fb). It found 853,982 bytes saved where it expects at least 1 MiB, after 2 MiB downloaded and 0.3 s more. It passed when run again, and the branch doesn't touch the engine. On a busy machine the 100 ms save falls more than 1.2 MiB behind the bytes written, so either the test's wait is too short or the save slips under load. It was the wait: the save keeps the same pace on this branch and on main under load, and #303 replaced the fixed 0.3 s wait.
-  - [x] Windows

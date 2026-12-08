@@ -1,4 +1,0 @@
-- [ ] 2026-12-08 (Android): **ShotsTest.pictures failed once in dark mode at the Add sheet's Cancel.** *Found in testing (flake).* After the second mirror was typed and Back put the keyboard away, no clickable "Cancel" was found; the rerun passed. Back may have closed the sheet instead of the keyboard.
-  - [ ] Android
-- [ ] 2026-12-08 (Windows): **`mirrors_are_added_and_removed_before_during_and_after` failed once on GitHub's Windows runner.** *Found in testing (flake, PR #317's CI).* The 20-second wait at `core/tests/manager.rs:441` for the second mirror's first MiB ran out. The PR doesn't touch download code, and the rerun decides.
-  - [ ] Windows

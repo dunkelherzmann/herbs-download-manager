@@ -1,4 +1,0 @@
-- [x] **The extension's list gets an On/Off switch for the tab's site: off, nothing on that site is captured.** *Requested 2026-12-06 · Mac, Linux, Windows (the browser extension).* His words: "give the extension a On/Off toggle, some pages I don't want it capturing anything from and I'd like to have a way to be able to turn it off momentarily without disabling the extension". Shipped in extension 1.53: **This site** beside Take downloads in the list turns the extension off for the tab's site (no list, no page button, no page scan, no right-click media, badge "off"); Take downloads stays its own switch. Checked: `node --test tests/extension` (the switch's cases in background.test.js and content.test.js) and the list in its preview, light and dark. Linux and Windows ticked from shared code (the same extension; tests run by check.sh), not a live try.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows

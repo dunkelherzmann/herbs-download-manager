@@ -1,2 +1,0 @@
-- [x] **Core engine test `one_connection_downloads_the_whole_file` fails on Windows under heavy load** (*found in testing* 2026-12-08, in the proof for the engine tests above). With 8 copies of `core/tests/engine.rs`'s binary at once on the Windows worker it failed 2 of 80 runs: 2 requests where it expects 1. The same test fault as the test without ranges: a 500 ms stall timeout let a held-up connection reconnect. It now uses a stall timeout that can't fire; 0 of 80 with the fix.
-  - [x] Windows
