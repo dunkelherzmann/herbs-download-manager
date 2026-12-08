@@ -42,6 +42,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   branch's check) or `--command TEXT`. `--all` stops every check there, other sessions' too, and is only for
   `scripts/check-worker.sh --alone`, which holds the machine's slot; a bare `MACHINE` prints its usage and stops
   nothing (it once stopped another session's Windows run, 2026-12-06).
+  A stopped check (TERM, INT or HUP to `scripts/check-worker.sh`) stops its run on the worker too, looking for the
+  run's job every second for up to 15 (`HDM_STOP_RECHECK`, `HDM_STOP_WAIT`), since Master Control may list it late.
+  A failed worker run's new and diff pictures (egui_kittest's `NAME.new.png`, `NAME.diff.png` and a changed
+  `NAME.controls.new.json`) come back to `.build/check/failed/MACHINE-YYYYMMDD-HHMMSS-pictures/` before its check
+  folder goes (the newest ten a machine); that machine's log names the folder.
   The workers' disks: before building, each worker's check runs `scripts/worker-disk.py`, which removes the shared
   build folder (`~/.cache/hdm-check-target`, `%USERPROFILE%\.cache\hdm-check-target`) whole once it is over
   `DISK_CAP_GB` (25; one build there is 18 GB on Linux, 15.4 GB on Windows) and fails that machine's check with "disk
