@@ -1026,12 +1026,6 @@ class ShotsTest : Base() {
             rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
             model.core.remove(two, true)
             model.refresh()
-            // The one-time note after an update from a version that saved site logins.
-            java.io.File(model.dataDir, "sign-ins.json").writeText("""{"protection":{"kind":"plain"},"sites":[]}""")
-            model = com.herbertcisneros.herbsdownloadmanager.AppModel.reset(ctx, model.dataDir, dl)
-            restartApp()
-            waitFor("no longer saves passwords", 30)
-            shot("large-note-passwords")
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Settings)
             rule.onNodeWithText("Search engine").performScrollTo().performClick()
             shot("large-settings-browser-engine")
@@ -1043,6 +1037,16 @@ class ShotsTest : Base() {
             shot("large-language-remove")
             rule.onNodeWithText("Cancel").performClick()
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Main)
+            // Last, as it covers the foot of the screen for a while: the one-time note after an update from a version
+            // that saved site logins.
+            java.io.File(model.dataDir, "sign-ins.json").writeText("""{"protection":{"kind":"plain"},"sites":[]}""")
+            model = com.herbertcisneros.herbsdownloadmanager.AppModel.reset(ctx, model.dataDir, dl)
+            restartApp()
+            waitFor("no longer saves passwords", 30)
+            shot("large-note-passwords")
+            // Gone before the next taps at the foot of the screen.
+            model.note.value?.let { model.clearNote(it) }
+            waitGone("no longer saves passwords")
         }
         // The browser's sign-in box, on a link that asks for a login (hd-mock's login.bin: HTTP Basic).
         val B = com.herbertcisneros.herbsdownloadmanager.browser.Browser
