@@ -50,9 +50,9 @@ to facebook's top buttons".
 - **One tab per kind** [99] for Settings, Trash, History and Favorites: ☰ ▸ Settings (or Trash, History, Favorites)
   switches to that tab if it's open, or opens it just after the tab in sight. Web pages, downloads' own screens (one
   per download: tapping the same download again switches to its tab) and Add Links (one per share or paste) can be
-  several. Sign-ins and Site permissions are pages inside the Settings tab.
+  several. Site permissions is a page inside the Settings tab.
 - **Back** [100] (‹ in the row, or Android's Back) goes back inside the tab first (a page's history, Settings ▸
-  Sign-ins back to Settings). At a tab's first screen it closes that tab and shows the tab that opened it, if that tab
+  Site permissions back to Settings). At a tab's first screen it closes that tab and shows the tab that opened it, if that tab
   is still open (Firefox's and Chrome's rule for a tab a page opens [60], now for every tab a command opened); a tab
   nothing opened (New Tab, a restored tab) shows Downloads and stays open. On Downloads, ‹ shows the tab you came from
   and is dimmed when there is none; Android's Back there leaves the app as before (the downloads go on).
@@ -66,8 +66,8 @@ to facebook's top buttons".
   page the tab button shows pressed.
 - **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads has nothing
   there (🔍 Search is in its title row [32], the browser a slot of the row); History's **Clear History…**
-  alone (its 🔍 Search History is in its top app bar, as Downloads'); a row of labelled commands (icon over word) for selection mode, a download's tab, Trash
-  and Sign-ins; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
+  alone (its 🔍 Search History is in its top app bar, as Downloads'); a row of labelled commands (icon over word) for selection mode, a download's tab and
+  Trash; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
   Favorites and Site permissions have nothing there, only the row.
 - **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
   tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
@@ -97,7 +97,7 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
 | Downloads' status line | the title row's second line (12.5 sp); Stop / Start Queue at the title row's right end, 14 dp from the edge, a 46 × 32 dp outlined pill with a 20 dp glyph |
 | Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…; more at large text); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
-| Row of labelled commands (selection, a download's tab, Trash, Sign-ins) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, a name of several words on more lines where one has no room; when a word has no room in its share, the commands take a second line (six go three and three) |
+| Row of labelled commands (selection, a download's tab, Trash) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, a name of several words on more lines where one has no room; when a word has no room in its share, the commands take a second line (six go three and three) |
 | Title row | 52 dp, more at large text; 20 sp bold, or 17 sp bold over 12.5 sp |
 | ☰ sheet | handle 32 × 4 dp, 12 dp from the top; grid tiles 44 × 36 dp (12 dp corners) with a 20 dp icon over an 11 sp name, 72 dp a grid row; text rows 40 dp, 15 sp |
 | Notes (Undo) | 44–48 dp, 8 dp over the bars; Found on this page goes up above a note, never under it |
@@ -256,8 +256,8 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
 
 ## Settings (`settings.png`) [24, 25]
 
-- **A tab** [99]: the title row "Settings", the list, and the button row alone at the bottom. Sign-ins and Site
-  permissions open as pages inside it (Back returns to Settings).
+- **A tab** [99]: the title row "Settings", the list, and the button row alone at the bottom. Site permissions
+  opens as a page inside it (Back returns to Settings).
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
   - **Language** (2026-12-04, first, above the groups): its value is the language picked, or "Follow the Phone (Español)". It opens a page of the Settings tab: Follow the Phone, English, Español, then each imported language ("Imported · 312 of 340 texts translated, the rest in English", with a Remove button and its question), a line on how to translate, and the button row **Export English** (saves `Herb's DM - English.json`) · **Import**. The whole app (and the core's texts: statuses, sizes, messages) changes at once; an import's result shows in a dialog that names what it left out.
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
@@ -265,7 +265,7 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
   - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note when no VPN is on") [46]
   - **Streams:** Video quality · Sound language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days
-  - **Sign-ins and servers:** Sign-ins (opens the list: Add, Edit, Delete, Lock/Unlock, Administrator Password) · Server limits (Forget)
+  - **Servers:** Server limits (Forget). No Sign-ins and no Administrator Password (2026-12-08, bugs.md H35): a server's login is asked for once per session [28], and the phone's password manager keeps passwords
   - **Browser** (`settings-browser.png`) [86–95]: Search engine · Text size · Passwords · Site permissions · HTTPS-Only Mode · Delete Browsing Data; the third picture of `settings.png` is now "scrolled further", Browser comes after Network
 - The picture now has three phones (Settings, scrolled, scrolled to the end) so the new row fits without crowding; the groups and their order are unchanged.
 - **Network ▸ Only on Wi-Fi** (accepted by Herbert, 2026-12-02): off by default; when on, downloads wait while the phone is on mobile data and go on by themselves over Wi-Fi.
@@ -389,7 +389,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
   - Empty (`history.png`, right): a history sign, "No pages yet", "Pages you visit show here, newest first. Incognito
     pages don't."; Search and Clear History… are dimmed.
 - **Clear History?** [50], a dialog near the top: "Takes visited pages out of History. Favorites, downloads and
-  sign-ins stay." Then one choice: **Last hour** (the default) · **Today** · **Everything**, each with how many pages
+  cookies stay." Then one choice: **Last hour** (the default) · **Today** · **Everything**, each with how many pages
   it takes. **Clear** and **Cancel** (filled, the default). It can't be undone, so it asks; the count says how much.
 - **Favorites** [51], a full screen:
   - A tab [99]. **Title row:** "Favorites" over "6 pages"; at the bottom only the button row. No search: the list is short.
@@ -553,9 +553,14 @@ Copilot, sign-in, rewards and news feed are left out.
     pickers), nothing of ours.
   - **Alert and confirm boxes** [78]: "SITE asks" (or "says"), the page's text, **Don't let this page ask again** (after
     a page's second box), and **OK** · **Cancel** (filled, the default) for a confirm; **OK** alone for an alert.
-  - **Sign-in box** (a site's HTTP sign-in) [79]: "Sign in to SITE", Username, Password (with the eye), **Remember in
-    Sign-ins** (on; off and hidden while incognito), **Cancel** · **Sign In**. Remembered, it goes into the app's own
-    Sign-ins (spec §9.1), which downloads from that site use too.
+  - **Sign-in box** (a site's HTTP sign-in) [79]: "Sign in to SITE", Username, Password (with the eye), **Cancel** ·
+    **Sign In**. Both fields are marked for Android's autofill, so the phone's password manager fills and saves them;
+    the app keeps nothing.
+  - **A server's login for a download** [28] (spec §9.1, Part III): over any screen, "HOST asks for a user name and
+    password", "Sign in to download “NAME”. The app keeps this sign-in until it quits and never saves it." (or "… and
+    N more from this site"), **User name**, **Password** (autofill as above), **Cancel** · **Sign In** (filled). Refused,
+    it asks again with the user name filled in and "That user name and password weren't accepted. Sign in again."
+    Cancel leaves the download failed.
   - **Choose file** [80]: Android's own sheet (Files, Photos, Camera, as the page asks). The page gets only the picked file.
   - **Full screen** [81]: a page's video fills the phone, the bars and status bar hidden; it turns sideways with the
     phone; a note "Back leaves full screen" for a moment; Back leaves.
@@ -578,11 +583,11 @@ Copilot, sign-in, rewards and news feed are left out.
     it moves, **As the Phone's** (back to 100%) and **Done** (filled).
   - **Passwords** [89, 90] (changed 2026-12-03, Herbert: "I just don't want the app to use it's own password manager
     but the system's"): Browse has no password store of its own. It never asks to save a password and never fills one
-    from Sign-ins; a page's sign-in fields go to Android's autofill service, so the phone's password manager (Google,
+    from a store of its own; a page's sign-in fields go to Android's autofill service, so the phone's password manager (Google,
     Bitwarden, Edge…, whichever is chosen in Android's settings) fills and saves them. The row, "Filled and saved by the
     phone's password manager (Google, Bitwarden…)", opens Android's "Passwords, passkeys & autofill" page (Android 14
-    and later; the phone's Settings before). Sign-ins (☰ ▸ Settings ▸ Sign-ins) stay for downloads from servers that
-    ask, and pages keep their cookies and stay signed in. Sign-ins saved from Browse before stay listed as such.
+    and later; the phone's Settings before). A server that asks for a login gets the box [28] each session; a
+    download keeps its page's cookies (encrypted, spec Part III), and pages stay signed in.
   - **Site permissions** [91, 92]: a site that wants the location, camera, microphone or notifications asks first:
     a sheet "Allow SITE to use your location?", **Remember for this site** (on), **Allow** · **Don't Allow** (filled,
     the default). Allowed, Android then asks for Herb's DM's own permission if it hasn't it yet. The Settings screen
@@ -604,7 +609,7 @@ Copilot, sign-in, rewards and news feed are left out.
 as a sheet of labelled icons, Tabs as a page with a two-part switch at the top) from its own layouts and Herbert's
 picture; the features and their wording from Firefox's source (menu, find, reader, translations, long-press menus,
 prompts, permissions, app links, settings). **Ours:** Downloads in Edge's middle slot, Found on this page floating above
-the bars, the strip for a tab's mode, the app's menu under the grid, one Sign-ins store for pages and downloads.
+the bars, the strip for a tab's mode, the app's menu under the grid, no password store of the app's own (the phone's password manager for pages and downloads).
 
 ## Share and the Sharesheet (`share.png`) [29]
 
@@ -655,7 +660,6 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Reader View text | − | Smaller text | Smaller text in Reader View |
 | Reader View text | + | Larger text | Larger text in Reader View |
 | Address field (editing) | ✕ | Clear address | Clear: empty the field |
-| Sign-ins row | ✎ | Edit sign-in for SITE | Edit Sign-in: change or delete this sign-in |
 | Site permissions row | ✕ | Forget SITE's answers | Forget: the site asks again next time (Undo brings it back) |
 | Password fields | Eye | Show password | Show Password: show what's typed while held |
 | Tabs row | ✕ | Close tab TITLE | Close Tab: close “TITLE” (Undo brings it back) |
@@ -693,7 +697,7 @@ from spec §3 and §4.1, and their word is their label. Tabs' circles read their
 - **Unticking a source:** tick it again. **Removing a source:** add it again with Add Mirror….
 - **Removing a page from History, adding or removing a favorite:** a note with **Undo** for a few seconds. **Clear History** asks first, Cancel the default; it can't be undone.
 - **Leave Incognito:** deletes that session's cookies and site data at once, by design; there's nothing to bring back.
-- **Deleting a sign-in:** asks first, Cancel the default. **Forgetting a site's permission:** a note with **Undo**. **Delete Browsing Data:** asks first, Cancel the default; can't be undone.
+- **Forgetting a site's permission:** a note with **Undo**. **Delete Browsing Data:** asks first, Cancel the default; can't be undone.
 - **Closing a tab, Close All:** a note with **Undo** for a few seconds ("Tab closed", "4 tabs closed"); Undo reopens them in their places. Downloads can't be closed.
 - **Found on this page's ✕ and Delete All:** a note with **Undo** ("Removed from the list", "Found list emptied"); Reload brings the items back too. Nothing in the download list is touched. Leave and closing the last incognito tab have no Undo (above).
 - **Settings:** each change can be changed back; nothing is erased.

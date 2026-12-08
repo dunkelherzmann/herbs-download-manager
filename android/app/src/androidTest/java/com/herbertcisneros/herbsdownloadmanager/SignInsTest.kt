@@ -30,6 +30,8 @@ class SignInsTest : Base() {
     private fun waitFinished(id: ULong) = runCatching { waitUntil(60) { status(id) is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Finished } }
         .getOrElse { throw AssertionError("not finished: ${status(id)}; on screen: ${onScreen()}", it) }
     private val pageUrl get() = "$L/browse/page.html"
+    /** The login box's heading; the row's error ("The server asks for…") must not match it. */
+    private val asks get() = "${android.net.Uri.parse(L).host} asks for a user name and password"
 
     /** Every file the app keeps, as text: none may hold a password or a cookie in the clear. */
     private fun kept(): String = model.dataDir.walkTopDown().filter { it.isFile }.joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }
@@ -43,7 +45,7 @@ class SignInsTest : Base() {
 
     @Test fun aServerThatWantsALoginAsksForOneKeptOnlyUntilTheAppQuits() {
         val id = addDirect("$L/login.bin")
-        waitFor("asks for a user name and password", 60)
+        waitFor(asks, 60)
         waitFor("keeps this sign-in until it quits")
         // The phone's password manager (Google's, Bitwarden…) fills them: Android's autofill reads these.
         field(ContentType.Username).performTextInput("herb")
@@ -56,13 +58,13 @@ class SignInsTest : Base() {
         model.core.remove(listOf(id), true)
         quitAndStart()
         val again = addDirect("$L/login.bin")
-        waitFor("asks for a user name and password", 60)
+        waitFor(asks, 60)
         assertTrue("the login was kept after the app quit", status(again) !is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Finished)
     }
 
     @Test fun aRefusedLoginIsAskedForAgainWithItsUserNameAndCancelLeavesItFailed() {
         val id = addDirect("$L/login.bin")
-        waitFor("asks for a user name and password", 60)
+        waitFor(asks, 60)
         field(ContentType.Username).performTextInput("herb")
         field(ContentType.Password).performTextInput("wrong")
         rule.onNodeWithText("Sign in").performClick()
@@ -71,7 +73,7 @@ class SignInsTest : Base() {
         rule.onNodeWithText("Cancel").performClick()
         waitGone("weren't accepted")
         Thread.sleep(1500)
-        assertFalse("asked again after Cancel", onScreen().contains("asks for a user name and password"))
+        assertFalse("asked again after Cancel", onScreen().contains(asks))
         assertTrue(status(id) is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed)
     }
 
@@ -110,7 +112,7 @@ class SignInsTest : Base() {
         waitFinished(guarded)
         // The password went: the server's login is asked for.
         addDirect("$L/login.bin")
-        waitFor("asks for a user name and password", 60)
+        waitFor(asks, 60)
 
         quitAndStart()
         Thread.sleep(2000)
