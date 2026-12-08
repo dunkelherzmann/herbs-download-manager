@@ -73,7 +73,9 @@ async fn one_connection_downloads_the_whole_file() {
     let data = pattern(3 * MIB + 17, 1);
     server.put("/one.bin", MockFile::new(data.clone()));
     let dir = folder("one");
-    let (outcome, progress) = run(request(server.url("/one.bin"), &dir, 1), fast()).await;
+    // No stall timeout to reconnect on (see the test without ranges): this counts the requests.
+    let tuning = Tuning { stall_timeout: PATIENCE, ..fast() };
+    let (outcome, progress) = run(request(server.url("/one.bin"), &dir, 1), tuning).await;
     let path = finished(&outcome);
     assert_eq!(path, dir.join("one.bin"));
     assert_eq!(std::fs::read(&path).unwrap(), data);
@@ -268,14 +270,10 @@ async fn pausing_stops_every_connection() {
     while progress.downloaded.load(Ordering::SeqCst) < 256 * 1024 {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let paused = Instant::now();
     control.pause();
     // Ending saves the state and syncs the partial file, which a loaded disk can hold up for seconds; a pause that
     // didn't stop it would let the 16 MiB finish in about 2 s instead, and the outcome below says Finished.
     let outcome = tokio::time::timeout(PATIENCE, task).await.expect("the pause should end the download").unwrap();
-    if std::env::var_os("HDM_PROBE").is_some() {
-        eprintln!("PROBE pause ended in {} ms", paused.elapsed().as_millis());
-    }
     assert_eq!(outcome, Outcome::Paused);
     assert_eq!(progress.active.load(Ordering::SeqCst), 0);
     assert!(dir.join("pause.bin.hdpart").exists(), "the partial file stays for resuming");
