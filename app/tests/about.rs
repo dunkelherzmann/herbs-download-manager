@@ -39,7 +39,6 @@ fn alone(theme: Theme) -> Harness<'static, Alone> {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "0xc0000005 crash on Windows: bugs.d/fix-quarantine-about-windows.md")]
 fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
     let mut results = SnapshotResults::new();
     let real = alone(Theme::Light);
@@ -96,7 +95,6 @@ fn the_licence_is_license_word_for_word_with_its_paragraphs_rejoined() {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "0xc0000005 crash on Windows: bugs.d/fix-quarantine-about-windows.md")]
 fn return_on_the_licence_link_opens_licence_and_the_keys_scroll_it() {
     let mut h = alone(Theme::Light);
     // Tab to the Licence link, as a keyboard user does, and press Return: Licence shows and the window stays open.
@@ -147,7 +145,6 @@ fn return_on_the_licence_link_opens_licence_and_the_keys_scroll_it() {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "0xc0000005 crash on Windows: bugs.d/fix-quarantine-about-windows.md")]
 fn a_held_return_on_the_licence_link_stays_on_licence() {
     let mut h = alone(Theme::Light);
     h.get_by_label(&text("about.licence")).focus();
@@ -166,7 +163,6 @@ fn a_held_return_on_the_licence_link_stays_on_licence() {
 }
 
 #[test]
-#[cfg_attr(windows, ignore = "0xc0000005 crash on Windows: bugs.d/fix-quarantine-about-windows.md")]
 fn space_on_licences_focused_ok_goes_back_and_scrolls_nothing() {
     let mut h = alone(Theme::Light);
     h.get_by_label(&text("about.licence")).click();

@@ -66,7 +66,22 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
       - uses: Swatinem/rust-cache@v2
         with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
-      - run: cargo test --workspace
+      - if: runner.os != 'Windows'
+        run: cargo test --workspace
+      # Windows runs the app's window and picture tests one at a time, the rest in parallel, as check.sh does: several
+      # wgpu harnesses at once crashed a test binary there (0xc0000005; bugs.d/fix-quarantine-about-windows.md).
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          gui="" unit=""
+          for f in app/tests/*.rs; do
+            if grep -q -E 'Harness|kittest|snapshot' "$f"; then gui="$gui --test $(basename "$f" .rs)"
+            else unit="$unit --test $(basename "$f" .rs)"; fi
+          done
+          cargo test --workspace --exclude hdm-app
+          cargo test -p hdm-app --lib --bins $unit
+          cargo test -p hdm-app --doc
+          cargo test -p hdm-app $gui -- --test-threads 1
       # Fails only on clippy's deny-level lints (real bugs), as in check.sh: no -D warnings.
       - run: cargo clippy --workspace --all-targets
       # A window picture that differs leaves its new picture and the difference beside the kept one: keep them, so a

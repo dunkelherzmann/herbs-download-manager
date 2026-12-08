@@ -229,16 +229,24 @@ else
 fi
 
 # What Linux and Windows run. The app's window and picture tests are the app/tests files that use egui_kittest
-# (Harness, snapshots), sorted from this checkout, so a new test file sorts itself.
-GUI_TESTS=""
+# (Harness, snapshots), sorted from this checkout, so a new test file sorts itself; the rest are unit tests.
+GUI_TESTS="" UNIT_TESTS=""
 for f in "$ROOT"/app/tests/*.rs; do
     [ -f "$f" ] || continue
-    grep -q -E 'Harness|kittest|snapshot' "$f" && GUI_TESTS="$GUI_TESTS --test $(basename "$f" .rs)"
+    if grep -q -E 'Harness|kittest|snapshot' "$f"; then GUI_TESTS="$GUI_TESTS --test $(basename "$f" .rs)"
+    else UNIT_TESTS="$UNIT_TESTS --test $(basename "$f" .rs)"; fi
 done
+# Windows runs the window and picture tests one at a time (--test-threads 1), everything else in parallel: several
+# wgpu harnesses at once crashed a test binary there (0xc0000005) in about.rs and add.rs, never one at a time
+# (bugs.d/fix-quarantine-about-windows.md, 2026-12-08). GitHub's Windows job does the same (build.yml).
 case "$TIER" in
-    pr) CARGO_RUN="" ;;  # not run: Linux and Windows are skipped above
-    gui) CARGO_RUN="cargo test -p hdm-app${GUI_TESTS:- --test none-found} 2>&1" ;;
-    full) CARGO_RUN="cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
+    pr) CARGO_RUN="" WINDOWS_RUN="" ;;  # not run: Linux and Windows are skipped above
+    gui) CARGO_RUN="cargo test -p hdm-app${GUI_TESTS:- --test none-found} 2>&1"
+        WINDOWS_RUN="cargo test -p hdm-app${GUI_TESTS:- --test none-found} -- --test-threads 1 2>&1" ;;
+    full) CARGO_RUN="cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1"
+        WINDOWS_RUN="cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins$UNIT_TESTS 2>&1 \
+&& cargo test -p hdm-app --doc 2>&1 && cargo test -p hdm-app$GUI_TESTS -- --test-threads 1 2>&1 \
+&& cargo clippy --workspace --all-targets 2>&1" ;;
 esac
 
 # The workers' disks: one check build there took 18 GB on Linux and 15.4 GB on Windows, and the shared build folder grew
@@ -304,7 +312,7 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; el
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
     && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\$TARGET --cap-gb $DISK_CAP_GB --locks %USERPROFILE%\\.cache\\hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
-    && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $CARGO_RUN" \
+    && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $WINDOWS_RUN" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
     & git worktree remove --force %TEMP%\\$DIR" \

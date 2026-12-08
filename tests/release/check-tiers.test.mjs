@@ -124,8 +124,10 @@ test("gui tier: only the window and picture tests on Linux and Windows; the Mac 
         const c = check(r, { CHECK_TIER: "gui" });
         assert.equal(c.status, 0, c.out);
         assert.match(c.out, /^tier: gui /);
+        // Windows runs the window tests one at a time (several wgpu harnesses at once crashed or hung a test binary there).
+        assert.match(c.on("linux"), /&& cargo test -p hdm-app --test about 2>&1"?$/);
+        assert.match(c.on("windows"), /&& cargo test -p hdm-app --test about -- --test-threads 1 2>&1"?$/);
         for (const m of ["linux", "windows"]) {
-            assert.match(c.on(m), /&& cargo test -p hdm-app --test about 2>&1"?$/, m);
             assert.doesNotMatch(c.on(m), /clippy|--test logic|--workspace --exclude/, m);
         }
         assert.match(c.out, /^mac: skipped \(gui tier\)$/m);
@@ -143,9 +145,12 @@ test("full tier: every test everywhere, the Mac even for a docs-only change, and
         const c = check(r, { CHECK_FULL: "1" });
         assert.equal(c.status, 0, c.out);
         assert.match(c.out, /^tier: full /);
-        for (const m of ["linux", "windows"]) {
-            assert.match(c.on(m), /&& cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1"?$/, m);
-        }
+        assert.match(c.on("linux"), /&& cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1"?$/);
+        // Windows: everything but the window tests in parallel, then those one at a time, then clippy.
+        assert.match(c.on("windows"), new RegExp("&& cargo test --workspace --exclude hdm-app 2>&1"
+            + " && cargo test -p hdm-app --lib --bins --test logic 2>&1 && cargo test -p hdm-app --doc 2>&1"
+            + " && cargo test -p hdm-app --test about -- --test-threads 1 2>&1"
+            + " && cargo clippy --workspace --all-targets 2>&1\"?$"));
         assert.match(c.out, /^mac: passed/m);
         const tree = r.tree();
         assert.match(c.out, new RegExp(`^full check recorded: refs/checks/full/${tree}$`, "m"));

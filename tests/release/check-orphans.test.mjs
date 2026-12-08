@@ -147,9 +147,12 @@ test("check.sh gives both machines --alone only where there are slots, and its r
     assert.equal(text.match(/^ *\$ALONE --pictures \S+ \\$/gm)?.length, 2);
     // Both runs build into hdm-check-target or hdm-check-target-<lock> ($TARGET) and run the tier's cargo tests
     // (stop-check-jobs.py: "hdm-check-target" and "cargo test" in it).
-    assert.equal(text.match(/\$TARGET(&&| &&) \$CARGO_RUN"/g)?.length, 2);
+    assert.equal(text.match(/\$TARGET && \$CARGO_RUN"/g)?.length, 1);
+    assert.equal(text.match(/\$TARGET&& \$WINDOWS_RUN"/g)?.length, 1);
     assert.match(text, /^TARGET=hdm-check-target$/m);
     for (const run of text.match(/^ *(gui|full)\) CARGO_RUN="[^"]*"/gm)) assert.match(run, /cargo test/);
+    // Windows runs the window tests one at a time and the rest in parallel (bugs.d/fix-quarantine-about-windows.md).
+    for (const run of text.match(/WINDOWS_RUN="cargo[^"]*"/g)) assert.match(run, /\$\{?GUI_TESTS[^"]*-- --test-threads 1/);
 });
 
 // scripts/stop-check-jobs.py by hand: a bare machine name once stopped every check there, another session's with them
