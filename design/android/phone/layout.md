@@ -60,7 +60,7 @@ lines in a command row rather than shrink, and at 200% the commands go as many t
 and "2 seleccionadas", are held together by no-break spaces; a title too wide beside ✕ or ← moves under it whole); the
 foot rows always end above the gesture bar. `spanish-large.png` draws Downloads, the trash (a pushed screen with its
 commands at its foot) and selection mode in Spanish, at 100% and at the phone's largest font size (200%). The Select
-all row reads **Seleccionar todo** (**Deseleccionar todo** once all are) and wraps rather than cut; selection's
+all row reads **Seleccionar todo** (**Deseleccionar todo** once all are) and wraps rather than cut; selection's <!-- humanize: ok -->
 commands are **Reanudar · Pausar · Quitar · Papelera · Eliminar · Más**, going 3 + 3 at 200%.
 
 ## Downloads, the home (`main-light.png`, `main-dark.png`, `main-end.png`, `main-empty.png`, `home-tooltips.png`) [1–4]
