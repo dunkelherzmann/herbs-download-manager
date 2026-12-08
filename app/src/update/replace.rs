@@ -623,6 +623,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_another_process_still_holds_open_for_writing_is_waited_for() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("selfcheck-busy");
+        let program = d.join("busy");
+        std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A program another thread starts just then holds the file open for writing a moment (Linux then refuses to
+        // run it: "Text file busy"); here one holds it for a second.
+        let writer = std::fs::OpenOptions::new().write(true).open(&program).unwrap();
+        let mut holder = Command::new("sleep").arg("1").stdin(writer).spawn().unwrap();
+        assert_eq!(check_runs(&program), Ok(()));
+        let _ = holder.wait();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn a_checked_app_is_never_unpacked_over_one_already_in_downloads() {
