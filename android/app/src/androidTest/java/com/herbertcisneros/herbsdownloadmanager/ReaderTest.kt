@@ -81,7 +81,7 @@ class ReaderTest : Base() {
         assertFalse("an image-with-caption's words stayed: ${shown.take(600)}", shown.contains("Keeper's cottage at dawn"))
         assertFalse("a carousel-caption's heading stayed: ${shown.take(800)}", shown.contains("Foghorn station slide"))
         assertTrue("a hero-caption's heading went: ${shown.take(400)}", shown.contains("Ledgers of the North Light"))
-        assertTrue("a image-has-captions wrapper's paragraph went: ${shown.take(800)}", shown.contains("walked to the village across the ice"))
+        assertTrue("an image-has-captions wrapper's paragraph went: ${shown.take(800)}", shown.contains("walked to the village across the ice"))
     }
 
     private fun layoutOf(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {
