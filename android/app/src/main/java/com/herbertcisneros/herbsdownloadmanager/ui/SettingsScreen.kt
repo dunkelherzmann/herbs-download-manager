@@ -529,7 +529,7 @@ private fun DeleteBrowsingData(ui: Ui, onDone: () -> Unit) {
             if (tabs) ui.closeAll(note = false, webOnly = true)
             ui.model.showNote(t("settings.dataDeleted"))
             onDone()
-        }, enabled = cookies || cache || tabs || permissions || languages) { Text(t("common.delete")) } },
+        }, enabled = cookies || cache || tabs || permissions || languages) { Text(t("browserData.clear")) } },
         confirmButton = { Button(onClick = onDone) { Text(t("common.cancel")) } },
     )
 }

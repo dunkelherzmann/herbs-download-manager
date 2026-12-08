@@ -520,7 +520,8 @@ private fun ShieldPanel(page: Page, onClose: () -> Unit) {
 fun incognitoScheme(): ColorScheme {
     val dark = isSystemInDarkTheme()
     val text = Color(0xFFF1EEFA)
-    val dim = if (dark) Color(0xFFB9B0D2) else Color(0xFFC4BBDC)
+    // 4.5:1 or more on the current tab's violet card in Tabs, too.
+    val dim = if (dark) Color(0xFFB9B0D2) else Color(0xFFCCC4E2)
     return FilesDark.copy(
         surface = if (dark) Color(0xFF352C4F) else Color(0xFF3D3358),
         onSurface = text,
