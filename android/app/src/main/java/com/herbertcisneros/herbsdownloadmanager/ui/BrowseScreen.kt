@@ -60,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarResult
@@ -281,7 +282,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LeaveFullScreen(onLeave:
         // Its tooltip on a long press, as every icon button's (full-screen.svg).
         androidx.compose.material3.TooltipBox(
             positionProvider = BelowInside,
-            tooltip = { androidx.compose.material3.PlainTooltip { Text(t("browse.fullScreen.leaveTip")) } },
+            tooltip = { PlainTooltip { Text(t("browse.fullScreen.leaveTip")) } },
             state = androidx.compose.material3.rememberTooltipState(),
         ) {
             androidx.compose.material3.IconButton(onClick = onLeave,
