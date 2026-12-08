@@ -973,13 +973,15 @@ class ShotsTest : Base() {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!.go(screen) }
         // One at a time, three slow ones: the queue runs with two waiting.
         val before = model.settings.value
-        model.setSettings(before.copy(downloadsAtOnce = 1u))
+        // 20 kB/s keeps slow.bin running for minutes: at the mock's own pace all three finished in ~30 s, first.
+        model.setSettings(before.copy(downloadsAtOnce = 1u, speedLimit = 20_000uL))
         try {
             // Three names: two links to one name would ask which to keep. The slow one runs first, the others wait.
             for (link in listOf("$L/slow.bin", "$L/sum.bin", "$L/small.bin")) addDirect(link, start = false)
             waitUntil { model.rows.value.size == 3 }
             rule.onNodeWithContentDescription("Start queue").performClick()
-            waitUntil { model.rows.value.count { it.status.isRunning } == 1 }
+            runCatching { waitUntil(30) { model.rows.value.count { it.status.isRunning } == 1 && model.rows.value.count { it.status.isWaiting } == 2 } }
+                .onFailure { throw AssertionError("queue: ${model.rows.value.map { it.name + " " + it.status }}", it) }
             waitFor("2 waiting")
             shot("main-waiting")
             model.stopQueue()
@@ -987,7 +989,7 @@ class ShotsTest : Base() {
             waitFor("Queue stopped")
             shot("main-stopped-waiting")
         } finally {
-            model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce))
+            model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce, speedLimit = before.speedLimit))
         }
         fontScale(1.3f) {
             go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
