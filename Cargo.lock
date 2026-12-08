@@ -2450,6 +2450,7 @@ dependencies = [
  "aac",
  "aes",
  "anyhow",
+ "aws-lc-sys",
  "base64",
  "cbc",
  "chrono",

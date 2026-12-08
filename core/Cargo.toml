@@ -63,6 +63,8 @@ libc = "0.2"
 [target."cfg(windows)".dependencies]
 # Win32_System_IO, Win32_System_Ioctl: sparse part files (core/src/transfer.rs).
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl"] }
+# The assembly aws-lc-sys (the torrents' SHA-1) ships already built, so a Windows build needs no NASM.
+aws-lc-sys = { version = "0.47", features = ["prebuilt-nasm"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
