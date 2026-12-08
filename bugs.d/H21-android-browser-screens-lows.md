@@ -1,0 +1,6 @@
+- [ ] **Android: the Search engine dialog lacks the mockup's two lines** (*found in review* 2026-12-08, the Designer on H21). The mockup's Search engine choice says "For words typed in the address bar" under its title and marks the current choice "As now"; the app's dialog has neither.
+  - [ ] Android
+- [ ] **Android: layout.md [96] still describes a Downloads row in Tabs** (*found in review* 2026-12-08, the Designer on H21). Tabs has no Downloads row since the tabs redesign; the spec text describes one.
+  - [ ] Android
+- [ ] **Android: no pictures prove the browser dialogs at large text, a kept language, a dark page's Find or a full cache in dark** (*found in review* 2026-12-08, the Designer's lows on H21). ShotsTest takes no picture of Delete browsing data at font scale 1.3, with a kept language and its size, or in dark with a filled cache, nor of Find in Page on a dark page, so those looks are unchecked.
+  - [ ] Android
