@@ -1228,26 +1228,7 @@ pub fn host_limits_text(limits: Vec<HostLimitRow>) -> HostLimitsText {
 
 // --- Sign-ins (links that need a login) ------------------------------------------------------------------------------
 
-#[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq)]
-pub enum SignInStore {
-    /// No choice made yet: the first save asks how to protect sign-ins.
-    NotChosen,
-    Plain,
-    Locked,
-    Unlocked,
-}
-
-#[derive(uniffi::Record)]
-pub struct SignInRow {
-    pub site: String,
-    pub user: String,
-    pub referer: String,
-    /// `None` while locked.
-    pub password: Option<String>,
-    pub cookies: Option<String>,
-    pub encrypted: bool,
-}
-
+/// A site's sign-in for this session (SPECIFICATION.md §9.1): a server's login typed in its box, or a page's cookies.
 #[derive(uniffi::Record)]
 pub struct NewSignIn {
     pub site: String,
@@ -1267,68 +1248,45 @@ fn message(r: Result<(), String>) -> Result<(), CoreError> {
     r.map_err(|text| CoreError::Message { text })
 }
 
+/// A site's cookies and referer, as Android keeps them between sessions.
+#[derive(uniffi::Record)]
+pub struct SiteCookies {
+    pub site: String,
+    pub cookies: String,
+    pub referer: String,
+}
+
 #[uniffi::export]
 impl DownloadManager {
-    pub fn sign_in_store(&self) -> SignInStore {
-        match self.inner.vault().state() {
-            hd_core::vault::State::NotChosen => SignInStore::NotChosen,
-            hd_core::vault::State::Plain => SignInStore::Plain,
-            hd_core::vault::State::Locked => SignInStore::Locked,
-            hd_core::vault::State::Unlocked => SignInStore::Unlocked,
-        }
-    }
-
-    /// Creates the Administrator Password; every sign-in is encrypted with it. Takes about a second: call it off the
-    /// main thread.
-    pub fn create_admin_password(&self, password: String) -> Result<(), CoreError> {
-        message(self.inner.vault().create_password(&password))
-    }
-
-    /// Changes it (unlocked only); an empty one removes it and stores sign-ins as plain text.
-    pub fn change_admin_password(&self, password: String) -> Result<(), CoreError> {
-        message(self.inner.vault().change_password(&password))
-    }
-
-    /// The explicit, confirmed choice to store sign-ins as plain text.
-    pub fn store_sign_ins_as_plain_text(&self) -> Result<(), CoreError> {
-        message(self.inner.vault().use_plain_text())
-    }
-
-    /// False when the password is wrong. Takes about a second.
-    pub fn unlock_sign_ins(&self, password: String) -> bool {
-        self.inner.vault().unlock(&password)
-    }
-
-    pub fn lock_sign_ins(&self) {
-        self.inner.vault().lock();
-    }
-
-    pub fn sign_ins(&self) -> Vec<SignInRow> {
-        self.inner
-            .vault()
-            .list()
-            .into_iter()
-            .map(|l| SignInRow { site: l.site, user: l.user, referer: l.referer, password: l.password, cookies: l.cookies, encrypted: l.encrypted })
-            .collect()
-    }
-
-    pub fn save_sign_in(&self, sign_in: NewSignIn) -> Result<(), CoreError> {
-        message(self.inner.vault().save_sign_in(sign_in.into()))
-    }
-
     /// Uses a sign-in until the app quits, without saving it.
     pub fn use_sign_in_for_session(&self, sign_in: NewSignIn) {
         self.inner.vault().remember_for_session(sign_in.into());
     }
 
-    pub fn delete_sign_in(&self, site: String) -> Result<(), CoreError> {
-        message(self.inner.vault().delete(&site))
+    /// The user name given this session for a host, when its server refused it (its box asks again with it filled).
+    pub fn signed_in_user(&self, host: String) -> Option<String> {
+        match self.inner.vault().for_host(&host) {
+            hd_core::vault::Lookup::Found(s) if !s.user.is_empty() => Some(s.user),
+            _ => None,
+        }
     }
 
-    /// Starts again the downloads that failed for want of a sign-in to `site` ("" for every site).
-    pub fn resume_waiting_for_login(&self, site: String) {
+    /// Signs in to a server that asked for a login, for this session, and starts the downloads waiting for its site.
+    pub fn sign_in(&self, host: String, user: String, password: String) {
+        let site = hd_core::vault::site_of(&host);
+        // A page's cookies for the site stay with the login.
+        let (cookies, referer) = match self.inner.vault().for_host(&host) {
+            hd_core::vault::Lookup::Found(s) => (s.cookies, s.referer),
+            hd_core::vault::Lookup::None => (String::new(), String::new()),
+        };
+        self.inner.vault().remember_for_session(hd_core::vault::SignIn { site: site.clone(), user, password, cookies, referer });
         let ids = self.inner.waiting_for_login(&site);
         self.inner.resume(&ids);
+    }
+
+    /// Every site's cookies this session, without user names or passwords.
+    pub fn site_cookies(&self) -> Vec<SiteCookies> {
+        self.inner.vault().cookies().into_iter().map(|s| SiteCookies { site: s.site, cookies: s.cookies, referer: s.referer }).collect()
     }
 }
 

@@ -414,7 +414,7 @@ pub fn native(input: &mut impl Read, output: &mut impl Write, dir: &Path) -> i32
 /// browser's cookies and page address for the link's site. Each answer is well under the browser's 1 MB limit: one
 /// picture of the smallest quality.
 fn preview(r: &Request) -> Answer {
-    preview_with(r, &crate::vault::Vault::open(None))
+    preview_with(r, &crate::vault::Vault::default())
 }
 
 /// `preview` with the sign-ins of a vault given: Android's in-app browser asks with the app's own list's.

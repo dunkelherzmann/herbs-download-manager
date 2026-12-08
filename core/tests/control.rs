@@ -232,7 +232,7 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
         }
         _ => panic!("the browser's cookies weren't kept for the site"),
     }
-    assert!(m.vault().list().is_empty(), "nor written to sign-ins.json");
+    assert!(!dir.join("sign-ins.json").exists(), "nor written to disk");
     assert!(m.quit(Duration::from_secs(5)));
 }
 
@@ -302,7 +302,7 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
         hd_core::vault::Lookup::Found(sign_in) => assert_eq!((sign_in.cookies.as_str(), sign_in.referer.as_str()), ("k=v", "https://example.org/get")),
         _ => panic!("the page's cookies weren't kept for the link's site"),
     }
-    assert!(m.vault().list().is_empty(), "nor written to sign-ins.json");
+    assert!(!dir.join("sign-ins.json").exists(), "nor written to disk");
     assert!(m.quit(Duration::from_secs(5)));
 }
 
