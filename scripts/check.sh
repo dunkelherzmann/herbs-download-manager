@@ -294,7 +294,7 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted linux; then reuse linux; elif l
     && (find /tmp -maxdepth 1 -name 'hdm-check-*' -mmin +1440 -exec rm -rf {} + || true) && rm -rf /tmp/$DIR \
     && (git worktree unlock /tmp/$DIR 2>/dev/null || true) && git worktree prune && git worktree add -q --detach /tmp/$DIR FETCH_HEAD && cd /tmp/$DIR \
     && python3 scripts/worker-disk.py --machine $LINUX_MACHINE --target \$HOME/.cache/$TARGET --cap-gb $DISK_CAP_GB --locks \$HOME/.cache/hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
-    && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/$TARGET && $CARGO_RUN" \
+    && export PATH=\$HOME/.cargo/bin:\$PATH CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=\$HOME/.cache/$TARGET && $CARGO_RUN" \
     "cd ~/Projects/herbs-download-manager && git worktree remove --force /tmp/$DIR" \
     $ALONE --pictures /tmp/$DIR \
     >"$LOGS/linux.log" 2>&1; echo $? >"$LOGS/linux.status") &
