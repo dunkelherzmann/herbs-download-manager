@@ -103,3 +103,4 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-08 · H31a #327 search empty-state mockup (design/android/phone/search*.svg) · Overlord APPROVED · @ 53e0a55f+changes
 - 2026-12-08 · H31 Android search with no match at the largest text (ShotsTest search-nothing-large-narrow, Pixel, en/es light+dark) · Designer PASS, 0 high · round 2 · @ 643b4336 · lows: ~15 dp under the result line (its own padding), plural after 1 (predates), no 1.3 picture; layout.md now says the column rests at its end
 - 2026-12-08 · android/app/src/main/java/com/herbertcisneros/herbsdownloadmanager/ui/LoginAsk.kt · Designer FAIL, 3 high · @ f960d049
+- 2026-12-08 · android/app/src/main/java/com/herbertcisneros/herbsdownloadmanager/ui/LoginAsk.kt · Designer FAIL, 1 high · @ 5b066487
