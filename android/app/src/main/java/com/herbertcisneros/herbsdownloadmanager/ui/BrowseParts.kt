@@ -435,7 +435,7 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
 }
 
 /**
- * A site's sign-in box [79]: Sign in to SITE, User name, Password (with the eye), Remember in Sign-ins (on; hidden while
+ * A site's sign-in box [79]: Sign in to SITE, Username, Password (with the eye), Remember in Sign-ins (on; hidden while
  * incognito), Cancel · Sign In. Remembered, it goes into the app's own Sign-ins, which downloads from the site use too.
  */
 @Composable

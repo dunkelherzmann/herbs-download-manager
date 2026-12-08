@@ -108,13 +108,11 @@ fun CoreException.text(): String = when (this) {
 
 /**
  * A question that reads | Cancel | action |, Cancel the default (filled) on the left (enhancements.md 2026-12-08,
- * Herbert: Cancel left of the action, still the default). `safeFirst` no longer changes anything: every question is
- * safe first (TrashScreen and SettingsScreen still pass it).
+ * Herbert: Cancel left of the action, still the default).
  */
 @Composable
 fun Question(
     title: String, text: String, action: String,
-    @Suppress("UNUSED_PARAMETER") safeFirst: Boolean = true,
     onDismiss: () -> Unit, onAction: () -> Unit,
 ) {
     TopAlertDialog(
@@ -125,6 +123,16 @@ fun Question(
         confirmButton = { TextButton(onClick = onAction, modifier = Modifier.testTag("question-action")) { Text(action) } },
     )
 }
+
+/** A notice with nothing to choose: OK alone. */
+@Composable
+fun Notice(title: String, text: String, onDismiss: () -> Unit) =
+    TopAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { Button(onClick = onDismiss, modifier = Modifier.testTag("notice-ok")) { Text(t("common.ok")) } },
+    )
 
 /** A question's Cancel: the filled default, left of the action (its dialog's `dismissButton`). */
 @Composable

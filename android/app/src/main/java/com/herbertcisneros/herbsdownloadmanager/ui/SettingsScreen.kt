@@ -222,7 +222,7 @@ fun SettingsScreen(ui: Ui) {
         val limits = hostLimitsText(model.core.hostLimits())
         Question(t("settings.serverLimits"), limits.detail.ifEmpty { limits.summary }, t("settings.forget"), onDismiss = { hosts = false }) { model.core.forgetHostLimits(); hosts = false }
     }
-    problem?.let { p -> Question(t("settings.cantSaveThere"), p, t("common.ok"), onDismiss = { problem = null }) { problem = null } }
+    problem?.let { p -> Notice(t("settings.cantSaveThere"), p) { problem = null } }
 }
 
 private fun dayNames() = listOf(
@@ -272,6 +272,7 @@ fun SignInsScreen(ui: Ui) {
     var password by remember { mutableStateOf(false) }
     var unlock by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<String?>(null) }
+    var protect by remember { mutableStateOf(false) }
     val locked = store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.LOCKED
     val hasPassword = locked || store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.UNLOCKED
     val subtitle = when {
@@ -281,7 +282,11 @@ fun SignInsScreen(ui: Ui) {
     }
     TabScaffold(ui, t("settings.signIns"), subtitle, foot = {
         CommandRow {
-            Command(Icons.Outlined.PersonAdd, t("settings.add"), !locked) { edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
+            // The first login added asks how to keep them (browse-more.png): never a web page's password.
+            Command(Icons.Outlined.PersonAdd, t("settings.add"), !locked) {
+                if (store == com.herbertcisneros.herbsdownloadmanager.core.SignInStore.NOT_CHOSEN) protect = true
+                else edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "")
+            }
             if (locked) Command(Icons.Outlined.LockOpen, t("settings.unlock")) { unlock = true }
             else Command(Icons.Outlined.Lock, t("settings.lock"), hasPassword) { core.lockSignIns(); version++ }
             Command(Icons.Outlined.Key, t("settings.adminPassword")) { password = true }
@@ -318,6 +323,7 @@ fun SignInsScreen(ui: Ui) {
                         },
                     )
                 }
+                item { Secondary(t("settings.signInsHint"), Modifier.padding(16.dp), lines = Int.MAX_VALUE) }
             }
         }
     }
@@ -327,7 +333,7 @@ fun SignInsScreen(ui: Ui) {
         }
     }
     delete?.let { site ->
-        Question(t("settings.deleteSignIn.title", "site" to site), t("settings.deleteSignIn.text"), t("common.delete"), safeFirst = true, onDismiss = { delete = null }) {
+        Question(t("settings.deleteSignIn.title", "site" to site), t("settings.deleteSignIn.text"), t("common.delete"), onDismiss = { delete = null }) {
             runCatching { core.deleteSignIn(site) }; delete = null; version++
         }
     }
@@ -335,6 +341,19 @@ fun SignInsScreen(ui: Ui) {
         if (core.unlockSignIns(p)) { version++; null } else t("settings.wrongPassword")
     }
     if (password) AdminPasswordForm(core, hasPassword) { password = false; version++ }
+    if (protect) {
+        val add = { protect = false; version++; edit = com.herbertcisneros.herbsdownloadmanager.core.NewSignIn("", "", "", "", "") }
+        PasswordForm(
+            t("settings.protect.title"), t("settings.protect.text"), listOf(t("settings.adminPassword"), t("settings.protect.repeat")),
+            t("settings.protect.create"), { protect = false },
+            extra = { TextButton(onClick = { runCatching { core.storeSignInsAsPlainText() }; add() }) { Text(t("settings.protect.plain")) } },
+        ) { (new, again) ->
+            when {
+                new != again -> t("settings.passwordsDontMatch")
+                else -> try { core.createAdminPassword(new); add(); null } catch (e: com.herbertcisneros.herbsdownloadmanager.core.CoreException) { e.text() }
+            }
+        }
+    }
 }
 
 @Composable
@@ -366,7 +385,10 @@ private fun SignInForm(initial: com.herbertcisneros.herbsdownloadmanager.core.Ne
 
 /** Fields of passwords; `apply` gets them in order and returns why it can't, or null when done. */
 @Composable
-private fun PasswordForm(title: String, text: String, labels: List<String>, action: String, onDismiss: () -> Unit, apply: (List<String>) -> String?) {
+private fun PasswordForm(
+    title: String, text: String, labels: List<String>, action: String, onDismiss: () -> Unit,
+    extra: (@Composable () -> Unit)? = null, apply: (List<String>) -> String?,
+) {
     val values = remember { mutableStateListOf<String>().apply { repeat(labels.size) { add("") } } }
     var problem by remember { mutableStateOf<String?>(null) }
     TopAlertDialog(
@@ -378,6 +400,7 @@ private fun PasswordForm(title: String, text: String, labels: List<String>, acti
                     OutlinedTextField(values[i], { values[i] = it; problem = null }, label = { Text(l) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 }
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                extra?.invoke()
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel")) } },
@@ -396,7 +419,7 @@ private fun AdminPasswordForm(core: com.herbertcisneros.herbsdownloadmanager.cor
         Question(
             t("settings.removeAdmin.title"),
             t("settings.removeAdmin.text"),
-            t("settings.removeAdmin.action"), safeFirst = true, onDismiss = { removing = false; onDone() },
+            t("settings.removeAdmin.action"), onDismiss = { removing = false; onDone() },
         ) {
             runCatching { core.changeAdminPassword("") }
             removing = false
@@ -458,7 +481,12 @@ private fun BrowserGroup(ui: Ui) {
 
     if (pickEngine) TopAlertDialog(
         onDismissRequest = { pickEngine = false }, title = { Text(t("settings.searchEngine")) },
-        text = { Column { for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false } } },
+        text = {
+            Column {
+                Secondary(t("settings.searchEngineLine"), Modifier.padding(bottom = 8.dp), lines = Int.MAX_VALUE)
+                for ((name, _) in B.engines) Choice(name, null, name == engine) { engine = name; B.setEngine(ctx, name); pickEngine = false }
+            }
+        },
         confirmButton = { TextButton(colors = mainTextButton(), onClick = { pickEngine = false }) { Text(t("common.cancel")) } },
     )
     if (sizing) {

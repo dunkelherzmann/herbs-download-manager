@@ -553,7 +553,7 @@ Copilot, sign-in, rewards and news feed are left out.
     pickers), nothing of ours.
   - **Alert and confirm boxes** [78]: "SITE asks" (or "says"), the page's text, **Don't let this page ask again** (after
     a page's second box), and **OK** · **Cancel** (filled, the default) for a confirm; **OK** alone for an alert.
-  - **Sign-in box** (a site's HTTP sign-in) [79]: "Sign in to SITE", User name, Password (with the eye), **Remember in
+  - **Sign-in box** (a site's HTTP sign-in) [79]: "Sign in to SITE", Username, Password (with the eye), **Remember in
     Sign-ins** (on; off and hidden while incognito), **Cancel** · **Sign In**. Remembered, it goes into the app's own
     Sign-ins (spec §9.1), which downloads from that site use too.
   - **Choose file** [80]: Android's own sheet (Files, Photos, Camera, as the page asks). The page gets only the picked file.

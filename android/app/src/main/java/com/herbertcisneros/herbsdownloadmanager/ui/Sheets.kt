@@ -321,7 +321,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             },
         )
     }
-    problem?.let { p -> Question(t("sheets.cantSaveThere"), p, t("common.ok"), onDismiss = { problem = null }) { problem = null } }
+    problem?.let { p -> Notice(t("sheets.cantSaveThere"), p) { problem = null } }
 }
 
 /** More, in selection mode: the rest of the context menu (spec §4.1), items that don't apply hidden or dimmed. */

@@ -1877,7 +1877,7 @@ def quit_question(c):
     scrim(p, X, Y)
     dy, _ = dialog(p, X, Y, "Exit while downloads run?",
                    ["They pause, and go on the next time", "you open Herb's DM."], [],
-                   [("Exit", "text"), ("Cancel", "filled")])
+                   [("Cancel", "filled"), ("Exit", "text")])
     p.badge(X + PW - 30, dy + 6, 34)
     gesture_bar(p, X, Y)
     save(p, "quit")
@@ -2210,7 +2210,7 @@ def history(c):
     dy, _ = dialog(p, X, Y, "Clear history?", ["Takes visited pages out of History.",
                                                "Favorites, downloads and site", "logins stay."],
                    [("Last hour", "2 pages", True), ("Today", "3 pages", False), ("Everything", "7 pages", False)],
-                   [("Clear", "text"), ("Cancel", "filled")])
+                   [("Cancel", "filled"), ("Clear", "text")])
     p.badge(X + PW - 30, dy + 6, 50)
     gesture_bar(p, X, Y)
     X = px(3)

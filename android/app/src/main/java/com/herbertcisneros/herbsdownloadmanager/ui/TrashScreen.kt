@@ -103,7 +103,7 @@ fun TrashScreen(ui: Ui) {
         Question(
             if (all) t("trash.emptyQuestion") else t("trash.deleteForeverQuestion"),
             tn("trash.deleteForGood", ids.size, "bytes" to bytesText(bytes)),
-            if (all) t("trash.empty") else t("trash.deleteForever"), safeFirst = true, onDismiss = { ask = null },
+            if (all) t("trash.empty") else t("trash.deleteForever"), onDismiss = { ask = null },
         ) {
             if (all) model.emptyTrash() else model.deleteForever(ids)
             picked.clear()
