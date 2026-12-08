@@ -150,6 +150,7 @@ pub struct MainWindow {
     logic_done: bool,
     /// The system around the window: hiding, keeping awake, notifications.
     desktop: Box<dyn crate::desktop::Desktop>,
+    batches: crate::desktop::Batches,
     /// Whether the computer is being kept awake, as last asked.
     awake: Option<bool>,
     /// A command asked for outside a frame (`run_command`), run in the next.
@@ -199,6 +200,7 @@ impl MainWindow {
             asked_login: Default::default(),
             logic_done: false,
             desktop: Box::new(crate::desktop::Plain),
+            batches: crate::desktop::Batches::default(),
             awake: None,
             queued: None,
             columns_fitted: false,
@@ -325,14 +327,15 @@ impl MainWindow {
                 self.awake = Some(downloading);
                 self.desktop.keep_awake(downloading);
             }
-            // A download that was in the list unfinished and now is finished or failed (S9); none at the first read.
+            // A download that finished or failed, or one summary for downloads started together (S9); none at the
+            // first read.
+            let notices = self.batches.update(&before, &self.rows, Instant::now());
             if !first && self.engine.notify_when_finished() {
-                for row in &self.rows {
-                    let newly = |already: fn(&Status) -> bool| before.iter().any(|b| b.id == row.id && !already(&b.status));
-                    match &row.status {
-                        Status::Finished if newly(|s| *s == Status::Finished) => self.desktop.finished(row),
-                        Status::Failed(reason) if newly(|s| matches!(s, Status::Failed(_))) => self.desktop.failed(row, reason),
-                        _ => {}
+                for notice in notices {
+                    match notice {
+                        crate::desktop::Notice::Finished(row) => self.desktop.finished(&row),
+                        crate::desktop::Notice::Failed(row, reason) => self.desktop.failed(&row, &reason),
+                        crate::desktop::Notice::Summary { title, body } => self.desktop.summary(title, &body),
                     }
                 }
             }

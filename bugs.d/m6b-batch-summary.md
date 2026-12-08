@@ -1,0 +1,4 @@
+- [x] **Desktop: one notice per file for downloads added together** (*found 2026-12-07, misterdownloadmanager study*; follow-up of "Failures are silent" in `bugs.d/mdm-fixes.md`). Add Links with 200 files gave 200 notifications. Fix: downloads started together (one Add Links, one add-on batch, Start All) give one summary when the last of them stops ("2 downloaded, 1 failed", failed names first); a download on its own keeps its own notice. Once merged, tick Mac, Linux and Windows of "Failures are silent" in `bugs.d/mdm-fixes.md`.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
