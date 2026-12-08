@@ -120,6 +120,16 @@ def lock_folders(base, target):
     return out
 
 
+def is_lock_folder(base, path):
+    """Whether path is a BASE-<lock> folder, made yet or not."""
+    if not base or not path:
+        return False
+    base = os.path.normcase(os.path.abspath(base.rstrip("/\\")))
+    path = os.path.normcase(os.path.abspath(path.rstrip("/\\")))
+    return (os.path.dirname(path) == os.path.dirname(base)
+            and re.fullmatch(re.escape(os.path.basename(base)) + r"-[0-9a-f]{7,40}", os.path.basename(path)) is not None)
+
+
 def last_used(path):
     """When a lock folder was last built in: its own time, which each run sets on its folder (a walk of 20 GB is slow)."""
     try:
@@ -178,7 +188,7 @@ def main():
                     a.machine, path, "; %d entries couldn't be removed" % left if left else ""))
 
     if a.max_locks is not None and a.locks:
-        own = a.target and lock_folders(a.locks, None) != locks   # this run builds in a BASE-<lock> folder itself
+        own = is_lock_folder(a.locks, a.target)   # by name: a branch's first run hasn't made its folder yet
         room = max(a.max_locks - (1 if own else 0), 0)
         locks.sort(key=lambda lp: last_used(lp[1]), reverse=True)
         for lock, path in reversed(locks[room:]):

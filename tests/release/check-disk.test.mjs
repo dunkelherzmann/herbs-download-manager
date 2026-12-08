@@ -132,6 +132,10 @@ test("--max-locks keeps only the most recently used lock folders, its own counte
     assert.equal(r.status, 0, r.stderr);
     assert.ok(fs.existsSync(base + "-eeeeeeeeeeee") && fs.existsSync(base) && !fs.existsSync(base + "-aaaaaaaaaaaa"), r.stdout);
     assert.ok(fs.statSync(base + "-eeeeeeeeeeee").mtimeMs > Date.now() - 60e3, "its own folder wasn't marked as used");
+    // A branch's first run, its own folder not made yet: it still counts, so the other variant goes.
+    r = run("--target", base + "-ffffffffffff", "--cap-gb", "25", "--locks", base, "--keep-locks", "eeeeeeeeeeee,ffffffffffff", "--max-locks", "1", "--need-gb", "0");
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(base + "-eeeeeeeeeeee") && fs.existsSync(base), r.stdout);
 }));
 
 test("--warn-gb removes other lock folders, least recently used first, while the disk is under the warn line", () => scratch((dir) => {
