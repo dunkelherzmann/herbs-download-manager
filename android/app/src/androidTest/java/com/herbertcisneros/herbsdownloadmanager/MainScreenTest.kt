@@ -827,19 +827,38 @@ class MainScreenTest : Base() {
      */
     @Test fun aNoteLastsItsSecondsFromWhenItWasMadeOnTheNextScreen() {
         fun noteFor5sThenGo(text: String, go: () -> Unit) {
-            // Timed by the note's own clock, from its stamp to when the app takes it away: the test's waits on a busy
-            // emulator (10.1 s and 12.2 s on Linux) are no part of how long it showed.
+            // The note is timed by two clocks: the app reads how long ago it was made from System.nanoTime, and its
+            // wait runs on the Compose clock, which under the test rule is the test's own and ran at about 0.6x real
+            // time on the Pixel (a note there "lasted" 9.7 s of real time). So the test drives that clock itself: the
+            // 5 s before going are real (the app's reading), the rest of the 8 s are the clock's, moved by hand.
             rule.runOnIdle { model.showNote(text, "Undo") {} }
             val stamp = model.note.value!!.stamp
-            val gone = java.util.concurrent.atomic.AtomicLong()
-            model.scope.launch { model.note.first { it?.stamp != stamp }; gone.set(System.nanoTime()) }
+            fun ms() = (System.nanoTime() - stamp) / 1_000_000
             waitFor(text)
             Thread.sleep(5000)
-            go()
+            rule.mainClock.autoAdvance = false
+            try {
+                // The next screen's note reads its time left somewhere between these two moments of both clocks.
+                val clock0 = rule.mainClock.currentTime
+                val before = ms()
+                rule.mainClock.autoAdvance = true
+                go()
+                rule.mainClock.autoAdvance = false
+                val clock1 = rule.mainClock.currentTime
+                val after = ms()
+                // Earliest it may end: made `after` ago at clock0; latest: made `before` ago at clock1.
+                val earliest = clock0 + 8000 - after
+                val latest = clock1 + 8000 - before
+                fun showsNote() = rule.runOnIdle { model.note.value?.stamp == stamp }
+                rule.mainClock.advanceTimeBy((earliest - 300 - rule.mainClock.currentTime).coerceAtLeast(0))
+                assertTrue("“$text” gone before 8 s (went at $before–$after ms, clock $clock0–$clock1)", showsNote())
+                rule.onNodeWithText(text).assertIsDisplayed()
+                rule.mainClock.advanceTimeBy(latest + 300 - rule.mainClock.currentTime)
+                assertTrue("“$text” still shown after 8 s (went at $before–$after ms, clock $clock0–$clock1)", !showsNote())
+            } finally {
+                rule.mainClock.autoAdvance = true
+            }
             waitGone(text, 10)
-            waitUntil(5) { gone.get() != 0L }
-            val lasted = (gone.get() - stamp) / 1_000_000
-            assertTrue("“$text” lasted $lasted ms (8 s from when it was made)", lasted < 9500)
         }
         noteFor5sThenGo("Made on the list") {
             rule.onNodeWithContentDescription("Main menu").performClick()
