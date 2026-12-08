@@ -27,6 +27,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Whether a login given for `loginHost` covers a download waiting on `host`: the same site or a host under it, as the core
+ * decides which downloads Sign in starts again (vault::covers on site_of).
+ */
+fun sameSite(loginHost: String, host: String): Boolean {
+    val site = com.herbertcisneros.herbsdownloadmanager.core.siteOf(loginHost)
+    val h = host.lowercase()
+    return site.isNotEmpty() && (h == site || h.endsWith(".$site"))
+}
+
 /** A server's login asked for: its host, the download that met it, how many more wait for it, the refused user name. */
 data class Login(val host: String, val name: String, val more: Int, val refused: String?)
 
@@ -76,12 +86,13 @@ fun LoginAsk(ui: Ui) {
         // No suspension between marking it asked and showing the box: a cancelled effect would lose the ask.
         // signedInUser only reads this session's logins in memory.
         val refused = model.core.signedInUser(host)
-        ui.login = Login(host, row.name, waiting.count { it.id != row.id && it.needsLogin == host }, refused)
+        ui.login = Login(host, row.name, waiting.count { it.id != row.id && sameSite(host, it.needsLogin!!) }, refused)
     }
     val login = ui.login ?: return
     androidx.compose.runtime.key(login) { LoginBox(login, { ui.login = null }) { user, password ->
         ui.login = null
-        val tried = rows.filter { it.needsLogin == login.host }.map { it.id }.toSet()
+        // Every download Sign in restarts: the core starts those waiting on any host of the login's site.
+        val tried = rows.filter { r -> r.needsLogin?.let { sameSite(login.host, it) } == true }.map { it.id }.toSet()
         model.scope.launch(Dispatchers.IO) {
             // signIn restarts them, which clears their login mark at once: a refusal from here on is a new failure,
             // asked for again even if it comes before the list shows them running. refresh() returns once the list

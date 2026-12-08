@@ -144,6 +144,30 @@ class SignInsTest : Base() {
         assertFalse("said again", onScreen().contains("password manager"))
     }
 
+    /** The earlier site logins' file stays until their cookies are kept (a save that fails is tried again next start). */
+    @Test fun earlierSiteLoginsStayUntilTheirCookiesAreKept() {
+        val host = android.net.Uri.parse(L).host!!
+        val old = File(model.dataDir, "sign-ins.json")
+        old.writeText(
+            """{"protection":{"kind":"plain"},"sites":[{"site":"$host","user":"herb","referer":"$pageUrl",""" +
+                """"secret":{"plain":{"password":"test-password","cookies":"hdm=page"}}}]}""")
+        // A folder where the kept cookies go: they can't be saved.
+        val blocked = File(model.dataDir, "site-cookies")
+        blocked.deleteRecursively()
+        File(blocked, "in-the-way").apply { parentFile!!.mkdirs(); writeText("x") }
+        try {
+            quitAndStart()
+            Thread.sleep(2000)
+            assertTrue("the earlier site logins went though their cookies weren't kept", old.exists())
+            assertFalse("said they were kept", onScreen().contains("were kept"))
+        } finally {
+            blocked.deleteRecursively()
+        }
+        quitAndStart()
+        waitFor("Cookies from saved site logins were kept", 30)
+        assertFalse(old.exists())
+    }
+
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onNodeWithText(text: String) =
         onNode(hasText(text) and androidx.compose.ui.test.hasClickAction())
 }

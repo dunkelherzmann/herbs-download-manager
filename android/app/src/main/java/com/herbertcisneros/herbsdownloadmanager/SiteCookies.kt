@@ -53,7 +53,8 @@ object SiteCookies {
         }.getOrElse { Log.w(TAG, "the kept cookies can't be read: ${it.javaClass.simpleName}"); mutableMapOf() }
     }
 
-    private fun write(model: AppModel, sites: Map<String, Pair<String, String>>) {
+    /** Whether they were saved. */
+    private fun write(model: AppModel, sites: Map<String, Pair<String, String>>): Boolean {
         val list = JSONArray()
         for ((site, v) in sites.toSortedMap()) list.put(JSONObject().put("site", site).put("cookies", v.first).put("referer", v.second))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -61,7 +62,10 @@ object SiteCookies {
         val sealed = cipher.iv + cipher.doFinal(list.toString().toByteArray())
         val tmp = File(model.dataDir, "$FILE.tmp")
         tmp.writeBytes(sealed)
-        if (!tmp.renameTo(file(model))) Log.w(TAG, "the kept cookies weren't saved")
+        if (tmp.renameTo(file(model))) return true
+        Log.w(TAG, "the kept cookies weren't saved")
+        tmp.delete()
+        return false
     }
 
     /** Keeps a page's cookies for the sites of `urls` (replacing older ones) and hands them to this session's downloads. */
@@ -97,10 +101,12 @@ object SiteCookies {
                             if (cookies.isNotBlank()) all.putIfAbsent(s.getString("site"), cookies to s.optString("referer"))
                         }
                     }.onFailure { Log.w(TAG, "the old site logins can't be read: ${it.javaClass.simpleName}") }
-                    if (all.isNotEmpty()) write(model, all)
-                    old.delete()
-                    com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.forgetSignInMarks(model.ctx)
-                    model.showNote(t("signIns.gone"))
+                    // The old file goes only once its cookies are kept: otherwise the next start tries again.
+                    if (all.isEmpty() || write(model, all)) {
+                        old.delete()
+                        com.herbertcisneros.herbsdownloadmanager.browser.BrowserSettings.forgetSignInMarks(model.ctx)
+                        model.showNote(t("signIns.gone"))
+                    }
                 }
                 for ((site, v) in all) model.core.useSignInForSession(NewSignIn(site, "", "", v.first, v.second))
             }

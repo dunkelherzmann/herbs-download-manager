@@ -1,9 +1,12 @@
 package com.herbertcisneros.herbsdownloadmanager
 
 import com.herbertcisneros.herbsdownloadmanager.ui.LoginAsks
+import com.herbertcisneros.herbsdownloadmanager.ui.sameSite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Which failed download's server login the box asks for (bugs.md 2026-12-08, LoginAsk.kt). */
@@ -29,5 +32,14 @@ class LoginAsksTest {
         assertNull("asked again after Cancel", asks.next(failed, open = false))
         asks.next(emptyList(), open = false) // retried: running
         assertEquals(1uL, asks.next(failed, open = false))
+    }
+
+    /** Sign in on one host starts every download waiting on its site, so all of them are asked for again if refused. */
+    @Test fun aLoginCoversEveryHostOfItsSite() {
+        assertTrue(sameSite("files.example.org", "files.example.org"))
+        assertTrue("a host under the site", sameSite("files.example.org", "dl.files.example.org"))
+        assertTrue("www. is the site", sameSite("www.example.org", "cdn.example.org"))
+        assertFalse(sameSite("example.org", "notexample.org"))
+        assertFalse(sameSite("files.example.org", "example.org"))
     }
 }
