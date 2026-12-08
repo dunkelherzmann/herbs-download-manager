@@ -1,1 +1,0 @@
-- [x] 2026-12-08: **A ZIP packed with a compression method Herb's DM can't read was called damaged.** *Found in testing.* The ZIP reader fails only on the first read, and every read error counted as damage. Such a ZIP now gets the message for a compression Herb's DM can't read, as a 7z already did.
