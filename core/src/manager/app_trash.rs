@@ -130,11 +130,9 @@ impl Manager {
                 let id = d.file_name().to_str()?.parse::<u64>().ok()?;
                 let item = read_item(&d.path())?;
                 let file = item.entry.as_ref().and_then(|e| e.dest.clone()).or_else(|| item.files.first().cloned());
-                let name = match (&item.entry, &file) {
-                    (_, Some(f)) if f.file_name().is_some() => f.file_name().unwrap().to_string_lossy().into_owned(),
-                    (Some(e), _) => e.name.clone().unwrap_or_else(|| name_from_url(&e.url)),
-                    _ => return None,
-                };
+                // The download's name, else its first file's: an item is kept only with a file moved under its name.
+                let named = |f: &PathBuf| f.file_name().map(|n| n.to_string_lossy().into_owned());
+                let name = file.as_ref().and_then(named).or_else(|| item.files.first().and_then(named))?;
                 let folder = match &item.entry {
                     Some(e) => e.folder.clone(),
                     None => file?.parent()?.to_path_buf(),

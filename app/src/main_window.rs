@@ -22,10 +22,11 @@ use crate::windows::{self, Action, Kind, Open};
 use hd_core::addflow::{AddSession, Choice, PendingLink, Step};
 use hd_core::manager::Manager;
 
-/// The widest text a column usually shows, measured for its first width on each system (none: its set width).
+/// The widest text a column usually shows, measured for its first width on each system (none: its set width). A
+/// retry is sized for the default wait (5:00): a longer one's status is cut short and shows whole in its hover.
 fn column_samples(c: Column) -> &'static [&'static str] {
     match c {
-        Column::Status => &["Failed (404 Not Found)", "Downloading 100%"],
+        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00"],
         Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
         Column::Speed => &["10.5 MB/s"],
         Column::TimeLeft => &["1 h 05 min"],
@@ -241,6 +242,11 @@ impl MainWindow {
         self
     }
 
+    /// Software Update's window is open (the footer's Update… reopens it).
+    pub fn update_window_open(&self) -> bool {
+        self.updater.as_ref().is_some_and(|u| u.is_open())
+    }
+
     /// The windows open over the main window, by title.
     pub fn window_titles(&self) -> Vec<String> {
         self.windows.iter().map(Open::title).collect()
@@ -385,6 +391,10 @@ impl MainWindow {
             Some(crate::desktop::Asked::Settings) => {
                 self.desktop.show(&ctx);
                 self.run_command(Command::Settings);
+            }
+            Some(crate::desktop::Asked::CheckForUpdates) => {
+                self.desktop.show(&ctx);
+                self.run_command(Command::CheckForUpdates);
             }
             Some(crate::desktop::Asked::Quit) if self.engine.any_running() => {
                 self.dialog = Some(Dialog::Quit);
@@ -729,7 +739,11 @@ impl MainWindow {
                 ui.separator();
                 item(ui, Command::BringAllToFront, command);
             });
-            submenu(ui, t::HELP, |ui| item(ui, Command::Help, command));
+            submenu(ui, t::HELP, |ui| {
+                item(ui, Command::Help, command);
+                ui.separator();
+                item(ui, Command::CheckForUpdates, command);
+            });
             ui.separator();
             item(ui, Command::Settings, command);
             item(ui, Command::About, command);
@@ -984,7 +998,13 @@ impl MainWindow {
                                 }
                                 let label = ui.add(egui::Label::new(rich).truncate());
                                 if matches!(c, Column::Status | Column::Location | Column::Note) && !text.is_empty() {
-                                    label.on_hover_text(&text);
+                                    // A failed download waiting for its round: its reason and when the round starts (read
+                                    // only while the hover text shows).
+                                    let failed = *c == Column::Status && matches!(r.status, Status::Failed(_));
+                                    label.on_hover_ui(|ui| {
+                                        let retry = if failed { window.engine.retry_hover(r.id) } else { None };
+                                        ui.label(retry.as_deref().unwrap_or(&text));
+                                    });
                                 }
                             });
                         }
@@ -1074,11 +1094,40 @@ impl MainWindow {
                 ui.add_space(8.0);
                 if notice.undo
                     && self.undo_count > 0
-                    && ui.add(Button::new(RichText::new(t::UNDO_BUTTON).color(ui.visuals().hyperlink_color)).frame(false))
+                    && footer_button(ui, t::UNDO_BUTTON)
                         .on_hover_text(fill(t::WITH_KEY, &[("hover", &self.undo_hover().unwrap_or_default()), ("key", &Command::Undo.key_text(self.system))]))
                         .clicked()
                 {
                     *command = Some(Command::Undo);
+                }
+            }
+            // Waiting for a round of retries (§11.2): start it now, or end the rounds.
+            if let Some(round) = self.engine.retry_round() {
+                ui.add_space(16.0);
+                let now_hover = fill(t::RETRY_NOW_HOVER, &[("n", &round.number.to_string()), ("of", &round.times.to_string())]);
+                if footer_button(ui, t::RETRY_NOW).on_hover_text(now_hover).clicked() {
+                    self.engine.retry_now();
+                    self.refreshed = None;
+                }
+                ui.add_space(12.0);
+                let stop_hover = match round.to_retry {
+                    1 => t::STOP_RETRYING_HOVER_ONE.to_string(),
+                    n => fill(t::STOP_RETRYING_HOVER, &[("n", &n.to_string())]),
+                };
+                if footer_button(ui, t::STOP_RETRYING).on_hover_text(stop_hover).clicked() {
+                    self.engine.stop_retrying();
+                    self.refreshed = None;
+                }
+            }
+            // Later in Software Update leaves the newer version here until the app quits (§18).
+            if let Some(version) = self.updater.as_ref().and_then(|u| u.offered()).map(str::to_string) {
+                ui.add_space(24.0);
+                ui.label(fill(t::UPDATE_AVAILABLE, &[("version", &version)]));
+                ui.add_space(8.0);
+                if footer_button(ui, t::UPDATE_BUTTON).on_hover_text(fill(t::UPDATE_BUTTON_HOVER, &[("version", &version)])).clicked()
+                    && let Some(updater) = self.updater.as_mut()
+                {
+                    updater.reopen();
                 }
             }
         });
@@ -1823,6 +1872,11 @@ impl MainWindow {
             }
             BringAllToFront => ctx.send_viewport_cmd(egui::ViewportCommand::Focus),
             Help => ctx.open_url(egui::OpenUrl::new_tab(t::HELP_URL)),
+            CheckForUpdates => {
+                if let (Some(updater), Some(manager)) = (self.updater.as_mut(), self.manager.as_ref()) {
+                    updater.check_now(ctx, manager);
+                }
+            }
             Settings => self.open_window(Window::Settings),
             About => self.open_window(Window::About),
             Hide => self.open_window(Window::Hide),
@@ -1987,6 +2041,11 @@ fn tool(ui: &mut Ui, icon: Icon, name: &str, c: Command, f: &Facts, s: System, o
     if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
         *command = Some(c);
     }
+}
+
+/// A footer button: link-coloured words with no frame, as Undo.
+fn footer_button(ui: &mut Ui, words: &str) -> egui::Response {
+    ui.add(Button::new(RichText::new(words).color(ui.visuals().hyperlink_color)).frame(false))
 }
 
 fn divider(ui: &mut Ui) {
