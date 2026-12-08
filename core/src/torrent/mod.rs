@@ -19,7 +19,7 @@ mod storage;
 mod tree;
 
 use std::collections::{HashMap, HashSet};
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -192,7 +192,7 @@ pub struct Status {
     pub up: u64,
     /// Bytes sent to others since it was added this time (with earlier runs' added by the caller).
     pub uploaded: u64,
-    /// Peers connected, and how many of them sent something since the last look.
+    /// Peers connected, and how many of them are sending.
     pub peers: u32,
     pub sending: u32,
     pub pieces_have: u32,
@@ -206,7 +206,7 @@ pub struct Status {
 pub struct Peer {
     pub address: String,
     pub client: Option<String>,
-    /// Bytes per second, since the last look.
+    /// Bytes per second, measured over a second at least.
     pub down: u64,
     pub up: u64,
 }
@@ -214,11 +214,35 @@ pub struct Peer {
 /// A peer of a torrent: the torrent's id in the engine and the peer's address.
 type PeerKey = (usize, String);
 
+/// A peer's counters when its speeds were last measured, and those speeds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sample {
+    at: Instant,
+    fetched: u64,
+    sent: u64,
+    down: u64,
+    up: u64,
+}
+
+impl Sample {
+    /// Speeds are measured over a second at least: a look sooner (the Status cell and the Peers tab ask a few ms
+    /// apart) keeps the last speeds rather than dividing a few bytes by a few ms.
+    fn next(last: Option<Sample>, now: Instant, fetched: u64, sent: u64) -> Sample {
+        let Some(last) = last else { return Sample { at: now, fetched, sent, down: 0, up: 0 } };
+        let secs = now.duration_since(last.at).as_secs_f64();
+        if secs < 1.0 {
+            return last;
+        }
+        let per_second = |now: u64, then: u64| (now.saturating_sub(then) as f64 / secs) as u64;
+        Sample { at: now, fetched, sent, down: per_second(fetched, last.fetched), up: per_second(sent, last.sent) }
+    }
+}
+
 /// The torrent engine: one librqbit session for the whole app, on the core's tokio runtime.
 pub struct Engine {
     session: Arc<Session>,
-    /// Each peer's counters at the last look, for its speeds.
-    samples: Mutex<HashMap<PeerKey, (Instant, u64, u64)>>,
+    /// Each peer's counters when its speeds were last measured.
+    samples: Mutex<HashMap<PeerKey, Sample>>,
 }
 
 impl Engine {
@@ -226,15 +250,17 @@ impl Engine {
         // The core's TLS (ring), as for every download (http.rs).
         let _ = rustls::crypto::ring::default_provider().install_default();
         let nz = |v: Option<u64>| v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32));
-        let options = SessionOptions {
+        let options = |listen: SocketAddr| SessionOptions {
             dht: if config.dht { Some(Default::default()) } else { None },
+            // The DHT binds 0.0.0.0 rather than [::] when the listening address is IPv4.
+            ipv4_only: listen.is_ipv4(),
             disable_local_service_discovery: !config.dht,
             persistence: None,
             fastresume: false,
             listen: Some(ListenerOptions {
                 // uTP is left off at first (docs/torrents-and-archives.md).
                 mode: ListenerMode::TcpOnly,
-                listen_addr: config.listen,
+                listen_addr: listen,
                 enable_upnp_port_forwarding: config.upnp,
                 ..Default::default()
             }),
@@ -246,7 +272,14 @@ impl Engine {
             client_name_and_version: Some(format!("HerbsDownloadManager/{}", crate::version())),
             ..Default::default()
         };
-        let session = Session::new_with_opts(config.folder, options).await.map_err(|e| e.to_string())?;
+        let session = match Session::new_with_opts(config.folder.clone(), options(config.listen)).await {
+            Ok(session) => session,
+            // A computer with IPv6 turned off can't listen on [::]: IPv4 alone then.
+            Err(e) => match ipv4_fallback(config.listen) {
+                Some(listen) => Session::new_with_opts(config.folder, options(listen)).await.map_err(|e| e.to_string())?,
+                None => return Err(e.to_string()),
+            },
+        };
         Ok(Engine { session, samples: Mutex::new(HashMap::new()) })
     }
 
@@ -425,7 +458,7 @@ impl Engine {
         }
     }
 
-    /// The peers it's connected to, with their speeds since the last look.
+    /// The peers it's connected to, with their speeds over the last second or more.
     pub fn peers(&self, torrent: &Torrent) -> Vec<Peer> {
         let Some(live) = torrent.handle.live() else { return Vec::new() };
         let snapshot = live.per_peer_stats_snapshot(Default::default());
@@ -436,17 +469,15 @@ impl Engine {
             .peers
             .into_iter()
             .map(|(address, s)| {
+                let key = (id, address.clone());
                 let (fetched, sent) = (s.counters.fetched_bytes, s.counters.uploaded_bytes);
-                let (down, up) = match samples.insert((id, address.clone()), (now, fetched, sent)) {
-                    Some((then, f, u)) => {
-                        let secs = now.duration_since(then).as_secs_f64().max(0.001);
-                        ((fetched.saturating_sub(f) as f64 / secs) as u64, (sent.saturating_sub(u) as f64 / secs) as u64)
-                    }
-                    None => (0, 0),
-                };
-                Peer { address, client: s.client_name, down, up }
+                let sample = Sample::next(samples.get(&key).copied(), now, fetched, sent);
+                samples.insert(key, sample);
+                Peer { address, client: s.client_name, down: sample.down, up: sample.up }
             })
             .collect();
+        // Peers gone since the last look leave no sample behind.
+        samples.retain(|(t, address), _| *t != id || peers.iter().any(|p| p.address == *address));
         peers.sort_by(|a, b| b.down.cmp(&a.down).then_with(|| a.address.cmp(&b.address)));
         peers
     }
@@ -505,9 +536,36 @@ fn files_of(info: &librqbit::ValidatedTorrentMetaV1Info<librqbit::ByteBufOwned>)
         .collect()
 }
 
+/// Where to listen instead when every IPv6 address ([::]) can't be bound: every IPv4 one, on the same port.
+fn ipv4_fallback(listen: SocketAddr) -> Option<SocketAddr> {
+    (listen.ip() == std::net::Ipv6Addr::UNSPECIFIED).then(|| SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), listen.port()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_ipv6_it_listens_on_ipv4_on_the_same_port() {
+        let every = SocketAddr::new(std::net::Ipv6Addr::UNSPECIFIED.into(), 51_000);
+        assert_eq!(ipv4_fallback(every), Some("0.0.0.0:51000".parse().unwrap()));
+        assert_eq!(ipv4_fallback("127.0.0.1:51000".parse().unwrap()), None);
+        assert_eq!(ipv4_fallback("[::1]:51000".parse().unwrap()), None);
+    }
+
+    #[test]
+    fn a_peers_speed_is_measured_over_a_second_at_least() {
+        let t0 = Instant::now();
+        let first = Sample::next(None, t0, 1_000, 0);
+        assert_eq!((first.down, first.up), (0, 0));
+        // The Status cell and the Peers tab look a few ms apart: the second look keeps the speed it had.
+        let soon = Sample::next(Some(first), t0 + Duration::from_millis(5), 50_000, 0);
+        assert_eq!((soon.down, soon.at), (0, t0));
+        let later = Sample::next(Some(soon), t0 + Duration::from_secs(2), 201_000, 4_000);
+        assert_eq!((later.down, later.up), (100_000, 2_000));
+        let again = Sample::next(Some(later), t0 + Duration::from_millis(2_010), 900_000, 4_000);
+        assert_eq!(again.down, 100_000);
+    }
 
     #[test]
     fn s25_decides_when_sharing_ends() {

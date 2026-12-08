@@ -71,9 +71,11 @@ impl Places {
     }
 
     /// Runs `f` on the file `id`, opened (and made, with its folders) where it belongs now.
+    /// The path is decided under the `open` lock, which `choose` holds while it moves a part into place: decided
+    /// before it, a write could make the part again after the move and its bytes would never reach the file.
     fn with<R>(&self, id: usize, f: impl FnOnce(&mut File) -> std::io::Result<R>) -> anyhow::Result<R> {
-        let path = self.path(id);
         let mut open = self.open.lock().unwrap();
+        let path = self.path(id);
         if open.get(&id).is_none_or(|(p, _)| *p != path) {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)?;
@@ -136,7 +138,8 @@ impl TorrentStorage for Storage {
     }
 
     fn remove_file(&self, file_id: usize, _: &Path) -> anyhow::Result<()> {
-        self.0.open.lock().unwrap().remove(&file_id);
+        let mut open = self.0.open.lock().unwrap();
+        open.remove(&file_id);
         let path = self.0.path(file_id);
         match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
@@ -161,5 +164,47 @@ impl TorrentStorage for Storage {
     fn take(&self) -> anyhow::Result<Box<dyn TorrentStorage>> {
         self.0.open.lock().unwrap().clear();
         Ok(Box::new(Storage(self.0.clone())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file chosen while pieces are being written into its part: every byte ends in the real file, none in a part
+    /// made again after the move (the path was once decided before the lock that `choose` holds).
+    #[test]
+    fn choosing_a_file_while_it_is_written_keeps_every_byte() {
+        const N: usize = 4000;
+        for round in 0..30 {
+            let dir = std::env::temp_dir().join(format!("hdm-places-{}-{round}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let places = Places::new(&dir, vec![vec!["a".into()], vec!["b".into()]], &[0]);
+            let started = Arc::new(std::sync::Barrier::new(2));
+            let writer = {
+                let (places, started) = (places.clone(), started.clone());
+                std::thread::spawn(move || {
+                    for i in 0..N {
+                        places.with(1, |f| {
+                            f.seek(SeekFrom::Start(i as u64))?;
+                            f.write_all(&[(i % 251) as u8 + 1])
+                        })
+                        .unwrap();
+                        if i == 50 {
+                            started.wait();
+                        }
+                    }
+                })
+            };
+            started.wait();
+            places.choose(&[0, 1]).unwrap();
+            writer.join().unwrap();
+            places.open.lock().unwrap().clear();
+            let bytes = std::fs::read(dir.join("b")).unwrap();
+            let lost = (0..N).filter(|&i| bytes.get(i) != Some(&((i % 251) as u8 + 1))).count();
+            assert_eq!(lost, 0, "round {round}: {lost} bytes missing from the chosen file");
+            assert!(!places.part(1).exists(), "round {round}: a part was made again after the move");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }
