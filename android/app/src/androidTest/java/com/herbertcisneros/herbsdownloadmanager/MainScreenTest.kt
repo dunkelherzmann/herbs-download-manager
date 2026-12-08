@@ -921,7 +921,9 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Nothing downloading · Queue stopped").assertIsDisplayed()
         rule.onNodeWithContentDescription("Start queue").performClick()
         waitUntil { model.queueRunning.value }
-        waitFor("Queue running")
+        // Running, the queue button says so: the status line drops "Queue running" (phone/README.md).
+        rule.onNodeWithText("Nothing downloading").assertIsDisplayed()
+        rule.onNodeWithText("Queue running", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("Stop queue").performClick()
         waitUntil { !model.queueRunning.value }
     }

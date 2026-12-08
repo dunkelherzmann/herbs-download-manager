@@ -603,7 +603,15 @@ fun footerText(active: Int, speed: String, waiting: Int, running: Boolean, queue
         } else if (waiting == 0) {
             add(t("main.nothingDownloading"))
         }
-        add(queueText ?: if (running) (if (waiting > 0) t("main.queueRunningWaiting", "waiting" to waiting) else t("main.queueRunning")) else t("main.queueStopped"))
+        if (running) {
+            // The queue button shows that the queue runs (phone/README.md, round 4): the line keeps what waits and
+            // what the core adds after its "Queue running" (a schedule, "then quits", a round of retries).
+            if (waiting > 0) add(t("main.waiting", "waiting" to waiting))
+            val said = listOf(t("queue.runningWaiting", "n" to waiting), t("queue.running")).firstOrNull { queueText?.startsWith(it) == true }
+            add(if (said == null) queueText.orEmpty() else queueText!!.removePrefix(said).removePrefix(", "))
+        } else {
+            add(queueText ?: t("main.queueStopped"))
+        }
     }
     return parts.filter { it.isNotBlank() }.joinToString(" · ")
 }

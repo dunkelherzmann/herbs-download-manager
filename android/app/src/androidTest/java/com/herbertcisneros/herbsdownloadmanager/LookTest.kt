@@ -29,10 +29,17 @@ import org.junit.Test
 /** The Designer's round-2 findings (design/reviews.md, 2026-12-02): text that fits and the Files app's colours. */
 class LookTest : Base() {
     @Test fun theFooterLeavesOutASpeedNotKnownYet() {
-        assertEquals("1 active · Queue running", footerText(1, "", 0, true, null))
-        assertEquals("2 active · 3.3 MB/s · Queue running, 1 waiting", footerText(2, "3.3 MB/s", 1, true, null))
+        assertEquals("1 active", footerText(1, "", 0, true, null))
         assertEquals("Nothing downloading · Queue stopped", footerText(0, "", 0, false, null))
-        assertEquals("Queue running, 2 waiting", footerText(0, "", 2, true, null))
+    }
+
+    /** phone/README.md: the status line drops "Queue running", which the queue button shows (main.svg). */
+    @Test fun theStatusLineLeavesTheRunningQueueToItsButton() {
+        assertEquals("2 active · 9.3 MB/s · 2 waiting", footerText(2, "9.3 MB/s", 2, true, "Queue running, 2 waiting"))
+        assertEquals("2 waiting", footerText(0, "", 2, true, null))
+        assertEquals("Nothing downloading", footerText(0, "", 0, true, "Queue running"))
+        assertEquals("1 active · then quits", footerText(1, "", 0, true, "Queue running, then quits"))
+        assertEquals("Queue stopped, 3 waiting", footerText(0, "", 3, false, "Queue stopped, 3 waiting"))
     }
 
     @Test fun rowsNameAFolderByItsOwnName() {
