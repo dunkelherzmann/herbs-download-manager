@@ -7,7 +7,7 @@ set -eu
 # The whole run holds one device (slot-lane.sh: the phone first): both test-app.sh runs and the pulls go to it.
 SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
-    SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --gb 6 --who "shots.sh" -- sh "$0" "$@"
+    SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --gb 6 --who "shots.sh" -- sh "$(dirname "$0")/slot-lane.sh" run sh "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
 . scripts/env.sh

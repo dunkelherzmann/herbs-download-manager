@@ -32,7 +32,8 @@
   wait in slot.py's `android-any` (`android/scripts/slot-lane.sh`): the phone slot first, and the emulator slot when the
   phone is busy, off USB or hot (slot.py's `phone` command shows its state; its serial is in agent-queue's `phone.json`,
   never in this repo). slot.py sets `SLOT_LANE` and `ANDROID_SERIAL` for the lane it gives. `HDM_DEVICE=emulator` or
-  `HDM_DEVICE=phone` asks for one lane. It's a test phone (Herbert, 2026-12-08): runs reinstall HDM there and wipe its
+  `HDM_DEVICE=phone` asks for one lane. After a run that fell back to the emulator, `slot-lane.sh run` stops it
+  when no other run waits for it (a run that asked for the emulator leaves it up). It's a test phone (Herbert, 2026-12-08): runs reinstall HDM there and wipe its
   data. He set it up for the tests: animations off, no screen lock, stay awake on power, charging limited to 80%
   (`settings get secure charge_optimization_mode` is 1, and `dumpsys battery` says `Charging policy: 2`). Change
   nothing else on it, and keep it on USB (Wi-Fi adb drops after reboots and network changes).

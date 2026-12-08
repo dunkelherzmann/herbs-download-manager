@@ -15,7 +15,7 @@ if [ "${1:-}" = --on ]; then
 fi
 SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ] && [ "$(uname -s)" = Darwin ]; then
-  SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --who "test-core.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$0" "$@"
+  SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --who "test-core.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$(dirname "$0")/slot-lane.sh" run sh "$0" "$@"
 fi
 cd "$(dirname "$0")/../.."
 . android/scripts/env.sh

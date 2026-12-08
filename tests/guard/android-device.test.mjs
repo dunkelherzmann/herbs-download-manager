@@ -122,3 +122,28 @@ test('in the phone slot the run is on the phone (no emulator started); HDM_DEVIC
   assert.deepEqual(on([PIXEL, EMULATOR], { HDM_DEVICE: 'emulator' }), ['emulator', EMULATOR]);
   assert.deepEqual(on([PIXEL, EMULATOR], { SLOT_LANE: 'emulator', ANDROID_SERIAL: EMULATOR }), ['emulator', EMULATOR]);
 });
+
+// A run that fell back to the Mac's emulator stops it afterwards when no run waits for it (it holds about 6 GB until the
+// crew's guard stops it 20 minutes later); one that asked for the emulator, or with a run waiting, leaves it running.
+const fallback = ({ lane: slotLane, device, waiting, status = 0 }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'slot-lane-run-'));
+  try {
+    copyFileSync(join(ROOT, 'android/scripts/slot-lane.sh'), join(dir, 'slot-lane.sh'));
+    writeFileSync(join(dir, 'emulator.sh'), `[ "$1" = stop ] && echo stopped >> '${dir}/calls'\n`);
+    exe(join(dir, 'bin/uname'), 'echo Darwin');
+    writeFileSync(join(dir, 'slot.py'), `import json; print(json.dumps({"slots": {"emulator": {"holder": {}, "waiting": [{}] * ${waiting}}}}))\n`);
+    const env = { PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, SLOT_PY: join(dir, 'slot.py'), SLOT_LANE: slotLane, ...(device ? { HDM_DEVICE: device } : {}) };
+    const r = spawnSync('sh', [join(dir, 'slot-lane.sh'), 'run', 'sh', '-c', `exit ${status}`], { env, encoding: 'utf8' });
+    return { status: r.status, stopped: existsSync(join(dir, 'calls')) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('slot-lane.sh run: android-any\'s fallback to the emulator stops it after the run unless a run waits for it', { skip }, () => {
+  assert.deepEqual(fallback({ lane: 'emulator', waiting: 0 }), { status: 0, stopped: true });
+  assert.deepEqual(fallback({ lane: 'emulator', waiting: 0, status: 3 }), { status: 3, stopped: true });
+  assert.deepEqual(fallback({ lane: 'emulator', waiting: 1 }), { status: 0, stopped: false });
+  assert.deepEqual(fallback({ lane: 'emulator', device: 'emulator', waiting: 0 }), { status: 0, stopped: false });
+  assert.deepEqual(fallback({ lane: 'phone', waiting: 0 }), { status: 0, stopped: false });
+});

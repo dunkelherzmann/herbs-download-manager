@@ -15,7 +15,7 @@ fi
 # first served, and a killed run frees it at once (slot.py, Herbert's setup; `slot.py status` shows the queue).
 SLOT="$HOME/.agents/library/herberts-preferences/scripts/slot.py"
 if [ -z "${SLOT_HELD:-}" ] && [ -f "$SLOT" ]; then
-    SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --gb 6 --who "test-app.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$0" "$@"
+    SLOT_HELD=1 exec python3 "$SLOT" run "$(sh "$(dirname "$0")/slot-lane.sh")" --gb 6 --who "test-app.sh $(git -C "$(dirname "$0")" branch --show-current)" -- sh "$(dirname "$0")/slot-lane.sh" run sh "$0" "$@"
 fi
 cd "$(dirname "$0")/../app"
 . ../scripts/env.sh
