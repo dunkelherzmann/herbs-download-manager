@@ -12,16 +12,18 @@
 # at the head is still the only way to exit 0. One machine's flake no longer costs a full rerun (#294, #297).
 #
 # Tiers (trial T6, 2026-12-07), from CHECK_TIER (pr by default) or CHECK_FULL=1 (full):
-# - pr: the Mac in full; Linux and Windows build and run the unit tests (everything but the app's window and picture
-#   tests, the app/tests/*.rs files that use egui_kittest) and clippy, which still builds the window tests.
-# - gui: only those window and picture tests, on Linux and Windows; the Mac and security are skipped. Run once per merge
-#   batch on the combined batch (Herb's AI Coding Setup's merge-queue.py and pr-land.sh).
+# - pr: the Mac in full; Linux and Windows are skipped ("linux: skipped (pr tier: ...)"): GitHub Actions' build.yml
+#   builds, tests and lints every PR on Linux and Windows, and pr-land.sh lands only once those jobs passed at the PR's
+#   head (.github/required-checks; trial T24, 2026-12-08). The local Linux and Windows machines run only the gui tier.
+# - gui: only the app's window and picture tests (the app/tests/*.rs files that use egui_kittest), on Linux and Windows;
+#   the Mac and security are skipped. Run once per merge batch on the combined batch (Herb's AI Coding Setup's
+#   merge-queue.py and pr-land.sh).
 # - full: everything on every machine, the Mac even for a docs-only change. A full pass with no machine down records
 #   refs/checks/full/<tree> on origin, which installs and releases need (scripts/full-check-gate.sh).
 # - Mac (here): app/scripts/build-mac.sh and scripts/test.sh, on the current checkout; skipped when the branch changed
 #   only android/ (outside android/scripts/), docs/, design/, bugs.d/, enhancements.d/ or top-level .md files
 #   ("mac: skipped").
-# - Linux and Windows are skipped too in the pr and gui tiers when the branch changed only docs/, design/, bugs.d/,
+# - Linux and Windows are skipped too in the gui tier when the branch changed only docs/, design/, bugs.d/,
 #   enhancements.d/ or top-level .md files other than THIRD-PARTY-NOTICES.md ("linux: skipped (docs only ...)").
 # - Linux and Windows, through Master Control (mc-exec): the tier's cargo tests in a throwaway worktree of
 #   origin/BRANCH (/tmp/hdm-check-BRANCH, %TEMP%\hdm-check-BRANCH), so their own checkouts stay on main; builds are cached in
@@ -76,7 +78,7 @@ LOGS="$ROOT/.build/check"
 TIER="${CHECK_TIER:-pr}"
 [ "${CHECK_FULL:-}" = 1 ] && TIER=full
 case "$TIER" in
-    pr) echo "tier: pr (linux and windows: build and unit tests; window and picture tests run per merge batch; CHECK_FULL=1 runs all)" ;;
+    pr) echo "tier: pr (the Mac; linux and windows: GitHub Actions per PR, window and picture tests per merge batch; CHECK_FULL=1 runs all)" ;;
     gui) echo "tier: gui (linux and windows: window and picture tests only)" ;;
     full) echo "tier: full (every test on every machine)" ;;
     *) echo "check.sh: CHECK_TIER is pr, gui or full, not \"$TIER\"" >&2; exit 2 ;;
@@ -159,25 +161,30 @@ is_down() { [ -f "$SLOT" ] && python3 "$SLOT" down "$1"; }
 # the lane it granted in {lane}, which is also that machine's Master Control name. A machine named in HDM_LINUX_HOST
 # (or a setup without slot.py) keeps the one linux slot; naming the worker itself ("linux", as the main checkout's
 # hosts.env does) doesn't: it pinned every run there while the VM sat idle (2026-12-08). Down only when every lane is down.
-# The pr tier, with no picture tests, asks for the VM first, leaving the worker to the runs that need its GPU.
 LINUX_SLOT=linux
 if [ -f "$SLOT" ] && [ "$LINUX_MACHINE" = linux ]; then
     LINUX_SLOT="linux|linux-vm"
-    [ "$TIER" = pr ] && LINUX_SLOT="linux-vm|linux"
     LINUX_MACHINE="{lane}"
 fi
 linux_down() { for lane in $(printf '%s' "$LINUX_SLOT" | tr '|' ' '); do is_down "$lane" || return 1; done; }
+# The pr tier leaves Linux and Windows to GitHub Actions (trial T24, 2026-12-08): its runners are free for this public
+# repo, and the local Linux and Windows slots waited 24 to 27 hours a day on per-PR builds and unit tests. build.yml
+# builds, tests and lints every PR there; pr-land.sh needs those jobs passed at the PR's head (.github/required-checks).
 # A branch that changed only docs, designs, tracker fragments or top-level Markdown (not THIRD-PARTY-NOTICES.md, which
-# ships in the app and a test reads) builds the same code as main, so the pr and gui tiers leave Linux and Windows to
-# other runs ("linux: skipped (docs only ...)"), the set scripts/full-check-gate.sh treats as no code change. Windows
+# ships in the app and a test reads) builds the same code as main, so the gui tier leaves Linux and Windows to other
+# runs too ("linux: skipped (docs only ...)"), the set scripts/full-check-gate.sh treats as no code change. Windows
 # was 94% busy while docs-only PRs queued for it (trial T13, 2026-12-08). android/ isn't in it: a Rust test reads it.
 # Security still runs; the full tier runs everything. A file moved out of code counts by its old path (--no-renames).
 CHANGED="$(git -C "$ROOT" diff --name-only --no-renames "$BASE" HEAD)"
-DOCS_ONLY=""
-if [ "$TIER" != full ] && [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -q -x 'THIRD-PARTY-NOTICES.md' \
+SKIP_WORKERS=""
+if [ "$TIER" = pr ]; then
+    SKIP_WORKERS="pr tier: GitHub Actions' build.yml checks it"
+elif [ "$TIER" != full ] && [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -q -x 'THIRD-PARTY-NOTICES.md' \
     && ! printf '%s\n' "$CHANGED" | grep -v -E '^(docs|design|bugs\.d|enhancements\.d)/|^[^/]+\.md$' | grep -q .; then
-    DOCS_ONLY="docs only: the same code as main"
-    for m in linux windows; do echo "$DOCS_ONLY" >"$LOGS/$m.log"; echo skipped >"$LOGS/$m.status"; done
+    SKIP_WORKERS="docs only: the same code as main"
+fi
+if [ -n "$SKIP_WORKERS" ]; then
+    for m in linux windows; do echo "$SKIP_WORKERS" >"$LOGS/$m.log"; echo skipped >"$LOGS/$m.status"; done
 fi
 # Security, on the Mac only (gitleaks and cargo-audit are installed there, ~/.agents/config/tools.json:
 # `python3 ~/.agents/sync/agents.py tools --install`). Its line is printed with the machines' below.
@@ -193,16 +200,14 @@ else
 fi
 
 # What Linux and Windows run. The app's window and picture tests are the app/tests files that use egui_kittest
-# (Harness, snapshots), sorted from this checkout, so a new test file sorts itself; the rest are unit tests.
-UNIT_TESTS="" GUI_TESTS=""
+# (Harness, snapshots), sorted from this checkout, so a new test file sorts itself.
+GUI_TESTS=""
 for f in "$ROOT"/app/tests/*.rs; do
     [ -f "$f" ] || continue
-    if grep -q -E 'Harness|kittest|snapshot' "$f"; then GUI_TESTS="$GUI_TESTS --test $(basename "$f" .rs)"
-    else UNIT_TESTS="$UNIT_TESTS --test $(basename "$f" .rs)"; fi
+    grep -q -E 'Harness|kittest|snapshot' "$f" && GUI_TESTS="$GUI_TESTS --test $(basename "$f" .rs)"
 done
 case "$TIER" in
-    pr) CARGO_RUN="cargo test --workspace --exclude hdm-app 2>&1 && cargo test -p hdm-app --lib --bins$UNIT_TESTS 2>&1 \
-&& cargo test -p hdm-app --doc 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
+    pr) CARGO_RUN="" ;;  # not run: Linux and Windows are skipped above
     gui) CARGO_RUN="cargo test -p hdm-app${GUI_TESTS:- --test none-found} 2>&1" ;;
     full) CARGO_RUN="cargo test --workspace 2>&1 && cargo clippy --workspace --all-targets 2>&1" ;;
 esac
@@ -240,7 +245,7 @@ DIR="hdm-check-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '-')"
 # (a Windows check failed at once on this, 2026-12-07). In the Linux VM the picture tests draw on lavapipe's Vulkan
 # driver, named outright: left to choose, wgpu's tests ran six at a time crashed (SIGSEGV) in 2 runs of 4 there, and
 # none in 8 on lavapipe (2026-12-07).
-if [ -n "$DOCS_ONLY" ]; then :; elif ! wanted linux; then reuse linux; elif linux_down; then echo down >"$LOGS/linux.status"; else
+if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted linux; then reuse linux; elif linux_down; then echo down >"$LOGS/linux.status"; else
 (in_slot "$LINUX_SLOT" 0 sh "$ROOT/scripts/check-worker.sh" "$LINUX_MACHINE" "echo hdm-check-machine: $LINUX_MACHINE \
     && if [ $LINUX_MACHINE = linux-vm ]; then export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json; fi \
     && cd ~/Projects/herbs-download-manager && git fetch -q origin $BRANCH \
@@ -259,7 +264,7 @@ fi
 # twice the size (2026-12-06, bugs.md).
 # The skill junctions a Windows worktree may get come off first, each as a link only: removing through one would reach
 # the library it points at.
-if [ -n "$DOCS_ONLY" ]; then :; elif ! wanted windows; then reuse windows; elif is_down windows; then echo down >"$LOGS/windows.status"; else
+if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; elif is_down windows; then echo down >"$LOGS/windows.status"; else
 (in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \

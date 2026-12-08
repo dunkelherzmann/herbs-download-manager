@@ -1,0 +1,5 @@
+# The GitHub Actions checks pr-land.sh (Herb's AI Coding Setup) needs passed at a PR's head before it merges: one
+# glob per line, matched against the check's name. A check with no run at the head counts as not passed. Since trial
+# T24 (2026-12-08) these are each PR's Linux and Windows check; scripts/check.sh's pr tier runs only the Mac.
+rust (ubuntu-*)
+rust (windows-*)

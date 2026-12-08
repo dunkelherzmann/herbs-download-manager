@@ -60,6 +60,7 @@ function setup() {
         fs.rmSync(log, { force: true });
         const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, FAIL: "" };
         for (const k of ["HDM_LINUX_HOST", "HDM_WINDOWS_HOST", "CHECK_FULL", "CHECK_TIER", "CHECK_ONLY", "FULL_CHECK_EACH_PR"]) delete env[k];
+        env.CHECK_TIER = "full";  // the pr tier leaves Linux and Windows to GitHub Actions (trial T24)
         Object.assign(env, extra);
         const r = spawnSync("sh", [path.join(repo, "scripts/check.sh"), ...args], { encoding: "utf8", env });
         let calls = [];
@@ -79,7 +80,7 @@ test("a Windows flake: --only windows reruns Windows alone and keeps the others'
         assert.equal(again.status, 0, again.out);
         assert.deepEqual(again.calls, ["slot windows", "worker windows"], "only Windows ran");
         assert.match(again.out, /^windows: passed \([0-9a-f]+\) on windows$/m);
-        assert.match(again.out, /^linux: passed \([0-9a-f]+\) on linux-vm \(earlier run, same commit\)$/m);
+        assert.match(again.out, /^linux: passed \([0-9a-f]+\) on linux \(earlier run, same commit\)$/m);
         assert.match(again.out, /^mac: passed \([0-9a-f]+\) \(earlier run, same commit\)$/m);
         assert.match(again.out, /^security: passed \([0-9a-f]+\) \(earlier run, same commit\)$/m);
         // That run's passes are the record now: another rerun at the commit finds all four.
@@ -93,14 +94,14 @@ test("a Windows flake: --only windows reruns Windows alone and keeps the others'
 test("a machine left out that failed earlier fails: every machine needs a pass at the commit", () => {
     const t = setup();
     try {
-        t.run([], { FAIL: "linux-vm windows" });
+        t.run([], { FAIL: "linux windows" });
         const r = t.run(["--only", "windows"]);
         assert.equal(r.status, 1, r.out);
         assert.match(r.out, /^linux: FAILED \([0-9a-f]+\), not run \(--only windows\).*no record of linux.*add it to --only/m);
         assert.match(r.out, /^windows: passed/m);
         const both = t.run(["--only", "linux,windows"]);
         assert.equal(both.status, 0, both.out);
-        assert.deepEqual(both.calls, ["slot linux-vm|linux", "slot windows", "worker linux-vm", "worker windows"]);
+        assert.deepEqual(both.calls, ["slot linux|linux-vm", "slot windows", "worker linux", "worker windows"]);
     } finally { t.done(); }
 });
 
@@ -119,14 +120,14 @@ test("another tier's run doesn't count, and CHECK_ONLY works like --only", () =>
     const t = setup();
     try {
         assert.equal(t.run().status, 0);
-        const r = t.run([], { CHECK_ONLY: "windows", CHECK_TIER: "full" });
+        const r = t.run([], { CHECK_ONLY: "windows", CHECK_TIER: "gui" });
         assert.equal(r.status, 1, r.out);
         assert.match(r.out, /^only: windows/m);
         assert.match(r.out, /^linux: FAILED .*not run/m);
         assert.doesNotMatch(r.out, /full check recorded/);
-        const pr = t.run([], { CHECK_ONLY: "windows" });
-        assert.equal(pr.status, 0, pr.out);
-        assert.deepEqual(pr.calls, ["slot windows", "worker windows"]);
+        const same = t.run([], { CHECK_ONLY: "windows" });
+        assert.equal(same.status, 0, same.out);
+        assert.deepEqual(same.calls, ["slot windows", "worker windows"]);
     } finally { t.done(); }
 });
 

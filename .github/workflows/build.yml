@@ -1,6 +1,8 @@
 # Every pull request and every push to main, on GitHub's Mac, Linux and Windows runners. Back on 2026-11-10 when the
 # repo went public (Actions minutes are free for public repos; it was off while private, when they cost money).
-# scripts/check.sh still checks a branch on Herbert's own three machines before merging.
+# Since trial T24 (2026-12-08) the rust jobs are each PR's Linux and Windows check: scripts/check.sh's pr tier runs only
+# the Mac, and pr-land.sh lands a PR only once the jobs in .github/required-checks passed at its head. Herbert's own
+# Linux and Windows machines run the window and picture tests per merge batch and the full check before installs.
 name: Build
 on:
   pull_request:
@@ -9,9 +11,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A new push to a PR cancels that PR's older run, which no one waits on any more. Pushes to main don't cancel a run
+# already going: 20 of the last 100 runs were main's, cancelled by the next merge before they finished (2026-12-08),
+# so main was never checked to the end while merges came every few minutes. A newer push still replaces one waiting.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   macos:
     runs-on: macos-15
@@ -21,6 +26,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: rustup target add aarch64-apple-darwin
+      # Cargo's downloads and build folder, kept between runs (keyed by Cargo.lock), so a run rebuilds only what changed.
+      # Saved from main's runs only: a PR's cache would be seen by that PR alone, and they filled the 10 GB GitHub keeps.
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: app/scripts/build-mac.sh
       # The runner's GPU anti-aliases a few edge pixels of the window pictures differently from a real Mac (12 in
       # a menu, 2026-12-05). Only here may up to 24 pixels differ; on Herbert's machines (scripts/check.sh) none may.
@@ -35,17 +44,27 @@ jobs:
             app/tests/snapshots/**/*.new.png
             app/tests/snapshots/**/*.diff.png
           if-no-files-found: ignore
+  # Linux and Windows: every test, then clippy, as check.sh's full tier runs them on Herbert's machines. Named in
+  # .github/required-checks: rename a job or a runner there too, or pr-land.sh finds no run and lands nothing.
   rust:
     strategy:
+      fail-fast: false  # one system's failure doesn't cancel the other's run: both results are wanted
       matrix:
         os: [ubuntu-24.04, windows-2022]
     runs-on: ${{ matrix.os }}
+    # Line tables only (panics still name file and line), as check.sh builds on Windows: a smaller build to cache.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
       # The app's window tests draw pictures through wgpu: the Linux runner has no GPU, so Mesa's software Vulkan.
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: cargo test --workspace
+      # Fails only on clippy's deny-level lints (real bugs), as in check.sh: no -D warnings.
+      - run: cargo clippy --workspace --all-targets
       # A window picture that differs leaves its new picture and the difference beside the kept one: keep them, so a
       # failure only this runner shows can be looked at.
       - if: failure()

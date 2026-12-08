@@ -149,7 +149,7 @@ test("check.sh gives both machines --alone only where there are slots, and its r
     // (stop-check-jobs.py: "hdm-check-target" and "cargo test" in it).
     assert.equal(text.match(/\$TARGET(&&| &&) \$CARGO_RUN"/g)?.length, 2);
     assert.match(text, /^TARGET=hdm-check-target$/m);
-    for (const run of text.match(/^ *(pr|gui|full)\) CARGO_RUN="[^"]*"/gm)) assert.match(run, /cargo test/);
+    for (const run of text.match(/^ *(gui|full)\) CARGO_RUN="[^"]*"/gm)) assert.match(run, /cargo test/);
 });
 
 // scripts/stop-check-jobs.py by hand: a bare machine name once stopped every check there, another session's with them
