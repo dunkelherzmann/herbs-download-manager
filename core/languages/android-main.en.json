@@ -1,0 +1,8 @@
+{
+  "main.damaged": "Herb's DM couldn't read its saved data",
+  "main.damagedListKept": "The download list was damaged, so the copy from before its last change was opened.",
+  "main.damagedListEmpty": "The download list was damaged and no earlier copy was left, so the list starts empty.",
+  "main.damagedSettingsKept": "The settings were damaged, so the ones from before their last change are back.",
+  "main.damagedSettingsEmpty": "The settings were damaged, so they are back to their defaults.",
+  "main.damagedWhere": "The damaged file is kept as {file} in the app's data folder."
+}
