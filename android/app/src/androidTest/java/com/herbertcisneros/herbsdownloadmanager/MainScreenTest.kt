@@ -375,10 +375,10 @@ class MainScreenTest : Base() {
                 assertWhole(rule.onNodeWithText("Buscar en el historial", useUnmergedTree = true))
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
                 go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.SignIns)
-                waitFor("Contraseña de administrador")
-                val word = rule.onNodeWithText("Contraseña de administrador", useUnmergedTree = true)
+                waitFor("Crear contraseña")
+                val word = rule.onNodeWithText("Crear contraseña", useUnmergedTree = true)
                 assertWhole(word)
-                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Contraseña de administrador".length)
+                assertEquals("every letter is drawn", word.let(::layoutOf).let { it.getLineEnd(it.lineCount - 1) }, "Crear contraseña".length)
             } finally {
                 onMain { Words.pick(ctx, model.dataDir.path, null) }
             }
