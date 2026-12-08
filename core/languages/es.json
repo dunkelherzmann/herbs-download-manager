@@ -950,6 +950,7 @@
   "main.searchTip": "Buscar descargas: muestra solo las descargas cuyo nombre, enlace o descripción contienen un texto",
   "main.closeSearch": "Cerrar búsqueda",
   "main.closeSearchTip": "Cerrar búsqueda: muestra todas las descargas de nuevo",
+  "main.searchResult.ofOne": "{shown} de 1 descarga contiene “{search}”",
   "main.searchResult.one": "{shown} de {total} descargas contiene “{search}”",
   "main.searchResult.other": "{shown} de {total} descargas contienen “{search}”",
   "main.nothingHere": "Nada por aquí",

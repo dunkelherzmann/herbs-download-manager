@@ -950,6 +950,7 @@
   "main.searchTip": "Search downloads: show only the downloads whose name, link or description holds a text",
   "main.closeSearch": "Close search",
   "main.closeSearchTip": "Close search: show every download again",
+  "main.searchResult.ofOne": "{shown} of 1 download holds “{search}”",
   "main.searchResult.one": "{shown} of {total} downloads holds “{search}”",
   "main.searchResult.other": "{shown} of {total} downloads hold “{search}”",
   "main.nothingHere": "Nothing here",
