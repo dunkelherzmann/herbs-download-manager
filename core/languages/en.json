@@ -495,7 +495,6 @@
   "about.core": "core {version}",
   "about.tagline": "A download manager · Many connections · Mirrors · Streams",
   "about.by": "By dunkelherzmann",
-  "about.android": "Android version: a local build, not published.",
   "about.home": "The app's home (the desktop version):",
   "about.notice": "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse.",
   "about.licence": "Licence",

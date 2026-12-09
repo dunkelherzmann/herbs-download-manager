@@ -4,7 +4,8 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 
 - The repository is public (since 2026-11-10). Releases: `scripts/release.sh` builds and checks the release's files from
   origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
-  publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The two Windows
+  publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The Android APK
+  is built on the Mac and needs the release key there (`docs/agents/android.md`, "The published APK and its key"). The two Windows
   files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them),
   with `app/packaging/windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't
   code-signed: SignPath Foundation declined, and paid signing isn't wanted). On Linux, run a command in a build folder with `flatpak build build CMD`, not

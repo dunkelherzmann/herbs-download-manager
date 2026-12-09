@@ -2,14 +2,18 @@
 # Makes a release of Herb's Download Manager from the commit origin/main is at (Herbert, 2026-11-10: "Create
 # releases for HDM"). Run on the Mac; Linux builds on the Linux machine, driven through Master Control (mc-exec), and
 # Windows on GitHub's Windows runner (.github/workflows/release-windows.yml, started here for the same commit).
-#   scripts/release.sh             builds the seven files into dist/release-<version>/ and checks each one
+#   scripts/release.sh             builds the eight files into dist/release-<version>/ and checks each one
 #   scripts/release.sh --publish   then tags v<version> on GitHub and creates the release with them, marked Latest
 # Files: Herbs-Download-Manager-<version>-macOS.zip (the .app, ad-hoc signed, not notarized),
 # …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
 # the app and hdm, needing only glibc), …-Windows-Setup.exe (the installer, not
 # code-signed), install-windows.ps1 (installs it as administrator without SmartScreen's warning; its name never changes,
 # so releases/latest/download/install-windows.ps1 always finds the newest), …-Windows.zip (the same app and hdm.exe to
-# run without installing; they must stay side by side: hdm is the browser's native host), and
+# run without installing; they must stay side by side: hdm is the browser's native host),
+# …-Android.apk (the phone app for arm64, Android 8 or later, built here and signed with the release key in
+# ~/.config/herbs-download-manager/android-release.jks, which is on this Mac only and never in git; the APK must carry
+# the certificate android/release-cert.sha256 names, or nothing is published: a phone takes an update only from the
+# key its copy came with), and
 # Herbs-DM-extension-<extension version>.zip; SHA256SUMS.txt has a line for each (docs/self-update.md).
 # Every build runs in a throwaway worktree of that commit, so no checkout changes and Herbert's running copies are
 # never touched. The notes are scripts/release-notes.md with VERSION and EXTENSION filled in.
@@ -63,9 +67,10 @@ LINPORT="Herbs-Download-Manager-$VERSION-Linux-x86_64.tar.gz"
 WIN="Herbs-Download-Manager-$VERSION-Windows.zip"
 SETUP="Herbs-Download-Manager-$VERSION-Windows-Setup.exe"
 PS1="install-windows.ps1"
+APK="Herbs-Download-Manager-$VERSION-Android.apk"
 EXTZIP="Herbs-DM-extension-$EXT.zip"
 # Every file the release publishes, each with its line in SHA256SUMS.txt.
-ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $WIN $EXTZIP"
+ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $WIN $APK $EXTZIP"
 echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 
 # Linux and Windows build at the same time as the Mac.
@@ -130,6 +135,25 @@ if wait $WINDOWS && [ -f "$OUT/$WIN" ] && [ -f "$OUT/$SETUP" ] && [ -f "$OUT/$PS
     rm -rf "$CHECK"
 else
     echo "windows: build failed (see $LOGS/windows.log)"; failed=1
+fi
+# Android: the release build, which must say the version and carry the release key's certificate (never the debug
+# key's, which Gradle falls back to where the key file is missing).
+android_release() {
+    (cd "$WT/android/app" && . ../scripts/env.sh && ./gradlew -q assembleRelease) || return 1
+    built="$WT/android/app/build/outputs/apk/release/herbs-download-manager-release.apk"
+    tools="$(. "$WT/android/scripts/env.sh" && ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+    want="$(tr -d ' :\n' <"$WT/android/release-cert.sha256" | tr 'A-F' 'a-f')"
+    got="$( (. "$WT/android/scripts/env.sh" && "$tools/apksigner" verify --print-certs "$built") \
+        | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+    [ -n "$got" ] && [ "$got" = "$want" ] || { echo "the APK's certificate is '$got', not the release key's"; return 1; }
+    "$tools/aapt2" dump badging "$built" | grep -q "versionName='$VERSION'" || { echo "the APK doesn't say it's $VERSION"; return 1; }
+    cp "$built" "$OUT/$APK"
+}
+rm -f "$OUT/$APK"
+if android_release >"$LOGS/android.log" 2>&1; then
+    echo "android: $APK"
+else
+    echo "android: build failed (see $LOGS/android.log)"; failed=1
 fi
 git -C "$ROOT" archive --format=zip --prefix="Herbs-DM-extension-$EXT/" -o "$OUT/$EXTZIP" "$COMMIT:extension"
 echo "extension: $EXTZIP"

@@ -20,8 +20,6 @@
 
 <p align="center">
   <a href="https://github.com/dunkelherzmann/herbs-download-manager/releases/latest"><img alt="Get the latest release" src="https://img.shields.io/badge/Get%20the%20latest%20release-1f6feb?style=for-the-badge&logo=github&logoColor=white" height="40"></a>
-  <br>
-  <sub>Release 0.1.221 is older than the app pictured below.</sub>
 </p>
 
 <p align="center">
@@ -179,14 +177,18 @@ Its screens follow the best phone download managers and browsers, not the deskto
   mobile data.
 - **Its own Trash,** with Restore, Delete Forever and Empty Trash.
 
-It isn't published yet: build it from this repository (below).
+To install it, download `Herbs-Download-Manager-<version>-Android.apk` from the
+[Releases](https://github.com/dunkelherzmann/herbs-download-manager/releases/latest) page on the phone and open it
+(Android 8 or later, arm64). It isn't on Google Play, so Android asks first to let your browser or Files app install
+unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. Play Protect may offer
+to scan it. To update, install a newer APK over it: your downloads and settings stay.
 
 <br clear="right">
 
 ## Downloads
 
-Prebuilt desktop files are on the [Releases](https://github.com/dunkelherzmann/herbs-download-manager/releases/latest)
-page, with `SHA256SUMS.txt` to check them. They aren't signed or notarized; how to open each is below.
+Prebuilt files are on the [Releases](https://github.com/dunkelherzmann/herbs-download-manager/releases/latest)
+page, with `SHA256SUMS.txt` to check them. The desktop files aren't signed or notarized; how to open each is below.
 
 ### macOS
 
@@ -240,6 +242,13 @@ you already have, once it matches its release's checksum).
 
 Either installer's copy is removed in Settings ▸ Apps.
 
+### Android
+
+`Herbs-Download-Manager-<version>-Android.apk`, for Android 8 or later on arm64 phones. Download it on the phone, open
+it and allow your browser to install unknown apps when Android asks ([On Android](#on-android) has the steps). It is
+signed with the app's own key, whose certificate's SHA-256 is in
+[android/release-cert.sha256](android/release-cert.sha256).
+
 ## Build from source
 
 Every version builds from this repository with Rust (rustup).
@@ -281,10 +290,10 @@ cd android/app && ./gradlew assembleDebug
 
 > [!IMPORTANT]
 > - **Works today:** the desktop app on macOS, Linux and Windows, with many connections, mirrors, resume, the queue
->   and scheduler, streams, page scans, the browser extension and `hdm`; the Android app on the emulator.
+>   and scheduler, streams, page scans, the browser extension and `hdm`; the Android app on arm64 phones.
 > - **Partly there:** Keep on Top on Linux needs GNOME; the language files cover the Android app, and the desktop
->   app's texts join them next; the newest desktop builds (0.2) aren't on the Releases page yet.
-> - **Not yet:** the Android app's first release, Safari, and the Firefox extension signed by Mozilla.
+>   app's texts join them next.
+> - **Not yet:** Google Play, Safari, and the Firefox extension signed by Mozilla.
 
 Herb's Download Manager is a testing app, shared publicly so others can benefit from it. It is provided as is: no
 support is promised or given. What has been reported and what's done is tracked in the open: [bugs.md](bugs.md) and

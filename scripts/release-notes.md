@@ -1,16 +1,17 @@
-A download manager for macOS, Linux and Windows. It downloads a file over many connections at once, from one server or from several mirrors, and pauses and resumes without losing what it has. It also has a queue and a scheduler. It joins HLS and DASH streams into one MP4 without re-encoding them, finds the files on a web page, and has a browser extension and a command line and MCP server (`hdm`).
+A download manager for macOS, Linux and Windows, and for Android phones. It downloads a file over many connections at once, from one server or from several mirrors, and pauses and resumes without losing what it has. It also has a queue and a scheduler. It joins HLS and DASH streams into one MP4 without re-encoding them, finds the files on a web page, and has a browser extension and a command line and MCP server (`hdm`).
 
 This is a testing app in early development (0.x), shared as is: no support is promised or given. What's reported and what's done is tracked in [bugs.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/bugs.md) and [enhancements.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/enhancements.md).
 
-## What's new since 0.1.200
+## What's new since 0.1.221
 
-- **Windows: install without the "Windows protected your PC" warning.** The new `install-windows.ps1`, attached
-  here, installs the app for all users when run as administrator: paste the one line under Install into an
-  administrator PowerShell. It downloads the installer, checks its checksum and installs it silently, without changing
-  any security setting. The installer can still be opened the usual way (More info ▸ Run anyway).
-- **The Windows files are built on GitHub** from the tagged commit. They aren't code-signed: the free signing program
-  turned the project down, and paid signing isn't planned.
-- **More tests** for file names, sizes and filter titles, found with mutation testing.
+- **The Android app's first release.** `Herbs-Download-Manager-VERSION-Android.apk` is the phone app: the same
+  engine as the desktop app, a browser of its own with uBlock Origin, downloads that go on in the background, and its
+  own Trash. How to install it is below.
+- **The desktop app is now 0.2,** the app pictured in the
+  [README](https://github.com/dunkelherzmann/herbs-download-manager#readme), the same window on macOS, Linux and
+  Windows. Everything done since 0.1.221 is in
+  [enhancements.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/enhancements.md) and
+  [bugs.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/bugs.md).
 
 ## Install
 
@@ -45,6 +46,8 @@ It downloads the installer, checks it against `SHA256SUMS.txt`, installs the app
 Or download `Herbs-Download-Manager-VERSION-Windows-Setup.exe` and open it: it installs the app for your account only (no administrator password), after SmartScreen's "Windows protected your PC" (click **More info**, then **Run anyway**). Settings ▸ Apps removes it.
 
 To use it without installing, download `Herbs-Download-Manager-VERSION-Windows.zip` instead and extract it. Keep `HerbsDownloadManager.exe` and `hdm.exe` in the same folder, because `hdm.exe` is what the browser extension talks to. SmartScreen may stop it the same way.
+
+**Android** (8 or later, arm64 phones): download `Herbs-Download-Manager-VERSION-Android.apk` on the phone and open it. It isn't on Google Play, so Android asks first to let your browser or Files app install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. To update later, install the newer APK over it: your downloads and settings stay.
 
 ## Browser extension (EXTENSION)
 

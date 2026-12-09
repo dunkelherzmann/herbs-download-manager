@@ -99,6 +99,12 @@ test("release.sh checksums and publishes the same files, the portable Linux arch
     assert.match(text, /shasum -a 256 \$ASSETS >SHA256SUMS\.txt/);
     assert.match(text, /gh release create [^\n]*(?:\n[^\n]*)*?\$ASSETS SHA256SUMS\.txt\)?$/m);
     assert.match(text, /build-linux\.sh --portable ~\/\$LINPORT/);
+    // The Android APK is published only with the release key's certificate, which the repository names.
+    assert.match(text, /^APK="Herbs-Download-Manager-\$VERSION-Android\.apk"$/m);
+    assert.match(text, /apksigner" verify --print-certs/);
+    const cert = fs.readFileSync(path.join(root, "android/release-cert.sha256"), "utf8").trim();
+    assert.match(cert, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    assert.ok(named.length >= 8, named.join(" "));
 });
 
 test("a glibc that can't be read writes no archive", posix, () => {
