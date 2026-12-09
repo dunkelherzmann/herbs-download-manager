@@ -1,0 +1,2 @@
+- [ ] 2026-12-09: **Android: `BrowseTest.aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3` failed once in a full run and passed alone.** *Found in testing* (#PR's full run on the Mac's emulator at 532ecd21: 229 tests, this one failed). `performScrollTo()` found no merged node with the tag `Format to download` under `played:Me at the zoo`, though the unmerged tree had one. Run again alone with AboutTest at e7009c37 it passed (5 tests, 0 failed). The PR changes none of its code. Not fixed: a flake on a live YouTube page, logged so the next failure has a count.
+  - [ ] Android
