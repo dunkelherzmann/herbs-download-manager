@@ -143,3 +143,23 @@ test('a phone run uses ports of its own (8580-8582, 8590), on both sides of adb 
   const e = run({ xml: ONE_TEST, env: { HDM_DEVICE: 'emulator' } });
   assert.match(e.adb, /reverse tcp:8480 tcp:8480[\s\S]*reverse tcp:8490 tcp:8490/);
 });
+
+// The release key (2026-12-09): a copy signed with another key refuses the build. An emulator's copy is a leftover
+// and goes; the phone's may be Herbert's own, with his downloads, and stays.
+const OTHER_KEY = 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match';
+
+test('a copy signed with another key is uninstalled on the emulator and the run tried again', () => {
+  const r = run({ gradleLog: OTHER_KEY, xml: ONE_TEST });
+  assert.match(r.out, /signed with another key: uninstalled it and ran again/);
+  assert.match(r.adb, /uninstall com\.herbertcisneros\.herbsdownloadmanager\n/);
+});
+
+test('a copy signed with another key is never uninstalled on the phone, and the run fails saying why', () => {
+  // The phone lane, and a phone's serial set by hand (the Reviewer's case).
+  for (const env of [{ HDM_DEVICE: 'phone' }, { ANDROID_SERIAL: 'ABC123' }]) {
+    const r = run({ gradleLog: OTHER_KEY, xml: ONE_TEST, env });
+    assert.notEqual(r.status, 0, r.out);
+    assert.match(r.out, /the phone's copy is signed with another key; nothing was uninstalled/);
+    assert.doesNotMatch(r.adb, /uninstall/);
+  }
+});

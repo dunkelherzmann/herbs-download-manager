@@ -71,7 +71,6 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 Text(t("about.core", "version" to coreVersion()), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(t("about.tagline"), textAlign = TextAlign.Center)
                 Text(t("about.by"), textAlign = TextAlign.Center)
-                Text(t("about.android"), textAlign = TextAlign.Center)
                 Text(t("about.home"), textAlign = TextAlign.Center)
                 // A link in the text, not a button: a button's padding left an empty band above OK.
                 Text(

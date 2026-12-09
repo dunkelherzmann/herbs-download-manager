@@ -1510,9 +1510,10 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
 - **The app:** Jetpack Compose over the core, through UniFFI's Kotlin bindings (`ffi/`), for Android phones; built
   on the Mac (the core with `cargo-ndk`, the app with Gradle) and tested on the Mac's emulator (`docs/agents/android.md`).
   The APK carries `LICENSE` and `THIRD-PARTY-NOTICES.md` in its assets.
-  Not published yet: About says it is a local build.
+  Published as an APK with each release (`scripts/release.sh`), for arm64 phones with Android 8 or later, signed
+  with the app's own key (its certificate's SHA-256 is `android/release-cert.sha256`); not on Google Play.
 - **About** (☰ ▸ About Herb's Download Manager, a dialog): the desktop's About (icon, name, versions, the line about
-  the app, author, the project's link), the Android build's note, then the "as is" notice's short form: "Provided as
+  the app, author, the project's link), then the "as is" notice's short form: "Provided as
   is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't
   responsible for misuse." and a **Licence** link. Licence shows, in About's place, the full notice ("Herb's Download
   Manager is free software, provided as is, without warranty of any kind (MIT licence). You alone are responsible for

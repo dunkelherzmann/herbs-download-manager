@@ -23,7 +23,8 @@ class AboutTest {
         rule.onNodeWithText("About Herb's Download Manager").performClick()
         rule.onNodeWithText("Version $expected", substring = true).assertIsDisplayed()
         rule.onNodeWithText("core $expected", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Android version: a local build, not published.").assertIsDisplayed()
+        // Published since 2026-12-09: the note that called it a local build is gone.
+        rule.onNodeWithText("local build", substring = true).assertDoesNotExist()
         rule.onNodeWithText("OK").performClick()
     }
 

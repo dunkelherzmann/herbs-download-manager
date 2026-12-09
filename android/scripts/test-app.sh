@@ -80,13 +80,33 @@ if [ -n "$theirs" ] && [ "$theirs" -gt "$ours" ]; then
 fi
 a=-Pandroid.testInstrumentationRunnerArguments
 rm -rf build/outputs/androidTest-results/connected
-./gradlew -q connectedDebugAndroidTest "$a.L=http://127.0.0.1:$P" "$a.M1=http://127.0.0.1:$((P + 1))" \
-    "$a.M2=http://127.0.0.1:$((P + 2))" "$a.NR=http://127.0.0.1:$((P + 10))" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
+run_tests() {
+    ./gradlew -q connectedDebugAndroidTest "$a.L=http://127.0.0.1:$P" "$a.M1=http://127.0.0.1:$((P + 1))" \
+        "$a.M2=http://127.0.0.1:$((P + 2))" "$a.NR=http://127.0.0.1:$((P + 10))" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
+}
+run_tests "$@"
 status=$?
+# A copy signed with another key (a run from a branch older than the release key, 2026-12-09, or the other way round)
+# refuses this build. On an emulator that copy is a leftover: uninstalled, and the run tried once more. On the phone
+# it may be Herbert's own copy with his downloads, so nothing is uninstalled and the run fails below.
+# A serial set by hand counts as the phone too unless it is an emulator's.
+other_key_on_emulator() {
+    grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE build/test-app.log || return 1
+    hdm_on_phone && return 1
+    case "${ANDROID_SERIAL:-emulator-}" in emulator-*) return 0 ;; *) return 1 ;; esac
+}
+if other_key_on_emulator; then
+    echo "test-app: the emulator held a copy signed with another key: uninstalled it and ran again"
+    adb uninstall $app.test >/dev/null 2>&1
+    adb uninstall $app >/dev/null 2>&1
+    run_tests "$@"
+    status=$?
+fi
 # Any refused install fails the run, whatever Gradle's status, with the cause named.
 refused="$(grep -o -E 'INSTALL(_PARSE)?_FAILED_[A-Z_]+' build/test-app.log | sort -u | tr '\n' ' ')"
 if [ -n "$refused" ]; then
-    echo "test-app: the emulator refused the install (${refused% }): no test ran; see android/app/build/test-app.log" >&2
+    echo "test-app: the device refused the install (${refused% }): no test ran; see android/app/build/test-app.log" >&2
+    case "$refused" in *UPDATE_INCOMPATIBLE*) other_key_on_emulator || echo "test-app: the phone's copy is signed with another key; nothing was uninstalled (docs/agents/android.md, The published APK and its key)" >&2 ;; esac
     [ $status = 0 ] && status=1
 fi
 python3 - build/outputs/androidTest-results/connected <<'PY' || { [ $status = 0 ] && status=1; }

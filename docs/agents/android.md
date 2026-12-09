@@ -271,7 +271,7 @@
 - **Tapping a notification in a test**: use `Base.sendAndWaitResumed(pendingIntent)`, not `send()` then a Compose
   query. MainActivity is singleTask, so the tap pauses and resumes it, and a query while it's paused throws "No compose
   hierarchies found" or crashes the app in `measureAndLayout` (2026-12-02; catching the exception alone wasn't enough).
-- **Check a fix on the release build** (2026-12-04): Herbert's phone runs the release (minified) APK, and four fixes
+- **Check a fix on the release build** (2026-12-04): Herbert's phone runs the release APK (not debuggable; not minified, R8 was never on), and four fixes
   that passed the debug tests on the emulator failed on his phone (the crash in Found on this page, Vimeo, YouTube,
   YouTube Music). Before calling an Android fix done, install the release APK on the emulator and try it on the real
   site the fix is for, not on a stand-in page.
@@ -294,3 +294,14 @@
 - **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
   and the pid of a `sleep` that holds it), and tap buttons by their label (`uiautomator dump`, its bounds), never by
   fixed coordinates.
+- **The published APK and its key** (2026-12-09): `scripts/release.sh` builds `assembleRelease` on the Mac and
+  publishes `Herbs-Download-Manager-<version>-Android.apk` only if it carries the certificate in
+  `android/release-cert.sha256`. The key is `~/.config/herbs-download-manager/android-release.jks` (password in
+  `android-release.password` beside it), on Herbert's Mac only; he keeps its backup. Never copy either into the
+  repository, a log, a message or a worker. A phone takes an update only from the key its copy was installed with, so
+  a lost key means every phone must uninstall first. Where the key file is missing (the workers, GitHub) a release
+  build takes the debug key: fine for a test, never for a phone that has the published app. On the Mac debug builds
+  (the tests) carry the release key too, so a run on his phone installs over his copy and keeps its data. A copy
+  signed with another key refuses the install (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): on an emulator `test-app.sh`
+  uninstalls it and tries once more; on the phone it stops and says so, and nothing is uninstalled. A branch from
+  before this change builds with the debug key and is refused the same way: rebase it on main.
