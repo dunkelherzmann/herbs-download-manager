@@ -98,7 +98,9 @@ android {
     signingConfigs {
         if (releaseKey.isFile) create("release") {
             storeFile = releaseKey
-            storePassword = File(releaseKey.path.removeSuffix(".jks") + ".password").readText().trim()
+            val password = File(releaseKey.path.removeSuffix(".jks") + ".password")
+            check(password.isFile) { "the release key $releaseKey has no password file beside it ($password)" }
+            storePassword = password.readText().trim()
             keyAlias = "hdm"
             keyPassword = storePassword
         }

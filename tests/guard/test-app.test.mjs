@@ -155,8 +155,11 @@ test('a copy signed with another key is uninstalled on the emulator and the run 
 });
 
 test('a copy signed with another key is never uninstalled on the phone, and the run fails saying why', () => {
-  const r = run({ gradleLog: OTHER_KEY, xml: ONE_TEST, env: { HDM_DEVICE: 'phone' } });
-  assert.notEqual(r.status, 0, r.out);
-  assert.match(r.out, /the phone's copy is signed with another key; nothing was uninstalled/);
-  assert.doesNotMatch(r.adb, /uninstall/);
+  // The phone lane, and a phone's serial set by hand (the Reviewer's case).
+  for (const env of [{ HDM_DEVICE: 'phone' }, { ANDROID_SERIAL: 'ABC123' }]) {
+    const r = run({ gradleLog: OTHER_KEY, xml: ONE_TEST, env });
+    assert.notEqual(r.status, 0, r.out);
+    assert.match(r.out, /the phone's copy is signed with another key; nothing was uninstalled/);
+    assert.doesNotMatch(r.adb, /uninstall/);
+  }
 });
