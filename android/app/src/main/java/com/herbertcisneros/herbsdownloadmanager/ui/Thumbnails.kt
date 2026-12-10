@@ -123,7 +123,7 @@ object Thumbnails {
         return when {
             mime.startsWith("image/") -> FileKind.PICTURES
             mime.startsWith("video/") || ext in setOf("mkv", "webm", "m4v", "mov", "ts") -> FileKind.VIDEO
-            mime.startsWith("audio/") || ext in setOf("m4a", "opus", "flac") -> FileKind.MUSIC
+            mime.startsWith("audio/") || ext in setOf("m4a", "aac", "opus", "flac") -> FileKind.MUSIC
             ext in setOf("zip", "rar", "7z", "gz", "tgz", "xz", "bz2", "tar", "zst") -> FileKind.COMPRESSED
             ext in setOf("apk", "exe", "msi", "dmg", "pkg", "deb", "rpm", "appimage", "xapk") -> FileKind.PROGRAMS
             mime.startsWith("text/") || ext in setOf("pdf", "doc", "docx", "odt", "rtf", "epub", "xls", "xlsx", "ppt", "pptx") -> FileKind.DOCUMENTS

@@ -480,11 +480,11 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again. Fixed in #348: a stream stopped before its engine begins counts the pieces it keeps (`a_stream_paused_before_it_begins_counts_the_pieces_it_keeps`). Shared core.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up. Fixed in the shared core: a fed download paused or deleted before its engine began now answers the browser's next piece with "stopped", and the extension stops at once. Resumed, it takes pieces again: the browser's next piece waits until the engine begins. Tests: four new cases in `core/tests/feed_download.rs`, each failing first (the resume case failed on the Linux worker only, where the engine began after the first piece).
   - [x] Mac
   - [x] Linux
@@ -599,10 +599,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a").
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a"). Fixed in #348: Audio only saves AAC as an `.aac` file (ADTS, byte for byte ffmpeg's `-c copy`), never re-encoded; AAC that ADTS can't describe stays an `.m4a`, and the MP3 choice still converts from MP4. Shared core, so the same on every system (Linux and Windows by GitHub's jobs and check.sh, not a live try).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **TikTok: two downloads of the page itself, with no extension** (*found* 2026-12-06, in Herbert's try of the 1.51 test copy: "7715923057365323026", 414 KB, and "0b489e0d-…", 5.1 KB, both TikTok's HTML). Not the extension: New Download (its Link filled from the clipboard) downloaded the page when Download was pressed before its check said "A web page", and took the https part of a copied `blob:` video address as a link. Fixed: Download waits for the answer, so a page lists its files in Add Links; a `blob:` address is no link. Fixed in #174. Linux and Windows ticked from shared code (the same app code; tests run by check.sh), not a live try.
   - [x] Mac
   - [x] Linux
@@ -955,4 +955,35 @@ No bugs reported yet.
 - [x] 2026-12-08: **Android still has its own password vault: saved Sign-ins and an Administrator Password.** *Found by Herbert* (2026-12-08, asking why Android still has it). His words on 2026-12-03: "Disable password vault and password saving, offering to save passwords within H'sDM, but enable the use of external password managers such as google's, Edge's, but especially Bitwarden, whatever the user's phone is using", and "Keep for downloads, signing in and keeping signing data such as cookies is fine, I just don't want the app to use it's own password manager but the system's". On 2026-12-04: "no need for admin password or password vault for Herb's DM, let the OS-level password manager handle that functionality". Fix: no Sign-ins screen and no Administrator Password; a server that asks for a login gets the desktop's one-time box, kept in memory until the app quits, whose fields the phone's password manager can fill; site cookies for downloads stay saved in the app's own storage under an Android Keystore key. Earlier sign-ins keep their cookies and lose their passwords, said once.
   - [x] Android
 - [ ] 2026-12-09: **Android: `BrowseTest.aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3` failed once in a full run and passed alone.** *Found in testing* (#342's full run on the Mac's emulator at 532ecd21: 229 tests, this one failed). `performScrollTo()` found no merged node with the tag `Format to download` under `played:Me at the zoo`, though the unmerged tree had one. Run again alone with AboutTest at e7009c37 it passed (5 tests, 0 failed). The PR changes none of its code. Not fixed: a flake on a live YouTube page, logged so the next failure has a count.
+  - [ ] Android
+- [x] 2026-12-10: **Android still offered MP4, MKV, MP3 and AAC for a found video.** *Found by Herbert* (2026-12-10, fixed in #347): "The phone version of the extension still offers downloading video as mp4, mkv, mp3 and aac but that was faced out in later builds and no longer shows on the lastest version of the extension on PC". His request of 2026-12-06 was "Simplify the extension download as MP4 and MP3 only, keep quality selection and keep highest as default, MP3 should keep the quality of the original source"; the computer's pop-up followed it, while Android's helper and Found on this page kept MKV and AAC. Both now offer MP4 video or MP3 audio only, Quality kept with Highest first and chosen, MP3 never below its source (extension 1.58: `content.js`, `background.js`; `ui/FoundSheet.kt`); the MKV and AAC words left the language files. Tests: `tests/extension` (content and background), `BrowseTest`'s format cases. <!-- humanize: ok -->
+  - [x] Android
+- [ ] 2026-12-10: **The approved unpacking mockups list RAR among the formats unpacked, though RAR stays packed.** *Found by the Designer* (GD3 mockups, round 1). `design/android/mdm-features/settings-files.svg` says "Zip, 7z, rar and tar files" and `design/desktop/mdm-features/settings-downloads-unpack.svg` ".zip, .7z, .rar, .tar…"; SPECIFICATION.md §20 says `.rar` and `.part1.rar` aren't read. The GD3 mockups say "Zip, 7z and tar files". Fix the two lines (and the built Settings texts, if already built that way).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **The extension's sound hover text still says `.m4a`** (*found* 2026-12-10, fixing "aac files are being saved as m4a"). The popup's sound hover text (`extension.popup.soundTip`, `popup.js`) says ".m4a, or .mp3"; the app now saves that sound as `.aac`. Left out of this PR: `extension/` was W4's in the same round.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A Spanish picture at font scale 2 draws the core's texts in English.** *Found 2026-12-10 · Android (the Designer, judging B1's pictures).* ShotsTest's `es-downloads-large-light.png`, taken on the test Pixel 10, shows "Queue stopped, 1 waiting", "Waiting" and "Finished · 4.2 MB", while its `.controls.json`, written the same second, holds "Cola detenida · 1 en espera", "En espera" and "Terminada · 4,2 MB". Either the app draws a stale English frame or the capture races the language switch. Board piece AF2. <!-- humanize: ok -->
+  - [ ] Android
+- [ ] **The tab button reads 0 with only Downloads open.** *Found 2026-12-10 · Android (the Designer, judging B1's pictures).* Every Downloads picture shows "0" ("Tabs, 0 open"). `design/android/layout.md` (lines 49 and 143) says it reads 1 with nothing else open, and SPECIFICATION.md Part III says it counts the pages open. The two need to agree, and the app then built to match. Board piece AD1.
+  - [ ] Android
+- [ ] **Pictures taken on the Pixel can catch a real notification.** *Found 2026-12-10 · Android.* Two of B1's dark large-text pictures caught a messaging app's notification, showing a person's name, over the title row. They were deleted and never committed. `android/scripts/shots.sh` should turn Do Not Disturb on for the run and back off after. Board piece AF2.
   - [ ] Android

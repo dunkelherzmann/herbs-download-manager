@@ -282,13 +282,13 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
         assert!(Instant::now() < until, "the guarded stream never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }
-    // A whole MP4 file's sound (the format choice): downloaded, then saved as .m4a.
+    // A whole MP4 file's sound (the format choice): downloaded, then saved as .aac.
     let whole = hd_core::test_crate_dir().join("tests/media/progressive/h264-aac.mp4");
     s.put("/clip.mp4", MockFile::new(std::fs::read(whole).unwrap()));
     let sound = ask(json!({"command": "add", "urls": [s.url("/clip.mp4")], "name": "clip.mp4", "sound_only": true}));
     assert!(sound.ok, "{sound:?}");
     let until = Instant::now() + Duration::from_secs(30);
-    while !m.rows().iter().any(|r| r.name == "clip.m4a" && matches!(r.status, hd_core::manager::Status::Finished)) {
+    while !m.rows().iter().any(|r| r.name == "clip.aac" && matches!(r.status, hd_core::manager::Status::Finished)) {
         assert!(Instant::now() < until, "the whole file's sound never finished: {:?}", m.rows().iter().map(|r| (&r.name, &r.status)).collect::<Vec<_>>());
         std::thread::sleep(Duration::from_millis(50));
     }

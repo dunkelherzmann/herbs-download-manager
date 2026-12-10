@@ -177,8 +177,13 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
     let stop = control.begin();
     *progress.name.lock().unwrap() = Some(req.name.clone());
     if let Some(outcome) = transfer::stop_outcome(&stop) {
-        // A fed download stopped before it began tells the browser to stop sending.
-        super::feed::stop(&req.url);
+        if super::feed::is_feed_link(&req.url) {
+            // A fed download stopped before it began tells the browser to stop sending.
+            super::feed::stop(&req.url);
+        } else {
+            // The pieces an earlier run kept are still there, and still count: the list doesn't drop to 0 bytes.
+            progress.downloaded.store(count_parts(&parts_folder(&req.folder.join(&req.name))).1, Ordering::SeqCst);
+        }
         return outcome;
     }
     // A stream the browser fetches and hands over piece by piece (YouTube's).
@@ -872,8 +877,10 @@ fn join_parts(
     };
     let attempt = || -> Result<Written, JoinError> {
         let mut joiner = Joiner::new(&parts.join("spool"))?;
-        if sound_only {
+        if sound_only && super::join::wants_adts(dest) {
             joiner.sound_only();
+        } else if sound_only {
+            joiner.sound_in_mp4();
         }
         if mkv {
             joiner.mkv();
@@ -898,8 +905,8 @@ fn join_parts(
     };
     match attempt() {
         Ok(written) => {
-            // MP3 sound is saved as it came, under its own extension.
-            let named = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
+            // MP3 sound is saved as it came, under its own extension; AAC that ADTS can't hold stays in MP4.
+            let named = super::join::named_for(dest, &written);
             let dest = crate::transfer::free_for(named, dest);
             std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             Ok(dest)

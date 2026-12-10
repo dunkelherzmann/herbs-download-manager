@@ -3,6 +3,7 @@
 //! fragments are read the same way, so a separate sound track can join the video. Nothing is transcoded: every
 //! sample keeps its bytes, so the file has the quality the site sent.
 
+pub mod adts;
 pub mod bits;
 pub mod dash;
 pub mod hls;
@@ -33,7 +34,7 @@ pub struct StreamChoice {
     pub quality: Option<u32>,
     /// Sound languages in order of preference (`en`, `de`…); empty, or none of them there, is the stream's own.
     pub sound: Vec<String>,
-    /// Only the sound track is downloaded and saved as it is (`.m4a`, or `.mp3`): the picture is left out.
+    /// Only the sound track is downloaded and saved as it is (`.aac`, or `.mp3`): the picture is left out.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sound_only: bool,
     /// The sound is saved as MP3 (with `sound_only`): kept as it came when it is MP3, otherwise converted at the
@@ -92,12 +93,12 @@ pub fn pieces_in_section<T>(pieces: Vec<T>, duration: impl Fn(&T) -> f64, (from,
         .collect()
 }
 
-/// A stream's file name when only its sound is saved: `.mp4` becomes `.m4a` (an `.mp3` name stays).
+/// A stream's file name when only its sound is saved: `.mp4`, `.ts` or `.m4a` becomes `.aac` (an `.mp3` name stays).
 pub fn sound_only_name(name: &str) -> String {
     match name.rsplit_once('.') {
-        Some((stem, ext)) if ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("ts") => format!("{stem}.m4a"),
+        Some((stem, ext)) if ["mp4", "ts", "m4a"].iter().any(|e| ext.eq_ignore_ascii_case(e)) => format!("{stem}.aac"),
         Some(_) => name.to_string(),
-        None => format!("{name}.m4a"),
+        None => format!("{name}.aac"),
     }
 }
 
