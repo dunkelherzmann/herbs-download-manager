@@ -63,10 +63,10 @@ SW = SEG * len(PAGES) + 60
 SPEED_ROW = {"mac": "Dock:", "linux": "Status area:", "windows": "Notification area:"}
 SPEED_TIP = {
     "mac": "Show the download speed: while anything downloads, the Dock icon shows the total speed, as ↓ 2.1 MB/s",
-    "linux": "Show the download speed: while anything downloads, the status icon shows the total speed in place of "
-             "the app's picture, 2.1 over MB; its hover text gives it in full",
-    "windows": "Show the download speed: while anything downloads, the notification area icon shows the total "
-               "speed in place of the app's picture, 2.1 over MB; its hover text gives it in full",
+    "linux": "Show the download speed: while anything downloads, the total speed shows beside the status icon "
+             "(GNOME), or in place of its picture as 2.1, in MB/s (KDE); its hover text gives ↓ 2.1 MB/s in full",
+    "windows": "Show the download speed: while anything downloads, the notification area icon shows the total speed "
+               "in place of its picture as 2.1, in MB/s; its hover text gives ↓ 2.1 MB/s in full",
 }
 
 CATS = [("Music", "music", "~/Downloads/Music", "mp3 m4a aac flac wav ogg opus wma", ""),
@@ -402,19 +402,58 @@ def language_states(c):
 
 # ---------------------------------------------------------------- the speed without the window (P7)
 
-def speed_icon(p, x, y, s, c):
-    """The status or notification area icon while anything downloads: the speed's number over its unit, white on
-    the app icon's blue, as network-speed meters draw theirs. s is its size (16 at 1x)."""
-    p.r(x, y, s, s, "#2f6fd6", rx=s * 0.22)
-    p.t(x + s / 2, y + s * 0.5, "2.1", s * 0.5, "#ffffff", "middle", bold=True)
-    p.t(x + s / 2, y + s * 0.92, "MB", s * 0.38, "#ffffff", "middle", bold=True)
+# a 4×7 pixel font for the tray icon's number, made for 16 px: each digit 4 pixels wide, the dot 1, a pixel's gap
+PIX = {
+    "0": ["0110", "1001", "1011", "1101", "1001", "1001", "0110"],
+    "1": ["0010", "0110", "0010", "0010", "0010", "0010", "0111"],
+    "2": ["0110", "1001", "0001", "0010", "0100", "1000", "1111"],
+    "3": ["1110", "0001", "0001", "0110", "0001", "0001", "1110"],
+    "4": ["0010", "0110", "1010", "1010", "1111", "0010", "0010"],
+    "5": ["1111", "1000", "1110", "0001", "0001", "1001", "0110"],
+    "6": ["0110", "1000", "1000", "1110", "1001", "1001", "0110"],
+    "7": ["1111", "0001", "0010", "0010", "0100", "0100", "0100"],
+    "8": ["0110", "1001", "1001", "0110", "1001", "1001", "0110"],
+    "9": ["0110", "1001", "1001", "0111", "0001", "0001", "0110"],
+    ".": ["0", "0", "0", "0", "0", "0", "1"],
+}
+
+
+def speed_icon(p, x, y, s, c, text="2.1", zoom=1):
+    """The notification area icon (Windows) or status icon (KDE) while anything downloads: the speed's number
+    alone (MB/s; the unit is in the hover text), in the 4×7 pixel font, white on the app icon's blue. s is its size
+    in pixels (16, 20 or 24); zoom draws it bigger, pixel for pixel."""
+    u = zoom
+    p.r(x, y, s * u, s * u, "#2f6fd6", rx=s * u * 0.2)
+    w = sum(len(PIX[ch][0]) for ch in text) + len(text) - 1
+    px = x + (s - w) // 2 * u
+    py = y + (s - 7) // 2 * u
+    out = []
+    for ch in text:
+        g = PIX[ch]
+        for r_, row in enumerate(g):
+            for k, bit in enumerate(row):
+                if bit == "1":
+                    out.append(f'<rect x="{px + k * u:.1f}" y="{py + r_ * u:.1f}" width="{u}" height="{u}"/>')
+        px += (len(g[0]) + 1) * u
+    p.raw('<g fill="#ffffff" shape-rendering="crispEdges">' + "".join(out) + '</g>')
+
+
+def speed_samples(p, x, y, c):
+    """The icon at 4× and at its real sizes, 16, 20 and 24 pixels (Windows at 100, 125 and 150%)."""
+    speed_icon(p, x, y, 16, c, zoom=4)
+    p.t(x + 32, y + 80, "at 4×", 11, c["faint"], "middle")
+    sx = x + 84
+    for k, sz in enumerate((16, 20, 24)):
+        speed_icon(p, sx, y + 40 - sz, sz, c)
+        p.t(sx + sz / 2, y + 58, f"{sz} px", 10.5, c["faint"], "middle")
+        sx += sz + 22
 
 
 def speed_systems(c):
-    pw, ph = 420, 300
+    pw, ph = 420, 320
     p = Pic(3 * pw + 4 * 20, ph + 60, c)
     pad = 20
-    titles = [("macOS: the Dock icon", "mac"), ("Linux: the status area (GNOME)", "linux"),
+    titles = [("macOS: the Dock icon", "mac"), ("Linux: GNOME's top bar, KDE's panel", "linux"),
               ("Windows 11: the notification area", "windows")]
     for i, (t, sy) in enumerate(titles):
         x = pad + i * (pw + pad)
@@ -440,41 +479,46 @@ def speed_systems(c):
             p.t(x + 20, y + 172, "While anything downloads, the total speed sits on the", 12, c["dim"])
             p.t(x + 20, y + 190, "icon's lower edge; nothing shows when nothing does.", 12, c["dim"])
         elif sy == "linux":
-            by = y + 24
+            # GNOME: the symbolic (monochrome) status icon with the speed as its label
+            by = y + 20
             p.r(x + 20, by, pw - 40, 28, "#1b1b1b", rx=6)
-            p.t(x + pw / 2 - 70, by + 18.5, "Thu 10 Dec  09:41", 12, "#f2f2f2", "middle", bold=True)
-            gx = x + pw - 120
-            speed_icon(p, gx, by + 5, 18, c)
+            p.t(x + 120, by + 18.5, "Thu 10 Dec  09:41", 12, "#f2f2f2", "middle", bold=True)
+            gx = x + pw - 170
+            glyph(p, "down", gx, by + 14, "#f2f2f2", 0.8)
+            p.t(gx + 12, by + 18.5, "2.1 MB/s", 12, "#f2f2f2")
             for k, g in enumerate(("search", "gear")):
                 glyph(p, g, x + pw - 70 + k * 24, by + 14, "#f2f2f2", 0.75)
-            p.badge("P7", gx + 9, by - 4)
+            p.badge("P7", gx + 4, by - 4)
+            p.t(x + 20, by + 50, "GNOME: the symbolic status icon, the speed as its", 12, c["dim"])
+            p.t(x + 20, by + 68, "label (the AppIndicator extension shows it).", 12, c["dim"])
+            # KDE Plasma: its panel shows no label, so the icon carries the number, as on Windows
+            ky = by + 96
+            p.r(x + 20, ky, pw - 40, 30, "#2a2e32", rx=4)
+            for k in range(3):
+                glyph(p, ("search", "gear", "clock")[k], x + pw - 150 + k * 26, ky + 15, "#eff0f1", 0.7)
+            speed_icon(p, x + pw - 182, ky + 7, 16, c)
+            p.t(x + pw - 36, ky + 19.5, "09:41", 11.5, "#eff0f1", "end")
+            p.badge("P7", x + pw - 174, ky - 4)
+            p.t(x + 20, ky + 52, "KDE Plasma: no label there, so the icon carries the", 12, c["dim"])
+            p.t(x + 20, ky + 70, "number, as on Windows. Hover texts give it in full.", 12, c["dim"])
         else:
             by = y + ph - 48
             p.r(x + 1, by, pw - 2, 47, c["bar"], rx=0)
             p.l(x + 1, by, x + pw - 1, by, c["line"])
             ix = x + pw - 170
             glyph(p, "chevdown", ix, by + 24, c["dim"], 0.7)
-            speed_icon(p, ix + 16, by + 15, 18, c)
+            speed_icon(p, ix + 16, by + 16, 16, c)
             p.t(x + pw - 18, by + 21, "09:41", 11.5, None, "end")
             p.t(x + pw - 18, by + 36, "10/12/2026", 11.5, None, "end")
-            p.badge("P7", ix + 40, by + 8)
-        if sy != "mac":
-            # the icon at 4x, to read it
-            zx, zy = x + pw - 110, y + (70 if sy == "linux" else 26)
-            speed_icon(p, zx, zy, 64, c)
-            p.t(zx + 32, zy + 80, "the icon at 4×", 11, c["faint"], "middle")
-            tx0 = x + 20
-            ty0 = y + (78 if sy == "linux" else 34)
-            txt = (["In place of the app's picture,", "the speed over its unit (KB, MB),",
-                    "with no hover needed. The same", "icon on KDE Plasma's panel.", "Its hover text gives it in full."]
-                   if sy == "linux" else
-                   ["In place of the app's picture,", "the speed over its unit (KB, MB),",
-                    "as network-speed meters draw", "theirs; the same icon as on Linux.",
-                    "Its hover text gives it in full."])
-            for k, ln in enumerate(txt):
-                p.t(tx0, ty0 + 18 * k, ln, 12, c["dim"])
+            p.badge("P7", ix + 34, by + 8)
+            for k, ln in enumerate(["In place of the app's picture, the speed's number",
+                                    "alone, in MB/s, in a pixel font made for 16 px. The",
+                                    "hover text gives the unit and the rest: “Herb's",
+                                    "Download Manager · ↓ 2.1 MB/s · 2 downloading”."]):
+                p.t(x + 20, y + 30 + 18 * k, ln, 12, c["dim"])
+            speed_samples(p, x + 20, y + 108, c)
         # each system's Settings row (P6)
-        ry = y + (ph - 44 if sy != "windows" else 150)
+        ry = y + (ph - 44 if sy == "mac" else (ph - 40 if sy == "linux" else 232))
         p.t(x + 20 + tw(SPEED_ROW[sy], 12.5) * 1.06, ry + 12, SPEED_ROW[sy], 12.5, anchor="end")
         checkbox(p, x + 28 + tw(SPEED_ROW[sy], 12.5) * 1.06, ry + 1, True, "Show the download speed", size=12.5)
         p.t(x + 20, ry - 10, "Settings ▸ General:", 11.5, c["faint"])
@@ -487,7 +531,9 @@ def tip(p, x, y, s):
 
 # ---------------------------------------------------------------- the main window: categories in the sidebar
 
-C_ROWS = [r if r[0] != "report.pdf" else ("lecture-07.pdf", "week 7") + r[2:] for r in mdm.T_ROWS]
+C_ROWS = [("lecture-07.pdf", "week 7") + r[2:] if r[0] == "report.pdf" else
+          (("trip-videos.7z.001",) + r[1:] if r[0] == "holiday.part2.rar" else r) for r in mdm.T_ROWS]
+base.KIND_GLYPH["001"] = "zip"     # a split 7z's first part
 C_SIDE = [("All", "folder", 6, True), ("Music", "music", 0, False), ("Videos", "film", 1, False),
           ("Pictures", "photo", 0, False), ("Documents", "doc", 0, False), ("Programs", "app", 1, False),
           ("Archives", "zip", 3, False), ("Courses", "tag", 1, False), ("Other", "doc", 0, False),

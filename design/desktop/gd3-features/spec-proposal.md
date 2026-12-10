@@ -64,16 +64,19 @@ app's again.
 
 - **Mac:** on the Dock icon, a dark label across the icon's lower edge, "↓ 2.1 MB/s" (the Dock tile's own drawing,
   not the red badge, which means "look at me").
-- **Linux and Windows, the same drawing:** the status icon (Linux, a StatusNotifierItem, shown by GNOME's
-  AppIndicator extension and by KDE Plasma's panel) and the notification area icon (Windows) are drawn with the speed
-  in place of the app's picture: the number over its unit, "2.1" over "MB" ("840" over "KB"), white on the app
-  icon's blue, as network-speed meters draw their tray icons. The icon's hover text gives it in full: "Herb's
-  Download Manager · ↓ 2.1 MB/s · 2 downloading".
+- **Windows and KDE Plasma, the same drawing:** the notification area icon (Windows) and the status icon (Linux, a
+  StatusNotifierItem, on KDE's panel) are drawn with the speed in place of the app's picture: the number alone in
+  MB/s ("2.1"; one decimal under 10, whole from 10, "999" at most), white in a 4×7 pixel font made for 16 px, on the
+  app icon's blue, as network-speed meters draw their tray icons. At 20 and 24 px (125% and 150%) the same font is
+  centred in the larger icon. The unit and the rest are in the hover text: "Herb's Download Manager · ↓ 2.1 MB/s · 2
+  downloading".
+- **GNOME:** the top bar takes monochrome (symbolic) icons, so the status icon stays the app's symbolic one and the
+  speed is its label beside it, "2.1 MB/s" (the AppIndicator extension shows a StatusNotifierItem's label). The app
+  sets both the label and the drawn icon; GNOME shows the symbolic icon with the label, and KDE shows the drawn icon.
 
 Why the icon and not the taskbar button on Windows: the taskbar button is gone while the window is closed, and the
 notification area icon is where the app lives then, as the Dock icon is on the Mac. Windows can't show text beside a
-notification area icon, so the text goes into the icon. GNOME could show a label beside the icon, but KDE can't, so
-Linux draws the same icon as Windows, and the two stay 1:1.
+notification area icon, so the number goes into the icon.
 
 ## Part II §2.1 Sidebar filters (changed: the groups are categories)
 
