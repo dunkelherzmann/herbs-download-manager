@@ -141,8 +141,9 @@ impl State {
         Some(())
     }
 
-    /// Load selection for the given target.
-    pub fn load_selection(&mut self, ty: SelectionTarget) -> Result<()> {
+    /// Load selection for the given target: its text, or with `kind` the data of that kind (HDM: the HTML of a
+    /// copied part of a page and the address the browser stores with it), as UTF-8 or UTF-16 text.
+    pub fn load_selection(&mut self, ty: SelectionTarget, kind: Option<String>) -> Result<()> {
         let latest = self
             .latest_seat
             .as_ref()
@@ -161,13 +162,17 @@ impl State {
                     .and_then(|data| data.data().selection_offer())
                     .ok_or_else(|| Error::other("selection is empty"))?;
 
-                let mime_type =
-                    selection.with_mime_types(MimeType::find_allowed).ok_or_else(|| {
+                let mime_type = match &kind {
+                    Some(kind) if selection.with_mime_types(|offered| offered.iter().any(|m| m == kind)) => None,
+                    Some(_) => return Err(Error::new(ErrorKind::NotFound, "that kind is not offered")),
+                    None => Some(selection.with_mime_types(MimeType::find_allowed).ok_or_else(|| {
                         Error::new(ErrorKind::NotFound, "supported mime-type is not found")
-                    })?;
+                    })?),
+                };
+                let asked = kind.clone().unwrap_or_else(|| mime_type.map(|m| m.to_string()).unwrap_or_default());
 
                 (
-                    selection.receive(mime_type.to_string()).map_err(|err| match err {
+                    selection.receive(asked).map_err(|err| match err {
                         DataOfferError::InvalidReceive => Error::other("offer is not ready yet"),
                         DataOfferError::Io(err) => err,
                     })?,
@@ -186,7 +191,7 @@ impl State {
                         Error::new(ErrorKind::NotFound, "supported mime-type is not found")
                     })?;
 
-                (selection.receive(mime_type.to_string())?, mime_type)
+                (selection.receive(mime_type.to_string())?, Some(mime_type))
             },
         };
 
@@ -199,6 +204,10 @@ impl State {
             let file = unsafe { file.get_mut() };
             loop {
                 match file.read(&mut reader_buffer) {
+                    Ok(0) if mime_type.is_none() => {
+                        let _ = state.reply_tx.send(Ok(crate::mime::utf8_or_utf16(&content)));
+                        break PostAction::Remove;
+                    },
                     Ok(0) => {
                         let utf8 = String::from_utf8_lossy(&content);
                         let content = match utf8 {
@@ -213,10 +222,10 @@ impl State {
 
                         // Post-process the content according to mime type.
                         let content = match mime_type {
-                            MimeType::TextPlainUtf8 | MimeType::TextPlain => {
+                            Some(MimeType::TextPlainUtf8 | MimeType::TextPlain) => {
                                 normalize_to_lf(content)
                             },
-                            MimeType::Utf8String => content,
+                            _ => content,
                         };
 
                         let _ = state.reply_tx.send(Ok(content));
@@ -409,7 +418,11 @@ impl DataDeviceHandler for State {
         }
     }
 
-    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, x: f64, y: f64) {
+        if let Some(handler) = crate::drop_handler() {
+            handler.motion(x, y);
+        }
+    }
 
     fn drop_performed(&mut self, connection: &Connection, _: &QueueHandle<Self>, device: &WlDataDevice) {
         if let (Some(handler), Some(offer)) = (crate::drop_handler(), self.drag_offer(device)) {

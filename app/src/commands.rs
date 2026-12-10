@@ -356,4 +356,12 @@ impl Command {
         all.sort_by_key(|c| std::cmp::Reverse(weight(c)));
         all
     }
+
+    /// The main window's keys that work from the app's other windows too (§3: every shortcut works from any of its
+    /// windows). Close Window and Minimize act on the window in front; Quit's key each window answers itself; Delete,
+    /// F2 and Redo stay its fields' own (with Cut, Copy, Paste, Select All and Undo, which aren't in `with_keys`).
+    pub fn from_other_windows(system: System) -> Vec<Command> {
+        use Command::*;
+        Self::with_keys(system).into_iter().filter(|c| !matches!(c, DeleteSelected | Rename | Redo | Quit)).collect()
+    }
 }

@@ -10,6 +10,7 @@ use std::rc::Rc;
 use common::{Fake, noon, sample};
 use egui::{Theme, ViewportEvent, ViewportId, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use hd_core::manager::{Row, Status};
 use hdm_app::desktop::Desktop;
 use hdm_app::main_window::{Dialog, MainWindow};
@@ -245,6 +246,51 @@ fn links_dragged_from_a_browser_and_files_handed_to_the_app_open_add_links() {
     assert_eq!(h.state().0.window_titles(), vec!["Add 3 Links"]);
     assert!(drops::take().is_empty(), "each is taken once");
     manager.quit(std::time::Duration::from_secs(5));
+}
+
+#[test]
+fn links_dropped_on_an_unfinished_download_become_its_mirrors() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    use hdm_app::drops::{self, Handed};
+    let fake = Fake::with(sample());
+    let window = MainWindow::new(Box::new(fake.clone()), System::CURRENT).with_clipboard(|| None).with_clock(noon).with_desktop(Recorder::default());
+    let mut h = Harness::builder()
+        .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]))
+        .with_os(common::OS)
+        .with_step_dt(0.25)
+        .with_context_setup(|ctx| {
+            hdm_app::theme::install(ctx);
+            ctx.set_embed_viewports(true);
+        })
+        .build_eframe(|_| App(window));
+    h.run_steps(3);
+    let on = |h: &Harness<'_, App>, name: &str| {
+        let at = h.get_by_label_contains(&format!("{name}, ")).rect().center();
+        Some((at.x, at.y))
+    };
+    // On a paused download: its mirror, said in the footer; no Add Links.
+    drops::hand_at(Handed::Text("https://mirror.example.invalid/photos-2026.zip".into()), on(&h, "photos-2026.zip"));
+    h.run_steps(2);
+    assert_eq!(fake.calls().last().map(String::as_str), Some("add_mirrors 3 [\"https://mirror.example.invalid/photos-2026.zip\"]"));
+    assert_eq!(h.state().0.notice_text(), Some("Added as a mirror of “photos-2026.zip”"));
+    assert!(h.state().0.window_titles().is_empty());
+    // A file of links on a running one: both become mirrors.
+    let root = hd_core::scratch::Scratch::dir("hdm-desktop-mirror-drop");
+    let file = root.join("mirrors.txt");
+    std::fs::write(&file, "https://a.example.invalid/bunny.mp4\nhttps://b.example.invalid/bunny.mp4").unwrap();
+    drops::hand_at(Handed::Files(vec![file]), on(&h, "Big Buck Bunny.mp4"));
+    h.run_steps(2);
+    assert!(fake.calls().last().is_some_and(|c| c.starts_with("add_mirrors 2 [")), "{:?}", fake.calls());
+    assert_eq!(h.state().0.notice_text(), Some("Added 2 mirrors to “Big Buck Bunny.mp4”"));
+    // Words without links on a download: said as a mirror's; on a finished one, as any drop's (Add Links' way).
+    let before = fake.calls().len();
+    drops::hand_at(Handed::Text("just words".into()), on(&h, "setup-tools.dmg"));
+    h.run_steps(2);
+    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::main_window::MIRRORS_NONE));
+    drops::hand_at(Handed::Text("just words".into()), on(&h, "report.pdf"));
+    h.run_steps(2);
+    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if *heading == hdm_app::text::text("desktop.add.dropNoLinks")));
+    assert!(fake.calls()[before..].iter().all(|c| !c.starts_with("add_mirrors")), "{:?}", fake.calls());
 }
 
 #[test]

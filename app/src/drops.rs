@@ -15,26 +15,55 @@ pub enum Handed {
     Text(String),
 }
 
-static INBOX: Mutex<Vec<Handed>> = Mutex::new(Vec::new());
-static HOVERING: AtomicBool = AtomicBool::new(false);
+/// One drop, and where it landed on the main window (its system's points from the top left; `None` on another
+/// window or from outside one): links dropped on an unfinished download become its mirrors (§7.1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dropped {
+    pub what: Handed,
+    pub at: Option<(f32, f32)>,
+}
 
-/// A drop on the window: taken in its next frame.
+static INBOX: Mutex<Vec<Dropped>> = Mutex::new(Vec::new());
+static HOVERING: AtomicBool = AtomicBool::new(false);
+static POINT: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+
+/// A drop on the window, where the drag was last over the main window: taken in its next frame.
 pub fn hand(what: Handed) {
-    INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(what);
+    let at = POINT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    hand_at(what, at);
+}
+
+/// A drop at `at` on the main window (`None` elsewhere).
+pub fn hand_at(what: Handed, at: Option<(f32, f32)>) {
+    INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(Dropped { what, at });
     crate::desktop::wake_window();
+}
+
+/// Where the drag is over the main window, in its system's points from the top left; `None` over another window or
+/// once it left: the row under it is highlighted.
+pub fn set_point(at: Option<(f32, f32)>) {
+    let mut point = POINT.lock().unwrap_or_else(|e| e.into_inner());
+    if *point != at {
+        *point = at;
+        crate::desktop::wake_window();
+    }
+}
+
+pub fn point() -> Option<(f32, f32)> {
+    *POINT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Files handed to the app from outside the window (Open With, its icon, a second launch): the window comes back
 /// to show their links.
 pub fn hand_and_show(files: Vec<PathBuf>) {
     if !files.is_empty() {
-        INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(Handed::Files(files));
+        INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(Dropped { what: Handed::Files(files), at: None });
     }
     crate::desktop::ask(crate::desktop::Asked::Show);
 }
 
 /// What was handed since the last frame, once.
-pub fn take() -> Vec<Handed> {
+pub fn take() -> Vec<Dropped> {
     std::mem::take(&mut *INBOX.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
@@ -65,6 +94,7 @@ pub fn drag_ended() {
     let mut drag = DRAG.lock().unwrap_or_else(|e| e.into_inner());
     *drag += 1;
     set_hovering(false);
+    set_point(None);
 }
 
 /// Whether drag `n` holds links, once read; ignored when that drag is over.
@@ -77,15 +107,21 @@ pub fn hover_if_current(n: u64, on: bool) {
 
 /// The files a launch was handed: every argument after `--open` (Linux's Open With, `--open %F`), or all of them
 /// when the first isn't an option (Windows' Open With and a drop on the `.exe` or its shortcut give bare paths).
-/// Only files that exist count.
+/// Only files that exist count, each made whole against this launch's folder: a copy already running reads them
+/// against its own.
 pub fn file_args(args: &[String]) -> Vec<PathBuf> {
+    file_args_in(args, &std::env::current_dir().unwrap_or_default())
+}
+
+/// `file_args` for a launch started in `folder`.
+fn file_args_in(args: &[String], folder: &std::path::Path) -> Vec<PathBuf> {
     let rest = args.get(1..).unwrap_or_default();
     let given: &[String] = match rest.iter().position(|a| a == "--open") {
         Some(at) => &rest[at + 1..],
         None if rest.first().is_some_and(|a| !a.starts_with('-')) => rest,
         None => &[],
     };
-    given.iter().take_while(|a| !a.starts_with("--")).map(PathBuf::from).filter(|p| p.is_file()).collect()
+    given.iter().take_while(|a| !a.starts_with("--")).map(|a| folder.join(a)).filter(|p| p.is_file()).collect()
 }
 
 #[cfg(test)]
@@ -122,6 +158,16 @@ mod tests {
         assert!(file_args(&args(&[])).is_empty());
         assert!(file_args(&args(&["--add", "https://example.com/x.zip"])).is_empty(), "options and their values aren't files");
         assert!(file_args(&args(&["--features", &sa, "/tmp/out"])).is_empty(), "the feature tests' script isn't handed");
-        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_relative_path_is_handed_on_whole() {
+        let dir = hd_core::scratch::Scratch::dir("hdm-file-args-relative");
+        std::fs::write(dir.join("links.txt"), "https://example.com/a.zip").unwrap();
+        let args: Vec<String> = ["hdm", "links.txt"].map(String::from).to_vec();
+        let got = file_args_in(&args, &dir);
+        assert_eq!(got, [dir.join("links.txt")], "typed in a terminal in the file's folder");
+        assert!(got[0].is_absolute(), "the copy already running reads it against its own folder");
+        assert!(file_args_in(&args, &std::env::temp_dir().join("hdm-no-such-folder")).is_empty(), "not there from this folder");
     }
 }

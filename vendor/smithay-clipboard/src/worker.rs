@@ -36,6 +36,8 @@ pub enum Command {
     Load,
     /// Load primary selection.
     LoadPrimary,
+    /// Load the clipboard's data of one kind (HDM).
+    LoadKind(String),
     /// Shutdown the worker.
     Exit,
 }
@@ -71,17 +73,22 @@ fn worker_impl(
                         state.store_selection(SelectionTarget::Clipboard, contents);
                     },
                     Command::Load if state.data_device_manager_state.is_some() => {
-                        if let Err(err) = state.load_selection(SelectionTarget::Clipboard) {
+                        if let Err(err) = state.load_selection(SelectionTarget::Clipboard, None) {
                             let _ = state.reply_tx.send(Err(err));
                         }
                     },
                     Command::LoadPrimary if state.data_device_manager_state.is_some() => {
-                        if let Err(err) = state.load_selection(SelectionTarget::Primary) {
+                        if let Err(err) = state.load_selection(SelectionTarget::Primary, None) {
+                            let _ = state.reply_tx.send(Err(err));
+                        }
+                    },
+                    Command::LoadKind(kind) if state.data_device_manager_state.is_some() => {
+                        if let Err(err) = state.load_selection(SelectionTarget::Clipboard, Some(kind)) {
                             let _ = state.reply_tx.send(Err(err));
                         }
                     },
                     Command::Exit => state.exit = true,
-                    Command::Load | Command::LoadPrimary => {
+                    Command::Load | Command::LoadPrimary | Command::LoadKind(_) => {
                         let _ = state
                             .reply_tx
                             .send(Err(Error::other("requested selection is not supported")));
