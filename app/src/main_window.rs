@@ -2059,7 +2059,7 @@ fn beep() {
     let _ = std::process::Command::new("/usr/bin/osascript").args(["-e", "beep"]).spawn();
     // MB_OK: the "Default Beep" sound of Windows' sound settings.
     #[cfg(windows)]
-    let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(windows::Win32::UI::WindowsAndMessaging::MB_OK) };
+    let _ = unsafe { ::windows::Win32::System::Diagnostics::Debug::MessageBeep(::windows::Win32::UI::WindowsAndMessaging::MB_OK) };
     #[cfg(all(unix, not(target_os = "macos")))]
     std::thread::spawn(|| {
         if !wayland_bell::ring() {
