@@ -105,6 +105,10 @@ pub const MOVE_TO: &str = "Move To…";
 pub const MOVE_TO_HOVER: &str = "Move the finished file to another folder";
 pub const NOTE: &str = "Description…";
 pub const NOTE_HOVER: &str = "Description: your own words on this download, shown in the Description column and found by the search";
+pub const STOP_SHARING: &str = "Stop Sharing";
+pub const STOP_SHARING_HOVER: &str = "Stop Sharing: stop sending this file to others; it reads Finished · shared {ratio}×";
+/// A torrent row's Status hover: its status, then the core's one-line account of the transfer.
+pub const TORRENT_STATUS_HOVER: &str = "{status}: {line}";
 pub const DELETE_SELECTED: &str = "Selected";
 pub const DELETE_FINISHED: &str = "All Finished";
 pub const DELETE_FINISHED_HOVER: &str = "Remove every finished download from the list, after asking";

@@ -81,7 +81,7 @@ impl Column {
         match self {
             Column::Name => 220.0,
             Column::Note => 92.0,
-            Column::Status => 124.0,
+            Column::Status => 196.0,
             Column::Size => 116.0,
             Column::Speed => 68.0,
             Column::TimeLeft => 64.0,

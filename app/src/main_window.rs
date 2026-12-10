@@ -1081,7 +1081,8 @@ impl MainWindow {
                                     return;
                                 }
                                 if *c == Column::Name {
-                                    name_cell(ui, r, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
+                                    let many_files = window.engine.torrent(r.id).is_some_and(|t| t.files.len() > 1);
+                                    name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
                                     return;
                                 }
                                 let text = list::cell_text(*c, r, now, home.as_deref());
@@ -1099,7 +1100,13 @@ impl MainWindow {
                                     let failed = *c == Column::Status && matches!(r.status, Status::Failed(_));
                                     label.on_hover_ui(|ui| {
                                         let retry = if failed { window.engine.retry_hover(r.id) } else { None };
-                                        ui.label(retry.as_deref().unwrap_or(&text));
+                                        // A torrent's status then its transfer line (P18).
+                                        let torrent = (*c == Column::Status).then(|| window.engine.torrent(r.id)).flatten().filter(|t| !t.line.is_empty());
+                                        match (retry, torrent) {
+                                            (Some(retry), _) => ui.label(retry),
+                                            (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER, &[("status", &text), ("line", &t.line)])),
+                                            (None, None) => ui.label(&text),
+                                        };
                                     });
                                 }
                             });
@@ -1115,7 +1122,7 @@ impl MainWindow {
                         if response.secondary_clicked() {
                             right_clicked = Some(r.id);
                         }
-                        response.context_menu(|ui| context_menu(ui, f, system, command));
+                        response.context_menu(|ui| context_menu(ui, f, system, window.engine.as_ref(), command));
                     });
                 });
             // Rows as the list shows them: inside its columns and below its titles.
@@ -1998,6 +2005,11 @@ impl MainWindow {
             Rename => self.open_window(Window::Rename),
             MoveTo => self.open_window(Window::MoveTo),
             Note => self.open_window(Window::Note),
+            StopSharing => {
+                if let (1, Some(r)) = (selected.len(), selected.first()) {
+                    self.engine.stop_sharing(r.id);
+                }
+            }
             DeleteSelected => self.ask_delete(selected.to_vec(), false),
             DeleteFinished => self.ask_delete(self.rows.iter().filter(|r| r.status == Status::Finished).cloned().collect(), false),
             DeleteUnfinished => self.ask_delete(self.rows.iter().filter(|r| r.status != Status::Finished).cloned().collect(), false),
@@ -2344,7 +2356,7 @@ fn drop_place(titles: &[(Column, egui::Rect)], x: f32) -> (f32, Option<Column>) 
 
 /// The context menu of the selected downloads (§4.1, as the Mac builds it): Rename and Move To only for one finished
 /// download, Note for one, Connections only while none is finished; the rest dimmed when they don't apply.
-fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>) {
+fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command: &mut Option<Command>) {
     menu_style(ui);
     ui.set_min_width(220.0);
     let rows = f.selected;
@@ -2379,6 +2391,13 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>
     item(ui, Command::MoveTo, command);
     item(ui, Command::Note, command);
     ui.separator();
+    // Only on a sharing torrent (P19); its hover names the ratio the row will read.
+    if let [r] = rows
+        && let Some(ratio) = engine.torrent(r.id).filter(|t| t.sharing).map(|t| t.ratio)
+    {
+        let hover = fill(t::STOP_SHARING_HOVER, &[("ratio", &format!("{ratio:.1}"))]);
+        menu_item_hover(ui, Command::StopSharing, f, s, None, Some(hover), command);
+    }
     item(ui, Command::Resume, command);
     item(ui, Command::Pause, command);
     item(ui, Command::Restart, command);
@@ -2439,10 +2458,12 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
 }
 
 /// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in.
-fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
+fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
     let rect = ui.available_rect_before_wrap();
     let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
-    icons::paint(ui.painter(), icon_rect, 15.0, Icon::of_kind(r.kind), palette.secondary);
+    // A torrent of several files is a folder (P18).
+    let icon = if many_files { Icon::Folder } else { Icon::of_kind(r.kind) };
+    icons::paint(ui.painter(), icon_rect, 15.0, icon, palette.secondary);
     let name = |ui: &mut Ui| {
         let label = ui.add(egui::Label::new(&r.name).truncate());
         label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL, &[("name", &r.name), ("status", &r.status_text)])));

@@ -1082,3 +1082,78 @@ fn check_for_updates_in_help_asks_at_once() {
     h.run_steps(3);
     assert!(h.state().update_window_open(), "the check shows its window");
 }
+
+/// A downloading torrent of three files (id 20) and a sharing one of one file (id 21) beside the sample's rows.
+fn torrent_fake() -> Fake {
+    use hd_core::manager::{TorrentFile, TorrentView};
+    let view = |names: &[&str], sharing: bool, ratio: f64, line: &str| TorrentView {
+        hash: "0123456789abcdef0123456789abcdef01234567".into(),
+        files: names.iter().enumerate().map(|(i, n)| TorrentFile { index: i, path: n.to_string(), size: 1_000_000_000, have: 0, chosen: true }).collect(),
+        pieces_have: 0,
+        pieces: 100,
+        uploaded: 0,
+        ratio,
+        line: line.into(),
+        peers: Vec::new(),
+        trackers: Vec::new(),
+        sharing,
+    };
+    let mut blender = common::row(20, "Blender Open Movies", Status::Downloading);
+    blender.status_text = "Downloading 38%".into();
+    blender.fraction = Some(0.38);
+    blender.connections_text = "14 peers".into();
+    let mut sintel = common::row(21, "Sintel.mkv", Status::Finished);
+    sintel.status_text = "Sharing · ↑ 180 KB/s".into();
+    sintel.connections_text = "14 peers (3 sending)".into();
+    let mut rows = sample();
+    rows.extend([blender, sintel]);
+    let fake = Fake::with(rows);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.torrents.insert(20, view(&["a.mkv", "b.mkv", "c.mkv"], false, 0.0, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"));
+        s.torrents.insert(21, view(&["Sintel.mkv"], true, 0.44, "↑ 180 KB/s · 14 peers (3 sending)"));
+    }
+    fake
+}
+
+#[test]
+fn stop_sharing_is_in_the_menu_of_a_sharing_torrent_only_and_stops_it() {
+    let fake = torrent_fake();
+    let mut h = harness(&fake, Theme::Light);
+    for plain in ["report.pdf", "Blender Open Movies"] {
+        row_named!(h, plain).click_secondary();
+        h.run_steps(4);
+        assert!(h.query_by_label_contains(t::STOP_SHARING).is_none(), "{plain} isn't sharing");
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+    }
+    row_named!(h, "Sintel.mkv").click_secondary();
+    h.run_steps(4);
+    h.get_by_label(t::STOP_SHARING).hover();
+    h.run_steps(4);
+    h.get_by_label(&t::STOP_SHARING_HOVER.replace("{ratio}", "0.4"));
+    h.get_by_label(t::STOP_SHARING).click();
+    h.run_steps(3);
+    assert!(fake.calls().contains(&"stop_sharing 21".to_string()), "{:?}", fake.calls());
+}
+
+#[test]
+fn a_torrents_status_hover_joins_its_status_and_its_line() {
+    let mut h = harness(&torrent_fake(), Theme::Light);
+    h.get_by_label("Downloading 38%").hover();
+    h.run_steps(4);
+    h.get_by_label("Downloading 38%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)");
+}
+
+#[test]
+fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = harness(&torrent_fake(), theme);
+        row_named!(h, "Sintel.mkv").click_secondary();
+        h.run_steps(4);
+        h.get_by_label(t::STOP_SHARING).hover();
+        h.run_steps(4);
+        picture(&mut h, &format!("main_window/torrent_rows_menu_{}_{suffix}", common::SYSTEM), &mut results);
+    }
+}
