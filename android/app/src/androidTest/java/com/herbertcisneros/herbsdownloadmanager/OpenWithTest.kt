@@ -36,7 +36,10 @@ class OpenWithTest : Base() {
 
     /** Android lists the app in Open with for each kind (the manifest's filters), and never as the only choice. */
     @Test fun androidListsTheAppForWebLinksMagnetLinksAndTorrentFiles() {
-        fun listed(intent: Intent) = ctx.packageManager.queryIntentActivities(intent, 0).any { it.activityInfo.packageName == ctx.packageName }
+        // MATCH_ALL: for a web link Android otherwise answers with the default browser alone, as a tap does; Open with
+        // lists every app that takes it.
+        fun listed(intent: Intent) = ctx.packageManager.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_ALL)
+            .any { it.activityInfo.packageName == ctx.packageName }
         assertTrue("https", listed(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/file.zip")).addCategory(Intent.CATEGORY_BROWSABLE)))
         assertTrue("http", listed(Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)))
         assertTrue("magnet", listed(Intent(Intent.ACTION_VIEW, Uri.parse(magnet)).addCategory(Intent.CATEGORY_BROWSABLE)))
