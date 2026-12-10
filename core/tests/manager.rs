@@ -585,7 +585,7 @@ fn the_same_link_in_another_format_is_a_download_of_its_own() {
     }
     let names: Vec<String> = m.rows().into_iter().map(|r| r.name).collect();
     assert_eq!(names.len(), 4, "{names:?}");
-    assert!(["v.mp4", "v.mkv", "v.m4a", "v.mp3"].iter().all(|n| names.iter().any(|x| x == n)), "{names:?}");
+    assert!(["v.mp4", "v.mkv", "v.aac", "v.mp3"].iter().all(|n| names.iter().any(|x| x == n)), "{names:?}");
     // The same format again is still the same file: a mirror of it.
     assert_eq!(m.add_or_mirror(stream(None)), Added::MirrorOf(mp4));
     assert_eq!(m.add_or_mirror(stream(format(true, false, false))), Added::MirrorOf(mkv.id()));
@@ -787,7 +787,7 @@ fn an_add_session_asks_about_the_name_a_stream_is_saved_under() {
     let part = StreamChoice { mkv: true, section: Some((0, 60)), ..Default::default() };
     for (i, (choice, saved, kept)) in [
         (mkv, "Rain.mkv", "Rain 2.mkv"),
-        (sound, "Rain.m4a", "Rain 2.m4a"),
+        (sound, "Rain.aac", "Rain 2.aac"),
         (mp3, "Rain.mp3", "Rain 2.mp3"),
         (part, "Rain (0m00s\u{2013}1m00s).mkv", "Rain (0m00s\u{2013}1m00s) 2.mkv"),
     ]

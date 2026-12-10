@@ -142,16 +142,17 @@ fn a_whole_mp4_file_chosen_as_mkv_or_its_sound_is_saved_so_once_downloaded() {
     assert_eq!(row.downloaded, std::fs::metadata(files.join("Rain.mkv")).unwrap().len(), "the saved file's own size");
     assert!(!files.join("Rain.mp4").exists(), "the MP4 it came as is gone");
 
-    // Its sound: AAC as .m4a, MP3 as .mp3.
+    // Its sound: AAC as .aac (ADTS), MP3 as .mp3.
     let row = add("/progressive/h264-aac.mp4", "Talk.mp4", sound.clone());
-    assert_eq!(row.name, "Talk.m4a");
-    assert_eq!(std::fs::read(files.join("Talk.m4a")).unwrap(), directly("h264-aac.mp4", false, "talk.m4a"));
+    assert_eq!(row.name, "Talk.aac");
+    assert_eq!(std::fs::read(files.join("Talk.aac")).unwrap(), directly("h264-aac.mp4", false, "talk.aac"));
+    assert_eq!(&std::fs::read(files.join("Talk.aac")).unwrap()[..2], [0xFF, 0xF1], "ADTS");
     let row = add("/progressive/h264-mp3.mp4", "Song.mp4", sound);
     assert_eq!(row.name, "Song.mp3");
     assert_eq!(std::fs::read(files.join("Song.mp3")).unwrap(), directly("h264-mp3.mp4", false, "song.mp3"));
-    assert!(!files.join("Song.mp4").exists() && !files.join("Song.m4a").exists());
+    assert!(["Song.mp4", "Song.m4a", "Song.aac"].iter().all(|n| !files.join(n).exists()));
 
-    // MP3 chosen (§15): AAC sound taken out, then converted; MP3 sound kept as it came. The MP4 and .m4a go.
+    // MP3 chosen (§15): AAC sound taken out (in MP4), then converted; MP3 sound kept as it came. The MP4 and .m4a go.
     let mp3 = hd_core::media::StreamChoice { mp3: true, ..Default::default() };
     let row = add("/progressive/h264-aac.mp4", "Speech.mp4", mp3.clone());
     assert_eq!(row.name, "Speech.mp3");
@@ -395,13 +396,13 @@ fn sound_only_downloads_just_the_sound_track() {
     let m = Manager::open(&dir).unwrap();
     let sound_only = Some(hd_core::media::StreamChoice { sound_only: true, ..Default::default() });
 
-    // A separate sound track: only its pieces, saved as .m4a under the stream's name.
+    // A separate sound track: only its pieces, saved as .aac under the stream's name.
     let id = m.add(NewDownload { url: s.url("/split/master.m3u8"), folder: dir.join("files"), connections: 4, start: true,
                                  choice: sound_only.clone(), ..NewDownload::default() });
     wait_for(&m, id, "finished", |s| *s == Status::Finished);
     let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
-    assert_eq!(row.name, "split.m4a");
-    assert_eq!(std::fs::read(dir.join("files/split.m4a")).unwrap(), sound_directly("split", "1_", &dir));
+    assert_eq!(row.name, "split.aac");
+    assert_eq!(std::fs::read(dir.join("files/split.aac")).unwrap(), sound_directly("split", "1_", &dir));
 
     // MP3 sound in the video's own pieces: its frames as an .mp3 file, whatever name it was added under.
     let id = m.add(NewDownload { url: s.url("/mp3-ts/index.m3u8"), folder: dir.join("files"), name: Some("song.mp4".into()),
@@ -411,7 +412,7 @@ fn sound_only_downloads_just_the_sound_track() {
     assert_eq!(row.path.as_deref(), Some(dir.join("files/song.mp3").as_path()));
     assert_eq!(row.name, "song.mp3");
     assert_eq!(std::fs::read(dir.join("files/song.mp3")).unwrap(), sound_directly("mp3-ts", "", &dir));
-    assert!(!dir.join("files/song.m4a").exists());
+    assert!(!dir.join("files/song.m4a").exists() && !dir.join("files/song.aac").exists());
     assert!(m.quit(Duration::from_secs(5)));
 }
 
