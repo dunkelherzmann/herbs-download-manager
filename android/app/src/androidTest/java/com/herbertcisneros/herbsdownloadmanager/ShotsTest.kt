@@ -1444,7 +1444,17 @@ class ShotsTest : Base() {
             rule.onNodeWithText("Clear browsing data…").performScrollTo().performClick()
             waitFor("Clear browsing data?")
             waitFor("Frees ")
-            waitFor("German, ")
+            runCatching { waitFor("German, ") }.onFailure {
+                // What Gecko says of each language model (the dialog lists those downloaded, with a size).
+                var states: String? = null
+                rule.runOnUiThread {
+                    org.mozilla.geckoview.TranslationsController.RuntimeTranslation.listModelDownloadStates().accept(
+                        { l -> states = l.orEmpty().joinToString { m -> "${m.language?.code}:${m.isDownloaded}:${m.size}" } },
+                        { e -> states = "error $e" })
+                }
+                runCatching { waitUntil(15) { states != null } }
+                throw AssertionError("no kept German; Gecko's models: $states", it)
+            }
             shot(name)
             rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
             waitGone("Clear browsing data?")
