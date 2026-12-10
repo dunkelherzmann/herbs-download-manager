@@ -56,3 +56,16 @@ impl std::fmt::Display for MimeType {
 pub fn normalize_to_lf(text: String) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
+
+/// Data of a kind asked for by name, as text (HDM): UTF-16 (little-endian, maybe after its mark, as Firefox writes
+/// `text/x-moz-url-priv` and some HTML) when its second byte is zero, else UTF-8; a closing zero is dropped.
+pub fn utf8_or_utf16(bytes: &[u8]) -> String {
+    let bytes = bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes);
+    let text = if bytes.len() >= 2 && bytes[1] == 0 {
+        let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    text.trim_end_matches('\0').to_string()
+}

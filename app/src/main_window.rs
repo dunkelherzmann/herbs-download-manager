@@ -108,6 +108,12 @@ pub struct MainWindow {
     refreshed: Option<Instant>,
     pub layout: Layout,
     selection: Selection,
+    /// Where each shown row was drawn last frame: a drop on an unfinished one adds mirrors (§7.1).
+    row_rects: Vec<(u64, egui::Rect)>,
+    /// Where the Name column ends: a row a drag is over says what a drop does right of it.
+    name_right: Option<f32>,
+    /// The row files are dragged over, from the last frame: its cells right of Name give way to "Drop to add as mirrors".
+    mirror_row: Option<u64>,
     /// The find bar's text, while it is open.
     search: Option<String>,
     focus_search: bool,
@@ -139,6 +145,8 @@ pub struct MainWindow {
     pasted: Option<String>,
     /// Reads the clipboard's text (the tests give their own).
     clipboard: Box<dyn Fn() -> Option<String>>,
+    /// Reads a copied part of a web page beside it: its HTML and the page's address (§5.2).
+    clipboard_page: Box<dyn Fn() -> Option<crate::drop_target::CopiedPage>>,
     /// Monitor the clipboard (S16): the thread reading it while the setting is on, and how it reads (text and HTML).
     watch: Option<crate::work::ClipboardWatch>,
     watch_read: std::sync::Arc<dyn Fn() -> Option<crate::work::Copied> + Send + Sync>,
@@ -176,6 +184,9 @@ impl MainWindow {
             refreshed: None,
             layout: Layout::default(),
             selection: Selection::default(),
+            row_rects: Vec::new(),
+            name_right: None,
+            mirror_row: None,
             search: None,
             focus_search: false,
             typing: false,
@@ -194,6 +205,7 @@ impl MainWindow {
             adds: Default::default(),
             pasted: None,
             clipboard: Box::new(clipboard_text),
+            clipboard_page: Box::new(clipboard_page),
             watch: None,
             watch_read: std::sync::Arc::new(clipboard_text_and_html),
             features: None,
@@ -220,9 +232,16 @@ impl MainWindow {
         self.queued = Some(c);
     }
 
-    /// Where the clipboard's text comes from (the tests fix it).
+    /// Where the clipboard's text comes from (the tests fix it), with no copied page beside it.
     pub fn with_clipboard(mut self, read: impl Fn() -> Option<String> + 'static) -> MainWindow {
         self.clipboard = Box::new(read);
+        self.clipboard_page = Box::new(|| None);
+        self
+    }
+
+    /// Where a copied page's HTML and address come from (the tests fix it); after `with_clipboard`.
+    pub fn with_clipboard_page(mut self, read: impl Fn() -> Option<crate::drop_target::CopiedPage> + 'static) -> MainWindow {
+        self.clipboard_page = Box::new(read);
         self
     }
 
@@ -376,11 +395,9 @@ impl MainWindow {
         self.feature_steps(ctx);
         self.step_adds();
         crate::drop_target::cover_windows();
-        for handed in crate::drops::take() {
-            match handed {
-                crate::drops::Handed::Files(paths) => self.drop_files(&paths),
-                crate::drops::Handed::Text(text) => self.drop_text(&text),
-            }
+        let zoom = ctx.zoom_factor();
+        for dropped in crate::drops::take() {
+            self.drop_at(dropped.what, dropped.at.map(|(x, y)| egui::pos2(x / zoom, y / zoom)));
         }
         self.watch_clipboard(ctx);
         let ctx = ctx.clone();
@@ -542,15 +559,74 @@ impl MainWindow {
     /// egui sees only files, and on Wayland nothing: links and text from a browser come through each system's own
     /// code (`drop_target`), taken in `logic`.
     fn drops(&mut self, ui: &mut Ui) {
-        let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
-        let hovering = hovering || crate::drops::hovering();
-        if hovering {
-            drop_overlay(ui, &self.drop_words());
+        let (files_over, dropped, pointer) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone(), i.pointer.hover_pos()));
+        // egui's own file drags (X11) say where they are through the pointer; the systems' drop targets, through `drops`.
+        let zoom = ui.ctx().zoom_factor();
+        let at = if files_over || !dropped.is_empty() { pointer } else { crate::drops::point().map(|(x, y)| egui::pos2(x / zoom, y / zoom)) };
+        if files_over || crate::drops::hovering() {
+            match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id).copied()) {
+                Some((id, rect)) => {
+                    mirror_highlight(ui, rect, self.name_right, t::DROP_AS_MIRRORS);
+                    if self.mirror_row != Some(id) {
+                        self.mirror_row = Some(id);
+                        ui.ctx().request_repaint();
+                    }
+                }
+                None => {
+                    self.mirror_row = None;
+                    drop_overlay(ui, &self.drop_words());
+                }
+            }
+        } else if self.mirror_row.take().is_some() {
+            ui.ctx().request_repaint();
         }
         let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         if !paths.is_empty() {
-            self.drop_files(&paths);
+            self.drop_at(crate::drops::Handed::Files(paths), at);
         }
+    }
+
+    /// The unfinished download whose row is at `at`: its id and name.
+    fn drop_row(&self, at: egui::Pos2) -> Option<(u64, String)> {
+        let (id, _) = self.row_rects.iter().find(|(_, rect)| rect.contains(at))?;
+        let r = self.rows.iter().find(|r| r.id == *id)?;
+        (!matches!(r.status, Status::Finished | Status::Finishing)).then(|| (r.id, r.name.clone()))
+    }
+
+    /// A drop at `at` on this window (`None` elsewhere): on an unfinished download its links become that download's
+    /// mirrors; anywhere else they open Add Links (§5.4, §7.1).
+    pub fn drop_at(&mut self, what: crate::drops::Handed, at: Option<egui::Pos2>) {
+        use crate::drops::Handed;
+        let Some((id, name)) = at.and_then(|p| self.drop_row(p)) else {
+            return match what {
+                Handed::Files(paths) => self.drop_files(&paths),
+                Handed::Text(text) => self.drop_text(&text),
+            };
+        };
+        let text = match what {
+            Handed::Files(paths) => paths.iter().filter_map(|p| hd_core::links::text_of_file(p)).collect::<Vec<_>>().join("\n"),
+            Handed::Text(text) => text,
+        };
+        let links = hd_core::links::find(&text);
+        if links.is_empty() {
+            self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
+        } else {
+            let one = fill(&crate::text::text("model.addedAsMirror"), &[("name", &name)]);
+            self.mirrors_added(id, &name, &links, &one);
+        }
+    }
+
+    /// Adds `links` as mirrors of download `id` and says so in the footer; `one` when a single one was added.
+    fn mirrors_added(&mut self, id: u64, name: &str, links: &[String], one: &str) {
+        let added = self.engine.add_mirrors(id, links);
+        let n = added.to_string();
+        let text = match (added, links.len()) {
+            (0, 1) => fill(t::MIRRORS_ALREADY_ONE, &[("name", name)]),
+            (0, _) => fill(t::MIRRORS_ALREADY, &[("name", name)]),
+            (1, _) => one.to_string(),
+            _ => fill(t::MIRRORS_ADDED, &[("n", &n), ("name", name)]),
+        };
+        self.notice = Some(Notice { text, at: Instant::now(), undo: false });
     }
 
     /// What the drop overlay says: with Add Links open, what is dropped joins its list (§5.3).
@@ -685,6 +761,7 @@ impl MainWindow {
             ui.visuals_mut().selection.bg_fill = pressed;
             ui.visuals_mut().selection.stroke = ui.visuals().widgets.inactive.fg_stroke;
             egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+            let _wrap = WrapHovers::on();
             menu_style(ui);
             ui.set_min_width(240.0);
             let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
@@ -922,6 +999,8 @@ impl MainWindow {
         let mut titles: Vec<(Column, egui::Rect)> = Vec::new();
         let mut dragging = self.column_drag;
         let mut moved: Option<(Column, Option<Column>)> = None;
+        let mut row_rects: Vec<(u64, egui::Rect)> = Vec::new();
+        let mut name_right = None;
         let selection = &self.selection;
         let layout = &self.layout;
         let window = &*self;
@@ -985,8 +1064,12 @@ impl MainWindow {
                     body.rows(ROW_HEIGHT, shown.len(), |mut row| {
                         let r = &shown[row.index()];
                         row.set_selected(selection.contains(r.id));
-                        for c in &columns {
+                        let name_at = columns.iter().position(|c| *c == Column::Name);
+                        for (i, c) in columns.iter().enumerate() {
                             row.col(|ui| {
+                                if window.mirror_row == Some(r.id) && name_at.is_some_and(|n| i > n) {
+                                    return;
+                                }
                                 if *c == Column::Name {
                                     name_cell(ui, r, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
                                     return;
@@ -1012,6 +1095,7 @@ impl MainWindow {
                             });
                         }
                         let response = row.response();
+                        row_rects.push((r.id, response.rect));
                         if response.clicked() {
                             clicked = Some((r.id, false));
                         }
@@ -1024,6 +1108,16 @@ impl MainWindow {
                         response.context_menu(|ui| context_menu(ui, f, system, command));
                     });
                 });
+            // Rows as the list shows them: inside its columns and below its titles.
+            // A row cut off at the bottom ends where the list does, not over the footer.
+            let list_bottom = ui.clip_rect().bottom();
+            for (_, r) in &mut row_rects {
+                r.max.x = r.max.x.min(header_band.right());
+                r.min.y = r.min.y.max(header_band.bottom());
+                r.max.y = r.max.y.min(list_bottom);
+            }
+            row_rects.retain(|(_, r)| r.height() > 0.0);
+            name_right = titles.iter().find(|(c, _)| *c == Column::Name).map(|(_, r)| r.right());
             // A dragged title: an accent line where it would go, and the move when it's let go.
             if let Some(moving) = dragging {
                 let pointer = ui.ctx().pointer_interact_pos();
@@ -1057,6 +1151,8 @@ impl MainWindow {
             }
         });
         self.column_drag = dragging;
+        self.row_rects = row_rects;
+        self.name_right = name_right;
         if let Some((c, before)) = moved {
             self.layout.move_column(c, before);
         }
@@ -1314,15 +1410,7 @@ impl MainWindow {
                 if links.is_empty() {
                     self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
                 } else {
-                    let added = self.engine.add_mirrors(id, &links);
-                    let n = added.to_string();
-                    let text = match (added, links.len()) {
-                        (0, 1) => fill(t::MIRRORS_ALREADY_ONE, &[("name", &name)]),
-                        (0, _) => fill(t::MIRRORS_ALREADY, &[("name", &name)]),
-                        (1, _) => fill(t::MIRRORS_ADDED_ONE, &[("name", &name)]),
-                        _ => fill(t::MIRRORS_ADDED, &[("n", &n), ("name", &name)]),
-                    };
-                    self.notice = Some(Notice { text, at: Instant::now(), undo: false });
+                    self.mirrors_added(id, &name, &links, &fill(t::MIRRORS_ADDED_ONE, &[("name", &name)]));
                 }
             }
             (Dialog::PauseLost { all: true, .. }, _) => self.engine.pause_all(),
@@ -1724,6 +1812,14 @@ impl MainWindow {
 
     /// Draws the windows open over this one and does what they ask.
     fn show_windows(&mut self, ctx: &egui::Context) {
+        // Quitting closes every window of the app: on Windows one left open (Add Links, New Download) kept the app
+        // running after the main window closed. Undrawn, each closes, and the main window is asked again.
+        if self.quitting {
+            self.windows.clear();
+            self.windows_shown = 0;
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+            return;
+        }
         let on_top = self.layout.keep_on_top;
         let quit = Command::Quit.key(self.system);
         let mut actions = Vec::new();
@@ -1749,9 +1845,27 @@ impl MainWindow {
                 }
             }
         }
+        // Its own window's keys are its own: the main window's are taken from them after it is drawn (drawn inside
+        // the main window, as in the tests, the main window reads them itself).
+        let passed_on = if ctx.embed_viewports() { Vec::new() } else { Command::from_other_windows(self.system) };
+        let system = self.system;
         for (i, open) in self.windows.iter_mut().enumerate() {
             if let Some(a) = open.show(ctx, on_top, &drop_words, quit) {
                 actions.push((i, a));
+            }
+            let pressed = ctx.input_mut_for(open.id, |input| {
+                passed_on.iter().copied().find(|c| c.key(system).is_some_and(|key| input.consume_shortcut(&key)))
+            });
+            match pressed {
+                Some(Command::CloseWindow) if !actions.iter().any(|(j, _)| *j == i) => actions.push((i, Action::Close)),
+                Some(Command::CloseWindow) => {}
+                Some(Command::Minimize) => ctx.send_viewport_cmd_to(open.id, egui::ViewportCommand::Minimized(true)),
+                Some(c) => {
+                    // The main window runs it in its next frame, at once rather than at its next tick.
+                    self.queued = Some(c);
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
+                None => {}
             }
             if let Kind::AddLinks(w) = &mut open.kind
                 && std::mem::take(&mut w.beep)
@@ -1800,7 +1914,7 @@ impl MainWindow {
             ImportLinks => self.import(),
             AddFromClipboard => {
                 let text = (self.clipboard)();
-                self.links_from(text);
+                self.links_from(copied_links(text, (self.clipboard_page)()));
             }
             Batch => self.open_window(Window::Batch),
             ExportLinks => self.export(&ids_of(selected)),
@@ -1821,7 +1935,7 @@ impl MainWindow {
             }
             Paste => {
                 let text = self.pasted.take().or_else(|| (self.clipboard)());
-                self.links_from(text);
+                self.links_from(copied_links(text, (self.clipboard_page)()));
             }
             SelectAll if self.typing => {
                 if let Some(mut state) = egui::TextEdit::load_state(ctx, search_id()) {
@@ -1946,15 +2060,70 @@ fn key_event(key: Key, modifiers: Modifiers) -> egui::Event {
 fn beep() {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("/usr/bin/osascript").args(["-e", "beep"]).spawn();
-    #[cfg(not(target_os = "macos"))]
-    {
-        use std::io::Write;
-        let _ = std::io::stdout().write_all(b"\x07");
+    // MB_OK: the "Default Beep" sound of Windows' sound settings.
+    #[cfg(windows)]
+    let _ = unsafe { ::windows::Win32::System::Diagnostics::Debug::MessageBeep(::windows::Win32::UI::WindowsAndMessaging::MB_OK) };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    std::thread::spawn(|| {
+        if !wayland_bell::ring() {
+            // An X11 session: the terminal's bell, if the app was started from one.
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(b"\x07");
+        }
+    });
+}
+
+/// The desktop's alert sound on Wayland: the system bell protocol (GNOME 47 and later, KDE Plasma 6.3 and later),
+/// which plays the sound chosen in the desktop's settings, as GTK's own beep does.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod wayland_bell {
+    use smithay_clipboard::sctk::reexports::client::globals::{GlobalListContents, registry_queue_init};
+    use smithay_clipboard::sctk::reexports::client::protocol::wl_registry::WlRegistry;
+    use smithay_clipboard::sctk::reexports::client::{Connection, Dispatch, QueueHandle};
+    use smithay_clipboard::sctk::reexports::protocols::xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1;
+
+    struct State;
+
+    impl Dispatch<WlRegistry, GlobalListContents> for State {
+        fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as smithay_clipboard::sctk::reexports::client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    impl Dispatch<XdgSystemBellV1, ()> for State {
+        fn event(_: &mut Self, _: &XdgSystemBellV1, _: <XdgSystemBellV1 as smithay_clipboard::sctk::reexports::client::Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    /// Rings it; false where there is no Wayland or the compositor lacks the protocol.
+    pub fn ring() -> bool {
+        let Ok(conn) = Connection::connect_to_env() else { return false };
+        let Ok((globals, mut queue)) = registry_queue_init::<State>(&conn) else { return false };
+        let Ok(bell) = globals.bind::<XdgSystemBellV1, _, _>(&queue.handle(), 1..=1, ()) else { return false };
+        bell.ring(None);
+        bell.destroy();
+        queue.roundtrip(&mut State).is_ok()
     }
 }
 
 fn clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+/// A copied part of a web page: each system's own read gives the page's address too; else arboard's HTML alone.
+fn clipboard_page() -> Option<crate::drop_target::CopiedPage> {
+    crate::drop_target::copied_page().or_else(|| {
+        let html = arboard::Clipboard::new().ok()?.get().html().ok().filter(|h| !h.trim().is_empty())?;
+        Some(crate::drop_target::CopiedPage { html, from: None })
+    })
+}
+
+/// What ⇧⌘V and ⌘V read links in: the text and a copied page's HTML, whose relative links (`files/a.zip`) count
+/// against the page it was copied from (§5.2).
+pub fn copied_links(text: Option<String>, page: Option<crate::drop_target::CopiedPage>) -> Option<String> {
+    let html = page.map(|p| match &p.from {
+        Some(from) => hd_core::links::absolute_html(&p.html, from),
+        None => p.html,
+    });
+    let parts: Vec<String> = [text, html].into_iter().flatten().filter(|p| !p.trim().is_empty()).collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
 /// The clipboard's text and, for a copied part of a web page, its HTML, whose links' addresses the text may lack
@@ -2094,10 +2263,46 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     }
     let hover = hover.unwrap_or_else(|| c.hover_with_key(s));
     let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
-    if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
+    // In the ☰ menu its hover text wraps to its menu's width (the items fill it), so it never spreads over the menu
+    // beside it. A context menu has none beside it, and wrapped there its hover grows down over the rows below.
+    let ctx = ui.ctx().clone();
+    let wide = ctx.global_style().spacing.tooltip_width;
+    let narrow = WRAP_HOVERS.get() && response.contains_pointer();
+    if narrow {
+        ctx.global_style_mut(|style| style.spacing.tooltip_width = response.rect.width().clamp(MENU_HOVER_MIN, wide));
+    }
+    let clicked = response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked();
+    if narrow {
+        ctx.global_style_mut(|style| style.spacing.tooltip_width = wide);
+    }
+    if clicked {
         *command = Some(c);
     }
 }
+
+thread_local! {
+    /// The ☰ menu is being drawn: its items' hover texts wrap to their menu.
+    static WRAP_HOVERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Sets `WRAP_HOVERS` while the ☰ menu draws, and clears it when dropped.
+struct WrapHovers;
+
+impl WrapHovers {
+    fn on() -> WrapHovers {
+        WRAP_HOVERS.set(true);
+        WrapHovers
+    }
+}
+
+impl Drop for WrapHovers {
+    fn drop(&mut self) {
+        WRAP_HOVERS.set(false);
+    }
+}
+
+/// The narrowest a menu item's hover text wraps to, so a short menu's still reads in a few lines.
+const MENU_HOVER_MIN: f32 = 180.0;
 
 /// Where a dragged title would go for a pointer at `x`: the line's place, and the column it would go before (None:
 /// after the last).
@@ -2230,6 +2435,28 @@ fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], pale
         crate::segments_bar::paint(ui.painter(), track, r, segments, crate::segments_bar::Colors::of(ui));
         response.on_hover_text(list::bar_hover(r));
     });
+}
+
+/// The download a drag is over, while a drop there would add mirrors: its row in the accent's tint, outlined, and
+/// right of its name (`name_right`) `said` in place of its other cells (layout.md `main-drop`).
+fn mirror_highlight(ui: &Ui, rect: egui::Rect, name_right: Option<f32>, said: &str) {
+    let accent = theme::accent(ui.visuals().dark_mode);
+    let left = name_right.filter(|x| *x > rect.left() && *x < rect.right() - 60.0).unwrap_or(rect.left()) + 4.0;
+    let cells = egui::Rect::from_min_max(egui::pos2(left, rect.top() + 2.0), egui::pos2(rect.right() - 2.0, rect.bottom() - 2.0));
+    // An area of its own over the list, so the words are a label a screen reader reads.
+    egui::Area::new(Id::new("hdm-drop-row"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(rect.min)
+        .interactable(false)
+        .show(ui.ctx(), |ui| {
+            // One tone over the whole row: the list leaves the cells right of Name empty in this row, so nothing
+            // under the tint differs from the Name cell.
+            ui.painter().rect_filled(rect, 4.0, accent.gamma_multiply(0.18));
+            ui.painter().rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+            // The words in the strongest text colour: the accent on its own tint reads at about 2:1 in dark mode.
+            let words = ui.visuals().strong_text_color();
+            ui.put(cells, egui::Label::new(theme::bold(RichText::new(said)).color(words)).truncate());
+        });
 }
 
 /// Dims a window and says what a drop does, while links or files are dragged over the app (§5.4). Every window of

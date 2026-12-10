@@ -234,6 +234,8 @@ pub const QUEUE_RUNNING: &str = "Queue running";
 pub const QUEUE_STOPPED: &str = "Queue stopped";
 /// Over the window while files are dragged in.
 pub const DROP_LINKS_HERE: &str = "Drop links here";
+// Over an unfinished download's row: its links become that download's mirrors.
+pub const DROP_AS_MIRRORS: &str = "Drop to add as mirrors";
 pub const NO_DOWNLOADS_HINT: &str = "Click New Download, paste a link ({key}) or drop links here; the browser extension hands over the browser's downloads";
 pub const NO_MATCH: &str = "No downloads match";
 pub const NO_MATCH_HINT: &str = "Nothing here matches the filter or the search";

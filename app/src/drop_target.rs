@@ -35,6 +35,38 @@ pub fn cover_windows() {
 
 static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// A copied part of a web page, as the clipboard holds it beside its text (§5.2): its HTML, and the page it came from
+/// when the browser stores that (Chromium's browsers everywhere, Firefox on Linux and Windows).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CopiedPage {
+    pub html: String,
+    pub from: Option<String>,
+}
+
+/// The clipboard's copied page, read the system's own way; `None` when it holds no HTML, or where the system's way
+/// isn't open (Linux under X11: the caller falls back to arboard's HTML alone).
+pub fn copied_page() -> Option<CopiedPage> {
+    #[cfg(target_os = "macos")]
+    return mac::copied_page();
+    #[cfg(windows)]
+    return win::copied_page();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    return wayland::copied_page();
+    #[allow(unreachable_code)]
+    None
+}
+
+/// Windows' "HTML Format": a header (`Version:`, `StartHTML:`, …, `SourceURL:` the page), then the HTML.
+pub fn html_format(raw: &str) -> CopiedPage {
+    let raw = raw.trim_end_matches('\0');
+    let at = raw.find('<').unwrap_or(raw.len());
+    let from = raw[..at]
+        .lines()
+        .find_map(|l| l.strip_prefix("SourceURL:"))
+        .and_then(|u| hd_core::links::copied_from(u.trim().as_bytes()));
+    CopiedPage { html: raw[at..].to_string(), from }
+}
+
 /// What a drag holds, in the order the window reads it: files first, else the links' addresses, else their text,
 /// else a web page's HTML. `None` when it holds nothing the window takes.
 pub fn read(files: Vec<std::path::PathBuf>, urls: &[String], text: Option<String>, html: Option<String>) -> Option<crate::drops::Handed> {
@@ -137,17 +169,18 @@ mod mac {
 
             #[unsafe(method(draggingEntered:))]
             fn dragging_entered(&self, sender: &AnyObject) -> NSDragOperation {
-                hovering(sender)
+                hovering(self, sender)
             }
 
             #[unsafe(method(draggingUpdated:))]
             fn dragging_updated(&self, sender: &AnyObject) -> NSDragOperation {
-                hovering(sender)
+                hovering(self, sender)
             }
 
             #[unsafe(method(draggingExited:))]
             fn dragging_exited(&self, _sender: Option<&AnyObject>) {
                 crate::drops::set_hovering(false);
+                crate::drops::set_point(None);
             }
 
             #[unsafe(method(prepareForDragOperation:))]
@@ -158,25 +191,46 @@ mod mac {
             #[unsafe(method(performDragOperation:))]
             fn perform(&self, sender: &AnyObject) -> Bool {
                 crate::drops::set_hovering(false);
+                crate::drops::set_point(point(self, sender));
                 match dragged(sender) {
                     Some(what) => {
                         crate::drops::hand(what);
                         Bool::YES
                     }
-                    None => Bool::NO,
+                    None => {
+                        crate::drops::set_point(None);
+                        Bool::NO
+                    }
                 }
             }
 
             #[unsafe(method(concludeDragOperation:))]
             fn conclude(&self, _sender: Option<&AnyObject>) {
                 crate::drops::set_hovering(false);
+                crate::drops::set_point(None);
             }
         }
     );
 
-    fn hovering(sender: &AnyObject) -> NSDragOperation {
+    /// The main window's content view, whose drop view says where a drag is.
+    static MAIN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// Where the drag is over the main window, from its top left; `None` over another window.
+    fn point(view: &DropView, sender: &AnyObject) -> Option<(f32, f32)> {
+        let over = unsafe { view.superview() }?;
+        if Retained::as_ptr(&over) as usize != MAIN.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        let at: NSPoint = unsafe { msg_send![sender, draggingLocation] };
+        let at = view.convertPoint_fromView(at, None);
+        let y = if view.isFlipped() { at.y } else { view.bounds().size.height - at.y };
+        Some((at.x as f32, y as f32))
+    }
+
+    fn hovering(view: &DropView, sender: &AnyObject) -> NSDragOperation {
         let take = dragged(sender).is_some_and(|w| super::takes(&w));
         crate::drops::set_hovering(take);
+        crate::drops::set_point(if take { point(view, sender) } else { None });
         if take { NSDragOperation::Copy } else { NSDragOperation::None }
     }
 
@@ -197,11 +251,20 @@ mod mac {
         super::read(files, &urls, text, html)
     }
 
+    /// The general pasteboard's HTML, and the page Chromium's browsers store with a copy.
+    pub fn copied_page() -> Option<super::CopiedPage> {
+        let pb = NSPasteboard::generalPasteboard();
+        let html = pb.stringForType(unsafe { NSPasteboardTypeHTML })?.to_string();
+        let from = pb.stringForType(&NSString::from_str("org.chromium.source-url")).and_then(|u| hd_core::links::copied_from(u.to_string().as_bytes()));
+        Some(super::CopiedPage { html, from })
+    }
+
     pub fn install(cc: &eframe::CreationContext<'_>) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let Ok(handle) = cc.window_handle() else { return };
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else { return };
         let view: &NSView = unsafe { appkit.ns_view.cast().as_ref() };
+        MAIN.store(view as *const NSView as usize, std::sync::atomic::Ordering::Relaxed);
         cover(view, mtm);
     }
 
@@ -234,7 +297,9 @@ mod win {
 
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::core::BOOL;
-    use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, POINTL};
+    use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, POINT, POINTL};
+    use windows::Win32::Graphics::Gdi::ScreenToClient;
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, IsWindow, IsWindowVisible};
     use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
@@ -253,41 +318,66 @@ mod win {
     struct Target {
         /// What the drag over the window holds, read as it came in.
         dragged: RefCell<Option<crate::drops::Handed>>,
+        /// The window it covers, and whether it is the main one (where a drop on a row adds mirrors).
+        hwnd: isize,
+        main: bool,
     }
 
     impl Target {
+        /// Where the drag (`at`, on the screen) is over the main window, in its points from the top left.
+        fn point(&self, at: &POINTL) -> Option<(f32, f32)> {
+            if !self.main {
+                return None;
+            }
+            let hwnd = HWND(self.hwnd as *mut _);
+            let mut p = POINT { x: at.x, y: at.y };
+            let scale = unsafe {
+                if !ScreenToClient(hwnd, &mut p).as_bool() {
+                    return None;
+                }
+                GetDpiForWindow(hwnd).max(96) as f32 / 96.0
+            };
+            Some((p.x as f32 / scale, p.y as f32 / scale))
+        }
+
         fn effect(&self) -> DROPEFFECT {
             if self.dragged.borrow().as_ref().is_some_and(super::takes) { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
         }
     }
 
     impl IDropTarget_Impl for Target_Impl {
-        fn DragEnter(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn DragEnter(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             *self.dragged.borrow_mut() = data.as_ref().and_then(read);
             let e = self.effect();
             crate::drops::set_hovering(e == DROPEFFECT_COPY);
+            crate::drops::set_point(if e == DROPEFFECT_COPY { self.point(at) } else { None });
             unsafe { *effect = e };
             Ok(())
         }
 
-        fn DragOver(&self, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
-            unsafe { *effect = self.effect() };
+        fn DragOver(&self, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+            let e = self.effect();
+            crate::drops::set_point(if e == DROPEFFECT_COPY { self.point(at) } else { None });
+            unsafe { *effect = e };
             Ok(())
         }
 
         fn DragLeave(&self) -> windows::core::Result<()> {
             *self.dragged.borrow_mut() = None;
             crate::drops::set_hovering(false);
+            crate::drops::set_point(None);
             Ok(())
         }
 
-        fn Drop(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn Drop(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             crate::drops::set_hovering(false);
+            crate::drops::set_point(self.point(at));
             self.dragged.borrow_mut().take();
             let what = data.as_ref().and_then(read);
             unsafe { *effect = if what.is_some() { DROPEFFECT_COPY } else { DROPEFFECT_NONE } };
-            if let Some(what) = what {
-                crate::drops::hand(what);
+            match what {
+                Some(what) => crate::drops::hand(what),
+                None => crate::drops::set_point(None),
             }
             Ok(())
         }
@@ -343,6 +433,23 @@ mod win {
         super::read(files(data), &url.into_iter().collect::<Vec<_>>(), text, html)
     }
 
+    /// The clipboard's "HTML Format": the HTML and its `SourceURL:` (Chromium's browsers and Firefox write it).
+    pub fn copied_page() -> Option<super::CopiedPage> {
+        use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+        let format = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
+        unsafe { OpenClipboard(None) }.ok()?;
+        let raw = unsafe { GetClipboardData(format) }.ok().and_then(|handle| unsafe {
+            let global = HGLOBAL(handle.0);
+            let at = GlobalLock(global) as *const u8;
+            let out = (!at.is_null()).then(|| std::slice::from_raw_parts(at, GlobalSize(global)).to_vec());
+            let _ = GlobalUnlock(global);
+            out
+        });
+        let _ = unsafe { CloseClipboard() };
+        let page = super::html_format(&String::from_utf8_lossy(&raw?));
+        (!page.html.trim().is_empty()).then_some(page)
+    }
+
     pub fn install(cc: &eframe::CreationContext<'_>) {
         let Ok(handle) = cc.window_handle() else { return };
         let RawWindowHandle::Win32(win32) = handle.as_raw() else { return };
@@ -354,7 +461,7 @@ mod win {
                 return;
             }
         }
-        cover(hwnd);
+        cover(hwnd, true);
     }
 
     thread_local! {
@@ -369,7 +476,7 @@ mod win {
         COVERED.with(|c| c.borrow_mut().retain(|h| unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool()));
         unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> BOOL {
             if unsafe { IsWindowVisible(hwnd) }.as_bool() && !COVERED.with(|c| c.borrow().contains(&(hwnd.0 as isize))) {
-                cover(hwnd);
+                cover(hwnd, false);
             }
             BOOL(1)
         }
@@ -378,11 +485,11 @@ mod win {
         }
     }
 
-    fn cover(hwnd: HWND) {
+    fn cover(hwnd: HWND, main: bool) {
         COVERED.with(|c| c.borrow_mut().push(hwnd.0 as isize));
         unsafe {
             let _ = RevokeDragDrop(hwnd);
-            let target: IDropTarget = Target { dragged: RefCell::new(None) }.into();
+            let target: IDropTarget = Target { dragged: RefCell::new(None), hwnd: hwnd.0 as isize, main }.into();
             if let Err(e) = RegisterDragDrop(hwnd, &target) {
                 eprintln!("Herb's Download Manager can't take drops: {e}");
             }
@@ -444,7 +551,9 @@ mod wayland {
     //! winit takes no drops at all on Wayland (only X11's files). They come through egui's clipboard instead: the
     //! compositor keeps one data device per app, and the clipboard's is it (vendor/smithay-clipboard/PATCH.md).
     use std::io::Read;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    use smithay_clipboard::sctk::reexports::client::Proxy;
     use smithay_clipboard::sctk::data_device_manager::data_offer::DragOffer;
     use smithay_clipboard::sctk::reexports::client::Connection;
     use smithay_clipboard::sctk::reexports::client::protocol::wl_data_device_manager::DndAction;
@@ -475,10 +584,17 @@ mod wayland {
 
     struct Drops;
 
+    /// The main window's surface, and whether the drag is over it (where a drop on a row adds mirrors).
+    static MAIN: AtomicUsize = AtomicUsize::new(0);
+    static OVER_MAIN: AtomicBool = AtomicBool::new(false);
+
     impl smithay_clipboard::DropHandler for Drops {
         fn enter(&self, conn: &Connection, offer: DragOffer) {
             let serial = offer.serial;
             let drag = crate::drops::drag_entered();
+            let main = offer.surface.id().as_ptr() as usize == MAIN.load(Ordering::Relaxed);
+            OVER_MAIN.store(main, Ordering::Relaxed);
+            crate::drops::set_point(main.then_some((offer.x as f32, offer.y as f32)));
             let Some(kind) = kind_of(&offer) else {
                 offer.accept_mime_type(serial, None);
                 offer.set_actions(DndAction::empty(), DndAction::empty());
@@ -505,11 +621,18 @@ mod wayland {
             }
         }
 
+        fn motion(&self, x: f64, y: f64) {
+            if OVER_MAIN.load(Ordering::Relaxed) {
+                crate::drops::set_point(Some((x as f32, y as f32)));
+            }
+        }
+
         fn leave(&self) {
             crate::drops::drag_ended();
         }
 
         fn drop_performed(&self, conn: &Connection, offer: DragOffer) {
+            let at = crate::drops::point();
             crate::drops::drag_ended();
             let Some(kind) = kind_of(&offer) else { return };
             let conn = conn.clone();
@@ -519,14 +642,44 @@ mod wayland {
                 offer.destroy();
                 let _ = conn.flush();
                 if let Some(what) = what {
-                    crate::drops::hand(what);
+                    crate::drops::hand_at(what, at);
                 }
             });
         }
     }
 
-    pub fn install(_cc: &eframe::CreationContext<'_>) {
+    /// The window's Wayland display, for reading the clipboard through the app's one data device.
+    static DISPLAY: AtomicUsize = AtomicUsize::new(0);
+
+    pub fn install(cc: &eframe::CreationContext<'_>) {
         smithay_clipboard::set_drop_handler(Box::new(Drops));
+        use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+        if let Ok(handle) = cc.window_handle()
+            && let RawWindowHandle::Wayland(w) = handle.as_raw()
+        {
+            MAIN.store(w.surface.as_ptr() as usize, Ordering::Relaxed);
+        }
+        if let Ok(handle) = cc.display_handle()
+            && let RawDisplayHandle::Wayland(w) = handle.as_raw()
+        {
+            DISPLAY.store(w.display.as_ptr() as usize, Ordering::Relaxed);
+        }
+    }
+
+    /// The clipboard's HTML and the page Chromium's browsers (`chromium/x-source-url`) or Firefox
+    /// (`text/x-moz-url-priv`) store with it; `None` under X11, where there is no Wayland display.
+    pub fn copied_page() -> Option<super::CopiedPage> {
+        let display = DISPLAY.load(Ordering::Relaxed);
+        if display == 0 {
+            return None;
+        }
+        // The window's own clipboard: it shares the one worker of this display (vendor/smithay-clipboard/PATCH.md).
+        let clipboard = unsafe { smithay_clipboard::Clipboard::new(display as *mut std::ffi::c_void) };
+        let html = clipboard.load_kind("text/html").ok().filter(|h| !h.trim().is_empty())?;
+        let from = ["chromium/x-source-url", "text/x-moz-url-priv"]
+            .iter()
+            .find_map(|kind| clipboard.load_kind(kind).ok().and_then(|u| hd_core::links::copied_from(u.as_bytes())));
+        Some(super::CopiedPage { html, from })
     }
 }
 
@@ -534,6 +687,23 @@ mod wayland {
 mod tests {
     use super::*;
     use crate::drops::Handed;
+
+    #[test]
+    fn windows_html_format_gives_the_page_and_the_address_it_came_from() {
+        let raw = "Version:0.9\r\nStartHTML:00000105\r\nEndHTML:00000200\r\nSourceURL:https://example.com/dl/index.html\r\n<html><body><a href=\"files/a.zip\">a</a></body></html>\0";
+        let page = html_format(raw);
+        assert_eq!(page.from.as_deref(), Some("https://example.com/dl/index.html"));
+        assert_eq!(page.html, "<html><body><a href=\"files/a.zip\">a</a></body></html>");
+        assert_eq!(html_format("<p>no header</p>"), CopiedPage { html: "<p>no header</p>".into(), from: None });
+    }
+
+    #[test]
+    fn a_pasted_pages_relative_links_count_against_the_page() {
+        let page = CopiedPage { html: "<a href=\"files/a.zip\">a</a>".into(), from: Some("https://example.com/dl/index.html".into()) };
+        let text = crate::main_window::copied_links(Some("a".into()), Some(page)).unwrap();
+        assert!(hd_core::links::find(&text).contains(&"https://example.com/dl/files/a.zip".to_string()), "{text}");
+        assert_eq!(crate::main_window::copied_links(None, None), None);
+    }
 
     #[test]
     fn a_drag_is_read_files_first_then_links_then_text_then_html() {
