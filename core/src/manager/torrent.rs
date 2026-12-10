@@ -657,7 +657,8 @@ impl Manager {
             (Some(run), Some(e)) => Some(e.status(&run.torrent)),
             _ => None,
         };
-        let chosen = te.chosen.clone().unwrap_or_else(|| all(&details));
+        // A set: a torrent of thousands of files is asked for on every frame.
+        let chosen: std::collections::HashSet<usize> = te.chosen.clone().unwrap_or_else(|| all(&details)).into_iter().collect();
         let files = details
             .files
             .iter()

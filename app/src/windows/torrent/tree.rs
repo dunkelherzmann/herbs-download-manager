@@ -52,6 +52,8 @@ pub type Progress = HashMap<usize, u64>;
 /// Draws the tree in `height`; returns the files chosen once a box was ticked or unticked.
 pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &mut Folders, progress: Option<&Progress>, height: f32) -> Option<Vec<usize>> {
     let p = theme::of(ui);
+    // A set: a torrent may have thousands of files, each asked about on every frame.
+    let set: std::collections::HashSet<usize> = chosen.iter().copied().collect();
     let mut shown = Vec::new();
     lines(nodes, 0, "", folders, &mut shown);
     let mut changed: Option<Vec<usize>> = None;
@@ -86,8 +88,8 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
                 drawn = body.widths().to_vec();
                 for line in &shown {
                     let n = line.node;
-                    let all = n.files.iter().all(|i| chosen.contains(i));
-                    let some = n.files.iter().any(|i| chosen.contains(i));
+                    let all = n.files.iter().all(|i| set.contains(i));
+                    let some = n.files.iter().any(|i| set.contains(i));
                     body.row(LINE, |mut row| {
                         row.col(|ui| {
                             ui.add_space(4.0 + line.depth as f32 * INDENT);
@@ -126,7 +128,7 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
                             ui.add(egui::Label::new(format::bytes(n.size)).selectable(false));
                         });
                         if let Some(have) = progress {
-                            row.col(|ui| progress_cell(ui, n, chosen, have));
+                            row.col(|ui| progress_cell(ui, n, &set, have));
                         }
                     });
                 }
@@ -158,7 +160,7 @@ fn disclosure(ui: &mut Ui, open: bool, name: &str) -> egui::Response {
 }
 
 /// A line's bar and percentage, or "Skipped" for files not chosen.
-fn progress_cell(ui: &mut Ui, n: &Node, chosen: &[usize], have: &Progress) {
+fn progress_cell(ui: &mut Ui, n: &Node, chosen: &std::collections::HashSet<usize>, have: &Progress) {
     let p = theme::of(ui);
     let picked: Vec<usize> = n.files.iter().copied().filter(|i| chosen.contains(i)).collect();
     if picked.is_empty() {
