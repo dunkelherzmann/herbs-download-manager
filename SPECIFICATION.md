@@ -341,14 +341,16 @@ the file, that mirror becomes its link.
 - **Dynamic segmentation**: a download starts with one connection over the whole file. When the size is known and
   ranges work, more connections open; each new or freed connection takes the second half of the largest remaining
   range and starts at its midpoint. No range is split below 256 KiB.
-- **Auto speed-up**: it opens up to 4 and adds one at a time while each added connection raises its speed by at
-  least 10% over 5 seconds (the speed it really gets, after the speed limits; the first 5 seconds only warm up). When
-  one doesn't, it closes that one and stops adding. It tries again if the speed stays a quarter lower for two of
-  those periods in a row. It adds none while a connection in use received nothing all period (a server turning more away) or
-  when what is left would come in within two periods. Connections per download (S2, or the download's own number),
-  S3 and each server's own limit (§7.4) are the ceiling. Setting the number by hand (Control's connections, the
-  Connections tab's + and −) stops auto speed-up for that run of the download. While it holds a download below the
-  ceiling, the list and the download's window count the connections in use as its number, and + and − start from it.
+- **Auto speed-up**: it opens up to 4 and adds one at a time while each added connection raises its speed by at least
+  10% over 5 seconds (the speed it really gets, after the speed limits; the first 5 seconds only warm up). When one
+  doesn't, it closes that one and stops adding. An added connection's 5 seconds start once it receives, so its
+  connecting isn't counted against it; one still not receiving after 5 seconds is judged as it is. It tries again if
+  the speed stays a quarter lower for two of those periods in a row. It adds none while a connection in use received
+  nothing all period (a server turning more away) or when what is left would come in within two periods. Connections
+  per download (S2, or the download's own number), S3 and each server's own limit (§7.4) are the ceiling. Setting the
+  number by hand (Control's connections, the Connections tab's + and −) stops auto speed-up for that run of the
+  download. While it holds a download below the ceiling, the list and the download's window count the connections in
+  use as its number, and + and − start from it.
 - **Takeover**: a connection that receives nothing for 20 s is closed, its range goes back to the pool, and the
   connection reconnects (to the same or another source).
 - **Writing**: data goes to `<name>.hdpart` next to the destination, written in place at its offset, and the file

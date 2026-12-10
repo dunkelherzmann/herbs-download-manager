@@ -604,6 +604,9 @@ struct SpeedUp {
     /// The most connections receiving at one tick this period. A connection between two ranges is out for a tick,
     /// so the count at the period's last tick alone could stop the adding on a line that still gains.
     most: usize,
+    /// When it added one that isn't receiving yet: its period starts once it is, so its connecting isn't counted
+    /// against it, but after one period of waiting it is judged as it is (a server that turns it away).
+    joining: Option<tokio::time::Instant>,
 }
 
 /// Auto speed-up starts with this many connections (§8).
@@ -1208,7 +1211,7 @@ impl Job {
             allowed: AtomicUsize::new(allowed),
             using: AtomicUsize::new(held),
             taken: AtomicU64::new(0),
-            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, before: 0, added: false, low: false, most: 0 }),
+            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, before: 0, added: false, low: false, most: 0, joining: None }),
             extra: Mutex::new(Vec::new()),
             client: client.clone(),
             tuning,
@@ -1301,6 +1304,13 @@ impl Job {
             (s.since, s.got, s.most) = (now, 0, 0);
             return;
         }
+        if let Some(at) = s.joining {
+            if receiving < self.using.load(Ordering::SeqCst) && now.duration_since(at) < every {
+                (s.since, s.got, s.most) = (now, 0, 0);
+                return;
+            }
+            s.joining = None;
+        }
         s.got += got;
         s.most = s.most.max(receiving);
         let took = now.duration_since(s.since);
@@ -1332,6 +1342,7 @@ impl Job {
             s.adding = using < self.allowed.load(Ordering::SeqCst) && receiving >= using && worth;
             if s.adding {
                 s.added = true;
+                s.joining = Some(now);
                 self.use_connections(using + 1);
             }
         }
@@ -3839,6 +3850,40 @@ mod tests {
             job.tick();
         }
         assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_measures_the_one_it_added_from_when_it_receives() {
+        // The fifth takes two ticks to connect. Counted from its start, those ticks at four's speed would hide its
+        // gain (25% once in, 8% over the whole period) and it would be closed.
+        let (_folder, job) = speed_job("joins", 32, 3);
+        speed_period(&job, 3, |n| n as u64 * 100_000).await;
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        for _ in 0..2 {
+            job.taken.fetch_add(400_000, Ordering::SeqCst);
+            job.conns.iter().enumerate().for_each(|(id, c)| c.source.store(if id < 4 { 0 } else { usize::MAX }, Ordering::SeqCst));
+            tokio::time::sleep(job.tuning.tick).await;
+            job.tick();
+        }
+        speed_period(&job, 3, |n| n as u64 * 100_000).await;
+        assert_eq!(speed_up(&job), (6, SPEED_UP_ADDING));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_closes_one_it_added_that_never_receives() {
+        // A server that turns the fifth away: it waits one period for it to come in, then judges it as it is.
+        let (_folder, job) = speed_job("never", 32, 3);
+        speed_period(&job, 3, |n| n as u64 * 100_000).await;
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        for _ in 0..9 {
+            job.taken.fetch_add(400_000, Ordering::SeqCst);
+            job.conns.iter().enumerate().for_each(|(id, c)| c.source.store(if id < 4 { 0 } else { usize::MAX }, Ordering::SeqCst));
+            tokio::time::sleep(job.tuning.tick).await;
+            job.tick();
+        }
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
         drop(job);
     }
 

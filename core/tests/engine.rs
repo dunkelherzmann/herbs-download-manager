@@ -537,18 +537,22 @@ fn speedy(every: Duration) -> Tuning {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn auto_speed_up_adds_connections_while_each_makes_the_download_faster() {
-    // A server that sends each connection 512 KiB/s: every one added makes it faster, up to the eight allowed.
+    // A server that sends each connection 512 KiB/s: every one added makes it faster, up to the six allowed. Six, not
+    // eight: the last one's gain is a fifth, not a seventh, against the tenth it needs. Real time: on a starved machine
+    // a 1 s period can take 3 s and bring a tenth of the bytes (8 copies beside 12 burners), which reads as no gain,
+    // so this asserts that it adds while it gains and never passes the ceiling. The paused-clock tests in
+    // transfer.rs prove the exact steps.
     let server = MockServer::start().await.unwrap();
     let data = pattern(16 * MIB, 50);
     let mut file = MockFile::new(data.clone());
     file.rate = Some(512 * 1024);
     server.put("/grow.bin", file);
     let dir = folder("speed-up-grows");
-    let (outcome, progress) = run(request(server.url("/grow.bin"), &dir, 8), speedy(Duration::from_millis(500))).await;
+    let (outcome, progress) = run(request(server.url("/grow.bin"), &dir, 6), speedy(Duration::from_secs(1))).await;
     assert_eq!(std::fs::read(finished(&outcome)).unwrap(), data);
-    assert_eq!(progress.peak.load(Ordering::SeqCst), 8);
-    assert_eq!(progress.using.load(Ordering::SeqCst), 8);
-    assert_eq!(progress.allowed.load(Ordering::SeqCst), 8);
+    let peak = progress.peak.load(Ordering::SeqCst);
+    assert!((5..=6).contains(&peak), "added while each made it faster, never past six: {peak}");
+    assert_eq!(progress.allowed.load(Ordering::SeqCst), 6);
 }
 
 #[tokio::test(flavor = "multi_thread")]
