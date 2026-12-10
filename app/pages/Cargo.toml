@@ -19,6 +19,7 @@ path = "src/main.rs"
 
 # Built on Linux only: on the Mac and Windows the app runs the system's web view itself.
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = { package = "gtk4", version = "0.11.5" }
+# v4_10: GTK 4.10, the least webkit6 builds on (its views are Accessible).
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_10"] }
 webkit6 = "0.6.1"
 serde_json = "1.0.154"
