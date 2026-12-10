@@ -97,6 +97,9 @@ pub struct Tuning {
     /// Tests only: how long the scheduler's look waits between taking a due round of retries and putting its
     /// downloads back in the queue, so a test can prove another look never runs in between. None in the app.
     pub round_start_pause: Duration,
+    /// Auto speed-up (§8): how long each number of connections is measured before one more is added (or the last one
+    /// closed). None keeps the number the download was given, as set by hand.
+    pub speed_up_every: Option<Duration>,
 }
 
 impl Default for Tuning {
@@ -112,6 +115,7 @@ impl Default for Tuning {
             slow_after: Duration::from_secs(15),
             first_answer_timeout: Duration::from_secs(30),
             round_start_pause: Duration::ZERO,
+            speed_up_every: Some(Duration::from_secs(5)),
         }
     }
 }
@@ -192,8 +196,13 @@ pub struct Progress {
     /// The most connections that received data at once.
     pub peak: AtomicUsize,
     pub resumable: AtomicBool,
-    /// Connections allowed now.
+    /// Connections allowed now: the ceiling auto speed-up works under, or the number set by hand.
     pub allowed: AtomicUsize,
+    /// Connections auto speed-up uses now (§8), at most `allowed`.
+    pub using: AtomicUsize,
+    /// Auto speed-up's state: `SPEED_UP_OFF` (the number was set by hand, or it doesn't apply), `SPEED_UP_ADDING` or
+    /// `SPEED_UP_DONE` (one more made it no faster, or the ceiling is reached).
+    pub speed_up: AtomicU8,
     /// The ranges and who works on them, refreshed every tick (the Download window's segments bar).
     pub segments: Mutex<Vec<Segment>>,
     /// One line per connection in use, refreshed every tick (the Connections tab).
@@ -213,6 +222,10 @@ pub struct Progress {
     /// The run failed for a reason that may pass (§11.2): the network or a busy server, so a later round may finish it.
     pub may_pass: AtomicBool,
 }
+
+pub const SPEED_UP_OFF: u8 = 0;
+pub const SPEED_UP_ADDING: u8 = 1;
+pub const SPEED_UP_DONE: u8 = 2;
 
 /// A connection as the Connections tab shows it (§6).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -568,9 +581,40 @@ enum Pick {
     NoneLeft,
 }
 
+/// Auto speed-up's measuring (§8).
+struct SpeedUp {
+    /// Off once the number is set by hand, and for a download that keeps the number it was given.
+    on: bool,
+    /// Still adding: off once one more made it no faster, or none could be added.
+    adding: bool,
+    /// The first period, while the connections open and the line gets going, is only a warm-up: measured, it would
+    /// make the next one look faster than it is.
+    warm: bool,
+    /// When the current period began (tokio's clock, so tests can stop it), and what came in since.
+    since: tokio::time::Instant,
+    /// `taken` when last looked at.
+    seen: u64,
+    got: u64,
+    /// The speed of the period before the last one was added; once done adding, the speed it holds to.
+    before: u64,
+    /// One was added at this period's start: judged at its end.
+    added: bool,
+    /// The last period, once done adding, was a quarter slower than it held to.
+    low: bool,
+}
+
+/// Auto speed-up starts with this many connections (§8).
+const SPEED_UP_FROM: usize = 4;
+
 struct Job {
-    /// Connections this download may use now (Control::set_connections changes it).
+    /// Connections this download may use at most now: its ceiling (Control::set_connections changes it).
     allowed: AtomicUsize,
+    /// Of those, the ones auto speed-up uses now.
+    using: AtomicUsize,
+    speed_up: Mutex<SpeedUp>,
+    /// Bytes received and paid to the speed limits: the speed the download really gets, which auto speed-up measures.
+    /// (Counted as they arrive, a limited line's bytes come in growing lumps at first and read faster than it is.)
+    taken: AtomicU64,
     /// Tasks of connections added while running.
     extra: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     client: reqwest::Client,
@@ -1143,11 +1187,25 @@ impl Job {
         let stop = merged_stop(control.stop.subscribe(), &stop_tx);
         let allowed = if sequential { 1 } else { max_conns.clamp(1, MAX_CONNECTIONS) };
         progress.allowed.store(allowed, Ordering::SeqCst);
+        let auto = !sequential && tuning.speed_up_every.is_some();
+        let using = if auto { allowed.min(SPEED_UP_FROM) } else { allowed };
+        progress.using.store(using, Ordering::SeqCst);
+        // Without auto speed-up, the ceiling alone says how many.
+        let held = if auto { using } else { MAX_CONNECTIONS };
+        let speed_up = match (auto, using < allowed) {
+            (false, _) => SPEED_UP_OFF,
+            (true, true) => SPEED_UP_ADDING,
+            (true, false) => SPEED_UP_DONE,
+        };
+        progress.speed_up.store(speed_up, Ordering::SeqCst);
         let built: Vec<Arc<Source>> = sources.into_iter().filter_map(Source::new).collect();
         let sources_hosts: Vec<String> = built.iter().map(|s| s.host.clone()).collect();
         let tuning_wait = tuning.refusal_wait;
         Arc::new(Job {
             allowed: AtomicUsize::new(allowed),
+            using: AtomicUsize::new(held),
+            taken: AtomicU64::new(0),
+            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, before: 0, added: false, low: false }),
             extra: Mutex::new(Vec::new()),
             client: client.clone(),
             tuning,
@@ -1203,8 +1261,76 @@ impl Job {
         let _ = state.save(path);
     }
 
+    /// The connections it uses now: the ceiling, or fewer while auto speed-up holds it below.
     fn allowed(&self) -> usize {
-        self.allowed.load(Ordering::SeqCst)
+        self.allowed.load(Ordering::SeqCst).min(self.using.load(Ordering::SeqCst))
+    }
+
+    /// Uses `n` connections from now: starts the ones missing; extra ones finish their write, hand their range back
+    /// and close.
+    fn use_connections(self: &Arc<Self>, n: usize) {
+        self.using.store(n, Ordering::SeqCst);
+        self.progress.using.store(n, Ordering::SeqCst);
+        for id in 0..self.allowed() {
+            if !self.conns[id].running.swap(true, Ordering::SeqCst) {
+                let task = tokio::spawn(connection(self.clone(), id, None));
+                self.extra.lock().unwrap().push(task);
+            }
+        }
+        self.changed.notify_waiters();
+    }
+
+    /// Auto speed-up (§8), each tick, with how many connections were receiving: every
+    /// `speed_up_every`, adds one while the last one added made it at least a tenth faster; one that didn't is closed
+    /// and adding stops, until the speed stays a quarter lower for two periods. Never past the ceiling, and none added while one in use
+    /// receives nothing (a server turning more away, or no ranges left for them).
+    fn speed_up(self: &Arc<Self>, receiving: usize) {
+        let Some(every) = self.tuning.speed_up_every else { return };
+        let mut s = self.speed_up.lock().unwrap();
+        if !s.on {
+            return;
+        }
+        let taken = self.taken.load(Ordering::SeqCst);
+        let got = taken - std::mem::replace(&mut s.seen, taken);
+        // Nothing coming in (connecting, or waiting on a server): nothing to measure.
+        let now = tokio::time::Instant::now();
+        if receiving == 0 {
+            (s.since, s.got) = (now, 0);
+            return;
+        }
+        s.got += got;
+        let took = now.duration_since(s.since);
+        if took < every {
+            return;
+        }
+        // Bytes a second over the time it really took: a tick that runs late under load would read as faster.
+        let got = (std::mem::take(&mut s.got) as f64 / took.as_secs_f64()) as u64;
+        s.since = now;
+        if !std::mem::replace(&mut s.warm, true) {
+            return;
+        }
+        let using = self.using.load(Ordering::SeqCst);
+        // Nothing to gain once what is left comes in within two periods.
+        let worth = self.segs.lock().unwrap().left() as f64 > got as f64 * every.as_secs_f64() * 2.0;
+        if std::mem::take(&mut s.added) && got * 10 < s.before * 11 {
+            s.adding = false;
+            self.use_connections(using - 1);
+        } else if !s.adding && got * 4 >= s.before * 3 {
+            // Holding: a faster line raises what it holds to.
+            s.low = false;
+            s.before = s.before.max(got);
+        } else if !s.adding && !std::mem::replace(&mut s.low, true) {
+            // A quarter lower once is a dip (connections between ranges): only a second period in a row counts.
+        } else {
+            s.low = false;
+            s.before = got;
+            s.adding = using < self.allowed.load(Ordering::SeqCst) && receiving >= using && worth;
+            if s.adding {
+                s.added = true;
+                self.use_connections(using + 1);
+            }
+        }
+        self.progress.speed_up.store(if s.adding { SPEED_UP_ADDING } else { SPEED_UP_DONE }, Ordering::SeqCst);
     }
 
     fn is_stopped(&self) -> bool {
@@ -1286,7 +1412,7 @@ impl Job {
         let share = self.share(&sources);
         let mut hosts = self.hosts.lock().unwrap();
         let mut alive = false;
-        type Key = (bool, bool, usize, std::cmp::Reverse<u64>);
+        type Key = (bool, bool, bool, usize, std::cmp::Reverse<u64>);
         let mut best: Option<(usize, Key)> = None;
         for (i, s) in sources.iter().enumerate() {
             let status = s.status();
@@ -1301,8 +1427,9 @@ impl Job {
             if !self.has_room(s, s.active.load(Ordering::SeqCst), on_host, share, &hosts, now) {
                 continue;
             }
-            let last = status == SourceStatus::Slow || Some(i) == avoid;
-            let key = (last, i != toward, on_host, std::cmp::Reverse(s.speed.load(Ordering::SeqCst)));
+            // A source marked Slow comes last, after the one just left (it may have turned this connection away
+            // and taken it back after its wait): back on a slow one, it would only be handed off again.
+            let key = (status == SourceStatus::Slow, Some(i) == avoid, i != toward, on_host, std::cmp::Reverse(s.speed.load(Ordering::SeqCst)));
             if best.as_ref().is_none_or(|(_, k)| key < *k) {
                 best = Some((i, key));
             }
@@ -1554,18 +1681,33 @@ impl Job {
         // Written at least once a tick, so the downloaded amount moves while a speed limit makes a buffer fill slowly.
         let mut flushed = Instant::now();
         let mut stop = self.stop.clone();
+        let mut heard = Instant::now();
         loop {
-            let next = tokio::select! {
-                r = tokio::time::timeout(self.tuning.stall_timeout, response.chunk()) => r,
-                _ = stopped_ref(&mut stop) => {
-                    self.flush(id, &source, &mut buf)?;
-                    return Err(Problem::Stopped);
+            // Looked at every tick while nothing arrives too: one asked to leave that receives nothing (a server that
+            // fell silent) leaves then, not at the stall timeout, and its range and its place go to another.
+            let next = {
+                let chunk = response.chunk();
+                tokio::pin!(chunk);
+                loop {
+                    let wait = self.tuning.stall_timeout.saturating_sub(heard.elapsed());
+                    tokio::select! {
+                        r = &mut chunk => break Ok(r),
+                        _ = stopped_ref(&mut stop) => break Err(Problem::Stopped),
+                        _ = tokio::time::sleep(wait.min(self.tuning.tick)) => {
+                            if heard.elapsed() >= self.tuning.stall_timeout {
+                                break Err(Problem::Stalled);
+                            }
+                            if let Some(p) = self.asked_to_leave(id, &source) {
+                                break Err(p);
+                            }
+                        }
+                    }
                 }
             };
             match next {
-                Err(_) => {
+                Err(p) => {
                     self.flush(id, &source, &mut buf)?;
-                    return Err(Problem::Stalled);
+                    return Err(p);
                 }
                 Ok(Err(e)) => {
                     self.flush(id, &source, &mut buf)?;
@@ -1580,6 +1722,7 @@ impl Job {
                     };
                 }
                 Ok(Ok(Some(bytes))) => {
+                    heard = Instant::now();
                     stat.received.fetch_add(bytes.len() as u64, Ordering::SeqCst);
                     buf.extend_from_slice(&bytes);
                     if !self.limits.is_empty() {
@@ -1592,6 +1735,7 @@ impl Job {
                             }
                         }
                     }
+                    self.taken.fetch_add(bytes.len() as u64, Ordering::SeqCst);
                     let (pos, end) = self.position(id).ok_or(Problem::Stopped)?;
                     if buf.len() >= self.tuning.write_buffer
                         || pos + buf.len() as u64 >= end
@@ -1602,18 +1746,27 @@ impl Job {
                             return Ok(());
                         }
                     }
-                    if !self.sequential {
-                        if stat.handoff.load(Ordering::SeqCst) {
-                            self.flush(id, &source, &mut buf)?;
-                            return Err(Problem::Slow);
-                        }
-                        if !source.enabled.load(Ordering::SeqCst) || stat.moving.load(Ordering::SeqCst) || id >= self.allowed() {
-                            self.flush(id, &source, &mut buf)?;
-                            return Err(Problem::Moved);
-                        }
+                    if let Some(p) = self.asked_to_leave(id, &source) {
+                        self.flush(id, &source, &mut buf)?;
+                        return Err(p);
                     }
                 }
             }
+        }
+    }
+
+    /// Whether connection `id` on `source` is to leave it: handed off as slow, or moved (its source turned off, evening
+    /// out the sources, or fewer connections in use).
+    fn asked_to_leave(&self, id: usize, source: &Source) -> Option<Problem> {
+        let stat = &self.conns[id];
+        if self.sequential {
+            None
+        } else if stat.handoff.load(Ordering::SeqCst) {
+            Some(Problem::Slow)
+        } else if !source.enabled.load(Ordering::SeqCst) || stat.moving.load(Ordering::SeqCst) || id >= self.allowed() {
+            Some(Problem::Moved)
+        } else {
+            None
         }
     }
 
@@ -1825,15 +1978,12 @@ impl Job {
                     if self.sequential {
                         continue;
                     }
+                    // Set by hand: auto speed-up stops for this download.
+                    self.speed_up.lock().unwrap().on = false;
+                    self.progress.speed_up.store(SPEED_UP_OFF, Ordering::SeqCst);
                     self.allowed.store(n, Ordering::SeqCst);
                     self.progress.allowed.store(n, Ordering::SeqCst);
-                    for id in 0..n {
-                        if !self.conns[id].running.swap(true, Ordering::SeqCst) {
-                            let task = tokio::spawn(connection(self.clone(), id, None));
-                            self.extra.lock().unwrap().push(task);
-                        }
-                    }
-                    self.changed.notify_waiters();
+                    self.use_connections(n);
                 }
                 Command::Enable(url, on) => {
                     let sources = self.sources.read().unwrap();
@@ -1947,6 +2097,9 @@ impl Job {
                     }
                 }
             }
+        }
+        if !self.sequential {
+            self.speed_up(rates.len());
         }
         self.rebalance();
         self.publish_sources();
@@ -2710,7 +2863,7 @@ mod tests {
             .map(|url| SavedSource { url: url.into(), validator: None, enabled: true, status: SourceStatus::Working });
         let dest = folder.join("f.bin");
         let file = File::create(part_path(&dest)).unwrap();
-        let tuning = Tuning { tick: Duration::from_millis(100), slow_after: Duration::from_millis(400), ..Tuning::default() };
+        let tuning = Tuning { tick: Duration::from_millis(100), slow_after: Duration::from_millis(400), speed_up_every: None, ..Tuning::default() };
         let state = ResumeState {
             url: sources[0].url.clone(),
             dest,
@@ -3499,5 +3652,201 @@ mod tests {
         job.conns[1].handoff.store(true, Ordering::SeqCst);
         assert!(!job.can_take_over(1));
         drop(job);
+    }
+
+    #[tokio::test]
+    async fn a_connection_a_finished_server_turned_away_tries_it_again_before_a_slow_mirror() {
+        // The first source is done and turned away the connection sent to it; the second is marked Slow and has fewer
+        // connections. Past the refusal's wait the first is tried again, not the slow one it was handed off from.
+        let folder = scratch("refused-not-slow");
+        let job = job(&folder, 32);
+        job.source(0).active.store(2, Ordering::SeqCst);
+        job.source(1).active.store(1, Ordering::SeqCst);
+        job.source(1).set_status(SourceStatus::Slow);
+        job.conns[2].toward.store(0, Ordering::SeqCst);
+        let mut avoid = Some(1);
+        let _ = tokio::time::timeout(Duration::from_millis(10), job.handle(2, 0, Problem::Refused(None), &mut avoid)).await;
+        job.hosts.lock().unwrap().clear();
+        assert!(matches!(job.pick(avoid, job.conns[2].toward.load(Ordering::SeqCst)), Pick::Use(0)));
+        drop(job);
+    }
+
+    /// A download over one source with a ceiling of `cap` connections, measured every `every` ticks, driven by hand.
+    fn speed_job(label: &str, cap: usize, every: u32) -> (crate::scratch::Scratch, Arc<Job>) {
+        speed_job_of(label, cap, every, 1 << 30)
+    }
+
+    fn speed_job_of(label: &str, cap: usize, every: u32, size: u64) -> (crate::scratch::Scratch, Arc<Job>) {
+        let folder = scratch(&format!("speed-{label}"));
+        let saved = SavedSource { url: "http://one.test/f.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+        let dest = folder.join("f.bin");
+        let file = File::create(part_path(&dest)).unwrap();
+        let tick = Duration::from_millis(100);
+        let tuning = Tuning { tick, slow_after: Duration::from_secs(60), speed_up_every: Some(tick * every), ..Tuning::default() };
+        let state = ResumeState {
+            url: saved.url.clone(),
+            dest,
+            size: Some(size),
+            resumable: true,
+            segments: Vec::new(),
+            sources: Vec::new(),
+            announced: None,
+            server_date: None,
+        };
+        let req = Request { connections_per_server: 32, retries: 3, ..Request::default() };
+        let segs = Segments::new(size, tuning.min_split);
+        let job = Job::new(&crate::http::client(), &req, tuning, state, vec![saved], file, segs, Progress::new(), &control(), false, cap);
+        // No task runs here: the tests stand in for the connections.
+        job.conns.iter().for_each(|c| c.running.store(true, Ordering::SeqCst));
+        job.speed_up.lock().unwrap().warm = true;
+        (folder, job)
+    }
+
+    /// One measuring period of `every` ticks with the connections in use receiving, each tick, `total(n)` between them
+    /// (n of them receiving). Waits each tick out, as the measuring goes by the clock (stopped: the tests set it).
+    async fn speed_period(job: &Arc<Job>, every: u32, total: impl Fn(usize) -> u64) {
+        for _ in 0..every {
+            let n = job.allowed();
+            for (id, c) in job.conns.iter().enumerate() {
+                c.source.store(if id < n { 0 } else { usize::MAX }, Ordering::SeqCst);
+            }
+            job.taken.fetch_add(total(n), Ordering::SeqCst);
+            tokio::time::sleep(job.tuning.tick).await;
+            job.tick();
+        }
+    }
+
+    fn speed_up(job: &Job) -> (usize, u8) {
+        (job.progress.using.load(Ordering::SeqCst), job.progress.speed_up.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_starts_with_four_and_adds_one_while_each_makes_it_faster() {
+        let (_folder, job) = speed_job("adds", 7, 3);
+        assert_eq!(job.allowed(), 4);
+        assert_eq!(speed_up(&job), (4, SPEED_UP_ADDING));
+        // Each connection gets as much as the others: a server that limits each connection, not the line.
+        for want in 5..=7 {
+            speed_period(&job, 3, |n| n as u64 * 100_000).await;
+            assert_eq!(job.allowed(), want);
+        }
+        speed_period(&job, 3, |n| n as u64 * 100_000).await;
+        assert_eq!(job.allowed(), 7, "never past the ceiling");
+        assert_eq!(speed_up(&job), (7, SPEED_UP_DONE));
+        assert_eq!(job.progress.allowed.load(Ordering::SeqCst), 7, "the ceiling stays what the window shows");
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_closes_the_one_that_made_it_no_faster_and_stops_adding() {
+        let (_folder, job) = speed_job("stops", 32, 3);
+        // The line gives 400 KB a tick however many share it.
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(job.allowed(), 5);
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(job.allowed(), 4, "the fifth made it no faster");
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
+        for _ in 0..3 {
+            speed_period(&job, 3, |_| 400_000).await;
+        }
+        assert_eq!(job.allowed(), 4, "no more tries while the speed holds");
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_ups_first_period_is_only_a_warm_up() {
+        let (_folder, job) = speed_job("warm", 32, 3);
+        job.speed_up.lock().unwrap().warm = false;
+        speed_period(&job, 3, |_| 100_000).await;
+        assert_eq!(job.allowed(), 4);
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(job.allowed(), 5, "measured from the second period");
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_wants_a_tenth_more_for_each_one_added() {
+        let (_folder, job) = speed_job("tenth", 32, 3);
+        speed_period(&job, 3, |_| 400_000).await;
+        speed_period(&job, 3, |_| 439_000).await;
+        assert_eq!(job.allowed(), 4, "under 10% faster");
+        let (_folder, job) = speed_job("tenth-ok", 32, 3);
+        speed_period(&job, 3, |_| 400_000).await;
+        speed_period(&job, 3, |_| 441_000).await;
+        assert_eq!(job.allowed(), 6, "over 10% faster");
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_tries_again_once_the_speed_drops_by_a_quarter() {
+        let (_folder, job) = speed_job("again", 32, 3);
+        speed_period(&job, 3, |_| 400_000).await;
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
+        speed_period(&job, 3, |_| 320_000).await;
+        assert_eq!(job.allowed(), 4, "a fifth slower is no reason");
+        speed_period(&job, 3, |_| 290_000).await;
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE), "once is a dip");
+        speed_period(&job, 3, |_| 400_000).await;
+        speed_period(&job, 3, |_| 290_000).await;
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE), "a dip, the speed back, and another dip");
+        speed_period(&job, 3, |_| 290_000).await;
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING), "twice in a row");
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_adds_none_once_what_is_left_comes_in_within_two_periods() {
+        // 400 KB a tick is 4 MB/s, 1.2 MB a period: 2.4 MB left would be in within two.
+        let (_folder, job) = speed_job_of("end", 32, 3, 2_400_000);
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
+        let (_folder, job) = speed_job_of("not-end", 32, 3, 2_400_001);
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_adds_none_while_a_connection_in_use_receives_nothing() {
+        // A server that turns the rest away, or ranges running out at the end: one more would only wait.
+        let (_folder, job) = speed_job("waiting", 32, 3);
+        for _ in 0..3 {
+            job.taken.fetch_add(300_000, Ordering::SeqCst);
+            job.conns.iter().enumerate().for_each(|(id, c)| c.source.store(if id < 3 { 0 } else { usize::MAX }, Ordering::SeqCst));
+            tokio::time::sleep(job.tuning.tick).await;
+            job.tick();
+        }
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connections_set_by_hand_end_auto_speed_up() {
+        let (_folder, job) = speed_job("hand", 32, 3);
+        job.inbox.lock().unwrap().push(Command::SetConnections(6));
+        speed_period(&job, 3, |n| n as u64 * 100_000).await;
+        speed_period(&job, 3, |n| n as u64 * 100_000).await;
+        assert_eq!(job.allowed(), 6);
+        assert_eq!(speed_up(&job), (6, SPEED_UP_OFF));
+        assert_eq!(job.progress.allowed.load(Ordering::SeqCst), 6);
+        drop(job);
+    }
+
+    #[tokio::test]
+    async fn without_auto_speed_up_a_download_uses_the_number_it_was_given() {
+        for (label, every, sequential) in [("off", None, false), ("one", Some(Duration::from_secs(5)), true)] {
+            let folder = scratch(&format!("speed-{label}"));
+            let saved = SavedSource { url: "http://one.test/f.bin".into(), validator: None, enabled: true, status: SourceStatus::Working };
+            let dest = folder.join("f.bin");
+            let file = File::create(part_path(&dest)).unwrap();
+            let tuning = Tuning { speed_up_every: every, ..Tuning::default() };
+            let state = ResumeState { url: saved.url.clone(), dest, size: Some(1 << 30), resumable: true, segments: Vec::new(), sources: Vec::new(), announced: None, server_date: None };
+            let segs = Segments::new(1 << 30, tuning.min_split);
+            let job = Job::new(&crate::http::client(), &Request::default(), tuning, state, vec![saved], file, segs, Progress::new(), &control(), sequential, 8);
+            assert_eq!(job.allowed(), if sequential { 1 } else { 8 }, "{label}");
+            assert_eq!(job.progress.speed_up.load(Ordering::SeqCst), SPEED_UP_OFF, "{label}");
+            drop(job);
+        }
     }
 }
