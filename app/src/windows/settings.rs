@@ -559,10 +559,7 @@ impl SettingsWindow {
         self.dns_error = None;
         let (answer, address, ctx) = (self.dns_answer.clone(), self.dns_text.trim().to_string(), ctx.clone());
         std::thread::spawn(move || {
-            let result = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(runtime) => runtime.block_on(hd_core::dns::check(&address)),
-                Err(e) => Err(e.to_string()),
-            };
+            let result = hd_core::dns::check_now(&address);
             *answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
             ctx.request_repaint();
         });

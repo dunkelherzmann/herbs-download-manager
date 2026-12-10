@@ -50,7 +50,8 @@ impl SecureDns {
         }
     }
 
-    fn key(&self) -> &str {
+    /// How it is kept: `off`, `cloudflare`, `google`, `quad9`, or the custom address.
+    pub fn key(&self) -> &str {
         match self {
             SecureDns::Off => "off",
             SecureDns::Cloudflare => "cloudflare",
@@ -60,7 +61,8 @@ impl SecureDns {
         }
     }
 
-    fn from_key(key: &str) -> SecureDns {
+    /// The setting a kept word names; anything unusable is Off.
+    pub fn from_key(key: &str) -> SecureDns {
         match key {
             "cloudflare" => SecureDns::Cloudflare,
             "google" => SecureDns::Google,
@@ -164,6 +166,12 @@ pub async fn check(address: &str) -> Result<SecureDns, String> {
         Some(_) => Ok(SecureDns::Custom(url.to_string())),
         None => Err(text_with("dns.unreachable", &[("host", &host)])),
     }
+}
+
+/// `check` for a caller without a runtime of its own (the apps' windows, from a thread of theirs). Blocks.
+pub fn check_now(address: &str) -> Result<SecureDns, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    runtime.block_on(check(address))
 }
 
 const A: u16 = 1;

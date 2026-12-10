@@ -1,5 +1,13 @@
 {
   "dns.failed": "Secure DNS ({provider}) couldn't look up {host}",
   "dns.unreachable": "Couldn't reach {host}: it stays Off",
-  "dns.notHttps": "Type an address that starts with https://, such as https://dns.example.com/dns-query"
+  "dns.notHttps": "Type an address that starts with https://, such as https://dns.example.com/dns-query",
+  "dns.cloudflare": "Cloudflare (1.1.1.1)",
+  "dns.google": "Google (8.8.8.8)",
+  "dns.quad9": "Quad9 (9.9.9.9)",
+  "dns.custom": "Custom…",
+  "settings.secureDns": "Secure DNS",
+  "settings.dnsOffLine": "Names are looked up by Android, as other apps do (encrypted when Android's Private DNS is on, which covers every app). The others ask that provider over HTTPS",
+  "settings.dnsCustomTitle": "Custom secure DNS",
+  "settings.dnsAddress": "Address"
 }
