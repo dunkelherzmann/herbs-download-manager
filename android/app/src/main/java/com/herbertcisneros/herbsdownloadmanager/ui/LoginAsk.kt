@@ -108,8 +108,10 @@ fun LoginAsk(ui: Ui) {
 private fun LoginBox(login: Login, onCancel: () -> Unit, signIn: (String, String) -> Unit) {
     var user by remember { mutableStateOf(login.refused.orEmpty()) }
     var password by remember { mutableStateOf("") }
+    // Sign in tells the phone's password manager the login was sent (it then offers to save it), Cancel that it wasn't.
+    val autofill = androidx.compose.ui.platform.LocalAutofillManager.current
     TopAlertDialog(
-        onDismissRequest = onCancel,
+        onDismissRequest = { autofill?.cancel(); onCancel() },
         text = {
             Column {
                 // The heading and its text scroll together, with a scroll bar, above fields that stay in view: at the
@@ -134,7 +136,7 @@ private fun LoginBox(login: Login, onCancel: () -> Unit, signIn: (String, String
             }
         },
         // Cancel · Sign in, Cancel on the left (safe defaults).
-        dismissButton = { TextButton(onClick = onCancel) { Text(t("common.cancel")) } },
-        confirmButton = { Button(onClick = { signIn(user.trim(), password) }, enabled = user.isNotBlank()) { Text(t("browse.prompt.signIn")) } },
+        dismissButton = { TextButton(onClick = { autofill?.cancel(); onCancel() }) { Text(t("common.cancel")) } },
+        confirmButton = { Button(onClick = { autofill?.commit(); signIn(user.trim(), password) }, enabled = user.isNotBlank()) { Text(t("browse.prompt.signIn")) } },
     )
 }

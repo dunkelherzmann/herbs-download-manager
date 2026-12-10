@@ -4,8 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -32,6 +36,9 @@ class AutofillTest : Base() {
         @org.junit.BeforeClass @JvmStatic fun geckoPrefs() = BrowseTest.geckoPrefs()
         const val LOGIN = "https://the-internet.herokuapp.com/login"
         const val SECURE = "https://the-internet.herokuapp.com/secure"
+        const val BASIC = "https://the-internet.herokuapp.com/basic_auth"
+        const val BASIC_USER = "admin"
+        const val BASIC_PASSWORD = "admin"
         /** A password typed by hand, not the stand-in's. */
         const val TYPED = "TEST typed password"
     }
@@ -182,6 +189,85 @@ class AutofillTest : Base() {
         assertEquals(TYPED, saved.getString("password"))
         assertTrue(saved.getStringArrayList("fields")!!.isNotEmpty())
     }
+
+    /**
+     * A sign-in inside a frame (a page that shows a sign-in form in a frame of its own, as shops show a bank's): the
+     * frame's fields reach the phone's password manager and its login fills them. The practice site refuses to be
+     * framed, so the frame holds a form of its own.
+     */
+    @Test fun thePhonesPasswordManagerFillsASignInInsideAFrame() {
+        browse()
+        val form = "<form action='/'><input name='username' autocomplete='username'><input type='password' name='password'><button>Login</button></form>"
+        val frame = "data:text/html,<p>TEST frame</p><iframe srcdoc=\"$form\" style=\"width:100%25;height:60vh;border:0\"></iframe>"
+        rule.runOnUiThread { page.session.loadUri(frame) }
+        runCatching { waitUntil(60) { fields().size >= 2 } }
+            .onFailure { throw AssertionError("the frame's fields: ${fields().size}; on screen: ${onScreenText().take(600)}", it) }
+        Thread.sleep(700)
+        asked.clear()
+        fields().first().click()
+        runCatching { waitUntil(20) { requests("FILL").isNotEmpty() } }
+            .onFailure { throw AssertionError("the password manager was never asked; asked: ${describe()}", it) }
+        assertTrue("the frame's fields: ${describe()}", requests("FILL").last().getStringArrayList("fields")!!.any { "type=password" in it })
+        (device.wait(Until.findObject(By.text(TestPasswordManager.OFFER)), 15_000)
+            ?: throw AssertionError("no \"${TestPasswordManager.OFFER}\" offered on screen; asked: ${describe()}")).click()
+        runCatching { waitUntil(15) { fields().map { it.text }.let { it.firstOrNull() == TestPasswordManager.USER } } }
+            .onFailure { throw AssertionError("not filled: ${fields().map { it.text }}", it) }
+    }
+
+    /**
+     * A site's own sign-in prompt (HTTP sign-in, the box the app shows for it): its fields are the phone's password
+     * manager's to fill, and a login typed into them is offered to it to save once Sign in is pressed.
+     */
+    @Test fun thePhonesPasswordManagerFillsASitesSignInPrompt() {
+        browse()
+        openSignInPrompt()
+        asked.clear()
+        rule.onNodeWithTag("auth-user").performClick()
+        runCatching { waitUntil(20) { requests("FILL").isNotEmpty() } }
+            .onFailure { throw AssertionError("the password manager was never asked; asked: ${describe()}; autofill: ${autofillState()}", it) }
+        assertEquals("asked for the app", ctx.packageName, requests("FILL").last().getString("package"))
+        (device.wait(Until.findObject(By.text(TestPasswordManager.OFFER)), 15_000)
+            ?: throw AssertionError("no \"${TestPasswordManager.OFFER}\" offered on screen; asked: ${describe()}")).click()
+        runCatching { waitUntil(15) { promptText("auth-user") == TestPasswordManager.USER } }
+            .onFailure { throw AssertionError("user name not filled: ${promptText("auth-user")}", it) }
+    }
+
+    @Test fun thePhonesPasswordManagerIsAskedToSaveASitesSignInPrompt() {
+        browse()
+        openSignInPrompt()
+        asked.clear()
+        rule.onNodeWithTag("auth-user").performClick()
+        rule.onNodeWithTag("auth-user").performTextInput(BASIC_USER)
+        rule.onNodeWithTag("auth-password").performClick()
+        rule.onNodeWithTag("auth-password").performTextInput(BASIC_PASSWORD)
+        rule.onNode(hasText("Sign in") and hasClickAction()).performClick()
+        val save = device.wait(Until.findObject(By.res("android", "autofill_save_yes")), 30_000)
+            ?: throw AssertionError("Android never offered to save; at ${Browser.shown?.url}; asked: ${describe()}; autofill: ${autofillState()}")
+        save.click()
+        runCatching { waitUntil(20) { requests("SAVE").isNotEmpty() } }
+            .onFailure { throw AssertionError("no save request; asked: ${describe()}", it) }
+        val saved = requests("SAVE").last()
+        assertEquals(BASIC_USER, saved.getString("user"))
+        assertEquals(BASIC_PASSWORD, saved.getString("password"))
+        // The site took it: the page behind the prompt opened.
+        runCatching { waitUntil(30) { onScreenText().contains("Congratulations") } }
+            .onFailure { throw AssertionError("not signed in: ${onScreenText()}", it) }
+    }
+
+    /** Opens the-internet's HTTP sign-in page (its account, admin / admin, is printed on its front page). */
+    private fun openSignInPrompt() {
+        // Gecko keeps a sign-in for the app's run: an earlier test's would answer the site before the prompt shows.
+        val cleared = java.util.concurrent.CountDownLatch(1)
+        rule.runOnUiThread { Gecko.runtime.storageController.clearData(org.mozilla.geckoview.StorageController.ClearFlags.AUTH_SESSIONS).accept { cleared.countDown() } }
+        cleared.await(20, java.util.concurrent.TimeUnit.SECONDS)
+        rule.runOnUiThread { page.go(BASIC) }
+        runCatching { waitUntil(60) { rule.onAllNodesWithTag("auth-user").fetchSemanticsNodes().isNotEmpty() } }
+            .onFailure { throw AssertionError("no sign-in prompt for $BASIC: at ${Browser.shown?.url}", it) }
+        Thread.sleep(700)
+    }
+
+    private fun promptText(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().config
+        .let { if (androidx.compose.ui.semantics.SemanticsProperties.EditableText in it) it[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text else null }
 
     /** Where the page's Login button is, read once the page has loaded (Gecko's accessibility tree goes partial later). */
     private fun loginButton(): android.graphics.Rect {

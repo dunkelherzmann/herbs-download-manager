@@ -1588,8 +1588,10 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
   and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own
   (its preferences); the whole app, its notifications and the core's texts change at once.
-- A web page's password fields go to Android's autofill service (the phone's password manager), never to Site Logins;
-  Site Logins (§9.1) stay for downloads from servers that ask.
+- Logins go to Android's autofill service, the phone's password manager (Bitwarden, Google's, 1Password…), never to
+  the app: the page's view is important for autofill, so the password manager gets the page's web domain (how it
+  matches a site's saved logins) and its sign-in fields, frames' too; it fills them, and once a page signs in with a
+  login typed by hand Android offers to save it. A site's sign-in prompt and a server's login (below) go the same way.
 - The system's proxy (§9.2) is the desktop's: the Android app sets no proxy of its own for the core.
 
 ## 10. Stop and resume
