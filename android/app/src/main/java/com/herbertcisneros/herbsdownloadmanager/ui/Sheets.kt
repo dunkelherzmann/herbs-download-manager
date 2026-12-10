@@ -126,6 +126,12 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         }
     }
 
+    // A magnet link or a .torrent: New download for a torrent (Part I §19), its files to choose.
+    if (isTorrentLink(link)) {
+        TorrentSheet(ui, request, link, { link = it }) { close() }
+        return
+    }
+
     // Checks the link half a second after it stops changing: its name (unless typed), size and resume support.
     LaunchedEffect(link, folder) {
         dropEarly()
@@ -161,6 +167,8 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         info.onFailure { sizeLine = (it as? CoreException)?.text() ?: it.message.orEmpty() }
         val i = info.getOrNull() ?: return@LaunchedEffect
         if (i.page) {
+            // A page another app handed over opens in a new tab of the app's browser (Part III §5.1).
+            if (request.openPage && url == request.url) { close(); ui.openPage(url, newTab = true); return@LaunchedEffect }
             page = true
             sizeLine = t("sheets.webPage")
             return@LaunchedEffect
@@ -243,7 +251,8 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             if (request.from != null) Secondary(t("sheets.from", "from" to request.from), Modifier.padding(top = 2.dp))
             Spacer(Modifier.padding(4.dp))
             OutlinedTextField(
-                link, { link = it }, label = { Text(t("sheets.link")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("link"),
+                // The whole link, wrapping a line at a time: never cut with "…" (design/android/mdm-features).
+            link, { link = it.replace("\n", "") }, label = { Text(t("sheets.link")) }, modifier = Modifier.fillMaxWidth().testTag("link"),
                 trailingIcon = {
                     TipButton(Icons.Outlined.ContentPaste, t("sheets.pasteLink"), t("sheets.pasteTip")) {
                         findLinks(clipboardText(ctx)).firstOrNull()?.let { link = it }

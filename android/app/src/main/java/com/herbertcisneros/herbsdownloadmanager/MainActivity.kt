@@ -8,12 +8,16 @@ import androidx.activity.enableEdgeToEdge
 import com.herbertcisneros.herbsdownloadmanager.core.findLinks
 import com.herbertcisneros.herbsdownloadmanager.ui.App
 import com.herbertcisneros.herbsdownloadmanager.ui.HdmTheme
+import com.herbertcisneros.herbsdownloadmanager.ui.NewRequest
 import com.herbertcisneros.herbsdownloadmanager.ui.Screen
 import com.herbertcisneros.herbsdownloadmanager.ui.Ui
 import com.herbertcisneros.herbsdownloadmanager.ui.openLinks
 import com.herbertcisneros.herbsdownloadmanager.ui.permissionAsker
 
-/** The app's one window: the list and every full screen. A shared link opens a web tab here, several Add Links. */
+/**
+ * The app's one window: the list and every full screen. A shared link opens a web tab here, several Add Links; a link
+ * opened with the app (Open with) opens New download.
+ */
 class MainActivity : ComponentActivity() {
     private lateinit var ui: Ui
     private val askPermissions = permissionAsker()
@@ -52,6 +56,12 @@ class MainActivity : ComponentActivity() {
                 if (links.size == 1 && intent.getBooleanExtra(EXTRA_BROWSE, false)) ui.openPage(links[0], newTab = true)
                 else openLinks(ui, links, intent.getStringExtra(EXTRA_FROM) ?: t("share.sharedText"))
             }
+            ACTION_OPEN -> {
+                // Another app's Open with (Part III §5.1): New download over Downloads; Back leaves the app there.
+                val link = intent.getStringExtra(EXTRA_LINK) ?: return
+                ui.home()
+                ui.newDownload = NewRequest(link, openPage = true)
+            }
             ACTION_DOWNLOAD, ACTION_PAUSE -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1)
                 ui.home()
@@ -64,6 +74,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_LINKS = "com.herbertcisneros.herbsdownloadmanager.LINKS"
+        /** A link another app opened with Herb's DM (a web link, a magnet link, a .torrent file's path): New download. */
+        const val ACTION_OPEN = "com.herbertcisneros.herbsdownloadmanager.OPEN"
+        const val EXTRA_LINK = "link"
         /** The notification of one download, or a finished one: its Download screen. */
         const val ACTION_DOWNLOAD = "com.herbertcisneros.herbsdownloadmanager.DOWNLOAD"
         /** The notification of several folded into one: the list. */

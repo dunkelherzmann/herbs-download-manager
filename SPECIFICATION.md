@@ -1580,12 +1580,45 @@ desktop's context menu (§4.1).
   player's token), and the page's files and videos are found there; several links open Add links. Paste on
   Downloads (☰ ▸ File ▸ Add from clipboard) opens Add links.
 - A name in use (§5.6) asks in a dialog, and Replace's file goes to the app's own Trash (§10).
+- The Link field wraps a long link a line at a time and grows; nothing is cut with "…".
+
+### 5.1 Links other apps hand over
+
+- Herb's DM is in Android's **Open with** for web links (`http`, `https`), `magnet:` links and `.torrent` files
+  (`application/x-bittorrent`). It never makes itself the default: Android keeps the browser for web links, so Herb's
+  DM is listed only when asked (a browser's long-press Open with, a file manager), and in Android's own Open with
+  panel for a magnet link or a torrent.
+- A web link handed over opens New download over Downloads and is checked there: a file shows its name and size; a
+  page opens in a new tab of the app's browser instead. A magnet link or a `.torrent` file opens New download for a
+  torrent. A `.torrent` file is copied into the app's cache first (only the activity it was handed to may read it;
+  more than 20 MB isn't a torrent and is refused).
+- Handed over while the app was closed, it opens on Downloads with the sheet over it. Back closes the sheet and leaves
+  the app on Downloads.
+
+### 5.2 New download for a torrent
+
+The same sheet for a magnet link or a link or file ending in `.torrent` (Part I §19, `design/android/mdm-features`,
+torrent-sheet): while a magnet link waits for a peer, a spinner, "Getting the torrent's details from peers…" and "Up
+to a minute", Add to queue and Download dimmed; then the torrent's name, "4.6 GB · 14 files", the files as a tree
+(▾/▸ opens a folder, a checkbox, a folder or type tile, the name over its size; a closed folder says how many files it
+holds), "12 of 14 files · 3.8 GB", Save to (shown with the torrent's own folder when it gets one) and Cancel · Add to
+queue · Download, dimmed while no file is ticked. When the torrent's file or folder is already in Save to, the field
+says so in red and the buttons stay dimmed until another folder is chosen.
 
 ## 6. A download's screen
 
 A download's screen opens over the list with ← (§16), with §6's Info, Connections, Mirrors and Options, and
 Pause or Resume, Restart, Share, Remove, Trash and Delete over the button row; Copy link is the button beside the
 link on Info.
+
+A torrent's screen (torrent-files, torrent-options) has the same bar, figures and button row, the torrent's speeds and
+peers under the figures ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"), and the tabs Info · Files · Peers ·
+Trackers · Options. Info: the link (copy), folder, "12 of 14 files · 3.8 GB", the info hash (copy), pieces "1,204 of
+3,120", Shared "1.2 GB · ratio 0.31", and **Stop sharing** while it shares. Files: the tree, each file and folder with
+its bar and "1.8 GB · 60%", unticked ones "Skipped"; ticking or unticking applies at once, and unticking the last one
+says to use Remove instead. Peers: address, client, ↓ and ↑, and "Peers that take only encrypted connections are left
+out". Trackers: their addresses. Options: the speed limit only, and "No checksum to set: every piece is checked
+against the torrent's hash as it arrives."
 
 ## 7. Mirrors
 

@@ -92,9 +92,12 @@ fun DetailScreen(ui: Ui, id: ULong) {
     val ctx = LocalContext.current
     var detail by remember { mutableStateOf(model.core.detail(id)) }
     var tab by remember { mutableIntStateOf(model.detailTab) }
+    // A torrent's own figures and tabs (Part I §19): Files, Peers and Trackers in place of Connections and Mirrors.
+    var torrent by remember { mutableStateOf(model.core.torrent(id)) }
     LaunchedEffect(id) {
         while (true) {
             detail = model.core.detail(id)
+            torrent = model.core.torrent(id)
             delay(500)
         }
     }
@@ -129,19 +132,22 @@ fun DetailScreen(ui: Ui, id: ULong) {
                     Column {
                         Text(row.sizeText, style = MaterialTheme.typography.titleMedium)
                         if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
+                        torrent?.line?.takeIf { it.isNotEmpty() }?.let { Secondary(it) }
                     }
                 }
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)
             }
             PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, minTabWidth = 72.dp) {
-                tabNames().forEachIndexed { i, title ->
+                (if (torrent != null) torrentTabNames() else tabNames()).forEachIndexed { i, title ->
                     Tab(
                         selected = tab == i, onClick = { tab = i; model.detailTab = i },
                         selectedContentColor = MaterialTheme.colorScheme.primary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = { Text(title, maxLines = 1, softWrap = false) })
                 }
             }
-            when (tab) {
+            val tor = torrent
+            if (tor != null) TorrentTab(ui, d, tor, tab)
+            else when (tab) {
                 0 -> InfoTab(ui, d)
                 1 -> ConnectionsTab(ui, d)
                 2 -> MirrorsTab(ui, d)
@@ -264,7 +270,7 @@ private fun MirrorsTab(ui: Ui, d: DownloadDetail) {
 /** What a value of no known length gets: the lengths that are. */
 val CHECKSUM_LENGTHS: String get() = t("detail.checksumLengths")
 
-private val UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
+internal val SPEED_UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
 
 @Composable
 private fun OptionsTab(ui: Ui, d: DownloadDetail) {
@@ -273,12 +279,12 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
     val id = d.row.id
     var limitOn by remember(id) { mutableStateOf(d.speedLimit != null) }
     var unit by remember(id) { mutableIntStateOf(if ((d.speedLimit ?: 0uL) >= 1_000_000uL) 1 else 0) }
-    var amount by remember(id) { mutableStateOf(d.speedLimit?.let { (it / UNITS[unit].second).toString() } ?: "500") }
+    var amount by remember(id) { mutableStateOf(d.speedLimit?.let { (it / SPEED_UNITS[unit].second).toString() } ?: "500") }
     var algorithm by remember(id) { mutableStateOf(d.checksumAlgorithm) }
     var value by remember(id) { mutableStateOf(d.checksumValue.orEmpty()) }
     var checkProblem by remember(id) { mutableStateOf<String?>(null) }
     var algoMenu by remember { mutableStateOf(false) }
-    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) amount.toULongOrNull()?.let { it * UNITS[unit].second } else null)
+    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) amount.toULongOrNull()?.let { it * SPEED_UNITS[unit].second } else null)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("detail.optionsConnections"), Modifier.weight(1f))
@@ -292,7 +298,7 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(amount, { amount = it.filter(Char::isDigit); applyLimit() }, singleLine = true, enabled = limitOn, modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(t("detail.limitTo")) })
-            Choice(t("detail.unit"), UNITS[unit].first, UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
+            Choice(t("detail.unit"), SPEED_UNITS[unit].first, SPEED_UNITS.map { it.first }, enabled = limitOn, modifier = Modifier.weight(1f)) { unit = it; applyLimit() }
         }
         Text(t("detail.checksumToVerify"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
         // No button: a second after the last change the value applies, so a value typed key by key isn't taken as an
@@ -331,7 +337,7 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
 
 /** A framed field that opens a list to pick from (the Options tab's Unit and Algorithm). */
 @Composable
-private fun Choice(label: String, shown: String, choices: List<String>, enabled: Boolean = true, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+internal fun Choice(label: String, shown: String, choices: List<String>, enabled: Boolean = true, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedTextField(
