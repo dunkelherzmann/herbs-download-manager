@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.58";
+const SCRIPT_VERSION = "1.59";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -711,7 +711,11 @@ const factsOf = new Map();
 
 const STREAMED = ["stream", "dash", "page-dash", "youtube"];
 
-// The listed item an element of the page plays (`player`: {src, kind, seconds, width, height}), or null.
+// `itemForPlayer`'s answer for a player with no length yet on a page of several streams: nothing tells which it plays.
+const UNSURE = Object.freeze({ unsure: true });
+
+// The listed item an element of the page plays (`player`: {src, kind, seconds, live, width, height}), or null; UNSURE when
+// several streams could be it and the player hasn't loaded its length.
 async function itemForPlayer(tab, player, frame = null) {
   const src = player.src || "";
   // A picture the page holds at its own blob: address (WhatsApp's status pictures): the page's copy.
@@ -759,7 +763,12 @@ async function itemForPlayer(tab, player, frame = null) {
   if (named.length) return named.sort((a, b) => (player.seconds ? near(a) - near(b) : 0))[0];
   // Else one with this length (within 1.5 s; a page with several players, the Vimeo guides of 0:27 to 3:24 saved the
   // first one listed whichever was pressed, 2026-12-04), else the stream the list shows first. Never a live one for a
-  // video with a length: a feed's live preview isn't the video pressed (TikTok's For You).
+  // video with a length: a feed's live preview isn't the video pressed (TikTok's For You). A player with no length yet
+  // on a page of several streams is asked to play first: the first listed was the guide's background clip (2026-12-07).
+  // A live player (endless, so 0 s too) takes the live stream listed first.
+  const live = player.live ? streams.find((i) => i.live) : null;
+  if (live) return live;
+  if (!player.seconds && !player.live && streams.length > 1) return UNSURE;
   const timed = player.seconds ? streams.filter((i) => i.seconds > 0 && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
   return timed[0] || streams.find((i) => (i.kind !== "page-dash" || !player.seconds) && !(i.live && player.seconds)) || null;
 }
@@ -1181,9 +1190,12 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       // What the tap found, in the browser's console (Android's log): why a button turned red is otherwise unseen.
       const p = message.player || {};
       console.info(`page-button: ${p.kind} ${String(p.src || "").slice(0, 80)} ${Math.round(p.seconds || 0)} s ${p.width || 0}x${p.height || 0}`
-        + ` blob ${p.blob ? `${p.blob.size} ${p.blob.type}` : "none"} -> ${item ? item.kind + (item.pageFile ? " (page's copy)" : "") : "nothing"}`);
-      if (!item) {
-        reply({ ok: false, error: "Nothing to download yet: play it first." });
+        + ` blob ${p.blob ? `${p.blob.size} ${p.blob.type}` : "none"} -> ${item === UNSURE ? "unsure: several streams" : item ? item.kind + (item.pageFile ? " (page's copy)" : "") : "nothing"}`);
+      if (!item || item === UNSURE) {
+        const say = await menuWords();
+        reply({ ok: false, error: item === UNSURE
+          ? say("extension.menu.severalPlayFirst", "This page has several videos: play this one first, so its length shows which to save.")
+          : say("extension.menu.playFirst", "Nothing to download yet: play it first.") });
         return;
       }
       // Fetched as its own frame fetched it: a picture or video embedded from another site goes with that frame's
@@ -1217,7 +1229,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
       // The button's pop-up on a page's video: which formats it can be saved in and which qualities it offers (a
       // stream's or YouTube's, each with its bit rate or size), before one is chosen.
       const tab = sender.tab && !(await siteOff(sender.tab.url)) ? sender.tab : null;
-      const item = tab && await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
+      const found = tab && await itemForPlayer(tab, message.player || {}, { id: sender.frameId || 0, url: sender.url || "" });
+      const item = found === UNSURE ? null : found;
       const qualities = ((item && item.qualities) || []).map((q) => ({ lines: q.lines, size: q.size || 0, bandwidth: q.bandwidth || 0 }));
       reply(item ? { ok: true, formats: formatsOf(item), qualities, youtube: item.kind === "youtube" } : { ok: false });
     } else if (message.type === "media-access") {

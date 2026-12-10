@@ -810,6 +810,8 @@
       src: el instanceof HTMLMediaElement ? sourceOf(el) : src,
       kind,
       seconds: el instanceof HTMLMediaElement && Number.isFinite(el.duration) ? el.duration : 0,
+      // A live player's length is endless, not unknown: background.js takes the live stream for it.
+      live: el instanceof HTMLMediaElement && el.duration === Infinity,
       width: el instanceof HTMLVideoElement ? el.videoWidth : 0,
       height: el instanceof HTMLVideoElement ? el.videoHeight : 0,
       hints: hintsFor(el),

@@ -534,6 +534,35 @@ test("the page's button on one of several streamed players takes the stream as l
   assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], short.url);
 });
 
+// A player that hasn't loaded its length yet, on a page of several streams: nothing tells which is pressed, so it
+// asks to play it first rather than save the first one listed (Vimeo's guide saved its 0:27 background clip for the
+// 3:24 video, bugs.md 2026-12-07). With one stream there is nothing to tell apart.
+test("the page's button asks to play it first when several streams and no length leave it unsure", async () => {
+  const b = load({ tabs: [PAGE], native: () => ({ ok: true }) });
+  const short = { url: "https://cdn.example.com/a/playlist.m3u8", kind: "stream", seconds: 27, hidden: false, seen: 1 };
+  const long = { url: "https://cdn.example.com/b/playlist.m3u8", kind: "stream", seconds: 204, hidden: false, seen: 2 };
+  await b.get("setItems")(1, [short, long]);
+  const player = { src: "blob:https://player.vimeo.com/9", kind: "video", seconds: 0, width: 0, height: 0 };
+  assert.deepEqual(plain(await b.ask({ type: "page-formats", player }, { tab: PAGE })), { ok: false });
+  const answer = await b.ask({ type: "page-button", player }, { tab: PAGE });
+  assert.equal(answer.ok, false);
+  assert.match(answer.error, /several videos: play this one first/);
+  assert.equal(b.sent.filter((m) => m.command === "add").length, 0, "nothing handed to the app");
+  // Once it plays, its length picks the stream.
+  await b.ask({ type: "page-button", player: { ...player, seconds: 204.42 } }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], long.url);
+  // A page of one stream: that one.
+  await b.get("setItems")(1, [short]);
+  await b.ask({ type: "page-button", player }, { tab: PAGE });
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], short.url);
+  // A live player (endless, so 0 s too) beside a finished stream listed first: the live stream, never "play it first".
+  const onAir = { url: "https://cdn.example.com/live/index.m3u8", kind: "stream", live: true, hidden: false, seen: 3 };
+  await b.get("setItems")(1, [short, onAir]);
+  const answer2 = await b.ask({ type: "page-button", player: { ...player, live: true } }, { tab: PAGE });
+  assert.equal(answer2.ok, true);
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], onAir.url);
+});
+
 // Download as: MP4, or the sound alone as MP3 (Herbert, 2026-12-06: "Simplify the extension download as MP4 and MP3
 // only"; 2026-12-10, the phone's helper still offered MKV and AAC).
 test("a streamed video can be saved as MP4 or its sound as an MP3, and nothing else", async () => {
