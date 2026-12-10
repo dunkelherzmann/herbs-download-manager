@@ -1803,11 +1803,12 @@ class ShotsTest : Base() {
             if (type == null) intent.data = uri else intent.setDataAndType(uri, type)
             androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
         }
-        view(android.net.Uri.parse("magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=TEST+magnet"))
+        // The sheets on the test's own window: an Open with launch brings another, so it comes last.
+        onMain { ui().newDownload = com.herbertcisneros.herbsdownloadmanager.ui.NewRequest("magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=TEST+magnet") }
         waitFor("Getting the torrent's details from peers…")
         shot("torrent-sheet-loading")
-        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
-        waitUntil { ui().newDownload == null }
+        onMain { ui().newDownload = null }
+        rule.waitForIdle()
         val f = File(ctx.cacheDir, "TEST torrent.torrent")
         InstrumentationRegistry.getInstrumentation().context.assets.open("test.torrent").use { i -> f.outputStream().use { i.copyTo(it) } }
         onMain { ui().newDownload = com.herbertcisneros.herbsdownloadmanager.ui.NewRequest(f.path) }
