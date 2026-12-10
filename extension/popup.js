@@ -110,7 +110,9 @@ let siteAction = "download";
 async function show() {
   const tab = await currentTab();
   if (!tab) return;
-  const state = await ask({ type: "state", tabId: tab.id }).catch(() => null);
+  // Once a list: the app's From browsers box for this browser wins over the switch kept here (§13.1).
+  const state = await ask({ type: "state", tabId: tab.id, sync: !synced }).catch(() => null);
+  synced = true;
   if (!state) return;
   // The switch sets "Take over downloads" to its own state (never flips it), and isn't redrawn while that's under way.
   if (!switching) $("on").checked = state.on;
@@ -318,9 +320,9 @@ function selectionChanged() {
     ? say("extension.popup.selectNoneTip", "Select None: untick every item in the list (⌘A, Ctrl+A)")
     : say("extension.popup.selectAllTip", "Select All: tick every item in the list (⌘A, Ctrl+A)");
   $("select-all").disabled = !boxes.length;
-  $("delete-all").disabled = !document.querySelector(".card");
+  $("delete-all").disabled = !$("page-view").querySelector(".card");
 }
-const pickedCards = () => [...document.querySelectorAll(".card")].filter((c) => c.querySelector(".pick input").checked);
+const pickedCards = () => [...$("page-view").querySelectorAll(".card")].filter((c) => c.querySelector(".pick input").checked);
 $("download-selected").onclick = () => {
   for (const card of pickedCards()) card.addNow({ start: true });
 };
@@ -329,7 +331,7 @@ $("queue-selected").onclick = () => {
 };
 // ⌘A / Ctrl+A selects all (outside a text field), ⌘R / Ctrl+R reloads the tab rather than the list.
 document.addEventListener("keydown", (e) => {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || $("page-view").hidden) return;
   const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "checkbox";
   const k = e.key.toLowerCase();
   if (k === "a" && !typing) {
@@ -824,6 +826,193 @@ function openButton(label, then, detail) {
   };
   return open;
 }
+
+let synced = false;
+
+// ---- Downloads (§13.2): the app's own list, in short, asked for once a second while shown ------------------------
+
+const isMac = /Mac/.test(navigator.platform);
+const FILE_ICON = {
+  video: /\.(mp4|m4v|mkv|webm|mov|avi|ts)$/i,
+  audio: /\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i,
+  picture: /\.(jpe?g|png|gif|webp|heic|avif|svg)$/i,
+  archive: /\.(zip|rar|7z|tar|gz|xz|bz2|iso|dmg)$/i,
+};
+const DOWNLOAD_ICON = {
+  ...ICON,
+  audio: '<path d="M6 12.2V3.4l7-1.4v8.6"/><circle cx="4.3" cy="12.2" r="1.7"/><circle cx="11.3" cy="10.6" r="1.7"/>',
+  archive: '<path d="M4 1.8h8.4v12.4H4z"/><path d="M8 1.8v1.4M8 4.4v1.4M8 7v1.4"/><rect x="6.8" y="9.4" width="2.4" height="2.4" rx="0.4"/>',
+  pause: '<path d="M5.6 3.5v9M10.4 3.5v9"/>',
+  resume: '<path d="M5 3.2v9.6l7.6-4.8z"/>',
+  open: '<path d="M9.5 2.5h4v4M13.5 2.5L8 8M12 9.5v4H2.5V4h4"/>',
+  reveal: '<path d="M1.8 4.2c0-.8.6-1.4 1.4-1.4h3l1.4 1.6h5.2c.8 0 1.4.6 1.4 1.4v6.4c0 .8-.6 1.4-1.4 1.4H3.2c-.8 0-1.4-.6-1.4-1.4z"/>',
+};
+const downloadIcon = (name) => {
+  const box = document.createElement("span");
+  box.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${DOWNLOAD_ICON[name]}</svg>`;
+  return box.firstChild;
+};
+const kindOf = (name) => Object.keys(FILE_ICON).find((k) => FILE_ICON[k].test(name)) || "file";
+const RUNNING_STATES = ["connecting", "downloading", "finishing"];
+
+// "12.4 of 38.0 MB · 2.1 MB/s · 0:17 left", "Waiting · 88 MB", "38.0 MB · Today at 09:14", or its failure.
+function downloadFacts(d) {
+  if (d.state === "failed") return d.status;
+  if (d.state === "finished") {
+    const at = d.finished ? new Date(d.finished * 1000) : null;
+    let when = "";
+    if (at) {
+      const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      when = at.toDateString() === new Date().toDateString() ? say("extension.popup.downloads.today", "Today at {time}", { time })
+        : at.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    }
+    return [size(d.size || d.downloaded), when].filter(Boolean).join(" · ");
+  }
+  if (d.state === "waiting") return [say("extension.popup.downloads.waiting", "Waiting"), size(d.size)].filter(Boolean).join(" · ");
+  const doneOf = d.size ? `${size(d.downloaded) || "0 bytes"} of ${size(d.size)}` : size(d.downloaded) || "0 bytes";
+  if (d.state === "paused") return [say("extension.popup.downloads.paused", "Paused"), doneOf].join(" · ");
+  if (d.state !== "downloading") return d.status;
+  const speed = size(d.speed) || "0 bytes";
+  if (!d.size) return say("extension.popup.downloads.progressNoSize", "{done} · {speed}/s", { done: size(d.downloaded) || "0 bytes", speed });
+  const left = d.speed ? length((d.size - d.downloaded) / d.speed) : "";
+  const text = say("extension.popup.downloads.progress", "{done} of {size} · {speed}/s · {left} left", { done: size(d.downloaded) || "0 bytes", size: size(d.size), speed, left });
+  return left ? text : text.replace(/ · [^·]*$/, "");
+}
+
+function downloadButton(name, label, tip, action, d) {
+  const b = document.createElement("button");
+  b.append(downloadIcon(name));
+  b.title = tip;
+  b.setAttribute("aria-label", label);
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    b.disabled = true;
+    const answer = await ask({ type: "control", action, id: d.id }).catch(() => null);
+    b.disabled = false;
+    if (!(answer && answer.ok)) showDownloadError(d.id, (answer && answer.error) || say("extension.popup.noAnswer", "Herb's Download Manager didn't answer."));
+    refreshDownloads();
+  };
+  return b;
+}
+
+// A button's refusal ("report.pdf isn't in its folder any more") stays under its download until the list changes.
+const downloadErrors = new Map();
+function showDownloadError(id, text) {
+  downloadErrors.set(id, text);
+  downloadsKey = "";
+}
+
+let downloadsKey = "";
+function showDownloads(answer) {
+  const running = answer && answer.ok;
+  const list = running ? answer.downloads || [] : [];
+  $("app-closed").hidden = running;
+  $("downloads-empty").hidden = !running || list.length > 0;
+  $("open-app").hidden = !running;
+  const queue = $("queue");
+  const started = running && answer.queue;
+  queue.disabled = !running;
+  queue.dataset.started = started ? "1" : "";
+  queue.textContent = started ? say("extension.popup.downloads.stopQueue", "Stop Queue") : say("extension.popup.downloads.startQueue", "Start Queue");
+  queue.title = started ? say("extension.popup.downloads.stopQueueTip", "Stop Queue: stop starting new items from the queue")
+    : say("extension.popup.downloads.startQueueTip", "Start Queue: download waiting items one after another");
+  $("stop-all").disabled = !running || !(started || list.some((d) => RUNNING_STATES.includes(d.state)));
+  const key = JSON.stringify(list.map((d) => [d.id, d.state, d.status, d.downloaded, d.speed, d.size, d.finished, d.name])) + [...downloadErrors].join();
+  if (key === downloadsKey) return;
+  downloadsKey = key;
+  const shown = new Set(list.map((d) => d.id));
+  for (const id of downloadErrors.keys()) if (!shown.has(id)) downloadErrors.delete(id);
+  $("downloads").replaceChildren(...list.map(downloadCard));
+}
+
+function downloadCard(d) {
+  const card = document.createElement("li");
+  card.className = "card download";
+  card.tabIndex = 0;
+  card.title = say("extension.popup.downloads.showTip", "{name}: show it in Herb's DM's window", { name: d.name });
+  const tile = document.createElement("span");
+  tile.className = "tile";
+  tile.append(downloadIcon(kindOf(d.name)));
+  const body = document.createElement("div");
+  body.className = "body";
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = d.name;
+  body.append(name);
+  if (!["finished", "failed"].includes(d.state)) {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const fill = document.createElement("span");
+    fill.style.width = d.size ? `${Math.min(100, (100 * d.downloaded) / d.size).toFixed(1)}%` : "0";
+    bar.append(fill);
+    body.append(bar);
+  }
+  const facts = document.createElement("span");
+  const error = downloadErrors.get(d.id);
+  facts.className = d.state === "failed" || error ? "detail bad" : "detail";
+  facts.textContent = error || downloadFacts(d);
+  body.append(facts);
+  const buttons = document.createElement("div");
+  buttons.className = "buttons";
+  if (d.state === "finished") {
+    buttons.append(downloadButton("open", say("extension.popup.downloads.open", "Open"), say("extension.popup.downloads.openTip", "Open the file with its app"), "open", d));
+    buttons.append(isMac
+      ? downloadButton("reveal", say("extension.popup.downloads.showInFinder", "Show in Finder"), say("extension.popup.downloads.showInFinderTip", "Show in Finder: show the file in its folder"), "reveal", d)
+      : downloadButton("reveal", say("extension.popup.downloads.showInFolder", "Show in Folder"), say("extension.popup.downloads.showInFolderTip", "Show in Folder: show the file in its folder"), "reveal", d));
+  } else if (d.state === "paused" || d.state === "failed") {
+    buttons.append(downloadButton("resume", say("extension.popup.downloads.resume", "Resume"), say("extension.popup.downloads.resumeTip", "Resume: continue this download"), "resume", d));
+  } else {
+    buttons.append(downloadButton("pause", say("extension.popup.downloads.pause", "Pause"), say("extension.popup.downloads.pauseTip", "Pause: stop this download, keeping what's downloaded"), "pause", d));
+  }
+  card.append(tile, body, buttons);
+  const showIt = () => ask({ type: "control", action: "show", id: d.id }).catch(() => null);
+  card.onclick = showIt;
+  card.onkeydown = (e) => {
+    if (e.key === "Enter" && e.target === card) showIt();
+  };
+  return card;
+}
+
+let downloadsTimer = null;
+async function refreshDownloads() {
+  showDownloads(await ask({ type: "downloads" }).catch(() => null));
+}
+
+// Which half is shown; the last one shown comes back (kept in the extension's storage).
+async function showView(view, keep = true) {
+  const downloads = view === "downloads";
+  $("tab-page").setAttribute("aria-selected", String(!downloads));
+  $("tab-downloads").setAttribute("aria-selected", String(downloads));
+  $("page-view").hidden = downloads;
+  $("page-bar").hidden = downloads;
+  $("downloads-view").hidden = !downloads;
+  $("downloads-bar").hidden = !downloads;
+  if (downloads) $("selection").hidden = true;
+  else selectionChanged();
+  clearInterval(downloadsTimer);
+  downloadsTimer = null;
+  if (downloads) {
+    downloadsKey = "";
+    refreshDownloads();
+    downloadsTimer = setInterval(refreshDownloads, 1000);
+  }
+  if (keep) await api.storage.local.set({ "popup-view": downloads ? "downloads" : "page" }).catch(() => {});
+}
+$("tab-page").onclick = () => showView("page");
+$("tab-downloads").onclick = () => showView("downloads");
+const barAction = (action) => async () => {
+  await ask({ type: "control", action }).catch(() => null);
+  refreshDownloads();
+};
+$("queue").onclick = async () => barAction($("queue").dataset.started ? "stop-queue" : "start-queue")();
+$("stop-all").onclick = barAction("stop-all");
+const openApp = async () => {
+  await ask({ type: "open" }).catch(() => null);
+  refreshDownloads();
+};
+$("open-app").onclick = openApp;
+$("open-app-now").onclick = openApp;
+api.storage.local.get({ "popup-view": "page" }).then(({ "popup-view": view }) => showView(view, false)).catch(() => showView("page", false));
 
 // The extension's version beside Naming Rules ("Version 1.17").
 const version = api.runtime.getManifest && api.runtime.getManifest().version;
