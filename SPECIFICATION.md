@@ -1452,8 +1452,8 @@ let it through:
 - **Browsers (S23):** the browsers in which the extension has answered the app, each with a tick box, named as the
   extension names its browser (Chrome, Edge, Brave, Vivaldi, Firefox). Unticked, that browser keeps its downloads.
   This is the same setting as the extension's **Take over downloads** switch in that browser (§13): either one changes
-  it, and the other shows the change the next time it is shown. A browser in which the extension hasn't answered in
-  30 days is dropped. With none yet, the row says "The extension hasn't run in any browser yet."
+  it, and the other shows the change the next time it is shown. A ticked browser in which the extension hasn't answered in
+  30 days is dropped; an unticked one stays, so its "off" holds. With none yet, the row says "The extension hasn't run in any browser yet."
 - The app decides when the extension asks it to take a download (`add` with `takeover`, §13), which carries the
   browser's name and the MIME type. Refused by a rule, the browser keeps the download, and the extension's button shows
   "!" for 15 seconds, its hover text naming the rule: "Left to the browser: example.com is on Herb's DM's list",

@@ -1451,7 +1451,6 @@ impl MainWindow {
         self
     }
 
-    /// Runs the feature tests' steps waiting for this frame, each as its button, menu or answered alert would.
     /// A download the browser extension's Downloads asked to show (§13.2): selected alone and brought into view; a
     /// row the sidebar's filter or the search hides first shows the whole list. The window comes forward by its Show.
     fn show_download(&mut self, id: u64) {
@@ -1469,6 +1468,7 @@ impl MainWindow {
         self.scroll_to = Some(id);
     }
 
+    /// Runs the feature tests' steps waiting for this frame, each as its button, menu or answered alert would.
     fn feature_steps(&mut self, ctx: &egui::Context) {
         let Some(bridge) = &self.features else { return };
         let requests: Vec<crate::features::Request> = bridge.requests.try_iter().collect();

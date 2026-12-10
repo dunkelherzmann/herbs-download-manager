@@ -144,9 +144,9 @@ impl Takeover {
         entry.on
     }
 
-    /// Drops the browsers not heard from in 30 days.
+    /// Drops the ticked browsers not heard from in 30 days; an unticked one stays, so its "off" holds.
     pub fn forget_old(&mut self, now: i64) {
-        self.browsers.retain(|_, b| now - b.seen <= BROWSER_FORGOTTEN_AFTER);
+        self.browsers.retain(|_, b| !b.on || now - b.seen <= BROWSER_FORGOTTEN_AFTER);
     }
 
     /// Whether `browser`'s downloads are taken over: an unknown browser's are, until it's unticked.
@@ -379,10 +379,11 @@ mod tests {
         assert!(t.seen("Firefox", 1000));
         t.browsers.get_mut("Firefox").unwrap().on = false;
         assert!(!t.seen("Firefox", 2000) && !t.browser_on("Firefox"), "unticked stays unticked");
+        assert!(t.seen("Vivaldi", 2000));
         assert!(t.seen("Edge", 2000 + BROWSER_FORGOTTEN_AFTER));
-        assert_eq!(t.browsers.keys().collect::<Vec<_>>(), ["Edge", "Firefox"], "30 days to the second: kept");
+        assert_eq!(t.browsers.keys().collect::<Vec<_>>(), ["Edge", "Firefox", "Vivaldi"], "30 days to the second: kept");
         t.forget_old(2001 + BROWSER_FORGOTTEN_AFTER);
-        assert_eq!(t.browsers.keys().collect::<Vec<_>>(), ["Edge"]);
+        assert_eq!(t.browsers.keys().collect::<Vec<_>>(), ["Edge", "Firefox"], "an unticked browser stays, so its off holds");
         let mut s = Settings::default();
         s.takeover.browsers.insert("Netscape".into(), SeenBrowser::default());
         s.takeover.browsers.insert("Brave".into(), SeenBrowser::default());

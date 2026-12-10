@@ -915,7 +915,8 @@ fn left_by_rule(takeover: &crate::settings::Takeover, r: &Request) -> Option<Str
 fn type_left(takeover: &crate::settings::Takeover, name: &str, mime: Option<&str>) -> Option<String> {
     let name = name.trim().to_lowercase();
     let name = match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => name.clone(),
+        // A type has a letter and no space: "Report v1.2"'s "2" is a version, not a type.
+        Some((stem, ext)) if !stem.is_empty() && ext.chars().any(|c| c.is_ascii_alphabetic()) && !ext.contains(char::is_whitespace) => name.clone(),
         _ => format!("file.{}", crate::http::type_extension(mime?)?),
     };
     let listed = takeover.types.iter().find(|t| name.ends_with(&format!(".{t}")));
@@ -1102,6 +1103,9 @@ mod tests {
         assert_eq!(type_left(&only, "a.zip", None), None);
         assert_eq!(type_left(&only, "a.pdf", None).as_deref(), Some("pdf"));
         assert_eq!(type_left(&only, "a", None), None, "neither: it passes, with Only these types too");
+        let pdf = list(TakeoverMode::Only, &["pdf"]);
+        assert_eq!(type_left(&pdf, "Report v1.2", Some("application/pdf")), None, "a version's dot isn't a type: its MIME type's");
+        assert_eq!(type_left(&pdf, "Report v1.2", None), None, "with no MIME type, no type: it passes");
         assert_eq!(type_left(&list(TakeoverMode::Only, &[]), "a.zip", None).as_deref(), Some("zip"), "empty: none is");
         assert_eq!(type_left(&list(TakeoverMode::AllExcept, &[]), "a.zip", None), None, "empty: every type is");
     }
