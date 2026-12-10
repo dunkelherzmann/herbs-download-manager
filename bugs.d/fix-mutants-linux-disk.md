@@ -1,0 +1,2 @@
+- [x] **Linux mutants chunks all fail in their build with "Disk quota exceeded"** (*found in testing* 2026-12-10, every Linux chunk since 12-08). The worker's `/tmp` became a 12 GB tmpfs with per-user quotas at its 12-07 reboot, and `scripts/mutants.sh`'s Linux lane put its checkout, build and TMPDIR there. Fixed: the lane works in the worker's `~/.cache` on disk, builds with line-tables-only debug info, clears cargo-mutants' copies after each chunk, and a worker's left log is kept under `~/Library/Logs/hdm-mutants/`.
+  - [x] Linux
