@@ -121,3 +121,5 @@ One line per Designer verdict and per approval by Herbert, newest last, written 
 - 2026-12-10 · app/src/windows/settings.rs · Designer FAIL, 2 high · @ c198c094
 - 2026-12-10 · N1 #375 Secure DNS on Settings ▸ Connections (desktop Mac, Linux, Windows; Android Network), round 1 · Designer FAIL · @ f4c7bb9c · menu hovers covered the menu's other choices; field width and error line; fixed at 5256e61e
 - 2026-12-10 · N1 #375 Secure DNS, round 2 · Designer FAIL, 2 high · @ 44c18b80 · the address field cut a long address off; its hover said Return on Windows and Linux; lows: the hover covered the menu above, the checking picture showed the placeholder, Android showed an http:// address
+- 2026-12-10 · Y1 theme contrast pictures (app/src/theme.rs; alerts, drop row, Software Update, Settings Browser, 3 systems light/dark) · Designer PASS, 0 high · round 2 · @ 9215045d · round 1 FAIL: stale Settings Browser before main's #370; judged at 35296056, only bugs.d changed since
+- 2026-12-10 · N1 #375 Secure DNS, round 3 (desktop 42 pictures, Android 10) · Designer PASS, 0 high · @ d987016d · low: the menu lacked the mockup's separators, added at 8a8d4467

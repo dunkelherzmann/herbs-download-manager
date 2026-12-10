@@ -995,6 +995,27 @@ class MainScreenTest : Base() {
     }
 
     /**
+     * bugs.md "Lifting a speed limit doesn't wake connections already sleeping" (#231, core/src/limit.rs): at 1 kB/s
+     * each connection's 16 kB piece leaves it sleeping 16 s or more, the last of eight about two minutes. Once the limit
+     * is lifted they wake and owe nothing, so the 4 MiB file finishes at the test server's pace, in seconds.
+     */
+    @Test fun liftingTheSpeedLimitWakesTheSleepingConnections() {
+        model.setSettings(model.settings.value.copy(speedLimit = 1_000uL))
+        addDirect("$L/small.bin")
+        waitUntil { model.rows.value.single().downloaded > 0uL }
+        Thread.sleep(5_000) // every connection has taken its piece and sleeps
+        val before = model.rows.value.single()
+        assertTrue("still running under the limit: ${before.status}", before.status.isRunning)
+        model.setSettings(model.settings.value.copy(speedLimit = null))
+        val lifted = System.nanoTime()
+        runCatching { waitUntil(20) { model.rows.value.single().status.isFinished } }.onFailure {
+            val row = model.rows.value.single()
+            throw AssertionError("not finished 20 s after the limit was lifted: ${row.downloaded} of ${row.size} bytes, ${row.status}", it)
+        }
+        android.util.Log.i("HDMTEST", "finished ${(System.nanoTime() - lifted) / 1_000_000} ms after the limit was lifted")
+    }
+
+    /**
      * enhancements.md 2026-12-03 (Herbert): thumbnails "of downloaded content in downloads that support it (pictures,
      * videos, audio with pic tag)", with a switch. A picture, a video and a song with a cover get one; a song without
      * a cover keeps its icon; Show Thumbnails off shows none.
