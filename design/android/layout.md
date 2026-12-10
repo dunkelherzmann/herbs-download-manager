@@ -134,7 +134,7 @@ Top to bottom:
      their icon, centred in the same 40 dp so the names line up.
    - The list ends just above the bars (`main-end.png`, left): nothing floats over it any more, so the extra room of [35] is gone.
 5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every screen ("Added as a
-   mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
+   mirror of “file.zip”", "2 removed from the list" with Undo, "4 tabs closed" with Undo). <!-- humanize: ok -->
 6. (Search downloads and Browse are no longer here: Search is a 🔍 in the title row, Browser a slot of the row;
    `phone/layout.md`.)
 7. **The button row** [101]: **+ New download** [8] · **Start / Stop queue** (▶ or ■) · Browser · the tab button · ☰ (`phone/downloads-bar.png`).
@@ -172,9 +172,9 @@ VPN settings) · **✕** at the right, on that second line.
 - **Title row:** ✕, "N selected", **Select all** at its right end, tinted. Back or ✕ leaves selection mode. The chips
   stay. Select all (2026-12-03) selects every download the list shows (its chip and search); once all of them are, it
   reads Deselect all and unselects them. ☰ ▸ Tasks ▸ Select all does the same from the list outside selection mode.
-- **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Trash · Delete · Share · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download, Share for an unfinished file). Search gives way to it while selecting; the middle slot stays + New download.
+- **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Remove · Trash · Delete · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download). Search gives way to it while selecting; the middle slot stays + New download.
 - **Rows:** a tick in place of the file icon.
-- **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Rename… · Move to… · Note… — Add mirror… · Connections ▸ (Add connection, Remove connection) · Restart — Copy link · Properties. <!-- humanize: ok -->
+- **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Share · Rename… · Move to… · Description… — Add mirror… · Connections ▸ (Add connection, Remove connection) · Restart — Copy link · Properties. <!-- humanize: ok -->
   - Items that don't apply are hidden (Connections on a finished download) or dimmed (Open, Rename and Move to on an unfinished one).
   - The sheet ends at its last item; only the gesture bar's inset is under it.
 - ☰ ▸ Tasks acts on the selection too.
@@ -222,7 +222,7 @@ up. It **ends just under its button row**: only the gesture bar's inset is below
 5. **Save to**: the folder's name, with a folder button that opens Android's folder picker. It defaults to Download.
 6. **Connections**: − 32 +.
 7. **Size line**: "4.0 GB, resumable · 120 MB downloaded already". It starts early, as on the desktop.
-8. **Stream: Only the sound**: a switch, shown only for a stream's link.
+8. **Stream: Audio only**: a switch, shown only for a stream's link.
 9. **Cancel** · **Add to queue** · **Download** (filled, the default).
 
 With the keyboard open, the sheet rises to the full height and scrolls; the buttons stay above the keyboard.
@@ -234,9 +234,9 @@ A pushed screen, for a pasted or shared text with several links, a web page, Imp
 share or paste; Download, Add to queue or Cancel closes it and shows the screen it came from).
 
 - **Title row:** "Add links" over where the links came from.
-- **Filter field**, then "5 found · 3 checked" and Check All.
+- **Filter field**, then "5 found · 3 checked" and Select all.
 - **Rows:** checkbox, name, then size and folder (or "Offline (404 Not Found)" in red).
-- **Switches:** "Treat as mirrors of one file" and "Only the sound of streamed videos", each shown only when it applies.
+- **Switches:** "Treat as mirrors of one file" and "Audio only, for streamed videos", each shown only when it applies.
 - **Over the button row** [104]: "3 links checked: 2 downloads, 1 with a mirror", with Cancel, Add to queue and Download.
 
 ## A download's screen (`detail.png`, `detail-info.png`) [20–23, 37, 104]
@@ -245,13 +245,13 @@ share or paste; Download, Add to queue or Cancel closes it and shows the screen 
 2. **Bar of segments** (green done, accent working, grey waiting, empty still to fetch).
 3. **Figures:** 47% · 1.9 GB of 4.0 GB, and under it 6.2 MB/s · 6 min left.
 4. **Tabs:** Info · Connections · Mirrors · Options.
-   - **Info:** link, folder, size and resumable, added and finished, checksum and its result, and the Note with ✎.
+   - **Info:** link, folder, size and resumable, added and finished, checksum and its result, and the description with ✎.
    - **Connections:** "14 of 32 connections working" with − and +, then one row per connection: source, state, byte range.
    - **Mirrors** [37]: one row per source.
      - Each row has a checkbox (use this source or not), the address, and state · connections · speed. Failed, Different file and File changed show in red.
      - Tap a row to pick it (it's highlighted). Under the list: **Make main link** and **Remove** act on the picked source; **Add mirror…** adds one. Remove is dimmed for the main link (Make another one main first).
    - **Options:** the download's connections, speed limit (switch, number, unit) and the checksum to verify (algorithm, expected value with Paste).
-5. **At its foot** [104]: **Pause** (Resume while paused) · **Restart** · **Copy link** · **Share** · **Delete**, each an icon over its word. Share is dimmed until the file is finished. Add mirror… is in the Mirrors tab and in ☰ ▸ Tasks.
+5. **At its foot** [104]: **Pause** (Resume while paused) · **Restart** · **Share** · **Remove** · **Trash** · **Delete**, each an icon over its word. Share is dimmed until the file is finished. Add mirror… is in the Mirrors tab and in ☰ ▸ Tasks.
 
 It opens from a row of the list as a pushed screen [97] (the same row again brings it back to the top). ← or Back
 shows the screen it came from [100]; leaving it never stops the download. ☰ ▸ Tasks acts on this download.
@@ -262,13 +262,13 @@ shows the screen it came from [100]; leaving it never stops the download. ☰ �
   opens over it (Back returns to Settings).
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
   - **Language** (2026-12-04, first, above the groups): its value is the language picked, or "Follow the phone (Español)". It opens a page over Settings: Follow the phone, English, Español, then each imported language ("Imported · 312 of 340 texts translated, the rest in English", with a Remove button and its question), a line on how to translate, and the button row **Export English** (saves `Herb's DM - English.json`) · **Import**. The whole app (and the core's texts: statuses, sizes, messages) changes at once; an import's result shows in a dialog that names what it left out. <!-- humanize: ok -->
-  - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
+  - **Downloads:** Save to · Connections per download · Connections per server · Simultaneous downloads · Speed limit, all downloads · Retries per source · When a file exists
   - **Files:** Look for checksum files · Keep the server's date · Show thumbnails
   - **Notifications:** When a download finishes · **Check for a VPN** (switch, on by default; its line under it: "Shows a note when no VPN is on") [46]
-  - **Streams:** Video quality · Sound language · Subtitles
+  - **Streams:** Video quality · Audio language · Subtitles
   - **Scheduler:** Start the queue at · Stop the queue at · Days
   - **Servers:** Server limits (Forget). No Sign-ins and no Administrator Password (2026-12-08, bugs.md H35): a server's login is asked for once per session [28], and the phone's password manager keeps passwords
-  - **Browser** (`settings-browser.png`) [86–95]: Search engine · Text size · Passwords · Site permissions · HTTPS-Only Mode · Delete Browsing Data; the third picture of `settings.png` is now "scrolled further", Browser comes after Network
+  - **Browser** (`settings-browser.png`) [86–95]: Search engine · Text size · Passwords · Site permissions · HTTPS-Only mode · Clear browsing data; the third picture of `settings.png` is now "scrolled further", Browser comes after Network
 - The picture now has three phones (Settings, scrolled, scrolled to the end) so the new row fits without crowding; the groups and their order are unchanged.
 - **Network ▸ Only on Wi-Fi** (accepted by Herbert, 2026-12-02): off by default; when on, downloads wait while the phone is on mobile data and go on by themselves over Wi-Fi.
 - **Left out on Android:** Watch the clipboard (Android lets only the app in front read it), and the scheduler's "when the queue is done" (the app can't sleep or shut down the phone).
@@ -321,7 +321,7 @@ Herb's DM's own Trash (decision 2), from ☰ ▸ Trash: a pushed screen [97].
 - Under the list: "Files stay here until you delete them permanently or empty the trash. Restore puts a file back in its folder and its download back in the list."
 - **Empty trash** asks "Empty the trash?" / "3 files (4.1 GB) are deleted for good. This can't be undone." with Empty trash and **Cancel** (the default). **Delete permanently** asks "Delete permanently?" the same way for the picked files.
 - How long files stay is not drawn: nothing empties the Trash by itself here (open question).
-- **Notes:** for a few seconds after an action, a note with its way back floats just above the bottom bar ("1 restored", or "2 removed" with Undo when the list was changed just before).
+- **Notes:** for a few seconds after an action, a note with its way back floats just above the bottom bar ("1 restored", or "2 removed from the list" with Undo when the list was changed just before).
 
 ## In-app browser (`browser.png`, `browser-download.png`) [41–45]
 
@@ -361,7 +361,7 @@ Words typed in the address field search with Google: Android tells apps no defau
 headings ("Videos and sounds played on this page" shortened to "Played on this page", "Files on this page"), each
 card's picture, kind badge, name and "facts · host" line, the quality picker, Download and Add to queue on each
 card, the "At least" size filter, the selection bar (N selected · Add to queue · Download), and taking the
-browser's downloads with the page's cookies, referrer and User-Agent (the popup's "Take downloads" switch, always
+browser's downloads with the page's cookies, referrer and User-Agent (the popup's "Take over downloads" switch, always
 on here). **Left out** for now: Select all, the list's order and Naming Rules (open questions in the
 handoff). **New on Android:** the browser itself, its address row and the ad blocker's shield.
 
@@ -413,7 +413,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
     (Back, Forward, the shield, ⟳, ☰, Downloads, Found on this page) works as usual. On the empty incognito page
     **Found on this page (0)** is outlined and dimmed, as it is on any page with nothing found.
   - **Way out:** **Close all** on the strip, the only one. It deletes the session's cookies, site data, cache and its
-    back/forward list, and goes back to the page that was open before, with the note "Incognito ended; its cookies are
+    back/forward list, and goes back to the page that was open before, with the note "Incognito tabs closed; cookies
     deleted" [53]. Exit, or Android closing the app, ends it the same way.
   - **While it's on**, going to the list (Downloads, Back from the first page) keeps it: Browse comes back to the
     incognito page, strip and all.
@@ -484,7 +484,7 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   - All incognito tabs share one session (one set of cookies), kept apart from the normal tabs.
   - Each keeps the violet tint and the strip "Incognito · not kept in History" with **Close all** (`incognito.png`).
   - **Close all** (on the strip, or Close incognito tabs in the incognito Tabs) closes every incognito tab, deletes their cookies, site
-    data and cache, and shows the normal tab that was in sight, with "Incognito ended; its cookies are deleted".
+    data and cache, and shows the normal tab that was in sight, with "Incognito tabs closed; cookies deleted".
     Closing the last incognito tab with ✕ does the same. Neither has Undo: the cookies are gone.
   - ✕ on one incognito tab while others stay: "Tab closed" with **Undo**.
   - Switching to a normal tab doesn't end incognito: its tabs wait in the incognito Tabs (hold the tab button) until Close incognito tabs, Exit,
@@ -538,7 +538,7 @@ Copilot, sign-in, rewards and news feed are left out.
   Gecko reports for the pair (`checkPairDownloadSize`; German → English 22 MB on 2026-12-03, where earlier sources
   said about 32 MB); a pair without English goes through English and takes two, and the note gives their size.
   While its language downloads, the strip says so with a bar and **Cancel** ("Downloading German · about 22 MB": GeckoView reports no progress, so the bar runs without a figure); then "Translated from German" with
-  **Show original**. The languages are kept; Delete Browsing Data can remove them. No offer pops up by itself.
+  **Show original**. The languages are kept; Clear browsing data can remove them. No offer pops up by itself.
 - **Save as PDF** and **Print** [72]: both open **Android's own print sheet** (the system's print service) with the page;
   Save as PDF picks its "Save as PDF" printer, so Android asks where to keep the file. Nothing of ours is drawn for it.
 - **Long press** [73, 74, 75], each a sheet ending at its last item, its head naming what was pressed:
@@ -607,7 +607,7 @@ Copilot, sign-in, rewards and news feed are left out.
     downloads stay." under its title, then Cookies and site data (on) · Cached pictures and files (on, what it frees) · Open tabs ·
     Site permissions · Translation languages (the ones kept and their size), each with what it means. **Clear data** ·
     **Cancel** (filled, the default). It can't be undone, so it asks; then "Browsing data
-    deleted". History has its own Clear history [50].
+    cleared". History has its own Clear history [50].
 
 **From** (rows 62–96 of `references.md`): Edge for Android's arrangement (bars at the bottom, five equal slots, the menu
 as a sheet of labelled icons, Tabs as a page with a two-part switch at the top) from its own layouts and Herbert's
@@ -694,15 +694,15 @@ from spec §3 and §4.1, and their word is their label. Tabs' circles read their
 ## Ways back for actions that change data
 
 - **Remove, Trash and Delete** each ask first, Cancel the default. Remove and Move to trash end with a note and **Undo**, and ☰ ▸ Trash ▸ Restore puts a trashed file back. Delete, Delete permanently and Empty trash can't be undone; they're the only steps that erase a file.
-  - Removing entries shows "N removed" with **Undo** just above Downloads' bottom bar for a few seconds.
+  - Removing entries shows "N removed from the list" with **Undo** just above Downloads' bottom bar for a few seconds.
 - **Restart:** asks first, Cancel the default.
 - **Pause on a download that can't resume:** asks first, Cancel the default.
 - **Rename, Move to:** do it again with the old name or folder.
-- **Note:** edit it or clear it.
+- **Description:** edit it or clear it.
 - **Unticking a source:** tick it again. **Removing a source:** add it again with Add mirror….
 - **Removing a page from History, adding or removing a favorite:** a note with **Undo** for a few seconds. **Clear history** asks first, Cancel the default; it can't be undone.
 - **Close incognito tabs:** deletes that session's cookies and site data at once, by design; there's nothing to bring back.
-- **Forgetting a site's permission:** a note with **Undo**. **Delete Browsing Data:** asks first, Cancel the default; can't be undone.
+- **Forgetting a site's permission:** a note with **Undo**. **Clear browsing data:** asks first, Cancel the default; can't be undone.
 - **Closing a tab, Close all:** a note with **Undo** for a few seconds ("Tab closed", "4 tabs closed"); Undo reopens them in their places. Downloads can't be closed.
 - **Found on this page's ✕ and Delete all:** a note with **Undo** ("Removed from the list", "Found list emptied"); Reload brings the items back too. Nothing in the download list is touched. Close all on the incognito strip (or Close incognito tabs) and closing the last incognito tab have no Undo (above).
 - **Settings:** each change can be changed back; nothing is erased.

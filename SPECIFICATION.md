@@ -1550,7 +1550,7 @@ row: a solid play while the queue is stopped, a solid stop while it runs (the de
 ☰ is a sheet on the two homes (Downloads and a page): a grid of labelled icons, then File, Tasks, Help, Trash, Settings,
 About and Exit.
 The desktop's Edit, View and Window menus aren't there, and shortcuts show only with a hardware keyboard attached. A
-long press on a download selects it and opens Open File, Share File, Share Link, Remove…, Move to Trash… and Delete…;
+long press on a download selects it and opens Open file, Share file, Share link, Remove…, Move to trash… and Delete…;
 selection mode's row is Resume, Pause, Remove, Trash, Delete and More, under a **Select all** row over the list (a round
 box and its word, Deselect all once every download shown is picked), and its More holds Share and the rest of the
 desktop's context menu (§4.1).
@@ -1604,7 +1604,7 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   whether the last good copy came back; OK puts it away.
 - **Remove, Trash and Delete are three commands** wherever downloads are picked (selection mode, the long-press menu,
   a download's own screen, ☰ ▸ Tasks), each asking first with Cancel the default: Remove takes the entries off the
-  list and leaves their files in Download (Undo), Move to Trash puts the files in the app's own Trash (☰ ▸ Trash, with
+  list and leaves their files in Download (Undo), Move to trash puts the files in the app's own Trash (☰ ▸ Trash, with
   its Select all row, Restore, Delete permanently and Empty trash; the core's `Manager::set_trash_dir`; Undo), and Delete
   erases them from the phone for good. Android's own trash isn't used.
 - **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
@@ -1707,7 +1707,7 @@ The Android version's screens, words and behaviour are specified in `design/andr
   Bitwarden…) fills and saves them, as it does a page's own login fields. The cookies, referer and site of a download
   added from a normal (not incognito) page are kept in `site-cookies` in the data folder, encrypted with AES-GCM under
   a key in the Android Keystore that never leaves it, so a paused download still resumes after a restart; Settings ▸
-  Browser ▸ Delete browsing data ▸ Cookies forgets them. An earlier version's `sign-ins.json` is read once: its plain
+  Browser ▸ Clear browsing data ▸ Cookies forgets them. An earlier version's `sign-ins.json` is read once: its plain
   cookies move to `site-cookies`, its passwords and encrypted logins are dropped, the file is deleted, and a note says
   so once.
 - **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete All take items off this tab's
