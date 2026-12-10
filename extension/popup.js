@@ -843,7 +843,7 @@ const DOWNLOAD_ICON = {
   audio: '<path d="M6 12.2V3.4l7-1.4v8.6"/><circle cx="4.3" cy="12.2" r="1.7"/><circle cx="11.3" cy="10.6" r="1.7"/>',
   archive: '<path d="M4 1.8h8.4v12.4H4z"/><path d="M8 1.8v1.4M8 4.4v1.4M8 7v1.4"/><rect x="6.8" y="9.4" width="2.4" height="2.4" rx="0.4"/>',
   pause: '<path d="M5.6 3.5v9M10.4 3.5v9"/>',
-  resume: '<path d="M5 3.2v9.6l7.6-4.8z"/>',
+  resume: '<path d="M5 3.2v9.6l7.6-4.8z" fill="currentColor"/>',
   open: '<path d="M9.5 2.5h4v4M13.5 2.5L8 8M12 9.5v4H2.5V4h4"/>',
   reveal: '<path d="M1.8 4.2c0-.8.6-1.4 1.4-1.4h3l1.4 1.6h5.2c.8 0 1.4.6 1.4 1.4v6.4c0 .8-.6 1.4-1.4 1.4H3.2c-.8 0-1.4-.6-1.4-1.4z"/>',
 };
@@ -855,6 +855,14 @@ const downloadIcon = (name) => {
 const kindOf = (name) => Object.keys(FILE_ICON).find((k) => FILE_ICON[k].test(name)) || "file";
 const RUNNING_STATES = ["connecting", "downloading", "finishing"];
 
+// "12.4 of 38.0 MB": the first unit goes when both share it ("900 KB of 1.2 MB" keeps both).
+function sizeOf(done, total) {
+  const a = size(done) || "0 bytes";
+  const b = size(total);
+  const unit = (t) => t.split(" ")[1];
+  return unit(a) === unit(b) ? `${a.split(" ")[0]} of ${b}` : `${a} of ${b}`;
+}
+
 // "12.4 of 38.0 MB · 2.1 MB/s · 0:17 left", "Waiting · 88 MB", "38.0 MB · Today at 09:14", or its failure.
 function downloadFacts(d) {
   if (d.state === "failed") return d.status;
@@ -862,20 +870,21 @@ function downloadFacts(d) {
     const at = d.finished ? new Date(d.finished * 1000) : null;
     let when = "";
     if (at) {
-      const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const time = at.toLocaleTimeString([], { timeStyle: "short" });
       when = at.toDateString() === new Date().toDateString() ? say("extension.popup.downloads.today", "Today at {time}", { time })
         : at.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     }
     return [size(d.size || d.downloaded), when].filter(Boolean).join(" · ");
   }
   if (d.state === "waiting") return [say("extension.popup.downloads.waiting", "Waiting"), size(d.size)].filter(Boolean).join(" · ");
-  const doneOf = d.size ? `${size(d.downloaded) || "0 bytes"} of ${size(d.size)}` : size(d.downloaded) || "0 bytes";
+  const doneOf = d.size ? sizeOf(d.downloaded, d.size) : size(d.downloaded) || "0 bytes";
   if (d.state === "paused") return [say("extension.popup.downloads.paused", "Paused"), doneOf].join(" · ");
   if (d.state !== "downloading") return d.status;
   const speed = size(d.speed) || "0 bytes";
   if (!d.size) return say("extension.popup.downloads.progressNoSize", "{done} · {speed}/s", { done: size(d.downloaded) || "0 bytes", speed });
   const left = d.speed ? length((d.size - d.downloaded) / d.speed) : "";
-  const text = say("extension.popup.downloads.progress", "{done} of {size} · {speed}/s · {left} left", { done: size(d.downloaded) || "0 bytes", size: size(d.size), speed, left });
+  const [done, total] = sizeOf(d.downloaded, d.size).split(" of ");
+  const text = say("extension.popup.downloads.progress", "{done} of {size} · {speed}/s · {left} left", { done, size: total, speed, left });
   return left ? text : text.replace(/ · [^·]*$/, "");
 }
 
