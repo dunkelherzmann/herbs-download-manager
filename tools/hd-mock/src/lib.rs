@@ -529,6 +529,7 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
 /// the episode are slowed, so one is still downloading in the picture and the other can be paused partway.
 fn readme_files(server: &MockServer) {
     let file = |media: &[u8], size: u64, rate: Option<u64>| {
+        assert!(size >= media.len() as u64 + 8, "a /readme/ file's size must leave room past its media");
         let mut data = media.to_vec();
         // An MP4's padding is a `free` box, so its readers skip it; other formats ignore what follows their end.
         if media.get(4..8) == Some(b"ftyp") {

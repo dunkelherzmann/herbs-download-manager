@@ -990,7 +990,8 @@ class ShotsTest : Base() {
      * state: a Linux ISO downloading with its bar moving, a podcast episode paused partway, a backup archive waiting
      * in the queue, and photos, a video, a song and documents finished. Taken on the emulator
      * (`HDM_DEVICE=emulator SHOTS_TEST=readmePictures sh android/scripts/shots.sh`) with Android's demo-mode status bar
-     * (a fixed clock, full signal and battery): a Pixel's showed other apps' notifications, mute and Do Not Disturb.
+     * (a fixed clock, full Wi-Fi and battery, no notification icons, HDM's own too): a Pixel's showed other apps'
+     * notifications, mute and Do Not Disturb.
      */
     @Test fun readmePictures() {
         assumeTrue(mode != null)
@@ -1007,7 +1008,8 @@ class ShotsTest : Base() {
             demo("-e command clock -e hhmm 1015")
             demo("-e command battery -e level 100 -e plugged false")
             demo("-e command network -e wifi show -e level 4 -e fully true")
-            demo("-e command network -e mobile show -e datatype none -e level 4 -e fully true")
+            // No mobile network: demo mode draws its icon white on light mode's light bar.
+            demo("-e command network -e mobile hide")
             demo("-e command notifications -e visible false")
             demo("-e command status -e volume hide -e bluetooth hide -e location hide -e alarm hide -e mute hide -e zen hide")
             model.setSettings(before.copy(speedLimit = null))
@@ -1023,10 +1025,12 @@ class ShotsTest : Base() {
             val episode = addDirect("$L/readme/tech-talk-episode-142.mp3")
             runCatching { waitUntil(60) { row(episode).downloaded >= 19uL * MiB } }.onFailure { throw AssertionError("episode: ${rows()}", it) }
             model.pause(listOf(episode))
-            // The ISO downloading, and with one download at a time the archive waits behind it.
-            val iso = addDirect("$L/readme/debian-13.2.0-amd64-netinst.iso")
+            // The archive queued, then the ISO downloading (so it leads the list, newest first); with one download at
+            // a time the archive waits behind it once the queue runs.
             model.setSettings(model.settings.value.copy(downloadsAtOnce = 1u))
             val archive = addDirect("$L/readme/project-backup-2026-12.zip", start = false)
+            val iso = addDirect("$L/readme/debian-13.2.0-amd64-netinst.iso")
+            runCatching { waitUntil(30) { row(iso).downloaded > 0uL } }.onFailure { throw AssertionError("iso: ${rows()}", it) }
             model.startQueue()
             runCatching {
                 waitUntil(90) {
