@@ -504,11 +504,11 @@ No bugs reported yet.
   - [x] Android
 - [x] **Android: at the largest font size a sign-in row breaks its site's name inside the word and its detail line after a "·"** (*found in review* 2026-12-06, the Designer on #147's pictures; low, older than #147). On a 320 dp phone "example.co" / "m"; "someone · for" / "downloads ·" / "encrypted". Fixed: the site's name breaks only after its dots and dashes, as file names do, and the detail line's parts wrap as a row, each "·" kept with the part after it (a part wider than the line breaks at its spaces); `ReaderTest.atTheLargestTextASignInsRowBreaksOnlyBetweenItsParts` failed before and passes.
   - [x] Android
-- [ ] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
+- [x] **A forgotten Administrator Password leaves Sign-ins locked for good** (*found in review* 2026-12-06, #147's Reviewer; from the code, not run). Deleting every sign-in while locked keeps the store encrypted: Add stays greyed and no new password can be set. A reset (the last delete while locked clears the password, or a confirmed reset) would be new behaviour, so Herbert decides.
   - [x] Mac (not applicable, 2026-12-08, HV-mac: the desktop has no Administrator Password or saved sign-ins since the decision of 2026-12-04, so nothing can be locked)
   - [x] Linux (not applicable, 2026-12-07: the desktop has no Administrator Password or saved sign-ins since the decision of 2026-12-04, so nothing can be locked)
   - [x] Windows (not applicable, 2026-12-08: the desktop has no Administrator Password or saved sign-ins since the decision of 2026-12-04, so nothing can be locked)
-  - [ ] Android
+  - [x] Android (not applicable, 2026-12-10: Android keeps no Administrator Password or saved passwords since #340, so nothing can be locked)
 - [x] **Slow-mirror handoff: a connection moved to even out the sources could go straight back to the finished one** (*found in review* 2026-12-05, #145's second Reviewer, in #145's own change before it merged). Two slow connections handed to the same finished mirror: the one moved off to even things out still put that mirror first, so it reopened its request there about once a second while a third source got nothing. A move now forgets where it was sent (`Job::handle`); `a_connection_moved_to_even_out_the_sources_is_not_sent_back_where_it_was` failed on 693b114. Fixed in #145.
   - [x] Mac
   - [x] Linux
@@ -533,10 +533,10 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **Slow-mirror handoff: a line that slows at a download's end can still cost two reconnects** (*found in review* 2026-12-05, #145's Adversary; low). With no change of speed limit, a connection tries two finished sources before their figures are forgotten (once per finished source before #145). No data is lost.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Slow-mirror handoff: a line that slows at a download's end can still cost two reconnects** (*found in review* 2026-12-05, #145's Adversary; low). With no change of speed limit, a connection tries two finished sources before their figures are forgotten (once per finished source before #145). No data is lost. Closed as by design (2026-12-10), as #190's plan says: the second try is meant, since the first finished source tried may itself be the one at fault.
+  - [x] Mac (by design, 2026-12-10)
+  - [x] Linux (by design, 2026-12-10)
+  - [x] Windows (by design, 2026-12-10)
 - [x] **Slow-mirror handoff: slow connections due at once all try the same finished source first** (*found in review* 2026-12-05, #145's third Reviewer; low, from reading the code). Several handed off in one tick towards two empty finished mirrors all open on the faster one, and the evening-out then moves some to the other: extra reconnects, or refusals if the first takes only a few. New with #145: before it they spread over both. Fixed: each is sent to the finished source with the fewest connections on it or on their way to it, then the fastest.
   - [x] Mac
   - [x] Linux
@@ -699,10 +699,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop (B fixed on the Mac, Linux and Windows, #229). C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target. A fixed in #226.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **What the spec promises for the desktop has no code** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A: `--background` (right-click Add to Queue with the app closed) is passed but never read, so the full window opens in front of the page. B: Settings' Monitor the clipboard has no watcher on the desktop (B fixed on the Mac, Linux and Windows, #229). C: Files handed to the app (Windows Open With, a drop on the icon, Linux Open With through `--open %F`): no file arguments are parsed, and a second launch sends only `show`. D: Links or text dropped from a browser onto the window: no native drop target. A fixed in #226.
+  - [x] Mac (A #226, B #229, C and D #238)
+  - [x] Linux (A #226, B #229, C and D #238)
+  - [x] Windows (A #226, B #229, C and D #238)
 - [x] **Android: Only on Wi-Fi loses downloads in the background** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). Downloads held for Wi-Fi are kept in memory only, so if the process dies while waiting nothing resumes. Off Wi-Fi the service stops; back on Wi-Fi with the app in the background, Android 12+ refuses to start it again, so the download runs unprotected and can be killed mid-file. "On Wi-Fi" means any Wi-Fi or Ethernet network, so a Wi-Fi without internet beside mobile data downloads over mobile data. Fix: keep the service while anything is held for Wi-Fi, store the held ids, and test the network Android sends downloads over (any Wi-Fi, one with no internet too: Herbert, "Allow LAN-only Wi-Fi").
   - [x] Android
 - [x] **Retry-After is ignored** (*found 2026-12-07, misterdownloadmanager study*; Herbert: "Add 1 to 12 to our trackers and start working on them"). A 429 or 503 is always retried after a fixed 60 s (core/src/transfer.rs `refusal_wait`). `503 Retry-After: 300` is retried at 60 s and 120 s, which can extend a ban; `Retry-After: 2` idles 58 s for nothing. Fix: honour Retry-After in seconds or as an HTTP date, capped at 5 minutes. **Fixed:** a refused connection, and a refused first answer, are asked again when Retry-After says (seconds or a date), from 1 s up to 5 minutes; without one, as before. #240
@@ -865,8 +865,8 @@ No bugs reported yet.
   - [ ] Windows
 - [x] **Linux: the self-update test failed again on the Linux worker** (*found in testing* 2026-12-08, check.sh at b6bfe58e on #269, which doesn't touch `app/src/update/replace.rs`). `update::replace::tests::a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` failed in the pr tier's unit tests and passed on the re-run. It's the same flake as bugs.d/feat-extension-folder.md's "Text file busy" entry, now seen outside GitHub's runner as well. **Fixed** with it (#300).
   - [x] Linux
-- [ ] **Android: the Search engine dialog lacks the mockup's two lines** (*found in review* 2026-12-08, the Designer on H21). The mockup's Search engine choice says "For words typed in the address bar" under its title and marks the current choice "As now"; the app's dialog has neither.
-  - [ ] Android
+- [x] **Android: the Search engine dialog lacks the mockup's two lines** (*found in review* 2026-12-08, the Designer on H21). The mockup's Search engine choice says "For words typed in the address bar" under its title and marks the current choice "As now"; the app's dialog has neither.
+  - [x] Android (#330: the address-bar line added; "As now" left out, since the picked radio already marks the current engine)
 - [ ] **Android: layout.md [96] still describes a Downloads row in Tabs** (*found in review* 2026-12-08, the Designer on H21). Tabs has no Downloads row since the tabs redesign; the spec text describes one.
   - [ ] Android
 - [ ] **Android: no pictures prove the browser dialogs at large text, a kept language, a dark page's Find or a full cache in dark** (*found in review* 2026-12-08, the Designer's lows on H21). ShotsTest takes no picture of Delete browsing data at font scale 1.3, with a kept language and its size, or in dark with a filled cache, nor of Find in Page on a dark page, so those looks are unchecked.
