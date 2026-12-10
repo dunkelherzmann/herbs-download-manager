@@ -112,6 +112,8 @@ pub struct MainWindow {
     row_rects: Vec<(u64, egui::Rect)>,
     /// Where the Name column ends: a row a drag is over says what a drop does right of it.
     name_right: Option<f32>,
+    /// The row files are dragged over, from the last frame: its cells right of Name give way to "Drop to add as mirrors".
+    mirror_row: Option<u64>,
     /// The find bar's text, while it is open.
     search: Option<String>,
     focus_search: bool,
@@ -184,6 +186,7 @@ impl MainWindow {
             selection: Selection::default(),
             row_rects: Vec::new(),
             name_right: None,
+            mirror_row: None,
             search: None,
             focus_search: false,
             typing: false,
@@ -561,10 +564,21 @@ impl MainWindow {
         let zoom = ui.ctx().zoom_factor();
         let at = if files_over || !dropped.is_empty() { pointer } else { crate::drops::point().map(|(x, y)| egui::pos2(x / zoom, y / zoom)) };
         if files_over || crate::drops::hovering() {
-            match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id)) {
-                Some((_, rect)) => mirror_highlight(ui, *rect, self.name_right, t::DROP_AS_MIRRORS),
-                None => drop_overlay(ui, &self.drop_words()),
+            match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id).copied()) {
+                Some((id, rect)) => {
+                    mirror_highlight(ui, rect, self.name_right, t::DROP_AS_MIRRORS);
+                    if self.mirror_row != Some(id) {
+                        self.mirror_row = Some(id);
+                        ui.ctx().request_repaint();
+                    }
+                }
+                None => {
+                    self.mirror_row = None;
+                    drop_overlay(ui, &self.drop_words());
+                }
             }
+        } else if self.mirror_row.take().is_some() {
+            ui.ctx().request_repaint();
         }
         let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         if !paths.is_empty() {
@@ -1050,8 +1064,12 @@ impl MainWindow {
                     body.rows(ROW_HEIGHT, shown.len(), |mut row| {
                         let r = &shown[row.index()];
                         row.set_selected(selection.contains(r.id));
-                        for c in &columns {
+                        let name_at = columns.iter().position(|c| *c == Column::Name);
+                        for (i, c) in columns.iter().enumerate() {
                             row.col(|ui| {
+                                if window.mirror_row == Some(r.id) && name_at.is_some_and(|n| i > n) {
+                                    return;
+                                }
                                 if *c == Column::Name {
                                     name_cell(ui, r, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
                                     return;
@@ -2420,7 +2438,6 @@ fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], pale
 /// right of its name (`name_right`) `said` in place of its other cells (layout.md `main-drop`).
 fn mirror_highlight(ui: &Ui, rect: egui::Rect, name_right: Option<f32>, said: &str) {
     let accent = theme::accent(ui.visuals().dark_mode);
-    let fill = ui.visuals().window_fill;
     let left = name_right.filter(|x| *x > rect.left() && *x < rect.right() - 60.0).unwrap_or(rect.left()) + 4.0;
     let cells = egui::Rect::from_min_max(egui::pos2(left, rect.top() + 2.0), egui::pos2(rect.right() - 2.0, rect.bottom() - 2.0));
     // An area of its own over the list, so the words are a label a screen reader reads.
@@ -2429,12 +2446,13 @@ fn mirror_highlight(ui: &Ui, rect: egui::Rect, name_right: Option<f32>, said: &s
         .fixed_pos(rect.min)
         .interactable(false)
         .show(ui.ctx(), |ui| {
-            let tint = accent.gamma_multiply(0.18);
-            ui.painter().rect_filled(rect, 4.0, tint);
-            ui.painter().rect_filled(cells, 0.0, fill);
-            ui.painter().rect_filled(cells, 0.0, tint);
+            // One tone over the whole row: the list leaves the cells right of Name empty in this row, so nothing
+            // under the tint differs from the Name cell.
+            ui.painter().rect_filled(rect, 4.0, accent.gamma_multiply(0.18));
             ui.painter().rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
-            ui.put(cells, egui::Label::new(theme::bold(RichText::new(said)).color(accent)).truncate());
+            // The words in the strongest text colour: the accent on its own tint reads at about 2:1 in dark mode.
+            let words = ui.visuals().strong_text_color();
+            ui.put(cells, egui::Label::new(theme::bold(RichText::new(said)).color(words)).truncate());
         });
 }
 
