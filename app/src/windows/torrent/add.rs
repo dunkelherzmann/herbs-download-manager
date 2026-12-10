@@ -122,7 +122,8 @@ impl TorrentAdd {
             ui.add_space(gap);
             let mut changed = None;
             widgets::form_row(ui, &text("torrentWindow.files"), labels, |ui| {
-                ui.allocate_ui(vec2(width, TREE), |ui| {
+                // Top down: in the row's left-to-right layout the table's rows went beside its titles.
+                ui.allocate_ui_with_layout(vec2(width, TREE), Layout::top_down(Align::Min), |ui| {
                     changed = files_tree::show(ui, "torrent add files", nodes, chosen, folders, None, TREE);
                 });
             });
