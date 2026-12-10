@@ -996,7 +996,7 @@
   "extension.quality.highest": "Highest",
   "extension.format.mp4Tip": "Save the video as MP4",
   "extension.format.mp3Tip": "Save only its audio as an MP3, converted at the audio's own quality when it isn't MP3",
-  "found.formatTip": "Save it as MP4 or MKV video, or only its audio, as AAC or MP3. Only an MP3 made from other audio is re-encoded, at that audio's own quality.",
+  "found.formatTip": "Save it as MP4 video, or only its audio as MP3. An MP3 made from other audio is re-encoded, at that audio's own quality.",
   "found.formatLabel": "Format: {format}",
   "extension.ask.formatsLabel": "Download this video as, or hide Herb's Download Manager's button here",
   "settings.noneYet": "none yet",
