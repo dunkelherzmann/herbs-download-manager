@@ -40,11 +40,13 @@ if [ -n "$THERE" ] && newer "$THERE" "$VERSION"; then
     SOURCE="$DEST" VERSION="$THERE"
 else
     NEW="$DATA/.Browser Extension.new" OLD="$DATA/.Browser Extension.old"
+    # A run stopped between the two moves below left the old copy only in $OLD: put it back first.
+    [ -e "$DEST" ] || [ ! -e "$OLD" ] || mv "$OLD" "$DEST"
     rm -rf "$NEW" "$OLD"
     mkdir -p "$NEW"
     cp -R "$SOURCE/." "$NEW/" || {
         rm -rf "$NEW"; echo "extension-to-folder: couldn't copy $SOURCE; $DEST is unchanged" >&2; exit 1; }
-    [ ! -e "$DEST" ] || mv "$DEST" "$OLD"
+    [ ! -e "$DEST" ] || mv "$DEST" "$OLD" || { rm -rf "$NEW"; exit 1; }
     mv "$NEW" "$DEST" || { [ ! -e "$OLD" ] || mv "$OLD" "$DEST"; rm -rf "$NEW"; exit 1; }
     rm -rf "$OLD"
     printf 'Extension %s put in %s\n' "$VERSION" "$DEST"

@@ -71,6 +71,23 @@ test("a copy that fails partway leaves the folder Edge loads as it was", { skip:
     }
 });
 
+test("an old copy a stopped run left beside the folder is put back when the next copy fails", { skip: posix.skip || process.getuid?.() === 0 }, () => {
+    const h = home();
+    try {
+        extension(path.join(h.data, ".Browser Extension.old"), "1.0");
+        const source = extension(path.join(h.dir, "src"), "2.0");
+        const unreadable = path.join(source, "unreadable.js");
+        fs.writeFileSync(unreadable, "");
+        fs.chmodSync(unreadable, 0);
+        const r = run(h, source);
+        assert.notEqual(r.status, 0);
+        assert.equal(versionIn(h.dest), "1.0");
+        assert.deepEqual(fs.readdirSync(h.data), ["Browser Extension"]);
+    } finally {
+        fs.rmSync(h.dir, { recursive: true, force: true });
+    }
+});
+
 test("with a newer version in the folder, the Downloads cleanup still runs", posix, () => {
     const h = home();
     try {
