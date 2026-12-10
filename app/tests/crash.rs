@@ -44,11 +44,18 @@ fn child() {
             }
             std::hint::black_box(deeper(0));
         }
-        // Sent from outside, as `kill -SEGV` sends it: no fault comes back, so the handler sends it again.
+        // Sent from outside, as `kill -SEGV` sends it: no fault comes back, so the handler sends it again. Another
+        // process sends it (a forked child), so Linux records that process as the sender, not this one.
         #[cfg(unix)]
         Some("kill") => {
-            // SAFETY: sends this process a signal.
-            unsafe { libc::kill(libc::getpid(), libc::SIGSEGV) };
+            // SAFETY: the forked child only calls kill and _exit, both safe after fork in a threaded process.
+            unsafe {
+                let me = libc::getpid();
+                if libc::fork() == 0 {
+                    libc::kill(me, libc::SIGSEGV);
+                    libc::_exit(0);
+                }
+            }
             std::thread::sleep(std::time::Duration::from_secs(5));
         }
         // A panic where it can't unwind: Rust aborts straight after the panic hook.
