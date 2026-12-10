@@ -39,12 +39,13 @@ and any other full screen section of the app should be treated like tabs are tre
 sizes "use facebooks top bar as reference … they're too big for the screen size", "☰ from the app is huge compared
 to facebook's top buttons".
 
-- **Tabs** [97]: Downloads (the list), each web page, Settings, Trash, History, Favorites, each download's own screen
-  and Add Links are tabs. Every tab has the same bottom bar with the tab button and its count; Tabs (the tab button)
-  lists them all, each with its kind's icon (`tabs.png`). Sheets and questions (New Download, ☰, Delete, Quit, About,
+- **Tabs** [97]: each web page, Settings, Trash, History, Favorites, each download's own screen and Add Links are
+  tabs. Downloads (the list) is not one: it is the app's home, the middle slot of every tab's button row. Every tab
+  has the same bottom bar with the tab button and its count; Tabs (the tab button) lists the tabs, each with its
+  kind's icon (`tabs.png`). Sheets and questions (New Download, ☰, Delete, Quit, About,
   Found on this page) open over the tab in sight and are not tabs. About stays a dialog: it is one OK, not a screen.
-- **Downloads is always the first tab and can't be closed** [98]: no ✕ on its row, Close All leaves it, and closing
-  the last other tab shows it. It is the app's home: the notification, the queue and Back lead there, and an app that
+- **Downloads is always there and can't be closed** [98]: it has no row in Tabs, Close All leaves it, and closing
+  the last tab shows it. It is the app's home: the notification, the queue and Back lead there, and an app that
   runs downloads in the background needs its list to exist while they run. With nothing else open the tab button
   reads 1.
 - **One tab per kind** [99] for Settings, Trash, History and Favorites: ☰ ▸ Settings (or Trash, History, Favorites)
@@ -444,20 +445,22 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   - **At the top:** your tabs start right under the status bar; the incognito tabs under the violet status bar and the
     strip "Incognito · not kept in History", with the bars in the violet tint too (also with none open). No ← and no ☰
     up there: both are in the row.
-  - **The list:** every tab of the mode in order; your tabs start with **Downloads** [98] (its tray icon, "12 downloads · 2 running", no ✕), then
-    the others as they were opened: each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
+  - **The list:** every tab of the mode in the order they were opened (Downloads has no row [98]: it is the middle
+    slot), each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
     History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
     [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the middle of the view: "Browser"; the tab keeps its place in
     the list), and **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
     "current tab"), in the violet tint among the incognito tabs. **Tap** a row shows that tab.
-  - Under the list, one line: "Tap a tab to show it. Hold the tab button for incognito tabs. Downloads always stays;
-    the others come back after a restart." (Incognito: "Tap a tab to show it. Hold the tab button to go back to your
+  - Under the list, one line: "Tap a tab to show it. Hold the tab button for incognito tabs. Your tabs come back after
+    a restart." (Incognito: "Tap a tab to show it. Hold the tab button to go back to your
     tabs.") The list ends with 72 dp of room under it, so its last row and the hint scroll clear of the circles.
+  - **None open:** the tabs icon in a circle, "No open tabs" and "+ New tab opens a page; Downloads is always there,
+    from the middle button."
   - **Incognito with none open:** the mask in a circle, "No incognito tabs", "New incognito tabs aren't kept in
     History; leaving incognito deletes their cookies." and "Hold the tab button to go back to your tabs."
   - **Circles over the list's end** [56, 113]: 40 dp round buttons floating just above the bars (a note comes under them
     and lifts them), each with a long-press tooltip, its name over what it does. Your tabs: **Close All** (outlined, at
-    the left; two stacked tabs with an ✕, apart from a row's ✕; dimmed with only Downloads) and **+ New Tab** (filled,
+    the left; two stacked tabs with an ✕, apart from a row's ✕; dimmed with no tab open) and **+ New Tab** (filled,
     at the right). Incognito: **Leave Incognito** (outlined, an exit glyph; dimmed with none open; no Undo) and
     **+ New Incognito Tab** (filled in violet). The button row's tab button shows pressed; ‹ (or Back) returns to the
     tab in sight.
