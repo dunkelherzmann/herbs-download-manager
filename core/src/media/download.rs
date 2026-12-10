@@ -872,7 +872,9 @@ fn join_parts(
     };
     let attempt = || -> Result<Written, JoinError> {
         let mut joiner = Joiner::new(&parts.join("spool"))?;
-        if sound_only {
+        if sound_only && super::join::wants_mp4_sound(dest) {
+            joiner.sound_in_mp4();
+        } else if sound_only {
             joiner.sound_only();
         }
         if mkv {
@@ -898,8 +900,8 @@ fn join_parts(
     };
     match attempt() {
         Ok(written) => {
-            // MP3 sound is saved as it came, under its own extension.
-            let named = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
+            // MP3 sound is saved as it came, under its own extension; AAC that ADTS can't hold stays in MP4.
+            let named = super::join::named_for(dest, &written);
             let dest = crate::transfer::free_for(named, dest);
             std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             Ok(dest)

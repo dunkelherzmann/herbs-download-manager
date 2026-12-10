@@ -3,6 +3,7 @@
 //! fragments are read the same way, so a separate sound track can join the video. Nothing is transcoded: every
 //! sample keeps its bytes, so the file has the quality the site sent.
 
+pub mod adts;
 pub mod bits;
 pub mod dash;
 pub mod hls;
@@ -92,12 +93,12 @@ pub fn pieces_in_section<T>(pieces: Vec<T>, duration: impl Fn(&T) -> f64, (from,
         .collect()
 }
 
-/// A stream's file name when only its sound is saved: `.mp4` becomes `.m4a` (an `.mp3` name stays).
+/// A stream's file name when only its sound is saved: `.mp4`, `.ts` or `.m4a` becomes `.aac` (an `.mp3` name stays).
 pub fn sound_only_name(name: &str) -> String {
     match name.rsplit_once('.') {
-        Some((stem, ext)) if ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("ts") => format!("{stem}.m4a"),
+        Some((stem, ext)) if ["mp4", "ts", "m4a"].iter().any(|e| ext.eq_ignore_ascii_case(e)) => format!("{stem}.aac"),
         Some(_) => name.to_string(),
-        None => format!("{name}.m4a"),
+        None => format!("{name}.aac"),
     }
 }
 

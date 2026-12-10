@@ -143,6 +143,15 @@ fn esds_config(esds: &[u8]) -> Option<(u8, Vec<u8>)> {
     object.map(|o| (o, Vec::new()))
 }
 
+/// The AudioSpecificConfig of an `mp4a` sample entry whose sound is AAC (MPEG-4 audio, or MPEG-2 AAC Main, LC or SSR).
+pub(crate) fn aac_config(entry: &[u8]) -> Option<Vec<u8>> {
+    if entry.get(4..8) != Some(b"mp4a") || is_mp3(entry) {
+        return None;
+    }
+    let (object, config) = child(entry, SOUND, b"esds").and_then(esds_config)?;
+    (matches!(object, 0x40 | 0x66 | 0x67 | 0x68) && !config.is_empty()).then_some(config)
+}
+
 /// Whether a sound sample entry holds MP3 (MPEG audio): `.mp3`, or `mp4a` whose object type says so: MPEG audio's own,
 /// or MPEG-4 audio whose configuration says layer III (`mp4a.40.34`: the escape 31, then 34 − 32 in six bits).
 pub(crate) fn is_mp3(entry: &[u8]) -> bool {

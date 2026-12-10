@@ -276,7 +276,7 @@ fn the_joined_file_starts_with_its_index() {
 }
 
 /// Sound only: ours holds just the sound, frame for frame what ffmpeg copies out of the stream with `-vn -c copy`
-/// (MP3 sound as an .mp3 file, AAC as MP4 sound).
+/// (MP3 sound as an .mp3 file, AAC as an .aac file: ADTS).
 fn sound_only_same_as_ffmpeg(name: &str, playlist: &str, expected: Written) {
     let (_dir, joined, written) = join_as(&format!("{name}-sound"), name, playlist, true);
     sound_same_as_ffmpeg(name, playlist, &joined, written, expected, false);
@@ -291,7 +291,11 @@ fn sound_same_as_ffmpeg(name: &str, playlist: &str, joined: &Path, written: Writ
         return;
     };
     let ours = decoded(&ffmpeg, joined);
-    let reference = joined.with_file_name(if expected == Written::Mp3 { "ffmpeg.mp3" } else { "ffmpeg.m4a" });
+    let reference = joined.with_file_name(match expected {
+        Written::Mp3 => "ffmpeg.mp3",
+        Written::Aac => "ffmpeg.aac",
+        _ => "ffmpeg.m4a",
+    });
     let made = Command::new(&ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(input_args(&fixtures().join(name).join(playlist)))
@@ -314,16 +318,20 @@ fn sound_same_as_ffmpeg(name: &str, playlist: &str, joined: &Path, written: Writ
     let end = a.len() - usize::from(expected == Written::Mp3 && edited_end);
     let differ: Vec<usize> = a[..end].iter().zip(&b).enumerate().skip(skip).filter(|(_, (x, y))| x != y).map(|(i, _)| i).collect();
     assert!(differ.is_empty(), "{name}: {} of {} sound blocks differ, the first {:?}", differ.len(), a.len(), differ.first());
+    if expected == Written::Aac {
+        // ADTS has one way to write each frame's header: ours is ffmpeg's file, byte for byte.
+        assert!(std::fs::read(joined).unwrap() == std::fs::read(&reference).unwrap(), "{name}: the .aac is ffmpeg's, byte for byte");
+    }
 }
 
 #[test]
-fn sound_only_from_ts_pieces_is_mp4_sound() {
-    sound_only_same_as_ffmpeg("h264-ts", "index.m3u8", Written::Mp4);
+fn sound_only_from_ts_pieces_is_an_aac_file() {
+    sound_only_same_as_ffmpeg("h264-ts", "index.m3u8", Written::Aac);
 }
 
 #[test]
 fn sound_only_from_mp4_fragments() {
-    sound_only_same_as_ffmpeg("h264-fmp4", "index.m3u8", Written::Mp4);
+    sound_only_same_as_ffmpeg("h264-fmp4", "index.m3u8", Written::Aac);
 }
 
 #[test]
@@ -345,7 +353,7 @@ fn mp3_sound_in_mp4_fragments_joins_the_video() {
 
 #[test]
 fn sound_only_takes_the_separate_sound_track() {
-    sound_only_same_as_ffmpeg("split", "master.m3u8", Written::Mp4);
+    sound_only_same_as_ffmpeg("split", "master.m3u8", Written::Aac);
 }
 
 /// Packed audio (bare AAC frames behind an ID3 timestamp, as YouTube's sound came) joins the picture where it
@@ -357,7 +365,7 @@ fn packed_audio_joins_the_video() {
 
 #[test]
 fn sound_only_takes_packed_audio() {
-    sound_only_same_as_ffmpeg("packed", "master.m3u8", Written::Mp4);
+    sound_only_same_as_ffmpeg("packed", "master.m3u8", Written::Aac);
 }
 
 #[test]
@@ -490,13 +498,27 @@ fn a_whole_mp4_file_saved_as_mkv() {
 
 #[test]
 fn a_whole_mp4_files_sound_saved_alone() {
-    let (_dir, m4a, written) = whole_into("whole-aac", "h264-aac.mp4", "whole.m4a", true);
-    sound_same_as_ffmpeg("progressive", "h264-aac.mp4", &m4a, written, Written::Mp4, true);
-    let (_dir, m4a, written) = whole_into("whole-aac-last", "moov-last.mp4", "whole.m4a", true);
-    sound_same_as_ffmpeg("progressive", "moov-last.mp4", &m4a, written, Written::Mp4, true);
+    let (_dir, aac, written) = whole_into("whole-aac", "h264-aac.mp4", "whole.aac", true);
+    sound_same_as_ffmpeg("progressive", "h264-aac.mp4", &aac, written, Written::Aac, true);
+    let (_dir, aac, written) = whole_into("whole-aac-last", "moov-last.mp4", "whole.aac", true);
+    sound_same_as_ffmpeg("progressive", "moov-last.mp4", &aac, written, Written::Aac, true);
     // MP3 sound comes out as the .mp3 it was, never re-encoded.
     let (_dir, mp3, written) = whole_into("whole-mp3", "h264-mp3.mp4", "whole.m4a", true);
     sound_same_as_ffmpeg("progressive", "h264-mp3.mp4", &mp3, written, Written::Mp3, true);
+}
+
+#[test]
+fn sound_kept_in_mp4_for_an_mp3() {
+    // What an MP3 is made from: the AAC sound in MP4, as ffmpeg's `-vn -c copy` into an .m4a.
+    let dir = scratch("sound-in-mp4");
+    let mut joiner = Joiner::new(&dir.join("spool")).unwrap();
+    joiner.sound_in_mp4();
+    add_playlist(&mut joiner, &Url::from_file_path(fixtures().join("h264-ts/index.m3u8")).unwrap());
+    let m4a = dir.join("sound.m4a");
+    let written = joiner.finish(&m4a).unwrap();
+    sound_same_as_ffmpeg("h264-ts", "index.m3u8", &m4a, written, Written::Mp4, false);
+    let bytes = std::fs::read(&m4a).unwrap();
+    assert_eq!(hd_core::media::mp4::boxes(&bytes).first().map(|(k, _)| *k), Some(*b"ftyp"), "an MP4");
 }
 
 #[test]
