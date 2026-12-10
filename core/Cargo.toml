@@ -53,6 +53,9 @@ bzip2 = "0.6.1"
 ruzstd = "0.9.1"
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["xz", "std"] }
 
+# FTP downloads (core/src/ftp.rs, §8.1): suppaftp's client on tokio, plain FTP only (MIT or Apache-2.0).
+suppaftp = { version = "13.1.0", default-features = false, features = ["tokio"] }
+
 # Torrents (Part I §19): librqbit, pinned because its API changes between versions (Apache-2.0,
 # THIRD-PARTY-NOTICES.md). None of its TLS features: reqwest's rustls comes from above, with our ring provider.
 # Its pieces' SHA-1 comes from aws-lc-rs ("sha1-ring" in its helper crates; the other choice is OpenSSL).
