@@ -63,7 +63,9 @@ fn hand_over(data_dir: &std::path::Path, background: bool, files: &[std::path::P
         return;
     }
     let files = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
-    let show = hd_core::control::Request { command: "show".into(), files, ..Default::default() };
+    // GNOME's launcher starts the app with an activation token: the running copy needs it to raise its window there.
+    let activation = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty());
+    let show = hd_core::control::Request { command: "show".into(), files, activation, ..Default::default() };
     if !hd_core::control::send(data_dir, &show).is_ok_and(|a| a.ok) {
         eprintln!("{}", fill(t::ANOTHER_COPY, &[("folder", &data_dir.display().to_string())]));
     }
@@ -140,9 +142,9 @@ fn main() -> eframe::Result {
     }
     // A launch handed over (a second copy, `hdm show`) brings the window back, asked before the window exists too: it
     // is shown at its first frame.
-    hd_core::control::on_show(|files| hdm_app::drops::hand_and_show(files.into_iter().map(std::path::PathBuf::from).collect()));
+    hd_core::control::on_show(|files, activation| hdm_app::drops::hand_and_show(files.into_iter().map(std::path::PathBuf::from).collect(), activation));
     if !files.is_empty() {
-        hdm_app::drops::hand_and_show(files);
+        hdm_app::drops::hand_and_show(files, None);
     }
     // hdm, the command line and MCP server, reaches the app through it (§12).
     if let Err(e) = hd_core::control::serve(&manager, hdm_app::downloads_folder()) {

@@ -375,6 +375,10 @@ impl Desktop for Native {
         }
         self.linux.icon(false);
         Plain.show(ctx);
+        // GNOME on Wayland ignores un-minimizing: it raises a window only for a launch's activation token.
+        if let Some(token) = crate::drops::take_activation() {
+            crate::drop_target::activate(&token);
+        }
     }
     /// Asked before `hide` makes the icon, so a status area able to show it is asked for directly.
     fn closes_for_real(&self) -> bool {

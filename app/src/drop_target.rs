@@ -56,6 +56,13 @@ pub fn copied_page() -> Option<CopiedPage> {
     None
 }
 
+/// Raises the main window with a launch's activation token (xdg-activation), the one way GNOME on Wayland brings a
+/// minimized window back; false where there is no Wayland window or the compositor lacks the protocol.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn activate(token: &str) -> bool {
+    wayland::activate(token)
+}
+
 /// Windows' "HTML Format": a header (`Version:`, `StartHTML:`, …, `SourceURL:` the page), then the HTML.
 pub fn html_format(raw: &str) -> CopiedPage {
     let raw = raw.trim_end_matches('\0');
@@ -125,7 +132,7 @@ mod mac {
                 let path = |d: &NSAppleEventDescriptor| d.fileURLValue().and_then(|u| u.path()).map(|p| PathBuf::from(p.to_string()));
                 let n = list.numberOfItems();
                 let files: Vec<PathBuf> = if n > 0 { (1..=n).filter_map(|i| list.descriptorAtIndex(i)).filter_map(|d| path(&d)).collect() } else { path(&list).into_iter().collect() };
-                crate::drops::hand_and_show(files);
+                crate::drops::hand_and_show(files, None);
             }
         }
     );
@@ -557,6 +564,11 @@ mod wayland {
     use smithay_clipboard::sctk::data_device_manager::data_offer::DragOffer;
     use smithay_clipboard::sctk::reexports::client::Connection;
     use smithay_clipboard::sctk::reexports::client::protocol::wl_data_device_manager::DndAction;
+    use smithay_clipboard::sctk::reexports::client::backend::{Backend, ObjectId};
+    use smithay_clipboard::sctk::reexports::client::globals::{GlobalListContents, registry_queue_init};
+    use smithay_clipboard::sctk::reexports::client::protocol::{wl_registry::WlRegistry, wl_surface::WlSurface};
+    use smithay_clipboard::sctk::reexports::client::{Dispatch, QueueHandle};
+    use smithay_clipboard::sctk::reexports::protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 
     /// The kinds the window reads, best first: files or links, Firefox's link, text, HTML.
     const KINDS: [&str; 6] = ["text/uri-list", "text/x-moz-url", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "text/html"];
@@ -664,6 +676,35 @@ mod wayland {
         {
             DISPLAY.store(w.display.as_ptr() as usize, Ordering::Relaxed);
         }
+    }
+
+    struct Activation;
+
+    impl Dispatch<WlRegistry, GlobalListContents> for Activation {
+        fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    impl Dispatch<XdgActivationV1, ()> for Activation {
+        fn event(_: &mut Self, _: &XdgActivationV1, _: <XdgActivationV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    /// Activates the main window's surface with `token`, on the window's own connection (a surface is known only to
+    /// the connection that made it), through a queue of its own.
+    pub fn activate(token: &str) -> bool {
+        let (display, surface) = (DISPLAY.load(Ordering::Relaxed), MAIN.load(Ordering::Relaxed));
+        if display == 0 || surface == 0 {
+            return false;
+        }
+        // SAFETY: the window's display, alive as long as the window, the way the clipboard opens it.
+        let conn = Connection::from_backend(unsafe { Backend::from_foreign_display(display as *mut _) });
+        let Ok((globals, mut queue)) = registry_queue_init::<Activation>(&conn) else { return false };
+        let Ok(activation) = globals.bind::<XdgActivationV1, _, _>(&queue.handle(), 1..=1, ()) else { return false };
+        // SAFETY: the main window's surface, alive as long as the window.
+        let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), surface as *mut _) }) else { return false };
+        let Ok(surface) = WlSurface::from_id(&conn, id) else { return false };
+        activation.activate(token.to_string(), &surface);
+        activation.destroy();
+        queue.roundtrip(&mut Activation).is_ok()
     }
 
     /// The clipboard's HTML and the page Chromium's browsers (`chromium/x-source-url`) or Firefox
