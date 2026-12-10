@@ -202,7 +202,7 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 30 | Empty states | Files by Google, Chrome | Take (as before) |
 | 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which Herbert could not find (2026-12-08) | Change: the icon at the bar's end goes; the word stays Select all (his and Files by Google's), not Samsung's "All" |
 | 32 | Remove · Trash · Delete as three commands, each with its own question, Cancel (filled) left of the action; notes with Undo for Remove and Trash | Asked by Herbert (2026-12-08); the desktop's Delete alert words (Remove takes them off the list and leaves the files); Files by Google (Move to trash, Delete permanently) | Take; Share moves into selection's More and Copy link to Info's Link row so six slots stay |
-| 33 | Start / Stop queue as the Downloads bar's second slot: ▶ (Start queue) while the queue is stopped, ■ (Stop queue) while it runs; the bar becomes + New download · Start/Stop · Browser · Tabs · ☰, five plain equal slots like a page's bar | Asked by Herbert (2026-12-10); a page's bar as built [20]; ▶ and ■ as every media player's toggle, each showing what a tap does | Change (proposal, `downloads-bar.png`): + loses its accent pill, the outlined queue pill leaves the top app bar, so 🔍 stands alone there [1, 19] |
+| 33 | Start / Stop queue as the Downloads bar's second slot: ▶ (Start queue) while the queue is stopped, ■ (Stop queue) while it runs; the bar becomes + New download · Start/Stop · Browser · Tabs · ☰, five plain equal slots like a page's bar | Asked by Herbert (2026-12-10); a page's bar as built [20]; ▶ and ■ as every media player's toggle, each showing what a tap does | Change (proposal, `downloads-bar.png`): + loses its accent pill and leaves the middle slot (Edge's place, `layout.md`) for slot 1; the globe takes the middle, so it swaps with Downloads on a page's bar; the outlined queue pill leaves the top app bar, so 🔍 stands alone there [1, 19] |
 
 ## What no app does well, so it stays ours
 
@@ -230,7 +230,9 @@ start/stop button should alternate between play and stop depending on what state
 and in the same size as the ones from the browser tab". `downloads-bar.png` (and `-dark`), drawn by `downloads_bar()`
 in `mockups.py`, shows on a 360 dp strip: Downloads' top app bar with 🔍 alone at its end; its bottom bar with the
 queue stopped (▶ Start queue) and running (■ Stop queue); and a page's bar under them for comparison. Both bars are
-five 72 dp slots, 48 dp high, 24 dp outlined icons in the text colour, no frames, so the middle slot (Browser /
-Downloads), the tab button and ☰ sit in the same places on both [33]. Until he approves it, `main-light.png` and the
+five 72 dp slots, 48 dp high, 24 dp icons in the text colour, no frames (outlined, except ▶ and ■: Material's filled
+PlayArrow and Stop), so the middle slot (Browser /
+Downloads), the tab button and ☰ sit in the same places on both [33]. With nothing waiting, ▶ stays enabled (as
+today); in selection mode the whole row gives way to the selection commands (as today), so no bar shows. Until he approves it, `main-light.png` and the
 other Downloads pictures keep the four-slot row; once approved they and `layout.md` (Downloads, items 2 and 4) follow.
 

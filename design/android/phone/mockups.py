@@ -4450,7 +4450,7 @@ def downloads_bar(c):
     BX = 30 + LW                       # the strips' left edge
     W = BX + PW + 30
     gap, bar_h, top_h = 64, EROW, TITLE
-    p = Pic(W, 30 + 34 + top_h + 3 * (gap + bar_h) + 104, c)
+    p = Pic(W, 30 + 34 + top_h + 3 * (gap + bar_h) + 134, c)
     fg = c["text"]
     slot = PW / 5
     cxs = [BX + slot * i + slot / 2 for i in range(5)]
@@ -4492,10 +4492,10 @@ def downloads_bar(c):
         slots(y)
         cy = y + bar_h / 2
         p.g("plus", cxs[0], cy, fg, 0.85)
-        if running:   # ■ Stop queue (Material's Stop, outlined): a square
-            p.r(cxs[1] - 6.5, cy - 6.5, 13, 13, stroke=fg, rx=1.5, sw=2)
-        else:         # ▶ Start queue (Material's PlayArrow, outlined): a triangle
-            p.path(f"M{cxs[1]-5},{cy-7.5} L{cxs[1]+7},{cy} L{cxs[1]-5},{cy+7.5} Z", stroke=fg, sw=2)
+        if running:   # ■ Stop queue (Material's Filled.Stop): a solid square, 12 of the 24 dp
+            p.r(cxs[1] - 6, cy - 6, 12, 12, fg)
+        else:         # ▶ Start queue (Material's Filled.PlayArrow): a solid triangle
+            p.path(f"M{cxs[1]-4},{cy-7} L{cxs[1]+7},{cy} L{cxs[1]-4},{cy+7} Z", fg, fg, 1.2)
         p.g("globe", cxs[2], cy, fg, 0.95)
         tray(cxs[3], cy)
         p.g("menu", cxs[4], cy, fg)
@@ -4523,14 +4523,20 @@ def downloads_bar(c):
     cy = y + bar_h / 2
     p.g("back", cxs[0], cy, fg, 0.9)
     p.g("fwd", cxs[1], cy, c["off"], 0.9)
-    p.g("dl", cxs[2], cy, fg, 0.95)
+    dx = cxs[2]   # Downloads as built: Material's Outlined.MoveToInbox, a box with a tray at its foot, an arrow into it
+    p.path(f"M{dx-9},{cy-9} L{dx+9},{cy-9} L{dx+9},{cy+9} L{dx-9},{cy+9} Z", stroke=fg, sw=1.8)
+    p.path(f"M{dx-9},{cy+3} L{dx-4},{cy+3} Q{dx},{cy+7} {dx+4},{cy+3} L{dx+9},{cy+3}", stroke=fg, sw=1.6)
+    p.l(dx, cy - 6, dx, cy + 1, fg, 1.8, "round")
+    p.path(f"M{dx-3.5},{cy-2.5} L{dx},{cy+1} L{dx+3.5},{cy-2.5}", stroke=fg, sw=1.8)
     tray(cxs[3], cy)
     p.g("menu", cxs[4], cy, fg)
     names(y + bar_h + 16, ["Back", "Forward", "Downloads", "Tabs", "Main menu"])
     p.nb(BX + PW - 6, y + 2, 20)
     for k, s_ in enumerate(["Dashed lines: the five 72 dp slots both bars share (not drawn in the app). Names in italics:",
                             "each slot's accessible name and long-press tooltip. The middle slot switches page and",
-                            "Downloads on both bars; the tab button and the Main menu keep their places."]):
+                            "Downloads on both bars; the tab button and the Main menu keep their places.",
+                            "With nothing waiting, Start queue stays enabled (as today). In selection mode the whole",
+                            "row gives way to the selection commands (as today), so neither bar shows."]):
         p.t(30, y + bar_h + 46 + 15 * k, s_, 11.5, c["dim"])
     p.o.extend(p.late)
     name = "downloads-bar" + ("-dark" if c["name"] == "dark" else "")
