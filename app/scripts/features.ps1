@@ -3,6 +3,8 @@
 #   powershell -ExecutionPolicy Bypass -File app\scripts\features.ps1     (builds target\debug first; needs version.txt)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+# Where cargo builds: CARGO_TARGET_DIR when set (the workers' kept build folders), as in features.sh.
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 $work = Join-Path $env:TEMP 'hdm-egui-features'
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
@@ -11,7 +13,7 @@ cargo build -q --manifest-path (Join-Path $root 'Cargo.toml') -p hd-mock -p hdm-
 if ($LASTEXITCODE -ne 0) { exit 2 }
 $port = 20000 + (Get-Random -Maximum 20000)
 $mockOut = Join-Path $work 'mock.txt'
-$mock = Start-Process -FilePath (Join-Path $root 'target\debug\hd-mock.exe') -ArgumentList '--features', '--port', $port `
+$mock = Start-Process -FilePath (Join-Path $target 'debug\hd-mock.exe') -ArgumentList '--features', '--port', $port `
     -RedirectStandardOutput $mockOut -PassThru -WindowStyle Hidden
 try {
     for ($i = 0; $i -lt 50 -and -not ((Test-Path $mockOut) -and (Select-String -Path $mockOut -Pattern '^sha256' -Quiet)); $i++) { Start-Sleep -Milliseconds 100 }
@@ -19,7 +21,7 @@ try {
     $env:HD_DATA_DIR = Join-Path $work 'data'
     $env:HD_DOWNLOADS_DIR = Join-Path $work 'dl'
     $report = Join-Path $work 'report.txt'
-    $exe = if ($env:APP) { $env:APP } else { Join-Path $root 'target\debug\herbs-download-manager.exe' }
+    $exe = if ($env:APP) { $env:APP } else { Join-Path $target 'debug\herbs-download-manager.exe' }
     $arguments = @('--features', $(if ($env:SCENARIO) { $env:SCENARIO } else { Join-Path $root 'tests\features.scenario' }), $report,
         "L=http://127.0.0.1:$port", "M1=http://127.0.0.1:$($port + 1)", "M2=http://127.0.0.1:$($port + 2)", "F=ftp://127.0.0.1:$($port + 3)",
         "DL=$($env:HD_DOWNLOADS_DIR)", "SMALL_SHA256=$sum")
