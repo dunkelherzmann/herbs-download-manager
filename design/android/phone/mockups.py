@@ -3747,10 +3747,10 @@ def settings_browser_more(c):
 
 
 # --------------------------------------------------------------------------------------------------------
-# Format (spec Part III §15, Herbert 2026-12-04): a found video saved as MP4 or MKV video, or as its sound only
+# Format (spec Part III §15, Herbert 2026-12-06: "Simplify the extension download as MP4 and MP3 only"): a found
+# video saved as MP4, or its sound alone as MP3
 
-FORMATS = ["MP4 video", "MKV video", "AAC audio", "MP3 audio"]
-MP3_WHY = "Its audio is AAC: an MP3 would mean re-encoding it, so it's saved as AAC."
+FORMATS = ["MP4 video", "MP3 audio"]
 
 
 def picker(p, x, y, label, w=None, h=32):
@@ -3795,7 +3795,7 @@ def format_sheet(p, X, Y, fmt="MP4 video", menu=False):
     sound = fmt.endswith("audio")
     if not sound:
         picker(p, X + 16, y + 52, "1080p", w=86)
-    fw = tw("MKV video", 13) + 44          # one width for every choice: the picker doesn't jump as it changes
+    fw = max(tw(f, 13) for f in FORMATS) + 44          # one width for every choice: the picker doesn't jump as it changes
     fx = X + PW - 16 - fw
     picker(p, fx, y + 52, fmt, w=fw)
     fy = y + 52
@@ -3822,22 +3822,17 @@ def format_sheet(p, X, Y, fmt="MP4 video", menu=False):
     if menu:   # the Format menu, dropping from its picker, right edges in line
         mw = 248
         mx, my = X + PW - 16 - mw, fy + 36
-        why = wrap(MP3_WHY, 12, mw - 32)
-        mh = 8 + 48 * 3 + 30 + 17 * len(why) + 12 + 8
+        mh = 8 + 48 * len(FORMATS) + 8
         mbg = c["bg"] if c["name"] == "light" else "#353535"
         p.r(mx + 1, my + 3, mw, mh, "#000000", rx=6, op=0.18)
         p.r(mx, my, mw, mh, mbg, c["line"], rx=6, sw=0.8)
         iy = my + 8
-        for f in FORMATS[:3]:
+        for f in FORMATS:
             if f == fmt:
                 p.r(mx, iy, mw, 48, c["chipsel"])
                 p.g("check", mx + mw - 26, iy + 24, c["text"], 0.8)
             p.t(mx + 16, iy + 29, f, 14.5)
             iy += 48
-        p.t(mx + 16, iy + 22, "MP3 audio", 14.5, c["off"])
-        for i, ln in enumerate(why):
-            p.t(mx + 16, iy + 42 + 17 * i, ln, 12, c["dim"])
-        p.badge(mx + mw - 4, iy + 10, 109)
     return dict(top=top, fx=fx, fy=fy)
 
 
@@ -3851,16 +3846,16 @@ def found_format(c):
     format_sheet(p, X, Y)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "Format's menu: MP3 dimmed, with why"))
+    phone(p, X, Y, cap(c, "Format's menu: MP4 or MP3"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
     format_sheet(p, X, Y, menu=True)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "AAC audio chosen: no Quality"))
+    phone(p, X, Y, cap(c, "MP3 audio chosen: no Quality"))
     page_with_bar(p, X, Y)
     scrim(p, X, Y)
-    format_sheet(p, X, Y, fmt="AAC audio")
+    format_sheet(p, X, Y, fmt="MP3 audio")
     gesture_bar(p, X, Y)
     save(p, "found-format")
 
@@ -3874,7 +3869,7 @@ ASK_BG, ASK_BTN, ASK_EDGE, ASK_TEXT, ASK_SOFT = "#1c1c1e", "#2c2c2e", "#a3a3a4",
 def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, quality=None, picture=False, lim=None,
                  dim=(), titles=True):
     """The helper's pop-up, opened by a tap or a click on its button [110] (Part I §13): over a video, Quality (a
-    stream's or YouTube's, when it offers more than one) and Download as, a 2 × 2 grid of formats (the one it can't
+    stream's or YouTube's, when it offers more than one) and Download as, MP4 and MP3 side by side (the one it can't
     make dimmed [109], `dim`: a whole file other than MP4 can only be saved as it came); over a picture or a sound, a
     plain Download; then a divider, Cancel and Hide. After a tap on a dimmed format, its reason takes Download as's
     place. Each row two equal columns as wide as the widest label,
@@ -3890,7 +3885,7 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
     if picture:
         h = pad + bh + gap + 1 + gap + bh + pad
     else:
-        h = pad + (16 * len(lines) + gap if lines else 0) + (bh + gap) * 2 + 1 + gap + bh + pad
+        h = pad + (16 * len(lines) + gap if lines else 0) + (bh + gap) * (len(FORMATS) // 2) + 1 + gap + bh + pad
         if quality:
             h += (16 + gap if titles else 0) + bh + gap
     if beside:                                  # (button's left, its middle, frame's top and bottom): left of it
@@ -3927,7 +3922,7 @@ def helper_popup(p, X, cx, y, explained=False, beside=None, against=None, qualit
             ty += 16
         if lines:
             ty += gap
-        for r in range(2):
+        for r in range(len(FORMATS) // 2):
             for k in range(2):
                 f = FORMATS[r * 2 + k]
                 bx = x + pad + k * (col + gap)
@@ -3987,16 +3982,16 @@ def helper_formats(c):
     p = new_pic(c, 6)
     Y = PY
     X = px(0)
-    q = "Auto quality"
+    q = "Highest"
     phone(p, X, Y, cap(c, "A tap on the helper: Quality, Download as"))
     bx, by = video_page(p, X, Y)
     o = helper_popup(p, X, bx + 22, by + 50, quality=q)
     p.badge(o["x"] + 2, o["y"] + 2, 110)
     gesture_bar(p, X, Y)
     X = px(1)
-    phone(p, X, Y, cap(c, "A whole WebM file: a tap on MKV says why"))
+    phone(p, X, Y, cap(c, "A whole WebM file: a tap on MP3 says why"))
     bx, by = video_page(p, X, Y)
-    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MKV video", "AAC audio", "MP3 audio"))
+    o = helper_popup(p, X, bx + 22, by + 50, explained=True, dim=("MP3 audio",))
     p.badge(o["x"] + o["w"] - 2, o["mp3"][1] + 18, 109)
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     gesture_bar(p, X, Y)

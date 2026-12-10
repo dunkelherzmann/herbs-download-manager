@@ -528,9 +528,8 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   button at the view's foot). Over a video it offers **Quality**, when the stream or YouTube video has more than one
   (a drop-down list: a stream's Highest first and chosen, then each lower quality with its
   bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video and
-  MP3 audio on a computer (Herbert, 2026-12-06: "Simplify the extension download as MP4 and MP3 only"), and on
-  Android MKV video and AAC audio too, as its Found on this page sheet offers (each with its hover text; an audio
-  format takes no quality); a format the video can't
+  MP3 audio, on a computer and on Android alike (Herbert, 2026-12-06: "Simplify the extension download as MP4 and MP3
+  only"; each with its hover text; MP3 takes no quality); a format the video can't
   have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
   frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
   still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies); one that
@@ -614,7 +613,8 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   "Rain (1h02m00s–1h10m00s).mp4". Without To, it runs to the end. `hdm add --from --to` does the same. A section
   past the stream's end fails saying how long the stream is ("The section starts after the stream ends (12h01m01s
   long)"); live streams and DASH manifests refuse a section for now, and a whole video file isn't split.
-- **Matroska (`.mkv`):** a stream added as MKV (Android's Format, `hdm`'s add request `mkv`) is joined into a
+- **Matroska (`.mkv`):** a stream added as MKV (`hdm`'s add request `mkv`; no window offers it since
+  2026-12-10, when Android's Format was cut to MP4 and MP3) is joined into a
   Matroska file instead of MP4: the same samples, never re-encoded (H.264, H.265, AV1, VP9, AAC, MP3, Opus, FLAC,
   AC-3 and the subtitles as SRT text), each at the time it has in the MP4, a cluster from each key frame of the
   picture, and cues so players seek at once. It's named `.mkv` from the start. Held to ffmpeg's own copy into
@@ -622,13 +622,13 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   encoder's lead-in that the source's edit list starts after (AAC's priming) becomes the track's CodecDelay, and the
   padding its edit list leaves out at the end the last block's DiscardPadding, so players drop both as ffmpeg's file
   has them do.
-- **A whole MP4 file as MKV or its audio** (the format choice, Herbert 2026-12-04): a whole video file (progressive
+- **A whole MP4 file as MKV or its audio** (`hdm`'s add requests; the format choice asks for MP3): a whole video file (progressive
   MP4, its index first or last) added as MKV or Audio only is downloaded as it comes, under its own name, then written
   again from its own samples, read where they lie in the file (never re-encoded, held to ffmpeg's `-c copy` as a
   stream is): Matroska as `.mkv`, or its first audio track as `.m4a` (`.mp3` when it is MP3), the MP4 then removed. The
   new name never replaces a file: one in use gets a number ("Rain (2).mkv"). A file that isn't an MP4 (WebM, MPEG-TS),
   or one that can't be written so (a codec Matroska doesn't take, no audio), is kept as it came.
-- **Audio only:** a stream added with Audio only (New Download A7, Add Links, Android's **AAC audio**,
+- **Audio only:** a stream added with Audio only (New Download A7, Add Links,
   `hdm add --sound-only`) downloads just its audio track and saves it as it came, never re-encoded: AAC as an `.m4a`
   file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
   the start and becomes `.mp3` when the audio turns out to be MP3. A separate audio track (HLS's chosen as above, or
@@ -1646,17 +1646,16 @@ Naming Rules and the list's This site switch.
 
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
   filter) as a sheet of the app's own, with ✕ on each item and Delete All, each with Undo.
-- **Format** (Herbert, 2026-12-04): a found video's card has a **Format** picker beside its Quality: **MP4 video**
-  (the default), **MKV video** (Matroska, Part I), **AAC audio** (Audio only in Part I: the audio as the site sent
-  it, never re-encoded) or **MP3 audio** (Part I's MP3: kept as it came when it is MP3, else converted by the app at
-  the audio's own quality). A format the video can't have is dimmed, its reason under it: AAC when the audio is MP3,
-  and all but MP4 for a whole video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's
-  saved as the site sent it"). A stream's audio codec comes from the master playlist's `CODECS` (`mp4a.40.34`,
-  `mp4a.6B`, `mp4a.69` are MP3; YouTube's is AAC); unknown counts as AAC, as a whole MP4 file's audio does (Part I: it
-  is written again once downloaded), and an MP3 audio chosen as AAC is still saved as `.mp3`. With an audio format the
-  Quality picker goes. An audio or picture has no Format.
+- **Format** (Herbert, 2026-12-04; cut to two on 2026-12-10, as the extension's pop-up on a computer: "Simplify the
+  extension download as MP4 and MP3 only, keep quality selection and keep highest as default, MP3 should keep the
+  quality of the original source"): a found video's card has a **Format** picker beside its Quality (Highest first
+  and chosen): **MP4 video** (the default) or **MP3 audio** (Part I's MP3: kept as it came when it is MP3, else
+  converted by the app at the audio's own quality, never below it). MP3 is dimmed, its reason under it, for a whole
+  video file other than MP4 (WebM, a page's own copy: "This video is one whole file: it's saved as the site sent
+  it"); a whole MP4 file has its audio taken out once downloaded (Part I). With MP3 the Quality picker goes. An audio
+  or picture has no Format.
 - **The helper's pop-up** (the button on a page's picture, video or audio, Part I §13) opens with a tap, as a
-  click opens it on a computer: the same Quality, Download as (two rows, the dimmed ones tapped show their reason in
+  click opens it on a computer: the same Quality, Download as (MP4 and MP3, a dimmed one tapped showing its reason in
   the pop-up) or plain Download, then **Cancel** and **Hide**. It keeps clear of the app's Found on this page
   button, which floats over the foot of the page, folded or not (`design/android/helper-formats.png`).
 - **Pages out of sight** (YouTube's, for a link typed or shared into the app) are GeckoView pages kept out of sight,
