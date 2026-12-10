@@ -5,7 +5,12 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 - The repository is public (since 2026-11-10). Releases: `scripts/release.sh` builds and checks the release's files from
   origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
   publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The Android APK
-  is built on the Mac and needs the release key there (`docs/agents/android.md`, "The published APK and its key"). The two Windows
+  is built on the Mac and needs the release key there (`docs/agents/android.md`, "The published APK and its key").
+  After publishing, `scripts/nas-apk.sh` copies the APK to Herbert's NAS (`/Volumes/Herbert/Downloads/`, as
+  `herbs-download-manager-<version>.apk`, his rule), checks the copy's SHA-256 and then removes the older
+  `herbs-download-manager-*.apk` there, nothing else. If the share isn't mounted, or the copy fails, the release still
+  stands and the run prints "the NAS copy is owed" with the command to run once it is mounted. `HDM_NAS_DIR` names
+  another folder (its test, `tests/release/release-nas.test.mjs`, never touches the share). The two Windows
   files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them),
   with `app/packaging/windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't
   code-signed: SignPath Foundation declined, and paid signing isn't wanted). On Linux, run a command in a build folder with `flatpak build build CMD`, not

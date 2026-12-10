@@ -3,7 +3,8 @@
 # releases for HDM"). Run on the Mac; Linux builds on the Linux machine, driven through Master Control (mc-exec), and
 # Windows on GitHub's Windows runner (.github/workflows/release-windows.yml, started here for the same commit).
 #   scripts/release.sh             builds the eight files into dist/release-<version>/ and checks each one
-#   scripts/release.sh --publish   then tags v<version> on GitHub and creates the release with them, marked Latest
+#   scripts/release.sh --publish   then tags v<version> on GitHub and creates the release with them, marked Latest,
+#                                  and copies the APK to Herbert's NAS (scripts/nas-apk.sh)
 # Files: Herbs-Download-Manager-<version>-macOS.zip (the .app, ad-hoc signed, not notarized),
 # …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
 # the app and hdm, needing only glibc), …-Windows-Setup.exe (the installer, not
@@ -164,4 +165,6 @@ sed -e "s/VERSION/$VERSION/g" -e "s/EXTENSION/$EXT/g" "$WT/scripts/release-notes
 if [ "$PUBLISH" = 1 ]; then
     (cd "$OUT" && gh release create "v$VERSION" --repo "$REPO" --target "$COMMIT" --latest \
         --title "Herb's Download Manager $VERSION" --notes-file notes.md $ASSETS SHA256SUMS.txt)
+    # The published APK goes to Herbert's NAS too (scripts/nas-apk.sh); the release stands whatever happens there.
+    sh "$WT/scripts/nas-apk.sh" "$OUT/$APK" "$VERSION" || echo "release.sh: $VERSION is published, but its APK isn't on the NAS (see above)" >&2
 fi
