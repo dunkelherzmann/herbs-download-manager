@@ -1757,7 +1757,8 @@ def about(c):
              ("A download manager · Many connections ·", 13, "text", False), ("Mirrors · Streams", 13, "text", False),
              None, ("By dunkelherzmann", 13, "dim", False), None,
              ("The app's home:", 12, "dim", False),
-             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False), None,
+             # The app breaks the link after its slash, as the phone draws it (ShotsTest en-about).
+             ("github.com/dunkelherzmann/", 11.5, "acc", False), ("herbs-download-manager", 11.5, "acc", False), None,
              # The "as is" notice's short form (enhancements.md), then Licence: the full notice and LICENSE.
              ("Provided as is, without warranty. You're responsible", 11.5, "dim", False),
              ("for what you download and for using it lawfully;", 11.5, "dim", False),
