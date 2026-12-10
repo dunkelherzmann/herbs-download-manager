@@ -1324,13 +1324,14 @@ class ShotsTest : Base() {
         rule.runOnUiThread { page.session.loadUri("data:text/html;charset=utf-8," + android.net.Uri.encode(dark)) }
         waitUntil(30) { page.title == "Dark page" && !page.loading }
         Thread.sleep(1000)
-        menu()
-        rule.onNodeWithTag("tile:Find in page").performClick()
+        // ☰ lights Find only on an http page, and no test page is dark: the same bar opened through the page's state.
+        rule.runOnUiThread { page.finding = true }
         keyboardFor(rule.onNodeWithTag("find"))
         settled { geckoOnScreen().toShortString() }
         rule.onNodeWithTag("find").performTextInput("needle")
         waitFor("1 of 3")
-        settled { pageView(page) }
+        // (The extension doesn't run in a data: page, so there's no view to ask about: a short pause for the scroll.)
+        Thread.sleep(1500)
         shot("find-dark-page")
         rule.onNodeWithContentDescription("Close find").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
