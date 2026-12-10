@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use egui::{Align, Layout, RichText, Ui, vec2};
+use hd_core::dns::SecureDns;
 use hd_core::manager::Manager;
 use hd_core::schedule::{RETRY_TIMES, RETRY_WAITS, WhenDone};
 use hd_core::settings::{Settings, TakeoverMode, WhenFileExists};
@@ -26,7 +27,7 @@ const SITES_HEIGHT: f32 = 100.0;
 /// Every row's label on every page, for the one label column.
 const LABELS: &[&str] = &[
     t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER,
-    t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::AT_ONCE, t::ON, t::WHEN_DONE, t::RETRY_UP_TO, t::RETRY_WAIT,
+    t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::SECURE_DNS, t::AT_ONCE, t::ON, t::WHEN_DONE, t::RETRY_UP_TO, t::RETRY_WAIT,
     t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::FILE_TYPES, t::FROM_BROWSERS, t::EXTENSION,
 ];
 
@@ -196,6 +197,12 @@ pub struct SettingsWindow {
     pub error: Option<String>,
     /// The page's content height in the last frame, for the window's height.
     content: f32,
+    /// Secure DNS (S24): Custom… chosen, the address typed, its check's answer from its thread, and why it failed.
+    dns_custom: bool,
+    dns_text: String,
+    dns_answer: Arc<Mutex<Option<Result<SecureDns, String>>>>,
+    dns_busy: bool,
+    dns_error: Option<String>,
 }
 
 impl SettingsWindow {
@@ -218,6 +225,11 @@ impl SettingsWindow {
             let m = m.unwrap_or(fallback);
             format!("{:02}:{:02}", m / 60, m % 60)
         };
+        let dns_custom = matches!(s.dns, SecureDns::Custom(_));
+        let dns_text = match &s.dns {
+            SecureDns::Custom(address) => address.clone(),
+            _ => String::new(),
+        };
         SettingsWindow {
             start_text: time(s.schedule.start, 60),
             stop_text: time(s.schedule.stop, 7 * 60),
@@ -238,6 +250,11 @@ impl SettingsWindow {
             newer: None,
             error: None,
             content: 0.0,
+            dns_custom,
+            dns_text,
+            dns_answer: Arc::default(),
+            dns_busy: false,
+            dns_error: None,
         }
     }
 
@@ -446,6 +463,108 @@ impl SettingsWindow {
             if forget.on_hover_text(t::FORGET_HOVER).on_disabled_hover_text(format!("{}. {}", t::FORGET_HOVER, t::FORGET_WHY)).clicked() {
                 self.manager.forget_host_limits();
             }
+        });
+        self.secure_dns(ui);
+    }
+
+    /// S24: Off, a provider, or Custom… with its address, checked with one lookup before it is used (§9.3).
+    fn secure_dns(&mut self, ui: &mut Ui) {
+        if let Some(answer) = self.dns_answer.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            self.dns_busy = false;
+            match answer {
+                Ok(dns) => {
+                    self.s.dns = dns;
+                    self.dns_error = None;
+                }
+                Err(why) => {
+                    self.s.dns = SecureDns::Off;
+                    self.dns_error = Some(why);
+                }
+            }
+        }
+        let choices = [
+            (t::DNS_OFF, t::DNS_OFF_HOVER),
+            (t::DNS_CLOUDFLARE, t::DNS_PROVIDER_HOVER),
+            (t::DNS_GOOGLE, t::DNS_PROVIDER_HOVER),
+            (t::DNS_QUAD9, t::DNS_PROVIDER_HOVER),
+            (t::DNS_CUSTOM, t::DNS_CUSTOM_HOVER),
+        ];
+        let mut index = if self.dns_custom { 4 } else { dns_index(&self.s.dns) };
+        let before = index;
+        row(ui, t::SECURE_DNS, |ui| {
+            egui::ComboBox::from_id_salt("secure-dns")
+                .icon(crate::widgets::chevron)
+                .selected_text(choices[index].0)
+                .width(190.0)
+                .show_ui(ui, |ui| {
+                    for (i, (name, hover)) in choices.iter().enumerate() {
+                        ui.selectable_value(&mut index, i, *name).on_hover_text(*hover);
+                    }
+                })
+                .response
+                .on_hover_text(t::SECURE_DNS_HOVER)
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::SECURE_DNS.trim_end_matches(':')));
+        });
+        if index != before {
+            self.dns_error = None;
+            self.dns_custom = index == 4;
+            self.s.dns = match index {
+                1 => SecureDns::Cloudflare,
+                2 => SecureDns::Google,
+                3 => SecureDns::Quad9,
+                // Custom… stays Off until its address answers.
+                _ => SecureDns::Off,
+            };
+            if self.dns_custom && !self.dns_text.trim().is_empty() {
+                self.check_dns(ui.ctx());
+            }
+        }
+        if !self.dns_custom {
+            return;
+        }
+        let bad = self.dns_error.is_some();
+        let mut submit = false;
+        row(ui, "", |ui| {
+            let p = theme::of(ui);
+            let mut edit = egui::TextEdit::singleline(&mut self.dns_text).hint_text(t::DNS_ADDRESS_HINT).desired_width(300.0);
+            if bad {
+                edit = edit.text_color(p.danger);
+            }
+            let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::field(ui, edit, t::DNS_ADDRESS).on_hover_text(t::DNS_ADDRESS_HOVER)).inner;
+            if bad {
+                ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
+            }
+            if field.changed() {
+                self.dns_error = None;
+            }
+            submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if self.dns_busy {
+                ui.spinner();
+                ui.label(RichText::new(t::DNS_CHECKING).color(theme::of(ui).secondary));
+            }
+        });
+        if let Some(why) = &self.dns_error {
+            row(ui, "", |ui| {
+                ui.label(RichText::new(why).size(11.0).color(theme::of(ui).danger));
+            });
+        }
+        if submit {
+            self.check_dns(ui.ctx());
+        }
+    }
+
+    /// Checks the typed address off the window's thread; its answer is taken in the next frame.
+    fn check_dns(&mut self, ctx: &egui::Context) {
+        self.dns_busy = true;
+        self.dns_error = None;
+        let (answer, address, ctx) = (self.dns_answer.clone(), self.dns_text.trim().to_string(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(runtime) => runtime.block_on(hd_core::dns::check(&address)),
+                Err(e) => Err(e.to_string()),
+            };
+            *answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+            ctx.request_repaint();
         });
     }
 
@@ -792,6 +911,17 @@ pub fn is_site(text: &str) -> bool {
 }
 
 /// "5 minutes", "1 minute".
+/// Where a setting stands in Secure DNS's menu (Custom… is 4).
+fn dns_index(dns: &SecureDns) -> usize {
+    match dns {
+        SecureDns::Off => 0,
+        SecureDns::Cloudflare => 1,
+        SecureDns::Google => 2,
+        SecureDns::Quad9 => 3,
+        SecureDns::Custom(_) => 4,
+    }
+}
+
 fn minutes(n: u32) -> String {
     if n == 1 { t::MINUTE.to_string() } else { fill(t::MINUTES, &[("n", &n.to_string())]) }
 }
