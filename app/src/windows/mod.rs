@@ -8,6 +8,7 @@ pub mod batch;
 pub mod download;
 pub mod settings;
 pub mod new_download;
+pub mod torrent;
 
 use std::path::PathBuf;
 

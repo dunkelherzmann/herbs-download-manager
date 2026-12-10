@@ -1,6 +1,6 @@
 //! The Download window (§6, design/desktop/download-*.png): the segments bar, the percent and numbers, Pause or
-//! Resume and Close, then the Info, Connections, Mirrors and Options tabs. One window per download; closing it never
-//! stops the download.
+//! Resume and Close, then the Info, Connections, Mirrors and Options tabs; a torrent's has Info, Files, Peers,
+//! Trackers and Options (§19, `super::torrent::tabs`). One window per download; closing it never stops the download.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -32,10 +32,20 @@ pub enum Tab {
     Connections,
     Mirrors,
     Options,
+    /// A torrent's (§19).
+    Files,
+    Peers,
+    Trackers,
 }
 
 impl Tab {
     pub const ALL: [Tab; 4] = [Tab::Info, Tab::Connections, Tab::Mirrors, Tab::Options];
+    pub const TORRENT: [Tab; 5] = [Tab::Info, Tab::Files, Tab::Peers, Tab::Trackers, Tab::Options];
+
+    /// The tabs of a download, or of a torrent.
+    pub fn of(torrent: bool) -> &'static [Tab] {
+        if torrent { &Tab::TORRENT } else { &Tab::ALL }
+    }
 
     pub fn title(self) -> String {
         match self {
@@ -43,6 +53,9 @@ impl Tab {
             Tab::Connections => text("desktop.download.connections"),
             Tab::Mirrors => text("desktop.download.mirrors"),
             Tab::Options => text("desktop.download.options"),
+            Tab::Files => text("torrentWindow.filesTab"),
+            Tab::Peers => text("torrentWindow.peersTab"),
+            Tab::Trackers => text("torrentWindow.trackersTab"),
         }
     }
 
@@ -52,6 +65,9 @@ impl Tab {
             Tab::Connections => text("desktop.download.connections.hover"),
             Tab::Mirrors => text("desktop.download.mirrors.hover"),
             Tab::Options => text("desktop.download.options.hover"),
+            Tab::Files => text("torrentWindow.filesTab.hover"),
+            Tab::Peers => text("torrentWindow.peersTab.hover"),
+            Tab::Trackers => text("torrentWindow.trackersTab.hover"),
         }
     }
 }
@@ -62,6 +78,9 @@ pub struct DownloadWindow {
     engine: Rc<dyn Engine>,
     system: System,
     detail: Option<Detail>,
+    /// A torrent's files, peers and trackers (§19); `None` for other downloads.
+    torrent: Option<hd_core::manager::TorrentView>,
+    torrent_state: super::torrent::tabs::State,
     read_at: Option<Instant>,
     /// The source picked in the Mirrors tab, by its address.
     pub selected_source: Option<String>,
@@ -85,9 +104,14 @@ impl DownloadWindow {
             None => (false, "500".into(), false),
         };
         let checksum = detail.as_ref().and_then(|d| d.checksum.clone());
+        let torrent = engine.torrent(id);
+        // A torrent has no Connections or Mirrors tab, and other downloads no Files, Peers or Trackers.
+        let tab = if Tab::of(torrent.is_some()).contains(&tab) { tab } else { Tab::Info };
         DownloadWindow {
             id,
             tab,
+            torrent,
+            torrent_state: Default::default(),
             engine,
             system,
             read_at: detail.as_ref().map(|_| Instant::now()),
@@ -122,6 +146,7 @@ impl DownloadWindow {
     fn refresh(&mut self, ctx: &egui::Context) {
         if self.read_at.is_none_or(|at| at.elapsed() >= REFRESH) {
             self.detail = self.engine.detail(self.id);
+            self.torrent = self.engine.torrent(self.id);
             self.read_at = Some(Instant::now());
         }
         ctx.request_repaint_after(REFRESH);
@@ -148,10 +173,15 @@ impl DownloadWindow {
             };
             ui.label(theme::bold(RichText::new(percent).size(24.0)));
             let left = format::time_left_text(r.time_left);
+            // A torrent's line has both speeds and its peers ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)").
+            let speeds = match &self.torrent {
+                Some(t) => t.line.clone(),
+                None => format::speed_text(r.speed),
+            };
             let numbers = [
                 format::size_text(r.downloaded, r.size, finished),
-                format::speed_text(r.speed),
-                if left.is_empty() { String::new() } else { text_with("desktop.download.left", &[("time", &left)]) },
+                speeds,
+                if left.is_empty() || self.torrent.is_some() { String::new() } else { text_with("desktop.download.left", &[("time", &left)]) },
             ]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -162,6 +192,17 @@ impl DownloadWindow {
                     action = Some(Action::Close);
                 }
                 let running = r.status.is_running();
+                // A finished torrent that shares: Stop Sharing where Pause is.
+                if let Some(t) = self.torrent.as_ref().filter(|t| t.sharing) {
+                    if super::torrent::tabs::stop_button(ui, t) {
+                        self.engine.stop_sharing(self.id);
+                        self.read_at = None;
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(&numbers).color(theme::of(ui).secondary)).truncate());
+                    });
+                    return;
+                }
                 let (label, hover) = if running {
                     (&text("desktop.download.pause"), text_with("desktop.download.pause.hover", &[("key", &Command::Pause.key_text(self.system))]))
                 } else {
@@ -181,8 +222,9 @@ impl DownloadWindow {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             // Centred: four segments of 88 with 2 between, in a frame of 2.
-            ui.add_space(((ui.available_width() - segmented_width(ui)) / 2.0).max(0.0));
-            segmented(ui, &mut self.tab);
+            let tabs = Tab::of(self.torrent.is_some());
+            ui.add_space(((ui.available_width() - segmented_width(ui, tabs)) / 2.0).max(0.0));
+            segmented(ui, &mut self.tab, tabs);
         });
         ui.add_space(10.0);
         let p = theme::of(ui);
@@ -193,15 +235,26 @@ impl DownloadWindow {
             .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
-                match self.tab {
-                    Tab::Info => self.info(ui, &d),
-                    Tab::Connections => self.connections(ui, &d),
-                    Tab::Mirrors => {
+                let torrent = self.torrent.clone();
+                match (self.tab, &torrent) {
+                    (Tab::Info, Some(t)) => super::torrent::tabs::info(ui, &d, t, (self.now)()),
+                    (Tab::Files, Some(t)) => {
+                        if let Some(chosen) = super::torrent::tabs::files(ui, t, &mut self.torrent_state) {
+                            self.torrent_state.choose_error = self.engine.choose_torrent_files(self.id, &chosen).err();
+                            self.read_at = None;
+                        }
+                    }
+                    (Tab::Peers, Some(t)) => super::torrent::tabs::peers(ui, t, d.row.status.is_running()),
+                    (Tab::Trackers, Some(t)) => super::torrent::tabs::trackers(ui, t),
+                    (Tab::Files | Tab::Peers | Tab::Trackers, None) => {}
+                    (Tab::Info, None) => self.info(ui, &d),
+                    (Tab::Connections, _) => self.connections(ui, &d),
+                    (Tab::Mirrors, _) => {
                         if let Some(a) = self.mirrors(ui, &d) {
                             action = Some(a);
                         }
                     }
-                    Tab::Options => self.options(ui, &d),
+                    (Tab::Options, _) => self.options(ui, &d),
                 }
             });
         action
@@ -426,7 +479,16 @@ impl DownloadWindow {
     fn options(&mut self, ui: &mut Ui, d: &Detail) {
         let finished = d.row.status == Status::Finished;
         let label_color = ui.visuals().text_color();
+        let torrent = self.torrent.is_some();
         egui::Grid::new("options").num_columns(2).spacing(vec2(10.0, 10.0)).show(ui, |ui| {
+            if torrent {
+                self.speed_limit_row(ui, finished, label_color, &text("torrentWindow.speedLimit.hover"));
+                ui.end_row();
+                ui.label("");
+                super::torrent::tabs::no_checksum(ui);
+                ui.end_row();
+                return;
+            }
             widgets::form_label_in(ui, &text("desktop.download.connectionsLabel"), 110.0, label_color);
             let before = d.row.allowed_connections.clamp(1, 32);
             let mut n = before;
@@ -446,10 +508,24 @@ impl DownloadWindow {
             }
             ui.end_row();
 
+            self.speed_limit_row(ui, finished, label_color, &text("desktop.download.limitTo.hover"));
+            ui.end_row();
+
+            widgets::form_label_in(ui, &text("desktop.download.checksum"), 110.0, label_color);
+            self.checksum_row(ui);
+            ui.end_row();
+            ui.label("");
+            widgets::dim(ui, &self.checksum_note);
+            ui.end_row();
+        });
+    }
+
+    /// Speed limit: Limit to, the number and KB/s or MB/s.
+    fn speed_limit_row(&mut self, ui: &mut Ui, finished: bool, label_color: egui::Color32, hover: &str) {
             widgets::form_label_in(ui, &text("desktop.download.speedLimit"), 110.0, label_color);
             ui.add_enabled_ui(!finished, |ui| {
                 ui.horizontal(|ui| {
-                    let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, &text("desktop.download.limitTo"))).on_hover_text(&text("desktop.download.limitTo.hover")).changed();
+                    let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, &text("desktop.download.limitTo"))).on_hover_text(hover).changed();
                     ui.add_enabled_ui(self.limit_on, |ui| {
                         let edit = egui::TextEdit::singleline(&mut self.limit_text).desired_width(70.0);
                         changed |= widgets::field(ui, edit, &text("desktop.download.limitField")).on_hover_text(&text("desktop.download.limitField.hover")).changed();
@@ -469,9 +545,10 @@ impl DownloadWindow {
                     }
                 });
             });
-            ui.end_row();
+    }
 
-            widgets::form_label_in(ui, &text("desktop.download.checksum"), 110.0, label_color);
+    /// Checksum: its kind and value.
+    fn checksum_row(&mut self, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let before = self.algorithm;
                 let shown = self.algorithm.map(|a| a.name().to_string()).unwrap_or_else(|| text("desktop.download.noChecksum"));
@@ -507,11 +584,6 @@ impl DownloadWindow {
                     self.apply_checksum(false);
                 }
             });
-            ui.end_row();
-            ui.label("");
-            widgets::dim(ui, &self.checksum_note);
-            ui.end_row();
-        });
     }
 
     fn apply_limit(&mut self) {
@@ -548,27 +620,28 @@ impl DownloadWindow {
 }
 
 /// The tab row's width, to centre it.
-fn segmented_width(ui: &Ui) -> f32 {
+fn segmented_width(ui: &Ui, tabs: &[Tab]) -> f32 {
     let font = egui::TextStyle::Button.resolve(ui.style());
-    let widest = Tab::ALL.iter().map(|t| ui.painter().layout_no_wrap(t.title().to_string(), font.clone(), egui::Color32::WHITE).size().x * 1.08).fold(0.0, f32::max);
+    let widest = tabs.iter().map(|t| ui.painter().layout_no_wrap(t.title().to_string(), font.clone(), egui::Color32::WHITE).size().x * 1.08).fold(0.0, f32::max);
     let width = (widest + 2.0 * ui.spacing().button_padding.x).max(88.0);
-    4.0 * width + 3.0 * 2.0 + 4.0
+    let n = tabs.len() as f32;
+    n * width + (n - 1.0) * 2.0 + 4.0
 }
 
 /// The tabs as one row of joined buttons (layout.md: no native tab view).
-fn segmented(ui: &mut Ui, tab: &mut Tab) {
+fn segmented(ui: &mut Ui, tab: &mut Tab, tabs: &[Tab]) {
     let p = theme::of(ui);
     egui::Frame::new().fill(p.capsule).corner_radius(7).inner_margin(egui::Margin::same(2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             // Every tab as wide as the widest in bold, so the row keeps its width whichever is chosen.
             let font = egui::TextStyle::Button.resolve(ui.style());
-            let widest = Tab::ALL
+            let widest = tabs
                 .iter()
                 .map(|t| ui.painter().layout_no_wrap(t.title().to_string(), font.clone(), egui::Color32::WHITE).size().x * 1.08)
                 .fold(0.0, f32::max);
             let width = (widest + 2.0 * ui.spacing().button_padding.x).max(88.0);
-            for each in Tab::ALL {
+            for &each in tabs {
                 let on = *tab == each;
                 let text = if on { theme::bold(RichText::new(each.title())) } else { RichText::new(each.title()) };
                 let chosen = if ui.visuals().dark_mode { p.capsule_on } else { p.content };

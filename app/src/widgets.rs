@@ -257,11 +257,19 @@ pub fn form_row<R>(ui: &mut Ui, label: &str, width: f32, add: impl FnOnce(&mut U
 pub struct Tick<'a> {
     on: &'a mut bool,
     label: String,
+    /// Some of what it stands for is ticked (a folder of a torrent's files): drawn with a dash.
+    partly: bool,
 }
 
 impl<'a> Tick<'a> {
     pub fn new(on: &'a mut bool, label: impl Into<String>) -> Tick<'a> {
-        Tick { on, label: label.into() }
+        Tick { on, label: label.into(), partly: false }
+    }
+
+    /// A box that stands for several (a folder of files): with a dash while only some of them are ticked.
+    pub fn partly(mut self, partly: bool) -> Tick<'a> {
+        self.partly = partly;
+        self
     }
 }
 
@@ -286,7 +294,11 @@ impl egui::Widget for Tick<'_> {
             let p = theme::of(ui);
             let tick_box = egui::Rect::from_center_size(egui::pos2(rect.left() + side / 2.0, rect.center().y), vec2(side, side));
             let painter = ui.painter();
-            if on {
+            if self.partly && !on {
+                painter.rect_filled(tick_box, 4.0, theme::accent(dark));
+                let c = tick_box.center();
+                painter.line_segment([c + vec2(-3.5, 0.0), c + vec2(3.5, 0.0)], egui::Stroke::new(1.8, Color32::WHITE));
+            } else if on {
                 painter.rect_filled(tick_box, 4.0, theme::accent(dark));
                 let c = tick_box.center();
                 painter.line(vec![c + vec2(-4.0, 0.2), c + vec2(-1.2, 3.2), c + vec2(4.0, -3.4)], egui::Stroke::new(1.8, Color32::WHITE));
