@@ -79,6 +79,11 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Flatpak) needs `StartupNotify=true`: without it gnome-shell starts it with no `XDG_ACTIVATION_TOKEN` and a minimized
   window can't come back. gnome-shell keeps an edited entry's old `Exec`, so give a changed launcher a new file name;
   a new entry shows in the app grid only after the overview is closed and opened again (2026-12-10).
+- **The Windows home is `C:\Users\Usuario`.** `mctl push windows FILE C:\Users\herbert\…` makes a stray `herbert` folder
+  there; ask `echo %USERPROFILE%` first (2026-12-10).
+- **The Linux test Flatpak (`--test-flatpak`, `…EguiTest`) is one per machine:** another session's build replaces yours
+  once the `linux` slot is free. Run the live check right after the build, and read `flatpak info`'s date to see
+  whose build is installed (2026-12-10).
 - **Linux and Windows test builds use line tables only** (`CARGO_PROFILE_DEV_DEBUG=line-tables-only`, as
   `scripts/check.sh` does on both): full debug info takes twice the disk, and on Windows about 10 GB more memory across
   its 24 jobs (2026-12-06). Set it for your own `cargo test` there too, unless you need to inspect variables in a
