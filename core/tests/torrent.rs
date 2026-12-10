@@ -403,7 +403,7 @@ fn a_magnet_link_in_the_list_finishes_pauses_and_shares() {
     assert_eq!(row(&m, id).name, "TEST torrent");
     let r = wait_row(&m, id, "some of it", |r| r.downloaded > 0);
     assert_eq!((r.size, r.mirrors_text.as_str()), (Some(505_000), ""));
-    assert!(r.connections_text.contains("peers"), "{}", r.connections_text);
+    assert!(r.connections_text.starts_with("1 peer ("), "one seeder: {}", r.connections_text);
     m.pause(&[id]);
     let paused = wait_row(&m, id, "the pause", |r| r.status == Status::Paused);
     let view = m.torrent(id).expect("its torrent view");

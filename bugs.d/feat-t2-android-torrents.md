@@ -1,0 +1,5 @@
+- [x] **Torrents: a download's own speed limit never reached a torrent** (*found in testing* 2026-12-10, #369's pictures). A Debian netinst ran at 66 MB/s under a 2 MB/s limit: librqbit takes a torrent's limit only when it is added, so a running torrent is now added again with the new limit (its pieces on disk are checked again).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
