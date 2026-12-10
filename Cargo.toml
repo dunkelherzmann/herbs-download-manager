@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "ffi", "app", "tools/hd-mock", "tools/uniffi-bindgen"]
+members = ["core", "ffi", "app", "app/pages", "tools/hd-mock", "tools/uniffi-bindgen"]
 # FDK AAC is copied unchanged from upstream: its own warnings and tests are not ours.
 exclude = ["third-party/fdk-aac"]
 

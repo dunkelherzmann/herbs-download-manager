@@ -5,7 +5,7 @@
 #   app/scripts/build-linux.sh --bundle F       writes a single-file Flatpak bundle F, for a release (scripts/release.sh)
 #   app/scripts/build-linux.sh --test-flatpak   builds and installs a test copy as org.herbsdownloadmanager.app.EguiTest,
 #                                               its list in ~/.cache/hdm-egui-flatpak-test (never his app or list)
-#   app/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app and hdm,
+#   app/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app, hdm and hdm-pages (pages out of sight: WebKitGTK 6.0 where installed),
 #                                               built in the GNOME 49 SDK, with LICENSE and THIRD-PARTY-NOTICES.md in
 #                                               one folder; they need only glibc, GLIBC_FLOOR or later (the release
 #                                               notes promise it), and nothing is written if they need more
@@ -69,12 +69,12 @@ case "${1:-}" in
     ;;
 --portable)
     ARCHIVE="${2:?--portable needs a file to write}"
-    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm"
+    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core -p hdm-pages --bin herbs-download-manager --bin hdm --bin hdm-pages"
     T="$HOME/.cache/hdm-egui-sdk-target/release"
     NAME="herbs-download-manager-$VERSION"
     rm -rf "$WORK/portable"; mkdir -p "$WORK/portable/$NAME"
-    cp "$T/herbs-download-manager" "$T/hdm" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/portable/$NAME/"
-    strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
+    cp "$T/herbs-download-manager" "$T/hdm" "$T/hdm-pages" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/portable/$NAME/"
+    strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" "$WORK/portable/$NAME/hdm-pages"
     sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
     "$WORK/portable/$NAME/herbs-download-manager" --self-check
     # The newest glibc either program asks for, against the floor.

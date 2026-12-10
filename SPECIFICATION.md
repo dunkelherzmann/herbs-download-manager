@@ -986,7 +986,7 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
 |---|---|---|
 | macOS 15+, Apple silicon | Herb's DM (`app/`, Rust, egui) over the shared core: a `.app` with `hdm` inside | Built on Mac |
 | Windows 11 | Herb's DM (`app/`, Rust, egui) over the shared core: one static `.exe` (with `hdm.exe` beside it), installed for the user by an installer (`app/packaging/windows/installer`, Inno Setup; no administrator rights), for all users by `app/packaging/windows/install-windows.ps1` (as administrator, without SmartScreen's warning), or run as is from the zip | Built on Windows; release files on GitHub's Windows runner (not code-signed) |
-| Linux (x86_64) | Herb's DM (`app/`, Rust, egui) over the shared core: the Flatpak `org.herbsdownloadmanager.app`, or the portable binary's archive (`herbs-download-manager` with `hdm` beside it, needing only glibc 2.39 or later; `app/scripts/build-linux.sh --portable`) | Built on Linux |
+| Linux (x86_64) | Herb's DM (`app/`, Rust, egui) over the shared core: the Flatpak `org.herbsdownloadmanager.app`, or the portable binary's archive (`herbs-download-manager` with `hdm` and `hdm-pages` beside it, needing only glibc 2.39 or later; pages out of sight, Part II §15, also need the system's WebKitGTK 6.0; `app/scripts/build-linux.sh --portable`) | Built on Linux |
 
 - **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
   FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
@@ -1505,7 +1505,9 @@ played and the files found on it, §15) · **Downloads**. The last one shown com
 **Pages out of sight.** A page's player (§15's page scans, Part I) and YouTube's page play in the system's own web
 engine (WebKit on the Mac and Linux, WebView2 on Windows), inside a window nobody sees (off every screen, fully
 transparent, ignoring the mouse; outside a window the player wouldn't really play), named to sites as the system's
-browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no player).
+browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no player). On Linux WebKitGTK runs in
+`hdm-pages`, a helper program beside the app, so the app itself starts where WebKitGTK isn't installed; there, a
+page's player finds nothing more and a YouTube link says its page didn't play it.
 
 **The extension's list** (its toolbar button, §13):
 
