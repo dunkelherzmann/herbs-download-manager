@@ -27,6 +27,7 @@ static INBOX: Mutex<Vec<Dropped>> = Mutex::new(Vec::new());
 static HOVERING: AtomicBool = AtomicBool::new(false);
 static POINT: Mutex<Option<(f32, f32)>> = Mutex::new(None);
 static ACTIVATION: Mutex<Option<String>> = Mutex::new(None);
+static SHOWN_DOWNLOAD: Mutex<Option<u64>> = Mutex::new(None);
 
 /// A drop on the window, where the drag was last over the main window: taken in its next frame.
 pub fn hand(what: Handed) {
@@ -64,6 +65,26 @@ pub fn hand_and_show(files: Vec<PathBuf>, activation: Option<String>) {
         *ACTIVATION.lock().unwrap_or_else(|e| e.into_inner()) = activation;
     }
     crate::desktop::ask(crate::desktop::Asked::Show);
+}
+
+/// A click on a download in the browser extension's Downloads (§13.2): the window comes forward with it selected.
+pub fn show_download(id: u64) {
+    *SHOWN_DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
+    crate::desktop::ask(crate::desktop::Asked::Show);
+}
+
+/// The download the extension asked to show, once.
+pub fn take_shown_download() -> Option<u64> {
+    SHOWN_DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// What the browser extension's Downloads asks of the window (§13.2): open a file, show it in its folder, show a row.
+pub fn window_ask(ask: hd_core::control::WindowAsk) {
+    match ask {
+        hd_core::control::WindowAsk::Open(path) => crate::main_window::open_path(&path),
+        hd_core::control::WindowAsk::Reveal(path) => crate::main_window::reveal(&path),
+        hd_core::control::WindowAsk::Show(id) => show_download(id),
+    }
 }
 
 /// The activation token the last second launch handed over, once.

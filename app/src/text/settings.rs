@@ -56,9 +56,10 @@ pub const RETRY_DIMMED: &str = "Dimmed: turn on Retry failed downloads first";
 pub const MINUTE: &str = "1 minute";
 pub const MINUTES: &str = "{n} minutes";
 
-// Browser's sites list (P5).
-pub const TAKE_OVER: &str = "Take over downloads from:";
-pub const TAKE_OVER_HOVER: &str = "Take over downloads from: All sites except these sends the browser's downloads to Herb's DM from every site but the listed ones; Only these sites, from the listed ones only";
+// Browser's Take over downloads group: the sites list (P5 of the five features), file types and browsers (P1–P3).
+pub const TAKE_OVER_HEADING: &str = "TAKE OVER DOWNLOADS";
+pub const TAKE_OVER: &str = "From sites:";
+pub const TAKE_OVER_HOVER: &str = "From sites: All sites except these sends the browser's downloads to Herb's DM from every site but the listed ones; Only these sites, from the listed ones only";
 pub const ALL_EXCEPT: &str = "All sites except these";
 pub const ONLY_THESE: &str = "Only these sites";
 pub const SITES: &str = "Sites";
@@ -72,6 +73,24 @@ pub const SITE_FIELD: &str = "Site";
 pub const SITE_HOVER: &str = "Double-click a site to edit it";
 pub const SITES_HELP: &str = "example.com covers its subdomains; www. is ignored";
 pub const NOT_A_SITE: &str = "Not a site: type a name like example.com";
+pub const FILE_TYPES: &str = "File types:";
+pub const FILE_TYPES_HOVER: &str = "File types: All types except these sends every type but the listed ones to Herb's DM; Only these types, the listed ones only";
+pub const ALL_TYPES_EXCEPT: &str = "All types except these";
+pub const ONLY_THESE_TYPES: &str = "Only these types";
+pub const NO_TYPES_ALL: &str = "No file types yet: every type is taken over";
+pub const NO_TYPES_ONLY: &str = "No file types yet: no download is taken over";
+pub const ADD_TYPE: &str = "Add file types";
+pub const ADD_TYPE_HOVER: &str = "Add file types: pdf, or several at once: zip rar 7z";
+pub const REMOVE_TYPE: &str = "Remove the selected file type";
+pub const REMOVE_TYPE_HOVER: &str = "Remove the selected file type. Dimmed: select a file type first";
+pub const TYPE_FIELD: &str = "File type";
+pub const TYPE_HOVER: &str = "Double-click a file type to edit it";
+pub const TYPES_HELP: &str = "Typed without the dot; several at once: zip rar 7z";
+pub const NOT_A_TYPE: &str = "Not a file type: type letters and digits like pdf or tar.gz";
+pub const FROM_BROWSERS: &str = "From browsers:";
+pub const BROWSERS_HELP: &str = "Unticked, that browser keeps its downloads. This is each browser's Take over downloads switch in the extension too.";
+pub const NO_BROWSERS: &str = "The extension hasn't run in any browser yet.";
+pub const BROWSER_HOVER: &str = "{browser}: take over {browser}'s downloads; the same as the Take over downloads switch in {browser}'s extension";
 
 pub const SAVE_TO: &str = "Save downloads to:";
 pub const SAVE_TO_HOVER: &str = "The folder new downloads are saved to";

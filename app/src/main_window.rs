@@ -108,6 +108,8 @@ pub struct MainWindow {
     refreshed: Option<Instant>,
     pub layout: Layout,
     selection: Selection,
+    /// A row to bring into view in the next frame (the browser extension's Downloads showed it).
+    scroll_to: Option<u64>,
     /// Where each shown row was drawn last frame: a drop on an unfinished one adds mirrors (§7.1).
     row_rects: Vec<(u64, egui::Rect)>,
     /// Where the Name column ends: a row a drag is over says what a drop does right of it.
@@ -184,6 +186,7 @@ impl MainWindow {
             refreshed: None,
             layout: Layout::default(),
             selection: Selection::default(),
+            scroll_to: None,
             row_rects: Vec::new(),
             name_right: None,
             mirror_row: None,
@@ -398,6 +401,9 @@ impl MainWindow {
         let zoom = ctx.zoom_factor();
         for dropped in crate::drops::take() {
             self.drop_at(dropped.what, dropped.at.map(|(x, y)| egui::pos2(x / zoom, y / zoom)));
+        }
+        if let Some(id) = crate::drops::take_shown_download() {
+            self.show_download(id);
         }
         self.watch_clipboard(ctx);
         let ctx = ctx.clone();
@@ -1001,6 +1007,7 @@ impl MainWindow {
         let mut moved: Option<(Column, Option<Column>)> = None;
         let mut row_rects: Vec<(u64, egui::Rect)> = Vec::new();
         let mut name_right = None;
+        let scroll_to = self.scroll_to.take();
         let selection = &self.selection;
         let layout = &self.layout;
         let window = &*self;
@@ -1024,6 +1031,9 @@ impl MainWindow {
                 .sense(Sense::click())
                 .cell_layout(EguiLayout::left_to_right(Align::Center))
                 .auto_shrink(false);
+            if let Some(at) = scroll_to.and_then(|id| shown.iter().position(|r| r.id == id)) {
+                table = table.scroll_to_row(at, Some(Align::Center));
+            }
             // Name takes what the others leave, so the shown columns fit the window (an old Linux bug).
             for c in &columns {
                 table = table.column(if *c == Column::Name {
@@ -1442,6 +1452,23 @@ impl MainWindow {
     }
 
     /// Runs the feature tests' steps waiting for this frame, each as its button, menu or answered alert would.
+    /// A download the browser extension's Downloads asked to show (§13.2): selected alone and brought into view; a
+    /// row the sidebar's filter or the search hides first shows the whole list. The window comes forward by its Show.
+    fn show_download(&mut self, id: u64) {
+        self.rows = self.engine.rows();
+        if !self.rows.iter().any(|r| r.id == id) {
+            return;
+        }
+        let search = self.search.clone().unwrap_or_default();
+        if !list::shown(&self.rows, self.layout.filter, self.layout.kind, &search, self.layout.sort).iter().any(|r| r.id == id) {
+            self.layout.filter = Filter::All;
+            self.layout.kind = None;
+            self.search = None;
+        }
+        self.selection.only(id);
+        self.scroll_to = Some(id);
+    }
+
     fn feature_steps(&mut self, ctx: &egui::Context) {
         let Some(bridge) = &self.features else { return };
         let requests: Vec<crate::features::Request> = bridge.requests.try_iter().collect();
