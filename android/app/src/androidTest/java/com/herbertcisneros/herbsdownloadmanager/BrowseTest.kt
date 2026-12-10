@@ -220,6 +220,7 @@ class BrowseTest : Base() {
             .onFailure { throw AssertionError("no format to pick for $what", it) }
         var last: Throwable? = null
         for (round in 1..5) {
+            if (shown(hasTestTag("format:mp4"))) return // a slow picker opened by the last tap: tapping again would shut it
             runCatching { rule.onNode(button, useUnmergedTree = true).performScrollTo().performClick() }.onFailure { last = it }
             if (runCatching { waitUntil(3) { shown(hasTestTag("format:mp4")) } }.isSuccess) return
         }
