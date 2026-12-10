@@ -97,11 +97,7 @@ Built in the core with librqbit (`docs/torrents-and-archives.md`), so every plat
   shows its size and can be ticked as a whole; under the tree, "12 of 14 files · 3.8 GB". It also has Save to (S1, a
   folder named after the torrent made in it, as other torrent apps do), **Download** and **Add** (queued), as for any
   download.
-- **In the list** a torrent is one row: its name, the size of the files chosen, the progress, its download speed in
-  Speed and "14 peers (3 sending)" in Connections; the Status cell's hover text and its window's header give the whole
-  line, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)". It runs and waits in the queue like any download (§11) and takes one of its places.
-  Pause, Resume, Delete, Move to Trash and Move To work as for any download. Resume carries on from the pieces it has,
-  also after a restart.
+- **Move To** works for a torrent as for any download (the rest of how it sits in the list is in `SPECIFICATION.md` §19).
 - **Its details** (§6) show Info · **Files** · **Peers** · **Trackers** · Options (Connections and Mirrors don't
   apply): **Files** (the tree, where files can be ticked or unticked while it
   runs, each with its progress), **Peers** (address, client, ↓ and ↑ speed, how much of the torrent each has) and
