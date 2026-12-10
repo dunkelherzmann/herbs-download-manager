@@ -509,6 +509,7 @@ impl Manager {
             s.downloads_at_once = queue.at_once.unwrap_or(s.downloads_at_once);
             s.clamped()
         });
+        crate::dns::set(settings.dns.clone());
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(4).build()?;
         let manager = Manager {
             inner: Arc::new(Inner {
@@ -1690,7 +1691,7 @@ impl Manager {
         self.inner.settings.lock().unwrap().clone()
     }
 
-    /// Saves the settings and applies them: the speed limit at once, downloads at once to the queue, connections
+    /// Saves the settings and applies them: the speed limit and Secure DNS at once, downloads at once to the queue, connections
     /// per server and retries to each download from its next start.
     pub fn set_settings(&self, s: Settings) {
         let s = s.clamped();
@@ -1704,6 +1705,7 @@ impl Manager {
             self.inner.queue.lock().unwrap().checked = Some(now);
         }
         self.inner.limiter.set_rate(s.speed_limit);
+        crate::dns::set(s.dns.clone());
         self.torrent_limits(s.speed_limit, s.torrents.upload_limit);
         *self.inner.settings.lock().unwrap() = s;
         self.pump();

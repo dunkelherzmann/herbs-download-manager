@@ -1,0 +1,5 @@
+{
+  "dns.failed": "Secure DNS ({provider}) couldn't look up {host}",
+  "dns.unreachable": "Couldn't reach {host}: it stays Off",
+  "dns.notHttps": "Type an address that starts with https://, such as https://dns.example.com/dns-query"
+}

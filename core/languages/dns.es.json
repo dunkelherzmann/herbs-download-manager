@@ -1,0 +1,5 @@
+{
+  "dns.failed": "El DNS seguro ({provider}) no pudo buscar {host}",
+  "dns.unreachable": "No se pudo conectar con {host}: queda desactivado",
+  "dns.notHttps": "Escribe una dirección que empiece por https://, como https://dns.example.com/dns-query"
+}

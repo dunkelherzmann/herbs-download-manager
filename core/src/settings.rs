@@ -64,6 +64,8 @@ pub struct Settings {
     pub updates: Updates,
     /// S25, S26 and the listening port (Part I §19).
     pub torrents: crate::torrent::Settings,
+    /// S24: who looks names up (Part I §9.3).
+    pub dns: crate::dns::SecureDns,
 }
 
 /// S17 and S21: whether a list (sites, file types) names what is left out or the only ones taken over.
@@ -197,6 +199,7 @@ impl Default for Settings {
             open_at_login: false,
             updates: Updates::default(),
             torrents: crate::torrent::Settings::default(),
+            dns: crate::dns::SecureDns::Off,
         }
     }
 }
@@ -352,6 +355,9 @@ mod tests {
         assert_eq!((s.connections, s.connections_per_server, s.downloads_at_once, s.retries), (32, 32, 3, 5));
         assert_eq!(s.when_file_exists, WhenFileExists::Ask);
         assert!(s.look_for_checksum_files && s.notify_when_finished);
+        // S24: Secure DNS is Off, kept as "dns": "off".
+        assert_eq!(s.dns, crate::dns::SecureDns::Off);
+        assert_eq!(serde_json::to_value(&s).unwrap()["dns"], "off");
         assert_eq!(s.clone().clamped(), s);
     }
 
