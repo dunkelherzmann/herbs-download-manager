@@ -163,7 +163,7 @@ claude mcp add herbs-download-manager -- \
 
 ## On Android
 
-<table align="right"><tr><td><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with filter chips, file thumbnails and Search downloads above a bottom row with Browse and a round + button" width="220"></td></tr></table>
+<table align="right"><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="design/android/list-thumbnails-dark.png"><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with Search at the top, All, Downloading, Paused and Finished chips, thumbnails of a song, a video and a picture, and a bottom row with New download, Start queue, Browser, Tabs and the main menu" width="220"></picture></td></tr></table>
 
 The Android app shares the desktop app's Rust core: the same engine, mirrors, queue, streams and browser extension.
 Its screens follow the best phone download managers and browsers, not the desktop window.
