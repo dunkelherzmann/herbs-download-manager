@@ -1,0 +1,18 @@
+- [ ] **The extension's sound hover text still says `.m4a`** (*found* 2026-12-10, fixing "aac files are being saved as m4a"). The popup's sound hover text (`extension.popup.soundTip`, `popup.js`) says ".m4a, or .mp3"; the app now saves that sound as `.aac`. Left out of this PR: `extension/` was W4's in the same round.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

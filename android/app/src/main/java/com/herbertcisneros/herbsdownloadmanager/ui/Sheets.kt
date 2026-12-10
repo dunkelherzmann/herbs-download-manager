@@ -223,7 +223,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         }
         val chosen = keptName ?: name.trim().ifEmpty { null }
         if (plan == null) {
-            // Asked as it's added: a stream's sound is saved as .m4a, and that's the name a clash is about.
+            // Asked as it's added: a stream's sound is saved as .aac, and that's the name a clash is about.
             val p = model.core.planAdd(url, chosen, folder, size, stream && soundOnly, soundOnly)
             if (p is AddPlan.Clash) { clash = Clash(p, start); return }
         }

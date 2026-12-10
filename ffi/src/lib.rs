@@ -160,7 +160,7 @@ pub fn connection_choices() -> Vec<u32> {
 }
 
 /// A stream's file name when only its sound is saved: the name given (else the stream's own, from its link), with
-/// `.mp4` made `.m4a`.
+/// `.mp4` (or `.m4a`) made `.aac`.
 #[uniffi::export]
 pub fn sound_only_name(name: Option<String>, url: String) -> String {
     hd_core::media::sound_only_name(&name.unwrap_or_else(|| hd_core::media::download::stream_name(&url)))
@@ -573,7 +573,7 @@ impl DownloadManager {
 
     /// What adding a link would do: become a mirror of an unfinished download of the same file, clash with a
     /// different file of that name in the list or the folder, or be a new download. `stream` and `sound_only` as
-    /// `add` takes them: a stream is asked about the name it's saved under (`Rain.m4a` for its sound), not its link's.
+    /// `add` takes them: a stream is asked about the name it's saved under (`Rain.aac` for its sound), not its link's.
     pub fn plan_add(&self, url: String, name: Option<String>, folder: String, size: Option<u64>, stream: bool, sound_only: bool) -> AddPlan {
         let folder = std::path::Path::new(&folder);
         let choice = self.choice(sound_only);

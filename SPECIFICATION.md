@@ -191,7 +191,7 @@ name. Replace moves the existing file to the Trash and removes its download from
 mirrors of the kept or replacing download, or skipped too. A link to the same file as an unfinished download is
 not a clash: it becomes its mirror (§7.1 M5).
 
-A stream saved in a format other than its link's (MKV, sound only as `.m4a`, MP3, a section) is asked about the
+A stream saved in a format other than its link's (MKV, sound only as `.aac`, MP3, a section) is asked about the
 name it is saved under (`Rain.mkv`), not the link's (`Rain.mp4`): Replace puts away the file of that name, and Keep
 Both numbers it. A section's name too long for the folder keeps its part (`(0m00s–1m00s)`): the title before it is
 shortened.
@@ -625,13 +625,18 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
 - **A whole MP4 file as MKV or its audio** (`hdm`'s add requests; the format choice asks for MP3): a whole video file (progressive
   MP4, its index first or last) added as MKV or Audio only is downloaded as it comes, under its own name, then written
   again from its own samples, read where they lie in the file (never re-encoded, held to ffmpeg's `-c copy` as a
-  stream is): Matroska as `.mkv`, or its first audio track as `.m4a` (`.mp3` when it is MP3), the MP4 then removed. The
+  stream is): Matroska as `.mkv`, or its first audio track as `.aac` (`.mp3` when it is MP3), the MP4 then removed. The
   new name never replaces a file: one in use gets a number ("Rain (2).mkv"). A file that isn't an MP4 (WebM, MPEG-TS),
   or one that can't be written so (a codec Matroska doesn't take, no audio), is kept as it came.
 - **Audio only:** a stream added with Audio only (New Download A7, Add Links,
-  `hdm add --sound-only`) downloads just its audio track and saves it as it came, never re-encoded: AAC as an `.m4a`
-  file (MP4 with no picture), MP3 as an `.mp3` file (its frames one after the other). The name ends in `.m4a` from
-  the start and becomes `.mp3` when the audio turns out to be MP3. A separate audio track (HLS's chosen as above, or
+  `hdm add --sound-only`) downloads just its audio track and saves it as it came, never re-encoded: AAC as an `.aac`
+  file (ADTS: each frame behind its own 7-byte header, byte for byte what ffmpeg's `-c copy` writes), MP3 as an
+  `.mp3` file (its frames one after the other) (Herbert, 2026-12-06: "aac files are being saved as m4a"). The name
+  ends in `.aac` from the start (a `.mp4`, `.ts` or `.m4a` name asked for becomes `.aac`) and becomes `.mp3` when the
+  audio turns out to be MP3. AAC that ADTS can't describe (a channel layout given by a program config element, an
+  object type past AAC LTP, a rate with no index) is kept in MP4 instead, as an `.m4a`; HE-AAC is written as its core
+  AAC with its extension in the frames, as ffmpeg does. A download added before this, under an `.m4a` name, is still
+  saved in MP4. A separate audio track (HLS's chosen as above, or
   DASH's best) is the only playlist fetched; when the audio is inside the picture's pieces, an audio-only variant is
   taken if the master lists one (its codecs name no picture), else the chosen quality's pieces, whose picture is
   left out of the file. A stream with no audio fails with "This stream has no audio to save"; Dolby (AC-3) audio,
@@ -640,7 +645,7 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   source transcoder to download video/audio sources as .mp3"): Android's format choice **MP3 audio**, the
   extension's **Audio as MP3**, `hdm add --mp3` and the add request's `mp3` (MCP `mp3`). It is audio only, named
   `.mp3` from the start. Audio that already is MP3 is kept as it came, never re-encoded. Any other audio is saved
-  first as audio only would save it, then converted by the shared core while the row shows Finishing, and the
+  first alone in MP4 (an `.m4a`), then converted by the shared core while the row shows Finishing, and the
   `.m4a` goes (`core/src/media/mp3.rs`). A stream's audio is joined and converted in its `.hdparts` folder, and only
   the finished MP3 takes the name: Pause or Quit during the conversion stops it and keeps the pieces, and Resume (or
   the next launch) joins and converts them again, with nothing left under the `.mp3` name meanwhile. Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust

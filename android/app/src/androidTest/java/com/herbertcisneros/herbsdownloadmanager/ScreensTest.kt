@@ -80,11 +80,11 @@ class ScreensTest : Base() {
     }
 
     /**
-     * bugs.d/fix-format-name-check.md: a stream's sound is saved as .m4a, so New Download asks about TEST clip.m4a,
+     * bugs.d/fix-format-name-check.md: a stream's sound is saved as .aac, so New Download asks about TEST clip.aac,
      * the file it would meet, not the TEST clip.mp4 it was named.
      */
     @Test fun aStreamsSoundIsAskedAboutTheNameItIsSavedUnder() {
-        File(dl, "TEST clip.m4a").writeText("TEST sound already there")
+        File(dl, "TEST clip.aac").writeText("TEST sound already there")
         openNewDownload()
         rule.onNodeWithTag("name").performTextInput("TEST clip.mp4")
         typeLink("$L/clip/index.m3u8")
@@ -93,11 +93,11 @@ class ScreensTest : Base() {
         // On the Pixel (trial T22) the stream's row left Download below the sheet's visible part, and a tap there reached
         // nothing: the sheet stayed open, with no question and no row.
         rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performScrollTo().performClick()
-        waitFor("“TEST clip.m4a” is already there")
+        waitFor("“TEST clip.aac” is already there")
         rule.onNodeWithText("Skip").performClick()
         Thread.sleep(500)
         assertTrue(model.rows.value.isEmpty())
-        assertEquals("TEST sound already there", File(dl, "TEST clip.m4a").readText())
+        assertEquals("TEST sound already there", File(dl, "TEST clip.aac").readText())
     }
 
     /** android-bugs.md: Add Links named rows by the raw end of the link (Windows). */

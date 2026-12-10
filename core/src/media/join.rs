@@ -26,6 +26,8 @@ pub struct Joiner {
     sources: Vec<Source>,
     /// Only the sound is kept (the picture's tracks are left out of the file).
     sound_only: bool,
+    /// AAC sound alone stays in MP4 (an `.m4a`) instead of ADTS (an `.aac`): for the MP3 made from it.
+    sound_in_mp4: bool,
     /// Written as Matroska (`.mkv`) instead of MP4.
     mkv: bool,
     /// Only the first whole picture is kept: a still for a preview.
@@ -42,6 +44,8 @@ pub enum Written {
     Mkv,
     /// Sound only, in MPEG audio (MP3): its frames one after the other, as the stream had them.
     Mp3,
+    /// Sound only, in AAC: ADTS (`.aac`), each access unit behind its own header, as the stream had them.
+    Aac,
 }
 
 /// A piece whose timestamps jumped by more than this from where the last one ended starts again (a new clip, an
@@ -51,22 +55,30 @@ const JUMP_SECONDS: f64 = 10.0;
 impl Joiner {
     /// The pieces' bytes wait in `spool_path` until `finish`.
     pub fn new(spool_path: &Path) -> Result<Joiner, JoinError> {
-        Ok(Joiner { spool: Spool::create(spool_path)?, sources: Vec::new(), sound_only: false, mkv: false, still: false, subtitles: Vec::new() })
+        Ok(Joiner { spool: Spool::create(spool_path)?, sources: Vec::new(), sound_only: false, sound_in_mp4: false, mkv: false, still: false, subtitles: Vec::new() })
     }
 
     /// A whole MP4 file (progressive, not a stream's pieces), read where it lies to be written again as Matroska or
     /// as its sound alone (the format choice): nothing is re-encoded. `Err` when it isn't an MP4 whose index is whole.
     pub fn whole(path: &Path) -> Result<Joiner, JoinError> {
         let tracks = mp4::read_whole(&mut std::fs::File::open(path)?)?;
-        Ok(Joiner { spool: Spool::open(path)?, sources: vec![Source::Whole { tracks }], sound_only: false, mkv: false, still: false, subtitles: Vec::new() })
+        Ok(Joiner { spool: Spool::open(path)?, sources: vec![Source::Whole { tracks }], sound_only: false, sound_in_mp4: false, mkv: false, still: false, subtitles: Vec::new() })
     }
 
-    /// Keeps only the sound: the file is an `.m4a` (or `.mp3`), with no picture.
+    /// Keeps only the sound: the file is an `.aac` (or `.mp3`), with no picture; MP4 (`.m4a`) when ADTS can't say
+    /// what the sound is.
     pub fn sound_only(&mut self) {
         self.sound_only = true;
     }
 
-    /// Writes Matroska (`.mkv`) instead of MP4: the same samples, never re-encoded. Sound only stays `.m4a` or `.mp3`.
+    /// Keeps only the sound, AAC in MP4 (`.m4a`) rather than ADTS: what an MP3 is made from, whose decoder reads the
+    /// MP4's own description of the sound.
+    pub fn sound_in_mp4(&mut self) {
+        self.sound_only = true;
+        self.sound_in_mp4 = true;
+    }
+
+    /// Writes Matroska (`.mkv`) instead of MP4: the same samples, never re-encoded. Sound only stays `.aac` or `.mp3`.
     pub fn mkv(&mut self) {
         self.mkv = true;
     }
@@ -156,7 +168,7 @@ impl Joiner {
         Ok(())
     }
 
-    /// Writes the MP4 (or, sound only in MP3, the MP3) to `path`. The spool file can go afterwards.
+    /// Writes the MP4 (or, sound only, the `.aac` or `.mp3`) to `path`. The spool file can go afterwards.
     pub fn finish(mut self, path: &Path) -> Result<Written, JoinError> {
         let sound_only = self.sound_only;
         let wanted = |kind: Kind| !sound_only || kind == Kind::Audio;
@@ -198,6 +210,12 @@ impl Joiner {
                     std::io::Write::flush(&mut out)?;
                     return Ok(Written::Mp3);
                 }
+                Some((track, false)) if !self.sound_in_mp4 => match super::adts::write(path, track, &mut self.spool) {
+                    Ok(()) => return Ok(Written::Aac),
+                    // Not AAC, or AAC that ADTS can't describe: kept in MP4, as an `.m4a`.
+                    Err(JoinError::Unsupported(_)) => {}
+                    Err(e) => return Err(e),
+                },
                 Some(_) => {}
             }
         }
@@ -241,8 +259,24 @@ impl Joiner {
     }
 }
 
+/// Whether sound saved alone as `dest` is written as ADTS: only under an `.aac` name. Any other (the `.m4a` an MP3 is
+/// made from, an older `.m4a` download, a video's name) keeps AAC in MP4.
+pub fn wants_adts(dest: &Path) -> bool {
+    dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("aac"))
+}
+
+/// Where a file joined for `dest` goes once its sound is known: `.mp3` for MP3 sound, `.m4a` for AAC that ADTS
+/// couldn't describe under an `.aac` name, else `dest` itself.
+pub fn named_for(dest: &Path, written: &Written) -> std::path::PathBuf {
+    match written {
+        Written::Mp3 => dest.with_extension("mp3"),
+        Written::Mp4 if dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("aac")) => dest.with_extension("m4a"),
+        _ => dest.to_path_buf(),
+    }
+}
+
 /// A whole video file just downloaded, saved in the format chosen for it (`choice.mkv`, `choice.sound_only`): written
-/// beside it under the name the format gives (`.mkv`; `.m4a`, or `.mp3` for MP3 sound), never over another file, and
+/// beside it under the name the format gives (`.mkv`; `.aac`, or `.mp3` for MP3 sound, `.m4a` for AAC ADTS can't hold), never over another file, and
 /// the file it came as removed. Returns where it is now: `file` itself, kept as it came, when it isn't an MP4 or
 /// can't be written so (a codec Matroska doesn't take, no sound), since nothing is lost that way.
 pub fn save_whole_as(file: &Path, choice: &super::StreamChoice) -> std::path::PathBuf {
@@ -257,8 +291,11 @@ pub fn save_whole_as(file: &Path, choice: &super::StreamChoice) -> std::path::Pa
     let saving = crate::transfer::unique_path(folder, &format!("{wanted}.hdjoin"));
     let attempt = || -> Result<Written, JoinError> {
         let mut joiner = Joiner::whole(file)?;
-        if choice.sound_only {
+        if choice.sound_only && !choice.mp3 && wants_adts(Path::new(&wanted)) {
             joiner.sound_only();
+        } else if choice.sound_only {
+            // For an MP3, the sound in MP4: HE-AAC's description is in its config, which ADTS can't carry.
+            joiner.sound_in_mp4();
         } else {
             joiner.mkv();
         }
@@ -271,8 +308,8 @@ pub fn save_whole_as(file: &Path, choice: &super::StreamChoice) -> std::path::Pa
             return file.to_path_buf();
         }
     };
-    // MP3 sound is kept as it came, under its own extension; the name is fitted again for it.
-    let wanted = if written == Written::Mp3 { Path::new(&wanted).with_extension("mp3").to_string_lossy().into_owned() } else { wanted };
+    // MP3 sound is kept as it came, under its own extension, and AAC ADTS can't hold stays MP4 (`.m4a`).
+    let wanted = named_for(Path::new(&wanted), &written).to_string_lossy().into_owned();
     // A name in use gets a number ("Rain (2).mkv"): nothing is replaced.
     let dest = crate::transfer::unique_path(folder, &wanted);
     if std::fs::rename(&saving, &dest).is_err() {

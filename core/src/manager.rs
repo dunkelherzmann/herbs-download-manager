@@ -217,7 +217,7 @@ fn saved_as(mut c: crate::media::StreamChoice) -> crate::media::StreamChoice {
     c
 }
 
-/// The name a stream is joined under, from the name it was asked for: sound only as `.m4a` (`.mp3` when the sound is
+/// The name a stream is joined under, from the name it was asked for: sound only as `.aac` (`.mp3` when the sound is
 /// MP3, once it's joined), MP3 as `.mp3`, MKV as `.mkv`, a section named after the part it holds, fitted to the folder
 /// (§5.6), a long one shortened before its part so the part stays. A name that is already the saved one (Keep Both's
 /// numbered name) stays as it is.

@@ -296,7 +296,7 @@ fn keep_whole(parts: &Path, dest: &Path, lengths: &[Vec<u64>]) -> Result<PathBuf
     Ok(dest)
 }
 
-/// Joins the stored tracks into `dest` (an `.m4a` when there's only sound; Matroska with `mkv`), then removes the
+/// Joins the stored tracks into `dest` (only sound: ADTS under an `.aac` name, else MP4; Matroska with `mkv`), then removes the
 /// pieces, unless `keep` (the sound is joined inside them, to be made an MP3).
 fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv: bool, keep: bool) -> Result<PathBuf, String> {
     use std::io::Read;
@@ -311,8 +311,10 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv:
         if tracks.is_empty() {
             return Err(crate::language::text("media.feed.nothing"));
         }
-        if tracks == [1] {
+        if tracks == [1] && super::join::wants_adts(dest) {
             joiner.sound_only();
+        } else if tracks == [1] {
+            joiner.sound_in_mp4();
         }
         if mkv {
             joiner.mkv();
@@ -334,8 +336,8 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv:
     };
     match attempt() {
         Ok(written) => {
-            // MP3 sound is saved as it came, under its own extension.
-            let named = if written == Written::Mp3 { dest.with_extension("mp3") } else { dest.to_path_buf() };
+            // MP3 sound is saved as it came, under its own extension; AAC that ADTS can't hold stays in MP4.
+            let named = super::join::named_for(dest, &written);
             let dest = crate::transfer::free_for(named, dest);
             std::fs::rename(&hdpart, &dest).map_err(|e| crate::language::text_with("error.cantNameFile", &[("file", &dest.display().to_string()), ("error", &e.to_string())]))?;
             if !keep {

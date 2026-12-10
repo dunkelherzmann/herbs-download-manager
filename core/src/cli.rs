@@ -30,7 +30,7 @@ hdm controls Herb's Download Manager while it runs.
 
 add starts the downloads now, or with --queue leaves them waiting in the queue; they go to the folder set in
 Settings unless --folder gives another. For a streamed video, --quality and --sound (a language code such as de)
-choose its quality and sound track instead of Settings', and --sound-only saves just its sound (.m4a, or .mp3),
+choose its quality and sound track instead of Settings', and --sound-only saves just its sound (.aac, or .mp3),
 never re-encoded; --mp3 saves just its sound as an MP3, converted at the sound's own quality when it isn't MP3; --subtitles keeps a language's subtitles (or all, or none) in the file. remove takes downloads off the list and leaves their files, or with
 --delete-files moves the files to the Trash too. IDs are the numbers hdm list shows.
 hdm language works on the app's data folder and needs no running app.
@@ -267,7 +267,7 @@ fn tools() -> Value {
              "quality": {"type": "string", "description": "A streamed video's quality: highest, or the most lines such as 1080 or 720 (default: Settings')"},
              "sound": {"type": "string", "description": "A streamed video's audio language, such as en or de (default: Settings')"},
              "subtitles": {"type": "string", "description": "A streamed video's subtitles to keep in the file: a language such as en, all, or none (default: Settings')"},
-             "sound_only": {"type": "boolean", "description": "Save only a streamed video's audio (.m4a, or .mp3), never re-encoded"},
+             "sound_only": {"type": "boolean", "description": "Save only a streamed video's audio (.aac, or .mp3), never re-encoded"},
              "mp3": {"type": "boolean", "description": "Save only a streamed video's audio as an MP3, converted at the audio's own quality when it isn't MP3"},
              "from": {"type": "string", "description": "A streamed video's section: from this time (H:MM:SS)"},
              "to": {"type": "string", "description": "A streamed video's section: to this time (H:MM:SS); without it, to the end"}}},
