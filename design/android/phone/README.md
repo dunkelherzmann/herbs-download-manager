@@ -223,7 +223,7 @@ page ↔ Downloads switch, the tab button and ☰ sit in the same places on both
   Bookmarks is the other industry term (Chrome, Firefox, Samsung Internet).
 - **Search** is in the top app bar (section a).
 
-## Downloads bar (proposal, 2026-12-10)
+## Downloads bar (2026-12-10, approved by the Overlord)
 
 Herbert, 2026-12-10: "make the new download and start/stop downloads buttons the same size as the others the
 start/stop button should alternate between play and stop depending on what state it is in they should all be aligned
@@ -233,6 +233,8 @@ queue stopped (▶ Start queue) and running (■ Stop queue); and a page's bar u
 five 72 dp slots, 48 dp high, 24 dp icons in the text colour, no frames (outlined, except ▶ and ■: Material's filled
 PlayArrow and Stop), so the middle slot (Browser /
 Downloads), the tab button and ☰ sit in the same places on both [33]. With nothing waiting, ▶ stays enabled (as
-today); in selection mode the whole row gives way to the selection commands (as today), so no bar shows. Until he approves it, `main-light.png` and the
-other Downloads pictures keep the four-slot row; once approved they and `layout.md` (Downloads, items 2 and 4) follow.
+today); in selection mode the whole row gives way to the selection commands (as today), so no bar shows. Built in `ui/Bars.kt` and
+followed by `layout.md`; every Downloads picture (`main-light.png`, `main-end.png`, `main-empty.png`, `home-tooltips.png`,
+`list-thumbnails.png`, `spanish-large.png` and the ones drawn under a sheet or a question) was redrawn with this
+row and 🔍 alone in the top app bar, ▶ or ■ by each picture's queue state.
 

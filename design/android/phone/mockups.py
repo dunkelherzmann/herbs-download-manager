@@ -232,6 +232,10 @@ class Pic:
         elif kind == "qstop":   # Stop queue (spec §3: stop.circle): a circle with a small square
             self.circ(cx, cy, 9 * k, stroke=col, sw=1.9)
             self.r(cx - 3.5 * k, cy - 3.5 * k, 7 * k, 7 * k, col, rx=1)
+        elif kind == "qplay":   # Start queue in the Downloads bar (Material's Filled.PlayArrow): a solid triangle
+            self.path(f"M{cx-4*k},{cy-7*k} L{cx+7*k},{cy} L{cx-4*k},{cy+7*k} Z", col, col, 1.2)
+        elif kind == "qsquare": # Stop queue in the Downloads bar (Material's Filled.Stop): a solid square
+            self.r(cx - 6 * k, cy - 6 * k, 12 * k, 12 * k, col)
         elif kind == "qstart":  # Start queue (spec §3): three lines, a small play before the first
             for dy in (-6, 0, 6):
                 self.l(cx - 1 * k, cy + dy * k, cx + 10 * k, cy + dy * k, col, 2, "round")
@@ -880,10 +884,10 @@ def main_screen(c):
     p.nb(X + PW - 18, Y + SB + TITLE + 4, 2)
     yr = Y + SB + TITLE + 50
     p.nb(X + 12, yr + 14, 3)
-    p.nb(o["q"][0] + 18, o["q"][1] - 14, 1)
     p.nb(p.search_at[0] - 14, p.search_at[1] - 16, 19)
-    p.nb(cx[1] + 16, cy - 16, 4)
-    p.nb(cx[2] + 20, cy - 16, 4)
+    p.nb(cx[0] + 16, cy - 16, 4)
+    p.nb(cx[1] + 16, cy - 16, 33)
+    p.nb(cx[2] + 16, cy - 16, 4)
     p.nb(cx[3] + 16, cy - 16, 24)
     p.nb(cx[4] + 16, cy - 16, 6)
     save(p, f"main-{c['name']}")
@@ -924,13 +928,13 @@ def main_end(c):
         p.l(X, top, X + PW, top, c["line"], 0.8)
         p.r(X + PW - 5, yf - 96, 3, 80, c["faint"], rx=1.5)     # scroll indicator, at its end
         o = downloads_tab_bottom(p, X, Y)
+        cx, cy = o["cx"], o["cy"]
         if stopped:
-            tooltip(p, X + PW - 8, qy + 70, ["Start queue", "download waiting items one after another"])
-            p.badge(qx + 18, qy - 14, 38)
+            tip_at(p, X, cx[1], cy - 24, ["Start queue", "download waiting items one after another"])
+            p.badge(cx[1] + 16, cy - 16, 38)
         elif i == 2:
-            cx, cy = o["cx"], o["cy"]
-            tip_at(p, X, cx[2], cy - 24, ["New download", "add a link to download"])
-            p.badge(cx[2] + 20, cy - 16, 8)
+            tip_at(p, X, cx[0], cy - 24, ["New download", "add a link to download"])
+            p.badge(cx[0] + 16, cy - 16, 8)
         gesture_bar(p, X, Y)
     save(p, "main-end")
 
@@ -941,7 +945,7 @@ def main_empty(c):
     phone(p, X, Y, cap(c, "Downloads, empty; no page open"))
     status_bar(p, X, Y)
     qx, qy = downloads_title(p, X, Y, "Nothing downloading · Queue stopped", "qstart", search_dim=True)
-    p.badge(qx + 18, qy - 14, 9)
+    p.badge(X + 160, Y + SB + 15, 9)
     y = Y + SB + TITLE
     chips(p, X, y + 8, [(l, 0) for l, _ in counts(ROWS)], 0)
     p.l(X, y + 50, X + PW, y + 50, c["line"], 0.8)
@@ -954,7 +958,7 @@ def main_empty(c):
     p.t(X + PW / 2, cy + 114, "from another app.", 14, c["dim"], "middle")
     p.badge(X + PW / 2 + 92, cy + 40, 12)
     o = downloads_tab_bottom(p, X, Y, tabs=0, back=False)
-    p.nb(o["cx"][1] + 16, o["cy"] - 16, 4)
+    p.nb(o["cx"][2] + 16, o["cy"] - 16, 4)
     gesture_bar(p, X, Y)
     save(p, "main-empty")
 
@@ -2062,7 +2066,7 @@ def bottom(p, X, Y, above, inc=False, fill=None):
     return top
 
 
-def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, tabs_on=False):
+def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, tabs_on=False, queue="qstop"):
     """Edge's button row: five slots sharing the width (72 dp each on a 360 dp phone, Edge's 64 x 52 dp button centred
     in each), 24 dp icons, no labels. ‹ Back · › Forward · the middle (Downloads, or + New download on the Downloads
     tab) · the tab button with the count · ☰ [101]."""
@@ -2076,18 +2080,15 @@ def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, 
         return dict(row=row_y, cx=cx, cy=row_y)
     row_y = Y + PH - NAV - EROW
     cy = row_y + EROW / 2
-    if mid == "new":   # the Downloads home: four equal slots, Browser · + New download · Tabs · ☰ (Search is in
-        # the top app bar, as ADM, 1DM, FDM and Files by Google); cx keeps the five-slot indices, cx[0] unused
-        s4 = PW / 4
-        cx = [None] + [X + s4 * i + s4 / 2 for i in range(4)]
-        p.g("globe", cx[1], cy, fg, 0.95)
+    if mid == "new":   # the Downloads home (Herbert, 2026-12-10; downloads-bar.png): five plain equal slots like a
+        # page's, + New download · Start / Stop queue (▶ while stopped, ■ while running) · Browser · Tabs · ☰
+        p.g("plus", cx[0], cy, fg, 0.85)
+        p.g("qplay" if queue == "qstart" else "qsquare", cx[1], cy, fg)
+        p.g("globe", cx[2], cy, fg, 0.95)
     else:
         p.g("back", cx[0], cy, fg if back else off, 0.9)
         p.g("fwd", cx[1], cy, fg if fwd else off, 0.9)
-    if mid == "new":   # Edge's + in its middle slot: here it adds a download
-        p.r(cx[2] - 22, cy - 15, 44, 30, c["acc"], rx=15)
-        p.g("plus", cx[2], cy, "#ffffff", 0.9)
-    else:
+    if mid != "new":
         p.g("dl", cx[2], cy, fg, 0.95)
     if tabs_on:        # on the Tabs page the tab button is shown pressed
         p.r(cx[3] - 26, cy - 18, 52, 36, c["incpill"] if inc else c["chipsel"], rx=18)
@@ -2099,15 +2100,15 @@ def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, 
 
 
 def downloads_title(p, X, Y, status=FOOTER, queue="qstop", search_dim=False):
-    """The Downloads tab's title row: "Downloads" over the status line [9], Stop / Start queue at its right end."""
+    """The Downloads tab's title row: "Downloads" over the status line [9], Search alone at its right end; Start / Stop
+    queue is the bottom row's second slot (2026-12-10), drawn by the queue state given here."""
     c = p.c
-    title_row(p, X, Y, "Downloads", sub=status, right=96, home=True)
-    qx, qy = X + PW - 60, Y + SB + TITLE / 2
-    p.g("search", qx - 26, qy, c["off"] if search_dim else c["text"], 0.9)   # Search downloads (dimmed: nothing to search)
-    p.search_at = (qx - 26, qy)
-    p.r(qx, qy - 16, 46, 32, stroke=c["frame"], rx=16, sw=1.2)
-    p.g(queue, qx + 23, qy, c["text"], 0.8)
-    return (qx + 23, qy)
+    title_row(p, X, Y, "Downloads", sub=status, right=48, home=True)
+    sx, sy = X + PW - 28, Y + SB + TITLE / 2
+    p.g("search", sx, sy, c["off"] if search_dim else c["text"], 0.9)   # Search downloads (dimmed: nothing to search)
+    p.search_at = (sx, sy)
+    p.queue = queue
+    return (sx, sy)
 
 
 def downloads_tab_bottom(p, X, Y, note=None, tabs=TABS_N, back=True):
@@ -2115,8 +2116,8 @@ def downloads_tab_bottom(p, X, Y, note=None, tabs=TABS_N, back=True):
     the button row with + New download in Edge's middle slot [8, 103]. A note with Undo floats above it."""
     c = p.c
     top = bottom(p, X, Y, 0)
-    o = button_row(p, X, Y, mid="new", tabs=tabs, back=back)
-    o.update(top=top, fy=o["row"], browse=o["cx"][1])
+    o = button_row(p, X, Y, mid="new", tabs=tabs, back=back, queue=getattr(p, "queue", "qstop"))
+    o.update(top=top, fy=o["row"], browse=o["cx"][2])
     if note:
         o["note"] = note_bar(p, X, top - 8, *note)
     return o
@@ -3595,8 +3596,8 @@ def home_tooltips(c):
     X = px(1)
     phone(p, X, Y, cap(c, "Long press on Browser (the globe)"))
     o = downloads_tab(p, X, Y, badges=False)
-    tip_at(p, X, o["cx"][1], o["cy"] - 22, ["Browser", "the page last in sight, or a new tab", "to find files on a page"])
-    p.nb(o["cx"][1] + 16, o["cy"] - 16, 29)
+    tip_at(p, X, o["cx"][2], o["cy"] - 22, ["Browser", "the page last in sight, or a new tab", "to find files on a page"])
+    p.nb(o["cx"][2] + 16, o["cy"] - 16, 29)
     gesture_bar(p, X, Y)
     X = px(2)
     phone(p, X, Y, cap(c, "Long press on ← (a pushed screen)"))
@@ -4405,11 +4406,9 @@ def spanish_large(c):
             MODE = "home"
             o_top = Y + PH - NAV - EROW
             status_bar(p, X, Y, notif=True)
-            y = big_top(p, X, Y, W["dl"], W["status"], f, lead=None, right=96)
+            y = big_top(p, X, Y, W["dl"], W["status"], f, lead=None, right=48)
             qy = Y + SB + 26
-            p.g("search", X + PW - 86, qy, c["text"], 0.9)
-            p.r(X + PW - 60, qy - 16, 46, 32, stroke=c["frame"], rx=16, sw=1.2)
-            p.g("qstop", X + PW - 37, qy, c["text"], 0.8)
+            p.g("search", X + PW - 28, qy, c["text"], 0.9)   # Search alone; Start / Stop queue is in the row
             y = big_chips(p, X, y + 8, W["chips"], f)
             p.l(X, y, X + PW, y, c["line"], 0.8)
             big_rows(p, X, y, W["rows"], f, o_top)

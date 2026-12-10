@@ -60,9 +60,12 @@ to facebook's top buttons".
   sharing the full width (72 dp each on a 360 dp phone, the drawn icon centred in each), icons only:
   **‹ Back · › Forward · the middle slot · the tab button with the count · ☰**. ☰ ends the row on every tab, with no
   frame, the same size as the other icons. › is dimmed with nothing to go forward to (always, on tabs that aren't web
-  pages, unless ‹ was just used). The middle slot is **Downloads** on every tab but Downloads itself, where it is
-  **+ New Download** (Edge keeps + in that slot), drawn on a filled accent pill as the tab's main action; it stays
-  + New Download in selection mode, which is still the Downloads tab. On the Tabs
+  pages, unless ‹ was just used). The middle slot is **Downloads** on every tab but Downloads itself. Downloads' own
+  row is **+ New Download · Start or Stop Queue · Browser · the tab button · ☰** (Herbert, 2026-12-10: "the same size
+  as the ones from the browser tab … consistent and easy to find without much memorization"; `phone/downloads-bar.png`):
+  every slot plain, + without a pill, the globe in the middle slot where a page has Downloads. Start / Stop Queue shows
+  what a tap does: a solid ▶ while the queue is stopped (still enabled with nothing waiting) and a solid ■ while it runs.
+  In selection mode the row gives way to the selection commands. On the Tabs
   page the tab button shows pressed.
 - **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads has nothing
   there (🔍 Search is in its title row [32], the browser a slot of the row); History's **Clear History…**
@@ -71,7 +74,7 @@ to facebook's top buttons".
   Favorites and Site permissions have nothing there, only the row.
 - **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
   tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
-  "Trash" over "3 files · 4.1 GB"). Downloads' holds 🔍 Search and the queue button at its right end (🔍 turns it into the
+  "Trash" over "3 files · 4.1 GB"). Downloads' holds 🔍 Search at its right end (🔍 turns it into the
   search field: ← · the field · ✕); in selection mode it holds ✕ and "2 selected". A web page has
   no top bar (Edge).
 - **Incognito** [59]: only web pages can be incognito. Incognito tabs are their own section of Tabs; the tab button
@@ -95,7 +98,7 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Address field, Search fields | 40 dp tall (a search field more when large text gives its hint two lines), fully rounded (20 dp), 8 dp from the screen's sides, 4 dp over the row; text 14 sp; leading icon 20 dp |
 | Shield chip in the address field | 26 dp tall, 44 dp wide, its count 11.5 sp bold |
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
-| Downloads' status line | the title row's second line (12.5 sp); Stop / Start Queue at the title row's right end, 14 dp from the edge, a 46 × 32 dp outlined pill with a 20 dp glyph |
+| Downloads' status line | the title row's second line (12.5 sp); 🔍 at the title row's right end, 14 dp from the edge |
 | Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…; more at large text); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
 | Row of labelled commands (selection, a download's tab, Trash) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, a name of several words on more lines where one has no room; when a word has no room in its share, the commands take a second line (six go three and three) |
 | Title row | 52 dp, more at large text; 20 sp bold, or 17 sp bold over 12.5 sp |
@@ -112,11 +115,10 @@ Top to bottom:
 
 1. Android's status bar, in the bar's colour, with the app's small icon while anything downloads [39].
 2. **Title row** [102, 9]: "Downloads" over the status line "2 active · 9.3 MB/s · Queue running, 2 waiting", as
-   Trash's "3 files · 4.1 GB", with the queue button at the row's right end. (The desktop's "Herb's DM" header is gone:
+   Trash's "3 files · 4.1 GB", with 🔍 at the row's right end. (The desktop's "Herb's DM" header is gone:
    Browse, Search and ☰ moved down.) The status line went up here to give the list the room it took at the foot
    (Herbert: the controls are too big for the screen).
-   - While the queue runs, the button is **Stop Queue** (a circle with a small square, spec §3 `stop.circle`).
-   - While it's stopped, it's **Start Queue** (three lines with a small play before the first, spec §3) (`main-end.png` middle, `main-empty.png`).
+   - Start / Stop Queue is a slot of the button row (item 7), not here.
 3. **Filter chips** [4]: All · Downloading · Paused · Finished · Unfinished, each with its count. The row scrolls sideways and remembers the chosen chip.
 4. **Download list** [5]: one row per download, newest first, as on the desktop.
    - Each row holds the file-type icon, the name, a slim bar of segments while unfinished, and one line of secondary text.
@@ -135,7 +137,7 @@ Top to bottom:
    mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
 6. (Search downloads and Browse are no longer here: Search is a 🔍 in the title row, Browser a slot of the row;
    `phone/layout.md`.)
-7. **The button row** [101]: ‹ · › · **+ New Download** [8] (the middle slot, filled) · the tab button · ☰.
+7. **The button row** [101]: **+ New Download** [8] · **Start / Stop Queue** (▶ or ■) · Browser · the tab button · ☰ (`phone/downloads-bar.png`).
 8. Android's gesture bar.
 
 Empty list [12] (`main-empty.png`, a first start: Downloads is the only tab, so the tab button reads 1 and ‹ is
@@ -207,7 +209,7 @@ and the menu shows them only when one is attached.
 
 ## New Download sheet (`add-sheet.png`) [13–18]
 
-New Download (the + in the Downloads tab's middle slot, ☰ ▸ File ▸ New Download…, or a page's download [45]) is an
+New Download (the + at the start of the Downloads tab's row, ☰ ▸ File ▸ New Download…, or a page's download [45]) is an
 **Android bottom sheet** (Material's modal bottom sheet, Android's own pattern for a short form
 over the list), not a dialog near the top as convention 13 has it on the desktop. It rises from the bottom, over the
 tab in sight or over the app that shared the link (`share.png`), so the thumb reaches its buttons and the keyboard pushes it
@@ -651,6 +653,9 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Button row, every tab | › | Forward | Forward: the page after |
 | Button row, every tab but Downloads | Downloads (tray) | Downloads | Downloads: the Downloads tab; this tab stays open |
 | Button row, Downloads tab | + | New Download | New Download: add a link to download |
+| Button row, Downloads tab | ■ (queue running) | Stop Queue | Stop Queue: stop starting new items from the queue |
+| Button row, Downloads tab | ▶ (queue stopped) | Start Queue | Start Queue: download waiting items one after another |
+| Button row, Downloads tab | Globe | Browser | Browser: the page last in sight, or a new tab to find files on a page |
 | Button row, every tab | Tab button with count | Tabs, N open (incognito: Tabs, N incognito open) | Tabs: N open; see, switch and close tabs |
 | Button row, every tab | ☰ | Main Menu | Main Menu: new tabs, Favorites, History, this page's tools, then every command, to Quit |
 | Search downloads, Search History | the field (its hint is its label) | Search downloads / Search History | (none: a labelled field) |
@@ -673,8 +678,6 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Search field | ✕ | Clear search | Clear search: empty the field and show every download |
 | Selection title row | ✕ | Leave selection | Leave selection: unselect every download |
 | Download row | ⏸ / ▶ / ↻ | Pause NAME / Resume NAME / Retry NAME | Pause: stop this download, keeping what's downloaded · Resume: continue this download · Retry: try this download again |
-| Status line | Stop Queue (circle and square) | Stop Queue | Stop Queue: stop starting new items from the queue |
-| Status line | Start Queue (lines and play) | Start Queue | Start Queue: download waiting items one after another |
 | New Download, Options tab | Paste (clipboard) | Paste link / Paste checksum | Paste: put the clipboard's text in this field |
 | New Download | Folder | Choose folder | Choose folder: pick where the file is saved |
 | New Download, Options, Connections tab | − / + | Fewer connections / More connections | Fewer / More connections: from 1 to 32 |
@@ -682,7 +685,7 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Mirrors row | Checkbox | Use SOURCE | Use this source: turn it off to stop downloading from it |
 
 The tooltips of the button row, ⟳ and the shield are drawn in `bar-tooltips.png`, Start Queue's and +'s in
-`main-end.png`. The buttons with words (Browse, Clear History…, Delete All "Delete All: take every item off this list
+`main-end.png` (drawn before they moved to the row; `downloads-bar.png` shows the row now). The buttons with words (Browse, Clear History…, Delete All "Delete All: take every item off this list
 (they stay off until Reload or another page)", the selection row, a download's tab's row) carry the same tooltips
 from spec §3 and §4.1, and their word is their label. Tabs' circles read their names (Close All, New Tab, Leave Incognito, New Incognito Tab), and their tooltips say what each does; the tab button reads "Tabs, 3 open" (or "Tabs, 2 incognito open") and has the action "Switch to incognito tabs" (or "Switch to your tabs").
 
