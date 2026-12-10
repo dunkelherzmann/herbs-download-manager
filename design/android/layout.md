@@ -20,7 +20,7 @@ Downloads home is `main-light.png` and `main-dark.png`). `phone/layout.md` has t
    notification shows progress outside the app. This differs from `design.md` convention 2 and 9 (📌 in every app's
    toolbar), which are desktop rules; see `references.md` for the note to change.
 2. **Deleting a file goes to a Trash inside the app**, as File Manager+ (com.alphainventor.filemanager) has, not to
-   Android's own trash: ☰ ▸ Trash lists what was deleted, with Restore and Delete Forever.
+   Android's own trash: ☰ ▸ Trash lists what was deleted, with Restore and Delete permanently.
 3. **The app has its own browser** that does the desktop extension's work: it finds every file, video and sound a
    page loads or plays, takes the page's downloads, and blocks ads with uBlock Origin's filters. "Incorporate a
    browser into the app to allow the app to fully scan file download sources, combine the functionality of the app
@@ -313,13 +313,13 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
 
 ## Trash (`trash.png`) [40]
 
-Herb's DM's own Trash (decision 2), from ☰ ▸ Trash: a tab [99].
+Herb's DM's own Trash (decision 2), from ☰ ▸ Trash: a pushed screen [97].
 
 - **Title row:** "Trash" over "3 files · 4.1 GB", and at its right end **Select all**, which reads **Deselect all** once every file is picked (as Downloads' selection mode).
-- **Over the button row** [104]: Restore · Delete Forever · Empty trash. Restore and Delete Forever act on the picked files and are dimmed until one is picked.
+- **At its foot** [104]: Restore · Delete permanently · Empty trash. Restore and Delete permanently act on the picked files and are dimmed until one is picked.
 - **Rows:** the file's icon (a tick once picked), its name, then size · the folder it came from · when it was deleted. Tap a row to pick it.
-- Under the list: "Files stay here until you delete them forever or empty the Trash. Restore puts a file back in its folder and its download back in the list."
-- **Empty trash** asks "Empty the trash?" / "3 files (4.1 GB) are deleted for good. This can't be undone." with Empty trash and **Cancel** (the default). **Delete Forever** asks the same way for the picked files.
+- Under the list: "Files stay here until you delete them permanently or empty the trash. Restore puts a file back in its folder and its download back in the list."
+- **Empty trash** asks "Empty the trash?" / "3 files (4.1 GB) are deleted for good. This can't be undone." with Empty trash and **Cancel** (the default). **Delete permanently** asks "Delete permanently?" the same way for the picked files.
 - How long files stay is not drawn: nothing empties the Trash by itself here (open question).
 - **Notes:** for a few seconds after an action, a note with its way back floats just above the bottom bar ("1 restored", or "2 removed" with Undo when the list was changed just before).
 
@@ -596,9 +596,9 @@ Copilot, sign-in, rewards and news feed are left out.
     a sheet "Allow SITE to use your location?", **Remember for this site** (on), **Allow** · **Don't allow** (filled,
     the default). Allowed, Android then asks for Herb's DM's own permission if it hasn't it yet. The Settings screen
     lists the sites answered, each with what it was told and ✕ to forget it, with Undo.
-  - **HTTPS-Only Mode** [93]: a switch, off (as Firefox). On, an address without https is tried over https, and a site
+  - **HTTPS-Only mode** [93]: a switch, off (as Firefox). On, an address without https is tried over https, and a site
     that can't shows a page of its own in the tab (`browse-more.png`, left): a lock, "Secure site not available",
-    "SITE has no secure (https) version. HTTPS-Only Mode is on in Settings." and what that risks, **Go back** (filled,
+    "SITE has no secure (https) version. HTTPS-Only mode is on in Settings." and what that risks, **Go back** (filled,
     the default) and **Continue to HTTP site** (text). Continuing is remembered for that site in this tab only.
   - **DNS over HTTPS** isn't in Browse's settings: Android's own Private DNS (Settings ▸ Network) covers every app.
     The app's Settings ▸ Network has **Secure DNS** for its downloads (off by default; approved 2026-12-07,
@@ -671,7 +671,7 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Password fields | Eye | Show password | Show password: show what's typed |
 | Tabs row | ✕ | Close tab TITLE | Close tab: close “TITLE” (Undo brings it back) | <!-- humanize: ok -->
 | Address field | ⟳ | Reload | Reload: load this page again and look through it again |
-| Address field | Shield with count | Ad blocker, N blocked | Ad blocker: N items blocked on this page; turn it off for this site |
+| Address field | Shield with count | Ad blocker, N blocked | (none: a tap opens its panel) |
 | History row | ✕ | Remove PAGE from history | Remove from history: take this page out (Undo brings it back) |
 | Favorites row | ✎ | Edit PAGE | Edit favorite: rename this favorite or remove it |
 | VPN note | ✕ | Dismiss | Dismiss: hide this note until the VPN changes again |
@@ -683,8 +683,8 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | New download, Options tab | Paste (clipboard) | Paste link / Paste checksum | Paste: put the clipboard's text in this field |
 | New download | Folder | Choose folder | Choose folder: pick where the file is saved |
 | New download, Options, Connections tab | − / + | Fewer connections / More connections | Fewer / More connections: from 1 to 32 |
-| Info tab | ✎ | Edit note | Edit note: change or clear this download's note |
-| Mirrors row | Checkbox | Use SOURCE | Use this source: turn it off to stop downloading from it |
+| Info tab | ✎ | Edit description | Edit description: change or clear this download's description |
+| Mirrors row | Checkbox | Use SOURCE | (none: a labelled checkbox) |
 
 The tooltips of the button row, ⟳ and the shield are drawn in `bar-tooltips.png`, Start queue's and +'s in
 `main-end.png` (drawn before they moved to the row; `downloads-bar.png` shows the row now). The buttons with words (Browse, Clear history…, Delete all "Delete all: take every item off this list
@@ -693,7 +693,7 @@ from spec §3 and §4.1, and their word is their label. Tabs' circles read their
 
 ## Ways back for actions that change data
 
-- **Delete:** asks whether to remove only the entry (the default) or also move the file to Herb's DM's own Trash, where ☰ ▸ Trash ▸ Restore puts it back. Delete Forever and Empty trash ask first, Cancel the default; they're the only steps that erase a file.
+- **Remove, Trash and Delete** each ask first, Cancel the default. Remove and Move to trash end with a note and **Undo**, and ☰ ▸ Trash ▸ Restore puts a trashed file back. Delete, Delete permanently and Empty trash can't be undone; they're the only steps that erase a file.
   - Removing entries shows "N removed" with **Undo** just above Downloads' bottom bar for a few seconds.
 - **Restart:** asks first, Cancel the default.
 - **Pause on a download that can't resume:** asks first, Cancel the default.

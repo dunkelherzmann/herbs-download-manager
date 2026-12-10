@@ -1603,7 +1603,7 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 - **Remove, Trash and Delete are three commands** wherever downloads are picked (selection mode, the long-press menu,
   a download's own screen, ☰ ▸ Tasks), each asking first with Cancel the default: Remove takes the entries off the
   list and leaves their files in Download (Undo), Move to Trash puts the files in the app's own Trash (☰ ▸ Trash, with
-  its Select all row, Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`; Undo), and Delete
+  its Select all row, Restore, Delete permanently and Empty trash; the core's `Manager::set_trash_dir`; Undo), and Delete
   erases them from the phone for good. Android's own trash isn't used.
 - **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
   wake lock and a Wi-Fi lock from the first running download to the last. Exit (☰) stops the service, asking
