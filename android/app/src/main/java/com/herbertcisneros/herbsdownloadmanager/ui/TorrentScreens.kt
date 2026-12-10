@@ -273,7 +273,7 @@ fun TorrentSheet(ui: Ui, request: NewRequest, link: String, onLink: (String) -> 
                     trailingIcon = { TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) } },
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 8.dp))
+            HorizontalDivider(Modifier.padding(top = 16.dp))
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = onClose) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }, enabled = ready) { Text(t("sheets.addToQueue")) }
@@ -393,7 +393,7 @@ private fun TorrentOptionsTab(ui: Ui, d: DownloadDetail) {
     var limitOn by remember(id) { mutableStateOf(d.speedLimit != null) }
     var unit by remember(id) { mutableIntStateOf(if ((d.speedLimit ?: 0uL) >= 1_000_000uL) 1 else 0) }
     var amount by remember(id) { mutableStateOf(d.speedLimit?.let { (it / SPEED_UNITS[unit].second).toString() } ?: "500") }
-    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) amount.toULongOrNull()?.let { it * SPEED_UNITS[unit].second } else null)
+    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) limitBytes(amount, unit) else null)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("detail.speedLimit"), Modifier.weight(1f))

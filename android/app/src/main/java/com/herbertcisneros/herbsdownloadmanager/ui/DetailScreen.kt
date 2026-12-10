@@ -272,6 +272,15 @@ val CHECKSUM_LENGTHS: String get() = t("detail.checksumLengths")
 
 internal val SPEED_UNITS = listOf("KB/s" to 1_000uL, "MB/s" to 1_000_000uL)
 
+/** The limit typed, in bytes a second: a number too long to hold, or one that would overflow, stays at the most a
+ *  ULong holds rather than wrapping round to a small limit; an empty box is no limit. */
+internal fun limitBytes(amount: String, unit: Int): ULong? {
+    if (amount.isEmpty()) return null
+    val per = SPEED_UNITS[unit].second
+    val n = amount.toULongOrNull() ?: ULong.MAX_VALUE
+    return if (n > ULong.MAX_VALUE / per) ULong.MAX_VALUE else n * per
+}
+
 @Composable
 private fun OptionsTab(ui: Ui, d: DownloadDetail) {
     val model = ui.model
@@ -284,7 +293,7 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
     var value by remember(id) { mutableStateOf(d.checksumValue.orEmpty()) }
     var checkProblem by remember(id) { mutableStateOf<String?>(null) }
     var algoMenu by remember { mutableStateOf(false) }
-    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) amount.toULongOrNull()?.let { it * SPEED_UNITS[unit].second } else null)
+    fun applyLimit() = model.core.setSpeedLimit(id, if (limitOn) limitBytes(amount, unit) else null)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("detail.optionsConnections"), Modifier.weight(1f))

@@ -281,7 +281,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text(t("sheets.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
             // Save to: an outlined field showing the folder; its folder button opens Android's folder picker.
             OutlinedTextField(
-                folderName(folder), {}, readOnly = true, singleLine = true, label = { Text(t("sheets.saveTo")) },
+                folderName(folder), {}, readOnly = true, label = { Text(t("sheets.saveTo")) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("saveTo"),
                 trailingIcon = {
                     TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) }

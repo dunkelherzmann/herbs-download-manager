@@ -13,6 +13,7 @@ import com.herbertcisneros.herbsdownloadmanager.ui.NewRequest
 import com.herbertcisneros.herbsdownloadmanager.ui.Screen
 import com.herbertcisneros.herbsdownloadmanager.ui.Ui
 import com.herbertcisneros.herbsdownloadmanager.ui.isTorrentLink
+import com.herbertcisneros.herbsdownloadmanager.ui.limitBytes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,6 +41,14 @@ class TorrentTest : Base() {
         assertTrue(isTorrentLink("https://example.com/files/ubuntu.torrent?x=1"))
         assertTrue(isTorrentLink("/storage/emulated/0/Download/Ubuntu.TORRENT"))
         assertFalse(isTorrentLink("https://example.com/torrent/page.html"))
+    }
+
+    /** A huge speed limit stays the most there is, never wraps round to a small one (Reviewer, PR #369). */
+    @Test fun aHugeSpeedLimitDoesntWrapRound() {
+        assertEquals(500_000uL, limitBytes("500", 0))
+        assertEquals(ULong.MAX_VALUE, limitBytes("18446744073709551", 1))
+        assertEquals(ULong.MAX_VALUE, limitBytes("99999999999999999999999", 0))
+        assertEquals(null, limitBytes("", 0))
     }
 
     @Test fun aTorrentFileShowsItsFilesToChooseAndAddsOnlyThoseChosen() {

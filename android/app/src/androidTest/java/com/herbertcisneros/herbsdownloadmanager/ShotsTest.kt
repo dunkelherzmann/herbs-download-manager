@@ -1790,20 +1790,14 @@ class ShotsTest : Base() {
         device.pressBack()
     }
 
-    /** Torrents and Open with (SHOTS_TEST=torrentPictures): New download for a magnet link while it reads the details,
-     *  then for a .torrent with its files; the torrent's screen on Files and Options; a file link from another app. */
+    /** Torrents (SHOTS_TEST=torrentPictures): New download for a magnet link while it reads the details, then for a
+     *  .torrent with its files, at normal and large text; a running torrent's screen on each tab. The running one is
+     *  Debian's netinst from its real peers (it needs the internet), stopped and removed with its file after. */
     @Test fun torrentPictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
         fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
         fun ui() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
-        fun view(uri: android.net.Uri, type: String? = null) {
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setClass(ctx, ShareActivity::class.java)
-                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (type == null) intent.data = uri else intent.setDataAndType(uri, type)
-            androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
-        }
-        // The sheets on the test's own window: an Open with launch brings another, so it comes last.
         onMain { ui().newDownload = com.herbertcisneros.herbsdownloadmanager.ui.NewRequest("magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=TEST+magnet") }
         waitFor("Getting the torrent's details from peers…")
         shot("torrent-sheet-loading")
@@ -1814,24 +1808,60 @@ class ShotsTest : Base() {
         onMain { ui().newDownload = com.herbertcisneros.herbsdownloadmanager.ui.NewRequest(f.path) }
         waitFor("3 of 3 files")
         shot("torrent-sheet")
+        fontScale(1.3f) { shot("torrent-sheet-large") }
         onMain { ui().newDownload = null }
-        val d = model.core.torrentDetails(f.path)
-        val id = model.core.addTorrent(d.hash, dl.path, listOf(0u, 2u), false, false)
-        model.refresh()
-        onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id)) }
-        waitFor("Files")
-        rule.onNode(hasText("Files") and hasClickAction()).performClick()
-        waitFor("Skipped")
-        shot("torrent-files")
-        rule.onNode(hasText("Options") and hasClickAction()).performClick()
-        waitFor("No checksum to set")
-        shot("torrent-options")
-        rule.runOnUiThread { ui().back() }
         rule.waitForIdle()
-        view(android.net.Uri.parse("$L/small.bin"))
-        waitFor("New download")
-        waitUntil { ui().newDownload?.url == "$L/small.bin" }
+        // Debian's netinst: its .torrent's name carries the release, so it's read from the folder's list.
+        val folder = "https://cdimage.debian.org/debian-cd/current/amd64/bt-cd/"
+        val list = java.net.URL(folder).readText()
+        val name = Regex("debian-[0-9.]+-amd64-netinst\\.iso\\.torrent").find(list)?.value
+            ?: throw AssertionError("no netinst .torrent in $folder")
+        val d = model.core.torrentDetails(folder + name)
+        val id = model.core.addTorrent(d.hash, dl.path, null, true, false)
+        try {
+            model.refresh()
+            onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id)) }
+            runCatching { waitFor("sending", 120) }.onFailure { throw AssertionError("no peer sending in 2 min: on screen ${onScreen()}", it) }
+            Thread.sleep(15_000) // "0 sending" shows at once: let pieces and speeds come in
+            shot("torrent-info")
+            for ((tab, picture) in listOf("Files" to "torrent-files", "Peers" to "torrent-peers", "Trackers" to "torrent-trackers", "Options" to "torrent-options")) {
+                rule.onNode(hasText(tab) and hasClickAction()).performClick()
+                rule.waitForIdle()
+                shot(picture)
+                if (tab == "Files") fontScale(1.3f) { shot("torrent-files-large") }
+            }
+        } finally {
+            model.core.remove(listOf(id), true)
+        }
+    }
+
+    /** Open with, a web link to a file (SHOTS_TEST=openWithLinkPictures): New download over Downloads, once it has
+     *  checked the link, at normal and large text. */
+    @Test fun openWithLinkPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        openWith(android.net.Uri.parse("$L/small.bin"))
+        waitFor("resumable")
         shot("open-with-new-download")
+        fontScale(1.3f) { shot("open-with-new-download-large") }
+    }
+
+    /** Open with, a .torrent from another app (SHOTS_TEST=openWithTorrentPictures): the torrent's New download. */
+    @Test fun openWithTorrentPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val f = File(ctx.cacheDir, "shared/TEST shared.torrent").apply { parentFile!!.mkdirs() }
+        InstrumentationRegistry.getInstrumentation().context.assets.open("test.torrent").use { i -> f.outputStream().use { i.copyTo(it) } }
+        openWith(com.herbertcisneros.herbsdownloadmanager.ui.fileUri(ctx, f.path), "application/x-bittorrent")
+        waitFor("3 of 3 files")
+        shot("open-with-torrent")
+    }
+
+    private fun openWith(uri: android.net.Uri, type: String? = null) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setClass(ctx, ShareActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (type == null) intent.data = uri else intent.setDataAndType(uri, type)
+        androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
     }
 
     /** Add Links from several shared links. */
