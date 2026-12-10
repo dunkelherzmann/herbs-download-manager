@@ -1000,3 +1000,27 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Windows: links handed over by a second launch open Add Links behind the main window** (*found in testing* 2026-12-10, W1-windows, a test copy of main at c6322f71). Started from File Explorer with a file of links (`herbs-download-manager.exe links.txt`, as Open With or a double-click does), the running copy opens "Add 1 Link", but the main window it shows for the handover takes the focus and stays in front, so Add Links sits hidden behind it until clicked in the taskbar. The main window's show (`desktop.rs`, `Focus`) and Add Links' own `Focus` (`windows/mod.rs`) are both sent, and the main window's wins. Pasting (Ctrl+V) opens Add Links in front. Fix: after a handover that opens a window, give that window the focus last, with a test; check the Mac and Linux too.
   - [ ] Windows
+- [ ] **Torrents: Pause right after a file choice can pause the old torrent and leave the new one running** (*found in review* 2026-12-10, #361's Reviewer; low). A choice that makes the engine check the torrent again puts a new torrent in its place. If Pause comes within the run loop's 250 ms sleep after that, the loop pauses the handle it read before the sleep, so the new one keeps downloading and sharing while the row says Paused (`core/src/manager/torrent.rs`, the stop branch of `run_torrent`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Torrents: files chosen while a magnet link waits for its details are forgotten** (*found in review* 2026-12-10, #361's Reviewer; low). `run_torrent` copies the entry's torrent fields before asking peers for the details (up to a minute) and writes the whole copy back after, over a `choose_torrent_files` made in between. New Download asks for the details before adding, so only a direct ffi caller reaches it today.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Torrents: Delete for Good erases files that were his before the torrent was added** (*found in review* 2026-12-10, #361's Reviewer; low). A torrent added to share files he already had sends them to the Trash on Restart since #361, but Delete for Good removes them like downloaded ones. Its alert should say so, or those files should go to the Trash.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Torrents: a magnet link with a base32 hash isn't matched to the same torrent in the list** (*found in review* 2026-12-10, #361's Reviewer; low). The list compares 40-character hex info hashes; a `urn:btih:` in base32 (32 characters) never matches, so adding the same torrent that way gives a second row over the same folder.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Windows CI: the self-update test failed once on a file still in use** (*found in testing* 2026-12-10, #361's `rust (windows-2022)` job, run 48604706831; passed on a rerun). `a_test_copy_downloads_checks_and_replaces_itself_from_a_published_release` panicked at `app/tests/update.rs:306` with "The process cannot access the file because it is being used by another process. (os error 32). This copy is unchanged." from `replace::swap`: something (likely a scan of the file just downloaded) still held it.
+  - [ ] Windows
+- [ ] **Windows: the extension step empties the Browser Extension folder before copying** (*found in review* 2026-12-10, while fixing the Mac and Linux script; low). `scripts/extension-everywhere.sh`'s Windows steps still remove the folder's contents and then copy, so a Copy-Item that fails partway leaves the folder Edge loads partial. Copy beside it and swap, as `scripts/extension-to-folder.sh` now does on the Mac and Linux.
+  - [ ] Windows

@@ -1,2 +1,0 @@
-- [ ] **Windows: the extension step empties the Browser Extension folder before copying** (*found in review* 2026-12-10, while fixing the Mac and Linux script; low). `scripts/extension-everywhere.sh`'s Windows steps still remove the folder's contents and then copy, so a Copy-Item that fails partway leaves the folder Edge loads partial. Copy beside it and swap, as `scripts/extension-to-folder.sh` now does on the Mac and Linux.
-  - [ ] Windows
