@@ -2,11 +2,11 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Settings ▸ Browser's empty-list messages leave a word alone on their second line** (*found in review* 2026-12-10, #PR's Designer; low). "No file types yet: no download is taken / over" (and the sites list's) wraps with one word left over; the mockup breaks after the colon. Fix: break after the colon on every system and retake the pictures.
+- [ ] **Settings ▸ Browser's empty-list messages leave a word alone on their second line** (*found in review* 2026-12-10, #370's Designer; low). "No file types yet: no download is taken / over" (and the sites list's) wraps with one word left over; the mockup breaks after the colon. Fix: break after the colon on every system and retake the pictures.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **The extension list's Downloads has no pictures at 2x, in dark empty and closed states, with hover texts, or in Edge on Linux and Windows** (*found in review* 2026-12-10, #PR's Designer; low). Its pictures were preview screenshots at about half scale. Take them cropped to 440 px at 2x with element boxes.
+- [ ] **The extension list's Downloads has no pictures at 2x, in dark empty and closed states, with hover texts, or in Edge on Linux and Windows** (*found in review* 2026-12-10, #370's Designer; low). Its pictures were preview screenshots at about half scale. Take them cropped to 440 px at 2x with element boxes.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
