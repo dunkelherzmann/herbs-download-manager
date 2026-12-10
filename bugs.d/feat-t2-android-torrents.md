@@ -15,11 +15,11 @@
   - [ ] Android
 - [ ] **Android torrents: the screen's bar is plain progress, not the mockup's piece map** (*found in review* 2026-12-10, #369's Designer round 3; low). design/android/mdm-features torrent-files and torrent-options draw the pieces that are in, like the list's parts bar; the core would have to give the torrent's piece map.
   - [ ] Android
-- [ ] **Torrents: a Pause in the instant a re-added torrent's check ends can be undone** (*found in review* 2026-12-10, #369's Reviewer; low). Resume during the check leaves a task that starts the torrent once the check ends; librqbit's pause on a torrent already Paused sets no flag, so a Pause landing between the check's end and that task's start (microseconds) is lost and it runs while its row says Paused (`Engine::resume`, `core/src/torrent/mod.rs`). Fix: a hold flag of our own on `Torrent`, set by `Engine::pause` and read by the task.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Torrents: a Pause in the instant a re-added torrent's check ends can be undone** (*found in review* 2026-12-10, #369's Reviewer; GitHub's macOS runner hit it, Pause failing with "already paused"). Resume during the check leaves a task that starts the torrent once the check ends; librqbit's pause on a torrent already Paused sets no flag, so a Pause landing between the check's end and that task's start (microseconds) is lost and it runs while its row says Paused (`Engine::resume`, `core/src/torrent/mod.rs`). Now a hold flag of our own on `Torrent`, set by Pause and read by that task, keeps it paused.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **Torrents: a torrent paused during its check keeps a task polling every 100 ms until it is resumed or removed** (*found in review* 2026-12-10, #369's Reviewer; low). Harmless (it ends on Remove, and a second one's unpause fails quietly), but it should end on Pause.
   - [ ] Mac
   - [ ] Linux

@@ -219,6 +219,9 @@ pub struct Torrent {
     peers: Vec<SocketAddr>,
     /// Its own download limit (a download's Options), in bytes a second; librqbit takes it only as it's added.
     limit: Option<u64>,
+    /// Held by Pause. Ours, not librqbit's flag: a Pause as its check ends finds it Paused, which librqbit refuses
+    /// without noting the Pause, and the start that Resume left waiting would undo it.
+    hold: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A limit as librqbit takes it: none for nothing or 0, at most what a u32 holds.
@@ -466,7 +469,7 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())?;
         let handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
-        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit })
+        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit, hold: Arc::new(paused.into()) })
     }
 
     /// Chooses which files it downloads, also while it runs. True when it had to be checked again: taken out and added
@@ -530,26 +533,38 @@ impl Engine {
     }
 
     pub async fn pause(&self, torrent: &Torrent) -> Result<(), String> {
-        if torrent.handle.is_paused() {
+        torrent.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        let paused = || torrent.handle.is_paused() || matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Paused);
+        if paused() {
             return Ok(());
         }
-        self.session.pause(&torrent.handle).await.map_err(|e| e.to_string())
+        match self.session.pause(&torrent.handle).await {
+            // Its check ended between the two: it is paused all the same.
+            Err(_) if paused() => Ok(()),
+            r => r.map_err(|e| e.to_string()),
+        }
     }
 
     pub async fn resume(&self, torrent: &Torrent) -> Result<(), String> {
+        torrent.hold.store(false, std::sync::atomic::Ordering::SeqCst);
         match torrent.handle.stats().state {
             // One added paused (check_again) checks its pieces first, and librqbit's unpause then only marks it wanted:
             // the check would still end paused. So it's started once the check ends, unless a Pause came meanwhile.
             // Nothing waits for that here, so Pause, Remove and Quit stay quick; a failed check shows in its status.
             librqbit::TorrentStatsState::Initializing { .. } => {
                 self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
-                let (session, handle) = (self.session.clone(), torrent.handle.clone());
+                let (session, handle, hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.clone());
+                let held = move || hold.load(std::sync::atomic::Ordering::SeqCst);
                 tokio::spawn(async move {
                     if handle.wait_until_initialized().await.is_ok()
-                        && !handle.is_paused()
+                        && !held()
                         && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused)
                     {
                         let _ = session.unpause(&handle).await;
+                        // A Pause that came as it started: Pause saw it still Paused and left it, so it's paused here.
+                        if held() {
+                            let _ = session.pause(&handle).await;
+                        }
                     }
                 });
                 Ok(())
