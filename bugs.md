@@ -818,10 +818,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **About ▸ Licence: three small keyboard rough edges.** *Found in review of #252, 2026-12-07 · Mac, Linux, Windows.* (1) With Tab on the Licence link, holding Space opens Licence and then the key's repeats scroll it a page; Return ignores repeats, Space doesn't yet. (2) With Tab on Licence's OK, the arrow keys scroll the text and egui also moves the focus. (3) Licence's text is painted, so it can't be selected or copied, and a screen reader reads it as one long label. All low: nothing is lost, and the text still scrolls from the keyboard.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **About ▸ Licence: three small keyboard rough edges.** *Found in review of #252, 2026-12-07 · Mac, Linux, Windows.* (1) With Tab on the Licence link, holding Space opens Licence and then the key's repeats scroll it a page; Return ignores repeats, Space doesn't yet. (2) With Tab on Licence's OK, the arrow keys scroll the text and egui also moves the focus. (3) Licence's text is painted, so it can't be selected or copied, and a screen reader reads it as one long label. All low: nothing is lost, and the text still scrolls from the keyboard. **Fixed:** (1) the Space that opened Licence scrolls nothing until it is let go; a new press pages as before. (2) didn't happen: OK is Licence's only control that takes the keyboard, so egui has nowhere to move it (a test keeps it so). (3) each paragraph is its own selectable label, so the text can be selected and copied and a screen reader reads it paragraph by paragraph; a label's place for screen readers is only its part in sight, so one scrolled away doesn't lie under OK.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **The extension's right-click menu stays in English whatever the app's language** (*found 2026-12-07*, crew piece H10). "Download Now with…", "Add to Queue in…", "media on this page" and the media items' Download Now, Add to Queue and kinds were written into background.js; the extension's other texts already came from the app (`words`). Now they come from `core/languages/extension-menu.*.json` through the same answer, English when the app doesn't answer.
   - [x] Mac
   - [x] Linux

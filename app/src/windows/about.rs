@@ -70,10 +70,13 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
         ui.add(egui::Label::new(RichText::new(text("about.notice")).small().color(secondary)).wrap());
         let licence = ui.link(text("about.licence")).on_hover_text(LICENCE_HOVER);
         if licence.clicked() {
-            let top = top_id(ui.ctx());
+            let (top, held) = (top_id(ui.ctx()), held_id(ui.ctx()));
+            // Space that opened Licence may still be held: its repeats mustn't then page the text.
+            let space_down = ui.input(|i| i.key_down(egui::Key::Space));
             ui.data_mut(|d| {
                 d.insert_temp(showing, true);
                 d.insert_temp(top, true);
+                d.insert_temp(held, space_down);
             });
         }
         on_link = home.has_focus() || licence.has_focus();
@@ -91,6 +94,10 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
 
 fn top_id(ctx: &egui::Context) -> egui::Id {
     egui::Id::unique(("about licence top", ctx.viewport_id()))
+}
+
+fn held_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("about licence space held", ctx.viewport_id()))
 }
 
 fn scrolled_id(ctx: &egui::Context) -> egui::Id {
@@ -116,8 +123,6 @@ fn licence(ui: &mut Ui) -> bool {
         (theme::bold(RichText::new(text("about.licence.mit"))), 4.0),
     ];
     pieces.extend(licence_paragraphs().into_iter().map(|p| (RichText::new(p).small().color(secondary), 4.0)));
-    let whole = pieces.iter().map(|(t, _)| t.text()).collect::<Vec<_>>().join("\n\n");
-    // Painted, not one label each: a label scrolled out of sight keeps its whole place, which lies under OK.
     let height = (ui.available_height() - button_room).max(60.0);
     // The keyboard scrolls it too: the arrows by a line, Page Up and Down by a screen, Home and End to the ends.
     let step = ui.text_style_height(&egui::TextStyle::Body) * 2.0;
@@ -134,8 +139,15 @@ fn licence(ui: &mut Ui) -> bool {
         (none, egui::Key::End, -1e6),
         (none, egui::Key::Home, 1e6),
     ];
-    // Space is a focused control's own (Tab on OK): then it presses that, and scrolls nothing.
+    // Space is a focused control's own (Tab on OK): then it presses that, and scrolls nothing. Nor does the Space
+    // held down from the press that opened Licence, until it is let go.
     let focused = ui.memory(|m| m.focused().is_some());
+    let held = held_id(ui.ctx());
+    let space_held = ui.data(|d| d.get_temp::<bool>(held).unwrap_or(false)) && ui.input(|i| i.key_down(egui::Key::Space));
+    ui.data_mut(|d| d.insert_temp(held, space_held));
+    if space_held {
+        ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Space, .. })));
+    }
     let delta: f32 = keys
         .iter()
         .filter(|(_, key, _)| !(focused && *key == egui::Key::Space))
@@ -152,19 +164,26 @@ fn licence(ui: &mut Ui) -> bool {
         if delta != 0.0 {
             ui.scroll_with_delta_animation(vec2(0.0, delta), egui::style::ScrollAnimation::none());
         }
-        let width = ui.available_width();
+        // A label each, so the text can be selected and copied and a screen reader reads it paragraph by paragraph.
+        let seen = ui.clip_rect();
         for (piece, gap) in pieces {
-            let galley = egui::WidgetText::from(piece).into_galley(ui, Some(egui::TextWrapMode::Wrap), width, egui::TextStyle::Body);
-            let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
-            ui.painter().galley(rect.min, galley, ui.visuals().text_color());
+            let label = ui.add(egui::Label::new(piece).wrap().selectable(true));
+            // Its place for screen readers is the part in sight: one scrolled away doesn't lie under OK.
+            let shown = label.rect.intersect(seen);
+            let shown = if shown.is_positive() { shown } else { egui::Rect::from_min_size(seen.min, egui::Vec2::ZERO) };
+            ui.ctx().accesskit_node_builder(label.id, |n| {
+                n.set_bounds(egui::accesskit::Rect {
+                    x0: shown.min.x.into(),
+                    y0: shown.min.y.into(),
+                    x1: shown.max.x.into(),
+                    y1: shown.max.y.into(),
+                });
+            });
             ui.add_space(gap);
         }
     });
     let scrolled = scrolled_id(ui.ctx());
     ui.data_mut(|d| d.insert_temp(scrolled, out.state.clamped_offset().y));
-    // One label for screen readers and the tests: the whole text, where it is seen.
-    ui.interact(out.inner_rect, egui::Id::unique(("about licence text", ui.ctx().viewport_id())), egui::Sense::hover())
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &whole));
     ui.add_space(8.0);
     widgets::bottom_row(ui, |ui| {
         if widgets::default_button(ui, t::OK).on_hover_text(BACK_HOVER).clicked() {
