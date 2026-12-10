@@ -84,6 +84,10 @@ pub struct Config {
     pub download_limit: Option<u64>,
     /// S26, in bytes per second.
     pub upload_limit: Option<u64>,
+    /// Where the DHT keeps what it learned between runs (the app's data folder); none keeps nothing. Never librqbit's
+    /// default, the system's cache folder: Android gives the app none ("error initializing persistent DHT"), and on
+    /// the desktop it is a file outside the app's data.
+    pub dht_file: Option<PathBuf>,
 }
 
 impl Config {
@@ -97,6 +101,7 @@ impl Config {
             proxy: proxy.filter(|p| p.starts_with("socks5://") || p.starts_with("socks5h://")),
             download_limit: None,
             upload_limit: None,
+            dht_file: None,
         }
     }
 }
@@ -297,7 +302,10 @@ impl Engine {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let nz = |v: Option<u64>| v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32));
         let options = |listen: SocketAddr| SessionOptions {
-            dht: if config.dht { Some(Default::default()) } else { None },
+            dht: config.dht.then(|| librqbit::DhtSessionConfig {
+                persistence: config.dht_file.clone().map(|f| librqbit::dht::DhtPersistenceConfig { config_filename: Some(f), ..Default::default() }),
+                ..Default::default()
+            }),
             // The DHT binds 0.0.0.0 rather than [::] when the listening address is IPv4.
             ipv4_only: listen.is_ipv4(),
             disable_local_service_discovery: !config.dht,
@@ -632,7 +640,12 @@ pub fn status_line(status: &Status) -> String {
         "torrent.peers",
         &[("n", &status.peers.to_string()), ("sending", &status.sending.to_string())],
     );
-    format!("↓ {} · ↑ {} · {peers}", crate::format::speed_text(status.down), crate::format::speed_text(status.up))
+    format!("↓ {} · ↑ {} · {peers}", speed(status.down), speed(status.up))
+}
+
+/// A torrent's speed, "0 bytes/s" when nothing moves: the list's speed_text leaves 0 empty, which read "↓  · ↑ " here.
+pub fn speed(bytes_per_second: u64) -> String {
+    format!("{}/s", crate::format::bytes(bytes_per_second))
 }
 
 /// The files of a torrent's info, padding files left out.
@@ -732,6 +745,26 @@ mod tests {
         assert!(matches!(Source::from_text_or_bytes(b"d8:announce".to_vec()), Source::File(_)));
     }
 
+    /// On Android the engine failed with "error initializing persistent DHT": librqbit kept its DHT in the system's
+    /// cache folder, which an Android app doesn't have. It starts with the DHT kept in the file it's given, or none.
+    #[test]
+    fn the_engine_starts_with_the_dht_kept_where_it_is_told() {
+        let dir = std::env::temp_dir().join(format!("hdm-dht-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        for dht_file in [Some(dir.join("dht.json")), None] {
+            let config = Config {
+                listen: SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0),
+                upnp: false,
+                dht_file,
+                ..Config::new(dir.clone(), 0, None)
+            };
+            let engine = rt.block_on(Engine::start(config));
+            assert!(engine.is_ok(), "{:?}", engine.err());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn only_a_socks_proxy_is_used_for_peers() {
         assert_eq!(Config::new(PathBuf::new(), 1, Some("http://proxy:8080".into())).proxy, None);
@@ -755,5 +788,7 @@ mod tests {
             file_progress: vec![],
         };
         assert!(status_line(&s).ends_with("14 peers (3 sending)"), "{}", status_line(&s));
+        // Nothing moving still says so (the phone showed "↓  · ↑ " while sharing, 2026-12-10).
+        assert!(status_line(&s).starts_with("↓ 0 bytes/s · ↑ 0 bytes/s · "), "{}", status_line(&s));
     }
 }

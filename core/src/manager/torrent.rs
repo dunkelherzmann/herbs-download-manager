@@ -178,6 +178,10 @@ impl Manager {
                     .and_then(|r| reqwest::Url::parse("https://example.com/").ok().and_then(|u| r(&u)));
                 Config::new(self.inner.dir.clone(), port, proxy)
             };
+            // The DHT's state in the app's own data folder, never the system's cache (none on Android).
+            if config.dht {
+                config.dht_file = Some(self.inner.dir.join("torrent-dht.json"));
+            }
             config.download_limit = s.speed_limit;
             config.upload_limit = s.torrents.upload_limit;
             config
@@ -683,7 +687,7 @@ impl Manager {
         match run {
             Some(r) if r.sharing => {
                 let up = r.last.as_ref().map_or(0, |s| s.up);
-                row.status_text = crate::language::text_with("torrent.sharing", &[("speed", &crate::format::speed_text(up))]);
+                row.status_text = crate::language::text_with("torrent.sharing", &[("speed", &crate::torrent::speed(up))]);
                 row.speed = 0;
             }
             _ if te.uploaded > 0 => {

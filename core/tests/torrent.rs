@@ -38,6 +38,7 @@ fn config(folder: &Path) -> Config {
         proxy: None,
         download_limit: None,
         upload_limit: None,
+        dht_file: None,
     }
 }
 
