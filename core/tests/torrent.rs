@@ -294,3 +294,38 @@ async fn two_files_that_would_share_one_name_make_it_damaged() {
     }
     engine.stop().await;
 }
+
+/// bugs.md "Torrents: a part removed when its file appears from elsewhere": Sub/b.bin isn't chosen, so the end of it
+/// that shares a piece with c.txt waits in `.hdparts`. Another program then puts a file of b.bin's size (all zeros) in
+/// its place, and b.bin is chosen: the part goes, so the shared piece is checked again and fetched, and b.bin ends
+/// with the torrent's bytes rather than the other program's zeros.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_put_in_place_by_another_program_is_checked_again_when_chosen() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("elsewhere").await;
+    let folder = scratch("elsewhere");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    let mut torrent = engine.add(&details, &into, &[2], Adding::New, false).await.unwrap();
+    wait_for(&engine, &torrent, "c.txt", |s| s.finished).await;
+    assert!(into.join(hd_core::torrent::PARTS).join("1").exists(), "the shared piece wasn't kept");
+    std::fs::create_dir_all(into.join("Sub")).unwrap();
+    std::fs::write(into.join("Sub/b.bin"), vec![0u8; 200_000]).unwrap();
+    engine.choose(&mut torrent, &[1, 2]).await.unwrap();
+    wait_for(&engine, &torrent, "b.bin", |s| s.finished && s.have == 205_000).await;
+    assert_file(&into, "Sub/b.bin", 200_000, 13);
+    assert_file(&into, "c.txt", 5_000, 29);
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[test]
+fn a_torrent_files_details_are_read_without_asking_anyone() {
+    let details = Details::from_file(&torrent_file()).unwrap();
+    assert_eq!((details.name.as_str(), details.hash.as_str()), ("TEST torrent", HASH));
+    assert_eq!((details.size(), details.pieces, details.files.len()), (505_000, 31, 3));
+    assert_eq!(details.files[1].path, ["Sub", "b.bin"]);
+    assert!(Details::from_file(b"d8:announce3:abce").is_err());
+}

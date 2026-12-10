@@ -143,6 +143,31 @@ pub struct Details {
 }
 
 impl Details {
+    /// A `.torrent` file's details, read here without asking anyone (the file holds them all).
+    pub fn from_file(bytes: &[u8]) -> Result<Details, String> {
+        let damaged = || crate::language::text("torrent.damaged");
+        let meta = librqbit::torrent_from_bytes(bytes).map_err(|_| damaged())?;
+        let hash = meta.info_hash.as_string();
+        let text = |b: &librqbit::ByteBuf<'_>| String::from_utf8_lossy(b.as_ref()).into_owned();
+        let mut trackers: Vec<String> = Vec::new();
+        for t in meta.announce.iter().chain(meta.announce_list.iter().flatten()).map(text) {
+            if !trackers.contains(&t) {
+                trackers.push(t);
+            }
+        }
+        let info = meta.info.data.validate().map_err(|_| damaged())?;
+        Ok(Details {
+            name: info.name().map(|n| n.into_owned()).unwrap_or_else(|| hash.clone()),
+            files: files_of(&info),
+            pieces: info.lengths().total_pieces(),
+            piece_size: info.lengths().default_piece_length(),
+            hash,
+            trackers,
+            torrent: bytes.to_vec(),
+            peers: Vec::new(),
+        })
+    }
+
     pub fn size(&self) -> u64 {
         self.files.iter().map(|f| f.size).sum()
     }
@@ -185,6 +210,8 @@ pub struct Torrent {
     size: u64,
     pieces: u32,
     piece_size: u32,
+    /// The peers it was given when added, asked again when it's added anew (`check_again`).
+    peers: Vec<SocketAddr>,
 }
 
 /// Where a torrent is.
@@ -421,18 +448,49 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())?;
         let handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
-        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size })
+        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone() })
     }
 
     /// Chooses which files it downloads, also while it runs.
     pub async fn choose(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
         let set: HashSet<usize> = chosen.iter().copied().collect();
-        torrent.places.choose(chosen).map_err(|e| e.to_string())?;
-        self.session.update_only_files(&torrent.handle, &set).await.map_err(|e| e.to_string())?;
+        let dropped = torrent.places.choose(chosen).map_err(|e| e.to_string())?;
+        if dropped.is_empty() {
+            self.session.update_only_files(&torrent.handle, &set).await.map_err(|e| e.to_string())?;
+        } else {
+            // A chosen file was already in place, so the part kept for it went: librqbit still counts that part's
+            // pieces as had, and without a fresh check the file could finish without them.
+            self.check_again(torrent, chosen).await?;
+        }
         torrent.size = torrent
             .handle
             .with_metadata(|m| files_of(&m.info).iter().filter(|f| set.contains(&f.index)).map(|f| f.size).sum())
             .unwrap_or(torrent.size);
+        Ok(())
+    }
+
+    /// Checks every piece of the torrent again, in the files where they are now: librqbit can't be asked to check a
+    /// torrent it holds, so it's taken out (its files kept) and added again over the same places, paused or not as it
+    /// was, with the peers it had.
+    async fn check_again(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
+        let paused = torrent.handle.is_paused();
+        let bytes = torrent.handle.with_metadata(|m| m.torrent_bytes.clone()).map_err(|e| e.to_string())?;
+        let mut peers: Vec<SocketAddr> = self.peers(torrent).iter().filter_map(|p| p.address.parse().ok()).collect();
+        peers.extend(torrent.peers.iter().filter(|p| !peers.contains(p)).copied().collect::<Vec<_>>());
+        let id = torrent.handle.id();
+        self.samples.lock().unwrap().retain(|(t, _), _| *t != id);
+        self.session.delete(id.into(), false).await.map_err(|e| e.to_string())?;
+        let options = AddTorrentOptions {
+            paused,
+            overwrite: true,
+            storage_factory: Some(storage::Factory(torrent.places.clone()).boxed()),
+            only_files: Some(chosen.to_vec()),
+            output_folder: Some(torrent.places.folder().to_string_lossy().into_owned()),
+            initial_peers: (!peers.is_empty()).then_some(peers),
+            ..Default::default()
+        };
+        let added = self.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.map_err(|e| e.to_string())?;
+        torrent.handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
         Ok(())
     }
 
@@ -576,7 +634,7 @@ pub fn status_line(status: &Status) -> String {
 }
 
 /// The files of a torrent's info, padding files left out.
-fn files_of(info: &librqbit::ValidatedTorrentMetaV1Info<librqbit::ByteBufOwned>) -> Vec<File> {
+fn files_of<B: AsRef<[u8]>>(info: &librqbit::ValidatedTorrentMetaV1Info<B>) -> Vec<File> {
     info.iter_file_details()
         .enumerate()
         .filter(|(_, d)| !d.attrs().padding)
