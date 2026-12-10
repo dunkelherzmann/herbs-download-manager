@@ -26,6 +26,10 @@ pub struct Config {
     pub rate: Option<u64>,
     /// The first RETR's data connection is cut after this many bytes.
     pub drop_after: Option<u64>,
+    /// After the login and TYPE, it reads commands and answers none.
+    pub silent_after_login: bool,
+    /// A finished RETR's "226" never comes.
+    pub no_226: bool,
 }
 
 /// A small FTP server on 127.0.0.1 (USER, PASS, TYPE, SIZE, MDTM, REST, PASV, EPSV, RETR, QUIT), one thread per
@@ -102,6 +106,7 @@ fn serve(conn: TcpStream, config: Arc<Mutex<Config>>, log: Arc<Mutex<Vec<String>
                 }
             },
             _ if !logged_in => "530 Please login with USER and PASS.".to_string(),
+            _ if verb != "TYPE" && config.lock().unwrap().silent_after_login => continue,
             "TYPE" => "200 type set".to_string(),
             "PWD" => "257 \"/\"".to_string(),
             "SIZE" => match file(&arg) {
@@ -157,6 +162,9 @@ fn serve(conn: TcpStream, config: Arc<Mutex<Config>>, log: Arc<Mutex<Vec<String>
                     }
                 }
                 drop(d);
+                if !cut && config.lock().unwrap().no_226 {
+                    continue;
+                }
                 if cut { "426 Connection closed; transfer aborted.".to_string() } else { "226 Transfer complete".to_string() }
             }
             "QUIT" => {

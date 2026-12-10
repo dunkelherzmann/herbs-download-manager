@@ -147,6 +147,14 @@ fn file_name(url: &reqwest::Url) -> String {
     crate::http::file_name(&reqwest::header::HeaderMap::new(), url)
 }
 
+/// A command to the server after the login: it waits `wait` at most for the answer, and Pause or Quit stops it.
+async fn ask<T>(wait: Duration, stop: &mut tokio::sync::watch::Receiver<u8>, command: impl std::future::Future<Output = Result<T, Miss>>) -> Result<T, Miss> {
+    tokio::select! {
+        r = tokio::time::timeout(wait, command) => r.unwrap_or_else(|_| Err(Miss::Transient(text("error.noAnswer")))),
+        _ = transfer::stopped_ref(stop) => Err(Miss::Stopped),
+    }
+}
+
 /// One download's state between tries.
 struct Job<'a> {
     req: &'a Request,
@@ -202,14 +210,14 @@ impl Job<'_> {
             _ = transfer::stopped_ref(stop) => return Err(Miss::Stopped),
         };
         let path = self.target.path.clone();
-        let size = size_of(&mut ftp, &path).await?;
+        let size = ask(wait, stop, size_of(&mut ftp, &path)).await?;
         // Another size than before: the file changed on the server, so it starts over.
         if self.have > 0 && size != self.size {
             self.have = 0;
         }
         self.size = size;
         if self.req.keep_server_date && self.server_date.is_none() {
-            self.server_date = date_of(&mut ftp, &path).await;
+            self.server_date = ask(wait, stop, async { Ok(date_of(&mut ftp, &path).await) }).await?;
         }
         if self.dest.is_none() {
             if let Some(size) = size
@@ -232,14 +240,15 @@ impl Job<'_> {
             p.resumable.store(size.is_some(), Ordering::SeqCst);
         }
         // A server that won't REST sends the whole file again.
-        if self.have > 0 && ftp.resume_transfer(self.have as usize).await.is_err() {
+        let have = self.have;
+        if have > 0 && !ask(wait, stop, async { Ok(ftp.resume_transfer(have as usize).await.is_ok()) }).await? {
             self.have = 0;
         }
         if let Some((_, file)) = &self.dest {
             let _ = file.set_len(self.have);
         }
         self.save();
-        let mut data = ftp.retr_as_stream(&path).await.map_err(miss_of)?;
+        let mut data = ask(wait, stop, async { ftp.retr_as_stream(&path).await.map_err(miss_of) }).await?;
         self.publish(&text("connection.downloading"), SourceStatus::Working);
         let mut buf = vec![0u8; 64 * 1024];
         let mut saved_at = Instant::now();
@@ -284,6 +293,8 @@ impl Job<'_> {
         let whole = self.size.is_none_or(|s| s == self.have);
         match done {
             Ok(Ok(())) if whole => {}
+            // Every byte of a known size is in: a 226 that comes late doesn't make it ask again.
+            Err(_) if whole && self.size.is_some() => {}
             Ok(Ok(())) | Err(_) => return Err(Miss::Transient(text("error.incomplete"))),
             Ok(Err(e)) if !whole || self.size.is_none() => return Err(miss_of(e)),
             Ok(Err(_)) => {}

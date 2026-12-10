@@ -153,3 +153,39 @@ async fn adding_an_ftp_link_shows_its_name_and_size() {
     let err = hd_core::ftp::probe(&s.url("/a/none.iso"), &vault).await.unwrap_err();
     assert!(err.contains("550"), "{err}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_silent_after_the_login_fails_in_time_and_pauses_at_once() {
+    let mut config = one_file("/f.bin", pattern(1000, 1));
+    config.silent_after_login = true;
+    let s = FtpServer::start(config);
+    let dir = common::Scratch::new("ftp-silent");
+    let tuning = Tuning { first_answer_timeout: Duration::from_millis(400), ..fast() };
+    let req = Request { retries: 1, ..request(s.url("/f.bin"), &dir) };
+    let outcome = tokio::time::timeout(Duration::from_secs(10), transfer::download(&hd_core::http::client(), req.clone(), tuning.clone(), Progress::new(), transfer::control()))
+        .await
+        .expect("a silent server doesn't hold the download");
+    assert!(matches!(&outcome, Outcome::Failed(m) if m.contains("answer")), "{outcome:?}");
+
+    let control = transfer::control();
+    let c = control.clone();
+    let task = tokio::spawn(async move { transfer::download(&hd_core::http::client(), req, Tuning { first_answer_timeout: Duration::from_secs(60), ..fast() }, Progress::new(), c).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    control.pause();
+    let paused = tokio::time::timeout(Duration::from_secs(3), task).await.expect("Pause stops it at once").unwrap();
+    assert_eq!(paused, Outcome::Paused);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whole_file_whose_226_never_comes_finishes() {
+    let data = pattern(200 * 1024, 4);
+    let mut config = one_file("/f.bin", data.clone());
+    config.no_226 = true;
+    let s = FtpServer::start(config);
+    let dir = common::Scratch::new("ftp-no-226");
+    match run(request(s.url("/f.bin"), &dir), Progress::new()).await {
+        Outcome::Finished(path) => assert_eq!(std::fs::read(&path).unwrap(), data),
+        other => panic!("expected Finished, got {other:?}"),
+    }
+    assert_eq!(s.retrs.load(Ordering::SeqCst), 1, "not asked for again");
+}
