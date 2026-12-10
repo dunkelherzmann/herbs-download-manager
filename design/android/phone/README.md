@@ -5,9 +5,8 @@ inspiration from the best rated apps within the same niche or similar and adjust
 than trying to port app design conventions from the desktop apps into the mobile apps, you can, where it makes sense
 but you don't have to force it"; asked whether to redraw the Android mockups: "Yes, redraw both".
 
-This folder redraws every Android screen under that rule. It sits beside the approved set (`../`, and PR #177's Tabs),
-which it doesn't touch. `layout.md` here lists each screen's parts, the menu, the ways back and the sizes; `mockups.py`
-draws every picture light and dark (started from PR #177's `../mockups.py`); `sh render.sh` renders the PNGs (not in
+This folder redraws every Android screen under that rule and holds the current Android mockups. `layout.md` here lists each screen's parts, the menu, the ways back and the sizes; `mockups.py`
+draws every picture light and dark (started from PR #177's `mockups.py`, since removed; git keeps it); `sh render.sh` renders the PNGs (not in
 git). Orange numbers in the pictures are the rows of the Elements table below.
 
 ## (a) The survey
@@ -173,7 +172,7 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 1 | Downloads' top app bar: title over the status line, Stop/Start queue at its end | ADM, 1DM, FDM (title bar over the list); desktop footer | Take; no ← on the home |
 | 2 | Filter chips with counts | 1DM, FDM, ADM status tabs; Files by Google chips | Take (as before) |
 | 3 | Download row, Pause/Resume at its end, tap and long press; thumbnails when on | ADM, FDM; Files by Google (thumbnails) | Take (as before) |
-| 4 | Home bottom row: Browser · + New download · Tabs · ☰, four slots | Edge (+ in the middle), InShot and Leap (browser and downloads one tap apart) | Change: ‹ › and the Search band gone |
+| 4 | Home bottom row: + New download · Start / Stop queue · Browser · Tabs · ☰, five slots (2026-12-10) | Edge (+ in the middle), InShot and Leap (browser and downloads one tap apart) | Change: ‹ › and the Search band gone |
 | 5 | Selection: tinted top bar with ✕, count, Select all; commands replace the row; long press selects and opens the row's menu | Files by Google, File Manager+, AB DM | Change: replaces the row |
 | 6 | ☰ as a sheet, last slot of the homes' row | Edge, Samsung Internet | Take; only on the homes |
 | 7 | New download as a bottom sheet | ADM's editor fields; Material sheet | Take (as before) |

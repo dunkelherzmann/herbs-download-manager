@@ -20,11 +20,12 @@ Symbols, one colour.
 1. **Two home screens, each with a bottom row** [4, 20]: **Downloads** and **a web page** (a tab of the browser).
    48 dp, 24 dp Material Symbols with ~20 dp glyphs (Facebook's top-bar size, his words of 2026-12-03), no frames,
    equal slots, the tab button next to last and ☰ last:
-   - Downloads, four slots: **Browser (the globe) · + New download (filled pill) · the tab button · ☰**. Search is a
-     🔍 in the top app bar, as ADM, 1DM, FDM and Files by Google have it.
+   - Downloads, five slots: **+ New download · Start or Stop queue (▶ or ■) · Browser (the globe) · the tab button ·
+     ☰**, every slot plain (Herbert, 2026-12-10; `downloads-bar.png`). Search is a 🔍 in the top app bar, as ADM,
+     1DM, FDM and Files by Google have it.
    - A page, five slots: **‹ Back · › Forward · Downloads · the tab button · ☰** (as approved; Edge, Samsung
      Internet, Opera).
-   - + on Downloads and Downloads on a page are each row's main way on. The tab button and ☰ end both rows, so a
+   - The globe on Downloads and Downloads on a page share the middle slot. The tab button and ☰ end both rows, so a
      thumb finds them at the right on either.
 2. **Every other full screen is pushed** [10] over the screen it was opened from: Android's top app bar (52 dp, ← and
    the title, or the title over one line), the content, and its commands at the foot as icons over words [11]. No
@@ -42,8 +43,8 @@ Symbols, one colour.
 
 | Part | Size |
 |---|---|
-| Bottom row (homes only) | 48 dp; Downloads: four equal slots (90 dp on a 360 dp phone, 103 on Herbert's 412 dp one); a page: five (72 and 82 dp); 24 dp icons, ~20 dp glyphs; the whole slot is the touch target |
-| + New download | a 44 × 30 dp filled pill in the middle slot |
+| Bottom row (homes only) | 48 dp; five equal slots on both (72 dp on a 360 dp phone, 82 on Herbert's 412 dp one); 24 dp icons, ~20 dp glyphs; the whole slot is the touch target |
+| + New download | a plain slot like the others (the filled pill went on 2026-12-10) |
 | Tab button | 22 dp rounded square, the count in 12 sp bold (10.5 sp for two digits, ∞ past 99) |
 | Top app bar | 52 dp, more at large text; ← 24 dp at 16 dp from the edge; title 20 sp bold, or 17 sp bold over 12.5 sp |
 | Commands at a pushed screen's foot | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word; a long word wraps, six commands go 3 + 3 when a word has no room |
@@ -69,8 +70,8 @@ Top to bottom:
 
 1. Android's status bar, with the app's small icon while anything downloads [15].
 2. **Top app bar** [1], no ←: "Downloads" over the status line ("2 active · 9.3 MB/s · 2 waiting"; "Queue stopped"
-   when it is: the queue button shows which), then at its right end **🔍 Search** [19] and **Stop queue / Start
-   queue** (as approved).
+   when it is: the queue button shows which), then **🔍 Search** [19] alone at its right end (Start / Stop queue moved
+   to the bottom row on 2026-12-10).
 3. **Filter chips** with counts [2] (as before).
 4. **The list** [3] (as before: icon or thumbnail, name, slim bar of segments, one line, Pause / Resume / Retry at the
    right end; tap a finished one to open it, an unfinished one for its screen). The list now runs down to the bottom
@@ -82,9 +83,9 @@ Top to bottom:
    - **Show thumbnails** (`list-thumbnails.png`, Settings ▸ Files) [3, 12]: pictures, videos and songs show a small
      picture in place of the type's icon; off, the type's icon.
 5. **The VPN note** under the chips when no VPN is on [18] (as before, `vpn.png`).
-6. **The bottom row** [4], four slots: **Browser** (the globe, no word under it: the page last in sight, or a new tab
-   with the address bar focused) · **+ New download** (filled; opens the sheet) · **the tab button** (Tabs; hold for
-   incognito tabs) · **☰** [6].
+6. **The bottom row** [4], five equal plain slots: **+ New download** (opens the sheet) · **Start / Stop queue** (a
+   solid ▶ while stopped, ■ while it runs) · **Browser** (the globe: the page last in sight, or a new tab with the
+   address bar focused) · **the tab button** (Tabs; hold for incognito tabs) · **☰** [6].
 7. Android's gesture bar.
 
 Empty [30] (`main-empty.png`): the + sign, "No downloads yet", "Tap + to add a link, the globe to find files on a
