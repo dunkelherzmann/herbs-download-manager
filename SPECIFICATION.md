@@ -316,10 +316,11 @@ the file, that mirror becomes its link.
   fastest first; a connection handed off at the same time for another reason counts them where they are going, and
   a server whose 60 s wait is over is sent only the one more it tries. One that is no faster there tries one more; if
   it is no faster at that one either, or a speed limit changes, what the finished sources were getting is forgotten:
-  the line itself is slower. One that does well wherever it ends up starts that count over. A finished source that refuses or fails the connection sent to it is tried after the
-  others, but before a source marked Slow, which would only hand it off again. A connection asked to leave (handed
-  off, moved, or no longer in use) goes at the next tick even while it receives nothing, so a server that fell silent
-  doesn't keep its range, or the place it holds, until the 20 s stall timeout.
+  the line itself is slower. One that does well wherever it ends up starts that count over. A finished source that
+  refuses or fails the connection sent to it is tried after the others, but before a source marked Slow, which would
+  only hand it off again. A connection asked to leave (handed off, moved, or past the number in use) goes at
+  the next tick even while it receives nothing, so a server that fell silent doesn't keep its range, or the place it
+  holds, until the 20 s stall timeout.
 - The link counts no more than a mirror. At a fresh start every source is asked at once, so one that hangs or fails
   never holds up the others; the earliest in the list that answers with ranges and a size (within a moment of the
   first) is used. A server that sends no answer for 30 s counts as not answering, at the start and on every later
