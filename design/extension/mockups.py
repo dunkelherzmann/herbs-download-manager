@@ -14,7 +14,7 @@ m.Pic.badge = m.Pic.nb  # the orange numbers here are rows of design/android/ref
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 WW, WH = 620, 560       # a browser window
-DESK = ["MP4 video", "MP3 sound"]  # Download as on a computer (content.js FORMAT_ROWS)
+DESK = ["MP4 video", "MP3 audio"]  # Download as on a computer (content.js FORMAT_ROWS)
 m.FORMATS = DESK        # every pop-up drawn here is a computer's
 TOP = 74                # its tab strip and address bar
 
@@ -111,7 +111,7 @@ def helper_menu(c):
     X += WW + 40
     window(p, X, Y, m.cap(c, "A whole WebM file: a click on MP3 says why; hover texts"))
     bx, by = video(p, X, Y)
-    o = m.helper_popup(p, X, bx + 11, by + 28, explained=True, dim=("MP3 sound",), lim=lim(), formats=DESK)
+    o = m.helper_popup(p, X, bx + 11, by + 28, explained=True, dim=("MP3 audio",), lim=lim(), formats=DESK)
     p.badge(o["x"] + 2, o["y"] + 2, 109)
     mx, my = o["marks"]["MP4 video"]
     tooltip(p, mx + 30, my + 48, "Save the video as MP4")
