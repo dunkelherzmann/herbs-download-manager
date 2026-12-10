@@ -481,7 +481,10 @@ fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_
     std::fs::create_dir_all(&trash).unwrap();
     let m = list(&dir, None, AfterFinish::ShareUntilStopped);
     m.use_trash_folder(&trash);
-    let mut details = m.torrent_details(dir.join("TEST.torrent").to_str().unwrap()).unwrap();
+    let file = dir.join("TEST.torrent");
+    let mut details = m.torrent_details(&format!("file://{}", file.display())).unwrap();
+    assert_eq!(m.torrent_details(file.to_str().unwrap()).unwrap().hash, HASH);
+    assert_eq!(m.torrent_details_read(HASH).map(|d| d.files.len()), Some(3));
     details.peers = vec![at];
     let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: None, start: true, existing: true });
     rt.block_on(wait_for(&leech, &leeching, "the peer to get every file", |s| s.finished));
@@ -498,6 +501,16 @@ fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_
     let view = m.torrent(id).unwrap();
     assert!(view.uploaded <= sent + 16_384, "sent {sent}, then {} with nothing more sent", view.uploaded);
     assert!(view.sharing, "choosing the same files stopped its sharing");
+    assert!(view.ratio >= 1.0, "ratio {}", view.ratio);
+    // What it sent is kept when the app quits sharing, and its window still reads from its .torrent file.
+    assert!(m.quit(Duration::from_secs(5)));
+    drop(m);
+    let m = list(&dir, None, AfterFinish::ShareUntilStopped);
+    m.use_trash_folder(&trash);
+    let kept = m.torrent(id).expect("its window after the app is opened again");
+    assert!(kept.uploaded >= sent && kept.uploaded <= sent + 16_384, "sent {sent}, kept {}", kept.uploaded);
+    assert!(kept.files.iter().all(|f| f.chosen && f.have == f.size), "{:?}", kept.files);
+    assert!(!kept.sharing);
     m.restart(&[id]);
     assert!(trash.join("TEST torrent").join("a.bin").exists(), "his files didn't go to the Trash");
     assert!(m.quit(Duration::from_secs(5)));

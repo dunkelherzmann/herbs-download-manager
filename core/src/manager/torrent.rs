@@ -721,6 +721,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_torrent_with_a_folder_goes_in_it_and_one_file_alone_beside_the_others() {
+        let folder = Path::new("/Downloads");
+        let mine = Path::new("/Elsewhere/Mine");
+        let many = Details::from_file(&std::fs::read(crate::test_crate_dir().join("tests/fixtures/torrent/test.torrent")).unwrap()).unwrap();
+        let mut one = b"d4:infod6:lengthi5e4:name5:a.txt12:piece lengthi16384e6:pieces20:".to_vec();
+        one.extend([0u8; 20]);
+        one.extend(b"ee");
+        let one = Details::from_file(&one).unwrap();
+        assert_eq!(into_of(&many, folder, None), folder.join("TEST torrent"));
+        assert_eq!(into_of(&many, folder, Some(mine)), mine);
+        assert_eq!(dest_of(&many, &folder.join("TEST torrent")), folder.join("TEST torrent"));
+        assert_eq!(into_of(&one, folder, Some(mine)), folder);
+        assert_eq!(dest_of(&one, folder), folder.join("a.txt"));
+    }
+
+    #[test]
     fn torrent_links_are_told_apart() {
         assert!(is_torrent_link("magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72"));
         assert!(is_torrent_link("https://example.com/files/ubuntu.torrent?x=1"));

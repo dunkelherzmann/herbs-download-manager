@@ -517,6 +517,17 @@ pub fn mcp_reply(line: &str, dir: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hdm_add_passes_a_torrent_file_here_as_its_full_path_and_links_as_they_are() {
+        let urls = |w: &[&str]| parse(&w.iter().map(|a| a.to_string()).collect::<Vec<_>>()).unwrap().0.urls;
+        let here = std::env::current_dir().unwrap();
+        let magnet = "magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=a.torrent";
+        assert_eq!(
+            urls(&["add", "Ubuntu.torrent", "https://example.com/u.torrent", magnet, "notes.txt"]),
+            [here.join("Ubuntu.torrent").display().to_string(), "https://example.com/u.torrent".into(), magnet.into(), "notes.txt".into()]
+        );
+    }
+
     fn run(args: &[&str], dir: &Path) -> Result<String, String> {
         let mut out = Vec::new();
         language(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), dir, &mut out)?;
