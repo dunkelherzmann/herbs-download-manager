@@ -5,9 +5,13 @@
 set -eu
 cd "$(dirname "$0")"
 ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
-ff -f lavfi -i "gradients=s=640x480:c0=0x1d2b64:c1=0xf8b26a:c2=0xe0605e:x0=320:y0=0:x1=320:y1=480:nb_colors=3" \
+# A sun setting over the sea, and a hillside under a morning sky.
+ff -f lavfi -i "gradients=s=640x480:c0=0x1d2b64:c1=0xf8b26a:c2=0xe0605e:x0=320:y0=0:x1=320:y1=360:nb_colors=3" \
+    -f lavfi -i "color=c=0xffd27f:s=120x120,format=rgba,geq=r=255:g=214:b=140:a='if(lt(hypot(X-60,Y-60),58),255,0)'" \
+    -filter_complex "[0][1]overlay=260:250,drawbox=y=340:h=140:color=0x22304f:t=fill,drawbox=y=352:h=3:x=230:w=180:color=0xf3a35f:t=fill" \
     -frames:v 1 -q:v 4 photo.jpg
-ff -f lavfi -i "gradients=s=640x480:c0=0x0f2027:c1=0x7aa6c2:c2=0x9fd3a8:x0=0:y0=480:x1=640:y1=0:nb_colors=3,drawbox=y=330:h=150:color=0x1e3d2f:t=fill" \
+ff -f lavfi -i "gradients=s=640x480:c0=0x9fd3f0:c1=0xe8f4fb:x0=0:y0=0:x1=0:y1=300:nb_colors=2" \
+    -vf "geq=r='if(gt(Y,300+40*sin(X/90)),40+Y/12,r(X,Y))':g='if(gt(Y,300+40*sin(X/90)),90+Y/10,g(X,Y))':b='if(gt(Y,300+40*sin(X/90)),50,b(X,Y))'" \
     -frames:v 1 -q:v 4 photo2.jpg
 ff -f lavfi -i "gradients=s=320x180:rate=25:c0=0x0f2027:c1=0x2c5364:c2=0xf2994a:nb_colors=3:speed=0.02" -t 3 -c:v libx264 -profile:v high -b:v 200k -pix_fmt yuv420p \
     -x264-params log-level=none -movflags +faststart video.mp4

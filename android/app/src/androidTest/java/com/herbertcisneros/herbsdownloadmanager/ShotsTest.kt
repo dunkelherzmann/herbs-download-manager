@@ -80,7 +80,8 @@ class ShotsTest : Base() {
     @org.junit.Before fun quiet() {
         if (mode == null) return
         zen = read("settings get global zen_mode").trim()
-        dnd(test.methodName != "shade")
+        // Off for the README's picture too: its moon would show, and the test fails on any other app's notification.
+        dnd(test.methodName !in setOf("shade", "readmePictures"))
     }
 
     /** Do Not Disturb on (nothing may interrupt) or off; read to the end, or the command may not run. */
@@ -987,8 +988,9 @@ class ShotsTest : Base() {
     /**
      * The README's picture (AS1): a real day's list from hd-mock's /readme/ files, believable names and sizes in every
      * state: a Linux ISO downloading with its bar moving, a podcast episode paused partway, a backup archive waiting
-     * in the queue, and photos, a video, a song and documents finished. The status bar is Android's demo mode (a
-     * fixed clock, full signal and battery, no notification icons): the phone's own showed other apps' notifications.
+     * in the queue, and photos, a video, a song and documents finished. Taken on the emulator
+     * (`HDM_DEVICE=emulator SHOTS_TEST=readmePictures sh android/scripts/shots.sh`) with Android's demo-mode status bar
+     * (a fixed clock, full signal and battery): a Pixel's showed other apps' notifications, mute and Do Not Disturb.
      */
     @Test fun readmePictures() {
         assumeTrue(mode != null)
@@ -1032,6 +1034,11 @@ class ShotsTest : Base() {
                         row(iso).status is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Downloading && row(iso).downloaded >= 90uL * MiB
                 }
             }.onFailure { throw AssertionError("states: ${rows()}", it) }
+            // The README is public: no other app's notification may be up (demo mode hid none of them on a Pixel;
+            // shots.sh's HDM_DEVICE=emulator is a phone with nothing else on it).
+            val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+            val others = read("cmd notification list").lines().mapNotNull { it.split("|").getOrNull(1) }.filter { it.isNotBlank() && it != app }
+            if (others.isNotEmpty()) throw AssertionError("other apps' notifications would show in the status bar: $others")
             shot("readme-downloads", wait = 1500)
         } finally {
             model.pause(model.rows.value.filter { it.status.isRunning }.map { it.id })
