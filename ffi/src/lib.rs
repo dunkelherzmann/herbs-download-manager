@@ -1476,3 +1476,120 @@ pub fn language_import(data_dir: String, json: String) -> Result<LanguageImport,
 pub fn language_remove(data_dir: String, code: String) -> Result<(), CoreError> {
     message(hd_core::language::remove(std::path::Path::new(&data_dir), &code))
 }
+
+// --- Torrents (Part I §19) ----------------------------------------------------------------------------------------
+
+/// One file of a torrent: its index, its path in the torrent ("Sub/b.bin"), size, bytes it has, and whether it's
+/// downloaded.
+#[derive(uniffi::Record)]
+pub struct TorrentFileInfo {
+    pub index: u32,
+    pub path: String,
+    pub size: u64,
+    pub have: u64,
+    pub chosen: bool,
+}
+
+/// A torrent's details before it's added (New Download for a torrent).
+#[derive(uniffi::Record)]
+pub struct TorrentDetailsInfo {
+    pub name: String,
+    pub hash: String,
+    pub size: u64,
+    pub pieces: u32,
+    pub piece_size: u32,
+    pub trackers: Vec<String>,
+    pub files: Vec<TorrentFileInfo>,
+}
+
+/// One peer of a torrent, with its speeds in bytes per second.
+#[derive(uniffi::Record)]
+pub struct TorrentPeer {
+    pub address: String,
+    pub client: Option<String>,
+    pub down: u64,
+    pub up: u64,
+}
+
+/// A torrent in the list, as its window shows it.
+#[derive(uniffi::Record)]
+pub struct TorrentInfo {
+    pub hash: String,
+    pub files: Vec<TorrentFileInfo>,
+    pub pieces_have: u32,
+    pub pieces: u32,
+    pub uploaded: u64,
+    pub ratio: f64,
+    /// "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)", empty while it isn't running or sharing.
+    pub line: String,
+    pub peers: Vec<TorrentPeer>,
+    pub trackers: Vec<String>,
+    pub sharing: bool,
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// A torrent's name, files and size from a magnet link or a `.torrent` link or file (a magnet link waits for a
+    /// peer, up to a minute): call it off the main thread.
+    pub fn torrent_details(&self, link: String) -> Result<TorrentDetailsInfo, CoreError> {
+        let d = self.inner.torrent_details(&link).map_err(|text| CoreError::Message { text })?;
+        Ok(TorrentDetailsInfo {
+            name: d.name.clone(),
+            hash: d.hash.clone(),
+            size: d.size(),
+            pieces: d.pieces,
+            piece_size: d.piece_size,
+            trackers: d.trackers.clone(),
+            files: d
+                .files
+                .iter()
+                .map(|f| TorrentFileInfo { index: f.index as u32, path: f.path.join("/"), size: f.size, have: 0, chosen: true })
+                .collect(),
+        })
+    }
+
+    /// Adds the torrent `torrent_details` read, with the files `chosen` (none: all), into `folder`; `existing` when
+    /// its files are already there and are its own. Returns its id.
+    pub fn add_torrent(&self, hash: String, folder: String, chosen: Option<Vec<u32>>, start: bool, existing: bool) -> Result<u64, CoreError> {
+        let details = self.inner.torrent_details_read(&hash).ok_or_else(|| CoreError::Message { text: hd_core::language::text("torrent.noDetails") })?;
+        Ok(self.inner.add_torrent(hd_core::manager::NewTorrent {
+            details,
+            folder: folder.into(),
+            chosen: chosen.map(|c| c.into_iter().map(|i| i as usize).collect()),
+            start,
+            existing,
+        }))
+    }
+
+    /// Which files a torrent downloads, also while it runs; a finished one given more downloads them.
+    pub fn choose_torrent_files(&self, id: u64, chosen: Vec<u32>) -> Result<(), CoreError> {
+        let chosen: Vec<usize> = chosen.into_iter().map(|i| i as usize).collect();
+        self.inner.choose_torrent_files(id, &chosen).map_err(|text| CoreError::Message { text })
+    }
+
+    /// Stops sharing a finished torrent.
+    pub fn stop_sharing(&self, id: u64) {
+        self.inner.stop_sharing(id);
+    }
+
+    /// A torrent as its window shows it; none for other downloads, or before its details are known.
+    pub fn torrent(&self, id: u64) -> Option<TorrentInfo> {
+        let t = self.inner.torrent(id)?;
+        Some(TorrentInfo {
+            hash: t.hash,
+            files: t
+                .files
+                .into_iter()
+                .map(|f| TorrentFileInfo { index: f.index as u32, path: f.path, size: f.size, have: f.have, chosen: f.chosen })
+                .collect(),
+            pieces_have: t.pieces_have,
+            pieces: t.pieces,
+            uploaded: t.uploaded,
+            ratio: t.ratio,
+            line: t.line,
+            peers: t.peers.into_iter().map(|p| TorrentPeer { address: p.address, client: p.client, down: p.down, up: p.up }).collect(),
+            trackers: t.trackers,
+            sharing: t.sharing,
+        })
+    }
+}

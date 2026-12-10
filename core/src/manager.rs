@@ -16,7 +16,9 @@ use crate::transfer::{self, Control, Outcome, Progress, Request, ResumeState, Tu
 
 mod app_trash;
 mod retry;
+mod torrent;
 pub use app_trash::TrashItem;
+pub use torrent::{NewTorrent, TorrentEntry, TorrentFile, TorrentView, is_torrent_link};
 
 /// Where a download stands. Only Waiting, Paused, Finished and Failed are saved; a download that was running when
 /// the app quit or crashed comes back Paused.
@@ -103,6 +105,9 @@ pub struct Entry {
     /// How the browser asked for it (its User-Agent and page), when the extension handed it over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dress: Option<transfer::Dress>,
+    /// A torrent (§19): a magnet link or a `.torrent` file, run on the torrent engine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub torrent: Option<TorrentEntry>,
 }
 
 /// The round of retries the queue waits for (§11.2): "retry 2 of 3 in 4:12" for 2 of the 3 failed.
@@ -353,6 +358,8 @@ struct Inner {
     ticking: Mutex<()>,
     /// Held while `downloads.json` is written, so the list taken last is the one written last.
     saving: Mutex<()>,
+    /// The torrent engine and the torrents in it.
+    torrents: torrent::Torrents,
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
@@ -518,6 +525,7 @@ impl Manager {
                 learned: Arc::new(crate::hosts::Learned::open(Some(dir))),
                 vault: Arc::new(crate::vault::Vault::default()),
                 early: Mutex::new(Vec::new()),
+                torrents: Default::default(),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
                 ticking: Mutex::new(()),
                 saving: Mutex::new(()),
@@ -572,6 +580,7 @@ impl Manager {
             self.cancel_early(token);
         }
         let stopped = self.wait_idle(timeout);
+        self.stop_torrents();
         self.save();
         stopped
     }
@@ -704,6 +713,19 @@ impl Manager {
         if crate::media::feed::is_feed_link(&new.url) {
             return Added::New(self.add(new));
         }
+        // A torrent has no mirrors: the same torrent listed already is the one added.
+        if is_torrent_link(&new.url) {
+            let listed = torrent::magnet_part(&new.url, "xt").and_then(|hash| self.torrent_listed(&hash));
+            return match listed {
+                Some(id) => {
+                    if new.start {
+                        self.resume(&[id]);
+                    }
+                    Added::MirrorOf(id)
+                }
+                None => Added::New(self.add(new)),
+            };
+        }
         let plan = self.plan_add_as(&new.url, new.name.as_deref(), &new.folder, new.size, new.stream, new.choice.as_ref());
         let Plan::Mirror(id) = plan else { return Added::New(self.add(new)) };
         if let Some(token) = new.early {
@@ -726,7 +748,8 @@ impl Manager {
             }
             self.cancel_early(token);
         }
-        let stream = new.stream || crate::media::download::is_stream_link(&new.url);
+        let torrent = is_torrent_link(&new.url);
+        let stream = !torrent && (new.stream || crate::media::download::is_stream_link(&new.url));
         // A stream's name is known now (it's joined under it at the end); a file's comes from the server. A whole file
         // keeps only a format chosen for it (MKV, or its sound), applied once it's downloaded (`save_whole_as`).
         let choice = if stream {
@@ -741,6 +764,7 @@ impl Manager {
             })
         };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
+        let name = name.or_else(|| torrent::magnet_part(&new.url, "dn"));
         let choice = choice.map(saved_as);
         let name = match &choice {
             Some(c) if stream => name.map(|n| stream_saved_name(&n, c, &new.folder)),
@@ -795,6 +819,7 @@ impl Manager {
                     note: None,
                     used_connections: None,
                     used_sources: None,
+                    torrent: torrent.then(TorrentEntry::default),
                 },
                 running: None,
             });
@@ -819,7 +844,7 @@ impl Manager {
     }
 
     fn start(&self, id: u64) {
-        let (req, running, stream, format) = {
+        let (req, running, stream, format, is_torrent) = {
             let mut slots = self.inner.slots.lock().unwrap();
             let mut early = self.inner.early.lock().unwrap();
             let Some(slot) = slots.iter_mut().chain(early.iter_mut()).find(|s| s.entry.id == id) else { return };
@@ -878,11 +903,18 @@ impl Manager {
             slot.entry.status = Status::Connecting;
             slot.entry.needs_login = None;
             slot.running = Some(running.clone());
-            (req, running, stream, format)
+            (req, running, stream, format, slot.entry.torrent.is_some())
         };
         let this = Manager { _runtime: None, ..self.clone() };
         let tuning = self.inner.tuning.clone();
         let client = self.client.clone();
+        if is_torrent {
+            self.handle.spawn(async move {
+                let outcome = this.run_torrent(id, running.clone()).await;
+                this.finished(id, &running, outcome);
+            });
+            return;
+        }
         self.handle.spawn(async move {
             // A stream's MP3 is made before its pieces go (`media::download`); a whole file's, here.
             let mut mp3 = format.as_ref().is_some_and(|c| c.mp3);
@@ -1015,6 +1047,12 @@ impl Manager {
             // Only a download that quitting paused starts again at launch.
             e.resume_at_launch &= paused;
             match outcome {
+                Outcome::Finished(path) if e.torrent.is_some() => {
+                    e.dest = Some(path).filter(|p| !p.as_os_str().is_empty()).or(e.dest.take());
+                    e.size = Some(e.downloaded);
+                    e.status = Status::Finished;
+                    e.finished = Some(now());
+                }
                 Outcome::Finished(path) => {
                     // Marked as from the internet, as a browser marks what it saves (§10).
                     crate::web_mark::mark(&path, &e.url, e.dress.as_ref().and_then(|d| d.referer.as_deref()));
@@ -1081,6 +1119,10 @@ impl Manager {
 
     /// Forgets a stopped download's data: its resume state, its `.hdpart` file and its finished file.
     fn discard(&self, id: u64) {
+        let is_torrent = self.inner.slots.lock().unwrap().iter().any(|s| s.entry.id == id && s.entry.torrent.is_some());
+        if is_torrent {
+            self.discard_torrent(id);
+        }
         let state = self.state_file(id);
         let dest = ResumeState::load(&state).ok().map(|s| s.dest);
         let _ = std::fs::remove_file(&state);
@@ -1231,6 +1273,10 @@ impl Manager {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
+        // A torrent leaves the engine before its files move: it holds them open while it shares or is paused.
+        for s in removed.iter().filter(|s| s.entry.torrent.is_some()) {
+            self.drop_torrent_now(s.entry.id, false);
+        }
         for slot in &removed {
             // A running download's file is named in its resume state until it ends.
             let mut entry = slot.entry.clone();
@@ -1238,6 +1284,8 @@ impl Manager {
                 entry.dest = ResumeState::load(&self.state_file(entry.id)).ok().map(|s| s.dest);
             }
             let files: Vec<PathBuf> = match (&entry.dest, delete_files) {
+                // A torrent's own files: its folder, or its files and their kept parts in a folder shared with others.
+                (Some(_), true) if entry.torrent.is_some() => self.torrent_files(&entry).into_iter().filter(|f| f.exists()).collect(),
                 (Some(dest), true) => {
                     let part = transfer::part_path(dest);
                     let pieces = entry.stream.then(|| crate::media::download::parts_folder(dest));
@@ -1311,6 +1359,7 @@ impl Manager {
                     note: None,
                     used_connections: None,
                     used_sources: None,
+                    torrent: None,
                 },
                 running: None,
             });
@@ -1433,6 +1482,7 @@ impl Manager {
                     note: None,
                     used_connections: None,
                     used_sources: None,
+                    torrent: None,
                 },
                 running: None,
             });
@@ -1654,6 +1704,7 @@ impl Manager {
             self.inner.queue.lock().unwrap().checked = Some(now);
         }
         self.inner.limiter.set_rate(s.speed_limit);
+        self.torrent_limits(s.speed_limit, s.torrents.upload_limit);
         *self.inner.settings.lock().unwrap() = s;
         self.pump();
     }
@@ -1983,6 +2034,11 @@ impl Manager {
         let now = self.clock();
         let slots = self.inner.slots.lock().unwrap();
         let mut rows: Vec<Row> = slots.iter().map(row).collect();
+        for (r, slot) in rows.iter_mut().zip(slots.iter()) {
+            if let Some(t) = &slot.entry.torrent {
+                self.torrent_row(r, t);
+            }
+        }
         // A failed download waiting for its round says so (§11.2): "Failed · retry 2 of 3 in 4:12".
         for r in rows.iter_mut().filter(|r| matches!(r.status, Status::Failed(_))) {
             if let Some(round) = rounds.get(&r.id)
@@ -2103,6 +2159,12 @@ fn row(slot: &Slot) -> Row {
 pub fn name_from_url(url: &str) -> String {
     if crate::media::download::is_stream_link(url) {
         return crate::media::download::stream_name(url);
+    }
+    if url.trim().to_ascii_lowercase().starts_with("magnet:") {
+        return torrent::magnet_part(url, "dn").or_else(|| torrent::magnet_part(url, "xt")).unwrap_or_else(|| url.to_string());
+    }
+    if !url.contains("://") && is_torrent_link(url) {
+        return Path::new(url).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| url.to_string());
     }
     reqwest::Url::parse(url)
         .map(|u| crate::http::file_name(&reqwest::header::HeaderMap::new(), &u))

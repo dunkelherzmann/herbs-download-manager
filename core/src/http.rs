@@ -63,7 +63,7 @@ fn resolver_cell() -> &'static std::sync::Mutex<Option<ProxyResolver>> {
     CELL.get_or_init(Default::default)
 }
 
-fn proxy_resolver() -> Option<ProxyResolver> {
+pub(crate) fn proxy_resolver() -> Option<ProxyResolver> {
     resolver_cell().lock().unwrap().clone()
 }
 

@@ -897,6 +897,18 @@ until then.
   after a restart, or sharing files already there, carries on from them; a file longer than the torrent says is never
   its file. Every part of a file's path in a torrent is fitted like any file's name (§5.6), so no drive, stream or
   device name in a torrent reaches the disk.
+- **In the list** a torrent is one download, added like any link: a magnet link, or a link or file ending in
+  `.torrent` (New Download, Add Links, `hdm add`, the control server). Its row shows its name (the magnet link's `dn`
+  until the details come), the size of the files chosen, the progress, its download speed, "14 peers (3 sending)" in
+  Connections and nothing in Mirrors. It runs and waits in the queue like any download (§11) and takes one of its
+  places; Pause keeps it in the engine and Resume carries on there, or, after the app quit, from the pieces on the disk
+  (its `.torrent` file is kept with the download's state, so it's added again without asking anyone). The same
+  torrent added again is the one already listed. Restart deletes its files and downloads it anew; Delete takes it out
+  of the engine before its folder (or its one file) goes to the Trash. Once it has its chosen files it's Finished, and
+  while S25 lets it share the row says "Sharing · ↑ 180 KB/s"; once it stopped, "Finished · shared 1.0×" when it sent
+  anything. What it sent counts over every run. Files chosen or unchosen later apply at once; a finished torrent given
+  another file downloads it at once. A file that another program put where a file not chosen goes is checked piece by
+  piece when that file is chosen, so a part kept in `.hdparts` never counts for bytes that aren't there.
 - **Android:** HTTPS trackers fail until librqbit's fix for Android's certificate check (its #722) is in; DHT, UDP
   and HTTP trackers work.
 

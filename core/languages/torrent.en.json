@@ -3,5 +3,7 @@
   "torrent.peers": "{n} peers ({sending} sending)",
   "torrent.noDetails": "No peer sent the torrent's details: try again later",
   "torrent.damaged": "The torrent file is damaged",
-  "torrent.inUse": "“{name}” is already in {folder}"
+  "torrent.inUse": "“{name}” is already in {folder}",
+  "torrent.sharing": "Sharing · ↑ {speed}",
+  "torrent.shared": "Finished · shared {ratio}×"
 }
