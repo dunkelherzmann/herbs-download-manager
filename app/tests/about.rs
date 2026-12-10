@@ -175,3 +175,71 @@ fn space_on_licences_focused_ok_goes_back_and_scrolls_nothing() {
     h.get_by_label(t::ABOUT_NAME);
     assert_eq!(hdm_app::windows::about::licence_scrolled(&h.ctx), 0.0);
 }
+
+#[test]
+fn a_held_space_on_the_licence_link_opens_licence_at_the_top_and_a_new_press_pages_it() {
+    let mut h = alone(Theme::Light);
+    h.get_by_label(&text("about.licence")).focus();
+    h.run_steps(1);
+    // Held down: the first press opens Licence, and the key's repeats don't page it.
+    for _ in 0..4 {
+        h.key_down(egui::Key::Space);
+        h.run_steps(2);
+    }
+    h.key_up(egui::Key::Space);
+    h.run_steps(2);
+    h.get_by_label_contains(&text("about.licence.notice"));
+    assert_eq!(hdm_app::windows::about::licence_scrolled(&h.ctx), 0.0, "the held Space paged Licence");
+    // Let go and pressed again, Space pages it as before.
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    assert!(hdm_app::windows::about::licence_scrolled(&h.ctx) > 100.0, "a new Space didn't page Licence");
+}
+
+#[test]
+fn the_arrows_on_licences_focused_ok_scroll_the_text_and_keep_ok_focused() {
+    // OK is Licence's only control that takes the keyboard, so egui has nowhere to move it to: this keeps it so.
+    let mut h = alone(Theme::Light);
+    h.get_by_label(&text("about.licence")).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, t::OK).focus();
+    h.run_steps(2);
+    for _ in 0..3 {
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(2);
+    }
+    assert!(hdm_app::windows::about::licence_scrolled(&h.ctx) > 0.0, "Down didn't scroll");
+    h.key_press(egui::Key::ArrowUp);
+    h.run_steps(2);
+    assert!(h.get_by_role_and_label(Role::Button, t::OK).is_focused(), "the arrows moved the keyboard off OK");
+}
+
+#[test]
+fn licences_text_is_a_label_a_paragraph_and_can_be_selected_and_copied() {
+    let mut h = alone(Theme::Light);
+    h.get_by_label(&text("about.licence")).click();
+    h.run_steps(3);
+    // A screen reader reads it paragraph by paragraph, not as one long label.
+    h.get_by_label(&text("about.licence.notice"));
+    h.get_by_label(&text("about.licence.mit"));
+    let paragraphs = hdm_app::windows::about::licence_paragraphs();
+    h.get_by_label(&paragraphs[0]);
+    // Drag across the notice selects it, and Copy takes it.
+    let rect = h.get_by_label(&text("about.licence.notice")).rect();
+    let (from, to) = (rect.left_top() + egui::vec2(1.0, 2.0), rect.right_bottom() - egui::vec2(1.0, 2.0));
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(egui::Event::PointerMoved(to));
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(egui::Event::Copy);
+    h.run_steps(1);
+    let copied = h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(s) => Some(s.clone()),
+        _ => None,
+    });
+    let copied = copied.expect("Copy copied nothing");
+    assert!(copied.len() > 20 && text("about.licence.notice").starts_with(&copied[..20]), "copied {copied:?}");
+}
