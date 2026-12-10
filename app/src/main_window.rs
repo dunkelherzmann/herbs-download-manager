@@ -110,6 +110,8 @@ pub struct MainWindow {
     selection: Selection,
     /// Where each shown row was drawn last frame: a drop on an unfinished one adds mirrors (§7.1).
     row_rects: Vec<(u64, egui::Rect)>,
+    /// Where the Name column ends: a row a drag is over says what a drop does right of it.
+    name_right: Option<f32>,
     /// The find bar's text, while it is open.
     search: Option<String>,
     focus_search: bool,
@@ -181,6 +183,7 @@ impl MainWindow {
             layout: Layout::default(),
             selection: Selection::default(),
             row_rects: Vec::new(),
+            name_right: None,
             search: None,
             focus_search: false,
             typing: false,
@@ -559,7 +562,7 @@ impl MainWindow {
         let at = if files_over || !dropped.is_empty() { pointer } else { crate::drops::point().map(|(x, y)| egui::pos2(x / zoom, y / zoom)) };
         if files_over || crate::drops::hovering() {
             match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id)) {
-                Some((_, rect)) => mirror_highlight(ui, *rect, t::DROP_AS_MIRRORS),
+                Some((_, rect)) => mirror_highlight(ui, *rect, self.name_right, t::DROP_AS_MIRRORS),
                 None => drop_overlay(ui, &self.drop_words()),
             }
         }
@@ -983,6 +986,7 @@ impl MainWindow {
         let mut dragging = self.column_drag;
         let mut moved: Option<(Column, Option<Column>)> = None;
         let mut row_rects: Vec<(u64, egui::Rect)> = Vec::new();
+        let mut name_right = None;
         let selection = &self.selection;
         let layout = &self.layout;
         let window = &*self;
@@ -1086,6 +1090,13 @@ impl MainWindow {
                         response.context_menu(|ui| context_menu(ui, f, system, command));
                     });
                 });
+            // Rows as the list shows them: inside its columns and below its titles.
+            for (_, r) in &mut row_rects {
+                r.max.x = r.max.x.min(header_band.right());
+                r.min.y = r.min.y.max(header_band.bottom());
+            }
+            row_rects.retain(|(_, r)| r.height() > 0.0);
+            name_right = titles.iter().find(|(c, _)| *c == Column::Name).map(|(_, r)| r.right());
             // A dragged title: an accent line where it would go, and the move when it's let go.
             if let Some(moving) = dragging {
                 let pointer = ui.ctx().pointer_interact_pos();
@@ -1120,6 +1131,7 @@ impl MainWindow {
         });
         self.column_drag = dragging;
         self.row_rects = row_rects;
+        self.name_right = name_right;
         if let Some((c, before)) = moved {
             self.layout.move_column(c, before);
         }
@@ -2404,21 +2416,26 @@ fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], pale
     });
 }
 
-/// The download a drag is over, while a drop there would add mirrors: its row in the accent's tint, outlined, with
-/// `said` at its right end on the window's own colour (layout.md `main-drop`).
-fn mirror_highlight(ui: &Ui, rect: egui::Rect, said: &str) {
+/// The download a drag is over, while a drop there would add mirrors: its row in the accent's tint, outlined, and
+/// right of its name (`name_right`) `said` in place of its other cells (layout.md `main-drop`).
+fn mirror_highlight(ui: &Ui, rect: egui::Rect, name_right: Option<f32>, said: &str) {
     let accent = theme::accent(ui.visuals().dark_mode);
-    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop-row")));
-    painter.rect_filled(rect, 4.0, accent.gamma_multiply(0.18));
-    painter.rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
-    let words = egui::WidgetText::from(theme::bold(RichText::new(said)))
-        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-    let pill = egui::Rect::from_min_size(
-        egui::pos2(rect.right() - words.size().x - 22.0, rect.center().y - words.size().y / 2.0 - 2.0),
-        words.size() + vec2(14.0, 4.0),
-    );
-    painter.rect_filled(pill, 4.0, ui.visuals().window_fill);
-    painter.galley(pill.min + vec2(7.0, 2.0), words, accent);
+    let fill = ui.visuals().window_fill;
+    let left = name_right.filter(|x| *x > rect.left() && *x < rect.right() - 60.0).unwrap_or(rect.left()) + 4.0;
+    let cells = egui::Rect::from_min_max(egui::pos2(left, rect.top() + 2.0), egui::pos2(rect.right() - 2.0, rect.bottom() - 2.0));
+    // An area of its own over the list, so the words are a label a screen reader reads.
+    egui::Area::new(Id::unique("hdm-drop-row"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(rect.min)
+        .interactable(false)
+        .show(ui.ctx(), |ui| {
+            let tint = accent.gamma_multiply(0.18);
+            ui.painter().rect_filled(rect, 4.0, tint);
+            ui.painter().rect_filled(cells, 0.0, fill);
+            ui.painter().rect_filled(cells, 0.0, tint);
+            ui.painter().rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+            ui.put(cells, egui::Label::new(theme::bold(RichText::new(said)).color(accent)).truncate());
+        });
 }
 
 /// Dims a window and says what a drop does, while links or files are dragged over the app (§5.4). Every window of

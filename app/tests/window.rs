@@ -573,6 +573,7 @@ fn files_dragged_over_an_unfinished_download_highlight_only_its_row() {
         row_named!(h, "photos-2026.zip").hover();
         h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
         h.run_steps(2);
+        h.get_by_label(t::DROP_AS_MIRRORS);
     });
 }
 
