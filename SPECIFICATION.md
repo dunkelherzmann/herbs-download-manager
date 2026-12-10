@@ -1093,9 +1093,9 @@ notice, then "The MIT licence" and the repository's `LICENSE` word for word, scr
 **Alerts and sheets** (Delete, a name in use, site logins, the scheduler's countdown…) answer the keyboard on the Mac as
 on Linux and Windows: the arrow keys and Tab move the highlight (the blue button) between their buttons (the first arrow
 starts from the default button), Return, Enter or Space presses the highlighted one, and Esc cancels, whether or not Keyboard navigation is on in System Settings. A
-text field in an alert keeps Tab and the arrows for itself. Linux's dialogs do this on their own. Windows draws its
-alerts as the Mac's (the app's icon above a bold question and its explanation, centred; two buttons side by side with
-the default on the right, more stacked with the default on top), in the light or dark look, with the same keys.
+text field in an alert keeps Tab and the arrows for itself. Linux's dialogs do this on their own. Linux and Windows draw
+their alerts as the Mac's (the app's icon above a bold question and its explanation, centred; the buttons side by side,
+Cancel first, however many there are, as in `design/desktop/system-words`), in the light or dark look, with the same keys.
 
 ### 4.1 Download context menu
 
