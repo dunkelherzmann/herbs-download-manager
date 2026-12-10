@@ -25,7 +25,7 @@
 {"role": "TextRun", "label": "Server limits:", "x": 113.0, "y": 209.2, "w": 82.9, "h": 16.5},
 {"role": "Label", "label": "No server has limited connections", "x": 204.0, "y": 209.2, "w": 217.0, "h": 16.5},
 {"role": "TextRun", "label": "No server has limited connections", "x": 204.0, "y": 209.2, "w": 217.0, "h": 16.5},
-{"role": "Label", "label": "The provider's DNS over HTTPS address; it is checked with one lookup when you press Return", "x": 211.0, "y": 210.0, "w": 293.8, "h": 49.5},
+{"role": "Label", "label": "The provider's DNS over HTTPS address; it is checked with one lookup (Enter)", "x": 527.0, "y": 223.5, "w": 128.8, "h": 82.5},
 {"role": "ComboBox", "label": "Secure DNS", "x": 204.0, "y": 238.5, "w": 190.0, "h": 26.0},
 {"role": "Label", "label": "Secure DNS:", "x": 115.0, "y": 243.2, "w": 81.0, "h": 16.5},
 {"role": "TextRun", "label": "Secure DNS:", "x": 115.0, "y": 243.2, "w": 80.9, "h": 16.5},
