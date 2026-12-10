@@ -10,9 +10,33 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 
 /** Secure DNS in Settings ▸ Network (S24, Part I §9.3) and the phone's proxy (Part III §9.2). */
 class SecureDnsTest : Base() {
+    /** With `shots` (light or dark) and `shotsDir`, as shots.sh passes them, the dialogs are pictured for the design check. */
+    private val shotsMode = InstrumentationRegistry.getArguments().getString("shots")
+    private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+    @org.junit.Before fun shotsMode() {
+        if (shotsMode == null) return
+        shell("cmd uimode night ${if (shotsMode == "dark") "yes" else "no"}")
+        Thread.sleep(1500)
+    }
+    @org.junit.After fun lightAgain() {
+        if (shotsMode != null) shell("cmd uimode night no")
+    }
+    private fun picture(name: String) {
+        if (shotsMode == null) return
+        rule.waitForIdle()
+        Thread.sleep(700)
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+            InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots").apply { mkdirs() }
+        File(dir, "$name-$shotsMode.png").outputStream().use {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
     private fun openSecureDns() {
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithText("Settings").performClick()
@@ -24,9 +48,11 @@ class SecureDnsTest : Base() {
         assertEquals("off", model.settings.value.secureDns)
         openSecureDns()
         waitFor("Private DNS") // Off's line says what Android's own setting already does
+        picture("secure-dns")
         rule.onNodeWithText("Quad9 (9.9.9.9)").performClick()
         waitUntil { model.settings.value.secureDns == "quad9" }
         rule.onNodeWithText("Quad9 (9.9.9.9)").assertExists("the row shows the provider chosen")
+        picture("settings-network-secure-dns")
 
         // Custom…: an address that can't be reached says so under the field, and Secure DNS is Off.
         rule.onNodeWithText("Secure DNS").performClick()
@@ -35,7 +61,17 @@ class SecureDnsTest : Base() {
         rule.onNode(hasSetTextAction()).performTextInput("http://127.0.0.1:1/dns-query")
         rule.onNodeWithText("OK").performClick()
         waitFor("Couldn't reach 127.0.0.1: it stays Off")
+        picture("secure-dns-custom-failed")
         assertEquals("off", model.settings.value.secureDns)
+        if (shotsMode != null) {
+            rule.onNodeWithText("Cancel").performClick()
+            fontScale(1.3f) {
+                rule.onNodeWithText("Secure DNS").performScrollTo().performClick()
+                waitFor("Private DNS")
+                picture("secure-dns-large")
+                rule.onNodeWithText("Cancel").performClick()
+            }
+        }
     }
 
     @Test fun theCoreAsksAndroidForThePhonesProxy() {
