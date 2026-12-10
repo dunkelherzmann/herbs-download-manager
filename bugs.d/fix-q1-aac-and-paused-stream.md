@@ -1,4 +1,4 @@
-- [ ] **The extension still names a stream's sound `.m4a`** (*found* 2026-12-10, fixing "aac files are being saved as m4a"). The popup's sound hover text (`extension.popup.soundTip`) says ".m4a, or .mp3", and `background.js` names the sound `.m4a` before handing it over. The app saves it as `.aac` anyway (the core renames an `.m4a` sound to `.aac`), so only the words and the name shown while adding are off. Left out of this PR: W4's extension change (Download as MP4 or MP3 only) was open on the same files.
+- [ ] **The extension's sound hover text still says `.m4a`** (*found* 2026-12-10, fixing "aac files are being saved as m4a"). The popup's sound hover text (`extension.popup.soundTip`, `popup.js`) says ".m4a, or .mp3"; the app now saves that sound as `.aac`. Left out of this PR: `extension/` was W4's in the same round.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows

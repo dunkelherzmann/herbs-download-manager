@@ -142,14 +142,10 @@ fun FoundSheet(ui: Ui, page: Page, onClose: () -> Unit) {
             }
         }
         val message = JSONObject().put("type", "add").put("tabId", tab).put("item", item).put("start", start)
-        // The format chosen (Part III, Format): MKV, the sound alone as AAC (as the site sent it), or as MP3 (kept
-        // as it came when it is MP3, else converted by the app at the sound's own quality, Part I §15).
-        when (format) {
-            "mkv" -> message.put("mkv", true)
-            "aac" -> message.put("soundOnly", true)
-            "mp3" -> message.put("mp3", true)
-        }
-        if (!quality.isNullOrEmpty() && format !in setOf("aac", "mp3")) message.put("quality", quality)
+        // The format chosen (Part III, Format): MP4, or the sound alone as MP3 (kept as it came when it is MP3, else
+        // converted by the app at the sound's own quality, Part I §15), which has no picture quality.
+        if (format == "mp3") message.put("mp3", true)
+        else if (!quality.isNullOrEmpty()) message.put("quality", quality)
         val answer = Gecko.ask(message, 120) as? JSONObject
         val ok = answer?.optBoolean("ok") == true
         ui.model.refresh()
@@ -316,11 +312,11 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
     var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
-    // A video's format (Herbert, 2026-12-04): MP4 or MKV, or its sound alone as AAC or MP3, never re-encoded; one it
-    // can't have is shown dimmed with the reason. A sound's file has nothing to choose.
-    val formats = remember(key, item.optString("audio")) { formatsOf(item) }
+    // A video's format: MP4, or its sound alone as MP3 (Herbert, 2026-12-06: "Simplify the extension download as MP4
+    // and MP3 only"); one it can't have is shown dimmed with the reason. A sound's file has nothing to choose.
+    val formats = remember(key) { formatsOf(item) }
     var format by remember(key) { mutableStateOf("mp4") }
-    val sound = format == "aac" || format == "mp3"
+    val sound = format == "mp3"
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("played:$label")) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
@@ -433,14 +429,14 @@ private fun AtLeast(min: Long, onChoose: (Long) -> Unit) {
 }
 
 /** A chip that drops down a list of choices. */
-/** The formats MP4, MKV, AAC and MP3, each with the reason it can't be had (`null` when it can). */
-private val FORMATS = listOf("mp4", "mkv", "aac", "mp3")
+/** The formats MP4 and MP3, as the extension's helper offers them. */
+private val FORMATS = listOf("mp4", "mp3")
 
 /**
- * What a found video can be saved as, as the extension answers its helper's menu (background.js `formatsOf`): a
- * stream is joined into MP4 or MKV, or its sound kept alone as the site sent it (AAC only when it isn't MP3), or as an
- * MP3 (converted by the app when the sound isn't MP3); a whole MP4 file is downloaded, then written again as MKV or its
- * sound (AAC or MP3); any other whole video file is saved as it comes.
+ * What a found video can be saved as, as the extension answers its helper's menu (background.js `formatsOf`), each
+ * with the reason it can't be had (`null` when it can): a stream is joined into MP4, or its sound saved alone as an
+ * MP3 (converted by the app when the sound isn't MP3); a whole MP4 file is downloaded, then its sound taken out as an
+ * MP3 when that's chosen; any other whole video file is saved as it comes.
  * `null` for a sound or a picture: nothing to choose.
  */
 internal fun formatsOf(item: JSONObject): Map<String, String?>? {
@@ -448,13 +444,9 @@ internal fun formatsOf(item: JSONObject): Map<String, String?>? {
     if (kind != "video" && kind !in STREAMED && !item.optBoolean("stream")) return null
     val stream = kind in STREAMED || item.optBoolean("stream")
     val whole = !stream && wholeMp4(item)
-    val mp3 = stream && item.optString("audio") == "mp3"
-    val no = if (stream || whole) null else t("extension.format.wholeFile")
     return mapOf(
         "mp4" to null,
-        "mkv" to no,
-        "aac" to (no ?: if (mp3) t("extension.format.notAac") else null),
-        "mp3" to no,
+        "mp3" to if (stream || whole) null else t("extension.format.wholeFile"),
     )
 }
 
