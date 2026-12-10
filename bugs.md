@@ -421,11 +421,11 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost. Fixed in #PR: a server that turned a connection away now ranks ahead of every mirror marked slow, so the connection tries it again first (`a_connection_a_finished_server_turned_away_tries_it_again_before_a_slow_mirror`).
+- [x] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost. Fixed in #367: a server that turned a connection away now ranks ahead of every mirror marked slow, so the connection tries it again first (`a_connection_a_finished_server_turned_away_tries_it_again_before_a_slow_mirror`).
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay). Fixed in #PR: a flagged connection checks at each tick whether it was asked to leave, so a silent one leaves at once and its server is free for the next (`a_connection_that_falls_silent_leaves_as_soon_as_it_is_handed_off`).
+- [x] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay). Fixed in #367: a flagged connection checks at each tick whether it was asked to leave, so a silent one leaves at once and its server is free for the next (`a_connection_that_falls_silent_leaves_as_soon_as_it_is_handed_off`).
   - [x] Mac
   - [x] Linux
   - [x] Windows
