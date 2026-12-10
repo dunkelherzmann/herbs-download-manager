@@ -17,6 +17,13 @@ rm -rf "$out"; mkdir -p "$out"
 # pictures Android's Files app in each mode.
 # Each run saves into a folder of its own on the phone, since other sessions' runs share the emulator.
 dir="hdm-shots-$$"
+# ShotsTest turns Do Not Disturb on and puts it back after each test, but a run killed partway skips that: the
+# phone's own setting (zen_mode 0 off, 1 priority, 2 total silence, 3 alarms) is put back here on any exit too.
+hdm_device
+zen=$(adb shell settings get global zen_mode 2>/dev/null | tr -d '\r')
+case "$zen" in 1) dnd=priority ;; 2) dnd=none ;; 3) dnd=alarms ;; *) dnd=off ;; esac
+trap 'adb shell cmd notification set_dnd "$dnd" >/dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT TERM HUP
 for mode in light dark; do
     cls="com.herbertcisneros.herbsdownloadmanager.${SHOTS_CLASS:-ShotsTest}"
     # Several tests: each named with its class (a,b becomes CLASS#a,CLASS#b).

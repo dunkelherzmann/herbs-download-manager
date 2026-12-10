@@ -75,12 +75,13 @@ class ShotsTest : Base() {
 
     /**
      * Do Not Disturb on while the pictures are taken: on Herbert's Pixel a messaging app's notification, with a person's
-     * name, came over two pictures (bugs.md 2026-12-10). Not for the shade's pictures, which show the app's notifications.
+     * name, came over two pictures (bugs.md 2026-12-10). Off for the shade's pictures, which show the app's notifications:
+     * a run killed partway could have left it on (shots.sh puts it back on exit too).
      */
     @org.junit.Before fun quiet() {
-        if (mode == null || test.methodName == "shade") return
+        if (mode == null) return
         zen = read("settings get global zen_mode").trim()
-        dnd(true)
+        dnd(test.methodName != "shade")
     }
 
     /** Do Not Disturb on (nothing may interrupt) or off; read to the end, or the command may not run. */
@@ -92,8 +93,11 @@ class ShotsTest : Base() {
 
     @org.junit.After fun lightAgain() {
         // As it was before the test (zen_mode 1 priority only, 2 total silence, 3 alarms only).
-        zen?.let { read("cmd notification set_dnd ${mapOf("1" to "priority", "2" to "none", "3" to "alarms")[it] ?: "off"}") }
-        if (mode != null) shell("cmd uimode night no")
+        try {
+            zen?.let { read("cmd notification set_dnd ${mapOf("1" to "priority", "2" to "none", "3" to "alarms")[it] ?: "off"}") }
+        } finally {
+            if (mode != null) shell("cmd uimode night no")
+        }
         val name = inDownload ?: return
         val download = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
         for (n in listOf(name, "$name.partial")) File(download, n).delete()
