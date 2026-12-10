@@ -14,15 +14,10 @@ android/*/build/
 android/*/.gradle/
 android/*/.kotlin/
 android/*/local.properties
-# The Android mockups' PNGs are rendered from their SVGs (sh design/android/render.sh): only the SVGs are kept.
-# The pictures without an SVG are screenshots of the built app and stay.
+# The Android mockups are in design/android/phone (its own .gitignore keeps only the SVGs). list-thumbnails.png is a
+# screenshot of an early build, kept for the README.
 design/android/*.png
-!design/android/delete-for-good.png
-!design/android/found-files.png
-!design/android/full-screen.png
 !design/android/list-thumbnails.png
-!design/android/menu-full-screen.png
-!design/android/row-menu.png
 # Pictures Herbert sends as inspiration hold other people's pages: never in git.
 design/android/inspiration/
 # The desktop mockups' PNGs are rendered from their SVGs (sh design/desktop/render.sh).
