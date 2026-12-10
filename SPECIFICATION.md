@@ -1583,7 +1583,8 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
     all-users install); a portable `.exe` is swapped for the new one;
   - the portable Linux binary: the new program from the archive is swapped in.
   A new portable program is tried (`--self-check`) before the swap; the old copy is set aside and put back if the
-  swap fails, and the next start removes what was set aside.
+  swap fails, and the next start removes what was set aside. On Windows a file held for a moment (a virus scan of
+  the new copy) is tried again for up to 10 s before the swap counts as failed.
 - **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy
   in a folder the user can't write: the checked file goes to Downloads and "Herb's DM 0.2.40 was downloaded and
   checked" says what to do ("Open it from Downloads to install it over this copy.", "Move the checked 0.2.40 from
