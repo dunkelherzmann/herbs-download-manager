@@ -143,6 +143,10 @@ fn a_crash_signal_sent_from_outside_leaves_a_report_and_ends_the_app() {
     let dir = scratch("kill");
     let text = crash("kill", &dir);
     assert!(text.contains("crashed: SIGSEGV"), "{text}");
+    // Linux fills a sent signal's address with the sender's pid and uid: the report says it was sent instead (the
+    // Mac can't tell a sent signal from a fault, so it keeps the address).
+    #[cfg(target_os = "linux")]
+    assert!(text.contains("sent by another process") && !text.contains("at address"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
