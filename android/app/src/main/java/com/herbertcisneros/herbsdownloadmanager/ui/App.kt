@@ -66,6 +66,8 @@ data class NewRequest(
     val from: String? = null,
     /** From an incognito page: its cookies are used for this download, never kept. */
     val incognito: Boolean = false,
+    /** Handed over by another app's Open with (Part III §5.1): a page opens in a new tab rather than as a download. */
+    val openPage: Boolean = false,
 ) {
     /** What the page that started this download asks the link's server with, while the link is still the page's. */
     fun pageFor(link: String): com.herbertcisneros.herbsdownloadmanager.core.PageRequest? =

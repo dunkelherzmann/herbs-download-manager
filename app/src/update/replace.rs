@@ -5,6 +5,7 @@
 //! the checked file in Downloads and say what to do.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::io::Read as _;
 use std::process::Command;
 
@@ -282,6 +283,31 @@ fn bundle_id(app: &Path) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// How long a move waits out a file held by something else (a virus scan of the file just downloaded).
+const HELD_FOR: Duration = Duration::from_secs(10);
+
+/// Runs `step` again every 100 ms while it fails with an error `held` calls a hold-up, for up to `wait`.
+fn retry_while<T>(held: impl Fn(&std::io::Error) -> bool, wait: Duration, mut step: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let until = std::time::Instant::now() + wait;
+    loop {
+        match step() {
+            Err(e) if held(&e) && std::time::Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
+            done => return done,
+        }
+    }
+}
+
+/// Windows refuses to move a file another process has open: a sharing violation (32) or, from some virus scanners,
+/// access denied (5). Both pass once the scan lets go (GitHub's Windows runner, #361).
+fn held(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32) | Some(5))
+}
+
+/// `std::fs::rename`, waiting out a file held for a moment.
+fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> std::io::Result<()> {
+    retry_while(held, HELD_FOR, || std::fs::rename(&from, &to))
+}
+
 /// Puts the new copy in place of this one. A failed swap puts the old one back.
 pub fn swap(ready: &Ready) -> Result<(), String> {
     let error = |e: std::io::Error| fill(t::UNCHANGED, &[("error", &e.to_string())]);
@@ -289,9 +315,9 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
         Ready::App { new, old } => {
             let aside = new.parent().unwrap_or(Path::new(".")).join("old.app");
             let _ = std::fs::remove_dir_all(&aside);
-            std::fs::rename(old, &aside).map_err(error)?;
-            if let Err(e) = std::fs::rename(new, old) {
-                let _ = std::fs::rename(&aside, old);
+            rename(old, &aside).map_err(error)?;
+            if let Err(e) = rename(new, old) {
+                let _ = rename(&aside, old);
                 return Err(error(e));
             }
             // The old copy goes to the Trash, so it can still be put back by hand; with no Trash it stays beside the
@@ -300,7 +326,7 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
                 let stem = old.file_stem().unwrap_or_default().to_string_lossy().to_string();
                 let kept = old.with_file_name(format!("{stem} (old).app"));
                 if !kept.exists() {
-                    let _ = std::fs::rename(&aside, &kept);
+                    let _ = rename(&aside, &kept);
                 }
             }
             Ok(())
@@ -311,14 +337,14 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
                 let aside = aside_of(place);
                 let _ = std::fs::remove_file(&aside);
                 let had = place.exists();
-                let moved = (if had { std::fs::rename(place, &aside) } else { Ok(()) }).and_then(|()| std::fs::rename(new, place));
+                let moved = (if had { rename(place, &aside) } else { Ok(()) }).and_then(|()| rename(new, place));
                 if let Err(e) = moved {
                     if had && !place.exists() {
-                        let _ = std::fs::rename(&aside, place);
+                        let _ = rename(&aside, place);
                     }
                     for put in done {
                         let _ = std::fs::remove_file(put);
-                        let _ = std::fs::rename(aside_of(put), put);
+                        let _ = rename(aside_of(put), put);
                     }
                     return Err(error(e));
                 }
@@ -595,6 +621,23 @@ const LONG_NAME_MOST: u64 = 64 * 1024;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_move_held_up_for_a_moment_is_tried_again_and_a_lasting_error_is_not() {
+        let held = || std::io::Error::other("held");
+        let mut tries = 0;
+        let moved = retry_while(|_| true, Duration::from_secs(5), || {
+            tries += 1;
+            if tries < 3 { Err(held()) } else { Ok(()) }
+        });
+        assert!(moved.is_ok() && tries == 3, "{tries} tries");
+        let mut tries = 0;
+        assert!(retry_while(|_| false, Duration::from_secs(5), || { tries += 1; Err::<(), _>(held()) }).is_err());
+        assert_eq!(tries, 1, "an error that isn't a hold-up fails at once");
+        let started = std::time::Instant::now();
+        assert!(retry_while(|_| true, Duration::from_millis(300), || Err::<(), _>(held())).is_err());
+        assert!(started.elapsed() < Duration::from_secs(2), "it gives up after its time");
+    }
 
     #[cfg(windows)]
     #[test]

@@ -1,0 +1,31 @@
+- [x] **Torrents: a download's own speed limit never reached a torrent** (*found in testing* 2026-12-10, #369's pictures). A Debian netinst ran at 66 MB/s under a 2 MB/s limit: librqbit takes a torrent's limit only when it is added, so a running torrent is now added again with the new limit (its pieces on disk are checked again).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] **Torrents: a paused torrent whose limit changed never started again on Resume** (*found in testing* 2026-12-10, #369's pictures). Changing the limit adds it anew, paused, and its pieces are checked; a Resume during that check did nothing in librqbit, so it stayed at "Connecting" with no peers. Resume now waits for the check to end.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **Android torrents: zero and small figures read "0 bytes/s" where torrent apps write "0 B/s"** (*found in review* 2026-12-10, #369's Designer round 3; low). The Peers tab repeats "↑ 0 bytes/s" on every row and Files shows "0 bytes / 500 KB"; the core's size wording spells out bytes everywhere, so a change there touches every platform.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android torrents: the screen's bar is plain progress, not the mockup's piece map** (*found in review* 2026-12-10, #369's Designer round 3; low). design/android/mdm-features torrent-files and torrent-options draw the pieces that are in, like the list's parts bar; the core would have to give the torrent's piece map.
+  - [ ] Android
+- [x] **Torrents: a Pause in the instant a re-added torrent's check ends can be undone** (*found in review* 2026-12-10, #369's Reviewer; GitHub's macOS runner hit it, Pause failing with "already paused"). Resume during the check leaves a task that starts the torrent once the check ends; librqbit's pause on a torrent already Paused sets no flag, so a Pause landing between the check's end and that task's start (microseconds) is lost and it runs while its row says Paused (`Engine::resume`, `core/src/torrent/mod.rs`). Now a hold flag of our own on `Torrent`, set by Pause and read by that task, keeps it paused.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **Torrents: a torrent paused during its check keeps a task polling every 100 ms until it is resumed or removed** (*found in review* 2026-12-10, #369's Reviewer; low). Harmless (it ends on Remove, and a second one's unpause fails quietly), but it should end on Pause.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android torrents: the Info tab's rows with a copy button stand further apart** (*found in review* 2026-12-10, #369's Designer round 5; low). The 40 dp Copy info hash button makes an 18 dp gap where the other rows have 12 dp, and Stop sharing has the same wider gap above it.
+  - [ ] Android
+- [ ] **Android torrents: pictures of the error and edge states** (*found in review* 2026-12-10, #369's Designer round 5; low). ShotsTest has none of Files after unticking the last file ("use Remove instead"), the sheet with Save to in red for a torrent already there, the sheet with no file ticked, or a long-press tooltip (Copy info hash), light and dark, at 1.3 too.
+  - [ ] Android

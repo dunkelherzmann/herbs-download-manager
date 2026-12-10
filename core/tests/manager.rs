@@ -453,7 +453,9 @@ fn probing_a_link_gives_its_name_size_and_resume_support() {
 #[test]
 fn mirrors_are_added_and_removed_before_during_and_after() {
     let data = pattern(16 * MIB, 10);
-    let (_rt, a) = server(&data, Some(MIB as u64));
+    // The first link is slow enough (1 MiB/s over its 4 connections) that it can't finish the file before the mirror
+    // is checked and joins, however late a busy runner lets that happen (it did once on GitHub's Windows runner).
+    let (_rt, a) = server(&data, Some(MIB as u64 / 4));
     let (_rt2, b) = server(&data, Some(MIB as u64));
     let (_rt3, c) = server(&data, None);
     let dir = folder("mirrors");
@@ -464,7 +466,7 @@ fn mirrors_are_added_and_removed_before_during_and_after() {
     assert_eq!(m.add_mirrors(id, &[b.url("/f.bin"), a.url("/f.bin")]), 1);
     let until = Instant::now() + Duration::from_secs(20);
     while b.stats("/f.bin").bytes < MIB as u64 {
-        assert!(Instant::now() < until);
+        assert!(Instant::now() < until, "the mirror sent {} bytes; the download is {:?}, its sources {:?}", b.stats("/f.bin").bytes, m.rows()[0].status, m.detail(id).map(|d| d.sources));
         std::thread::sleep(Duration::from_millis(20));
     }
     let d = m.detail(id).unwrap();
