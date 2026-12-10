@@ -542,7 +542,9 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   through a `blob:` address is matched against what the tab fetched, as §15 says (never a live stream when the video has a
   length), or taken from the page's own copy;
   with nothing to match the button
-  turns red with "Nothing to download yet: play it first." The button turns green with a ✓ for 2 seconds when the
+  turns red with "Nothing to download yet: play it first.", and a video that hasn't loaded its length on a page of
+  several streams, which nothing tells apart, with "This page has several videos: play this one first, so its length
+  shows which to save." The button turns green with a ✓ for 2 seconds when the
   app took it, red with "!" and the reason for 5 seconds when not. It sits in its own closed shadow root, so the
   page's styles can't change it. Embedded content works as the page itself does: frames from other sites, frames a
   page writes itself (`srcdoc`, an `about:blank` frame filled by the page, which keeps the button after

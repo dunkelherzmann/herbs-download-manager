@@ -9,5 +9,7 @@
   "extension.menu.kind.audio": "Sonido",
   "extension.menu.kind.file": "Archivo",
   "browser.takeover.listed": "{site} está en la lista de sitios que Herb's Download Manager no toma.",
-  "browser.takeover.notListed": "{site} no está en la lista de sitios que Herb's Download Manager toma."
+  "browser.takeover.notListed": "{site} no está en la lista de sitios que Herb's Download Manager toma.",
+  "extension.menu.playFirst": "Aún no hay nada que descargar: reprodúcelo primero.",
+  "extension.menu.severalPlayFirst": "Esta página tiene varios videos: reproduce este primero, para que su duración diga cuál guardar."
 }
