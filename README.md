@@ -163,7 +163,7 @@ claude mcp add herbs-download-manager -- \
 
 ## On Android
 
-<table align="right"><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="design/android/list-thumbnails-dark.png"><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with Search at the top, All, Downloading, Paused and Finished chips, thumbnails of a song, a video and a picture, and a bottom row with New download, Start queue, Browser, Tabs and the main menu" width="220"></picture></td></tr></table>
+<table align="right"><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="design/android/readme-downloads-dark.png"><img src="design/android/readme-downloads.png" alt="Herb's Download Manager on an Android phone: the Downloads list with a Linux ISO downloading at 8 MB/s, a podcast episode paused at 34%, a backup archive waiting in the queue, and a song, a video and a photo finished with their thumbnails, above a bottom row with New download, Stop queue, Browser, Tabs and the main menu" width="220"></picture></td></tr></table>
 
 The Android app shares the desktop app's Rust core: the same engine, mirrors, queue, streams and browser extension.
 Its screens follow the best phone download managers and browsers, not the desktop window.
