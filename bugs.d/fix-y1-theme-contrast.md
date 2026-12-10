@@ -1,9 +1,9 @@
-- [ ] **A sidebar row's grey count is faint when the row is selected** (*found in review* 2026-12-10, #PR's Reviewer; low). The count (and an empty row's title) is drawn in the secondary grey on the selection's tint: about 3.3–3.4:1 in light and 3.3–4.4:1 in dark on every system, and 4.2–4.4:1 on a hovered row in light on the Mac and Windows, under the 4.5:1 small text needs (`sidebar_row`, `app/src/main_window.rs`). Drawing them in the label colour on a selected or hovered row would reach 8:1 or more.
+- [ ] **A sidebar row's grey count is faint when the row is selected** (*found in review* 2026-12-10, #372's Reviewer; low). The count (and an empty row's title) is drawn in the secondary grey on the selection's tint: about 3.3–3.4:1 in light and 3.3–4.4:1 in dark on every system, and 4.2–4.4:1 on a hovered row in light on the Mac and Windows, under the 4.5:1 small text needs (`sidebar_row`, `app/src/main_window.rs`). Drawing them in the label colour on a selected or hovered row would reach 8:1 or more.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **The Mac's dark red text is 4.2–4.4:1 on bars and alerts** (*found in review* 2026-12-10, #PR; low). The system red #ff4245 reaches 4.9:1 on the window's content but 4.41:1 on a bar and 4.18:1 on an alert's sheet, under 4.5:1 for small text (`theme.rs`, the Mac's dark palette). Linux and Windows dark reds reach 5.6:1 or more.
+- [ ] **The Mac's dark red text is 4.2–4.4:1 on bars and alerts** (*found in review* 2026-12-10, #372; low). The system red #ff4245 reaches 4.9:1 on the window's content but 4.41:1 on a bar and 4.18:1 on an alert's sheet, under 4.5:1 for small text (`theme.rs`, the Mac's dark palette). Linux and Windows dark reds reach 5.6:1 or more.
   - [ ] Mac
-- [ ] **Settings ▸ Browser: the empty File types line wraps on Linux and Windows** (*found by the Designer* 2026-12-10, #PR; low). "No file types yet: every type is taken over" leaves "over" alone on a second line there; the Mac keeps it on one. Main had it before #PR.
+- [ ] **Settings ▸ Browser: the empty File types line wraps on Linux and Windows** (*found by the Designer* 2026-12-10, #372; low). "No file types yet: every type is taken over" leaves "over" alone on a second line there; the Mac keeps it on one. Main had it before #372.
   - [ ] Linux
   - [ ] Windows
