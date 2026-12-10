@@ -8,8 +8,12 @@
   "extension.menu.kind.video": "Video",
   "extension.menu.kind.audio": "Sonido",
   "extension.menu.kind.file": "Archivo",
-  "browser.takeover.listed": "{site} está en la lista de sitios que Herb's Download Manager no toma.",
-  "browser.takeover.notListed": "{site} no está en la lista de sitios que Herb's Download Manager toma.",
+  "browser.takeover.listed": "{site} está en la lista de Herb's DM",
+  "browser.takeover.notListed": "{site} no está en la lista de Herb's DM",
+  "browser.takeover.type": "Los archivos .{type} no se toman",
+  "browser.takeover.browser": "Herb's DM no toma las descargas de {browser}",
+  "browser.whichBrowser": "Di qué navegador: Chrome, Edge, Brave, Vivaldi o Firefox.",
+  "browser.fileGone": "{name} ya no está donde se guardó.",
   "extension.menu.playFirst": "Aún no hay nada que descargar: reprodúcelo primero.",
   "extension.menu.severalPlayFirst": "Esta página tiene varios videos: reproduce este primero, para que su duración diga cuál guardar."
 }

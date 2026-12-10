@@ -143,6 +143,8 @@ fn main() -> eframe::Result {
     // A launch handed over (a second copy, `hdm show`) brings the window back, asked before the window exists too: it
     // is shown at its first frame.
     hd_core::control::on_show(|files, activation| hdm_app::drops::hand_and_show(files.into_iter().map(std::path::PathBuf::from).collect(), activation));
+    // The browser extension's Downloads: Open, Show in Finder and a click on a download (§13.2).
+    hd_core::control::on_window_ask(hdm_app::drops::window_ask);
     if !files.is_empty() {
         hdm_app::drops::hand_and_show(files, None);
     }

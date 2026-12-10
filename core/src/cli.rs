@@ -335,7 +335,7 @@ fn tool_request(name: &str, a: &Value) -> Result<Request, String> {
 
 /// The browser extension's side (§13): native messaging, one message at a time, each a 32-bit length in the
 /// computer's byte order followed by that many bytes of JSON. `preview` is answered here (no app needed); only `add`,
-/// `scan`, `ping` and `open` (which opens the app) are passed on to the app, which
+/// `scan`, `ping`, `open` (which opens the app), `feed`, `words`, `list`, `control` and `browser` are passed on to the app, which
 /// answers as for the command line ({ok, error, message}). Ends when the browser closes the pipe.
 pub fn native(input: &mut impl Read, output: &mut impl Write, dir: &Path) -> i32 {
     /// Browsers send at most 4 GB; a scan carries the page's text, every frame of it.
@@ -401,6 +401,17 @@ pub fn native(input: &mut impl Read, output: &mut impl Write, dir: &Path) -> i32
             Ok(r) if r.command == "feed" => {
                 let request = Request { command: "feed".into(), feed: r.feed, track: r.track, init: r.init, data: r.data, end: r.end, failed: r.failed, ..Default::default() };
                 control::send(dir, &request).unwrap_or_else(Answer::failed)
+            }
+            // The extension's Downloads (§13.2): the app's list, read only, and its buttons, as the app's own.
+            Ok(r) if r.command == "list" => {
+                control::send(dir, &Request { command: "list".into(), filter: Some("recent".into()), ..Default::default() }).unwrap_or_else(Answer::failed)
+            }
+            Ok(r) if r.command == "control" => {
+                control::send(dir, &Request { command: "control".into(), action: r.action, ids: r.ids, ..Default::default() }).unwrap_or_else(Answer::failed)
+            }
+            // The extension's Take over downloads switch (§13.1, S23): set, or read when its list opens.
+            Ok(r) if r.command == "browser" => {
+                control::send(dir, &Request { command: "browser".into(), browser: r.browser, on: r.on, ..Default::default() }).unwrap_or_else(Answer::failed)
             }
             Ok(r) => Answer { error: Some(format!("The browser can't ask for “{}”.", r.command)), ..Default::default() },
         };

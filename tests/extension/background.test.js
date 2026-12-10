@@ -1289,3 +1289,60 @@ test("the right-click menu's words come from the app in its language, English wh
   assert.equal(english.menus.get("hdm-link").title, "Download Now with Herb's Download Manager");
   assert.equal(english.menus.get("hdm-link-queue").title, "Add to Queue in Herb's Download Manager");
 });
+
+// Settings ▸ Browser's rules (§13.1): the app decides by browser, site and file type, so each takeover names its
+// browser and MIME type; a download a rule leaves says so on the button.
+test("a taken-over download names its browser and MIME type, and one a rule leaves says why on the button", async () => {
+  const edge = load({ userAgent: "Mozilla/5.0 (Macintosh) Chrome/131.0 Safari/537.36 Edg/131.0",
+    native: () => ({ ok: false, error: ".pdf files aren't taken over" }) });
+  edge.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+  await Promise.all(edge.chrome.downloads.onCreated.fire({ id: 1, url: "https://a.com/r.pdf", mime: "application/pdf", state: "in_progress" }));
+  assert.equal(edge.sent[0].browser, "Edge");
+  assert.equal(edge.sent[0].mime, "application/pdf");
+  assert.equal(edge.titles.at(-1), "Left to the browser: .pdf files aren't taken over");
+  for (const [agent, name] of [["Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0", "Firefox"],
+    ["Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36 Vivaldi/7.0", "Vivaldi"], ["Mozilla/5.0 (Macintosh) Chrome/131.0 Safari/537.36", "Chrome"]]) {
+    const b = load({ userAgent: agent });
+    b.chrome.downloads.search = async ({ id }) => [{ id, state: "in_progress" }];
+    await Promise.all(b.chrome.downloads.onCreated.fire({ id: 1, url: "https://a.com/f.zip", state: "in_progress" }));
+    assert.equal(b.sent[0].browser, name, agent);
+    assert.equal("mime" in b.sent[0], false, "no MIME type when the browser gives none");
+  }
+});
+
+// The switch and the app's From browsers box are one setting (§13.1): the switch tells the app, and the app's wins
+// when the list opens.
+test("Take over downloads is told to the app, and the app's own value wins when the list opens", async () => {
+  let appOn = true;
+  const b = load({ tabs: [PAGE], userAgent: "Mozilla/5.0 Chrome/131.0",
+    native: (m) => (m.command === "browser" ? { ok: true, on: m.on === undefined ? appOn : (appOn = m.on) } : { ok: true }) });
+  await b.ask({ type: "set-on", on: false, tabId: 1 });
+  assert.deepEqual(plain(b.kept.at(-1)), { command: "browser", browser: "Chrome", on: false });
+  appOn = true;
+  assert.equal((await b.ask({ type: "state", tabId: 1 })).on, false, "without sync, what's kept here");
+  assert.equal((await b.ask({ type: "state", tabId: 1, sync: true })).on, true, "the app's box ticked again wins");
+  assert.deepEqual(plain(b.kept.at(-1)), { command: "browser", browser: "Chrome" }, "asked without a value");
+  const closed = load({ tabs: [PAGE], native: () => { throw new Error("no host"); } });
+  assert.equal((await closed.ask({ type: "set-on", on: false, tabId: 1 })).on, false, "the switch works with the app closed");
+});
+
+// The list's Downloads (§13.2): the app's list and buttons through hdm; the button counts running downloads in blue.
+test("the list's Downloads asks the app, its buttons send control, and the button counts the running ones in blue", async () => {
+  const downloads = [{ id: 4, name: "a.iso", state: "downloading" }, { id: 5, name: "b.zip", state: "waiting" }, { id: 6, name: "c.pdf", state: "finished" }];
+  const b = load({ tabs: [PAGE], native: (m) => (m.command === "list" ? { ok: true, downloads, queue: true } : { ok: true }) });
+  const answer = await b.ask({ type: "downloads" });
+  assert.deepEqual(plain(b.kept[0]), { command: "list", filter: "recent" });
+  assert.equal(answer.downloads.length, 3);
+  assert.deepEqual(plain(b.badges.at(-1)), { tabId: 1, text: "1" }, "one running");
+  assert.equal(b.colors.at(-1).color, "#007aff", "in the app's blue");
+  await b.ask({ type: "control", action: "pause", id: 4 });
+  assert.deepEqual(plain(b.kept.find((m) => m.command === "control")), { command: "control", action: "pause", ids: [4] });
+  await b.ask({ type: "control", action: "stop-all" });
+  assert.deepEqual(plain(b.kept.filter((m) => m.command === "control").at(-1)), { command: "control", action: "stop-all" });
+  downloads[0].state = "paused";
+  await b.ask({ type: "downloads" });
+  assert.deepEqual(plain(b.badges.at(-1)), { tabId: 1, text: "" }, "none running: the tab's own count again");
+  assert.deepEqual(b.colors.at(-1).color, [95, 99, 104, 255], "in the browser's own colour");
+  const closed = load({ tabs: [PAGE], native: () => { throw new Error("no host"); } });
+  assert.equal((await closed.ask({ type: "downloads" })).ok, false, "the app closed: the list says so");
+});

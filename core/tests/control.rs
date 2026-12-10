@@ -233,6 +233,20 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
         _ => panic!("the browser's cookies weren't kept for the site"),
     }
     assert!(!dir.join("sign-ins.json").exists(), "nor written to disk");
+    // The extension's Downloads and its Take over downloads switch (§13.1, §13.2) pass too, the list read only.
+    let id = m.rows()[0].id;
+    let answers = talk(&[
+        json!({"command": "list", "filter": "all", "search": "x"}),
+        json!({"command": "control", "action": "pause", "ids": [id]}),
+        json!({"command": "control", "action": "start-queue"}),
+        json!({"command": "browser", "browser": "Vivaldi", "on": false}),
+    ]);
+    assert_eq!(answers[0]["downloads"].as_array().map(Vec::len), Some(1), "always the recent list: {}", answers[0]);
+    assert_eq!(answers[0]["queue"], false, "the queue is stopped: {}", answers[0]);
+    assert_eq!((answers[1]["ok"].clone(), answers[2]["ok"].clone()), (json!(true), json!(true)), "{answers:?}");
+    assert!(m.queue_running());
+    assert_eq!(answers[3]["on"], false, "{}", answers[3]);
+    assert!(!m.settings().takeover.browser_on("Vivaldi"));
     assert!(m.quit(Duration::from_secs(5)));
 }
 

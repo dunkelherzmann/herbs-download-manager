@@ -39,6 +39,10 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
   // What the tab's content script answered: `tabMessage(tabId, message)`, each message kept in `toTabs`.
   const toTabs = [];
   const sent = [];
+  const kept = [];
+  const badges = [];
+  const colors = [];
+  const titles = [];
   // Each setUiOptions call's `enabled`: whether the browser's own downloads panel shows.
   const ui = [];
   const fetches = [];
@@ -46,7 +50,8 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
   const menus = new Map();
   const tabMap = new Map(tabs.map((t) => [t.id, t]));
   const chrome = {
-    action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {}, setPopup: async () => {}, setTitle: async () => {} },
+    action: { setBadgeText: async (b) => { badges.push(b); }, setBadgeBackgroundColor: async (c) => { colors.push(c); }, getBadgeBackgroundColor: async () => [95, 99, 104, 255],
+      setPopup: async () => {}, setTitle: async ({ title }) => { titles.push(title); } },
     contextMenus: {
       create: (item) => menus.set(item.id, item),
       remove: (id, done) => {
@@ -74,8 +79,10 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
       onStartup: event(),
       onMessage: event(),
       openOptionsPage: async () => {},
+      // The Downloads list's and the switch's own talk with the app (`list`, `control`, `browser`) goes in `kept`, so
+      // `sent` holds what's handed over.
       sendNativeMessage: async (host, message) => {
-        sent.push(message);
+        (["list", "control", "browser"].includes(message.command) ? kept : sent).push(message);
         return native(message);
       },
     },
@@ -130,7 +137,7 @@ function load({ tabs = [], fetch: answer = () => ({ status: 404, body: "" }), na
     await get("noting");
   };
   const items = async (tabId = 1) => (await chrome.storage.session.get({ [`media-${tabId}`]: [] }))[`media-${tabId}`];
-  return { chrome, context, get, ask, respond, items, sent, fetches, rules, menus, ui, toTabs };
+  return { chrome, context, get, ask, respond, items, sent, kept, badges, colors, titles, fetches, rules, menus, ui, toTabs };
 }
 
 // Response headers as the browser gives them.
