@@ -36,6 +36,7 @@ import androidx.test.uiautomator.Until
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import org.mozilla.geckoview.TranslationsController.RuntimeTranslation as RT
 
 /**
  * Pictures of the real screens for the design check, run only by android/scripts/shots.sh (argument shots=light or
@@ -1437,7 +1438,25 @@ class ShotsTest : Base() {
         shot("translate-done")
         rule.onNode(hasText("Show original") and hasClickAction()).performClick()
         // Clear browsing data… once there is something to clear (Designer on H21): the cache's size after Wikipedia's
-        // pages, and German, just kept, with its size; then at 1.3 times the text.
+        // pages, and German kept, with its size; then at 1.3 times the text. A translation's own download leaves Gecko
+        // reporting no model downloaded (bugs.d/AF2-android-shots.md), so German is kept through Gecko's model manager.
+        fun models(): String {
+            var states: String? = null
+            rule.runOnUiThread {
+                RT.listModelDownloadStates().accept({ l -> states = l.orEmpty().filter { it.isDownloaded }.joinToString { m -> "${m.language?.code}:${m.size}" } },
+                                                    { e -> states = "error $e" })
+            }
+            runCatching { waitUntil(15) { states != null } }
+            return states ?: "no answer"
+        }
+        android.util.Log.i("HDMSHOTS", "models downloaded after translating: [${models()}]")
+        var kept: String? = null
+        rule.runOnUiThread {
+            RT.manageLanguageModel(RT.ModelManagementOptions.Builder().languageToManage("de").operation(RT.DOWNLOAD)
+                .operationLevel(RT.LANGUAGE).build()).accept({ kept = "ok" }, { e -> kept = "error $e" })
+        }
+        waitUntil(240) { kept != null }
+        android.util.Log.i("HDMSHOTS", "German kept: $kept; models downloaded now: [${models()}]")
         fun clearData(name: String) {
             menu()
             rule.onNodeWithText("Settings").performClick()
