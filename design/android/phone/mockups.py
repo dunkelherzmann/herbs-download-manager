@@ -1756,7 +1756,6 @@ def about(c):
              (f"core {VERSION}", 12, "faint", False), None,
              ("A download manager · Many connections ·", 13, "text", False), ("Mirrors · Streams", 13, "text", False),
              None, ("By dunkelherzmann", 13, "dim", False), None,
-             ("Android version: a local build, not published.", 12, "dim", False),
              ("The app's home (the desktop version):", 12, "dim", False),
              ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False), None,
              # The "as is" notice's short form (enhancements.md), then Licence: the full notice and LICENSE.

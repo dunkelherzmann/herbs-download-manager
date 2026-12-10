@@ -627,10 +627,9 @@ link says so. The Sharesheet ends at its last row.
 A dialog near the top, over the list, ending at its OK button:
 - the app's icon (the adaptive icon, as the phone masks it)
 - "Herb's Download Manager"
-- "Version 0.1.N" is a placeholder. A real build takes its version from `scripts/version.sh` at build time (the full string for versionName and the core's compiled-in constant, the number for versionCode); the "core" line reads hd-core's own constant, so the two can disagree and show it. "A local build, not published" is a build-time fact too: it goes once the Android version is published.
+- "Version 0.2.N": the build's version from `scripts/version.sh` at build time (the full string for versionName and the core's compiled-in constant, the number for versionCode), then "core 0.2.N", small and faint, which reads hd-core's own constant, so the two can disagree and show it.
 - "A download manager · Many connections · Mirrors · Streams"
 - "By dunkelherzmann"
-- "Android version: a local build, not published."
 - "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The repository is the app's public home, and the Android version lives in it (`android/`) but isn't published, with no page of its own, so About doesn't pretend it has one.
 - The "as is" notice's short form, small and dim (approved by Herbert, 2026-12-03): "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse."
 - The link **Licence**, which shows Licence in About's place: the full notice in the app's language, then "The MIT licence" and the repository's `LICENSE` word for word in English (in the app, so it reads offline; its 80-column lines joined so the phone wraps them), scrolling; its OK (or Back) goes back to About.
