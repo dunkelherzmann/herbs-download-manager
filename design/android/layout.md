@@ -140,8 +140,8 @@ Top to bottom:
 7. **The button row** [101]: **+ New Download** [8] · **Start / Stop Queue** (▶ or ■) · Browser · the tab button · ☰ (`phone/downloads-bar.png`).
 8. Android's gesture bar.
 
-Empty list [12] (`main-empty.png`, a first start: Downloads is the only tab, so the tab button reads 1 and ‹ is
-dimmed): the + sign, "No downloads yet", and "Tap + to add a link, Browse to find files on a page, or share a link from another app".
+Empty list [12] (`main-empty.png`, a first start: Downloads is the only tab, so the tab button reads 1, and the queue
+is stopped, so its slot shows ▶): the + sign, "No downloads yet", and "Tap + to add a link, the globe to find files on a page, or share a link from another app".
 A filter with nothing in it says "Nothing here" with the filter's name.
 
 ### VPN note (`vpn.png`, `vpn-dark.png`) [46]
