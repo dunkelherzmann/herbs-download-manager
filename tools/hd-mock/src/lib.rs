@@ -546,9 +546,13 @@ fn readme_files(server: &MockServer) {
         ("debian-13.2.0-amd64-netinst.iso", &b""[..], 754 * MIB, Some(2 * MIB)),
         ("tech-talk-episode-142.mp3", &b""[..], 56 * MIB, Some(MIB)),
         ("project-backup-2026-12.zip", &b""[..], 412 * MIB, None),
-        ("fractal-zoom.mp4", &include_bytes!("../readme/video.mp4")[..], 48 * MIB, None),
+        ("sunset-timelapse.mp4", &include_bytes!("../readme/video.mp4")[..], 48 * MIB, None),
         ("IMG_20261207_181233.jpg", &include_bytes!("../readme/photo.jpg")[..], 3_565_158, None),
         ("lofi-beats-vol-3.mp3", &include_bytes!("../readme/song.mp3")[..], 9_017_753, None),
+        ("IMG_20261206_102947.jpg", &include_bytes!("../readme/photo2.jpg")[..], 2_948_310, None),
+        ("NewPipe_v0.27.6.apk", &b""[..], 11_744_051, None),
+        ("quarterly-report-q3.pdf", &b""[..], 1_874_329, None),
+        ("meeting-notes.docx", &b""[..], 48_217, None),
     ] {
         server.put(&format!("/readme/{name}"), file(media, size, rate));
     }
@@ -832,7 +836,7 @@ mod tests {
     #[tokio::test]
     async fn the_readme_files_have_their_sizes() {
         let servers = feature_servers(None).await.unwrap();
-        let (_, head, body) = get(&servers[0], "/readme/fractal-zoom.mp4", &[("Range", "bytes=0-11")]).await;
+        let (_, head, body) = get(&servers[0], "/readme/sunset-timelapse.mp4", &[("Range", "bytes=0-11")]).await;
         assert!(head.contains(&format!("/{}", 48u64 << 20)), "{head}");
         assert_eq!(&body[4..8], b"ftyp");
         let (_, head, _) = get(&servers[0], "/readme/debian-13.2.0-amd64-netinst.iso", &[("Range", "bytes=0-0")]).await;
