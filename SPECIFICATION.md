@@ -1606,7 +1606,7 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   its Select all row, Restore, Delete Forever and Empty Trash; the core's `Manager::set_trash_dir`; Undo), and Delete
   erases them from the phone for good. Android's own trash isn't used.
 - **Downloads go on in the background** in a foreground service with its progress notification, holding a partial
-  wake lock and a Wi-Fi lock from the first running download to the last. Quit Herb's DM (☰) stops the service, asking
+  wake lock and a Wi-Fi lock from the first running download to the last. Exit (☰) stops the service, asking
   first while downloads run.
 - **Failed: name** with the reason, beside Finished: name, in one group with a summary; a tap opens the download.
   With notifications off ("Don't allow" at the first add, or Android's settings) a note says so with Turn on, and
