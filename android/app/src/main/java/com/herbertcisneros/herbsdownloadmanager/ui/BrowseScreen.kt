@@ -188,8 +188,14 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             // Drawn as a TextureView, inside the window: as a SurfaceView, a page loaded while the keyboard was up kept
             // the part the keyboard had covered black after it went down, through reloads and repaints (the
             // drop-down's picture, prompts.png); only a view drawn in the window was painted whole.
+            // Important for autofill: made here it has no view id, so Android counted it unimportant and left the
+            // page's sign-in fields and web domain out of what the phone's password manager (Bitwarden, Google's…) is
+            // given; it got a bare field and could neither match the site nor fill it (bugs.d/P1-android-password-managers.md).
             AndroidView(
-                factory = { c -> GeckoView(c).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this) } },
+                factory = { c -> GeckoView(c).apply {
+                    importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES
+                    setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW); setSession(page.session); pullToReload(this, page); keepPlaceOnScreen(this)
+                } },
                 update = { view ->
                     if (view.session !== page.session) { view.releaseSession(); view.setSession(page.session); tellPlaceOnScreen(view) }
                 },
