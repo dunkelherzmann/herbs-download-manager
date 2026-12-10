@@ -601,6 +601,9 @@ struct SpeedUp {
     added: bool,
     /// The last period, once done adding, was a quarter slower than it held to.
     low: bool,
+    /// The most connections receiving at one tick this period. A connection between two ranges is out for a tick,
+    /// so the count at the period's last tick alone could stop the adding on a line that still gains.
+    most: usize,
 }
 
 /// Auto speed-up starts with this many connections (§8).
@@ -1205,7 +1208,7 @@ impl Job {
             allowed: AtomicUsize::new(allowed),
             using: AtomicUsize::new(held),
             taken: AtomicU64::new(0),
-            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, before: 0, added: false, low: false }),
+            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, before: 0, added: false, low: false, most: 0 }),
             extra: Mutex::new(Vec::new()),
             client: client.clone(),
             tuning,
@@ -1280,10 +1283,10 @@ impl Job {
         self.changed.notify_waiters();
     }
 
-    /// Auto speed-up (§8), each tick, with how many connections were receiving: every
+    /// Auto speed-up (§8), each tick, with how many connections are receiving now: every
     /// `speed_up_every`, adds one while the last one added made it at least a tenth faster; one that didn't is closed
     /// and adding stops, until the speed stays a quarter lower for two periods. Never past the ceiling, and none added while one in use
-    /// receives nothing (a server turning more away, or no ranges left for them).
+    /// received nothing all period (a server turning more away, or no ranges left for them).
     fn speed_up(self: &Arc<Self>, receiving: usize) {
         let Some(every) = self.tuning.speed_up_every else { return };
         let mut s = self.speed_up.lock().unwrap();
@@ -1295,16 +1298,18 @@ impl Job {
         // Nothing coming in (connecting, or waiting on a server): nothing to measure.
         let now = tokio::time::Instant::now();
         if receiving == 0 {
-            (s.since, s.got) = (now, 0);
+            (s.since, s.got, s.most) = (now, 0, 0);
             return;
         }
         s.got += got;
+        s.most = s.most.max(receiving);
         let took = now.duration_since(s.since);
         if took < every {
             return;
         }
         // Bytes a second over the time it really took: a tick that runs late under load would read as faster.
         let got = (std::mem::take(&mut s.got) as f64 / took.as_secs_f64()) as u64;
+        let receiving = std::mem::take(&mut s.most);
         s.since = now;
         if !std::mem::replace(&mut s.warm, true) {
             return;
@@ -3818,6 +3823,22 @@ mod tests {
             job.tick();
         }
         assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_still_adds_when_a_connection_is_between_ranges_as_the_period_ends() {
+        // All four receive through the period; at its last tick one has just finished a range and not yet joined the
+        // next. That is a moment, not a connection that receives nothing.
+        let (_folder, job) = speed_job("between", 32, 3);
+        for tick in 0..3 {
+            job.taken.fetch_add(400_000, Ordering::SeqCst);
+            let receiving = if tick == 2 { 3 } else { 4 };
+            job.conns.iter().enumerate().for_each(|(id, c)| c.source.store(if id < receiving { 0 } else { usize::MAX }, Ordering::SeqCst));
+            tokio::time::sleep(job.tuning.tick).await;
+            job.tick();
+        }
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
         drop(job);
     }
 
