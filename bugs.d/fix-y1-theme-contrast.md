@@ -4,3 +4,6 @@
   - [ ] Windows
 - [ ] **The Mac's dark red text is 4.2–4.4:1 on bars and alerts** (*found in review* 2026-12-10, #PR; low). The system red #ff4245 reaches 4.9:1 on the window's content but 4.41:1 on a bar and 4.18:1 on an alert's sheet, under 4.5:1 for small text (`theme.rs`, the Mac's dark palette). Linux and Windows dark reds reach 5.6:1 or more.
   - [ ] Mac
+- [ ] **Settings ▸ Browser: the empty File types line wraps on Linux and Windows** (*found by the Designer* 2026-12-10, #PR; low). "No file types yet: every type is taken over" leaves "over" alone on a second line there; the Mac keeps it on one. Main had it before #PR.
+  - [ ] Linux
+  - [ ] Windows
