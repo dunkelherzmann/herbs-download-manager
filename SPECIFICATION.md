@@ -344,10 +344,11 @@ the file, that mirror becomes its link.
 - **Auto speed-up**: it opens up to 4 and adds one at a time while each added connection raises its speed by at
   least 10% over 5 seconds (the speed it really gets, after the speed limits; the first 5 seconds only warm up). When
   one doesn't, it closes that one and stops adding. It tries again if the speed stays a quarter lower for two of
-  those periods in a row. It adds none while a connection in use receives nothing (a server turning more away) or
+  those periods in a row. It adds none while a connection in use received nothing all period (a server turning more away) or
   when what is left would come in within two periods. Connections per download (S2, or the download's own number),
   S3 and each server's own limit (§7.4) are the ceiling. Setting the number by hand (Control's connections, the
-  Connections tab's + and −) stops auto speed-up for that run of the download.
+  Connections tab's + and −) stops auto speed-up for that run of the download. While it holds a download below the
+  ceiling, the list and the download's window count the connections in use as its number, and + and − start from it.
 - **Takeover**: a connection that receives nothing for 20 s is closed, its range goes back to the pool, and the
   connection reconnects (to the same or another source).
 - **Writing**: data goes to `<name>.hdpart` next to the destination, written in place at its offset, and the file
