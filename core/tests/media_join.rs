@@ -523,6 +523,22 @@ fn a_whole_he_aac_file_chosen_as_mp3_keeps_its_sound_in_mp4() {
 }
 
 #[test]
+fn sound_alone_is_named_for_what_was_written() {
+    use hd_core::media::join::named_for;
+    let dest = Path::new("/x/Song.aac");
+    assert_eq!(named_for(dest, &Written::Aac), Path::new("/x/Song.aac"));
+    assert_eq!(named_for(dest, &Written::Mp3), Path::new("/x/Song.mp3"));
+    assert_eq!(named_for(dest, &Written::Mp4), Path::new("/x/Song.m4a"), "AAC ADTS can't hold stays MP4");
+    assert_eq!(named_for(Path::new("/x/Clip.mp4"), &Written::Mp4), Path::new("/x/Clip.mp4"));
+    assert_eq!(hd_core::media::sound_only_name("Rain.mp4"), "Rain.aac");
+    assert_eq!(hd_core::media::sound_only_name("Rain.M4A"), "Rain.aac");
+    assert_eq!(hd_core::media::sound_only_name("Rain.ts"), "Rain.aac");
+    assert_eq!(hd_core::media::sound_only_name("Rain"), "Rain.aac");
+    assert_eq!(hd_core::media::sound_only_name("Tune.mp3"), "Tune.mp3", "an .mp3 name stays");
+    assert_eq!(hd_core::media::sound_only_name("Show.mkv"), "Show.mkv");
+}
+
+#[test]
 fn sound_kept_in_mp4_for_an_mp3() {
     // What an MP3 is made from: the AAC sound in MP4, as ffmpeg's `-vn -c copy` into an .m4a.
     let dir = scratch("sound-in-mp4");

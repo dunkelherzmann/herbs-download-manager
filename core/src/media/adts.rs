@@ -140,6 +140,13 @@ mod tests {
     }
 
     #[test]
+    fn a_long_frames_length_spans_three_bytes() {
+        // 3000 bytes and the header: 3007 = 0b1_0111_0111_111, its top bits in the fourth byte, its last three in the sixth.
+        let h = Header::from_config(&[0x12, 0x10]).unwrap();
+        assert_eq!(h.bytes(3000).unwrap(), [0xFF, 0xF1, 0x50, 0x81, 0x77, 0xFF, 0xFC]);
+    }
+
+    #[test]
     fn he_aac_is_written_as_its_core_aac() {
         // Object type 5 (SBR) at 24 kHz, stereo; the extension at 48 kHz; the core object type 2 (LC).
         let h = Header::from_config(&[0x2B, 0x11, 0x88, 0x00]).unwrap();
@@ -169,6 +176,6 @@ mod tests {
         assert_eq!(Header::from_config(&[0x16, 0x90]), None, "rate index 13 has no rate");
         assert_eq!(Header::from_config(&[]), None);
         let h = Header::from_config(&[0x12, 0x10]).unwrap();
-        assert!(h.bytes(MOST - 7).is_some() && h.bytes(MOST - 6).is_none(), "a frame past 13 bits of length");
+        assert!(h.bytes(8184).is_some() && h.bytes(8185).is_none(), "a frame past 8191 bytes, its length's 13 bits");
     }
 }
