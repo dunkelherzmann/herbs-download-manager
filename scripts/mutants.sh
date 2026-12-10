@@ -37,7 +37,8 @@ LINUX_MACHINE="${HDM_LINUX_HOST:-linux}"
 WINDOWS_MACHINE="${HDM_WINDOWS_HOST:-windows}"
 
 # Free space a worker needs for a chunk, on the disk of its folders: one chunk's build of hd-core's tests took 4.3 GB
-# on Linux, whose /tmp is a 12 GB tmpfs (2026-12-06).
+# on Linux (2026-12-06). Linux's lane works in ~/.cache, on disk: its /tmp is a 12 GB tmpfs with per-user quotas, and
+# every chunk's build there stopped with "Disk quota exceeded" (2026-12-10).
 LANE_NEED_GB=6
 
 # NAME VALUE LEAST: stops unless VALUE is a whole number, LEAST or more (no leading zero: the shell reads it as octal).
@@ -419,8 +420,14 @@ remote_lane() {
         # The skill junctions a Windows worktree may get come off first, each as a link only (as in scripts/check.sh).
         clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & (if exist $base.diff del /q $base.diff) & git worktree prune"
     else
-        base="/tmp/$name" sep=/
-        setup="cd ~/Projects/herbs-download-manager && git fetch -q origin $branch; rm -rf $base $base.out $base.tmp; git worktree prune; git worktree add -q --detach $base $commit && mkdir -p $base.out $base.tmp && python3 $base/scripts/worker-disk.py --machine $m $(disk /tmp) && git worktree prune && PATH=\$HOME/.cargo/bin:\$PATH cargo mutants --version"
+        # Its absolute home, as for Windows' %TEMP%: mc-exec's --put and --get don't expand ~.
+        home="$(mc-exec "$m" 'echo $HOME' 2>/dev/null | tr -d '\r' | tail -1)"
+        case $home in
+            /?*) ;;
+            *) say "left the run: it didn't answer (its home folder)"; return ;;
+        esac
+        base="$home/.cache/$name" sep=/
+        setup="mkdir -p $home/.cache && cd ~/Projects/herbs-download-manager && git fetch -q origin $branch; rm -rf $base $base.out $base.tmp; git worktree prune; git worktree add -q --detach $base $commit && mkdir -p $base.out $base.tmp && python3 $base/scripts/worker-disk.py --machine $m $(disk "$home/.cache") && git worktree prune && PATH=\$HOME/.cargo/bin:\$PATH cargo mutants --version"
         clean="cd ~/Projects/herbs-download-manager && git worktree remove --force $base; rm -rf $base $base.out $base.tmp $base.diff; git worktree prune"
     fi
     # Each chunk first checks the checkout is still there: on Windows one emptied under its lane between two chunks
@@ -473,7 +480,8 @@ remote_lane() {
         if [ "$kind" = windows ]; then
             rtpl="${gone}cd /d $base && set TMP=$base.tmp&& set TEMP=$base.tmp&& set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
         else
-            rtpl="${gone}cd $base && TMPDIR=$base.tmp PATH=\$HOME/.cargo/bin:\$PATH MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; tar -cf $rout.tar -C $rout . && exit \$c"
+            # Its copies of the tree go after each chunk, a failed one's too: the disk is shared with everything else.
+            rtpl="${gone}cd $base && TMPDIR=$base.tmp PATH=\$HOME/.cargo/bin:\$PATH CARGO_PROFILE_DEV_DEBUG=line-tables-only MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; rm -rf $base.tmp; mkdir -p $base.tmp; tar -cf $rout.tar -C $rout . && exit \$c"
         fi
         rm -f "$kfile"
         MUTANTS_OWNER=$$ python3 "$SLOT" run "$m" --who "mutants.sh $branch $m" -- \
@@ -578,6 +586,11 @@ if [ -n "$lanes" ]; then
         tally="$tally, $machine $n"
     done
     echo "mutants: chunks:${tally#,}"
+    # A worker's left log says why it left; the worktree holding it goes once its PR merges, so a copy is kept.
+    if ls "$OUT"/*-left.log >/dev/null 2>&1; then
+        keep="${MUTANTS_KEEP:-$HOME/Library/Logs/hdm-mutants}/$(printf '%s' "${branch:-run}" | tr / -)-$(date +%Y%m%d-%H%M%S)"
+        mkdir -p "$keep" && cp "$OUT"/*-left.log "$OUT/run.log" "$keep/" && echo "mutants: the workers' left logs are kept in $keep"
+    fi
 fi
 
 [ -s "$OUT/memory.log" ] && echo "mutants: $(grep -c . "$OUT/memory.log") process(es) killed above ${MUTANTS_MEM_GB:-4} GB; see $OUT/memory.log"
