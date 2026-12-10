@@ -290,7 +290,7 @@ internal fun Page.installFeatures() {
             val now = translation ?: return
             when {
                 state?.error != null -> translation = now.copy(state = Translation.State.Failed, error = state.error)
-                state?.requestedTranslationPair != null && state.isEngineReady == true -> translation = now.copy(ready = true).settled()
+                state?.requestedTranslationPair != null && state.isEngineReady == true -> settle(now.copy(ready = true))
             }
         }
     }
@@ -301,7 +301,7 @@ fun Page.translate(from: String, to: String, downloadMb: Long = 0) {
     translation = Translation(from, to, Translation.State.Working, downloadMb = downloadMb)
     val options = TranslationsController.SessionTranslation.TranslationOptions.Builder().downloadModel(true).build()
     val pair = TranslationsController.SessionTranslation.TranslationPair(from, to)
-    session.sessionTranslation?.translate(pair, options)?.accept({ translation = translation?.copy(asked = true)?.settled() },
+    session.sessionTranslation?.translate(pair, options)?.accept({ translation?.let { settle(it.copy(asked = true)) } },
         { e -> translation = translation?.copy(state = Translation.State.Failed, error = e?.message) })
         ?: run { translation = translation?.copy(state = Translation.State.Failed, error = t("page.cantTranslate")) }
 }
@@ -309,6 +309,27 @@ fun Page.translate(from: String, to: String, downloadMb: Long = 0) {
 /** Done once translate() has answered and the engine is ready, in either order (ShotsTest's translate-downloading
  *  picture caught "Translated" 0.1 s after the tap when the answer alone counted). */
 private fun Translation.settled() = if (state == Translation.State.Working && asked && ready) copy(state = Translation.State.Done) else this
+
+/** The translation moves on to [next]; once done, its languages are kept. */
+private fun Page.settle(next: Translation) {
+    val done = next.settled()
+    if (done.state == Translation.State.Done && translation?.state != Translation.State.Done) keepLanguages(done.from, done.to)
+    translation = done
+}
+
+/**
+ * Marks a translation's languages kept, so Delete Browsing Data lists them with their size and its Translation
+ * languages frees them [95]. A translation's own download leaves Gecko's model manager listing no language as
+ * downloaded (bugs.md, AF2's pictures); asked to keep one whose files are on the phone, it answers in about a second.
+ * English is the pivot every language is translated through, not a language of its own.
+ */
+private fun keepLanguages(vararg codes: String) = codes.filter { it != "en" }.distinct().forEach { code ->
+    TranslationsController.RuntimeTranslation.manageLanguageModel(
+        TranslationsController.RuntimeTranslation.ModelManagementOptions.Builder().languageToManage(code)
+            .operation(TranslationsController.RuntimeTranslation.DOWNLOAD)
+            .operationLevel(TranslationsController.RuntimeTranslation.LANGUAGE).build()
+    ).accept({}, { e -> android.util.Log.w("HDMBROWSE", "Gecko didn't keep the translation language $code", e) })
+}
 
 /** Show Original [71]. */
 fun Page.showOriginal() {
