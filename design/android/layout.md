@@ -9,8 +9,9 @@ desktop. "spec §N" below is that topic's number, the same in every part of the 
 A rough mockup: arrangement and proportions only. The greys stand in for the final colours, which follow the
 phone's light or dark setting in the colours of Android's own Files app (taken from a real phone when it's built).
 The glyphs stand in for Material Symbols, one colour. Numbers in brackets are rows of `references.md`. Sizes are in the Sizes section below.
-`sh design/android/render.sh` draws the SVGs (`mockups.py`) and renders the PNGs. Every picture comes in light
-(`NAME.png`) and dark (`NAME-dark.png`; the Downloads tab is `main-light.png` and `main-dark.png`).
+The pictures named here are in `phone/`, the current mockups: `sh design/android/phone/render.sh` draws the SVGs
+(`phone/mockups.py`) and renders the PNGs. Every picture comes in light (`NAME.png`) and dark (`NAME-dark.png`; the
+Downloads home is `main-light.png` and `main-dark.png`). `phone/layout.md` has the screens' grammar and sizes.
 
 ## Herbert's decisions for the Android version (2026-12-02)
 
@@ -31,7 +32,7 @@ The glyphs stand in for Material Symbols, one colour. Numbers in brackets are ro
    wallpaper colours: "match the files app"). A fixed light and dark scheme taken from those pictures
    (`ShotsTest` saves `files-app-light.png` and `files-app-dark.png`).
 
-## Every full screen is a tab, in Edge for Android's look (2026-12-03) [97–105]
+## Two homes and pushed screens, in Edge for Android's look (2026-12-03; redrawn 2026-12-06) [97–105]
 
 Herbert, 2026-12-03: "rebase HDM's for Android's UI based on Edge for Android, toolbar on the bottom, icons same size
 as edge uses" (the whole app, he chose), then "the download manager side of the app and the browser side of the app,
@@ -39,40 +40,38 @@ and any other full screen section of the app should be treated like tabs are tre
 sizes "use facebooks top bar as reference … they're too big for the screen size", "☰ from the app is huge compared
 to facebook's top buttons".
 
-- **Tabs** [97]: each web page, Settings, Trash, History, Favorites, each download's own screen and Add Links are
-  tabs. Downloads (the list) is not one: it is the app's home, the middle slot of every tab's button row. Every tab
-  has the same bottom bar with the tab button and its count; Tabs (the tab button) lists the tabs, each with its
-  kind's icon (`tabs.png`). Sheets and questions (New Download, ☰, Delete, Quit, About,
-  Found on this page) open over the tab in sight and are not tabs. About stays a dialog: it is one OK, not a screen.
-- **Downloads is always there and can't be closed** [98]: it has no row in Tabs, Close All leaves it, and closing
-  the last tab shows it. It is the app's home: the notification, the queue and Back lead there, and an app that
-  runs downloads in the background needs its list to exist while they run. With nothing else open the tab button
-  reads 1.
-- **One tab per kind** [99] for Settings, Trash, History and Favorites: ☰ ▸ Settings (or Trash, History, Favorites)
-  switches to that tab if it's open, or opens it just after the tab in sight. Web pages, downloads' own screens (one
-  per download: tapping the same download again switches to its tab) and Add Links (one per share or paste) can be
-  several. Site permissions is a page inside the Settings tab.
-- **Back** [100] (‹ in the row, or Android's Back) goes back inside the tab first (a page's history, Settings ▸
-  Site permissions back to Settings). At a tab's first screen it closes that tab and shows the tab that opened it, if that tab
-  is still open (Firefox's and Chrome's rule for a tab a page opens [60], now for every tab a command opened); a tab
-  nothing opened (New Tab, a restored tab) shows Downloads and stays open. On Downloads, ‹ shows the tab you came from
-  and is dimmed when there is none; Android's Back there leaves the app as before (the downloads go on).
-- **The bottom bar on every tab** [101], from the foot up: Android's gesture bar; **the button row**, five slots
+Since the redraw of 2026-12-06 (his words: mobile designs "should use what makes the most sense and is the most
+efficient", `phone/README.md`), only web pages are tabs; the rest is pushed (`phone/layout.md`, The grammar):
+
+- **Two homes** [97]: **Downloads** and **a web page**, each with the bottom row. Tabs (the tab button) lists web
+  pages only (`tabs.png`). Settings, Trash, History, Favorites, a download's screen, Add Links, Language and Site
+  permissions are **pushed screens**: a 52 dp top app bar with ← and the title, their commands at the foot as icons
+  over words, and no bottom row. One already open comes back to the top instead of opening twice. Sheets and
+  questions (New Download, ☰, Delete, Quit, About, Found on this page) open over the screen in sight. About stays a
+  dialog: it is one OK, not a screen.
+- **Downloads is always there and can't be closed** [98]: it is no tab and has no row in Tabs; Close All leaves it,
+  and closing the last page shows it. It is the app's home: the notification, the queue and Back lead there, and an
+  app that runs downloads in the background needs its list to exist while they run. With no page open the tab button
+  reads 0.
+- **Back** [100] (‹ on a page, ← on a pushed screen, or Android's Back): on a page it goes back a page, then closes a
+  tab another tab opened and shows that one (Firefox's and Chrome's rule [60]), else shows Downloads with the tab
+  left open. On a pushed screen it returns to the screen under it (Settings ▸ Site permissions back to Settings). On
+  Downloads, Android's Back leaves the app as before (the downloads go on).
+- **The bottom bar on both homes** [101], from the foot up: Android's gesture bar; **the button row**, five slots
   sharing the full width (72 dp each on a 360 dp phone, the drawn icon centred in each), icons only:
-  **‹ Back · › Forward · the middle slot · the tab button with the count · ☰**. ☰ ends the row on every tab, with no
-  frame, the same size as the other icons. › is dimmed with nothing to go forward to (always, on tabs that aren't web
-  pages, unless ‹ was just used). The middle slot is **Downloads** on every tab but Downloads itself. Downloads' own
+  **‹ Back · › Forward · the middle slot · the tab button with the count · ☰**. ☰ ends the row on both, with no
+  frame, the same size as the other icons. › is dimmed with nothing to go forward to. A page's middle slot is
+  **Downloads**. Downloads' own
   row is **+ New Download · Start or Stop Queue · Browser · the tab button · ☰** (Herbert, 2026-12-10: "the same size
   as the ones from the browser tab … consistent and easy to find without much memorization"; `phone/downloads-bar.png`):
   every slot plain, + without a pill, the globe in the middle slot where a page has Downloads. Start / Stop Queue shows
   what a tap does: a solid ▶ while the queue is stopped (still enabled with nothing waiting) and a solid ■ while it runs.
   In selection mode the row gives way to the selection commands. On the Tabs
   page the tab button shows pressed.
-- **Over the row, each tab's own things** [104], in thumb reach: a web page's address field [63]; Downloads has nothing
-  there (🔍 Search is in its title row [32], the browser a slot of the row); History's **Clear History…**
-  alone (its 🔍 Search History is in its top app bar, as Downloads'); a row of labelled commands (icon over word) for selection mode, a download's tab and
-  Trash; Add Links' summary with Cancel, Add to Queue and Download; Tabs' Close All and + New Tab. Settings,
-  Favorites and Site permissions have nothing there, only the row.
+- **Over the row, each home's own things** [104], in thumb reach: a web page's address field [63]; Downloads has
+  nothing there (🔍 Search is in its top app bar [32], the browser a slot of the row). A pushed screen ends in its own
+  commands instead (History's **Clear History…**, a download's commands, Trash's, Add Links' Cancel, Add to Queue and
+  Download); Settings, Favorites and Site permissions have none. Tabs has Close All and + New Tab as circles.
 - **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
   tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
   "Trash" over "3 files · 4.1 GB"). Downloads' holds 🔍 Search at its right end (🔍 turns it into the
@@ -80,8 +79,8 @@ to facebook's top buttons".
   no top bar (Edge).
 - **Incognito** [59]: only web pages can be incognito. Incognito tabs are their own section of Tabs; the tab button
   counts them while one is in sight, in the violet tint. Leave ends all of them.
-- **After a restart** [107]: every normal tab reopens in its order, with the one that was in sight in front (a page
-  loads when first shown); a download's tab whose download was deleted doesn't come back. Incognito tabs never do.
+- **After a restart** [107]: every normal page reopens in its order (`tabs.json`), with the one that was in sight in
+  front (a page loads when first shown). Incognito pages and pushed screens never do.
 
 ## Sizes (dp; for the build) [101]
 
@@ -101,7 +100,7 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 | Mode strip (Incognito, Reader View, translating) | 36 dp tall; its buttons 26 dp tall, 13 sp bold |
 | Downloads' status line | the title row's second line (12.5 sp); 🔍 at the title row's right end, 14 dp from the edge |
 | Labelled buttons over the bars (Browse, Clear History…, Found on this page) | 40 dp tall in the field row (Browse, Clear History…; more at large text); Found on this page 36 dp floating (folded: a 40 dp circle, 22 dp icon, count badge); text 13.5–14 sp bold |
-| Row of labelled commands (selection, a download's tab, Trash) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, a name of several words on more lines where one has no room; when a word has no room in its share, the commands take a second line (six go three and three) |
+| Row of labelled commands (selection, a download's screen, Trash) | 58 dp, more at large text: a 20 dp icon over an 11.5 sp word, always at the phone's text size, a name of several words on more lines where one has no room; when a word has no room in its share, the commands take a second line (six go three and three) |
 | Title row | 52 dp, more at large text; 20 sp bold, or 17 sp bold over 12.5 sp |
 | ☰ sheet | handle 32 × 4 dp, 12 dp from the top; grid tiles 44 × 36 dp (12 dp corners) with a 20 dp icon over an 11 sp name, 72 dp a grid row; text rows 40 dp, 15 sp |
 | Notes (Undo) | 44–48 dp, 8 dp over the bars; Found on this page goes up above a note, never under it |
@@ -124,24 +123,24 @@ Top to bottom:
 4. **Download list** [5]: one row per download, newest first, as on the desktop.
    - Each row holds the file-type icon, the name, a slim bar of segments while unfinished, and one line of secondary text.
    - Pause / Resume / Retry sits at the right end [6].
-   - Tap a finished download to open it, or an unfinished one for its own tab. Long press selects the download
+   - Tap a finished download to open it, or an unfinished one for its own screen. Long press selects the download
      and then opens its menu (2026-12-03, Herbert: "tap and hold until pop up menu appears offering to open file, share
      file, share link" and "tap-and-hold should select the file first then show the menu so that if no option from the
      menu is chosen the file is still selected"; `row-menu.png`): **Open File** and **Share File** (dimmed until the
-     file is there), **Share Link** (the download's address, at any time), then **Move to Trash** and **Delete…**, for
-     that download alone. Closed with nothing chosen, the download stays selected [7], ready for Select All.
+     file is there), **Share Link** (the download's address, at any time), then **Remove…**, **Move to Trash…** and **Delete…**,
+     for that download alone. Closed with nothing chosen, the download stays selected [7], ready for Select All.
    - **Thumbnails** (2026-12-03, Settings ▸ Files ▸ Show Thumbnails, on): a finished picture, video or song with a
      cover shows a 40 dp picture with rounded corners in place of its icon (`list-thumbnails.png`); the others keep
      their icon, centred in the same 40 dp so the names line up.
    - The list ends just above the bars (`main-end.png`, left): nothing floats over it any more, so the extra room of [35] is gone.
-5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every tab ("Added as a
+5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every screen ("Added as a
    mirror of “file.zip”", "2 removed" with Undo, "4 tabs closed" with Undo).
 6. (Search downloads and Browse are no longer here: Search is a 🔍 in the title row, Browser a slot of the row;
    `phone/layout.md`.)
 7. **The button row** [101]: **+ New Download** [8] · **Start / Stop Queue** (▶ or ■) · Browser · the tab button · ☰ (`phone/downloads-bar.png`).
 8. Android's gesture bar.
 
-Empty list [12] (`main-empty.png`, a first start: Downloads is the only tab, so the tab button reads 1, and the queue
+Empty list [12] (`main-empty.png`, a first start: no page is open, so the tab button reads 0, and the queue
 is stopped, so its slot shows ▶): the + sign, "No downloads yet", and "Tap + to add a link, the globe to find files on a page, or share a link from another app".
 A filter with nothing in it says "Nothing here" with the filter's name.
 
@@ -183,10 +182,10 @@ VPN settings) · **✕** at the right, on that second line.
 
 ## ☰ Main Menu (`main-menu.png`, `browser-menu.png`) [2, 66, 105]
 
-☰ is the last slot of the button row on every tab, and opens **one sheet everywhere**, Edge's menu sheet [66]: a
+☰ is the last slot of the button row on both homes, and opens **one sheet everywhere**, Edge's menu sheet [66]: a
 handle, a grid of labelled icons, then the app's menu as text rows, ending at its last item.
 
-- **The grid's first row, on every tab:** New Tab · New Incognito Tab · Favorites · History.
+- **The grid's first row, everywhere:** New Tab · New Incognito Tab · Favorites · History.
 - **On a web page's tab, three more rows** (`browser-menu.png`): Add to Favorites (Remove from Favorites on a saved page)
   · Find in Page · Share · Desktop Site — Reader View · Translate · Save as PDF · Print — Full Screen. On a blank tab they're all
   dimmed (nothing to act on); Reader View is also dimmed on a page with no article.
@@ -278,15 +277,18 @@ came from and closes it [100]; leaving it never stops the download. ☰ ▸ Task
 
 Both are dialogs near the top that end at their last line, over a dimmed screen.
 
-- **Trash and Delete are two commands** (2026-12-03, Herbert: "Trash sends the file to the bin, while delete deletes it
-  permanently; apply to the entire app"), side by side in selection mode, a download's tab, ☰ ▸ Tasks and the long-press
-  menu:
-  - **Trash** (Move to Trash) asks nothing: the entries and their files go to ☰ ▸ Trash, and the status line says
-    **"2 moved to the Trash"** with **Undo**; later, ☰ ▸ Trash ▸ Restore puts them back.
-  - **Delete** asks, "Delete 2 downloads?" (`delete-for-good.png`): ● **Delete the files for good** (the default: "They
-    can't be brought back. Move to Trash keeps them instead") or ○ **Remove only the entries** ("The files stay in
-    Download"; "2 removed" with Undo). Delete · **Cancel** (filled, the default: it can't be undone). Deleted for good,
-    nothing goes to the Trash and the status line says **"2 deleted"**, with no Undo.
+- **Remove, Trash and Delete are three commands** (2026-12-03, Herbert: "Trash sends the file to the bin, while delete
+  deletes it permanently; apply to the entire app"; Remove beside them since 2026-12-08), side by side in selection
+  mode, a download's screen, ☰ ▸ Tasks and the long-press menu, mildest first. Each asks first:
+  - **Trash** asks, "Move 2 downloads to the trash?" ("Their files go to the trash (☰ ▸ Trash), where you can restore
+    them."): **Cancel** · Move to trash. The entries and their files go to ☰ ▸ Trash, and the note says **"2 moved to
+    the trash"** with **Undo**; later, ☰ ▸ Trash ▸ Restore puts them back.
+  - **Delete** asks, "Delete 2 downloads permanently?" ("Their files are erased from the phone. This can't be
+    undone."; `delete.png`): **Cancel** (filled, the default, on the left) · Delete. Nothing goes to the Trash and
+    the note says **"2 deleted"**, with no Undo.
+  - **Remove** (since 2026-12-08, a third command beside them) asks, "Remove 2 downloads from the list?" ("Their files
+    stay in Download."): **Cancel** · Remove; "2 removed from the list" with Undo. The old Delete question with two
+    choices is gone (`phone/layout.md`, Remove, Trash and Delete).
 - **Quit Herb's DM** while downloads run: "Downloads are running." / "Pause them and quit? They go on the next time you open Herb's DM." with Quit and **Cancel** (filled, the default; spec §10).
 
 ## Notifications (`notification.png`) [27, 28, 39]
@@ -329,7 +331,7 @@ Words typed in the address field search with Google: Android tells apps no defau
 
 - **How it's reached** [41]: the globe (**Browser**) in Downloads' button row, ☰ ▸ File ▸ Browse, Tabs, and ☰ ▸ New Tab. The empty list names it too. Browse shows the page tab last in sight, or opens a new tab with the address field focused.
 - **The bars are at the bottom, as in Edge for Android** [62] (Herbert, 2026-12-03; `browser.png`). From the foot up:
-  - **The button row** [62, 101]: the same five slots as on every tab, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads tab; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
+  - **The button row** [62, 101]: five slots, as on Downloads, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads tab; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
   - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. It looks like the search fields: the screen's colour with a thin outline, light and dark (browser.svg); an incognito tab's field takes the tint's own colour with no outline (incognito.svg); while editing it is the darkest, outlined blue (new-tab.svg). Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
   - **A strip** [65] over the field, only when the tab is in a mode: Incognito (with Leave), Reader View (with Aa and Close), translating or translated (with Cancel or Show Original).
   - **Found on this page (N)** [64], a filled button floating over the page's foot at the right, just above the bars; outlined and dimmed with (0). A note with Undo never covers it: the button rides up above the note while it shows (`browser-menu.png`, `long-press.png`, `incognito.png`).
@@ -434,8 +436,8 @@ list and its own ad-blocker count.
 **One mode at a time** (Herbert, 2026-12-06, "Approve as drawn"; `tabs-modes.png`, `tabs-modes-more.png`) [111–115]:
 Tabs shows your tabs or the incognito tabs, never both, with no switch at the top.
 
-- **The tab button** [54, 111]: a rounded square holding the number of open tabs (Downloads included), the fourth slot of
-  the button row on every tab, just left of ☰, where Edge puts it. Past 99 the square shows ∞. On an incognito tab, and
+- **The tab button** [54, 111]: a rounded square holding the number of open pages (Downloads is no tab, so with no
+  page open it reads 0), the fourth slot of the button row on both homes, just left of ☰, where Edge puts it. Past 99 the square shows ∞. On an incognito tab, and
   on Tabs showing the incognito tabs, it counts those, in the violet tint (0 with none open). **Tap:** opens Tabs in the
   mode of the tab in sight; again, back to that tab. **Long press**, from any tab: switches normal ↔ incognito both ways
   and shows Tabs in the new mode, with a haptic tick and the note "Incognito tabs · hold again to go back" or "Your
@@ -523,7 +525,7 @@ Copilot, sign-in, rewards and news feed are left out.
   With none: "0 of 0" in red, ▲ and ▼ dimmed (`find-reader.png`, right). ✕ or Back closes it and drops the marks.
 - **Desktop Site** [68]: the page reloads asking for the desktop version; the check stays on that tab only, and a new tab starts without it.
 - **Full Screen** (2026-12-03, Herbert: "a minimal or fullscreen mode on the browser mode to be able to access webpage
-  controls without having them obscured by HDM's own ui"; a tile on a row of its own after Print, `menu-full-screen.png`):
+  controls without having them obscured by HDM's own ui"; a tile on a row of its own after Print, `browser-menu.png`):
   the address row, the button row, Found on this page and Android's status and navigation bars go, and the page takes
   the whole screen (`full-screen.png`). A round see-through button (40 dp, ⤡) at the right edge, a little above the
   middle, brings them back and can be dragged up or down out of the page's way; Back does the same without leaving the
@@ -689,7 +691,7 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 
 The tooltips of the button row, ⟳ and the shield are drawn in `bar-tooltips.png`, Start Queue's and +'s in
 `main-end.png` (drawn before they moved to the row; `downloads-bar.png` shows the row now). The buttons with words (Browse, Clear History…, Delete All "Delete All: take every item off this list
-(they stay off until Reload or another page)", the selection row, a download's tab's row) carry the same tooltips
+(they stay off until Reload or another page)", the selection row, a download's screen's row) carry the same tooltips
 from spec §3 and §4.1, and their word is their label. Tabs' circles read their names (Close All, New Tab, Leave Incognito, New Incognito Tab), and their tooltips say what each does; the tab button reads "Tabs, 3 open" (or "Tabs, 2 incognito open") and has the action "Switch to incognito tabs" (or "Switch to your tabs").
 
 ## Ways back for actions that change data

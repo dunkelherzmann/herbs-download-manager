@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Rough mockups of the browser extension's helper on a computer (Part I §13): the button on a page's video or
-picture and the pop-up a click opens. Drawn with the Android mockups' pieces (design/android/mockups.py), since the
-pop-up is the same page drawing on both; a computer's button is 22 px. Light and dark (NAME.svg, NAME-dark.svg).
+picture and the pop-up a click opens. Drawn with the Android mockups' pieces (design/android/phone/mockups.py),
+since the pop-up is the same page drawing on both; a computer's button is 22 px. Light and dark (NAME.svg, NAME-dark.svg).
 Usage: python3 mockups.py OUTDIR
 """
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "phone"))
 import mockups as m  # noqa: E402
+
+m.Pic.badge = m.Pic.nb  # the orange numbers here are rows of design/android/references.md, not the phone's elements
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 WW, WH = 620, 560       # a browser window
 DESK = ["MP4 video", "MP3 sound"]  # Download as on a computer (content.js FORMAT_ROWS)
+m.FORMATS = DESK        # every pop-up drawn here is a computer's
 TOP = 74                # its tab strip and address bar
 
 
