@@ -885,7 +885,7 @@ test("adding a YouTube video makes a fed download of its size, then starts the p
   // As MP3: the page streams only the sound, of the sound's size, and the app makes it an MP3 (§15).
   await b.get("addItem")(tab, item, { start: true, mp3: true });
   const song = b.sent.filter((m) => m.command === "add")[1];
-  assert.deepEqual(plain([song.size, song.name, song.mp3, song.mkv]), [12e6, "A Talk.mp3", true, undefined]);
+  assert.deepEqual(plain([song.size, song.name, song.mp3, "mkv" in song]), [12e6, "A Talk.mp3", true, false]);
   assert.deepEqual(plain(b.toTabs.filter((m) => m.type === "yt-download").pop().options), { soundOnly: true });
 });
 
