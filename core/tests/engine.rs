@@ -93,7 +93,8 @@ async fn many_connections_split_the_file_and_put_it_together() {
     file.rate = Some(8 * MIB as u64); // slow enough that every connection gets a share
     server.put("/many.bin", file);
     let dir = folder("many");
-    let (outcome, progress) = run(request(server.url("/many.bin"), &dir, 32), fast()).await;
+    // The number given, as set by hand: auto speed-up would stop short of 32 on a server this fast.
+    let (outcome, progress) = run(request(server.url("/many.bin"), &dir, 32), Tuning { speed_up_every: None, ..fast() }).await;
     let path = finished(&outcome);
     assert_eq!(std::fs::read(&path).unwrap(), data);
     let peak = progress.peak.load(Ordering::SeqCst);
@@ -527,4 +528,71 @@ async fn downloads_of_one_file_starting_together_get_different_names() {
     for p in &paths {
         assert_eq!(std::fs::read(p).unwrap(), data);
     }
+}
+
+/// Ticks of 100 ms and auto speed-up measuring every `every`.
+fn speedy(every: Duration) -> Tuning {
+    Tuning { tick: Duration::from_millis(100), speed_up_every: Some(every), ..fast() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn auto_speed_up_adds_connections_while_each_makes_the_download_faster() {
+    // A server that sends each connection 512 KiB/s: every one added makes it faster, up to the six allowed. Six, not
+    // eight: the last one's gain is a fifth, not a seventh, against the tenth it needs. Real time: on a starved machine
+    // a 1 s period can take 3 s and bring a tenth of the bytes (8 copies beside 12 burners), which reads as no gain,
+    // so this asserts that it adds while it gains and never passes the ceiling. The paused-clock tests in
+    // transfer.rs prove the exact steps.
+    let server = MockServer::start().await.unwrap();
+    let data = pattern(16 * MIB, 50);
+    let mut file = MockFile::new(data.clone());
+    file.rate = Some(512 * 1024);
+    server.put("/grow.bin", file);
+    let dir = folder("speed-up-grows");
+    let (outcome, progress) = run(request(server.url("/grow.bin"), &dir, 6), speedy(Duration::from_secs(1))).await;
+    assert_eq!(std::fs::read(finished(&outcome)).unwrap(), data);
+    let peak = progress.peak.load(Ordering::SeqCst);
+    assert!((5..=6).contains(&peak), "added while each made it faster, never past six: {peak}");
+    assert_eq!(progress.allowed.load(Ordering::SeqCst), 6);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn auto_speed_up_keeps_four_when_a_fifth_makes_the_download_no_faster() {
+    // Each connection could take 2 MiB/s, but the line (a speed limit) gives 4 MiB/s in all. Periods of 4 s, near
+    // the app's 5: the quarter second a limit saves up while connections change ranges is under a tenth of one.
+    let server = MockServer::start().await.unwrap();
+    let data = pattern(64 * MIB, 51);
+    let mut file = MockFile::new(data.clone());
+    file.rate = Some(2 * MIB as u64);
+    server.put("/line.bin", file);
+    let dir = folder("speed-up-line");
+    let line = std::sync::Arc::new(hd_core::limit::Limiter::new(Some(4 * MIB as u64)));
+    let req = Request { limits: vec![line], ..request(server.url("/line.bin"), &dir, 16) };
+    let (outcome, progress) = run(req, speedy(Duration::from_secs(4))).await;
+    assert_eq!(std::fs::read(finished(&outcome)).unwrap(), data);
+    assert_eq!(progress.using.load(Ordering::SeqCst), 4);
+    assert_eq!(progress.speed_up.load(Ordering::SeqCst), transfer::SPEED_UP_DONE);
+    assert!(progress.peak.load(Ordering::SeqCst) <= 5, "one tried, then closed");
+    assert_eq!(progress.allowed.load(Ordering::SeqCst), 16, "the ceiling is still the one set");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_falls_silent_leaves_as_soon_as_it_is_handed_off() {
+    // The mirror sends each request 64 KiB and then nothing, without closing. Its connections are handed off once
+    // slow; they must leave then, not at the stall timeout (longer than the test), holding their ranges till then.
+    let data = pattern(8 * MIB, 52);
+    let fast_server = MockServer::start().await.unwrap();
+    let mut file = MockFile::new(data.clone());
+    file.rate = Some(4 * MIB as u64);
+    fast_server.put("/f.bin", file);
+    let silent_server = MockServer::start().await.unwrap();
+    let mut file = MockFile::new(data.clone());
+    file.stall_after = Some(64 * 1024);
+    silent_server.put("/f.bin", file);
+    let dir = folder("silent-handoff");
+    let tuning = Tuning { stall_timeout: PATIENCE, slow_after: Duration::from_secs(1), speed_up_every: None, ..speedy(Duration::from_secs(5)) };
+    let req = Request { mirrors: vec![silent_server.url("/f.bin")], ..request(fast_server.url("/f.bin"), &dir, 4) };
+    let started = Instant::now();
+    let (outcome, _) = run(req, tuning).await;
+    assert_eq!(std::fs::read(finished(&outcome)).unwrap(), data);
+    assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
 }

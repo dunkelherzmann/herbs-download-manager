@@ -288,6 +288,32 @@ fn connections_change_while_running_and_are_remembered() {
     assert_eq!(again.rows()[0].allowed_connections, 7);
 }
 
+/// While auto speed-up holds a download below its ceiling, the row's number is the one in use, so the app's − takes
+/// one away from what it uses and + adds one to it (− on 4 of a ceiling of 8 once made it 7).
+#[test]
+fn the_row_counts_the_connections_auto_speed_up_uses_so_minus_takes_one_away() {
+    let data = pattern(16 * MIB, 7);
+    let (_rt, s) = server(&data, Some(64 * 1024));
+    let dir = folder("auto-row");
+    let m = Manager::open(&dir).unwrap();
+    let id = m.add(NewDownload { connections: 8, ..new(s.url("/f.bin"), &dir, true) });
+    let until = Instant::now() + Duration::from_secs(20);
+    while m.rows()[0].active_connections < 4 {
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let row = m.rows().remove(0);
+    assert_eq!((row.allowed_connections, row.connections_text.as_str()), (4, "4 / 4"));
+    m.set_connections(id, row.allowed_connections - 1);
+    while m.rows()[0].active_connections != 3 {
+        assert!(Instant::now() < until, "{}", m.rows()[0].connections_text);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(m.rows()[0].allowed_connections, 3);
+    m.pause(&[id]);
+    wait(&m, id, |s| *s == Status::Paused);
+}
+
 #[test]
 fn quitting_pauses_and_the_next_launch_continues() {
     let data = pattern(8 * MIB, 7);

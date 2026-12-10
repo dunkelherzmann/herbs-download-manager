@@ -2074,6 +2074,11 @@ fn row(slot: &Slot) -> Row {
         if now > 0 {
             allowed = now;
         }
+        // While auto speed-up holds it below that ceiling, the number in use, so + and − start from it.
+        let using = p.using.load(Ordering::SeqCst) as u32;
+        if using > 0 {
+            allowed = allowed.min(using);
+        }
         if name.is_none() {
             name = p.name.lock().unwrap().clone();
         }

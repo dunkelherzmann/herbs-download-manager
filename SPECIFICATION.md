@@ -316,8 +316,11 @@ the file, that mirror becomes its link.
   fastest first; a connection handed off at the same time for another reason counts them where they are going, and
   a server whose 60 s wait is over is sent only the one more it tries. One that is no faster there tries one more; if
   it is no faster at that one either, or a speed limit changes, what the finished sources were getting is forgotten:
-  the line itself is slower. One that does well wherever it ends up starts that count over. A finished source that refuses or fails the connection sent to it is tried after the
-  others.
+  the line itself is slower. One that does well wherever it ends up starts that count over. A finished source that
+  refuses or fails the connection sent to it is tried after the others, but before a source marked Slow, which would
+  only hand it off again. A connection asked to leave (handed off, moved, or past the number in use) goes at
+  the next tick even while it receives nothing, so a server that fell silent doesn't keep its range, or the place it
+  holds, until the 20 s stall timeout.
 - The link counts no more than a mirror. At a fresh start every source is asked at once, so one that hangs or fails
   never holds up the others; the earliest in the list that answers with ranges and a size (within a moment of the
   first) is used. A server that sends no answer for 30 s counts as not answering, at the start and on every later
@@ -337,8 +340,18 @@ the file, that mirror becomes its link.
   between its pieces.
 
 - **Dynamic segmentation**: a download starts with one connection over the whole file. When the size is known and
-  ranges work, more connections open up to the limit; each new or freed connection takes the second half of the
-  largest remaining range and starts at its midpoint. No range is split below 256 KiB.
+  ranges work, more connections open; each new or freed connection takes the second half of the largest remaining
+  range and starts at its midpoint. No range is split below 256 KiB.
+- **Auto speed-up**: it opens up to 4 and adds one at a time while each added connection raises its speed by at least
+  10% over 5 seconds (the speed it really gets, after the speed limits; the first 5 seconds only warm up). When one
+  doesn't, it closes that one and stops adding. An added connection's 5 seconds start once it receives, so its
+  connecting isn't counted against it; one still not receiving after 5 seconds is judged as it is. It tries again if
+  the speed stays a quarter lower for two of those periods in a row. It adds none while a connection in use received
+  nothing all period (a server turning more away) or when what is left would come in within two periods. Connections
+  per download (S2, or the download's own number), S3 and each server's own limit (§7.4) are the ceiling. Setting the
+  number by hand (Control's connections, the Connections tab's + and −) stops auto speed-up for that run of the
+  download. While it holds a download below the ceiling, the list and the download's window count the connections in
+  use as its number, and + and − start from it.
 - **Takeover**: a connection that receives nothing for 20 s is closed, its range goes back to the pool, and the
   connection reconnects (to the same or another source).
 - **Writing**: data goes to `<name>.hdpart` next to the destination, written in place at its offset, and the file
