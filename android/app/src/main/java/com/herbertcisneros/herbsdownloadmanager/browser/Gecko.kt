@@ -80,6 +80,11 @@ object Gecko {
         // first Browse (BrowseTest). GeckoView reads them from a config file it is given, in release builds too.
         val prefs = StringBuilder("prefs:\n")
         for ((name, colour) in FIND_MARKS) prefs.append("  $name: \"$colour\"\n")
+        // Gecko's login code watches sign-ins only with this on: without it a page's sign-in never reached Android's
+        // autofill as a commit, so the phone's password manager (Bitwarden, Google's…) never offered to save it
+        // (bugs.d/P1-android-password-managers.md). Nothing is kept by the app: it has no login store
+        // (autocompleteStorageDelegate) and answers no login prompt (PageFeatures' PromptDelegate leaves onLoginSave out).
+        prefs.append("  signon.rememberSignons: true\n")
         // The test file's prefs join the app's; its other sections (env:, args:) are kept as they are.
         val rest = StringBuilder()
         val testConfig = java.io.File(appContext.filesDir, "geckoview-config.yaml")
