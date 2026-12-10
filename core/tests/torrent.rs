@@ -329,3 +329,129 @@ fn a_torrent_files_details_are_read_without_asking_anyone() {
     assert_eq!(details.files[1].path, ["Sub", "b.bin"]);
     assert!(Details::from_file(b"d8:announce3:abce").is_err());
 }
+
+// The download list (Part I §19): a torrent is a download like any other, run on the Manager's own engine.
+
+use hd_core::manager::{Manager, NewDownload, Row, Status};
+
+/// A list in `dir` whose engine listens on 127.0.0.1 only, with S5 and S25 as given.
+fn list(dir: &Path, speed_limit: Option<u64>, after: AfterFinish) -> Manager {
+    let m = Manager::open(&dir.join("data")).unwrap();
+    m.torrents_local_only();
+    let mut s = m.settings();
+    s.speed_limit = speed_limit;
+    s.torrents.after_finish = after;
+    m.set_settings(s);
+    m
+}
+
+fn add(m: &Manager, link: &str, folder: &Path) -> u64 {
+    m.add(NewDownload { url: link.into(), folder: folder.to_path_buf(), connections: 1, connections_per_server: 1, start: true, ..Default::default() })
+}
+
+fn row(m: &Manager, id: u64) -> Row {
+    m.rows().into_iter().find(|r| r.id == id).expect("its row")
+}
+
+fn wait_row(m: &Manager, id: u64, what: &str, done: impl Fn(&Row) -> bool) -> Row {
+    let start = std::time::Instant::now();
+    loop {
+        let r = row(m, id);
+        if done(&r) {
+            return r;
+        }
+        if start.elapsed() > Duration::from_secs(60) {
+            panic!("waited 60 s for {what}; last row {r:?}");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn a_magnet_link_in_the_list_finishes_pauses_and_shares() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let (seed, _shared, at) = rt.block_on(seeder("list"));
+    let dir = scratch("list");
+    let folder = dir.join("Downloads");
+    let m = list(&dir, Some(100_000), AfterFinish::ShareUntilStopped);
+    let id = add(&m, &format!("magnet:?xt=urn:btih:{HASH}&dn=TEST%20torrent&x.pe={at}"), &folder);
+    assert_eq!(row(&m, id).name, "TEST torrent");
+    let r = wait_row(&m, id, "some of it", |r| r.downloaded > 0);
+    assert_eq!((r.size, r.mirrors_text.as_str()), (Some(505_000), ""));
+    assert!(r.connections_text.contains("peers"), "{}", r.connections_text);
+    m.pause(&[id]);
+    let paused = wait_row(&m, id, "the pause", |r| r.status == Status::Paused);
+    let view = m.torrent(id).expect("its torrent view");
+    assert_eq!((view.hash.as_str(), view.pieces, view.files.len()), (HASH, 31, 3));
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(row(&m, id).downloaded <= paused.downloaded + 16_384, "it went on while paused");
+    let mut s = m.settings();
+    s.speed_limit = None;
+    m.set_settings(s);
+    m.resume(&[id]);
+    let done = wait_row(&m, id, "the finish", |r| r.status == Status::Finished);
+    assert_eq!((done.downloaded, done.path.clone()), (505_000, Some(folder.join("TEST torrent"))));
+    assert!(done.status_text.starts_with("Sharing"), "{}", done.status_text);
+    for (path, len, s) in FILES {
+        assert_file(&folder.join("TEST torrent"), path, len, s);
+    }
+    assert!(m.torrent(id).unwrap().sharing);
+    m.stop_sharing(id);
+    assert!(!m.torrent(id).unwrap().sharing);
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(seed.stop());
+}
+
+#[test]
+fn a_torrent_restarted_downloads_again_and_one_deleted_goes_to_the_trash() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let (seed, _shared, at) = rt.block_on(seeder("restart"));
+    let dir = scratch("restart");
+    let folder = dir.join("Downloads");
+    let trash = dir.join("Trash");
+    std::fs::create_dir_all(&trash).unwrap();
+    let m = list(&dir, None, AfterFinish::StopAtOnce);
+    m.use_trash_folder(&trash);
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&x.pe={at}");
+    let id = add(&m, &magnet, &folder);
+    wait_row(&m, id, "the finish", |r| r.status == Status::Finished);
+    // The same torrent added again is the one in the list.
+    assert!(matches!(m.add_or_mirror(NewDownload { url: magnet.clone(), folder: folder.clone(), ..Default::default() }),
+        hd_core::manager::Added::MirrorOf(i) if i == id));
+    std::fs::write(folder.join("TEST torrent/c.txt"), b"spoilt").unwrap();
+    m.restart(&[id]);
+    wait_row(&m, id, "the finish after the restart", |r| r.status == Status::Finished && r.finished.is_some());
+    assert_file(&folder.join("TEST torrent"), "c.txt", 5_000, 29);
+    // Only some files: choosing another of a finished one downloads it.
+    let kept = m.remove(&[id], true);
+    assert!(kept.is_empty(), "left behind: {kept:?}");
+    assert!(!folder.join("TEST torrent").exists());
+    assert!(std::fs::read_dir(&trash).unwrap().count() > 0, "nothing went to the Trash");
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(seed.stop());
+}
+
+#[test]
+fn a_finished_torrent_given_another_file_downloads_it() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let (seed, _shared, at) = rt.block_on(seeder("choose"));
+    let dir = scratch("choose");
+    let folder = dir.join("Downloads");
+    let m = list(&dir, None, AfterFinish::StopAtOnce);
+    let details = m.torrent_details(&format!("magnet:?xt=urn:btih:{HASH}&x.pe={at}")).unwrap();
+    let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: Some(vec![2]), start: true, existing: false });
+    let r = wait_row(&m, id, "c.txt", |r| r.status == Status::Finished);
+    assert_eq!(r.downloaded, 5_000);
+    assert!(!folder.join("TEST torrent/a.bin").exists());
+    m.choose_torrent_files(id, &[0, 2]).unwrap();
+    let r = wait_row(&m, id, "a.bin too", |r| r.status == Status::Finished);
+    assert_eq!(r.downloaded, 305_000);
+    assert_file(&folder.join("TEST torrent"), "a.bin", 300_000, 7);
+    let view = m.torrent(id).unwrap();
+    assert_eq!(view.files.iter().filter(|f| f.chosen).count(), 2);
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(seed.stop());
+}

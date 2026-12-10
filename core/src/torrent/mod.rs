@@ -119,7 +119,7 @@ impl Source {
     }
 
     /// Peers a magnet link names itself (`x.pe=host:port`, BEP 9), tried first.
-    fn peers(&self) -> Vec<SocketAddr> {
+    pub(crate) fn peers(&self) -> Vec<SocketAddr> {
         let Source::Magnet(link) = self else { return Vec::new() };
         let Ok(url) = reqwest::Url::parse(link) else { return Vec::new() };
         url.query_pairs().filter(|(k, _)| k == "x.pe").filter_map(|(_, v)| v.parse().ok()).collect()
