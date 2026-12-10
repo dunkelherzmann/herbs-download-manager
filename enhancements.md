@@ -611,7 +611,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Open at login.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (start at login). Windows (W1-windows, 2026-12-10): a real log-out and log-in proof needs Herbert, since his Windows has no automatic login (his password to get back in) and turning it on in a copy that isn't a test copy repoints his own `Run` entry; the entry itself is proven by the registry round trips of #258.
+- [ ] **Open at login.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (start at login). Windows (W1-windows, 2026-12-10): a real log-out and log-in proof needs Herbert, since his Windows has no automatic login (his password to get back in) and turning it on in a copy that isn't a test copy repoints his own `Run` entry; the entry itself is proven by the registry round trips of #258. Linux (L1-linux-gnome, 2026-12-10): his Flatpak's entry (`~/.config/autostart/org.herbsdownloadmanager.app.desktop`, the Background portal's) is one GNOME's own login step takes: `systemd-xdg-autostart-generator` makes `app-org.herbsdownloadmanager.app@autostart.service` from it, in `xdg-desktop-autostart.target`, starting `flatpak run --command=herbs-download-manager org.herbsdownloadmanager.app --background`. A real log-out and log-in needs Herbert too: his Ubuntu has no automatic login, and a test copy can't open at login.
   - [x] Mac
   - [ ] Linux
   - [ ] Windows
