@@ -1532,7 +1532,7 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
 
 ## 2. The Downloads home
 
-The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads tab): §2's
+The list is the Downloads home, which is always there and never closes (`design/android/layout.md`, Downloads, the home): §2's
 filters as a row of chips with their counts (no file-type groups), one row per download with its icon or thumbnail,
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
 and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the

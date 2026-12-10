@@ -251,15 +251,15 @@ share or paste; Download, Add to queue or Cancel closes it and shows the screen 
      - Each row has a checkbox (use this source or not), the address, and state · connections · speed. Failed, Different file and File changed show in red.
      - Tap a row to pick it (it's highlighted). Under the list: **Make main link** and **Remove** act on the picked source; **Add mirror…** adds one. Remove is dimmed for the main link (Make another one main first).
    - **Options:** the download's connections, speed limit (switch, number, unit) and the checksum to verify (algorithm, expected value with Paste).
-5. **Over the button row** [104]: **Pause** (Resume while paused) · **Restart** · **Copy link** · **Share** · **Delete**, each an icon over its word. Share is dimmed until the file is finished. Add mirror… is in the Mirrors tab and in ☰ ▸ Tasks.
+5. **At its foot** [104]: **Pause** (Resume while paused) · **Restart** · **Copy link** · **Share** · **Delete**, each an icon over its word. Share is dimmed until the file is finished. Add mirror… is in the Mirrors tab and in ☰ ▸ Tasks.
 
-It opens from a row of the list (one tab per download: the same row again switches to it). Back shows the tab it
-came from and closes it [100]; leaving it never stops the download. ☰ ▸ Tasks acts on this download.
+It opens from a row of the list as a pushed screen [97] (the same row again brings it back to the top). ← or Back
+shows the screen it came from [100]; leaving it never stops the download. ☰ ▸ Tasks acts on this download.
 
 ## Settings (`settings.png`) [24, 25]
 
-- **A tab** [99]: the title row "Settings", the list, and the button row alone at the bottom. Site permissions
-  opens as a page inside it (Back returns to Settings).
+- **A pushed screen** [97]: the top app bar with ← and "Settings", then the list; no bottom row. Site permissions
+  opens over it (Back returns to Settings).
 - **One scrolling list in groups.** Each row shows its value as secondary text, and a change applies at once.
   - **Language** (2026-12-04, first, above the groups): its value is the language picked, or "Follow the phone (Español)". It opens a page over Settings: Follow the phone, English, Español, then each imported language ("Imported · 312 of 340 texts translated, the rest in English", with a Remove button and its question), a line on how to translate, and the button row **Export English** (saves `Herb's DM - English.json`) · **Import**. The whole app (and the core's texts: statuses, sizes, messages) changes at once; an import's result shows in a dialog that names what it left out. <!-- humanize: ok -->
   - **Downloads:** Save to · Connections per download · Connections per server · Downloads at once · Speed limit, all downloads · Retries per source · When a file exists
@@ -331,7 +331,7 @@ Words typed in the address field search with Google: Android tells apps no defau
 
 - **How it's reached** [41]: the globe (**Browser**) in Downloads' button row, ☰ ▸ File ▸ Browser, Tabs, and ☰ ▸ New tab. The empty list names it too. Browse shows the page tab last in sight, or opens a new tab with the address field focused.
 - **The bars are at the bottom, as in Edge for Android** [62] (Herbert, 2026-12-03; `browser.png`). From the foot up:
-  - **The button row** [62, 101]: five slots, as on Downloads, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads tab; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
+  - **The button row** [62, 101]: five slots, as on Downloads, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads home; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
   - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. It looks like the search fields: the screen's colour with a thin outline, light and dark (browser.svg); an incognito tab's field takes the tint's own colour with no outline (incognito.svg); while editing it is the darkest, outlined blue (new-tab.svg). Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
   - **A strip** [65] over the field, only when the tab is in a mode: Incognito (with Close all), Reader view (with Aa and Close), translating or translated (with Cancel or Show original).
   - **Found on this page (N)** [64], a filled button floating over the page's foot at the right, just above the bars; outlined and dimmed with (0). A note with Undo never covers it: the button rides up above the note while it shows (`browser-menu.png`, `long-press.png`, `incognito.png`).
@@ -382,7 +382,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
     incognito pages are never in it).
   - On the other screens ☰ is unchanged; Browse is the way into the browser, and these items are reached from there.
 - **History** [49], a full screen like Trash:
-  - A tab [99]. **Title row:** "History" over "7 pages".
+  - A pushed screen [97]. **Top app bar:** ← and "History" over "7 pages".
   - **Title row:** 🔍 opens **Search history** in the top app bar (← · the field · ✕), as Search downloads [32]; dimmed while History is empty.
   - **At the foot:** **Clear history…** [50] alone, a labelled command (icon over word); hidden while searching.
   - **The list:** newest first, grouped by day under "Today", "Yesterday", then the weekday and date. Each row: the
@@ -397,7 +397,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
   cookies stay." Then one choice: **Last hour** (the default) · **Today** · **Everything**, each with how many pages
   it takes. **Clear** and **Cancel** (filled, the default). It can't be undone, so it asks; the count says how much.
 - **Favorites** [51], a full screen:
-  - A tab [99]. **Title row:** "Favorites" over "6 pages"; at the bottom only the button row. No search: the list is short.
+  - A pushed screen [97]. **Top app bar:** ← and "Favorites" over "6 pages"; no bottom row. No search: the list is short.
   - **Rows:** the site's small icon, the name, the address, and **✎ Edit** at the right end; no dividers, as in History. Newest added last. **Tap**
     opens the page.
   - **✎** opens **Edit favorite**: the Name field (focused), the address under it, and **Remove** · **Cancel** ·
