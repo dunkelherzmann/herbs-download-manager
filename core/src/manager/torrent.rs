@@ -284,8 +284,12 @@ impl Manager {
         if let Some(d) = self.inner.torrents.details.lock().unwrap().get(hash) {
             return Some(d.clone());
         }
+        // Kept once read: the list asks for a torrent's files on every frame.
         let d = Details::from_file(&std::fs::read(self.torrent_file(id)).ok()?).ok()?;
-        (d.hash == hash).then_some(d)
+        (d.hash == hash).then(|| {
+            self.inner.torrents.details.lock().unwrap().insert(d.hash.clone(), d.clone());
+            d
+        })
     }
 
     /// Runs a torrent download until it finishes, fails or is paused (`start`).
