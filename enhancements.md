@@ -742,7 +742,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux
   - [x] Windows
 - [ ] **Pages out of sight in the egui app (Part II §15; Part I §15's YouTube links pasted into the app and a page's player).** *Found 2026-12-08 checking Part II on the egui app · Mac, Linux, Windows.* The egui app has no web engine (no WKWebView, WebKitGTK or WebView2 in `app/Cargo.toml`), though the core holds the scripts for it (`core/src/media/youtube.rs`, `played.rs`). So a YouTube link pasted, dropped or typed is read as a page: `hdm scan` of a watch page lists only its pictures, `hdm add` saves the page itself as `watch.html`, and Add Links never says "Looking at the video…" (live on the Mac, 0.2.1059; Linux and Windows build the same app without a web engine). A page whose player builds its video's address (Vimeo) gives "No files or media found on this page" with no "Looking at the page's player…" step. The texts are in `core/languages/en.json` (`sheets.lookingYouTube`, `media.youtube.noPlay`) and unused by the app.
-  - [ ] Mac
+  - [x] Mac
   - [ ] Linux
   - [ ] Windows
 - [x] **Part II §12 and §13 brought up to date with the app.** *Found 2026-12-08 checking Part II on the egui app · spec.* §12's table leaves out `hdm scan PAGE [--json] [--add]` and `hdm add --mp3` (both in Part I and in `hdm`'s own help), and its MCP line names six tools where `hdm mcp` has eight (`export_links` and `scan_page` too). §13's native messaging line lists `add`, `ping`, `open`, `scan`, `preview` and `feed`; `hdm` also answers `words` (the extension's texts in the app's language, Part I). §10 could say that a test copy keeps its own Trash folder in its data folder, so `remove --delete-files` and Trash never fill the system's.
