@@ -28,8 +28,9 @@
 {"role": "ComboBox", "label": "Secure DNS", "x": 198.0, "y": 238.0, "w": 190.0, "h": 26.0},
 {"role": "Label", "label": "Secure DNS:", "x": 118.5, "y": 243.0, "w": 71.5, "h": 16.0},
 {"role": "TextRun", "label": "Secure DNS:", "x": 118.5, "y": 243.0, "w": 71.4, "h": 16.0},
-{"role": "TextInput", "label": "Secure DNS address", "x": 198.0, "y": 270.0, "w": 312.0, "h": 26.0},
-{"role": "TextRun", "label": "https://dns.example.com/dns-query", "x": 204.0, "y": 275.0, "w": 200.7, "h": 16.0},
-{"role": "Label", "label": "Checking…", "x": 552.0, "y": 275.0, "w": 62.1, "h": 16.0},
-{"role": "TextRun", "label": "Checking…", "x": 552.0, "y": 275.0, "w": 62.1, "h": 16.0}
+{"role": "TextInput", "label": "Secure DNS address", "x": 198.0, "y": 270.0, "w": 312.0, "h": 42.0},
+{"role": "TextRun", "label": "https://dns.example.com/dns-", "x": 204.0, "y": 275.0, "w": 168.3, "h": 16.0},
+{"role": "Label", "label": "Checking…", "x": 552.0, "y": 283.0, "w": 62.1, "h": 16.0},
+{"role": "TextRun", "label": "Checking…", "x": 552.0, "y": 283.0, "w": 62.1, "h": 16.0},
+{"role": "TextRun", "label": "query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c", "x": 204.0, "y": 291.0, "w": 266.2, "h": 16.0}
 ]

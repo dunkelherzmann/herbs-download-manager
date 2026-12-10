@@ -79,5 +79,7 @@ mod tests {
         assert_eq!(keyed_on(System::Windows, &text("desktop.add.downloadIt.hover")), "Download: start it now (Enter)");
         assert_eq!(keyed_on(System::Linux, "Sign in (Return)"), "Sign in (Enter)", "the English texts kept in the app");
         assert_eq!(keyed_on(System::Mac, "Sign in (Return)"), "Sign in (Return)");
+        let dns = crate::text::settings::DNS_ADDRESS_HOVER;
+        assert!(keyed_on(System::Windows, dns).ends_with("(Enter)") && keyed_on(System::Linux, dns).ends_with("(Enter)"), "{dns}");
     }
 }

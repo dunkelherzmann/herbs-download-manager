@@ -529,8 +529,19 @@ impl SettingsWindow {
         let mut field_left = 0.0;
         row(ui, "", |ui| {
             let p = theme::of(ui);
-            let edit = egui::TextEdit::singleline(&mut self.dns_text).hint_text(t::DNS_ADDRESS_HINT).desired_width(DNS_FIELD);
-            let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::field(ui, edit, t::DNS_ADDRESS).on_hover_text(t::DNS_ADDRESS_HOVER)).inner;
+            // It wraps, so a long address shows whole; Return checks it rather than starting a new line.
+            let id = ui.make_persistent_id("dns-address");
+            if ui.memory(|m| m.has_focus(id)) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                submit = true;
+                ui.memory_mut(|m| m.surrender_focus(id));
+            }
+            let edit = egui::TextEdit::multiline(&mut self.dns_text).id(id).desired_rows(1).hint_text(t::DNS_ADDRESS_HINT).desired_width(DNS_FIELD);
+            let hover = crate::text::keyed(t::DNS_ADDRESS_HOVER);
+            let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::hover_below(widgets::field(ui, edit, t::DNS_ADDRESS), &hover)).inner;
+            if self.dns_text.contains(['\n', '\r']) {
+                // A pasted line break.
+                self.dns_text.retain(|c| c != '\n' && c != '\r');
+            }
             field_left = field.rect.left();
             if bad {
                 ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
@@ -538,7 +549,6 @@ impl SettingsWindow {
             if field.changed() {
                 self.dns_error = None;
             }
-            submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if self.dns_busy {
                 ui.spinner();
                 ui.label(RichText::new(t::DNS_CHECKING).color(theme::of(ui).secondary));

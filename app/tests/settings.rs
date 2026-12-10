@@ -177,7 +177,7 @@ fn every_page_is_pictured_in_light_and_dark() {
         let w = &mut h.state_mut().window;
         w.dns_custom = true;
         w.dns_busy = true;
-        w.dns_text = "https://dns.example.com/dns-query".into();
+        w.dns_text = "https://dns.example.com/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c".into();
         // The spinner's arc grows with the clock's sine: start it where the arc is long, not a dot.
         h.input_mut().time = Some(1.0);
         h.run_steps(2);

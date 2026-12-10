@@ -146,7 +146,7 @@ pub const DNS_CUSTOM: &str = "Custom…";
 pub const DNS_CUSTOM_HOVER: &str = "Looks up names over HTTPS at the address you type";
 pub const DNS_ADDRESS: &str = "Secure DNS address";
 pub const DNS_ADDRESS_HINT: &str = "https://dns.example.com/dns-query";
-pub const DNS_ADDRESS_HOVER: &str = "The provider's DNS over HTTPS address; it is checked with one lookup when you press Return";
+pub const DNS_ADDRESS_HOVER: &str = "The provider's DNS over HTTPS address; it is checked with one lookup (Return)";
 pub const DNS_CHECKING: &str = "Checking…";
 
 pub const START_AT: &str = "Start the queue at";

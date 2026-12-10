@@ -15,7 +15,7 @@ import java.io.File
 
 /** Secure DNS in Settings ▸ Network (S24, Part I §9.3) and the phone's proxy (Part III §9.2). */
 class SecureDnsTest : Base() {
-    private val LONG = "http://127.0.0.1:1/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c"
+    private val LONG = "https://dns.example.invalid/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c"
 
     /** With `shots` (light or dark) and `shotsDir`, as shots.sh passes them, the dialogs are pictured for the design check. */
     private val shotsMode = InstrumentationRegistry.getArguments().getString("shots")
@@ -63,7 +63,7 @@ class SecureDnsTest : Base() {
         // A long address, as a provider's with a profile id is: it wraps in the field, the message under it.
         rule.onNode(hasSetTextAction()).performTextInput(LONG)
         rule.onNodeWithText("OK").performClick()
-        waitFor("Couldn't reach 127.0.0.1: it stays Off")
+        waitFor("Couldn't reach dns.example.invalid: it stays Off")
         picture("secure-dns-custom-failed")
         assertEquals("off", model.settings.value.secureDns)
         if (shotsMode != null) {
@@ -76,7 +76,7 @@ class SecureDnsTest : Base() {
                 waitFor("Custom secure DNS")
                 rule.onNode(hasSetTextAction()).performTextInput(LONG)
                 rule.onNodeWithText("OK").performClick()
-                waitFor("Couldn't reach 127.0.0.1: it stays Off")
+                waitFor("Couldn't reach dns.example.invalid: it stays Off")
                 picture("secure-dns-custom-failed-large")
                 rule.onNodeWithText("Cancel").performClick()
             }
@@ -119,5 +119,23 @@ class SecureDnsTest : Base() {
             for ((k, v) in before) if (v == null) System.clearProperty(k) else System.setProperty(k, v)
             server.close()
         }
+    }
+
+    /**
+     * Android's own PAC proxy, proved on the emulator: only with `pacProxy` (host:port of a watching proxy) given, after
+     * the emulator was started with a global PAC URL whose script sends pac-proof.example.test there and the rest
+     * directly. Skipped in ordinary runs, which have no PAC.
+     */
+    @Test fun aPacScriptChoosesTheProxyPerAddress() {
+        val proxy = InstrumentationRegistry.getArguments().getString("pacProxy")
+        org.junit.Assume.assumeTrue("no PAC set up for this run", proxy != null)
+        val url = "http://pac-proof.example.test/proof.pdf"
+        // The system fetches the script after the network comes up.
+        val deadline = System.currentTimeMillis() + 90_000
+        while (PhoneProxy.proxyFor(url) == null && System.currentTimeMillis() < deadline) Thread.sleep(1000)
+        assertEquals("the script's proxy, chosen through ${java.net.ProxySelector.getDefault()}", "http://$proxy", PhoneProxy.proxyFor(url))
+        assertNull("the script's DIRECT", PhoneProxy.proxyFor("http://direct.example.test/x"))
+        val info = model.core.probe(url)
+        assertEquals("proof.pdf", info.name)
     }
 }
