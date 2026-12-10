@@ -2053,8 +2053,7 @@ def browser_tooltips(c):
 # --------------------------------------------------------------------------------------------------------
 # tabs in the browser (tabs.png, tabs-more.png) [54–61]
 
-ALL_TABS = [(("g", "dl"), "Downloads", "12 downloads · 2 running", False),
-            ("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 5 found", True),
+ALL_TABS = [("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 5 found", True),
             ("A", "Big Buck Bunny", "archive.org · 2 found", True),
             ("G", "ubuntu 24.04 iso", "Google search", True),
             (("g", "gear"), "Settings", "Browser", True)]
@@ -2663,11 +2662,10 @@ def tabs_pic(c):
     phone(p, X, Y, cap(c, "Tabs: your tabs"))
     o = modes_page(p, X, Y)
     y0 = o["top"]
-    p.badge(X + 14, y0 + 10, 98)
-    p.badge(X + 14, y0 + 64 * 4 + 10, 97)
-    p.badge(X + PW - 18, y0 + 64 + 6, 57)
-    p.badge(X + PW - 62, y0 + 64 + 46, 58)
-    p.badge(X + PW - 18, y0 + 64 * 4 + 6, 99)
+    p.badge(X + 14, y0 + 64 * 3 + 10, 97)
+    p.badge(X + PW - 18, y0 + 6, 57)
+    p.badge(X + PW - 62, y0 + 46, 58)
+    p.badge(X + PW - 18, y0 + 64 * 3 + 6, 99)
     p.badge(X + 14, o["end"] + 2, 107)
     p.badge(o["rx"] + 14, o["by"] - 18, 56)
     p.badge(o["cx"][3] + 20, o["cy"] - 16, 55)
@@ -2679,7 +2677,7 @@ def tabs_pic(c):
     p.badge(o["lx"] + 14, o["by"] - 18, 59)
     gesture_bar(p, X, Y)
     X = px(3)
-    phone(p, X, Y, cap(c, "Close All: Downloads stays, with Undo"))
+    phone(p, X, Y, cap(c, "Close All: Downloads shows, with Undo"))
     o = downloads_tab(p, X, Y, badges=False, tabs=1, back=False, note=("4 tabs closed", "Undo"))
     p.badge(X + PW - 14, o["note"] - 4, 57)
     p.badge(o["cx"][3] + 16, o["cy"] - 16, 98)
@@ -2699,7 +2697,7 @@ def tabs_more(c):
     X = px(0)
     phone(p, X, Y, cap(c, "Tabs: long press on a tab's ✕"))
     o = modes_page(p, X, Y)
-    xy = o["top"] + 64 * 2 + 32        # Big Buck Bunny's ✕
+    xy = o["top"] + 64 + 32            # Big Buck Bunny's ✕
     tooltip(p, X + PW - 54, xy - 4, ["Close Tab", "close “Big Buck Bunny”", "(Undo brings it back)"])
     p.badge(X + PW - 34, xy + 18, 57)
     gesture_bar(p, X, Y)
@@ -2717,14 +2715,13 @@ def tabs_more(c):
 # 40 dp circles like Found on this page folded. tabs.png and tabs-more.png draw their pages the same way.
 
 PAD = 72            # room after the list's end: the circles (40 dp + 10 over the bars) and a gap, so nothing ends under them
-MANY_TABS = ALL_TABS[:4] + [(t[0], t, s_, True) for t, s_ in ((
+MANY_TABS = ALL_TABS[:3] + [(t[0], t, s_, True) for t, s_ in ((
     ("Debian downloads", "cdimage.example.org · 3 found"), ("Fedora Workstation", "fedora.example.org · 2 found"),
     ("Podcast episode 212", "pod.example.net · 1 found"), ("Conference talks", "videos.example.net · 8 found"),
     ("Release notes", "releases.example.org"), ("Wallpapers", "images.example.com · 24 found"),
     ("Driver package", "vendor.example.com · 1 found"), ("Recipe video", "food.example.net · 1 found")))] + \
-    [ALL_TABS[4]]
-MODE_HINT = "Tap a tab to show it. Hold the tab button for incognito tabs. Downloads always stays; the others " \
-            "come back after a restart."
+    [ALL_TABS[3]]
+MODE_HINT = "Tap a tab to show it. Hold the tab button for incognito tabs. Your tabs come back after a restart."
 INC_HINT = "Tap a tab to show it. Hold the tab button to go back to your tabs."
 
 
@@ -2754,8 +2751,9 @@ def tab_square(p, cx, cy, n, fg, pill):
     p.t(cx, cy + 4.5, str(n), 12, fg, "middle", bold=True)
 
 
-def modes_page(p, X, Y, inc=False, rows=None, current=1, n=None, note=None, hint=True, scrolled=False):
-    """Tabs in one mode: no switch at the top. Normal: the list right under the status bar, Downloads first. Incognito:
+def modes_page(p, X, Y, inc=False, rows=None, current=0, n=None, note=None, hint=True, scrolled=False):
+    """Tabs in one mode: no switch at the top. Normal: the list right under the status bar, the pages and screens as
+    opened (Downloads isn't a tab: it's the button row's middle slot). Incognito:
     the status bar, a strip and the bars in the violet tint, only incognito tabs. The two round commands float over the
     list's foot just above the bars (above a note while one shows); the tab button shows pressed."""
     c = p.c
@@ -2875,7 +2873,7 @@ def tabs_modes_more(c):
     for i, (inc, side, lines, caption) in enumerate(tips):
         X = px(i + 2)
         phone(p, X, Y, cap(c, caption))
-        o = modes_page(p, X, Y, inc=inc, current=None if inc else 1)
+        o = modes_page(p, X, Y, inc=inc, current=None if inc else 0)
         tip_at(p, X, o[side], o["by"] - 26, lines)
         p.badge(o[side] + (36 if side == "lx" else -36), o["by"], 113)
         gesture_bar(p, X, Y)
