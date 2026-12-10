@@ -21,8 +21,8 @@ pub struct Palette {
     /// A button, and one under the pointer or pressed.
     pub capsule: Color32,
     pub capsule_on: Color32,
-    /// Hints, dimmed labels and explanations: at least 4.5:1 on every surface they sit on (content, sidebar, bars,
-    /// an alert's sheet), as small text needs. The light systems' own greys (#808080, #767676) reach it only on white.
+    /// Hints, dimmed labels and explanations: at least 4.5:1 on the surfaces they rest on (content, sidebar, bars,
+    /// an alert's sheet), as small text needs (`tests::small_text_reads`). The light systems' own greys (#808080, #767676) reach it only on white.
     pub secondary: Color32,
     pub separator: Color32,
     /// Red words (a wrong entry, a button that deletes): 4.5:1 too, so the Mac's light one is its accessible red.
@@ -260,4 +260,42 @@ pub fn follow_desktop(ctx: &egui::Context) {
         });
     });
     set(DARK.load(Ordering::SeqCst), false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG's contrast ratio of two opaque colours.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let luminance = |c: Color32| {
+            let channel = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn small_text_reads() {
+        for dark in [false, true] {
+            let p = palette(dark);
+            for (surface, behind) in [("content", p.content), ("sidebar", p.sidebar), ("bar", p.bar), ("sheet", base(dark).sheet)] {
+                // The Mac's dark red is the system's own and short of this on bars and sheets (bugs.d).
+                let reds = if dark { None } else { Some(("danger", p.danger)) };
+                for (what, colour) in [Some(("secondary", p.secondary)), reds].into_iter().flatten() {
+                    let ratio = contrast(colour, behind);
+                    assert!(ratio >= 4.5, "{what} on the {surface} ({}): {ratio:.2}:1", if dark { "dark" } else { "light" });
+                }
+            }
+            if !dark {
+                // A button that deletes has red words on the button's own fill.
+                let ratio = contrast(p.danger, p.capsule);
+                assert!(ratio >= 4.5, "danger on a button (light): {ratio:.2}:1");
+            }
+        }
+    }
 }
