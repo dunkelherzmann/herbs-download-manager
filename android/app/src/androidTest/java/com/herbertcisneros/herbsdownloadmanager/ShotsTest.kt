@@ -1034,10 +1034,11 @@ class ShotsTest : Base() {
                         row(iso).status is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Downloading && row(iso).downloaded >= 90uL * MiB
                 }
             }.onFailure { throw AssertionError("states: ${rows()}", it) }
-            // The README is public: no other app's notification may be up (demo mode hid none of them on a Pixel;
-            // shots.sh's HDM_DEVICE=emulator is a phone with nothing else on it).
+            // The README is public: no other app's notification may be up. Demo mode hides their icons on the emulator
+            // (its own two, "android": Serial console enabled, Set a screen lock) but hid none of them on a Pixel.
             val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
-            val others = read("cmd notification list").lines().mapNotNull { it.split("|").getOrNull(1) }.filter { it.isNotBlank() && it != app }
+            val others = read("cmd notification list").lines().mapNotNull { it.split("|").getOrNull(1) }
+                .filter { it.isNotBlank() && it != app && it != "android" }
             if (others.isNotEmpty()) throw AssertionError("other apps' notifications would show in the status bar: $others")
             shot("readme-downloads", wait = 1500)
         } finally {
