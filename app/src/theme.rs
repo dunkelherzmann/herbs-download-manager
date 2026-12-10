@@ -21,8 +21,11 @@ pub struct Palette {
     /// A button, and one under the pointer or pressed.
     pub capsule: Color32,
     pub capsule_on: Color32,
+    /// Hints, dimmed labels and explanations: at least 4.5:1 on every surface they sit on (content, sidebar, bars,
+    /// an alert's sheet), as small text needs. The light systems' own greys (#808080, #767676) reach it only on white.
     pub secondary: Color32,
     pub separator: Color32,
+    /// Red words (a wrong entry, a button that deletes): 4.5:1 too, so the Mac's light one is its accessible red.
     pub danger: Color32,
     /// The red behind white words, on a button that deletes: solid on every system.
     pub danger_fill: Color32,
@@ -43,7 +46,7 @@ pub fn palette(dark: bool) -> Palette {
     if dark {
         Palette { content: grey(0x1e), sidebar: grey(0x1b), bar: grey(0x26), capsule: grey(0x38), capsule_on: grey(0x4c), secondary: grey(0x9a), separator: grey(0x39), danger: Color32::from_rgb(0xff, 0x42, 0x45), danger_fill: Color32::from_rgb(0xff, 0x42, 0x45), success: Color32::from_rgb(0x30, 0xd1, 0x58) }
     } else {
-        Palette { content: grey(0xff), sidebar: grey(0xf3), bar: grey(0xf9), capsule: grey(0xec), capsule_on: grey(0xdc), secondary: grey(0x80), separator: grey(0xe6), danger: Color32::from_rgb(0xff, 0x38, 0x3c), danger_fill: Color32::from_rgb(0xff, 0x38, 0x3c), success: Color32::from_rgb(0x34, 0xc7, 0x59) }
+        Palette { content: grey(0xff), sidebar: grey(0xf3), bar: grey(0xf9), capsule: grey(0xec), capsule_on: grey(0xdc), secondary: grey(0x6e), separator: grey(0xe6), danger: Color32::from_rgb(0xd7, 0x00, 0x15), danger_fill: Color32::from_rgb(0xff, 0x38, 0x3c), success: Color32::from_rgb(0x34, 0xc7, 0x59) }
     }
 }
 
@@ -53,7 +56,7 @@ fn gnome(dark: bool) -> Palette {
     if dark {
         Palette { content: rgb(0x1d, 0x1d, 0x20), sidebar: rgb(0x2e, 0x2e, 0x32), bar: rgb(0x26, 0x26, 0x29), capsule: rgb(0x33, 0x33, 0x36), capsule_on: rgb(0x4c, 0x4c, 0x52), secondary: rgb(0x9f, 0x9f, 0xa1), separator: rgb(0x48, 0x48, 0x4c), danger: rgb(0xff, 0x93, 0x8c), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
     } else {
-        Palette { content: grey(0xff), sidebar: rgb(0xeb, 0xeb, 0xed), bar: grey(0xf7), capsule: grey(0xec), capsule_on: grey(0xdf), secondary: rgb(0x80, 0x80, 0x84), separator: rgb(0xdb, 0xdb, 0xdc), danger: rgb(0xc0, 0x1c, 0x28), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
+        Palette { content: grey(0xff), sidebar: rgb(0xeb, 0xeb, 0xed), bar: grey(0xf7), capsule: grey(0xec), capsule_on: grey(0xdf), secondary: rgb(0x6a, 0x6a, 0x6e), separator: rgb(0xdb, 0xdb, 0xdc), danger: rgb(0xc0, 0x1c, 0x28), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
     }
 }
 
@@ -62,7 +65,7 @@ fn explorer(dark: bool) -> Palette {
     if dark {
         Palette { content: grey(0x19), sidebar: grey(0x19), bar: grey(0x1c), capsule: grey(0x2d), capsule_on: grey(0x38), secondary: grey(0x9d), separator: grey(0x2b), danger: Color32::from_rgb(0xff, 0x99, 0xa4), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x6c, 0xcb, 0x5f) }
     } else {
-        Palette { content: grey(0xff), sidebar: grey(0xf9), bar: grey(0xf7), capsule: grey(0xf0), capsule_on: grey(0xe5), secondary: grey(0x76), separator: grey(0xe5), danger: Color32::from_rgb(0xc4, 0x2b, 0x1c), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x0f, 0x7b, 0x0f) }
+        Palette { content: grey(0xff), sidebar: grey(0xf9), bar: grey(0xf7), capsule: grey(0xf0), capsule_on: grey(0xe5), secondary: grey(0x70), separator: grey(0xe5), danger: Color32::from_rgb(0xc4, 0x2b, 0x1c), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x0f, 0x7b, 0x0f) }
     }
 }
 
@@ -146,6 +149,16 @@ fn visuals(dark: bool) -> egui::Visuals {
         widget.expansion = 0.0;
     }
     v.widgets.noninteractive.corner_radius = radius;
+    // GNOME's dark buttons are white laid over what is behind them, so one on an alert's lighter sheet shows as
+    // plainly as one on the window (opaque, an alert's buttons had almost the sheet's own fill). Over the content
+    // these give the palette's capsule and capsule_on.
+    #[cfg(target_os = "linux")]
+    if dark {
+        v.widgets.inactive.weak_bg_fill = Color32::from_white_alpha(26);
+        for widget in [&mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+            widget.weak_bg_fill = Color32::from_white_alpha(54);
+        }
+    }
     v
 }
 
