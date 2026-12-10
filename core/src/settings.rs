@@ -56,7 +56,7 @@ pub struct Settings {
     pub subtitle_languages: Vec<String>,
     /// S16: links copied in other apps open Add Links (off by default).
     pub watch_clipboard: bool,
-    /// S17–S18: which sites' browser downloads are taken over (Part II §13.1).
+    /// S17, S18, S21–S23: which of the browsers' downloads are taken over (Part II §13.1).
     pub takeover: Takeover,
     /// S19: the app opens at login (Part II §1.1). The checkbox shows what the system has; this is what was last set.
     pub open_at_login: bool,
@@ -66,14 +66,14 @@ pub struct Settings {
     pub torrents: crate::torrent::Settings,
 }
 
-/// S17: which sites S18 lists.
+/// S17 and S21: whether a list (sites, file types) names what is left out or the only ones taken over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TakeoverMode {
-    /// All sites except these.
+    /// All sites (types) except these.
     #[default]
     AllExcept,
-    /// Only these sites.
+    /// Only these sites (types).
     Only,
 }
 
@@ -84,6 +84,75 @@ pub struct Takeover {
     pub mode: TakeoverMode,
     /// S18: sites as kept (`example.com`, no `www.`).
     pub sites: Vec<String>,
+    /// S21: which file types S22 lists.
+    pub types_mode: TakeoverMode,
+    /// S22: file extensions as kept (`pdf`, lower case, no dot).
+    pub types: Vec<String>,
+    /// S23: each browser the extension has answered from ("Chrome", "Edge", …), by name.
+    pub browsers: std::collections::BTreeMap<String, SeenBrowser>,
+}
+
+/// One browser of S23: whether its downloads are taken over, and when its extension last answered.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SeenBrowser {
+    pub on: bool,
+    /// Seconds since 1970.
+    pub seen: i64,
+}
+
+impl Default for SeenBrowser {
+    fn default() -> Self {
+        SeenBrowser { on: true, seen: 0 }
+    }
+}
+
+/// A browser not heard from in this long is dropped from S23's list.
+pub const BROWSER_FORGOTTEN_AFTER: i64 = 30 * 24 * 60 * 60;
+
+/// The browser names S23 accepts, as the extension names its browser.
+pub const BROWSERS: [&str; 5] = ["Chrome", "Edge", "Brave", "Vivaldi", "Firefox"];
+
+/// Typed file types as S22 keeps them: split at spaces and commas, lower case, without a leading dot, each once.
+pub fn file_types(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in text.split([' ', ',', ';', '\t', '\n']) {
+        let t = t.trim().trim_start_matches('*').trim_start_matches('.').trim().to_lowercase();
+        if !t.is_empty() && !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// Whether a typed file type can be one: letters and digits, with `-`, `_` or `.` between (`tar.gz`), up to 16.
+pub fn is_file_type(text: &str) -> bool {
+    !text.is_empty()
+        && text.chars().count() <= 16
+        && text.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !text.starts_with(['-', '_', '.'])
+        && !text.ends_with(['-', '_', '.'])
+}
+
+impl Takeover {
+    /// The extension in `browser` answered at `now`: added (ticked) when new, its time kept; browsers not heard from in
+    /// 30 days are dropped. Returns whether its downloads are taken over.
+    pub fn seen(&mut self, browser: &str, now: i64) -> bool {
+        self.forget_old(now);
+        let entry = self.browsers.entry(browser.to_string()).or_default();
+        entry.seen = now;
+        entry.on
+    }
+
+    /// Drops the browsers not heard from in 30 days.
+    pub fn forget_old(&mut self, now: i64) {
+        self.browsers.retain(|_, b| now - b.seen <= BROWSER_FORGOTTEN_AFTER);
+    }
+
+    /// Whether `browser`'s downloads are taken over: an unknown browser's are, until it's unticked.
+    pub fn browser_on(&self, browser: &str) -> bool {
+        self.browsers.get(browser).is_none_or(|b| b.on)
+    }
 }
 
 /// Kept in `settings.json` under `updates`.
@@ -161,6 +230,8 @@ impl Settings {
         self.sound_languages.retain(|l| !l.trim().is_empty());
         self.subtitle_languages.retain(|l| !l.trim().is_empty());
         self.takeover.sites.retain(|s| !s.trim().is_empty());
+        self.takeover.types = file_types(&self.takeover.types.join(" ")).into_iter().filter(|t| is_file_type(t)).collect();
+        self.takeover.browsers.retain(|name, _| BROWSERS.contains(&name.as_str()));
         if self.speed_limit == Some(0) {
             self.speed_limit = None;
         }
@@ -289,6 +360,33 @@ mod tests {
         let mut s = Settings::default();
         s.takeover.sites = vec!["example.com".into(), "  ".into(), String::new(), "video.example.org".into()];
         assert_eq!(s.clamped().takeover.sites, ["example.com", "video.example.org"]);
+    }
+
+    #[test]
+    fn file_types_are_split_lowered_and_kept_once_without_the_dot() {
+        assert_eq!(file_types("zip rar,7Z  .PDF *.tar.gz zip"), ["zip", "rar", "7z", "pdf", "tar.gz"]);
+        assert!(file_types(" , ").is_empty());
+        assert!(is_file_type("tar.gz") && is_file_type("7z") && !is_file_type("a/b") && !is_file_type(".") && !is_file_type(""));
+        let mut s = Settings::default();
+        s.takeover.types = vec!["PDF".into(), "zip rar".into(), "bad/one".into(), "pdf".into()];
+        assert_eq!(s.clamped().takeover.types, ["pdf", "zip", "rar"]);
+    }
+
+    #[test]
+    fn a_browser_is_ticked_when_first_seen_and_dropped_after_30_days_unseen() {
+        let mut t = Takeover::default();
+        assert!(t.browser_on("Firefox"), "unknown: taken over");
+        assert!(t.seen("Firefox", 1000));
+        t.browsers.get_mut("Firefox").unwrap().on = false;
+        assert!(!t.seen("Firefox", 2000) && !t.browser_on("Firefox"), "unticked stays unticked");
+        assert!(t.seen("Edge", 2000 + BROWSER_FORGOTTEN_AFTER));
+        assert_eq!(t.browsers.keys().collect::<Vec<_>>(), ["Edge", "Firefox"], "30 days to the second: kept");
+        t.forget_old(2001 + BROWSER_FORGOTTEN_AFTER);
+        assert_eq!(t.browsers.keys().collect::<Vec<_>>(), ["Edge"]);
+        let mut s = Settings::default();
+        s.takeover.browsers.insert("Netscape".into(), SeenBrowser::default());
+        s.takeover.browsers.insert("Brave".into(), SeenBrowser::default());
+        assert_eq!(s.clamped().takeover.browsers.keys().collect::<Vec<_>>(), ["Brave"]);
     }
 
     #[test]

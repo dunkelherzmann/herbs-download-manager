@@ -119,6 +119,16 @@ pub struct Request {
     pub data: Option<String>,
     pub end: bool,
     pub failed: Option<String>,
+    /// add (a browser's own download) and browser, from the browser extension: the browser it runs in ("Chrome",
+    /// "Edge", "Brave", "Vivaldi" or "Firefox"), for Settings ▸ Browser's From browsers (S23).
+    pub browser: Option<String>,
+    /// add, a browser's own download: the MIME type the browser gave it, for its file type when its name has none (S21).
+    pub mime: Option<String>,
+    /// browser: turn the browser's Take over downloads on or off (absent: only ask).
+    pub on: Option<bool>,
+    /// control, from the extension's Downloads (§13.2): pause, resume, open, reveal, show, start-queue, stop-queue
+    /// or stop-all.
+    pub action: String,
 }
 
 /// One frame of a page the browser extension hands over for a scan.
@@ -204,6 +214,12 @@ pub struct Answer {
     /// words (browser extension): its own texts (`extension.*`) in the app's language, English where it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<std::collections::BTreeMap<String, String>>,
+    /// browser: whether the app takes over that browser's downloads (S23).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    /// list with the filter `recent` (the extension's Downloads): whether the queue is started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<bool>,
 }
 
 /// A stream's preview for the extension's list (§15).
@@ -264,6 +280,21 @@ pub fn default_data_dir() -> PathBuf {
 }
 
 static SHOW: std::sync::OnceLock<fn(Vec<String>, Option<String>)> = std::sync::OnceLock::new();
+static WINDOW_ASK: std::sync::OnceLock<fn(WindowAsk)> = std::sync::OnceLock::new();
+
+/// What the extension's Downloads (§13.2) asks of the app's window: open a file, show it in its folder, or show a
+/// download in the list (bringing the window forward).
+#[derive(Clone, Debug, PartialEq)]
+pub enum WindowAsk {
+    Open(PathBuf),
+    Reveal(PathBuf),
+    Show(u64),
+}
+
+/// What a `control` request's open, reveal and show do in this copy. Set once, by an app with a window.
+pub fn on_window_ask(ask: fn(WindowAsk)) {
+    let _ = WINDOW_ASK.set(ask);
+}
 
 /// What a `show` request (a second launch) does in this copy: bring its window back, with the files that launch was
 /// handed (none for a plain launch) and its activation token, if it had one. Set once, by an app with one.
@@ -545,6 +576,27 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             }
             None => Answer::error("This copy has no window to show."),
         },
+        // The extension's Downloads (§13.2): the running ones, then the queue, then the 20 that ended last.
+        "list" if r.filter.as_deref() == Some("recent") => {
+            Answer { ok: true, downloads: Some(recent(&rows).iter().map(|row| Download::from(*row)).collect()), queue: Some(manager.queue_running()), ..Default::default() }
+        }
+        // The extension's switch, or its list opening: the browser is seen, and its Take over downloads set or read.
+        "browser" => {
+            let Some(name) = r.browser.as_deref().filter(|b| crate::settings::BROWSERS.contains(b)) else {
+                return Answer::error(crate::language::text("browser.whichBrowser"));
+            };
+            let mut s = manager.settings();
+            let now = chrono::Utc::now().timestamp();
+            s.takeover.seen(name, now);
+            if let Some(on) = r.on {
+                s.takeover.browsers.entry(name.to_string()).or_default().on = on;
+            }
+            let on = s.takeover.browser_on(name);
+            manager.set_settings(s);
+            Answer { ok: true, on: Some(on), ..Default::default() }
+        }
+        // The buttons of the extension's Downloads: the same as the main window's.
+        "control" => control(manager, &rows, r),
         "list" => {
             let filter = match r.filter.as_deref().unwrap_or("all") {
                 "all" => Filter::All,
@@ -587,17 +639,11 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             if let Some(bad) = r.urls.iter().find(|u| !fed(u) && !reqwest::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https") || saved(&u))) {
                 return Answer::error(crate::language::text_with("browser.notHttp", &[("url", bad)]));
             }
-            // The browser's own download, from a site Settings ▸ Browser doesn't take over (S17, S18): it stays with
-            // the browser, whose extension shows why. Links asked for (right-click, its list, the page's button) aren't.
-            if r.takeover {
-                let takeover = manager.settings().takeover;
-                if let Some(site) = left_to_browser(&takeover, &r.urls, r.referer.as_deref()) {
-                    let key = match takeover.mode {
-                        crate::settings::TakeoverMode::AllExcept => "browser.takeover.listed",
-                        crate::settings::TakeoverMode::Only => "browser.takeover.notListed",
-                    };
-                    return Answer::error(crate::language::text_with(key, &[("site", &site)]));
-                }
+            // The browser's own download that Settings ▸ Browser's rules don't take over (§13.1: its browser, its site or
+            // its file type): it stays with the browser, whose extension shows why. Links asked for (right-click, its
+            // list, the page's button) always come.
+            if r.takeover && let Some(why) = left_by_rule(&manager.settings().takeover, &r) {
+                return Answer::error(why);
             }
             let folder = match &r.folder {
                 Some(f) => {
@@ -843,6 +889,108 @@ fn left_to_browser(takeover: &crate::settings::Takeover, urls: &[String], refere
     }
 }
 
+/// Why a browser's own download stays with the browser under Settings ▸ Browser's rules (§13.1), or None when it's
+/// taken over: its browser is unticked (S23), its site (S17, S18), or its file type (S21, S22).
+fn left_by_rule(takeover: &crate::settings::Takeover, r: &Request) -> Option<String> {
+    use crate::language::text_with;
+    if let Some(browser) = r.browser.as_deref().filter(|b| !takeover.browser_on(b)) {
+        return Some(text_with("browser.takeover.browser", &[("browser", browser)]));
+    }
+    if let Some(site) = left_to_browser(takeover, &r.urls, r.referer.as_deref()) {
+        let key = match takeover.mode {
+            crate::settings::TakeoverMode::AllExcept => "browser.takeover.listed",
+            crate::settings::TakeoverMode::Only => "browser.takeover.notListed",
+        };
+        return Some(text_with(key, &[("site", &site)]));
+    }
+    let name = r.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| {
+        let url = reqwest::Url::parse(r.urls.first()?).ok()?;
+        url.path_segments()?.next_back().map(|p| p.to_string()).filter(|p| !p.is_empty())
+    });
+    type_left(takeover, name.as_deref().unwrap_or(""), r.mime.as_deref()).map(|t| text_with("browser.takeover.type", &[("type", &t)]))
+}
+
+/// The file type that leaves a download to the browser under S21 and S22, or None. Its type is its name's extension
+/// (a listed `tar.gz` matches `a.tar.gz`), else its MIME type's usual one; with neither it passes.
+fn type_left(takeover: &crate::settings::Takeover, name: &str, mime: Option<&str>) -> Option<String> {
+    let name = name.trim().to_lowercase();
+    let name = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => name.clone(),
+        _ => format!("file.{}", crate::http::type_extension(mime?)?),
+    };
+    let listed = takeover.types.iter().find(|t| name.ends_with(&format!(".{t}")));
+    match takeover.types_mode {
+        crate::settings::TakeoverMode::AllExcept => listed.cloned(),
+        crate::settings::TakeoverMode::Only if listed.is_none() => name.rsplit_once('.').map(|(_, e)| e.to_string()),
+        crate::settings::TakeoverMode::Only => None,
+    }
+}
+
+/// The extension's Downloads (§13.2): running first, then waiting in the queue, then the 20 that ended last
+/// (finished, failed or paused), each group newest first.
+fn recent(rows: &[Row]) -> Vec<&Row> {
+    recent_by(rows, |r| &r.status, |r| r.finished.unwrap_or(r.added))
+}
+
+fn recent_by<T>(rows: &[T], status: impl Fn(&T) -> &Status, ended: impl Fn(&T) -> u64) -> Vec<&T> {
+    let running = |s: &Status| matches!(s, Status::Connecting | Status::Downloading | Status::Finishing);
+    let mut list: Vec<&T> = rows.iter().filter(|r| running(status(r))).collect();
+    list.extend(rows.iter().filter(|r| *status(r) == Status::Waiting));
+    let mut done: Vec<&T> = rows.iter().filter(|r| !running(status(r)) && *status(r) != Status::Waiting).collect();
+    done.sort_by_key(|r| std::cmp::Reverse(ended(r)));
+    list.extend(done.into_iter().take(20));
+    list
+}
+
+/// A button of the extension's Downloads (§13.2), as the main window's own button does it.
+fn control(manager: &Manager, rows: &[Row], r: &Request) -> Answer {
+    let one = || -> Result<&Row, Answer> {
+        match r.ids.as_slice() {
+            [id] => rows.iter().find(|row| row.id == *id).ok_or_else(|| Answer::error(format!("There's no download with id {id}."))),
+            _ => Err(Answer::error("Give one download's id.")),
+        }
+    };
+    let window = |ask: WindowAsk| match WINDOW_ASK.get() {
+        Some(f) => {
+            f(ask);
+            Answer { ok: true, ..Default::default() }
+        }
+        None => Answer::error("This copy has no window to show."),
+    };
+    let file = |row: &Row| row.path.clone().filter(|p| p.exists()).ok_or_else(|| Answer::error(crate::language::text_with("browser.fileGone", &[("name", &row.name)])));
+    let done = Answer { ok: true, ..Default::default() };
+    match r.action.as_str() {
+        "pause" | "resume" => match one() {
+            Err(a) => a,
+            Ok(row) => {
+                if r.action == "pause" { manager.pause(&[row.id]) } else { manager.resume(&[row.id]) }
+                done
+            }
+        },
+        "open" | "reveal" => match one().and_then(file) {
+            Err(a) => a,
+            Ok(path) => window(if r.action == "open" { WindowAsk::Open(path) } else { WindowAsk::Reveal(path) }),
+        },
+        "show" => match one() {
+            Err(a) => a,
+            Ok(row) => window(WindowAsk::Show(row.id)),
+        },
+        "start-queue" => {
+            manager.start_queue();
+            done
+        }
+        "stop-queue" => {
+            manager.stop_queue();
+            done
+        }
+        "stop-all" => {
+            manager.pause_all();
+            done
+        }
+        other => Answer::error(format!("No action “{other}”.")),
+    }
+}
+
 /// A stream's quality and sound track from an add request, over Settings' (S13, S14); `None` when it gives neither.
 fn stream_choice(settings: &crate::settings::Settings, r: &Request) -> Result<Option<crate::media::StreamChoice>, String> {
     if r.quality.is_none() && r.sound.is_none() && r.subtitles.is_none() && !r.sound_only && !r.mp3 && !r.mkv && r.from.is_none() && r.to.is_none() {
@@ -897,7 +1045,7 @@ mod tests {
     #[test]
     fn the_sites_list_leaves_a_listed_sites_browser_downloads_to_the_browser() {
         use crate::settings::{Takeover, TakeoverMode};
-        let list = |mode, sites: &[&str]| Takeover { mode, sites: sites.iter().map(|s| s.to_string()).collect() };
+        let list = |mode, sites: &[&str]| Takeover { mode, sites: sites.iter().map(|s| s.to_string()).collect(), ..Default::default() };
         let left = |t: &Takeover, url: &str, page: Option<&str>| left_to_browser(t, &[url.to_string()], page);
         let except = list(TakeoverMode::AllExcept, &["Example.com", "https://www.video.example.org/watch?v=1"]);
         assert_eq!(left(&except, "https://example.com/a.zip", None).as_deref(), Some("example.com"));
@@ -923,7 +1071,7 @@ mod tests {
         let dir = crate::scratch::Scratch::dir("hdm-takeover");
         let m = Manager::open(&dir).unwrap();
         let mut s = m.settings();
-        s.takeover = crate::settings::Takeover { mode: crate::settings::TakeoverMode::AllExcept, sites: vec!["example.com".into()] };
+        s.takeover = crate::settings::Takeover { mode: crate::settings::TakeoverMode::AllExcept, sites: vec!["example.com".into()], ..Default::default() };
         m.set_settings(s);
         let ask = |takeover: bool| {
             handle(&m, &dir.join("files"), &Request { command: "add".into(), urls: vec!["https://dl.example.com/a.zip".into()], queue: true, takeover, ..Default::default() })
@@ -933,9 +1081,80 @@ mod tests {
         assert_eq!(refused.error.as_deref(), Some(crate::language::text_with("browser.takeover.listed", &[("site", "example.com")]).as_str()));
         assert!(m.rows().is_empty());
         assert!(ask(false).ok, "a link asked for (right-click, the list, the page's button) always goes to the app");
-        m.set_settings(crate::settings::Settings { takeover: crate::settings::Takeover { mode: crate::settings::TakeoverMode::Only, sites: vec![] }, ..m.settings() });
+        m.set_settings(crate::settings::Settings { takeover: crate::settings::Takeover { mode: crate::settings::TakeoverMode::Only, ..Default::default() }, ..m.settings() });
         let refused = ask(true);
         assert_eq!(refused.error.as_deref(), Some(crate::language::text_with("browser.takeover.notListed", &[("site", "dl.example.com")]).as_str()));
+    }
+
+    #[test]
+    fn the_file_types_list_leaves_a_listed_types_browser_downloads_to_the_browser() {
+        use crate::settings::{Takeover, TakeoverMode};
+        let list = |types_mode, types: &[&str]| Takeover { types_mode, types: types.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+        let except = list(TakeoverMode::AllExcept, &["pdf", "tar.gz"]);
+        assert_eq!(type_left(&except, "Report.PDF", None).as_deref(), Some("pdf"), "case doesn't matter");
+        assert_eq!(type_left(&except, "src.tar.gz", None).as_deref(), Some("tar.gz"), "a type of two parts");
+        assert_eq!(type_left(&except, "a.gz", None), None, "gz alone isn't tar.gz");
+        assert_eq!(type_left(&except, "a.zip", None), None);
+        assert_eq!(type_left(&except, "download", Some("application/pdf; charset=binary")).as_deref(), Some("pdf"), "no extension: its MIME type's");
+        assert_eq!(type_left(&except, "", None), None, "neither: it passes");
+        assert_eq!(type_left(&except, ".pdf", None), None, "a dot file has no extension");
+        let only = list(TakeoverMode::Only, &["zip"]);
+        assert_eq!(type_left(&only, "a.zip", None), None);
+        assert_eq!(type_left(&only, "a.pdf", None).as_deref(), Some("pdf"));
+        assert_eq!(type_left(&only, "a", None), None, "neither: it passes, with Only these types too");
+        assert_eq!(type_left(&list(TakeoverMode::Only, &[]), "a.zip", None).as_deref(), Some("zip"), "empty: none is");
+        assert_eq!(type_left(&list(TakeoverMode::AllExcept, &[]), "a.zip", None), None, "empty: every type is");
+    }
+
+    #[test]
+    fn a_browser_download_is_refused_by_its_type_or_its_unticked_browser_with_the_reason() {
+        let dir = crate::scratch::Scratch::dir("hdm-takeover-rules");
+        let m = Manager::open(&dir).unwrap();
+        let mut s = m.settings();
+        s.takeover.types = vec!["pdf".into()];
+        m.set_settings(s);
+        let ask = |url: &str, name: Option<&str>, browser: Option<&str>| {
+            let r = Request { command: "add".into(), urls: vec![url.into()], name: name.map(String::from), browser: browser.map(String::from), queue: true, takeover: true, ..Default::default() };
+            handle(&m, &dir.join("files"), &r)
+        };
+        let text = |key: &str, k: &str, v: &str| Some(crate::language::text_with(key, &[(k, v)]));
+        assert_eq!(ask("https://example.com/get?id=1", Some("Report.pdf"), None).error, text("browser.takeover.type", "type", "pdf"), "the browser's name");
+        assert_eq!(ask("https://example.com/files/b.pdf", None, None).error, text("browser.takeover.type", "type", "pdf"), "else the link's");
+        // The extension's switch in Firefox, or Settings' From browsers: the same setting.
+        let set = |on: Option<bool>| handle(&m, &dir, &Request { command: "browser".into(), browser: Some("Firefox".into()), on, ..Default::default() });
+        assert_eq!(set(None).on, Some(true), "a browser first seen is ticked");
+        assert_eq!(set(Some(false)).on, Some(false));
+        assert!(!m.settings().takeover.browser_on("Firefox"), "kept in Settings");
+        assert_eq!(ask("https://example.com/a.zip", None, Some("Firefox")).error, text("browser.takeover.browser", "browser", "Firefox"));
+        assert!(ask("https://example.com/a.zip", None, Some("Edge")).ok, "another browser's are taken over");
+        assert!(handle(&m, &dir, &Request { command: "browser".into(), browser: Some("Netscape".into()), ..Default::default() }).error.is_some());
+        assert!(m.rows().len() == 1);
+    }
+
+    #[test]
+    fn the_extensions_downloads_lists_running_then_waiting_then_the_last_20_ended() {
+        // (id, status, when it ended or was added)
+        let mut rows = vec![(1, Status::Finished, 50), (2, Status::Waiting, 2), (3, Status::Downloading, 3), (4, Status::Paused, 60)];
+        rows.extend((10..40).map(|i| (i, Status::Failed("x".into()), i)));
+        let ids: Vec<u64> = recent_by(&rows, |r| &r.1, |r| r.2).iter().map(|r| r.0).collect();
+        assert_eq!(&ids[..4], [3, 2, 4, 1], "running, waiting, then ended newest first");
+        assert_eq!(ids.len(), 2 + 20);
+        assert_eq!(ids.last(), Some(&22), "the oldest ended ones left out");
+    }
+
+    #[test]
+    fn the_extensions_buttons_control_a_download_and_the_queue() {
+        let dir = crate::scratch::Scratch::dir("hdm-control");
+        let m = Manager::open(&dir).unwrap();
+        let ask = |action: &str, ids: Vec<u64>| handle(&m, &dir, &Request { command: "control".into(), action: action.into(), ids, ..Default::default() });
+        assert!(ask("pause", vec![]).error.is_some(), "one id");
+        assert!(ask("pause", vec![9]).error.unwrap().contains("no download with id 9"));
+        assert!(ask("start-queue", vec![]).ok && m.queue_running());
+        assert!(ask("stop-queue", vec![]).ok && !m.queue_running());
+        assert!(ask("stop-all", vec![]).ok);
+        assert!(ask("fly", vec![]).error.is_some());
+        let list = handle(&m, &dir, &Request { command: "list".into(), filter: Some("recent".into()), ..Default::default() });
+        assert_eq!((list.queue, list.downloads.map(|d| d.len())), (Some(false), Some(0)));
     }
 
     #[test]
