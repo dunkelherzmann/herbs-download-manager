@@ -4441,8 +4441,109 @@ def spanish_large(c):
     save(p, "spanish-large")
 
 
+def downloads_bar(c):
+    """Herbert, 2026-12-10: + New download and Start / Stop queue the size of the others, ▶ or ■ by the queue's
+    state, all aligned and sized like the browser tab's bar. Drawn as strips at the phone's 360 dp: Downloads' top
+    app bar (🔍 alone), its bottom bar with the queue stopped and running, and a web page's bar under them; dashed
+    lines mark the five 72 dp slots both bars share [4, 20, 33]."""
+    LW = 190                           # the labels' column
+    BX = 30 + LW                       # the strips' left edge
+    W = BX + PW + 30
+    gap, bar_h, top_h = 64, EROW, TITLE
+    p = Pic(W, 30 + 34 + top_h + 3 * (gap + bar_h) + 104, c)
+    fg = c["text"]
+    slot = PW / 5
+    cxs = [BX + slot * i + slot / 2 for i in range(5)]
+    p.t(30, 40, "Downloads bar, proposal" + (" (dark)" if c["name"] == "dark" else ""), 16, fg, bold=True)
+    p.t(30, 58, "a 360 dp phone; arrangement only, not final icons or spacing", 11.5, c["dim"])
+
+    def label(y, title, lines):
+        p.t(30, y + 16, title, 13, fg, bold=True)
+        for i, s_ in enumerate(lines):
+            p.t(30, y + 34 + 15 * i, s_, 11.5, c["dim"])
+
+    def names(y, words):   # each slot's accessible name and tooltip title, under the strip (not drawn in the app)
+        for cx, w in zip(cxs, words):
+            p.t(cx, y, w, 10.5, c["dim"], "middle", italic=True)
+
+    # A. Downloads' top app bar: the title over the status line, Search alone at its end [1, 19]
+    y = 30 + 44
+    label(y, "Downloads, top app bar", ["Search alone at its end;", "Start / Stop queue moved", "to the bottom bar"])
+    p.r(BX, y, PW, top_h, c["hdr"], c["frame"], rx=12, sw=0.8)
+    p.t(BX + 20, y + 22, "Downloads", 17, fg, bold=True)
+    p.t(BX + 20, y + 41, "Queue stopped · 2 waiting", 12.5, c["dim"])
+    sx = BX + PW - 28
+    p.g("search", sx, y + top_h / 2, fg, 0.9)
+    p.nb(BX + 4, y + 4, 1)
+    p.nb(sx + 2, y - 4, 19)
+
+    def slots(y):   # the five shared slots: 72 dp each, 48 dp high, 24 dp icons, no frames
+        for i in range(1, 5):
+            x = BX + slot * i
+            p.o.append(f'<line x1="{x}" y1="{y + 6}" x2="{x}" y2="{y + bar_h - 6}" stroke="{c["faint"]}" '
+                       f'stroke-width="0.8" stroke-dasharray="3 3"/>')
+
+    def tray(cx, cy, n=TABS_N):
+        p.r(cx - 11, cy - 11, 22, 22, stroke=fg, rx=5, sw=1.9)
+        p.t(cx, cy + 4.5, str(n), 12, fg, "middle", bold=True)
+
+    def dl_strip(y, running):
+        p.r(BX, y, PW, bar_h, c["hdr"], c["frame"], rx=12, sw=0.8)
+        slots(y)
+        cy = y + bar_h / 2
+        p.g("plus", cxs[0], cy, fg, 0.85)
+        if running:   # ■ Stop queue (Material's Stop, outlined): a square
+            p.r(cxs[1] - 6.5, cy - 6.5, 13, 13, stroke=fg, rx=1.5, sw=2)
+        else:         # ▶ Start queue (Material's PlayArrow, outlined): a triangle
+            p.path(f"M{cxs[1]-5},{cy-7.5} L{cxs[1]+7},{cy} L{cxs[1]-5},{cy+7.5} Z", stroke=fg, sw=2)
+        p.g("globe", cxs[2], cy, fg, 0.95)
+        tray(cxs[3], cy)
+        p.g("menu", cxs[4], cy, fg)
+        return cy
+
+    # B. stopped: ▶
+    y += top_h + gap
+    bars_top = y
+    label(y, "Downloads, bottom bar", ["queue stopped: the slot shows", "Start queue (play)"])
+    cy = dl_strip(y, running=False)
+    names(y + bar_h + 16, ["New download", "Start queue", "Browser", "Tabs", "Main menu"])
+    p.nb(BX + PW - 6, y + 2, 4)
+    p.nb(cxs[1] + 16, cy - 16, 33)
+    # C. running: ■
+    y += bar_h + gap
+    label(y, "Downloads, bottom bar", ["queue running: the slot shows", "Stop queue (stop)"])
+    cy = dl_strip(y, running=True)
+    names(y + bar_h + 16, ["New download", "Stop queue", "Browser", "Tabs", "Main menu"])
+    p.nb(cxs[1] + 16, cy - 16, 33)
+    # D. a web page's bar, as built, for comparison [20]
+    y += bar_h + gap
+    label(y, "A web page, bottom bar", ["for comparison, as built;", "the address bar sits above it"])
+    p.r(BX, y, PW, bar_h, c["hdr"], c["frame"], rx=12, sw=0.8)
+    slots(y)
+    cy = y + bar_h / 2
+    p.g("back", cxs[0], cy, fg, 0.9)
+    p.g("fwd", cxs[1], cy, c["off"], 0.9)
+    p.g("dl", cxs[2], cy, fg, 0.95)
+    tray(cxs[3], cy)
+    p.g("menu", cxs[4], cy, fg)
+    names(y + bar_h + 16, ["Back", "Forward", "Downloads", "Tabs", "Main menu"])
+    p.nb(BX + PW - 6, y + 2, 20)
+    for k, s_ in enumerate(["Dashed lines: the five 72 dp slots both bars share (not drawn in the app). Names in italics:",
+                            "each slot's accessible name and long-press tooltip. The middle slot switches page and",
+                            "Downloads on both bars; the tab button and the Main menu keep their places."]):
+        p.t(30, y + bar_h + 46 + 15 * k, s_, 11.5, c["dim"])
+    p.o.extend(p.late)
+    name = "downloads-bar" + ("-dark" if c["name"] == "dark" else "")
+    with open(os.path.join(OUT, name + ".svg"), "w") as f:
+        f.write(p.svg())
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    if os.environ.get("ONLY") == "downloads-bar":
+        for c in (LIGHT, DARK):
+            downloads_bar(c)
+        sys.exit(0)
     for c in (LIGHT, DARK):
         main_screen(c)
         vpn(c)
@@ -4484,6 +4585,7 @@ if __name__ == "__main__":
         settings_browser_more(c)
         bar_tooltips(c)
         home_tooltips(c)
+        downloads_bar(c)
         row_menu(c)
         list_thumbnails(c)
         full_screen(c)
