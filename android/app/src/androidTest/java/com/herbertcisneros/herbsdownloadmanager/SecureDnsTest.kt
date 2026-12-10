@@ -122,20 +122,44 @@ class SecureDnsTest : Base() {
     }
 
     /**
-     * Android's own PAC proxy, proved on the emulator: only with `pacProxy` (host:port of a watching proxy) given, after
-     * the emulator was started with a global PAC URL whose script sends pac-proof.example.test there and the rest
-     * directly. Skipped in ordinary runs, which have no PAC.
+     * Android's own PAC proxy, proved on the emulator: only with `pacUrl` (a PAC script that sends
+     * pac-proof.example.test to a watching proxy and the rest directly) and `pacProxy` (that proxy's host:port) given.
+     * The emulator's Wi-Fi network gets the script as its Proxy Auto-Config, as a person sets it in Wi-Fi settings,
+     * and has its proxy taken off again after. Skipped in ordinary runs.
      */
+    @Suppress("DEPRECATION")
     @Test fun aPacScriptChoosesTheProxyPerAddress() {
-        val proxy = InstrumentationRegistry.getArguments().getString("pacProxy")
-        org.junit.Assume.assumeTrue("no PAC set up for this run", proxy != null)
-        val url = "http://pac-proof.example.test/proof.pdf"
-        // The system fetches the script after the network comes up.
-        val deadline = System.currentTimeMillis() + 90_000
-        while (PhoneProxy.proxyFor(url) == null && System.currentTimeMillis() < deadline) Thread.sleep(1000)
-        assertEquals("the script's proxy, chosen through ${java.net.ProxySelector.getDefault()}", "http://$proxy", PhoneProxy.proxyFor(url))
-        assertNull("the script's DIRECT", PhoneProxy.proxyFor("http://direct.example.test/x"))
-        val info = model.core.probe(url)
-        assertEquals("proof.pdf", info.name)
+        val args = InstrumentationRegistry.getArguments()
+        val pacUrl = args.getString("pacUrl")
+        val proxy = args.getString("pacProxy")
+        org.junit.Assume.assumeTrue("no PAC script given for this run", pacUrl != null && proxy != null)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val wifi = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.net.wifi.WifiManager::class.java)
+        automation.adoptShellPermissionIdentity()
+        val network = wifi.configuredNetworks.first { it.SSID == "\"AndroidWifi\"" }
+        try {
+            network.httpProxy = android.net.ProxyInfo.buildPacProxy(android.net.Uri.parse(pacUrl))
+            assertTrue("the Wi-Fi network took the PAC script", wifi.updateNetwork(network) != -1)
+            // As after a person saves it: the network joined again with its new proxy.
+            wifi.disconnect()
+            wifi.reconnect()
+            val connectivity = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.net.ConnectivityManager::class.java)
+            val url = "http://pac-proof.example.test/proof.pdf"
+            // The system fetches the script, then tells the app.
+            val deadline = System.currentTimeMillis() + 60_000
+            while (PhoneProxy.proxyFor(url) == null && System.currentTimeMillis() < deadline) Thread.sleep(500)
+            val seen = "chosen through ${java.net.ProxySelector.getDefault()}; Android's default proxy ${connectivity.defaultProxy}, " +
+                "the network's ${connectivity.activeNetwork?.let { connectivity.getLinkProperties(it)?.httpProxy }}"
+            assertEquals("the script's proxy, $seen", "http://$proxy", PhoneProxy.proxyFor(url))
+            assertNull("the script's DIRECT", PhoneProxy.proxyFor("http://direct.example.test/x"))
+            val info = model.core.probe(url)
+            assertEquals("proof.pdf", info.name)
+        } finally {
+            network.httpProxy = null
+            wifi.updateNetwork(network)
+            wifi.disconnect()
+            wifi.reconnect()
+            automation.dropShellPermissionIdentity()
+        }
     }
 }
