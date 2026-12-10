@@ -1,10 +1,17 @@
 [package]
 name = "hdm-pages"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
 publish = false
 description = "Herb's Download Manager's pages out of sight on Linux: WebKitGTK in a program of its own, so the app starts where WebKitGTK isn't installed"
+
+# A project of its own, outside the root workspace: it links WebKitGTK, which the machines' and GitHub's Linux checks
+# don't have. Built by app/packaging/linux/install.sh and app/scripts/build-linux.sh in the GNOME SDK.
+[workspace]
+
+[profile.release]
+strip = "symbols"
 
 [[bin]]
 name = "hdm-pages"

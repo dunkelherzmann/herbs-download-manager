@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["core", "ffi", "app", "app/pages", "tools/hd-mock", "tools/uniffi-bindgen"]
+members = ["core", "ffi", "app", "tools/hd-mock", "tools/uniffi-bindgen"]
 # FDK AAC is copied unchanged from upstream: its own warnings and tests are not ours.
-exclude = ["third-party/fdk-aac"]
+# hdm-pages links WebKitGTK: built only by the Linux packages, in the GNOME SDK (app/pages/Cargo.toml).
+exclude = ["third-party/fdk-aac", "app/pages"]
 
 [workspace.package]
 version = "0.1.0"

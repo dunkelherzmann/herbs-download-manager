@@ -69,7 +69,7 @@ case "${1:-}" in
     ;;
 --portable)
     ARCHIVE="${2:?--portable needs a file to write}"
-    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core -p hdm-pages --bin herbs-download-manager --bin hdm --bin hdm-pages"
+    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm && cargo build --release --manifest-path app/pages/Cargo.toml --target-dir \$CARGO_TARGET_DIR"
     T="$HOME/.cache/hdm-egui-sdk-target/release"
     NAME="herbs-download-manager-$VERSION"
     rm -rf "$WORK/portable"; mkdir -p "$WORK/portable/$NAME"
