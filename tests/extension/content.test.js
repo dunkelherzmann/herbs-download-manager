@@ -162,7 +162,7 @@ test("a press the page made up (not the person's) on the button is ignored: no d
 
 test("a click on the button over a video opens its pop-up with Quality and Download as, and downloads nothing", async () => {
   const answers = (m) => (m.type === "page-formats"
-    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: false }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
+    ? { ok: true, formats: { mp4: true, mp3: false }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
     : { ok: true });
   const { sent, parts, fire, click } = loadContent({ answers });
   fire("mousemove");
@@ -190,22 +190,22 @@ test("a click on the button over a video opens its pop-up with Quality and Downl
   assert.deepEqual(pageButtons(sent).map((m) => [m.format, m.quality]), [["mp4", "720"]]);
 });
 
-test("Android's helper keeps its four formats: MP4 and MKV video, AAC and MP3 sound", async () => {
-  const answers = (m) => (m.type === "page-formats" ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true } } : { ok: true });
+test("Android's helper offers MP4 and MP3 only, as a computer's does (bugs.md 2026-12-10)", async () => {
+  const answers = (m) => (m.type === "page-formats" ? { ok: true, formats: { mp4: true, mp3: true } } : { ok: true });
   const { sent, parts, fire, click } = loadContent({ answers, userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0" });
   fire("mousemove");
   click(parts.dm);
   await settle();
-  assert.deepEqual(parts.formats.children.filter((c) => c.tag === "button").map((b) => b.dataset.format), ["mp4", "mkv", "aac", "mp3"]);
-  click(parts.aac);
+  assert.deepEqual(parts.formats.children.filter((c) => c.tag === "button").map((b) => b.dataset.format), ["mp4", "mp3"]);
+  click(parts.mp3);
   await settle();
   await settle();
-  assert.deepEqual(pageButtons(sent).map((m) => m.format), ["aac"]);
+  assert.deepEqual(pageButtons(sent).map((m) => m.format), ["mp3"]);
 });
 
-test("a sound format is downloaded with no quality: the sound has only one", async () => {
+test("MP3 is downloaded with no quality: the sound has only one", async () => {
   const answers = (m) => (m.type === "page-formats"
-    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true }, qualities: [{ lines: 1080 }, { lines: 720 }] } : { ok: true });
+    ? { ok: true, formats: { mp4: true, mp3: true }, qualities: [{ lines: 1080 }, { lines: 720 }] } : { ok: true });
   const { sent, parts, fire, click } = loadContent({ answers });
   fire("mousemove");
   click(parts.dm);
@@ -219,7 +219,7 @@ test("a sound format is downloaded with no quality: the sound has only one", asy
 
 test("YouTube's qualities are listed with their sizes, the best first and chosen, with no Auto", async () => {
   const answers = (m) => (m.type === "page-formats"
-    ? { ok: true, youtube: true, formats: { mp4: true, mkv: true, aac: true, mp3: false }, qualities: [{ lines: 1080, size: 52e6 }, { lines: 360, size: 9e6 }] } : {});
+    ? { ok: true, youtube: true, formats: { mp4: true, mp3: false }, qualities: [{ lines: 1080, size: 52e6 }, { lines: 360, size: 9e6 }] } : {});
   const { parts, fire, click } = loadContent({ answers });
   fire("mousemove");
   click(parts.dm);
@@ -293,7 +293,7 @@ test("Cancel, a second click on the button, a press elsewhere and Escape each cl
 
 test("a pop-up taller than its frame (a framed player with qualities) drops its titles, so Cancel and Hide stay in sight", async () => {
   const answers = (m) => (m.type === "page-formats"
-    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
+    ? { ok: true, formats: { mp4: true, mp3: true }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
     : { ok: true });
   const { parts, fire, click } = loadContent({ answers });
   // The frame is 800 px high: a pop-up 900 px high doesn't fit, one 300 px high does.
@@ -314,8 +314,8 @@ test("a pop-up taller than its frame (a framed player with qualities) drops its 
 
 test("a dimmed format's reason that still overflows a compact pop-up takes Quality's place; the quality picked still applies", async () => {
   const answers = (m) => (m.type === "page-formats"
-    ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: false }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
-    : m.check ? { ok: false, error: "Its sound is AAC" } : { ok: true });
+    ? { ok: true, formats: { mp4: true, mp3: false }, qualities: [{ lines: 1080, bandwidth: 4.2e6 }, { lines: 720, bandwidth: 2.5e6 }] }
+    : m.check ? { ok: false, error: "This video is one whole file" } : { ok: true });
   const { sent, parts, fire, click } = loadContent({ answers });
   // Compact fits until the reason shows; without Quality it fits again.
   parts.ask.getBoundingClientRect = () => ({ ...RECT,
@@ -328,7 +328,7 @@ test("a dimmed format's reason that still overflows a compact pop-up takes Quali
   click(parts.mp3);
   await settle();
   await settle();
-  assert.equal(parts.why.textContent, "Its sound is AAC");
+  assert.equal(parts.why.textContent, "This video is one whole file");
   assert.ok(parts.ask.classList.contains("terse"), "the reason takes Quality's place");
   assert.ok(fs.readFileSync(path.join(__dirname, "..", "..", "extension", "content.js"), "utf8").includes("#ask.terse #quality { display: none; }"));
   click(parts.mp4);
@@ -338,7 +338,7 @@ test("a dimmed format's reason that still overflows a compact pop-up takes Quali
 });
 
 test("a pop-up that grows while open (the app's words arriving) is placed again, so it keeps its gap from the button", async () => {
-  const answers = (m) => (m.type === "page-formats" ? { ok: true, formats: { mp4: true, mkv: true, aac: true, mp3: true } } : { ok: true });
+  const answers = (m) => (m.type === "page-formats" ? { ok: true, formats: { mp4: true, mp3: true } } : { ok: true });
   const { parts, fire, click, resized } = loadContent({ answers });
   let width = 200;
   parts.ask.getBoundingClientRect = () => ({ ...RECT, width, height: 300 });

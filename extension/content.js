@@ -65,11 +65,10 @@
   // The button lives in its own shadow root, so the page's styles can't reach it. The host itself is a custom element
   // the page never defines, and a page may hide those until they're defined (Reddit's `:not(:defined)` rule made the
   // button invisible and untappable, 2026-12-03): its own style, marked important, outranks every rule of the page.
-  // Download as: on a computer MP4 video and MP3 sound (Herbert, 2026-12-06: "Simplify the extension download as MP4
-  // and MP3 only"); Android's helper keeps MKV video and AAC sound too, as its Found on this page sheet does.
+  // Download as: MP4 video or MP3 sound, on a computer and a phone alike (Herbert, 2026-12-06: "Simplify the extension
+  // download as MP4 and MP3 only"; 2026-12-10, the phone's helper still offered MKV and AAC).
   const ANDROID = /Android/.test(navigator.userAgent);
-  const FORMAT_ROWS = (ANDROID ? [["mp4", "mkv"], ["aac", "mp3"]] : [["mp4", "mp3"]])
-    .map((row) => `<div class="row">${row.map((f) => `<button type="button" data-format="${f}"></button>`).join("")}</div>`).join("");
+  const FORMAT_ROWS = `<div class="row">${["mp4", "mp3"].map((f) => `<button type="button" data-format="${f}"></button>`).join("")}</div>`;
   const host = document.createElement("herbs-dm-button");
   host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
@@ -125,15 +124,11 @@
 
   const FORMAT_WORDS = {
     mp4: ["extension.format.mp4", "MP4 video"],
-    mkv: ["extension.format.mkv", "MKV video"],
-    aac: ["extension.format.aac", "AAC audio"],
     mp3: ["extension.format.mp3", "MP3 audio"],
   };
   // Each format's hover text.
   const FORMAT_TIPS = {
     mp4: ["extension.format.mp4Tip", "Save the video as MP4"],
-    mkv: ["extension.format.mkvTip", "Save the video as MKV: the same video and audio, never re-encoded"],
-    aac: ["extension.format.aacTip", "Save only its audio, as AAC"],
     mp3: ["extension.format.mp3Tip", "Save only its audio as an MP3, converted at the audio's own quality when it isn't MP3"],
   };
   // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
@@ -567,7 +562,7 @@
 
   // The button's pop-up (Herbert, 2026-12-04: "make the menu the default when tapping on media"): a click, or a tap on
   // a touch screen, opens it on a computer and a phone alike. Over a video it offers the stream's Quality (when it has
-  // more than one) and Download as (MP4, or its sound alone as MP3; on Android MKV and AAC too; a format it can't have is dimmed,
+  // more than one) and Download as (MP4, or its sound alone as MP3; a format it can't have is dimmed,
   // and pressing it says why); over a picture, a sound or another file a plain Download; then Cancel (first) and
   // Hide, which takes the button off that element until the page loads again.
   const dismissed = new WeakSet();
@@ -722,8 +717,8 @@
       return;
     }
     const format = b.dataset.format;
-    // The quality is the picture's: a sound format has only one.
-    const lines = quality.hidden || format === "aac" || format === "mp3" ? "" : pick.value;
+    // The quality is the picture's: MP3 has only one.
+    const lines = quality.hidden || format === "mp3" ? "" : pick.value;
     closeAsk();
     download(format, lines);
   }
@@ -823,7 +818,7 @@
     };
   }
 
-  // Downloads what the button stands for, in `format` (MP4, MP3, and on Android MKV and AAC; "" for the usual) and `lines` of picture
+  // Downloads what the button stands for, in `format` (MP4 or MP3; "" for the usual) and `lines` of picture
   // ("720", "highest"; "" for the quality Settings asks for).
   async function download(format, lines) {
     if (!target || button.classList.contains("busy")) return;
