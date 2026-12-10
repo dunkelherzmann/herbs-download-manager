@@ -90,6 +90,7 @@ area (Windows), as `speed-settings-systems` shows. On Windows the hover text say
 
 ## What didn't fit the pictures, and what's ours
 
+- **"999" fills the 16 px tile** with about a pixel to spare (Designer, scoped recheck at 8fafbc0f): the build piece judges it at real 1x and, if cramped, uses 3-px digits for three-digit values or shows "99+" with the exact figure in the hover text.
 - **Language is a group, not a page: a departure from the plan** ("Settings ▸ Language", enhancements.md
   2026-12-03), approved by the Overlord and shown to Herbert, his to change before the code pieces start. See P1: qBittorrent and Firefox keep it in a popup on their general
   page, and a ninth page would widen Settings past 1,000 points.
