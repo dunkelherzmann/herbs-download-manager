@@ -1,6 +1,6 @@
 # The browser extension's mockups
 
-Drawn by `mockups.py` (which borrows the Android mockups' drawing helpers from `../android/mockups.py`), rendered to
+Drawn by `mockups.py` (which borrows the Android mockups' drawing helpers from `../android/phone/mockups.py`), rendered to
 PNGs with `sh design/extension/render.sh` (headless Edge). Only the SVGs are kept; the PNGs are git-ignored.
 
 | Picture | What it shows |
