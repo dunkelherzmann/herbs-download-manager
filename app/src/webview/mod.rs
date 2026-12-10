@@ -177,13 +177,8 @@ impl Driver {
             // Its web process ended, but the backend still holds its window and view: closed too.
             Input::Event(Event::Closed(id)) => self.finish(id, Some(hd_core::language::text("youtube.playerNoStart")), true),
             Input::Event(Event::Gone(start)) => {
-                if start != self.started {
-                    return;
-                }
-                self.backend = None;
-                let ids: Vec<u64> = self.pages.keys().copied().collect();
-                for id in ids {
-                    self.finish(id, Some(hd_core::language::text("youtube.playerNoStart")), false);
+                if start == self.started {
+                    self.lost();
                 }
             }
         }
@@ -234,9 +229,18 @@ impl Driver {
         let Some(backend) = self.backend.as_mut() else { return Err(hd_core::language::text("desktop.add.noEngine")) };
         let sent = backend.send(command);
         if sent.is_err() {
-            self.backend = None;
+            self.lost();
         }
         sent
+    }
+
+    /// The backend stopped: every page it had ends, and the next page starts a new one.
+    fn lost(&mut self) {
+        self.backend = None;
+        let ids: Vec<u64> = self.pages.keys().copied().collect();
+        for id in ids {
+            self.finish(id, Some(hd_core::language::text("youtube.playerNoStart")), false);
+        }
     }
 
     fn message(&mut self, id: u64, line: &str) {
@@ -524,6 +528,18 @@ mod tests {
         d.handle(Input::Event(Event::Gone(2)));
         assert_eq!(d.open_pages(), 0);
         assert_eq!(rx3.try_recv().unwrap(), None);
+    }
+
+    #[test]
+    fn a_streaming_page_ends_when_its_backend_refuses_a_command() {
+        let (events, _) = channel();
+        let mut d = Driver::new(Box::new(|_, n| Ok(Box::new(Dying(n == 1, 0)) as Box<dyn Backend>)), events);
+        d.feed(feed::Wanted { feed: youtube::feed_id("aqz-KE-bpKQ"), page: youtube::watch_url("aqz-KE-bpKQ"), sound_only: false, lines: 0 });
+        assert_eq!(d.open_pages(), 1);
+        // Its video turns up, and the backend refuses the download's start: the page has no time limit any more,
+        // so only the refusal can end it.
+        d.handle(Input::Event(Event::Message(1, r#"{"hdm":"video","hls":"","video":{"id":"aqz-KE-bpKQ"}}"#.into())));
+        assert_eq!(d.open_pages(), 0);
     }
 
     /// A backend that, when `dies`, refuses everything after its first command.
