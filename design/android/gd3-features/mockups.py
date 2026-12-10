@@ -212,7 +212,7 @@ def dl_list(p, X, Y, rows, cat=None, checked=None, above=56, select_all=None):
 
 def home(p, X, Y, rows, status=ph.FOOTER, cat=None, idle=False):
     ph.status_bar(p, X, Y, notif=not idle)
-    ph.downloads_title(p, X, Y, "Queue stopped" if idle else status, "qstart" if idle else "qstop")
+    ph.downloads_title(p, X, Y, "Nothing downloading · Queue stopped" if idle else status, "qstart" if idle else "qstop")
     dl_list(p, X, Y, rows, cat=cat)
     return ph.downloads_tab_bottom(p, X, Y)
 
