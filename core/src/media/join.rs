@@ -259,9 +259,10 @@ impl Joiner {
     }
 }
 
-/// Whether a file named `dest` holds its sound in MP4 (an `.m4a`): the joiner keeps AAC sound in MP4 for it.
-pub fn wants_mp4_sound(dest: &Path) -> bool {
-    dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("m4a"))
+/// Whether sound saved alone as `dest` is written as ADTS: only under an `.aac` name. Any other (the `.m4a` an MP3 is
+/// made from, an older `.m4a` download, a video's name) keeps AAC in MP4.
+pub fn wants_adts(dest: &Path) -> bool {
+    dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("aac"))
 }
 
 /// Where a file joined for `dest` goes once its sound is known: `.mp3` for MP3 sound, `.m4a` for AAC that ADTS
@@ -290,8 +291,11 @@ pub fn save_whole_as(file: &Path, choice: &super::StreamChoice) -> std::path::Pa
     let saving = crate::transfer::unique_path(folder, &format!("{wanted}.hdjoin"));
     let attempt = || -> Result<Written, JoinError> {
         let mut joiner = Joiner::whole(file)?;
-        if choice.sound_only {
+        if choice.sound_only && !choice.mp3 && wants_adts(Path::new(&wanted)) {
             joiner.sound_only();
+        } else if choice.sound_only {
+            // For an MP3, the sound in MP4: HE-AAC's description is in its config, which ADTS can't carry.
+            joiner.sound_in_mp4();
         } else {
             joiner.mkv();
         }

@@ -877,10 +877,10 @@ fn join_parts(
     };
     let attempt = || -> Result<Written, JoinError> {
         let mut joiner = Joiner::new(&parts.join("spool"))?;
-        if sound_only && super::join::wants_mp4_sound(dest) {
-            joiner.sound_in_mp4();
-        } else if sound_only {
+        if sound_only && super::join::wants_adts(dest) {
             joiner.sound_only();
+        } else if sound_only {
+            joiner.sound_in_mp4();
         }
         if mkv {
             joiner.mkv();

@@ -296,7 +296,7 @@ fn keep_whole(parts: &Path, dest: &Path, lengths: &[Vec<u64>]) -> Result<PathBuf
     Ok(dest)
 }
 
-/// Joins the stored tracks into `dest` (an `.aac` when there's only sound, an `.m4a` when `dest` asks for MP4 sound; Matroska with `mkv`), then removes the
+/// Joins the stored tracks into `dest` (only sound: ADTS under an `.aac` name, else MP4; Matroska with `mkv`), then removes the
 /// pieces, unless `keep` (the sound is joined inside them, to be made an MP3).
 fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv: bool, keep: bool) -> Result<PathBuf, String> {
     use std::io::Read;
@@ -311,10 +311,10 @@ fn join(parts: &Path, dest: &Path, lengths: &[Vec<u64>], has_init: &[bool], mkv:
         if tracks.is_empty() {
             return Err(crate::language::text("media.feed.nothing"));
         }
-        if tracks == [1] && super::join::wants_mp4_sound(dest) {
-            joiner.sound_in_mp4();
-        } else if tracks == [1] {
+        if tracks == [1] && super::join::wants_adts(dest) {
             joiner.sound_only();
+        } else if tracks == [1] {
+            joiner.sound_in_mp4();
         }
         if mkv {
             joiner.mkv();

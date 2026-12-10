@@ -508,6 +508,21 @@ fn a_whole_mp4_files_sound_saved_alone() {
 }
 
 #[test]
+fn a_whole_he_aac_file_chosen_as_mp3_keeps_its_sound_in_mp4() {
+    // HE-AAC's own description (SBR, PS) is in the MP4's config, which ADTS can't carry: the MP3 is made from the MP4.
+    for name in ["explicit-sbr.m4a", "he-aac-v2.m4a"] {
+        let dir = scratch(&format!("whole-he-mp3-{name}"));
+        let file = dir.join("Song.mp4");
+        std::fs::copy(fixtures().join("mp3").join(name), &file).unwrap();
+        let choice = hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() };
+        let saved = hd_core::media::join::save_whole_as(&file, &choice);
+        assert_eq!(saved, dir.join("Song.m4a"), "{name}");
+        let bytes = std::fs::read(&saved).unwrap();
+        assert_eq!(hd_core::media::mp4::boxes(&bytes).first().map(|(k, _)| *k), Some(*b"ftyp"), "{name}: an MP4");
+    }
+}
+
+#[test]
 fn sound_kept_in_mp4_for_an_mp3() {
     // What an MP3 is made from: the AAC sound in MP4, as ffmpeg's `-vn -c copy` into an .m4a.
     let dir = scratch("sound-in-mp4");
