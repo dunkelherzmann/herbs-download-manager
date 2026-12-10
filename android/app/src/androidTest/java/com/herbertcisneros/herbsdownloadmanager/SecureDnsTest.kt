@@ -136,29 +136,32 @@ class SecureDnsTest : Base() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val wifi = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.net.wifi.WifiManager::class.java)
         automation.adoptShellPermissionIdentity()
-        val network = wifi.configuredNetworks.first { it.SSID == "\"AndroidWifi\"" }
         try {
-            network.httpProxy = android.net.ProxyInfo.buildPacProxy(android.net.Uri.parse(pacUrl))
-            assertTrue("the Wi-Fi network took the PAC script", wifi.updateNetwork(network) != -1)
-            // As after a person saves it: the network joined again with its new proxy.
-            wifi.disconnect()
-            wifi.reconnect()
-            val connectivity = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.net.ConnectivityManager::class.java)
-            val url = "http://pac-proof.example.test/proof.pdf"
-            // The system fetches the script, then tells the app.
-            val deadline = System.currentTimeMillis() + 60_000
-            while (PhoneProxy.proxyFor(url) == null && System.currentTimeMillis() < deadline) Thread.sleep(500)
-            val seen = "chosen through ${java.net.ProxySelector.getDefault()}; Android's default proxy ${connectivity.defaultProxy}, " +
-                "the network's ${connectivity.activeNetwork?.let { connectivity.getLinkProperties(it)?.httpProxy }}"
-            assertEquals("the script's proxy, $seen", "http://$proxy", PhoneProxy.proxyFor(url))
-            assertNull("the script's DIRECT", PhoneProxy.proxyFor("http://direct.example.test/x"))
-            val info = model.core.probe(url)
-            assertEquals("proof.pdf", info.name)
+            val network = wifi.configuredNetworks.first { it.SSID == "\"AndroidWifi\"" }
+            try {
+                network.httpProxy = android.net.ProxyInfo.buildPacProxy(android.net.Uri.parse(pacUrl))
+                assertTrue("the Wi-Fi network took the PAC script", wifi.updateNetwork(network) != -1)
+                // As after a person saves it: the network joined again with its new proxy.
+                wifi.disconnect()
+                wifi.reconnect()
+                val connectivity = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(android.net.ConnectivityManager::class.java)
+                val url = "http://pac-proof.example.test/proof.pdf"
+                // The system fetches the script, then tells the app.
+                val deadline = System.currentTimeMillis() + 60_000
+                while (PhoneProxy.proxyFor(url) == null && System.currentTimeMillis() < deadline) Thread.sleep(500)
+                val seen = "chosen through ${java.net.ProxySelector.getDefault()}; Android's default proxy ${connectivity.defaultProxy}, " +
+                    "the network's ${connectivity.activeNetwork?.let { connectivity.getLinkProperties(it)?.httpProxy }}"
+                assertEquals("the script's proxy, $seen", "http://$proxy", PhoneProxy.proxyFor(url))
+                assertNull("the script's DIRECT", PhoneProxy.proxyFor("http://direct.example.test/x"))
+                val info = model.core.probe(url)
+                assertEquals("proof.pdf", info.name)
+            } finally {
+                network.httpProxy = null
+                wifi.updateNetwork(network)
+                wifi.disconnect()
+                wifi.reconnect()
+            }
         } finally {
-            network.httpProxy = null
-            wifi.updateNetwork(network)
-            wifi.disconnect()
-            wifi.reconnect()
             automation.dropShellPermissionIdentity()
         }
     }

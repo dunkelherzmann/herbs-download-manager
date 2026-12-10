@@ -500,6 +500,10 @@ impl SettingsWindow {
                 .width(190.0)
                 .show_ui(ui, |ui| {
                     for (i, (name, hover)) in choices.iter().enumerate() {
+                        // Off, the providers and Custom… in three groups, as the mockup has them.
+                        if i == 1 || i == choices.len() - 1 {
+                            ui.separator();
+                        }
                         widgets::hover_beside(ui.selectable_value(&mut index, i, *name), hover);
                     }
                 })
