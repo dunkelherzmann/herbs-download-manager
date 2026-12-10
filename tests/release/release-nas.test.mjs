@@ -69,6 +69,17 @@ test("the new APK is copied, its hash checked, and the older copies removed; not
     });
 });
 
+test("a newer copy stays, compared by number, and a part file left by a killed run is cleared", posix, () => {
+    nas(({ call, share, list }) => {
+        fs.writeFileSync(path.join(share, "herbs-download-manager-0.2.10.apk"), "newer");
+        fs.writeFileSync(path.join(share, ".herbs-download-manager-0.2.8.apk.part"), "half");
+        const { status, output } = call();
+        assert.equal(status, 0, output);
+        assert.deepEqual(list(), [...OTHERS, NEW, "herbs-download-manager-0.2.10.apk"].sort());
+        assert.match(output, /kept herbs-download-manager-0\.2\.10\.apk, newer than 0\.2\.9/);
+    });
+});
+
 test("a share that isn't mounted fails nothing: the copy is owed, with the command that makes it", posix, () => {
     nas(({ call, share, apk }) => {
         const { status, output } = call();

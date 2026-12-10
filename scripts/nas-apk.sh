@@ -24,6 +24,10 @@ if [ ! -d "$DIR" ]; then
     exit 0
 fi
 want="$(shasum -a 256 "$APK" | cut -d' ' -f1)"
+# A run killed between copy and rename leaves its hidden part file: clear any first.
+for part in "$DIR"/.herbs-download-manager-*.apk.part; do
+    [ -f "$part" ] && rm -f "$part"
+done
 PART="$DIR/.$NAME.part"
 if ! cp "$APK" "$PART"; then
     rm -f "$PART"
@@ -49,6 +53,14 @@ failed=0
 for old in "$DIR"/herbs-download-manager-*.apk; do
     [ -f "$old" ] || continue
     [ "$(basename "$old")" = "$NAME" ] && continue
+    # A newer copy stays (an owed copy of an older release made late): only the newest is kept.
+    v="$(basename "$old" .apk)"; v="${v#herbs-download-manager-}"
+    if printf '%s\n' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+        && awk -v a="$v" -v b="$VERSION" 'BEGIN { split(a, x, "."); split(b, y, ".");
+            for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0); exit 1 }'; then
+        echo "nas: kept $(basename "$old"), newer than $VERSION"
+        continue
+    fi
     if rm -f "$old"; then
         echo "nas: removed $(basename "$old")"
     else
