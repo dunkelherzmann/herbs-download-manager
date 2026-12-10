@@ -25,3 +25,7 @@
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] **Android torrents: the Info tab's rows with a copy button stand further apart** (*found in review* 2026-12-10, #369's Designer round 5; low). The 40 dp Copy info hash button makes an 18 dp gap where the other rows have 12 dp, and Stop sharing has the same wider gap above it.
+  - [ ] Android
+- [ ] **Android torrents: pictures of the error and edge states** (*found in review* 2026-12-10, #369's Designer round 5; low). ShotsTest has none of Files after unticking the last file ("use Remove instead"), the sheet with Save to in red for a torrent already there, the sheet with no file ticked, or a long-press tooltip (Copy info hash), light and dark, at 1.3 too.
+  - [ ] Android
