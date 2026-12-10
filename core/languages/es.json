@@ -872,6 +872,7 @@
   "detail.stateFinishing": "Finalizando",
   "detail.statePaused": "En pausa",
   "detail.stateFinished": "Terminada",
+  "detail.stateSharing": "Compartiendo",
   "main.selected.one": "{n} seleccionada",
   "main.selected.other": "{n} seleccionadas",
   "main.downloads": "Descargas",

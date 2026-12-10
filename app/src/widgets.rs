@@ -350,3 +350,52 @@ pub fn title_lines(ui: &Ui, left: f32, widths: &[f32], band: egui::Rect, from: u
     }
 }
 
+
+/// A menu item's hover text beside the menu (to its right, or its left where there's no room), so it never covers the
+/// menu's other choices; also the item's accessible description, as `on_hover_text` makes it.
+pub fn hover_beside(response: Response, text: &str) -> Response {
+    hover_at(response, text, egui::RectAlign::RIGHT_START, &[egui::RectAlign::LEFT_START], 180.0)
+}
+
+/// A field's hover text under the field, or beside it where the window ends below it (a settings page's last row), so it
+/// never covers the controls above it; over it only when there's room for neither. Also its accessible description.
+pub fn hover_below(response: Response, text: &str) -> Response {
+    let screen = response.ctx.content_rect();
+    if screen.bottom() - response.rect.bottom() >= 60.0 {
+        hover_at(response, text, egui::RectAlign::BOTTOM_START, &[egui::RectAlign::TOP_START], 180.0)
+    } else if screen.right() - response.rect.right() >= 140.0 {
+        hover_at(response, text, egui::RectAlign::RIGHT_START, &[], 100.0)
+    } else {
+        hover_at(response, text, egui::RectAlign::TOP_START, &[], 180.0)
+    }
+}
+
+fn hover_at(response: Response, text: &str, align: egui::RectAlign, otherwise: &'static [egui::RectAlign], narrowest: f32) -> Response {
+    if response.ctx.has_accesskit_node(response.id) {
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            if node.description().is_none() {
+                node.set_description(text);
+            }
+        });
+    }
+    // Beside: as wide as the room on the right allows (past the menu's frame, the gap and the tooltip's own margins),
+    // down to the narrowest that still reads well; with less room it goes on the left. Below: as wide as the room from
+    // the field's left edge.
+    let screen = response.ctx.content_rect();
+    let wide = response.ctx.global_style().spacing.tooltip_width;
+    let beside = align == egui::RectAlign::RIGHT_START;
+    let room = if beside {
+        let right = screen.right() - response.rect.right() - 32.0;
+        if otherwise.is_empty() { right } else { right.max(response.rect.left() - screen.left() - 32.0) }
+    } else {
+        screen.right() - response.rect.left() - 20.0
+    };
+    let width = room.clamp(narrowest, wide);
+    let mut tip = egui::Tooltip::for_enabled(&response).width(width);
+    tip.popup = tip.popup.align(align).align_alternatives(otherwise).gap(if beside && !otherwise.is_empty() { 12.0 } else { 4.0 });
+    tip.show(|ui| {
+        ui.set_max_width(width);
+        ui.add(egui::Label::new(text));
+    });
+    response
+}

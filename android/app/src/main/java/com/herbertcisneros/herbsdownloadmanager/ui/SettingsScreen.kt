@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.herbertcisneros.herbsdownloadmanager.core.Settings
 import com.herbertcisneros.herbsdownloadmanager.core.WhenFileExists
 import com.herbertcisneros.herbsdownloadmanager.core.connectionChoices
@@ -80,6 +81,8 @@ fun SettingsScreen(ui: Ui) {
     var days by remember { mutableStateOf(false) }
     var hosts by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var dns by remember { mutableStateOf(false) }
+    var customDns by remember { mutableStateOf(false) }
     // Read again each time Settings shows: the way back from Android's notification settings comes here.
     var notificationsOn by remember { mutableStateOf(true) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -164,6 +167,7 @@ fun SettingsScreen(ui: Ui) {
             Item(t("settings.serverLimits"), hostLimitsText(model.core.hostLimits()).summary) { hosts = true }
             Group(t("settings.group.network"))
             Toggle(t("settings.onlyWifi"), t("settings.onlyWifiLine"), onlyWifi) { model.setOnlyWifi(it) }
+            Item(t("settings.secureDns"), dnsName(s.secureDns)) { dns = true }
             BrowserGroup(ui)
         }
         }
@@ -222,6 +226,76 @@ fun SettingsScreen(ui: Ui) {
         Question(t("settings.serverLimits"), limits.detail.ifEmpty { limits.summary }, t("settings.forget"), onDismiss = { hosts = false }) { model.core.forgetHostLimits(); hosts = false }
     }
     problem?.let { p -> Notice(t("settings.cantSaveThere"), p) { problem = null } }
+    // Secure DNS (S24, §9.3): its choices, Off's line saying what Android's Private DNS already does.
+    if (dns) TopAlertDialog(
+        onDismissRequest = { dns = false }, title = { Text(t("settings.secureDns")) },
+        text = {
+            Column {
+                for (key in DNS_KEYS) {
+                    val custom = key == "custom"
+                    val chosen = if (custom) s.secureDns.startsWith("http") else s.secureDns == key
+                    Choice(dnsName(key), if (key == "off") t("settings.dnsOffLine") else null, chosen) {
+                        dns = false
+                        if (custom) customDns = true else set { copy(secureDns = key) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(colors = mainTextButton(), onClick = { dns = false }) { Text(t("common.cancel")) } },
+    )
+    if (customDns) CustomDns(s.secureDns.takeIf { it.startsWith("http") } ?: "", onDone = { customDns = false }) { key -> set { copy(secureDns = key) } }
+}
+
+/** Secure DNS's choices as kept (`custom` stands for an address). */
+private val DNS_KEYS = listOf("off", "cloudflare", "google", "quad9", "custom")
+
+/** A Secure DNS setting's name: "Off", "Cloudflare (1.1.1.1)", or a custom address's host. */
+private fun dnsName(key: String): String = when (key) {
+    "off" -> t("settings.off")
+    "cloudflare" -> t("dns.cloudflare")
+    "google" -> t("dns.google")
+    "quad9" -> t("dns.quad9")
+    "custom" -> t("dns.custom")
+    else -> runCatching { java.net.URI(key).host }.getOrNull() ?: key
+}
+
+/**
+ * Custom secure DNS: an address checked with one lookup before it is kept; one that can't be reached turns the field
+ * red with why under it, and Secure DNS stays Off.
+ */
+@Composable
+private fun CustomDns(start: String, onDone: () -> Unit, keep: (String) -> Unit) {
+    var address by remember { mutableStateOf(start) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    TopAlertDialog(
+        onDismissRequest = onDone, title = { Text(t("settings.dnsCustomTitle")) },
+        text = {
+            OutlinedTextField(
+                address, { address = it; error = null }, label = { Text(t("settings.dnsAddress")) },
+                isError = error != null, supportingText = error?.let { e -> { Text(e) } }, enabled = !checking,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            )
+        },
+        dismissButton = { TextButton(colors = mainTextButton(), onClick = onDone) { Text(t("common.cancel")) } },
+        confirmButton = {
+            Button(enabled = !checking && address.isNotBlank(), onClick = {
+                checking = true
+                scope.launch {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { com.herbertcisneros.herbsdownloadmanager.core.checkSecureDns(address.trim()) }
+                    }
+                    checking = false
+                    result.onSuccess { keep(it); onDone() }.onFailure { e ->
+                        keep("off")
+                        error = (e as? com.herbertcisneros.herbsdownloadmanager.core.CoreException)?.text() ?: e.message
+                    }
+                }
+            }) { Text(t("common.ok")) }
+        },
+    )
 }
 
 private fun dayNames() = listOf(

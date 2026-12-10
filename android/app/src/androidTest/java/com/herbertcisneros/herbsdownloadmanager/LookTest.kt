@@ -15,6 +15,7 @@ import com.herbertcisneros.herbsdownloadmanager.ui.folderName
 import com.herbertcisneros.herbsdownloadmanager.ui.stateText
 import com.herbertcisneros.herbsdownloadmanager.ui.rowLine
 import com.herbertcisneros.herbsdownloadmanager.core.ChecksumAlgorithm
+import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -81,6 +82,10 @@ class LookTest : Base() {
         val row = model.rows.value.first { it.id == id }
         assertTrue(row.status.isPaused || row.status.isWaiting)
         assertEquals(if (row.status.isPaused) "Paused" else "Waiting", stateText(row))
+        // A finished torrent still sending to others says so, as its row does (Part I §19).
+        val finished = row.copy(status = DownloadStatus.Finished)
+        assertEquals("Finished", stateText(finished))
+        assertEquals("Sharing", stateText(finished, sharing = true))
     }
 
     /** Round 3: Options has no Set Checksum button; a whole value applies as it's typed, an empty one clears it. */

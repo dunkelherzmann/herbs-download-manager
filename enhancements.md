@@ -594,13 +594,13 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Proxy setup scripts (PAC) and secure DNS (DNS over HTTPS).** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
-- [ ] **Android: opening links and magnet links that other apps hand over.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (http(s) links, `magnet:` and `.torrent`, so a browser's Open with lands in the app).
-  - [ ] Android
+- [x] **Proxy setup scripts (PAC) and secure DNS (DNS over HTTPS).** (#375) *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features.
+  - [x] Mac (#375)
+  - [x] Linux (#375)
+  - [x] Windows (#375)
+  - [x] Android (#375)
+- [x] **Android: opening links and magnet links that other apps hand over.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (http(s) links, `magnet:` and `.torrent`, so a browser's Open with lands in the app).
+  - [x] Android
 - [x] **Android: an exact-time scheduler.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (a start time kept with an exact alarm).
   - [x] Android (#301)
 - [x] **Android redraw: Search in Downloads' top app bar.** *Part of the entry "every phone screen redrawn from the best-rated phone apps" (2026-12-06 · Android), his words: "Approve recommendations"; README item 19, `design/android/phone/search.svg`.* 🔍 in Downloads' title row opens the search field in the top bar (← · field · ✕) with the keyboard up; ← or Back closes it and shows every download again; the chips count only the matches. The old search band at the foot of the screen is gone, and the bottom button row goes under the keyboard while you type. History's own 🔍 came in its own piece (`enhancements.d/H23-android-history-favorites.md`). The result line drawn under the rows as the mockup has it came in #273 (`MainScreenTest.theSearchsResultLineIsUnderTheRows`).

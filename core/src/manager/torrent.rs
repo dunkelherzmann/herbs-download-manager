@@ -178,6 +178,10 @@ impl Manager {
                     .and_then(|r| reqwest::Url::parse("https://example.com/").ok().and_then(|u| r(&u)));
                 Config::new(self.inner.dir.clone(), port, proxy)
             };
+            // The DHT's state in the app's own data folder, never the system's cache (none on Android).
+            if config.dht {
+                config.dht_file = Some(self.inner.dir.join("torrent-dht.json"));
+            }
             config.download_limit = s.speed_limit;
             config.upload_limit = s.torrents.upload_limit;
             config
@@ -349,7 +353,7 @@ impl Manager {
                 running.progress.size.store(size, Ordering::SeqCst);
                 *running.progress.name.lock().unwrap() = Some(details.name.clone());
                 let adding = if te.existing { Adding::Existing } else { Adding::New };
-                let torrent = match engine.add(&details, &into, &chosen, adding, false).await {
+                let torrent = match engine.add(&details, &into, &chosen, adding, false, entry.speed_limit).await {
                     Ok(t) => t,
                     Err(e) => return Outcome::Failed(e),
                 };
@@ -542,6 +546,26 @@ impl Manager {
     }
 
     /// Which files a torrent downloads, also while it runs. A finished one given more files downloads again.
+    /// A running torrent's own download limit, at once (`Engine::set_limit`); a torrent not running takes it as it
+    /// starts. Called by `set_speed_limit`, which has saved it.
+    pub(crate) fn set_torrent_limit(&self, id: u64, limit: Option<u64>) {
+        let held = self.inner.torrents.runs.lock().unwrap().get(&id).map(|run| run.torrent.clone());
+        let (Some(mut torrent), Some(engine)) = (held, self.inner.torrents.engine.get().cloned()) else { return };
+        let done = self.wait_on(async move {
+            let r = engine.set_limit(&mut torrent, limit).await;
+            (r, torrent)
+        });
+        if let Some((Ok(anew), torrent)) = done {
+            if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
+                // Added anew, the engine counts what it sends from nothing again.
+                if anew {
+                    run.base += run.last.take().map_or(0, |s| s.uploaded);
+                }
+                run.torrent = torrent;
+            }
+        }
+    }
+
     pub fn choose_torrent_files(&self, id: u64, chosen: &[usize]) -> Result<(), String> {
         let mut chosen = chosen.to_vec();
         chosen.sort_unstable();
@@ -669,10 +693,8 @@ impl Manager {
         row.mirrors_text = String::new();
         row.mirrors_sort = 0;
         if let Some(s) = run.and_then(|r| r.last.as_ref()) {
-            row.connections_text = crate::language::text_with(
-                "torrent.peers",
-                &[("n", &s.peers.to_string()), ("sending", &s.sending.to_string())],
-            );
+            row.connections_text =
+                crate::torrent::peers_text(s.peers, s.sending);
             row.connections_sort = s.peers;
         } else if row.status != Status::Downloading && row.status != Status::Connecting {
             row.connections_text = String::new();
@@ -683,7 +705,7 @@ impl Manager {
         match run {
             Some(r) if r.sharing => {
                 let up = r.last.as_ref().map_or(0, |s| s.up);
-                row.status_text = crate::language::text_with("torrent.sharing", &[("speed", &crate::format::speed_text(up))]);
+                row.status_text = crate::language::text_with("torrent.sharing", &[("speed", &crate::torrent::speed(up))]);
                 row.speed = 0;
             }
             _ if te.uploaded > 0 => {

@@ -71,6 +71,8 @@ pub struct Settings {
     pub sound_languages: Vec<String>,
     /// S15: subtitle languages kept in a stream's file; empty for none, `*` for all.
     pub subtitle_languages: Vec<String>,
+    /// S24: `off`, `cloudflare`, `google`, `quad9`, or a custom `https://` address (§9.3).
+    pub secure_dns: String,
 }
 
 impl From<settings::Settings> for Settings {
@@ -99,6 +101,7 @@ impl From<settings::Settings> for Settings {
             stream_quality: s.stream_quality,
             sound_languages: s.sound_languages,
             subtitle_languages: s.subtitle_languages,
+            secure_dns: s.dns.key().to_string(),
         }
     }
 }
@@ -132,6 +135,7 @@ impl From<Settings> for settings::Settings {
             stream_quality: s.stream_quality,
             sound_languages: s.sound_languages,
             subtitle_languages: s.subtitle_languages,
+            dns: hd_core::dns::SecureDns::from_key(&s.secure_dns),
             ..settings::Settings::default()
         }
     }
@@ -151,6 +155,13 @@ pub fn core_version() -> String {
 #[uniffi::export]
 pub fn default_settings() -> Settings {
     settings::Settings::default().into()
+}
+
+/// Checks a custom Secure DNS address with one lookup (S24, §9.3): the setting to keep (`secure_dns`), or why it can't
+/// be used ("Couldn't reach dns.example.com: it stays Off"). Blocks: call it off the main thread.
+#[uniffi::export]
+pub fn check_secure_dns(address: String) -> Result<String, CoreError> {
+    hd_core::dns::check_now(&address).map(|dns| dns.key().to_string()).map_err(|text| CoreError::Message { text })
 }
 
 /// The choices in the connections picker (1 to 32).
