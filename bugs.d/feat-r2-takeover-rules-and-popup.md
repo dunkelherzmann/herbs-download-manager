@@ -1,0 +1,4 @@
+- [ ] **Licence's keys stop working with a screen reader on** (*found in review* 2026-12-10, #366's Reviewer; low). With egui's screen reader option on, Licence's paragraph labels take focus, so Space stops paging and the arrows move focus between paragraphs. Fix: Licence's `focused` check counts only OK; test with `Options::screen_reader = true`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

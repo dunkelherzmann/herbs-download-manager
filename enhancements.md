@@ -582,11 +582,11 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [x] **check.sh skips the Mac phase for a branch with no change the Mac checks.** *Requested 2026-12-07 · Mac (checks run from the Mac for all three).* The Setup evaluation (rec 3) found the Mac slot about 80% busy, with HDM's check.sh most of it, and 28% of HDM's PRs changing only `android/`, `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files. Such a branch now prints "mac: skipped (no change the Mac checks)" and leaves the Mac slot to other runs; Linux, Windows and security still run, and `android/scripts/` (run by the Mac's node tests), `THIRD-PARTY-NOTICES.md` (which goes into the app) and a file moved out of a Mac folder still count as Mac changes. `tests/release/check-mac-skip.test.mjs` covers both sides.
   - [x] Mac
 - [ ] **Rules for which downloads to take over.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (by file type, site and browser).
-  - [ ] Mac
+  - [x] Mac
   - [ ] Linux
   - [ ] Windows
 - [ ] **A pop-up of downloads on the browser toolbar.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (the add-on's toolbar button lists the app's downloads and controls them).
-  - [ ] Mac
+  - [x] Mac
   - [ ] Linux
   - [ ] Windows
 - [ ] **Torrents, and unpacking archives.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (torrents and magnet links; unpacking finished archives).
