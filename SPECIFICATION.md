@@ -374,7 +374,7 @@ the file, that mirror becomes its link.
 - It signs in with the user name and password in the link (`ftp://user:password@host/file`), else this session's
   sign-in for the host (§9.1), else as anonymous. A server that refuses the login asks for one as §9.1 says.
 - **Resume**: Pause, Quit, a crash or a dropped connection keep what came, and the download goes on from there (REST).
-  A server without REST, or one whose file is now another size, sends the file again from its start. A refused file
+  A server without REST, or one whose file has changed size, sends the file again from its start. A refused file
   (550) fails at once with the server's answer; a busy server or a dropped connection is tried again like a web link
   (§11.2).
 - One connection only: mirrors, more connections and auto speed-up are for web links. The speed limits apply.
