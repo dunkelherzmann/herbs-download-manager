@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -126,6 +127,12 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         }
     }
 
+    // A magnet link or a .torrent: New download for a torrent (Part I §19), its files to choose.
+    if (isTorrentLink(link)) {
+        TorrentSheet(ui, request, link, { link = it }) { close() }
+        return
+    }
+
     // Checks the link half a second after it stops changing: its name (unless typed), size and resume support.
     LaunchedEffect(link, folder) {
         dropEarly()
@@ -161,6 +168,8 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         info.onFailure { sizeLine = (it as? CoreException)?.text() ?: it.message.orEmpty() }
         val i = info.getOrNull() ?: return@LaunchedEffect
         if (i.page) {
+            // A page another app handed over opens in a new tab of the app's browser (Part III §5.1).
+            if (request.openPage && url == request.url) { close(); ui.openPage(url, newTab = true); return@LaunchedEffect }
             page = true
             sizeLine = t("sheets.webPage")
             return@LaunchedEffect
@@ -243,7 +252,8 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             if (request.from != null) Secondary(t("sheets.from", "from" to request.from), Modifier.padding(top = 2.dp))
             Spacer(Modifier.padding(4.dp))
             OutlinedTextField(
-                link, { link = it }, label = { Text(t("sheets.link")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("link"),
+                // The whole link, wrapping a line at a time: never cut with "…" (design/android/mdm-features).
+            link, { link = it.replace("\n", "") }, label = { Text(t("sheets.link")) }, modifier = Modifier.fillMaxWidth().testTag("link"),
                 trailingIcon = {
                     TipButton(Icons.Outlined.ContentPaste, t("sheets.pasteLink"), t("sheets.pasteTip")) {
                         findLinks(clipboardText(ctx)).firstOrNull()?.let { link = it }
@@ -259,6 +269,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                             0 -> t("sheets.mirrorsNone")
                             else -> tn("sheets.mirrorsCount", mirrors.size)
                         },
+                        lines = 3,
                     )
                 }
                 OutlinedButton(onClick = { mirrors.add("") }) { Text(t("sheets.addMirror")) }
@@ -272,7 +283,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text(t("sheets.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
             // Save to: an outlined field showing the folder; its folder button opens Android's folder picker.
             OutlinedTextField(
-                folderName(folder), {}, readOnly = true, singleLine = true, label = { Text(t("sheets.saveTo")) },
+                folderName(folder), {}, readOnly = true, label = { Text(t("sheets.saveTo")) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("saveTo"),
                 trailingIcon = {
                     TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) }
@@ -290,7 +301,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 }
             }
             HorizontalDivider(Modifier.padding(top = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = { close() }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }) { Text(t("sheets.addToQueue")) }
                 Button(onClick = { add(true) }) { Text(t("sheets.download")) }

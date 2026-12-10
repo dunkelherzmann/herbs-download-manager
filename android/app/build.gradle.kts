@@ -24,8 +24,9 @@ val buildCore by tasks.registering(Exec::class) {
     commandLine("sh", "../scripts/build-core.sh")
 }
 val testAssets by tasks.registering(Sync::class) {
-    description = "Copies tests/features.scenario for the app's FeaturesTest."
+    description = "Copies tests/features.scenario for the app's FeaturesTest, and the core's test torrent for TorrentTest."
     from("../../tests/features.scenario")
+    from("../../core/tests/fixtures/torrent/test.torrent")
     into("build/test-assets")
 }
 // The in-app browser's add-ons (layout.md, In-app browser): uBlock Origin's Mozilla-signed .xpi (fetch-ubo.sh fetches it

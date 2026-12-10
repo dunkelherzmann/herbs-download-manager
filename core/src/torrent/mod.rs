@@ -84,6 +84,10 @@ pub struct Config {
     pub download_limit: Option<u64>,
     /// S26, in bytes per second.
     pub upload_limit: Option<u64>,
+    /// Where the DHT keeps what it learned between runs (the app's data folder); none keeps nothing. Never librqbit's
+    /// default, the system's cache folder: Android gives the app none ("error initializing persistent DHT"), and on
+    /// the desktop it is a file outside the app's data.
+    pub dht_file: Option<PathBuf>,
 }
 
 impl Config {
@@ -97,6 +101,7 @@ impl Config {
             proxy: proxy.filter(|p| p.starts_with("socks5://") || p.starts_with("socks5h://")),
             download_limit: None,
             upload_limit: None,
+            dht_file: None,
         }
     }
 }
@@ -212,6 +217,16 @@ pub struct Torrent {
     piece_size: u32,
     /// The peers it was given when added, asked again when it's added anew (`check_again`).
     peers: Vec<SocketAddr>,
+    /// Its own download limit (a download's Options), in bytes a second; librqbit takes it only as it's added.
+    limit: Option<u64>,
+    /// Held by Pause. Ours, not librqbit's flag: a Pause as its check ends finds it Paused, which librqbit refuses
+    /// without noting the Pause, and the start that Resume left waiting would undo it.
+    hold: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// A limit as librqbit takes it: none for nothing or 0, at most what a u32 holds.
+fn bps(v: Option<u64>) -> Option<std::num::NonZeroU32> {
+    v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32))
 }
 
 /// Where a torrent is.
@@ -297,7 +312,10 @@ impl Engine {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let nz = |v: Option<u64>| v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32));
         let options = |listen: SocketAddr| SessionOptions {
-            dht: if config.dht { Some(Default::default()) } else { None },
+            dht: config.dht.then(|| librqbit::DhtSessionConfig {
+                persistence: config.dht_file.clone().map(|f| librqbit::dht::DhtPersistenceConfig { config_filename: Some(f), ..Default::default() }),
+                ..Default::default()
+            }),
             // The DHT binds 0.0.0.0 rather than [::] when the listening address is IPv4.
             ipv4_only: listen.is_ipv4(),
             disable_local_service_discovery: !config.dht,
@@ -407,7 +425,9 @@ impl Engine {
         chosen: &[usize],
         adding: Adding,
         paused: bool,
+        limit: Option<u64>,
     ) -> Result<Torrent, String> {
+        let limit = limit.filter(|&l| l > 0);
         // A new torrent never writes over a file that is already there (§5.6 asks about it first), and a file longer
         // than the torrent says isn't its file either, however it's added.
         let place = |f: &File| f.path.iter().fold(folder.to_path_buf(), |p, s| p.join(s));
@@ -440,6 +460,7 @@ impl Engine {
             only_files: Some(chosen.to_vec()),
             output_folder: Some(folder.to_string_lossy().into_owned()),
             initial_peers: (!details.peers.is_empty()).then(|| details.peers.clone()),
+            ratelimits: librqbit::limits::LimitsConfig { download_bps: bps(limit), upload_bps: None },
             ..Default::default()
         };
         let added = self
@@ -448,7 +469,7 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())?;
         let handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
-        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone() })
+        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit, hold: Arc::new(paused.into()) })
     }
 
     /// Chooses which files it downloads, also while it runs. True when it had to be checked again: taken out and added
@@ -471,11 +492,26 @@ impl Engine {
         Ok(anew)
     }
 
+    /// Its own download limit, at once: librqbit sets a torrent's limit only as it's added, so a running one is taken
+    /// out and added anew (`check_again`). True when it was, as `choose`.
+    pub async fn set_limit(&self, torrent: &mut Torrent, limit: Option<u64>) -> Result<bool, String> {
+        let limit = limit.filter(|&l| l > 0);
+        if limit == torrent.limit {
+            return Ok(false);
+        }
+        torrent.limit = limit;
+        let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
+        chosen.sort_unstable();
+        self.check_again(torrent, &chosen).await?;
+        Ok(true)
+    }
+
     /// Checks every piece of the torrent again, in the files where they are now: librqbit can't be asked to check a
     /// torrent it holds, so it's taken out (its files kept) and added again over the same places, paused or not as it
     /// was, with the peers it had.
     async fn check_again(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
-        let paused = torrent.handle.is_paused();
+        // Ours too: a Pause as its check ended left librqbit's flag cleared (Engine::pause).
+        let paused = torrent.hold.load(std::sync::atomic::Ordering::SeqCst) || torrent.handle.is_paused();
         let bytes = torrent.handle.with_metadata(|m| m.torrent_bytes.clone()).map_err(|e| e.to_string())?;
         let mut peers: Vec<SocketAddr> = self.peers(torrent).iter().filter_map(|p| p.address.parse().ok()).collect();
         peers.extend(torrent.peers.iter().filter(|p| !peers.contains(p)).copied().collect::<Vec<_>>());
@@ -489,6 +525,7 @@ impl Engine {
             only_files: Some(chosen.to_vec()),
             output_folder: Some(torrent.places.folder().to_string_lossy().into_owned()),
             initial_peers: (!peers.is_empty()).then_some(peers),
+            ratelimits: librqbit::limits::LimitsConfig { download_bps: bps(torrent.limit), upload_bps: None },
             ..Default::default()
         };
         let added = self.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.map_err(|e| e.to_string())?;
@@ -497,17 +534,53 @@ impl Engine {
     }
 
     pub async fn pause(&self, torrent: &Torrent) -> Result<(), String> {
-        if torrent.handle.is_paused() {
+        torrent.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        let paused = || torrent.handle.is_paused() || matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Paused);
+        if paused() {
             return Ok(());
         }
-        self.session.pause(&torrent.handle).await.map_err(|e| e.to_string())
+        match self.session.pause(&torrent.handle).await {
+            // Its check ended between the two: it is paused all the same.
+            Err(_) if paused() => Ok(()),
+            r => r.map_err(|e| e.to_string()),
+        }
     }
 
     pub async fn resume(&self, torrent: &Torrent) -> Result<(), String> {
-        if !torrent.handle.is_paused() {
-            return Ok(());
+        let free = || torrent.hold.store(false, std::sync::atomic::Ordering::SeqCst);
+        match torrent.handle.stats().state {
+            // One added paused (check_again) checks its pieces first, and librqbit's unpause then only marks it wanted:
+            // the check would still end paused. So it's started once the check ends, unless a Pause came meanwhile.
+            // Nothing waits for that here, so Pause, Remove and Quit stay quick; a failed check shows in its status.
+            librqbit::TorrentStatsState::Initializing { .. } => {
+                self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
+                free();
+                let (session, handle, hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.clone());
+                let held = move || hold.load(std::sync::atomic::Ordering::SeqCst);
+                tokio::spawn(async move {
+                    if handle.wait_until_initialized().await.is_ok()
+                        && !held()
+                        && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused)
+                    {
+                        let _ = session.unpause(&handle).await;
+                        // A Pause that came as it started: Pause saw it still Paused and left it, so it's paused here.
+                        if held() {
+                            let _ = session.pause(&handle).await;
+                        }
+                    }
+                });
+                Ok(())
+            }
+            librqbit::TorrentStatsState::Paused => {
+                self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
+                free();
+                Ok(())
+            }
+            _ => {
+                free();
+                Ok(())
+            }
         }
-        self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())
     }
 
     /// Takes it out of the engine, its files kept unless `delete_files`.
@@ -544,7 +617,8 @@ impl Engine {
             (stats.progress_bytes / u64::from(torrent.piece_size.max(1))).min(u64::from(torrent.pieces)) as u32
         };
         // librqbit counts whole pieces, so the ends of files not chosen too: only the chosen files' bytes count here.
-        let chosen = torrent.places.chosen();
+        let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
+        chosen.sort_unstable();
         let have = stats.file_progress.iter().enumerate().filter(|(i, _)| chosen.contains(i)).map(|(_, b)| b).sum();
         Status {
             state,
@@ -627,12 +701,29 @@ pub fn sharing_done(after: AfterFinish, uploaded: u64, size: u64) -> bool {
 }
 
 /// The Status cell's hover text and the window's header: "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)".
+/// Empty while paused; a finished torrent only sends, so its ↓ (still fading in librqbit's 5 s average) is left out.
 pub fn status_line(status: &Status) -> String {
-    let peers = crate::language::text_with(
-        "torrent.peers",
-        &[("n", &status.peers.to_string()), ("sending", &status.sending.to_string())],
-    );
-    format!("↓ {} · ↑ {} · {peers}", crate::format::speed_text(status.down), crate::format::speed_text(status.up))
+    if status.state == State::Paused {
+        return String::new();
+    }
+    let peers = peers_text(status.peers, status.sending);
+    if status.finished {
+        return format!("↑ {} · {peers}", speed(status.up));
+    }
+    format!("↓ {} · ↑ {} · {peers}", speed(status.down), speed(status.up))
+}
+
+/// "14 peers (3 sending)", or "No peers".
+pub fn peers_text(peers: u32, sending: u32) -> String {
+    if peers == 0 {
+        return crate::language::text("torrent.noPeers");
+    }
+    crate::language::plural("torrent.peers", peers as u64, &[("sending", &sending.to_string())])
+}
+
+/// A torrent's speed, "0 bytes/s" when nothing moves: the list's speed_text leaves 0 empty, which read "↓  · ↑ " here.
+pub fn speed(bytes_per_second: u64) -> String {
+    format!("{}/s", crate::format::bytes(bytes_per_second))
 }
 
 /// The files of a torrent's info, padding files left out.
@@ -732,6 +823,26 @@ mod tests {
         assert!(matches!(Source::from_text_or_bytes(b"d8:announce".to_vec()), Source::File(_)));
     }
 
+    /// On Android the engine failed with "error initializing persistent DHT": librqbit kept its DHT in the system's
+    /// cache folder, which an Android app doesn't have. It starts with the DHT kept in the file it's given, or none.
+    #[test]
+    fn the_engine_starts_with_the_dht_kept_where_it_is_told() {
+        let dir = std::env::temp_dir().join(format!("hdm-dht-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        for dht_file in [Some(dir.join("dht.json")), None] {
+            let config = Config {
+                listen: SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0),
+                upnp: false,
+                dht_file,
+                ..Config::new(dir.clone(), 0, None)
+            };
+            let engine = rt.block_on(Engine::start(config));
+            assert!(engine.is_ok(), "{:?}", engine.err());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn only_a_socks_proxy_is_used_for_peers() {
         assert_eq!(Config::new(PathBuf::new(), 1, Some("http://proxy:8080".into())).proxy, None);
@@ -755,5 +866,16 @@ mod tests {
             file_progress: vec![],
         };
         assert!(status_line(&s).ends_with("14 peers (3 sending)"), "{}", status_line(&s));
+        let one = Status { peers: 1, sending: 0, ..s.clone() };
+        assert!(status_line(&one).ends_with("1 peer (0 sending)"), "{}", status_line(&one));
+        // Nothing moving still says so (the phone showed "↓  · ↑ " while sharing, 2026-12-10).
+        assert!(status_line(&s).starts_with("↓ 0 bytes/s · ↑ 0 bytes/s · "), "{}", status_line(&s));
+        // Finished, it only sends: no fading ↓ from the last seconds of its download.
+        let sharing = Status { finished: true, down: 2_500_000, up: 180_000, peers: 2, sending: 0, ..s.clone() };
+        assert_eq!(status_line(&sharing), "↑ 180 KB/s · 2 peers (0 sending)");
+        // No peer at all says so, without "(0 sending)".
+        assert!(status_line(&Status { peers: 0, sending: 0, ..s.clone() }).ends_with(" · No peers"));
+        // Paused, every figure is 0: no line.
+        assert_eq!(status_line(&Status { state: State::Paused, ..s.clone() }), "");
     }
 }

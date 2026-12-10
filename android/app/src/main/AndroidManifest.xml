@@ -60,7 +60,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Herb's DM in the Sharesheet: links and text, handed to the main window (one link opens its page in a new tab). -->
+        <!-- Herb's DM in the Sharesheet (links and text; one link opens its page in a new tab) and in Open with, handed to the
+             main window. -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"
@@ -73,6 +74,28 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Open with (Part III §5.1): web links, magnet links and .torrent files. Never the default: Android keeps the
+                 browser for web links, so Herb's DM is listed only when asked (a browser's long-press Open with). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-bittorrent" />
             </intent-filter>
         </activity>
         <!-- specialUse, not dataSync: Android stops a dataSync service after 6 hours, and a big download takes longer. -->
