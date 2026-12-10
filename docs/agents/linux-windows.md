@@ -75,6 +75,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   install.sh /app`) before taking a row for his copy. A Master Control `kill` of a job running `build-linux.sh` leaves
   its flatpak-builder running in the same build folder: find it (`pgrep -fa '^flatpak-builder'`) and stop its `bwrap`
   tree before the next build there (2026-12-06).
+- **A test launcher for a GNOME activation check** (a `.desktop` in `~/.local/share/applications` that runs the test
+  Flatpak) needs `StartupNotify=true`: without it gnome-shell starts it with no `XDG_ACTIVATION_TOKEN` and a minimized
+  window can't come back. gnome-shell keeps an edited entry's old `Exec`, so give a changed launcher a new file name;
+  a new entry shows in the app grid only after the overview is closed and opened again (2026-12-10).
 - **Linux and Windows test builds use line tables only** (`CARGO_PROFILE_DEV_DEBUG=line-tables-only`, as
   `scripts/check.sh` does on both): full debug info takes twice the disk, and on Windows about 10 GB more memory across
   its 24 jobs (2026-12-06). Set it for your own `cargo test` there too, unless you need to inspect variables in a
