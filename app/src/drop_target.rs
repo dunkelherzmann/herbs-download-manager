@@ -35,6 +35,38 @@ pub fn cover_windows() {
 
 static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// A copied part of a web page, as the clipboard holds it beside its text (§5.2): its HTML, and the page it came from
+/// when the browser stores that (Chromium's browsers everywhere, Firefox on Linux and Windows).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CopiedPage {
+    pub html: String,
+    pub from: Option<String>,
+}
+
+/// The clipboard's copied page, read the system's own way; `None` when it holds no HTML, or where the system's way
+/// isn't open (Linux under X11: the caller falls back to arboard's HTML alone).
+pub fn copied_page() -> Option<CopiedPage> {
+    #[cfg(target_os = "macos")]
+    return mac::copied_page();
+    #[cfg(windows)]
+    return win::copied_page();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    return wayland::copied_page();
+    #[allow(unreachable_code)]
+    None
+}
+
+/// Windows' "HTML Format": a header (`Version:`, `StartHTML:`, …, `SourceURL:` the page), then the HTML.
+pub fn html_format(raw: &str) -> CopiedPage {
+    let raw = raw.trim_end_matches('\0');
+    let at = raw.find('<').unwrap_or(raw.len());
+    let from = raw[..at]
+        .lines()
+        .find_map(|l| l.strip_prefix("SourceURL:"))
+        .and_then(|u| hd_core::links::copied_from(u.trim().as_bytes()));
+    CopiedPage { html: raw[at..].to_string(), from }
+}
+
 /// What a drag holds, in the order the window reads it: files first, else the links' addresses, else their text,
 /// else a web page's HTML. `None` when it holds nothing the window takes.
 pub fn read(files: Vec<std::path::PathBuf>, urls: &[String], text: Option<String>, html: Option<String>) -> Option<crate::drops::Handed> {
@@ -197,6 +229,14 @@ mod mac {
         super::read(files, &urls, text, html)
     }
 
+    /// The general pasteboard's HTML, and the page Chromium's browsers store with a copy.
+    pub fn copied_page() -> Option<super::CopiedPage> {
+        let pb = NSPasteboard::generalPasteboard();
+        let html = pb.stringForType(unsafe { NSPasteboardTypeHTML })?.to_string();
+        let from = pb.stringForType(&NSString::from_str("org.chromium.source-url")).and_then(|u| hd_core::links::copied_from(u.to_string().as_bytes()));
+        Some(super::CopiedPage { html, from })
+    }
+
     pub fn install(cc: &eframe::CreationContext<'_>) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let Ok(handle) = cc.window_handle() else { return };
@@ -341,6 +381,23 @@ mod win {
             .map(|b| String::from_utf8_lossy(&b).trim_end_matches('\0').to_string())
             .map(|h| h.find('<').map(|at| h[at..].to_string()).unwrap_or_default());
         super::read(files(data), &url.into_iter().collect::<Vec<_>>(), text, html)
+    }
+
+    /// The clipboard's "HTML Format": the HTML and its `SourceURL:` (Chromium's browsers and Firefox write it).
+    pub fn copied_page() -> Option<super::CopiedPage> {
+        use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+        let format = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
+        unsafe { OpenClipboard(None) }.ok()?;
+        let raw = unsafe { GetClipboardData(format) }.ok().and_then(|handle| unsafe {
+            let global = HGLOBAL(handle.0);
+            let at = GlobalLock(global) as *const u8;
+            let out = (!at.is_null()).then(|| std::slice::from_raw_parts(at, GlobalSize(global)).to_vec());
+            let _ = GlobalUnlock(global);
+            out
+        });
+        let _ = unsafe { CloseClipboard() };
+        let page = super::html_format(&String::from_utf8_lossy(&raw?));
+        (!page.html.trim().is_empty()).then_some(page)
     }
 
     pub fn install(cc: &eframe::CreationContext<'_>) {
@@ -525,8 +582,33 @@ mod wayland {
         }
     }
 
-    pub fn install(_cc: &eframe::CreationContext<'_>) {
+    /// The window's Wayland display, for reading the clipboard through the app's one data device.
+    static DISPLAY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    pub fn install(cc: &eframe::CreationContext<'_>) {
         smithay_clipboard::set_drop_handler(Box::new(Drops));
+        use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+        if let Ok(handle) = cc.display_handle()
+            && let RawDisplayHandle::Wayland(w) = handle.as_raw()
+        {
+            DISPLAY.store(w.display.as_ptr() as usize, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// The clipboard's HTML and the page Chromium's browsers (`chromium/x-source-url`) or Firefox
+    /// (`text/x-moz-url-priv`) store with it; `None` under X11, where there is no Wayland display.
+    pub fn copied_page() -> Option<super::CopiedPage> {
+        let display = DISPLAY.load(std::sync::atomic::Ordering::Relaxed);
+        if display == 0 {
+            return None;
+        }
+        // The window's own clipboard: it shares the one worker of this display (vendor/smithay-clipboard/PATCH.md).
+        let clipboard = unsafe { smithay_clipboard::Clipboard::new(display as *mut std::ffi::c_void) };
+        let html = clipboard.load_kind("text/html").ok().filter(|h| !h.trim().is_empty())?;
+        let from = ["chromium/x-source-url", "text/x-moz-url-priv"]
+            .iter()
+            .find_map(|kind| clipboard.load_kind(kind).ok().and_then(|u| hd_core::links::copied_from(u.as_bytes())));
+        Some(super::CopiedPage { html, from })
     }
 }
 

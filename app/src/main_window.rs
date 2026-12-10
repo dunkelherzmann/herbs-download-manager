@@ -139,6 +139,8 @@ pub struct MainWindow {
     pasted: Option<String>,
     /// Reads the clipboard's text (the tests give their own).
     clipboard: Box<dyn Fn() -> Option<String>>,
+    /// Reads a copied part of a web page beside it: its HTML and the page's address (§5.2).
+    clipboard_page: Box<dyn Fn() -> Option<crate::drop_target::CopiedPage>>,
     /// Monitor the clipboard (S16): the thread reading it while the setting is on, and how it reads (text and HTML).
     watch: Option<crate::work::ClipboardWatch>,
     watch_read: std::sync::Arc<dyn Fn() -> Option<crate::work::Copied> + Send + Sync>,
@@ -194,6 +196,7 @@ impl MainWindow {
             adds: Default::default(),
             pasted: None,
             clipboard: Box::new(clipboard_text),
+            clipboard_page: Box::new(clipboard_page),
             watch: None,
             watch_read: std::sync::Arc::new(clipboard_text_and_html),
             features: None,
@@ -220,9 +223,16 @@ impl MainWindow {
         self.queued = Some(c);
     }
 
-    /// Where the clipboard's text comes from (the tests fix it).
+    /// Where the clipboard's text comes from (the tests fix it), with no copied page beside it.
     pub fn with_clipboard(mut self, read: impl Fn() -> Option<String> + 'static) -> MainWindow {
         self.clipboard = Box::new(read);
+        self.clipboard_page = Box::new(|| None);
+        self
+    }
+
+    /// Where a copied page's HTML and address come from (the tests fix it); after `with_clipboard`.
+    pub fn with_clipboard_page(mut self, read: impl Fn() -> Option<crate::drop_target::CopiedPage> + 'static) -> MainWindow {
+        self.clipboard_page = Box::new(read);
         self
     }
 
@@ -1724,6 +1734,14 @@ impl MainWindow {
 
     /// Draws the windows open over this one and does what they ask.
     fn show_windows(&mut self, ctx: &egui::Context) {
+        // Quitting closes every window of the app: on Windows one left open (Add Links, New Download) kept the app
+        // running after the main window closed. Undrawn, each closes, and the main window is asked again.
+        if self.quitting {
+            self.windows.clear();
+            self.windows_shown = 0;
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+            return;
+        }
         let on_top = self.layout.keep_on_top;
         let quit = Command::Quit.key(self.system);
         let mut actions = Vec::new();
@@ -1749,9 +1767,23 @@ impl MainWindow {
                 }
             }
         }
+        // Its own window's keys are its own: the main window's are taken from them after it is drawn (drawn inside
+        // the main window, as in the tests, the main window reads them itself).
+        let passed_on = if ctx.embed_viewports() { Vec::new() } else { Command::from_other_windows(self.system) };
+        let system = self.system;
         for (i, open) in self.windows.iter_mut().enumerate() {
             if let Some(a) = open.show(ctx, on_top, &drop_words, quit) {
                 actions.push((i, a));
+            }
+            let pressed = ctx.input_mut_for(open.id, |input| {
+                passed_on.iter().copied().find(|c| c.key(system).is_some_and(|key| input.consume_shortcut(&key)))
+            });
+            match pressed {
+                Some(Command::CloseWindow) if !actions.iter().any(|(j, _)| *j == i) => actions.push((i, Action::Close)),
+                Some(Command::CloseWindow) => {}
+                Some(Command::Minimize) => ctx.send_viewport_cmd_to(open.id, egui::ViewportCommand::Minimized(true)),
+                Some(c) => self.queued = Some(c),
+                None => {}
             }
             if let Kind::AddLinks(w) = &mut open.kind
                 && std::mem::take(&mut w.beep)
@@ -1800,7 +1832,7 @@ impl MainWindow {
             ImportLinks => self.import(),
             AddFromClipboard => {
                 let text = (self.clipboard)();
-                self.links_from(text);
+                self.links_from(copied_links(text, (self.clipboard_page)()));
             }
             Batch => self.open_window(Window::Batch),
             ExportLinks => self.export(&ids_of(selected)),
@@ -1821,7 +1853,7 @@ impl MainWindow {
             }
             Paste => {
                 let text = self.pasted.take().or_else(|| (self.clipboard)());
-                self.links_from(text);
+                self.links_from(copied_links(text, (self.clipboard_page)()));
             }
             SelectAll if self.typing => {
                 if let Some(mut state) = egui::TextEdit::load_state(ctx, search_id()) {
@@ -1946,15 +1978,70 @@ fn key_event(key: Key, modifiers: Modifiers) -> egui::Event {
 fn beep() {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("/usr/bin/osascript").args(["-e", "beep"]).spawn();
-    #[cfg(not(target_os = "macos"))]
-    {
-        use std::io::Write;
-        let _ = std::io::stdout().write_all(b"\x07");
+    // MB_OK: the "Default Beep" sound of Windows' sound settings.
+    #[cfg(windows)]
+    let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(windows::Win32::UI::WindowsAndMessaging::MB_OK) };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    std::thread::spawn(|| {
+        if !wayland_bell::ring() {
+            // An X11 session: the terminal's bell, if the app was started from one.
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(b"\x07");
+        }
+    });
+}
+
+/// The desktop's alert sound on Wayland: the system bell protocol (GNOME 47 and later, KDE Plasma 6.3 and later),
+/// which plays the sound chosen in the desktop's settings, as GTK's own beep does.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod wayland_bell {
+    use smithay_clipboard::sctk::reexports::client::globals::{GlobalListContents, registry_queue_init};
+    use smithay_clipboard::sctk::reexports::client::protocol::wl_registry::WlRegistry;
+    use smithay_clipboard::sctk::reexports::client::{Connection, Dispatch, QueueHandle};
+    use smithay_clipboard::sctk::reexports::protocols::xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1;
+
+    struct State;
+
+    impl Dispatch<WlRegistry, GlobalListContents> for State {
+        fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as smithay_clipboard::sctk::reexports::client::Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    impl Dispatch<XdgSystemBellV1, ()> for State {
+        fn event(_: &mut Self, _: &XdgSystemBellV1, _: <XdgSystemBellV1 as smithay_clipboard::sctk::reexports::client::Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    /// Rings it; false where there is no Wayland or the compositor lacks the protocol.
+    pub fn ring() -> bool {
+        let Ok(conn) = Connection::connect_to_env() else { return false };
+        let Ok((globals, mut queue)) = registry_queue_init::<State>(&conn) else { return false };
+        let Ok(bell) = globals.bind::<XdgSystemBellV1, _, _>(&queue.handle(), 1..=1, ()) else { return false };
+        bell.ring(None);
+        bell.destroy();
+        queue.roundtrip(&mut State).is_ok()
     }
 }
 
 fn clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+/// A copied part of a web page: each system's own read gives the page's address too; else arboard's HTML alone.
+fn clipboard_page() -> Option<crate::drop_target::CopiedPage> {
+    crate::drop_target::copied_page().or_else(|| {
+        let html = arboard::Clipboard::new().ok()?.get().html().ok().filter(|h| !h.trim().is_empty())?;
+        Some(crate::drop_target::CopiedPage { html, from: None })
+    })
+}
+
+/// What ⇧⌘V and ⌘V read links in: the text and a copied page's HTML, whose relative links (`files/a.zip`) count
+/// against the page it was copied from (§5.2).
+pub fn copied_links(text: Option<String>, page: Option<crate::drop_target::CopiedPage>) -> Option<String> {
+    let html = page.map(|p| match &p.from {
+        Some(from) => hd_core::links::absolute_html(&p.html, from),
+        None => p.html,
+    });
+    let parts: Vec<String> = [text, html].into_iter().flatten().filter(|p| !p.trim().is_empty()).collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
 /// The clipboard's text and, for a copied part of a web page, its HTML, whose links' addresses the text may lack
@@ -2094,10 +2181,24 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     }
     let hover = hover.unwrap_or_else(|| c.hover_with_key(s));
     let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
-    if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
+    // Its hover text wraps to the menu's width (the items fill it), so it never spreads over the menu beside it.
+    let ctx = ui.ctx().clone();
+    let wide = ctx.global_style().spacing.tooltip_width;
+    let narrow = response.contains_pointer();
+    if narrow {
+        ctx.global_style_mut(|style| style.spacing.tooltip_width = response.rect.width().clamp(MENU_HOVER_MIN, wide));
+    }
+    let clicked = response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked();
+    if narrow {
+        ctx.global_style_mut(|style| style.spacing.tooltip_width = wide);
+    }
+    if clicked {
         *command = Some(c);
     }
 }
+
+/// The narrowest a menu item's hover text wraps to, so a short menu's still reads in a few lines.
+const MENU_HOVER_MIN: f32 = 180.0;
 
 /// Where a dragged title would go for a pointer at `x`: the line's place, and the column it would go before (None:
 /// after the last).

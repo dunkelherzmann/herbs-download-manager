@@ -118,6 +118,11 @@ impl Clipboard {
         self.ask(worker::Command::Load)
     }
 
+    /// Load the clipboard's data of one kind (`text/html`, `chromium/x-source-url`…) as text, UTF-8 or UTF-16 (HDM).
+    pub fn load_kind(&self, kind: &str) -> Result<String> {
+        self.ask(worker::Command::LoadKind(kind.to_string()))
+    }
+
     /// Store to a clipboard.
     ///
     /// Stores to a clipboard on a last observed seat.
