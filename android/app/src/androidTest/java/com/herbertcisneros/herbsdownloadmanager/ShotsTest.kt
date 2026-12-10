@@ -67,7 +67,31 @@ class ShotsTest : Base() {
      * file under its own name (the core writes it there as it goes) and a copy's ".partial", nothing else: other
      * sessions' files are there too.
      */
+    @get:org.junit.Rule val test = org.junit.rules.TestName()
+
+    /** Do Not Disturb as it was before the run ("0" is off), put back after each test. */
+    private var zen: String? = null
+
+    /**
+     * Do Not Disturb on while the pictures are taken: on Herbert's Pixel a messaging app's notification, with a person's
+     * name, came over two pictures (bugs.md 2026-12-10). Not for the shade's pictures, which show the app's notifications.
+     */
+    @org.junit.Before fun quiet() {
+        if (mode == null || test.methodName == "shade") return
+        zen = read("settings get global zen_mode").trim()
+        dnd(true)
+    }
+
+    /** Do Not Disturb on (nothing may interrupt) or off; read to the end, or the command may not run. */
+    private fun dnd(on: Boolean) { read("cmd notification set_dnd ${if (on) "none" else "off"}") }
+
+    /** A shell command's output, read to its end: closed at once, a command can change nothing. */
+    private fun read(command: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
+
     @org.junit.After fun lightAgain() {
+        // As it was before the test (zen_mode 1 priority only, 2 total silence, 3 alarms only).
+        zen?.let { read("cmd notification set_dnd ${mapOf("1" to "priority", "2" to "none", "3" to "alarms")[it] ?: "off"}") }
         if (mode != null) shell("cmd uimode night no")
         val name = inDownload ?: return
         val download = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
@@ -94,6 +118,24 @@ class ShotsTest : Base() {
         InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         rule.waitForIdle()
         Thread.sleep(500)
+    }
+
+    /**
+     * The keyboard put away with Back, as a user does, but only while it is up: with no keyboard Back closes the sheet
+     * (a dark run once lost the Add sheet so, and found no Cancel). Typed text brings the keyboard up a moment later,
+     * so it is waited for first; one that never came is left as it is.
+     */
+    private fun keyboardAway() {
+        rule.waitForIdle()
+        if ((1..30).none { imeUp() || run { Thread.sleep(100); false } }) return
+        back()
+        org.junit.Assert.assertTrue("the keyboard stayed up after Back", (1..30).any { !imeUp() || run { Thread.sleep(100); false } })
+    }
+
+    /** Whether the keyboard is up: the activity's insets, or the keyboard's own window (a sheet's window holds the field). */
+    private fun imeUp(): Boolean {
+        val automation = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).run { InstrumentationRegistry.getInstrumentation().uiAutomation }
+        return keyboardShown() || automation.windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
     }
 
     /**
@@ -174,6 +216,10 @@ class ShotsTest : Base() {
             shot("en-downloads-large")
             InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
             relaunch() // the list drawn anew in Spanish, as coming back from Settings ▸ Language does
+            // The rows' words come with the next reading of the list, and the screen draws them a frame later: shot
+            // at once, the picture drew the core's texts in English while its controls.json was Spanish (bugs.md).
+            waitFor("En espera")
+            Thread.sleep(1000)
             shot("es-downloads-large")
             InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, null) }
             relaunch()
@@ -186,6 +232,8 @@ class ShotsTest : Base() {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { ui.selection.clear() }
             InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, model.dataDir.path, "es") }
             relaunch()
+            waitFor("En espera")
+            Thread.sleep(1000)
             val spanish = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
             InstrumentationRegistry.getInstrumentation().runOnMainSync { spanish.selection.add(model.rows.value.first().id) }
             shot("es-downloads-large-selected")
@@ -641,8 +689,16 @@ class ShotsTest : Base() {
         tip("row", "Pause ")
         tip("queue", "Stop queue")
         statusBar()
+        // The bar's Browser slot (Designer on B1; its label is also a page tab's word, so by its tag).
+        rule.onNodeWithTag("browser-button").performTouchInput { longClick() }
+        waitFor("Browser: ")
+        shot("tip-browser", wait = 300)
+        rule.onAllNodesWithText("Downloads").onFirst().performClick()
+        waitUntil { !rule.exists("Browser: ") }
         // Rows in the other states, each with its button: Paused (Resume), Failed (Retry) and Waiting.
         model.stopQueue()
+        waitUntil { rule.onAllNodesWithContentDescription("Start queue").fetchSemanticsNodes().isNotEmpty() }
+        tip("queue-start", "Start queue")
         // The tooltips' waits can let every download finish first: then one more is started to pause.
         val paused = model.rows.value.firstOrNull { it.status.isRunning }?.id
             ?: addDirect("$L/slow.bin").also { id -> waitUntil { model.rows.value.first { it.id == id }.status.isRunning } }
@@ -729,7 +785,7 @@ class ShotsTest : Base() {
         rule.onNodeWithContentDescription("New download").performClick()
         rule.onNodeWithTag("link").performTextInput("$L/small.bin")
         waitFor("resumable")
-        back() // the keyboard
+        keyboardAway()
         shot("add-sheet")
         // The folder button's and the stepper's tooltips (a tap on the sheet's title lets each go), then mirrors added
         // (Designer round 7).
@@ -741,12 +797,11 @@ class ShotsTest : Base() {
         }
         rule.onNodeWithText("+ Add").performClick()
         rule.onNode(hasText("Mirror") and hasSetTextAction()).performTextInput("$M1/small.bin")
-        back() // the keyboard
+        keyboardAway()
         shot("add-sheet-mirror")
         rule.onNodeWithText("+ Add").performClick()
-        // A second link typed: Back then only puts the keyboard away (with no keyboard it closes the sheet).
         rule.onAllNodes(hasText("Mirror") and hasSetTextAction()).onLast().performTextInput("$NR/small.bin")
-        back()
+        keyboardAway()
         shot("add-sheet-mirrors")
         rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
         waitGone("New download")
@@ -847,11 +902,15 @@ class ShotsTest : Base() {
         val n = android.app.Notification.Builder(test, "shots")
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Herb's DM · 1.4 MB/s").setContentText("slow.bin").setOngoing(true).build()
-        nm.notify(1, n)
-        Thread.sleep(1500)
-        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        save("statusbar", Bitmap.createBitmap(screen, 0, 0, screen.width, (120 * ctx.resources.displayMetrics.density).toInt()))
-        nm.cancel(1)
+        // Do Not Disturb hides the icon from the status bar: off for this picture only.
+        dnd(false)
+        try {
+            nm.notify(1, n)
+            Thread.sleep(1500)
+            val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            save("statusbar", Bitmap.createBitmap(screen, 0, 0, screen.width, (120 * ctx.resources.displayMetrics.density).toInt()))
+            nm.cancel(1)
+        } finally { dnd(true) }
     }
 
     /**
@@ -1256,6 +1315,24 @@ class ShotsTest : Base() {
         shot("find-none")
         rule.onNodeWithContentDescription("Close find").performClick()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
+        // Find over a dark page (Designer on H21): its bar and the matches' marks against dark colours, the page's own
+        // whatever the app's mode. A page of its own, written here: no test page is dark.
+        val dark = "<meta name=viewport content='width=device-width'><title>Dark page</title>" +
+            "<body style='background:#121212;color:#e3e3e3;font:18px sans-serif;margin:24px'><h1>Dark page</h1>" +
+            "<p>needle one, needle two, needle three.</p></body>"
+        rule.runOnUiThread { page.go("data:text/html;charset=utf-8," + android.net.Uri.encode(dark)) }
+        waitUntil(30) { page.title == "Dark page" && !page.loading }
+        Thread.sleep(1000)
+        menu()
+        rule.onNodeWithTag("tile:Find in page").performClick()
+        keyboardFor(rule.onNodeWithTag("find"))
+        settled { geckoOnScreen().toShortString() }
+        rule.onNodeWithTag("find").performTextInput("needle")
+        waitFor("1 of 3")
+        settled { pageView(page) }
+        shot("find-dark-page")
+        rule.onNodeWithContentDescription("Close find").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
 
         // Settings ▸ Browser (settings-browser.png).
         menu()
@@ -1357,6 +1434,22 @@ class ShotsTest : Base() {
         foundSettled(B.shown!!)
         shot("translate-done")
         rule.onNode(hasText("Show original") and hasClickAction()).performClick()
+        // Clear browsing data… once there is something to clear (Designer on H21): the cache's size after Wikipedia's
+        // pages, and German, just kept, with its size; then at 1.3 times the text.
+        fun clearData(name: String) {
+            menu()
+            rule.onNodeWithText("Settings").performClick()
+            rule.onNodeWithText("Clear browsing data…").performScrollTo().performClick()
+            waitFor("Clear browsing data?")
+            waitFor("Frees ")
+            waitFor("German, ")
+            shot(name)
+            rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+            waitGone("Clear browsing data?")
+            rule.onNodeWithContentDescription("Navigate up").performClick()
+        }
+        clearData("delete-browsing-data-filled")
+        fontScale(1.3f) { clearData("delete-browsing-data-filled-large") }
     }
 
     /** Until [state] reads the same three times in a row, a quarter second apart (at most 8 s). */
