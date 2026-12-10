@@ -5,6 +5,8 @@
 //! ports act as mirrors of the same file. Every response closes its connection, so each request is one connection.
 //! With `HD_MOCK_TRACE` set, each response prints its path, range, speed limit and the bytes it sent to stderr.
 
+pub mod ftp;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -627,6 +629,16 @@ fn browse_pages(first: &MockServer, other: &MockServer) {
 }
 
 /// small.bin's SHA-256, for the scenario's checksum set by hand.
+/// The feature tests' FTP server: the HTTP servers' small.bin, dated 1994-11-06 08:49:37 UTC like their dated.bin.
+pub fn feature_ftp(port: Option<u16>) -> std::io::Result<ftp::FtpServer> {
+    let file = |data: Vec<u8>| ftp::FtpFile { data: Arc::new(data), mdtm: Some("19941106084937") };
+    let config = ftp::Config {
+        files: HashMap::from([("/small.bin".to_string(), file(pattern(4 << 20, 1)))]),
+        ..ftp::Config::default()
+    };
+    ftp::FtpServer::bind(&format!("127.0.0.1:{}", port.unwrap_or(0)), config)
+}
+
 pub fn feature_small_sha256() -> String {
     use sha2::Digest;
     sha2::Sha256::digest(pattern(4 << 20, 1)).iter().map(|b| format!("{b:02x}")).collect()

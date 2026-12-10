@@ -24,7 +24,7 @@ trap 'kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; rm -rf "$WORK"' EXIT
 i=0; while ! grep -q '^sha256' "$WORK/mock.txt" && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 SUM="$(awk '/^sha256/ {print $3}' "$WORK/mock.txt")"
 HD_DATA_DIR="$WORK/data" HD_DOWNLOADS_DIR="$WORK/dl" "$APP" --features "$SCENARIO" "$WORK/report.txt" \
-    "L=http://127.0.0.1:$PORT" "M1=http://127.0.0.1:$((PORT + 1))" "M2=http://127.0.0.1:$((PORT + 2))" \
+    "L=http://127.0.0.1:$PORT" "M1=http://127.0.0.1:$((PORT + 1))" "M2=http://127.0.0.1:$((PORT + 2))" "F=ftp://127.0.0.1:$((PORT + 3))" \
     "DL=$WORK/dl" "SMALL_SHA256=$SUM" > "$WORK/app.txt" 2>&1
 STATUS=$?
 cat "$WORK/report.txt" 2>/dev/null || echo "the app wrote no report"
