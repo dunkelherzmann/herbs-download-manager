@@ -602,7 +602,9 @@ class BrowseTest : Base() {
             waitUntil(60) { runCatching { pic.assertExists() }.isSuccess }
         }
         inCard(label, "Download").performScrollTo().performClick()
-        finished(1, 120)
+        runCatching { finished(1, 120) }.onFailure {
+            throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText} ${it.downloaded} of ${it.size}" }}", it)
+        }
         val row = model.rows.value.single()
         assertTrue("$label is whole: ${row.size} bytes", row.size != null && row.size!! > 100_000uL && File(row.path!!).length().toULong() == row.size)
     }
