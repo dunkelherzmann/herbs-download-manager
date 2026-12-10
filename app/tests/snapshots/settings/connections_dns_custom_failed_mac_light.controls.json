@@ -30,6 +30,6 @@
 {"role": "TextRun", "label": "Secure DNS:", "x": 118.5, "y": 243.0, "w": 71.4, "h": 16.0},
 {"role": "TextInput", "label": "Secure DNS address", "x": 198.0, "y": 270.0, "w": 300.0, "h": 26.0},
 {"role": "TextRun", "label": "https://dns.example.com/dns-query", "x": 204.0, "y": 275.0, "w": 200.7, "h": 16.0},
-{"role": "Label", "label": "Couldn't reach dns.example.com: it stays Off", "x": 198.0, "y": 308.5, "w": 203.3, "h": 13.0},
-{"role": "TextRun", "label": "Couldn't reach dns.example.com: it stays Off", "x": 198.0, "y": 308.5, "w": 203.3, "h": 13.0}
+{"role": "Label", "label": "Couldn't reach dns.example.com: it stays Off", "x": 204.0, "y": 300.5, "w": 203.3, "h": 13.0},
+{"role": "TextRun", "label": "Couldn't reach dns.example.com: it stays Off", "x": 204.0, "y": 300.5, "w": 203.3, "h": 13.0}
 ]

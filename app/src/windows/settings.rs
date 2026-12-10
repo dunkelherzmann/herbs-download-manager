@@ -526,10 +526,7 @@ impl SettingsWindow {
         let mut submit = false;
         row(ui, "", |ui| {
             let p = theme::of(ui);
-            let mut edit = egui::TextEdit::singleline(&mut self.dns_text).hint_text(t::DNS_ADDRESS_HINT).desired_width(300.0);
-            if bad {
-                edit = edit.text_color(p.danger);
-            }
+            let edit = egui::TextEdit::singleline(&mut self.dns_text).hint_text(t::DNS_ADDRESS_HINT).desired_width(300.0);
             let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::field(ui, edit, t::DNS_ADDRESS).on_hover_text(t::DNS_ADDRESS_HOVER)).inner;
             if bad {
                 ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
@@ -544,7 +541,10 @@ impl SettingsWindow {
             }
         });
         if let Some(why) = &self.dns_error {
-            row(ui, "", |ui| {
+            // Right under the field, as a field's own message.
+            ui.add_space(-ui.spacing().item_spacing.y - 2.0);
+            ui.horizontal(|ui| {
+                ui.add_space(ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("settings label column"))).unwrap_or(LABEL) + ui.spacing().item_spacing.x + 6.0);
                 ui.label(RichText::new(why).size(11.0).color(theme::of(ui).danger));
             });
         }
