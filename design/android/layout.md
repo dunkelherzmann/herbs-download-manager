@@ -630,7 +630,7 @@ A dialog near the top, over the list, ending at its OK button:
 - "Version 0.2.N": the build's version from `scripts/version.sh` at build time (the full string for versionName and the core's compiled-in constant, the number for versionCode), then "core 0.2.N", small and faint, which reads hd-core's own constant, so the two can disagree and show it.
 - "A download manager · Many connections · Mirrors · Streams"
 - "By dunkelherzmann"
-- "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The repository is the app's public home: the Android version lives in it (`android/`), and each release there carries its APK beside the desktop builds.
+- "The app's home (the desktop version):" and the link **github.com/dunkelherzmann/herbs-download-manager** (opens the browser). The repository is the app's public home: the Android version lives in it (`android/`), and its releases from 0.2.1379 on carry the APK beside the desktop builds.
 - The "as is" notice's short form, small and dim (approved by Herbert, 2026-12-03): "Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse."
 - The link **Licence**, which shows Licence in About's place: the full notice in the app's language, then "The MIT licence" and the repository's `LICENSE` word for word in English (in the app, so it reads offline; its 80-column lines joined so the phone wraps them), scrolling; its OK (or Back) goes back to About.
 - OK; About scrolls when large text makes it taller than the screen.
