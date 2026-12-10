@@ -63,19 +63,19 @@ SW = SEG * len(PAGES) + 60
 SPEED_ROW = {"mac": "Dock:", "linux": "Status area:", "windows": "Notification area:"}
 SPEED_TIP = {
     "mac": "Show the download speed: while anything downloads, the Dock icon shows the total speed, as ↓ 2.1 MB/s",
-    "linux": "Show the download speed: while anything downloads, the total speed shows beside the status icon "
-             "(GNOME), or in its hover text where the desktop shows no text there (KDE)",
-    "windows": "Show the download speed: while anything downloads, the notification area icon's hover text gives "
-               "the total speed",
+    "linux": "Show the download speed: while anything downloads, the status icon shows the total speed in place of "
+             "the app's picture, 2.1 over MB; its hover text gives it in full",
+    "windows": "Show the download speed: while anything downloads, the notification area icon shows the total "
+               "speed in place of the app's picture, 2.1 over MB; its hover text gives it in full",
 }
 
-CATS = [("Archives", "zip", "~/Downloads/Archives", "zip rar 7z tar gz bz2 xz zst iso", ""),
-        ("Courses", "tag", "~/Courses", "", "learn.example.edu courses.example.org"),
-        ("Documents", "doc", "~/Downloads/Documents", "pdf doc docx odt txt rtf xls xlsx ppt pptx epub", ""),
-        ("Music", "music", "~/Downloads/Music", "mp3 m4a aac flac wav ogg opus wma", ""),
+CATS = [("Music", "music", "~/Downloads/Music", "mp3 m4a aac flac wav ogg opus wma", ""),
+        ("Videos", "film", "~/Downloads/Videos", "mp4 mkv mov webm avi m4v", ""),
         ("Pictures", "photo", "~/Downloads/Pictures", "jpg jpeg png gif webp heic svg tiff", ""),
-        ("Programs", "app", "~/Downloads/Programs", "dmg pkg exe msi appimage flatpak deb rpm apk", ""),
-        ("Videos", "film", "~/Downloads/Videos", "mp4 mkv mov webm avi m4v", "")]
+        ("Documents", "doc", "~/Downloads/Documents", "pdf doc docx odt txt rtf xls xlsx ppt pptx epub", ""),
+        ("Programs", "app", "~/Downloads/Programs", "dmg pkg exe msi appimage flatpak deb rpm apk iso", ""),
+        ("Archives", "zip", "~/Downloads/Archives", "zip rar 7z tar gz bz2 xz zst", ""),
+        ("Courses", "tag", "~/Courses", "", "learn.example.edu courses.example.org")]
 BUILT_IN = {"Archives", "Documents", "Music", "Pictures", "Programs", "Videos"}
 
 
@@ -151,8 +151,8 @@ def settings_body(c, page, state, tips, badges, h, system):
         else:
             dimline("The system's language when Herb's DM has it, else English")
         y += 4
-        dimline("To translate Herb's DM: export the English file, change only its texts, 1:1, keeping each key")
-        dimline("and every {…} place, set “language.code” and “language.name”, then import it here.")
+        dimline("To translate Herb's DM: export the English file, change only its texts, 1:1, keeping each key and")
+        dimline("every placeholder such as {name} as written, set “language.code” and “language.name”, then import it.")
         y += 4
         row("", lambda yy: (button(p, fx, yy - 1, "Export English Language File…", w=226),
                             button(p, fx + 234, yy - 1, "Import Language File…", w=176)), 24, "files")
@@ -181,9 +181,9 @@ def settings_body(c, page, state, tips, badges, h, system):
                   [("Cancel", ""), ("Remove", "default")], badge="P5")
     elif page == "Categories":
         on = state != "off"
-        row("Folders:", lambda yy: checkbox(p, fx, yy + 5, on, "Save each download to its category's folder"),
+        row("Folders:", lambda yy: checkbox(p, fx, yy + 5, on, "Move finished files into their category's folder"),
             18, "folders")
-        dimline("Off, categories only group the sidebar's list, and downloads go to ~/Downloads.")
+        dimline("Off, categories only group the sidebar's list, and files stay in ~/Downloads.")
         y += 10
         lx0, lw, lh = x + 24, 190, 26 + 22 * 8
         p.t(lx0, y + 4, "CATEGORIES", 11, c["dim"], bold=True)
@@ -193,7 +193,7 @@ def settings_body(c, page, state, tips, badges, h, system):
         cats = CATS + ([("Podcasts", "tag", "", "", "")] if new else []) + \
             ([("Podcasts", "tag", "~/Downloads/Podcasts", "mp3 m4a", "podcasts.example.com")]
              if state == "clash" else [])
-        sel = {"": 1, "off": 1, "new": len(cats) - 1, "clash": len(cats) - 1}.get(state, 1)
+        sel = {"": 6, "off": 6, "new": len(cats) - 1, "clash": len(cats) - 1}.get(state, 6)
         p.r(lx0, ly, lw, lh, c["bg"], c["frame"], rx=4)
         for i, (n, g, *_r) in enumerate(cats):
             ry = ly + 4 + i * 22
@@ -210,7 +210,7 @@ def settings_body(c, page, state, tips, badges, h, system):
                 p.r(lx0 + 1, ry, lw - 2, 20, c["stripe"])
             glyph2(p, g, lx0 + 16, ry + 10, c["dim"], 0.75)
             p.t(lx0 + 30, ry + 14.5, n, 12.5)
-        p.t(lx0 + 10, ly + lh - 8, "Other: what none takes", 11.5, c["faint"])
+        p.t(lx0 + 10, ly + lh - 8, "Other: stays in ~/Downloads", 11.5, c["faint"])
         pmy = ly + lh + 6
         small_btn(p, lx0, pmy, "plus", pressed=new)
         small_btn(p, lx0 + 28, pmy, "minus", dim=cats[sel][0] in BUILT_IN)
@@ -247,11 +247,10 @@ def settings_body(c, page, state, tips, badges, h, system):
         ys["sites"] = yy
         yy += 72
         y = max(pmy + 34, yy) + 4
-        dimline("Order: a category's websites first, then its file types. A download that none takes, or one",
+        dimline("Order: a category's websites first, then its file types. A file no category takes (Other), or one",
                 x0=x + 24)
-        dimline("whose Save to was changed in New Download, stays where it was saved. Files already saved stay.",
-                x0=x + 24)
-        p.badge("P8", fx + 20 + tw("Save each download to its category's folder") + 24, ys["folders"] + 12)
+        dimline("whose Save to was changed in New Download, stays where it was saved.", x0=x + 24)
+        p.badge("P8", fx + 20 + tw("Move finished files into their category's folder") + 24, ys["folders"] + 12)
         p.badge("P9", lx0 + lw - 4, ly)
         p.badge("P10", x + w - 30, ly + 4)
         if clash:
@@ -260,14 +259,14 @@ def settings_body(c, page, state, tips, badges, h, system):
             tip_in(p, df, ys["sites"] + 26, "Websites: downloads from learn.example.edu or courses.example.org go "
                    "to Courses, a PDF as much as a video", x, w, 340)
         elif tips and clash:
-            tip_in(p, lx0 + 28, pmy + 26, "Remove Podcasts: downloads already saved stay where they are; new ones "
-                   "go by the other categories", x, w, 300)
+            tip_in(p, lx0 + 28, pmy + 26, "Remove Podcasts: its files stay where they are; new ones go by the "
+                   "other categories", x, w, 300)
         elif tips and new:
             tip_in(p, lx0, pmy + 26, "Add a category: name it, then give it file types, websites or both. Its "
                    "folder is named after it, in ~/Downloads", x, w, 300)
         elif tips and state == "off":
-            tip_in(p, fx, ys["folders"] + 22, "Save each download to its category's folder: on, a Music file goes "
-                   "to ~/Downloads/Music as it starts; off, every download goes to ~/Downloads", x, w, 440)
+            tip_in(p, fx, ys["folders"] + 22, "Move finished files into their category's folder: on, a Music file "
+                   "moves to ~/Downloads/Music once it finishes; off, files stay where they were saved", x, w, 440)
     elif page == "Connections":
         on = state not in ("off",)
         row("Connections per download:", lambda yy: popup(p, fx, yy, 70, "32"), key="conns")
@@ -298,25 +297,24 @@ def settings_body(c, page, state, tips, badges, h, system):
             y += 22
 
         def addr(yy):
-            p.t(fx, yy + 16, "http://localhost:6800/jsonrpc", 13, c["text"] if on and not busy else c["faint"],
-                mono=True)
-            button(p, fx + 250, yy - 1, "Copy", w=60, disabled=not on or busy)
+            f("http://localhost:6800/jsonrpc", yy, 260, mono=True)    # read-only, selectable
+            button(p, fx + 268, yy - 1, "Copy", w=60, disabled=not on or busy)
         row("Address:", addr, key="addr", dim=not on)
 
         def token(yy):
-            f("q7Xf2LmP9sR4tVw8", yy, 190, mono=True)
-            button(p, fx + 198, yy - 1, "Copy", w=60, disabled=not on)
-            button(p, fx + 266, yy - 1, "New Token", w=100, disabled=not on)
+            f("q7Xf2LmP9sR4tVw8", yy, 260, mono=True)
+            button(p, fx + 268, yy - 1, "Copy", w=60, disabled=not on)
+            button(p, fx + 336, yy - 1, "New Token", w=100, disabled=not on)
         row("Secret token:", token, key="token", dim=not on)
         dimline("Only apps on this computer can reach it, and only with this token. What they send shows in the")
         dimline("list like any other download.")
         p.badge("P22", fx + 20 + tw("Accept downloads from apps made for aria2") + 24, ys["aria"] + 12)
-        p.badge("P23", fx + 330, ys["addr"])
-        p.badge("P24", fx + 376, ys["token"])
+        p.badge("P23", fx + 332, ys["addr"])
+        p.badge("P24", fx + 440, ys["token"])
         if busy:
             p.badge("P25", fx + 84, ys["port"])
         if tips and state == "":
-            tip_in(p, fx + 266, ys["token"] + 70, "New Token: make a new secret token; apps given this one can't "
+            tip_in(p, fx + 336, ys["token"] + 70, "New Token: make a new secret token; apps given this one can't "
                    "send downloads until they're given the new one", x, w, 330)
         elif tips and state == "off":
             tip_in(p, fx + 20, ys["aria"] + 22, "Accept downloads from apps made for aria2: browser add-ons and "
@@ -347,7 +345,7 @@ def import_card(p, cx, y, w, kind):
         lines = ["312 of 340 texts translated; the rest show in English."]
         h = 0
     if not h:
-        h = 304
+        h = 336
     p.r(x + 2, y + 4, w, h, "#00000033", rx=12)
     p.r(x, y, w, h, c["sheet"], c["frame"], rx=12)
     icon(p, cx - 22, y + 12, 44)
@@ -358,7 +356,7 @@ def import_card(p, cx, y, w, kind):
         yy += 18
     if kind != "refused":
         bx, bw = x + 24, w - 48
-        p.t(bx, yy + 8, "Left out, since their {…} places differ from English's:", 12, c["text"])
+        p.t(bx, yy + 8, "Left out, since their placeholders (such as {name}) differ from English's:", 12, c["text"])
         yy += 16
         keys = ["main.footer.selected.other", "queue.done.countdown", "download.info.size.bytes",
                 "settings.queue.retry.wait", "newDownload.size.resumable"]
@@ -404,6 +402,14 @@ def language_states(c):
 
 # ---------------------------------------------------------------- the speed without the window (P7)
 
+def speed_icon(p, x, y, s, c):
+    """The status or notification area icon while anything downloads: the speed's number over its unit, white on
+    the app icon's blue, as network-speed meters draw theirs. s is its size (16 at 1x)."""
+    p.r(x, y, s, s, "#2f6fd6", rx=s * 0.22)
+    p.t(x + s / 2, y + s * 0.5, "2.1", s * 0.5, "#ffffff", "middle", bold=True)
+    p.t(x + s / 2, y + s * 0.92, "MB", s * 0.38, "#ffffff", "middle", bold=True)
+
+
 def speed_systems(c):
     pw, ph = 420, 300
     p = Pic(3 * pw + 4 * 20, ph + 60, c)
@@ -434,35 +440,41 @@ def speed_systems(c):
             p.t(x + 20, y + 172, "While anything downloads, the total speed sits on the", 12, c["dim"])
             p.t(x + 20, y + 190, "icon's lower edge; nothing shows when nothing does.", 12, c["dim"])
         elif sy == "linux":
-            by = y + 40
+            by = y + 24
             p.r(x + 20, by, pw - 40, 28, "#1b1b1b", rx=6)
             p.t(x + pw / 2 - 70, by + 18.5, "Thu 10 Dec  09:41", 12, "#f2f2f2", "middle", bold=True)
-            gx = x + pw - 150
-            glyph(p, "down", gx, by + 14, "#f2f2f2", 0.8)
-            p.t(gx + 10, by + 18.5, "2.1 MB/s", 12, "#f2f2f2")
+            gx = x + pw - 120
+            speed_icon(p, gx, by + 5, 18, c)
             for k, g in enumerate(("search", "gear")):
                 glyph(p, g, x + pw - 70 + k * 24, by + 14, "#f2f2f2", 0.75)
-            p.badge("P7", gx + 4, by - 2)
-            p.t(x + 20, y + 110, "Beside the status icon (GNOME's AppIndicator", 12, c["dim"])
-            p.t(x + 20, y + 128, "extension shows a status icon's label).", 12, c["dim"])
-            p.t(x + 20, y + 156, "KDE Plasma shows no text there: its hover text", 12, c["dim"])
-            p.t(x + 20, y + 174, "gives the speed, as on Windows.", 12, c["dim"])
+            p.badge("P7", gx + 9, by - 4)
         else:
             by = y + ph - 48
             p.r(x + 1, by, pw - 2, 47, c["bar"], rx=0)
             p.l(x + 1, by, x + pw - 1, by, c["line"])
             ix = x + pw - 170
             glyph(p, "chevdown", ix, by + 24, c["dim"], 0.7)
-            icon(p, ix + 18, by + 16, 16)
-            p.r(ix + 14, by + 10, 24, 28, None, c["line"], rx=4)
+            speed_icon(p, ix + 16, by + 15, 18, c)
             p.t(x + pw - 18, by + 21, "09:41", 11.5, None, "end")
             p.t(x + pw - 18, by + 36, "10/12/2026", 11.5, None, "end")
-            tip(p, ix - 220, by - 46, "Herb's Download Manager · ↓ 2.1 MB/s · 2 downloading")
             p.badge("P7", ix + 40, by + 8)
-            p.t(x + 20, y + 30, "Windows shows no text beside a notification", 12, c["dim"])
-            p.t(x + 20, y + 48, "area icon: the icon's hover text gives it.", 12, c["dim"])
+        if sy != "mac":
+            # the icon at 4x, to read it
+            zx, zy = x + pw - 110, y + (70 if sy == "linux" else 26)
+            speed_icon(p, zx, zy, 64, c)
+            p.t(zx + 32, zy + 80, "the icon at 4×", 11, c["faint"], "middle")
+            tx0 = x + 20
+            ty0 = y + (78 if sy == "linux" else 34)
+            txt = (["In place of the app's picture,", "the speed over its unit (KB, MB),",
+                    "with no hover needed. The same", "icon on KDE Plasma's panel.", "Its hover text gives it in full."]
+                   if sy == "linux" else
+                   ["In place of the app's picture,", "the speed over its unit (KB, MB),",
+                    "as network-speed meters draw", "theirs; the same icon as on Linux.",
+                    "Its hover text gives it in full."])
+            for k, ln in enumerate(txt):
+                p.t(tx0, ty0 + 18 * k, ln, 12, c["dim"])
         # each system's Settings row (P6)
-        ry = y + (110 if sy == "windows" else ph - 44)
+        ry = y + (ph - 44 if sy != "windows" else 150)
         p.t(x + 20 + tw(SPEED_ROW[sy], 12.5) * 1.06, ry + 12, SPEED_ROW[sy], 12.5, anchor="end")
         checkbox(p, x + 28 + tw(SPEED_ROW[sy], 12.5) * 1.06, ry + 1, True, "Show the download speed", size=12.5)
         p.t(x + 20, ry - 10, "Settings ▸ General:", 11.5, c["faint"])
@@ -475,10 +487,10 @@ def tip(p, x, y, s):
 
 # ---------------------------------------------------------------- the main window: categories in the sidebar
 
-C_ROWS = [r if r[0] != "report.pdf" else ("lecture-07.pdf",) + r[1:] for r in mdm.T_ROWS]
-C_SIDE = [("All", "folder", 6, True), ("Archives", "zip", 3, False), ("Courses", "tag", 1, False),
-          ("Documents", "doc", 0, False), ("Music", "music", 0, False), ("Pictures", "photo", 0, False),
-          ("Programs", "app", 1, False), ("Videos", "film", 1, False), ("Other", "doc", 0, False),
+C_ROWS = [r if r[0] != "report.pdf" else ("lecture-07.pdf", "week 7") + r[2:] for r in mdm.T_ROWS]
+C_SIDE = [("All", "folder", 6, True), ("Music", "music", 0, False), ("Videos", "film", 1, False),
+          ("Pictures", "photo", 0, False), ("Documents", "doc", 0, False), ("Programs", "app", 1, False),
+          ("Archives", "zip", 3, False), ("Courses", "tag", 1, False), ("Other", "doc", 0, False),
           ("Downloading", "down", 2, True), ("Paused", "pausesm", 0, True), ("Finished", "check", 4, True),
           ("Unfinished", "clock", 2, True)]
 
@@ -491,10 +503,10 @@ def main_categories(c):
     finally:
         mdm.T_SIDE = saved
     # Courses right-clicked: an outline round its row (as the Mac marks what a context menu is for)
-    ry = body + 10 + 2 * 26
+    ry = body + 10 + 7 * 26
     p.r(x0 + 6, ry, SIDE - 12, 24, None, c["acc"], rx=6, sw=2)
     p.badge(5, x0 + SIDE - 62, body + 10 + 12)
-    p.badge("P12", x0 + SIDE - 62, body + 10 + 26 + 12)
+    p.badge("P12", x0 + SIDE - 62, body + 10 + 26 * 6 + 12)
     items = [("Show in Finder", ""), ("Edit Category…", ""), "-", ("New Category…", "")]
     mx, my = x0 + 120, ry + 18
     _, mys, mw = menu(p, mx, my, items, w=190, hl="Edit Category…")
@@ -592,9 +604,12 @@ def zip_window(c, state=""):
         p.t(cx, y + 88, "Reading the zip's list of files…", 13.5, anchor="middle")
         p.t(cx, y + 108, "Only the end of the zip is fetched for it", 12, c["dim"], "middle")
         p.badge("P15", fx + fw - 4, y)
-        bx -= button(p, bx - 100, by, "Download", w=100, disabled=True) + 8
-        bx -= button(p, bx - 70, by, "Add", w=70, disabled=True) + 8
+        bx -= button(p, bx - 100, by, "Download", w=100, default=True) + 8
+        dx = bx + 8
+        bx -= button(p, bx - 70, by, "Add", w=70) + 8
         button(p, bx - 80, by, "Cancel", w=80)
+        tip_in(p, dx - 200, 0, "Download: download the whole zip now, without waiting for its list (Return)", x, w,
+               320, above=by)
     else:      # the server sends no ranges: New Download as today, the whole zip
         p.t(lx, y + 16, "Name:", 13, anchor="end")
         field(p, fx, y, fw, ZNAME)

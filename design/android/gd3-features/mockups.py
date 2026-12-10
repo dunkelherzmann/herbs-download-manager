@@ -354,19 +354,19 @@ def unpack_command(c):
 
 # ---------------------------------------------------------------- the rows while unpacking, and a failure
 
-U_RUN = [("7Z", "holiday-videos.7z.004", "120 MB / 500 MB · 3.1 MB/s · 2 min left", "run",
+U_RUN = [("7Z", "trip-videos.7z.004", "120 MB / 500 MB · 3.1 MB/s · 2 min left", "run",
           [(0.24, "acc"), (0.76, "gap")], "pause"),
-         ("7Z", "holiday-videos.7z.003", "Waiting · 500 MB", "wait", [(1.0, "gap")], "play"),
-         ("7Z", "holiday-videos.7z.002", "500 MB · Finished 09:20", "done", None, None),
-         ("7Z", "holiday-videos.7z.001", "500 MB · Waiting for parts 3 and 4", "done", None, None),
+         ("7Z", "trip-videos.7z.003", "Waiting · 500 MB", "wait", [(1.0, "gap")], "play"),
+         ("7Z", "trip-videos.7z.002", "500 MB · Finished 09:20", "done", None, None),
+         ("7Z", "trip-videos.7z.001", "500 MB · Waiting for parts 3 and 4", "done", None, None),
          ("ZIP", "Photos.zip", "2.2 GB · Unpacking 45%", "done", [(0.45, "acc"), (0.55, "gap")], None),
          ("ZIP", "Scans.zip", "310 MB · Finished · unpacked into Scans", "done", None, None),
          R["release-notes.txt"], R["ubuntu-22.04.5-live-server-amd64.iso"]]
-U_DONE = [("7Z", "holiday-videos.7z.004", "500 MB · Finished 09:31", "done", None, None),
-          ("7Z", "holiday-videos.7z.003", "500 MB · Finished 09:29", "done", None, None),
-          ("7Z", "holiday-videos.7z.002", "500 MB · Finished 09:20", "done", None, None),
-          ("7Z", "holiday-videos.7z.001", "Finished · unpacked into holiday-videos", "done", None, None),
-          ("ZIP", "Photos.zip", "Not enough space to unpack Photos.zip", "unpackfail", None, None),
+U_DONE = [("7Z", "trip-videos.7z.004", "500 MB · Finished 09:31", "done", None, None),
+          ("7Z", "trip-videos.7z.003", "500 MB · Finished 09:29", "done", None, None),
+          ("7Z", "trip-videos.7z.002", "500 MB · Finished 09:20", "done", None, None),
+          ("7Z", "trip-videos.7z.001", "500 MB · Finished · unpacked into trip-videos", "done", None, None),
+          ("ZIP", "Photos.zip", "Not enough space to unpack", "unpackfail", None, None),
           ("ZIP", "Scans.zip", "310 MB · Finished · unpacked into Scans", "done", None, None),
           R["release-notes.txt"], R["ubuntu-22.04.5-live-server-amd64.iso"]]
 
@@ -406,12 +406,12 @@ CATS = [("Music", "Download/Music", "mp3 m4a aac flac ogg opus wav", ""),
         ("Videos", "Download/Videos", "mp4 mkv webm mov avi m4v ts", ""),
         ("Pictures", "Download/Pictures", "jpg jpeg png gif webp heic svg", ""),
         ("Documents", "Download/Documents", "pdf txt doc docx xls xlsx ppt pptx odt epub", ""),
-        ("Programs", "Download/Programs", "apk xapk exe msi dmg deb rpm", ""),
-        ("Archives", "Download/Archives", "zip 7z rar tar gz bz2 xz zst iso", ""),
+        ("Programs", "Download/Programs", "apk xapk exe msi dmg deb rpm iso", ""),
+        ("Archives", "Download/Archives", "zip 7z rar tar gz bz2 xz zst", ""),
         ("Lectures", "Download/Lectures", "", "lectures.example.edu")]
-COUNTS = {"All categories": 12, "Music": 1, "Videos": 1, "Pictures": 0, "Documents": 2, "Programs": 0,
-          "Archives": 7, "Lectures": 1}
-ARCH = {"ISO", "TXZ", "ZIP", "7Z"}
+COUNTS = {"All categories": 12, "Music": 1, "Videos": 1, "Pictures": 0, "Documents": 2, "Programs": 3,
+          "Archives": 4, "Lectures": 1, "Other": 0}   # the built-in six, then his own (A to Z), then Other
+ARCH = {"TXZ", "ZIP", "7Z"}
 
 
 def categories(c):
@@ -463,7 +463,7 @@ FILES = [("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", N
          ("Notifications", None), ("When a download finishes", "sw1")]
 
 
-def category_screen(p, X, Y, name, folder, types, sites, clash=None):
+def category_screen(p, X, Y, name, folder, types, sites, clash=None, own=False):
     """A category's own screen, pushed over Categories: each change applies at once, as everywhere in Settings."""
     c = p.c
     ph.status_bar(p, X, Y)
@@ -479,7 +479,8 @@ def category_screen(p, X, Y, name, folder, types, sites, clash=None):
     y += wfield(p, x, y, w, "Websites", sites or "e.g. bandcamp.com", placeholder=not sites, bg=bg)
     y = hint(p, x + 14, y, "A file from these comes here, whatever its type: a website comes before a type",
              w - 28)
-    ph.action_bottom(p, X, Y, [("emptytrash", "Delete category", False)])
+    if own:   # only a category of his own can be deleted; the built-in six can be changed, not deleted
+        ph.action_bottom(p, X, Y, [("emptytrash", "Delete category", False)])
     return fy
 
 
@@ -501,8 +502,8 @@ def settings_categories(c):
     ys, y = set_rows(p, X, Y + SB + TITLE + 4, [
         ("Auto-categorize downloads", (True, "Finished files go into their category's folder"))])
     ys2, _ = set_rows(p, X, y, [("Folders", None)] + [
-        (n, f + (" · " + s if s else "")) for n, f, _, s in CATS])
-    ph.action_bottom(p, X, Y, [("plus", "New category", False), ("retry", "Restore defaults", False)])
+        (n, f + (" · " + s if s else "")) for n, f, _, s in CATS] + [("Other", "Stays in Download: what fits no category")])
+    ph.action_bottom(p, X, Y, [("plus", "New category", False)])
     pb(p, X + PW - 40, Y + SB + TITLE + 14, "P11")
     ph.gesture_bar(p, X, Y)
 
@@ -516,7 +517,7 @@ def settings_categories(c):
     X = ph.px(3)
     ph.phone(p, X, Y, ph.cap(c, "4. A type that's in another category"))
     n, f, t, s = CATS[6]
-    fy = category_screen(p, X, Y, n, f, "pdf", s, clash="pdf is already in Documents")
+    fy = category_screen(p, X, Y, n, f, "pdf", s, clash="pdf is already in Documents", own=True)
     pb(p, X + PW - 30, fy, "P13")
     ph.gesture_bar(p, X, Y)
     ph.save(p, "settings-categories")
@@ -670,7 +671,7 @@ def zip_states(c):
 
 # ---------------------------------------------------------------- proxy per download
 
-def options_tab(p, X, Y, proxy="System proxy"):
+def options_tab(p, X, Y, proxy="None"):
     """The approved Options tab (../phone, detail-info) with Proxy under Connections."""
     c = p.c
     y = ph.detail_top(p, X, Y)
@@ -702,9 +703,56 @@ def options_tab(p, X, Y, proxy="System proxy"):
     return py_, o["top"]
 
 
-PROXY_OPTS = [("System proxy", "Android's proxy for the network in use: none on this Wi-Fi", True),
-              ("No proxy", "Straight to the server", False),
-              ("Manual proxy…", "A proxy of your own, for this download only", False)]
+PROXY_OPTS = [("None", "Straight to the server", True),     # Android's own Wi-Fi proxy words: None, Manual
+              ("Manual…", "A proxy of your own, for this download only", False)]
+
+
+def note2(p, X, y_bottom, text, action):
+    """Android's snackbar with its text on up to two lines (Material allows two), the action at the end."""
+    c = p.c
+    x, w = X + 12, PW - 24
+    lines = wrap(text, 14, w - 100)
+    h = 30 + 20 * len(lines)
+    y = y_bottom - h
+    p.r(x, y, w, h, c["tip"], rx=8)
+    for i, ln in enumerate(lines):
+        p.t(x + 16, y + 26 + 20 * i, ln, 14, c["tiptext"])
+    p.t(x + w - 16, y + h / 2 + 5, action, 14, c["acc"] if c["name"] == "dark" else "#9cc0ff", "end", bold=True)
+
+
+def speed_up(c):
+    """Auto speed-up needs no control: the Connections tab's line says how many are in use and why it stopped."""
+    p = ph.new_pic(c, 1)
+    Y = PY
+    X = ph.px(0)
+    ph.phone(p, X, Y, ph.cap(c, "A download's screen ▸ Connections"))
+    y = ph.detail_top(p, X, Y)
+    y = ph.tabs(p, X, y, ph.TABS, 1)
+    lines = wrap("6 of 32 connections in use: a 7th made it no faster", 14, PW - 140)
+    for i, ln in enumerate(lines):
+        p.t(X + 16, y + 26 + 19 * i, ln, 14)
+    p.r(X + PW - 104, y + 10, 40, 32, c["btn"], rx=10)
+    p.g("minus", X + PW - 84, y + 26, c["text"], 0.7)
+    p.r(X + PW - 56, y + 10, 40, 32, c["btn"], rx=10)
+    p.g("plus", X + PW - 36, y + 26, c["text"], 0.7)
+    pb(p, X + PW - 18, y + 8, "P22")
+    y += 24 + 19 * len(lines)
+    conns = [("releases.example.org", "Downloading · 1.2 MB/s", "0.95–1.42 GB"),
+             ("mirror.example.net", "Downloading · 1.1 MB/s", "1.42–2.11 GB"),
+             ("releases.example.org", "Downloading · 1.0 MB/s", "2.11–2.70 GB"),
+             ("ftp.example.edu", "Downloading · 1.0 MB/s", "2.70–3.21 GB"),
+             ("mirror.example.net", "Downloading · 0.95 MB/s", "3.21–3.60 GB"),
+             ("ftp.example.edu", "Downloading · 0.95 MB/s", "3.60–4.00 GB")]
+    for host, st, rng in conns:
+        p.circ(X + 24, y + 26, 5, c["acc"])
+        p.t(X + 40, y + 24, host, 14.5, maxw=180)
+        p.t(X + PW - 16, y + 24, rng, 12.5, c["dim"], "end")
+        p.t(X + 40, y + 44, st, 12.5, c["dim"])
+        y += 58
+        p.l(X + 40, y, X + PW, y, c["line"], 0.8)
+    ph.action_bottom(p, X, Y, ph.DETAIL_ACTIONS, tabs=ph.TABS_N + 1)
+    ph.gesture_bar(p, X, Y)
+    ph.save(p, "speed-up")
 
 
 def proxy(c):
@@ -727,24 +775,25 @@ def proxy(c):
     ph.gesture_bar(p, X, Y)
 
     X = ph.px(2)
-    ph.phone(p, X, Y, ph.cap(c, "3. Manual proxy…: one that can't be reached"))
+    ph.phone(p, X, Y, ph.cap(c, "3. Manual…: a port that can't be one"))
     mark = len(p.late)
     options_tab(p, X, Y)
     hide_badges(p, mark)
     ph.scrim(p, X, Y)
     ph.keyboard(p, X, Y)
     dx, dw, dy = X + 24, PW - 48, Y + SB + 56 + 4
-    err = wrap("Couldn't reach proxy.example.net:3128: the download stays on System proxy", 12, dw - 48)
+    err = wrap("A port is a number from 1 to 65535", 12, dw - 48)   # only the format is checked, nothing is tried
     h = 64 + 3 * 70 + 16 * len(err) + 16 + 40 + 20
     p.r(dx, dy, dw, h, c["sheet"], rx=24)
     p.t(dx + 24, dy + 42, "Manual proxy", 18, bold=True)
     y = dy + 64
     ph.field(p, dx + 20, y, dw - 40, "Type", "HTTP", trailing="down")
     y += 70
-    for lab, val, fw in (("Hostname", "proxy.example.net", dw - 40), ("Port", "3128", 110)):
-        p.r(dx + 20, y, fw, 52, c["field"], c["red"], rx=8, sw=2)
+    for lab, val, fw in (("Hostname", "proxy.example.net", dw - 40), ("Port", "31280", 110)):
+        bad = lab == "Port"
+        p.r(dx + 20, y, fw, 52, c["field"], c["red"] if bad else c["line"], rx=8, sw=2 if bad else 1)
         p.r(dx + 30, y - 7, tw(lab, 11.5) + 8, 12, c["sheet"])
-        p.t(dx + 34, y + 3, lab, 11.5, c["red"])
+        p.t(dx + 34, y + 3, lab, 11.5, c["red"] if bad else c["dim"])
         p.t(dx + 34, y + 32, val, 14.5)
         y += 70
     y -= 12
@@ -758,8 +807,8 @@ def proxy(c):
 
     X = ph.px(3)
     ph.phone(p, X, Y, ph.cap(c, "4. Changed while it runs: it reconnects"))
-    py_, top = options_tab(p, X, Y, "Manual · HTTP · 192.168.1.20:8080")
-    ph.note_bar(p, X, top - 8, "Reconnecting through the new proxy…", "Undo")
+    py_, top = options_tab(p, X, Y, "Manual · HTTP · proxy.example.net:3128")
+    note2(p, X, top - 8, "Reconnecting through proxy.example.net:3128…", "Undo")
     pb(p, X + PW - 40, py_ + 26, "P21")
     ph.gesture_bar(p, X, Y)
     ph.save(p, "proxy")
@@ -768,7 +817,7 @@ def proxy(c):
 def main():
     os.makedirs(ph.OUT, exist_ok=True)
     for c in (LIGHT, DARK):
-        for f in (unpack_command, unpack_rows, categories, settings_categories, zip_sheet, zip_states, proxy):
+        for f in (unpack_command, unpack_rows, categories, settings_categories, zip_sheet, zip_states, proxy, speed_up):
             f(c)
 
 
