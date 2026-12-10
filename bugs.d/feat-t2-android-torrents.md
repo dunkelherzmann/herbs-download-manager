@@ -3,6 +3,11 @@
   - [x] Linux
   - [x] Windows
   - [x] Android
+- [x] **Torrents: a paused torrent whose limit changed never started again on Resume** (*found in testing* 2026-12-10, #369's pictures). Changing the limit adds it anew, paused, and its pieces are checked; a Resume during that check did nothing in librqbit, so it stayed at "Connecting" with no peers. Resume now waits for the check to end.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [ ] **Android torrents: zero and small figures read "0 bytes/s" where torrent apps write "0 B/s"** (*found in review* 2026-12-10, #369's Designer round 3; low). The Peers tab repeats "↑ 0 bytes/s" on every row and Files shows "0 bytes / 500 KB"; the core's size wording spells out bytes everywhere, so a change there touches every platform.
   - [ ] Mac
   - [ ] Linux

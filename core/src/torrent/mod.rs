@@ -537,7 +537,10 @@ impl Engine {
     }
 
     pub async fn resume(&self, torrent: &Torrent) -> Result<(), String> {
-        if !torrent.handle.is_paused() {
+        // One added paused (check_again) checks its pieces first, and librqbit's unpause does nothing while that runs:
+        // the check would end paused with nothing left to start it. So the check ends first, then its state decides.
+        torrent.handle.wait_until_initialized().await.map_err(|e| e.to_string())?;
+        if !matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Paused) {
             return Ok(());
         }
         self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())

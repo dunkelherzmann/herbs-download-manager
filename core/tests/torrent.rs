@@ -168,6 +168,24 @@ async fn a_restart_resumes_from_the_pieces_on_the_disk() {
 
 /// A torrent's own limit (its Options) holds it back from the start, and lifting it while it runs lets it finish: librqbit
 /// takes a torrent's limit only as it's added (the phone's Debian netinst ran at 66 MB/s under a 2 MB/s limit, PR #369).
+/// Lifting a paused torrent's limit adds it anew, paused, and its pieces are checked again; Resume during that check
+/// must still start it (librqbit's unpause does nothing while the check runs, and the check ends paused).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_resumed_while_its_pieces_are_checked_still_starts() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("resume-checking").await;
+    let folder = scratch("resume-checking");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    let torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
+    engine.resume(&torrent).await.unwrap();
+    wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
+    engine.stop().await;
+    seed.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_torrents_own_limit_holds_it_back_and_lifting_it_lets_it_finish() {
     let _turn = TURN.lock().await;
