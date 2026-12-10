@@ -1,0 +1,10 @@
+[
+{"role": "TextInput", "label": "Link", "x": 120.0, "y": 16.0, "w": 460.0, "h": 42.0},
+{"role": "TextRun", "label": "magnet:?xt=urn:btih:9f3c41d2a07be5c0e81f44a9b3d6c2e7a5f01b88&dn=", "x": 126.0, "y": 21.0, "w": 436.7, "h": 16.0},
+{"role": "Label", "label": "Link:", "x": 85.5, "y": 23.0, "w": 26.5, "h": 16.0},
+{"role": "TextRun", "label": "Link:", "x": 85.5, "y": 23.0, "w": 26.4, "h": 16.0},
+{"role": "TextRun", "label": "Blender+Open+Movies", "x": 126.0, "y": 37.0, "w": 131.3, "h": 16.0},
+{"role": "Label", "label": "No peer sent the torrent's details: try again later", "x": 218.2, "y": 177.0, "w": 263.7, "h": 16.0},
+{"role": "TextRun", "label": "No peer sent the torrent's details: try again later", "x": 218.0, "y": 177.0, "w": 263.7, "h": 16.0},
+{"role": "Button", "label": "Cancel", "x": 496.0, "y": 294.5, "w": 84.0, "h": 28.0}
+]

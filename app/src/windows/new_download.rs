@@ -226,6 +226,10 @@ impl NewDownload {
         self.torrent.as_ref()
     }
 
+    pub fn torrent_mut(&mut self) -> Option<&mut super::torrent::add::TorrentAdd> {
+        self.torrent.as_mut()
+    }
+
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
         self.poll(ui.ctx());
         let mut action = None;

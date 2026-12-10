@@ -1,0 +1,22 @@
+[
+{"role": "Image", "label": "Partes descargadas del archivo", "x": 20.0, "y": 16.0, "w": 640.0, "h": 16.0},
+{"role": "Label", "label": "38%", "x": 20.0, "y": 46.0, "w": 51.8, "h": 28.5},
+{"role": "TextRun", "label": "38%", "x": 20.0, "y": 46.0, "w": 51.8, "h": 28.5},
+{"role": "Button", "label": "Pausar", "x": 484.0, "y": 46.2, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Cerrar", "x": 576.0, "y": 46.2, "w": 84.0, "h": 28.0},
+{"role": "Label", "label": "1,4 GB / 3,8 GB · ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)", "x": 79.8, "y": 52.2, "w": 353.2, "h": 16.0},
+{"role": "TextRun", "label": "1,4 GB / 3,8 GB · ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)", "x": 79.8, "y": 52.2, "w": 353.2, "h": 16.0},
+{"role": "Tab", "label": "Datos", "x": 116.0, "y": 92.5, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Archivos", "x": 206.0, "y": 92.5, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Pares", "x": 296.0, "y": 92.5, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Trackers", "x": 386.0, "y": 92.5, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Opciones", "x": 476.0, "y": 92.5, "w": 88.0, "h": 26.0},
+{"role": "TextInput", "label": "Límite de velocidad", "x": 229.9, "y": 149.5, "w": 70.0, "h": 26.0},
+{"role": "ComboBox", "label": "Unidad del límite", "x": 307.9, "y": 149.5, "w": 70.0, "h": 26.0},
+{"role": "CheckBox", "label": "Limitar a", "x": 153.0, "y": 151.5, "w": 68.9, "h": 22.0},
+{"role": "Label", "label": "Límite:", "x": 106.0, "y": 154.5, "w": 37.0, "h": 16.0},
+{"role": "TextRun", "label": "Límite:", "x": 106.0, "y": 154.5, "w": 36.9, "h": 16.0},
+{"role": "TextRun", "label": "500", "x": 235.9, "y": 154.5, "w": 24.3, "h": 16.0},
+{"role": "Label", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 190.5, "w": 455.6, "h": 16.0},
+{"role": "TextRun", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 190.5, "w": 455.6, "h": 16.0}
+]
