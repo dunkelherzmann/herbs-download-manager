@@ -1,5 +1,7 @@
 # The Ghost-Downloader-3 features of 2026-12-07, on Android: rough phone mockups
 
+**Approved by the Overlord on 2026-12-10, with two decisions shown to Herbert, his to change before the code pieces start:** (1) Language as a group on Settings ▸ General instead of the plan's own page "Settings ▸ Language"; (2) "Move finished files into their category's folder" on by default (Android: Auto-categorize on).
+
 Rough mockups in the style of the approved phone redraw (`../phone/`, its `layout.md` and Sizes): `mockups.py`
 imports `../phone/mockups.py` and draws with its greys, glyphs and screens. They draw the four features of
 `enhancements.md`'s GD3 entries ("All six", 2026-12-07) that name Android, and the parts of unpacking (Part I §20)
