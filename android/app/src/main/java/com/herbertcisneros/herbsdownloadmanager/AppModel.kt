@@ -42,7 +42,11 @@ data class Note(val text: String, val action: String? = null, val run: (() -> Un
  * Only on Wi-Fi, the last Save to folder).
  */
 class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
-    val core: DownloadManager = DownloadManager.open(dataDir.path)
+    // The phone's proxy is found for each address (Part III §9.2): set before the manager makes its client.
+    val core: DownloadManager = run {
+        com.herbertcisneros.herbsdownloadmanager.core.setProxyFinder(PhoneProxy)
+        DownloadManager.open(dataDir.path)
+    }
     private val prefs = ctx.getSharedPreferences("hdm", Context.MODE_PRIVATE)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

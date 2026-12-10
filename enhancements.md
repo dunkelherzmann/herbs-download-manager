@@ -594,11 +594,11 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **Proxy setup scripts (PAC) and secure DNS (DNS over HTTPS).** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Proxy setup scripts (PAC) and secure DNS (DNS over HTTPS).** (#375) *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features.
+  - [x] Mac (#375)
+  - [x] Linux (#375)
+  - [x] Windows (#375)
+  - [x] Android (#375)
 - [x] **Android: opening links and magnet links that other apps hand over.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (http(s) links, `magnet:` and `.torrent`, so a browser's Open with lands in the app).
   - [x] Android
 - [x] **Android: an exact-time scheduler.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (a start time kept with an exact alarm).

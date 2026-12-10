@@ -386,6 +386,7 @@ the file, that mirror becomes its link.
 | S14 | Audio language | The stream's own | the stream's own, or one of 24 languages, each named in its own language (§15) |
 | S15 | Subtitles | None | None, All, or one of the same 24 languages: the stream's subtitles kept in its file (§15) |
 | S16 | Monitor the clipboard for links | Off | links copied in other apps open Add Links (§5.3); what was copied before it was on, and copies made in this app (Copy Link), are left alone. The clipboard is read twice a second, its text and a copied web page's HTML; the same text copied twice in a row counts once. On Linux under Wayland it is read through the compositor's data-control protocol where there is one (KDE, wlroots), else through Xwayland, which GNOME keeps up to date with every copy (the Flatpak has X11 access for this). Hover text: "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)" |
+| S24 | Secure DNS | Off (the system's DNS) | Off, Cloudflare (1.1.1.1), Google (8.8.8.8), Quad9 (9.9.9.9), Custom… (§9.3) |
 
 Settings opens with ⌘, (Ctrl+, on Linux and Windows) as one window, and each change applies at once, with no OK
 button. They are kept in `settings.json` in the app's data folder, the same file on every platform; a missing or
@@ -414,6 +415,28 @@ hand-written list alone until it's changed there.
   ones.
 - The Android app works the same way and saves no password either; what it keeps instead (a page's cookies, the
   phone's password manager) is in Part III.
+
+### 9.3 Secure DNS
+
+S24 looks up the names of download servers over HTTPS (DNS over HTTPS, RFC 8484) at one provider, instead of the
+system's DNS. It is on Settings ▸ Connections on the desktop and Settings ▸ Network on Android, and Off by default.
+
+- **Off** uses the system's DNS, as other apps do, so a VPN's or the network's own DNS server (a company's names, a
+  hotel's sign-in page) keeps working. **Cloudflare**, **Google** and **Quad9** are reached at 1.1.1.1, 8.8.8.8 and
+  9.9.9.9, so finding the provider needs no lookup of its own. **Custom…** takes an `https://` address (plain `http://`
+  only to this computer, for tests); it is checked with one lookup of example.com when it is set, and stays Off with
+  "Couldn't reach dns.example.com: it stays Off" when that fails.
+- **Strict:** when the provider can't be reached or answers with an error, the download fails with "Secure DNS
+  (Cloudflare) couldn't look up example.com". It never falls back to the system's DNS on its own, like a browser's
+  strict mode: a quiet fallback would hide the failure.
+- Local names stay with the system: names with no dot, `.local`, `.localhost`, `.home.arpa`, `.internal` and `.lan`,
+  and the proxy's own name. Addresses typed as numbers need no lookup.
+- Through a proxy (Part II §9.2, Part III §9.2) the proxy looks up the name, so secure DNS applies only to direct connections.
+  The row's hover text says so.
+- Answers are kept for their time to live, held between 10 seconds and 5 minutes, and forgotten when S24 changes;
+  an answer where one family's question failed is used but not kept.
+  The provider is asked over HTTP/2 (Quad9 refuses HTTP/1.1); downloads themselves stay on HTTP/1.1.
+- Kept in `settings.json` under `dns`: `off`, `cloudflare`, `google`, `quad9`, or the custom address.
 
 ## 10. Stop and resume
 
@@ -1216,7 +1239,8 @@ has no Site Logins window: a server's login is asked for when a download needs i
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
   under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
 - **Downloads**: S1, S7, S12 and S8.
-- **Connections**: S2, S3, S5, S6 and S10.
+- **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
+  checked on Return; while the check fails the field has a red frame and the message right under it.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).
 - **Streamed Video**: S13, S14 and S15.
 - **Browser**: under TAKE OVER DOWNLOADS, From sites (S17) and its list (S18), File types (S21) and its list (S22) and
@@ -1714,7 +1738,15 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   the app: the page's view is important for autofill, so the password manager gets the page's web domain (how it
   matches a site's saved logins) and its sign-in fields, frames' too; it fills them, and once a page signs in with a
   login typed by hand Android offers to save it. A site's sign-in prompt and a server's login (below) go the same way.
-- The system's proxy (§9.2) is the desktop's: the Android app sets no proxy of its own for the core.
+### 9.2 The phone's proxy
+
+- The core follows the proxy Android gives the app: the Wi-Fi network's proxy, fixed or by a setup script (PAC), and
+  a VPN's. For each address the core asks Android's own proxy selector (`ProxySelector.getDefault()`), the one its
+  browsers use, so a PAC script is run by Android (its PAC selector), and a change of network is followed as soon
+  as Android passes it to the app. With no proxy, downloads go directly.
+- **Secure DNS (S24, Part I §9.3)** is a row under Network that opens a single-choice dialog; Off's line says that
+  Android's Private DNS, when it is on, already encrypts every app's lookups. Custom… opens "Custom secure DNS"
+  (Address, Cancel · OK), checked with one lookup before it is kept.
 
 ## 10. Stop and resume
 

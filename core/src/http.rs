@@ -15,7 +15,9 @@ fn builder() -> reqwest::ClientBuilder {
     let b = reqwest::Client::builder()
         .http1_only()
         .user_agent(format!("HerbsDownloadManager/{}", crate::version()))
-        .connect_timeout(Duration::from_secs(30));
+        .connect_timeout(Duration::from_secs(30))
+        // Names by the system, or by the provider Secure DNS names (§9.3).
+        .dns_resolver(std::sync::Arc::new(Lookup));
     // Android: the system's trusted certificates, read from its own store. reqwest's usual check (the platform verifier)
     // needs a handle on Android's Java runtime that the core doesn't have, and failed every HTTPS request ("Expect
     // rustls-platform-verifier to be initialized", bugs.md 2026-12-02).
@@ -25,7 +27,14 @@ fn builder() -> reqwest::ClientBuilder {
     // desktop, which knows GNOME's settings and automatic setup scripts); otherwise the client reads the system's
     // fixed proxy settings itself (macOS, Windows) and the usual environment variables.
     match proxy_resolver() {
-        Some(resolve) => b.proxy(reqwest::Proxy::custom(move |url| resolve(url).and_then(|p| reqwest::Url::parse(&p).ok()))),
+        Some(resolve) => b.proxy(reqwest::Proxy::custom(move |url| {
+            let proxy = resolve(url).and_then(|p| reqwest::Url::parse(&p).ok());
+            // The proxy's own name is the system's to look up.
+            if let Some(host) = proxy.as_ref().and_then(|p| p.host_str()) {
+                crate::dns::proxy_host(host);
+            }
+            proxy
+        })),
         None => b,
     }
 }
@@ -97,6 +106,19 @@ impl Family {
     }
 }
 
+/// Looks names up as Secure DNS says (§9.3): by the system, or over HTTPS at the provider chosen.
+struct Lookup;
+
+impl reqwest::dns::Resolve for Lookup {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addrs: Vec<std::net::SocketAddr> = crate::dns::lookup(&host).await?.into_iter().map(|ip| (ip, 0).into()).collect();
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 /// Resolves names to one family's addresses only, so every connection goes over that family.
 struct OneFamily(Family);
 
@@ -104,7 +126,8 @@ impl reqwest::dns::Resolve for OneFamily {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let (family, host) = (self.0, name.as_str().to_string());
         Box::pin(async move {
-            let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.filter(|a| Family::of(&a.ip()) == family).collect();
+            let addrs: Vec<std::net::SocketAddr> =
+                crate::dns::lookup(&host).await?.into_iter().filter(|ip| Family::of(ip) == family).map(|ip| (ip, 0).into()).collect();
             if addrs.is_empty() {
                 let version = if family == Family::V4 { "IPv4" } else { "IPv6" };
                 return Err(crate::language::text_with("error.noAddress", &[("host", &host), ("version", version)]).into());
@@ -177,7 +200,7 @@ pub fn named_family(url: &reqwest::Url) -> Option<Family> {
 
 /// Whether `host` has an address of `family`.
 async fn has_family(host: &str, family: Family) -> bool {
-    tokio::net::lookup_host((host, 0)).await.is_ok_and(|mut a| a.any(|a| Family::of(&a.ip()) == family))
+    crate::dns::lookup(host).await.is_ok_and(|a| a.iter().any(|ip| Family::of(ip) == family))
 }
 
 /// Sends the request `build` makes for `url`, over the address family the link is tied to when it names one (or the

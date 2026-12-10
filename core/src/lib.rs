@@ -7,6 +7,7 @@ pub mod checksum;
 pub mod cli;
 pub mod control;
 pub mod disk;
+pub mod dns;
 pub mod format;
 pub mod language;
 pub mod hosts;

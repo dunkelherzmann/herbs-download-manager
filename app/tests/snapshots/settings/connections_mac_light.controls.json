@@ -24,5 +24,8 @@
 {"role": "Label", "label": "Server limits:", "x": 118.5, "y": 209.0, "w": 71.5, "h": 16.0},
 {"role": "TextRun", "label": "Server limits:", "x": 118.5, "y": 209.0, "w": 71.4, "h": 16.0},
 {"role": "Label", "label": "No server has limited connections", "x": 198.0, "y": 209.0, "w": 189.6, "h": 16.0},
-{"role": "TextRun", "label": "No server has limited connections", "x": 198.0, "y": 209.0, "w": 189.6, "h": 16.0}
+{"role": "TextRun", "label": "No server has limited connections", "x": 198.0, "y": 209.0, "w": 189.6, "h": 16.0},
+{"role": "ComboBox", "label": "Secure DNS", "x": 198.0, "y": 238.0, "w": 190.0, "h": 26.0},
+{"role": "Label", "label": "Secure DNS:", "x": 118.5, "y": 243.0, "w": 71.5, "h": 16.0},
+{"role": "TextRun", "label": "Secure DNS:", "x": 118.5, "y": 243.0, "w": 71.4, "h": 16.0}
 ]

@@ -146,6 +146,42 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.run_steps(2);
     });
     both("queue_retry_on", &mut results, Page::Queue, true, |h| click(h, t::RETRY_FAILED));
+    // Secure DNS's menu with Off's hover text, and Custom… with an address that can't be reached (§9.3).
+    both("hover_dns_menu_off", &mut results, Page::Connections, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_OFF).hover();
+        h.run_steps(4);
+    });
+    both("connections_dns_custom_failed", &mut results, Page::Connections, true, |h| {
+        // A long address, as a provider's with a profile id is: the field slides it, and the message stays under it.
+        custom_dns(h, "https://dns.example.com/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c");
+    });
+    // A provider's hover, beside the open menu.
+    both("hover_dns_menu_cloudflare", &mut results, Page::Connections, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_CLOUDFLARE).hover();
+        h.run_steps(4);
+    });
+    // Custom…'s field and its hover, then its check under way.
+    both("hover_dns_address", &mut results, Page::Connections, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_CUSTOM).click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_ADDRESS).hover();
+        h.run_steps(4);
+    });
+    both("connections_dns_checking", &mut results, Page::Connections, true, |h| {
+        let w = &mut h.state_mut().window;
+        w.dns_custom = true;
+        w.dns_busy = true;
+        w.dns_text = "https://dns.example.com/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c".into();
+        // The spinner's arc grows with the clock's sine: start it where the arc is long, not a dot.
+        h.input_mut().time = Some(1.0);
+        h.run_steps(2);
+    });
     both("browser", &mut results, Page::Browser, true, |h| {
         let w = &mut h.state_mut().window;
         w.s.takeover.sites = vec!["example.com".into(), "files.example.org".into(), "video.example.net".into()];
@@ -245,6 +281,7 @@ fn every_new_control_explains_itself_in_its_hover() {
         both(&name, &mut results, Page::General, true, |h| hover(h, Some(Role::Tab), page.title()));
     }
     both("hover_open_at_login_test_copy", &mut results, Page::General, false, |h| hover(h, None, t::OPEN_AT_LOGIN));
+    both("hover_secure_dns", &mut results, Page::Connections, true, |h| hover(h, Some(Role::ComboBox), "Secure DNS"));
     let queue: [(&str, Option<Role>, &str); 3] = [
         ("hover_retry", None, t::RETRY_FAILED),
         ("hover_retry_up_to_dimmed", Some(Role::ComboBox), t::RETRY_UP_TO.trim_end_matches(':')),
@@ -277,7 +314,7 @@ fn the_six_pages_are_in_their_row_and_each_shows_its_rows() {
     let pages: Vec<(Page, Vec<&str>)> = vec![
         (Page::General, vec![t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::NOT_CHECKED]),
         (Page::Downloads, vec![t::SAVE_TO, t::WHEN_EXISTS, t::SERVER_DATE, t::CHECKSUM_FILES, "~/Downloads"]),
-        (Page::Connections, vec![t::PER_DOWNLOAD, t::PER_SERVER, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS]),
+        (Page::Connections, vec![t::PER_DOWNLOAD, t::PER_SERVER, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::SECURE_DNS]),
         (Page::Queue, vec![t::AT_ONCE, t::SCHEDULER, t::ON, t::WHEN_DONE, t::FAILED, t::RETRY_FAILED, t::RETRY_UP_TO, t::RETRY_WAIT]),
         (Page::Streams, vec![t::QUALITY, t::SOUND, t::SUBTITLES]),
         (Page::Browser, vec![t::TAKE_OVER_HEADING, t::TAKE_OVER, t::NO_SITES_ALL, t::SITES_HELP, t::FILE_TYPES, t::NO_TYPES_ALL, t::TYPES_HELP, t::FROM_BROWSERS, t::NO_BROWSERS, t::EXTENSION]),
@@ -539,4 +576,92 @@ fn forget_is_dimmed_with_no_server_limits() {
     let h = alone_with(&m, Theme::Light, true, Page::Connections);
     assert!(h.get_by_role_and_label(Role::Button, t::FORGET).accesskit_node().is_disabled());
     h.get_by_label("No server has limited connections");
+}
+
+/// Chooses Custom… in Secure DNS's menu, types `address` with Return, and waits for its check.
+fn custom_dns(h: &mut Harness<'_, Alone>, address: &str) {
+    h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+    h.run_steps(2);
+    h.get_by_label(t::DNS_CUSTOM).click();
+    h.run_steps(2);
+    h.get_by_label(t::DNS_ADDRESS).focus();
+    h.run_steps(1);
+    h.get_by_label(t::DNS_ADDRESS).type_text(address);
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    for _ in 0..200 {
+        h.run_steps(1);
+        if h.query_by_label(t::DNS_CHECKING).is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    h.run_steps(3);
+}
+
+/// A stand-in DoH provider that answers every question with no addresses: enough to be reached.
+fn provider() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut socket in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut buf = vec![0u8; 8192];
+                while let Ok(n) = socket.read(&mut buf) {
+                    if n == 0 {
+                        return;
+                    }
+                    // A response with no questions and no answers.
+                    let msg = [0u8, 0, 0x81, 0x80, 0, 0, 0, 0, 0, 0, 0, 0];
+                    let mut reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: {}\r\n\r\n", msg.len()).into_bytes();
+                    reply.extend_from_slice(&msg);
+                    if socket.write_all(&reply).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}/dns-query")
+}
+
+#[test]
+fn secure_dns_is_saved_at_once_and_custom_only_once_its_address_answers() {
+    use hd_core::dns::SecureDns;
+    let m = manager("dns");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Connections);
+    assert_eq!(m.settings().dns, SecureDns::Off, "Off by default");
+    h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+    h.run_steps(2);
+    h.get_by_label(t::DNS_QUAD9).click();
+    h.run_steps(2);
+    assert_eq!(m.settings().dns, SecureDns::Quad9);
+    // Custom… stays Off until its address answers; one that can't be reached says so and leaves it Off.
+    custom_dns(&mut h, "http://127.0.0.1:1/dns-query");
+    h.get_by_label("Couldn't reach 127.0.0.1: it stays Off");
+    assert_eq!(m.settings().dns, SecureDns::Off);
+    // An address that answers is kept.
+    let address = provider();
+    h.get_by_label(t::DNS_ADDRESS).focus();
+    h.run_steps(1);
+    h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
+    h.run_steps(1);
+    h.get_by_label(t::DNS_ADDRESS).type_text(&address);
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    for _ in 0..100 {
+        h.run_steps(1);
+        if m.settings().dns != SecureDns::Off {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(m.settings().dns, SecureDns::Custom(address.clone()));
+    assert!(h.query_by_label("Couldn't reach 127.0.0.1: it stays Off").is_none(), "the old message goes");
+    // Opened again, the window shows the custom address.
+    drop(h);
+    let h = alone_with(&m, Theme::Light, true, Page::Connections);
+    h.get_by_label(t::DNS_ADDRESS);
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Secure DNS").accesskit_node().value().as_deref(), Some(t::DNS_CUSTOM));
 }
