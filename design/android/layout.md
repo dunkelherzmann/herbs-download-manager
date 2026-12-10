@@ -47,7 +47,7 @@ efficient", `phone/README.md`), only web pages are tabs; the rest is pushed (`ph
   pages only (`tabs.png`). Settings, Trash, History, Favorites, a download's screen, Add Links, Language and Site
   permissions are **pushed screens**: a 52 dp top app bar with ← and the title, their commands at the foot as icons
   over words, and no bottom row. One already open comes back to the top instead of opening twice. Sheets and
-  questions (New Download, ☰, Delete, Quit, About, Found on this page) open over the screen in sight. About stays a
+  questions (New Download, ☰, Delete, Exit, About, Found on this page) open over the screen in sight. About stays a
   dialog: it is one OK, not a screen.
 - **Downloads is always there and can't be closed** [98]: it is no tab and has no row in Tabs; Close All leaves it,
   and closing the last page shows it. It is the app's home: the notification, the queue and Back lead there, and an
@@ -73,12 +73,12 @@ efficient", `phone/README.md`), only web pages are tabs; the rest is pushed (`ph
   commands instead (History's **Clear History…**, a download's commands, Trash's, Add Links' Cancel, Add to Queue and
   Download); Settings, Favorites and Site permissions have none. Tabs has Close All and + New Tab as circles.
 - **The title row at the top** [102] (52 dp, taller when the phone's large text needs it, when the line takes more, breaking between its parts with the "·" there left out; the bar's colour, apart from the content as convention 12 asks), only on
-  tabs that aren't web pages: the tab's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
+  Downloads and the pushed screens: the screen's name in 20 sp bold, or its name over one line (17 sp over 12.5 sp:
   "Trash" over "3 files · 4.1 GB"). Downloads' holds 🔍 Search at its right end (🔍 turns it into the
   search field: ← · the field · ✕); in selection mode it holds ✕ and "2 selected". A web page has
   no top bar (Edge).
 - **Incognito** [59]: only web pages can be incognito. Incognito tabs are their own section of Tabs; the tab button
-  counts them while one is in sight, in the violet tint. Leave ends all of them.
+  counts them while one is in sight, in the violet tint. Close all, on their strip, ends all of them.
 - **After a restart** [107]: every normal page reopens in its order (`tabs.json`), with the one that was in sight in
   front (a page loads when first shown). Incognito pages and pushed screens never do.
 
@@ -109,7 +109,7 @@ Found 48 dp buttons. Edge 158's own row is 52 dp with 24 dp icons (E1), its Hub 
 The pictures draw a 360 dp phone; Herbert's test phone is 412 dp wide, where the slots are 82 dp and everything else
 keeps its dp size.
 
-## Downloads tab (`main-light.png`, `main-dark.png`, `main-end.png`, `main-empty.png`)
+## Downloads, the home (`main-light.png`, `main-dark.png`, `main-end.png`, `main-empty.png`)
 
 Top to bottom:
 
@@ -178,7 +178,7 @@ VPN settings) · **✕** at the right, on that second line.
   - Items that don't apply are hidden (Connections on a finished download) or dimmed (Open, Rename and Move To on an unfinished one).
   - The sheet ends at its last item; only the gesture bar's inset is under it.
 - ☰ ▸ Tasks acts on the selection too.
-- Paste in the Downloads tab (from ☰ File ▸ Add from Clipboard) opens Add Links, as ⌘V does on the desktop.
+- Paste on Downloads (from ☰ File ▸ Add from Clipboard) opens Add Links, as ⌘V does on the desktop.
 
 ## ☰ Main Menu (`main-menu.png`, `browser-menu.png`) [2, 66, 105]
 
@@ -198,7 +198,7 @@ handle, a grid of labelled icons, then the app's menu as text rows, ending at it
   - —
   - **Trash** [40] · Settings (each switches to its tab, or opens it [99]) · About Herb's Download Manager
   - —
-  - **Quit Herb's DM** (last). Android has no Quit of its own; this one stops the background service.
+  - **Exit** (last). Android has no Exit of its own; this one stops the background service.
 - **A submenu** (File, Tasks, Help, Delete) takes the sheet's place, with ← and its name at the top; ← goes back.
 - Drag down, Back or a tap outside closes it.
 
@@ -209,7 +209,7 @@ and the menu shows them only when one is attached.
 
 ## New Download sheet (`add-sheet.png`) [13–18]
 
-New Download (the + at the start of the Downloads tab's row, ☰ ▸ File ▸ New Download…, or a page's download [45]) is an
+New Download (the + at the start of Downloads' row, ☰ ▸ File ▸ New Download…, or a page's download [45]) is an
 **Android bottom sheet** (Material's modal bottom sheet, Android's own pattern for a short form
 over the list), not a dialog near the top as convention 13 has it on the desktop. It rises from the bottom, over the
 tab in sight or over the app that shared the link (`share.png`), so the thumb reaches its buttons and the keyboard pushes it
@@ -239,7 +239,7 @@ paste; Download, Add to Queue or Cancel closes it and shows the tab it came from
 - **Switches:** "Treat as mirrors of one file" and "Only the sound of streamed videos", each shown only when it applies.
 - **Over the button row** [104]: "3 links checked: 2 downloads, 1 with a mirror", with Cancel, Add to Queue and Download.
 
-## A download's tab (`detail.png`, `detail-info.png`) [20–23, 37, 104]
+## A download's screen (`detail.png`, `detail-info.png`) [20–23, 37, 104]
 
 1. **Title row:** the file name over its state ("Downloading").
 2. **Bar of segments** (green done, accent working, grey waiting, empty still to fetch).
@@ -289,7 +289,7 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
   - **Remove** (since 2026-12-08, a third command beside them) asks, "Remove 2 downloads from the list?" ("Their files
     stay in Download."): **Cancel** · Remove; "2 removed from the list" with Undo. The old Delete question with two
     choices is gone (`phone/layout.md`, Remove, Trash and Delete).
-- **Quit Herb's DM** while downloads run: "Downloads are running." / "Pause them and quit? They go on the next time you open Herb's DM." with Quit and **Cancel** (filled, the default; spec §10).
+- **Exit** while downloads run: "Exit while downloads run?" / "They pause, and go on the next time you open Herb's DM." with **Cancel** (filled, the default, on the left) and Exit (spec §10).
 
 ## Notifications (`notification.png`) [27, 28, 39]
 
@@ -299,7 +299,7 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
     The file in 10 equal parts, as many coloured as tenths are done (the most-fetched ones): blue where a connection
     works now, green otherwise, the rest the track (the coloured length is what's done, to a tenth):
     Android 16 draws at most 10 segments (11 or more and it draws one full bar, as if done).
-  - Buttons: Pause, Stop All. Tapping it opens (or switches to) that download's tab.
+  - Buttons: Pause, Stop All. Tapping it opens that download's screen.
 - **Two running, folded into one** (`notification.png`, right): one notification, "2 downloading · 42%", "9.3 MB/s · 6 min left", a line per file with its own percentage, one bar, and Pause All and Stop Queue. Tapping it opens the list.
 - **Finished:** "Finished: name" with Open. Settings ▸ Notifications turns this off.
 - **Failed:** "Failed: name" with the reason (its own channel, Failed downloads); tapping it opens that download. Finished
@@ -333,12 +333,12 @@ Words typed in the address field search with Google: Android tells apps no defau
 - **The bars are at the bottom, as in Edge for Android** [62] (Herbert, 2026-12-03; `browser.png`). From the foot up:
   - **The button row** [62, 101]: five slots, as on Downloads, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads tab; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
   - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. It looks like the search fields: the screen's colour with a thin outline, light and dark (browser.svg); an incognito tab's field takes the tint's own colour with no outline (incognito.svg); while editing it is the darkest, outlined blue (new-tab.svg). Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
-  - **A strip** [65] over the field, only when the tab is in a mode: Incognito (with Leave), Reader View (with Aa and Close), translating or translated (with Cancel or Show Original).
+  - **A strip** [65] over the field, only when the tab is in a mode: Incognito (with Close all), Reader View (with Aa and Close), translating or translated (with Cancel or Show Original).
   - **Found on this page (N)** [64], a filled button floating over the page's foot at the right, just above the bars; outlined and dimmed with (0). A note with Undo never covers it: the button rides up above the note while it shows (`browser-menu.png`, `long-press.png`, `incognito.png`).
     **Folded** (Herbert, 2026-12-04: it took too much room over pages): a long press folds it to a 40 dp round button, filled, with a list-and-magnifier icon (not the Downloads slot's arrow) and the count in a small badge on its top right corner (99+ past 99; no badge, outlined and dimmed, with nothing found); another long press unfolds it, each with a short buzz. A tap opens the sheet folded or unfolded. The choice holds for every tab and is kept across restarts, so a page never needs folding again. No tooltip, since the long press is the fold; TalkBack reads its full name, whether it is folded, and Fold or Unfold as its long-press action.
 - **The page** fills the screen from the status bar down to the bars; nothing sits at the top.
 - **The shield** [43] shows how many items were blocked on this page (12). Tapping it opens a panel near the top: "Ad blocker", "uBlock Origin's filter lists", "12 blocked on this page" (ads, trackers, pop-ups), and a switch **Block ads on releases.example.org**, on by default. Off loads that site's ads and is remembered for that site only (uBlock Origin's own power switch works per site).
-- **Downloads and Found on this page** [42, 44, 64]: Downloads is the middle slot of the button row (it shows the Downloads tab; this tab stays open); Found on this page (5) floats above the bars, its count growing as the page loads or plays more. The shield's panel [43] opens above the bars, over the page's foot.
+- **Downloads and Found on this page** [42, 44, 64]: Downloads is the middle slot of the button row (it shows Downloads; this page stays open in its tab); Found on this page (5) floats above the bars, its count growing as the page loads or plays more. The shield's panel [43] opens above the bars, over the page's foot.
 - **Found on this page** [44] opens a bottom sheet that ends at its last line, the desktop extension's popup list:
   - **Played on this page:** a card per video or sound the page played or streams: a picture, the kind's badge (HLS, MP4, MP3), the name, then facts (quality, length, size, server), a quality picker for streams, **Add to Queue** and **Download**. A video's card [108] (Herbert, 2026-12-04, cut to MP4 and MP3 on 2026-12-10; `found-format.png`) puts its pickers on a row of their own, since with the two buttons they don't fit a phone's width: **Quality** at the left, **Format** at the right ("MP4 video ▾", one width for every choice, its right edge in line with Download's), then Add to Queue and Download on the next row. Format's menu drops from it: **MP4 video** (the default, ticked when chosen) and **MP3 audio**, as the extension's pop-up offers on a computer (Herbert, 2026-12-06: "Simplify the extension download as MP4 and MP3 only"); MP3 is dimmed with its reason under it [109] for a whole video file other than MP4 ("This video is one whole file: it's saved as the site sent it."; a whole MP4 file offers MP3 like a stream). MP3 is kept as it came when the sound is MP3, else converted by the app at the sound's own quality (Part I §15). MP3 takes the Quality picker away (the sound has one quality); Format stays where it was. A sound's or a picture's card has no Format. Format's label "Format: MP4 video", its tooltip "Save it as MP4 video, or only its audio as MP3. An MP3 made from other audio is re-encoded, at that audio's own quality."
   - **Files on this page:** a row per file the page links to or loaded, with a checkbox, a 40 dp thumbnail (a picture, a video's frame or a song's cover, fetched with the page's cookies; else the type's icon), the type's badge (PNG, ZIP, PDF…) before the name, size · server, and the **At least** size filter (2026-12-03, `found-files.png`).
@@ -355,7 +355,7 @@ Words typed in the address field search with Google: Android tells apps no defau
     already in the download list is touched.
 - **The helper's pop-up** [110] (Herbert, 2026-12-04: a tap opens it, no long press needed; `helper-formats.png`): the helper's button (the extension's, Part I §13; 44 px on a touch screen, level with the middle of the video, its near edge 48 px right of it, as approved 2026-12-03; Herb's DM's own icon in it) opens its pop-up with a tap (a long press does the same), under the button, centred on it and at least 8 px from the screen's edges, its foot clear of Found on this page (the last 56 px of the page's view in the top frame) (above the button when there's no room below; beside it, left or right, in a frame too short for either; in a frame too small for any of those but wide enough for both side by side (about 270 px, as MDN's output frame), against the frame's side with more room, the button moving beside it until the pop-up closes; in a frame narrower still, the pop-up covers the button until it closes), drawn by the page script in its own dark colours on a light or dark page (opaque, rgb 28,28,30, a thin light edge; buttons rgb 44,44,46 with a light edge). Over a video: **Quality** (a small grey title over a drop-down list, the phone's own list when tapped; only when the stream or YouTube video has more than one), **Download as** (a small grey title), a row **MP4 video · MP3 audio** (2026-12-10: MP4 and MP3 only, as on a computer), a divider, then **Cancel · Hide**. Over a picture or a sound: **Download** across the pop-up, a divider, **Cancel · Hide**. Every row is two equal columns as wide as the widest label (10 px each side, a Spanish label too), so no label wraps. A tap on a format downloads the video that way, in the quality chosen (MP3 takes none), at once (the button turns green with ✓). A format it can't make is dimmed [109]; tapping it shows the reason in the title's place ("This video is one whole file: it's saved as the site sent it."), and the pop-up stays open. A pop-up taller than its frame (a framed player with Quality shown, 2026-12-05) drops its two titles, so Cancel and Hide stay in sight; if a reason then still makes it too tall, the reason takes Quality's place until it closes (the quality picked still applies). Cancel closes it, as a tap elsewhere does; Hide takes the button off that video until the page loads again. TalkBack reads it as a dialog; a dimmed button reads as unavailable, with its reason.
 - **A page starts a download** [45] (a tapped download link or a file the page sends): instead of saving it, the browser opens the **New Download sheet** over the page with the link, the name and the size filled in, and the line "From releases.example.org, with its cookies": the page's cookies, its address (the referrer) and the browser's User-Agent go with the download, as the extension sends them (background.js), so guarded links work.
-- **Back** goes back a page; from a tab's first page, as every tab's Back [100]. Going to another tab keeps this one as it was.
+- **Back** goes back a page; from a tab's first page, as Back [100] says. Going to another tab keeps this one as it was.
 
 **From the desktop extension** (`extension/popup.html`, `popup.js`, `background.js`): the two lists and their
 headings ("Videos and sounds played on this page" shortened to "Played on this page", "Files on this page"), each
@@ -378,7 +378,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
     computer's browser at a computer's page width, the tile tinted (read "On") while it is; again, the phone's site.
   - **Add to Favorites** [47] keeps the page you're on, under its title; the item then reads Remove from Favorites. Either
     way a short note shows for a few seconds above the bottom bar, with **Undo** [53].
-  - **While incognito** the same items show; Leave, on the strip, ends incognito (History shows the pages from before;
+  - **While incognito** the same items show; Close all, on the strip, ends incognito (History shows the pages from before;
     incognito pages are never in it).
   - On the other screens ☰ is unchanged; Browse is the way into the browser, and these items are reached from there.
 - **History** [49], a full screen like Trash:
@@ -406,15 +406,15 @@ and favorites. It should act as a browser." The address row stays exactly as app
   - Empty: a star, "No favorites yet", "While browsing, choose ☰ ▸ Add to Favorites to keep the page here."
 - **Incognito** [52]:
   - **Way in:** ☰ ▸ New Incognito Tab (since tabs [59]). It opens an empty incognito tab with the address field focused, and a page in the
-    middle that says what it means: not in History, not reopened by Browse; Leave deletes its cookies and site data (signed
+    middle that says what it means: not in History, not reopened by Browse; Close all deletes its cookies and site data (signed
     out of each site used); downloads still go to the list and favorites are kept.
   - **Looks:** the status bar, address row and bottom bar take a dark violet tint (a stand-in, the same in light and
-    dark), and a **strip** just above the address field [65] reads "Incognito · not kept in History" with **Leave**. Everything else
+    dark), and a **strip** just above the address field [65] reads "Incognito · not kept in History" with **Close all**. Everything else
     (Back, Forward, the shield, ⟳, ☰, Downloads, Found on this page) works as usual. On the empty incognito page
     **Found on this page (0)** is outlined and dimmed, as it is on any page with nothing found.
-  - **Way out:** **Leave** on the strip, the only one. It deletes the session's cookies, site data, cache and its
+  - **Way out:** **Close all** on the strip, the only one. It deletes the session's cookies, site data, cache and its
     back/forward list, and goes back to the page that was open before, with the note "Incognito ended; its cookies are
-    deleted" [53]. Quit Herb's DM, or Android closing the app, ends it the same way.
+    deleted" [53]. Exit, or Android closing the app, ends it the same way.
   - **While it's on**, going to the list (Downloads, Back from the first page) keeps it: Browse comes back to the
     incognito page, strip and all.
   - **Nothing is remembered:** no History, not the last page, not the ad blocker's per-site switch. Downloads started in it
@@ -425,7 +425,7 @@ and favorites. It should act as a browser." The address row stays exactly as app
 browser's (Firefox, Chrome, Lightning and 1DM, ADM); grouping by day, the search and the time range from Firefox; the
 private tint and "deleted when it ends" from Firefox, and "downloads and bookmarks stay" from Chrome; remove one page from
 1DM's long-press "Remove from history" made a visible ✕. **Ours:** Add to Favorites turning into Remove from
-Favorites in the same place, the strip with Leave, and one browser page in place of private tabs.
+Favorites in the same place, the strip with Close all, and one browser page in place of private tabs.
 
 ## Tabs (`tabs.png`, `tabs-more.png`, `tabs-modes.png`, `tabs-modes-more.png`) [54–61, 96–100, 107, 111–115]
 
@@ -447,11 +447,9 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   - **At the top:** your tabs start right under the status bar; the incognito tabs under the violet status bar and the
     strip "Incognito · not kept in History", with the bars in the violet tint too (also with none open). No ← and no ☰
     up there: both are in the row.
-  - **The list:** every tab of the mode in the order they were opened (Downloads has no row [98]: it is the middle
-    slot), each with its kind's icon [97] (a page's site icon, Settings' gear, Trash's can,
-    History's clock, Favorites' star, a download's file-type icon, Add Links' list), its title, a line (site · "N found"
-    [58]; "Download · 47%"; Settings' page in sight, or on its list the group at the middle of the view: "Browser"; the tab keeps its place in
-    the list), and **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
+  - **The list:** every page of the mode in the order they were opened (only web pages are tabs; Downloads has no
+    row [98]: it is the middle slot), each with its site icon [97], its title, a line (site · "N found" [58]), and
+    **✕** at the right end. The tab in sight is marked: a tinted card with a bar at its left (TalkBack:
     "current tab"), in the violet tint among the incognito tabs. **Tap** a row shows that tab.
   - Under the list, one line: "Tap a tab to show it. Hold the tab button for incognito tabs. Your tabs come back after
     a restart." (Incognito: "Tap a tab to show it. Hold the tab button to go back to your
@@ -463,7 +461,7 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   - **Circles over the list's end** [56, 113]: 40 dp round buttons floating just above the bars (a note comes under them
     and lifts them), each with a long-press tooltip, its name over what it does. Your tabs: **Close All** (outlined, at
     the left; two stacked tabs with an ✕, apart from a row's ✕; dimmed with no tab open) and **+ New Tab** (filled,
-    at the right). Incognito: **Leave Incognito** (outlined, an exit glyph; dimmed with none open; no Undo) and
+    at the right). Incognito: **Close incognito tabs** (outlined, an exit glyph; dimmed with none open; no Undo) and
     **+ New Incognito Tab** (filled in violet). The button row's tab button shows pressed; ‹ (or Back) returns to the
     tab in sight.
   - ✕ on a row: "Tab closed" with **Undo** just above Close All (`tabs.png`, right).
@@ -476,7 +474,7 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   - **✕** on a row closes that tab at once, with "Tab closed" and **Undo**; Undo puts it back in its place (a page
     loads again and its Found list fills again).
   - Closing the tab in sight shows the one below it in the list (or above, if it was last).
-  - **Close All** closes every tab but Downloads and shows Downloads, with "4 tabs closed" and **Undo** over its bottom
+  - **Close All** closes every page and shows Downloads, with "4 tabs closed" and **Undo** over its bottom
     bar (`tabs.png`, fourth); closing the last other tab with ✕ shows Downloads too. Downloads is always there, so no
     blank tab is made for it (as the earlier draft did).
   - **Back** at a tab's first screen closes a tab another tab opened and shows that one [60, 100].
@@ -484,12 +482,12 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
   loads; closing a tab drops its list (what was added to the queue stays in the list).
 - **Incognito tabs** [59]: only web pages.
   - All incognito tabs share one session (one set of cookies), kept apart from the normal tabs.
-  - Each keeps the violet tint and the strip "Incognito · not kept in History" with **Leave** (`incognito.png`).
-  - **Leave** (on the strip, or Leave Incognito in the incognito Tabs) closes every incognito tab, deletes their cookies, site
+  - Each keeps the violet tint and the strip "Incognito · not kept in History" with **Close all** (`incognito.png`).
+  - **Close all** (on the strip, or Close incognito tabs in the incognito Tabs) closes every incognito tab, deletes their cookies, site
     data and cache, and shows the normal tab that was in sight, with "Incognito ended; its cookies are deleted".
     Closing the last incognito tab with ✕ does the same. Neither has Undo: the cookies are gone.
   - ✕ on one incognito tab while others stay: "Tab closed" with **Undo**.
-  - Switching to a normal tab doesn't end incognito: its tabs wait in the incognito Tabs (hold the tab button) until Leave, Quit Herb's DM,
+  - Switching to a normal tab doesn't end incognito: its tabs wait in the incognito Tabs (hold the tab button) until Close incognito tabs, Exit,
     or Android closing the app.
 - **A page's new-window links** [60] (`target=_blank`, `window.open` after a tap) open in a new tab, shown at once,
   in the same mode; `window.close()` from a page closes its tab. Pop-ups a page opens by itself stay blocked.
@@ -515,10 +513,10 @@ Copilot, sign-in, rewards and news feed are left out.
     Add to Favorites (Remove from Favorites on a saved page) · Find in Page · Share · Desktop Site (a check on its
     tile when on, per tab) — Reader View · Translate · Save as PDF · Print.
   - **Then the app's menu as on every screen** [2], text rows: File ▸ · Tasks ▸ · Help ▸ — Trash · Settings · About
-    Herb's Download Manager — Quit Herb's DM.
+    Herb's Download Manager — Exit.
   - The same items while incognito. On a blank tab the whole page part (Add to Favorites, Find in Page, Share, Desktop
     Site, Reader View, Translate, Save as PDF, Print) is dimmed (`browser-menu.png`, right); Reader View is dimmed on a
-    page with no article. On tabs that aren't web pages the page part isn't shown [105].
+    page with no article. On Downloads the page part isn't shown [105].
   - Drag down, Back or a tap outside closes it.
 - **Find in Page** [67]: the field ("ubuntu"), "2 of 7" inside its end, **▲** · **▼** · **✕**, riding on the keyboard in
   place of the address field; matches are marked on the page, the current one stronger. Enter or ▼ goes to the next.
@@ -654,15 +652,15 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 
 | Where | Button | Accessible label | Long-press tooltip |
 |---|---|---|---|
-| Button row, every tab | ‹ | Back | Back: the page before; from the first, the tab that opened this one |
-| Button row, every tab | › | Forward | Forward: the page after |
-| Button row, every tab but Downloads | Downloads (tray) | Downloads | Downloads: the Downloads tab; this tab stays open |
-| Button row, Downloads tab | + | New Download | New Download: add a link to download |
-| Button row, Downloads tab | ■ (queue running) | Stop Queue | Stop Queue: stop starting new items from the queue |
-| Button row, Downloads tab | ▶ (queue stopped) | Start Queue | Start Queue: download waiting items one after another |
-| Button row, Downloads tab | Globe | Browser | Browser: the page last in sight, or a new tab to find files on a page |
-| Button row, every tab | Tab button with count | Tabs, N open (incognito: Tabs, N incognito open) | Tabs: N open; see, switch and close tabs |
-| Button row, every tab | ☰ | Main Menu | Main Menu: new tabs, Favorites, History, this page's tools, then every command, to Quit |
+| Button row, a page | ‹ | Back | Back: the page before; from the first, the tab that opened this one, or Downloads |
+| Button row, a page | › | Forward | Forward: the page after |
+| Button row, a page | Downloads (tray) | Downloads | Downloads: the list of downloads; this page stays open in its tab |
+| Button row, Downloads | + | New download | New download: add a link to download |
+| Button row, Downloads | ■ (queue running) | Stop queue | Stop queue: stop starting new items from the queue |
+| Button row, Downloads | ▶ (queue stopped) | Start queue | Start queue: download waiting items one after another |
+| Button row, Downloads | Globe | Browser | Browser: the page last in sight, or a new tab to find files on a page |
+| Button row, both | Tab button with count | Tabs, N open (incognito: Tabs, N incognito open) | (none: a hold switches normal ↔ incognito) |
+| Button row, both | ☰ | Main menu | Main menu: new tabs, Favorites, History, this page's tools, then every command, to Exit |
 | Search downloads, Search History | the field (its hint is its label) | Search downloads / Search History | (none: a labelled field) |
 | Found on this page, each item | ✕ | Remove NAME from this list | Remove from this list (the extension's words) |
 | Find in Page bar | ▲ / ▼ / ✕ | Previous result / Next result / Close Find | Previous Result / Next Result: the one before or after on the page · Close Find |
@@ -692,24 +690,24 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 The tooltips of the button row, ⟳ and the shield are drawn in `bar-tooltips.png`, Start Queue's and +'s in
 `main-end.png` (drawn before they moved to the row; `downloads-bar.png` shows the row now). The buttons with words (Browse, Clear History…, Delete All "Delete All: take every item off this list
 (they stay off until Reload or another page)", the selection row, a download's screen's row) carry the same tooltips
-from spec §3 and §4.1, and their word is their label. Tabs' circles read their names (Close All, New Tab, Leave Incognito, New Incognito Tab), and their tooltips say what each does; the tab button reads "Tabs, 3 open" (or "Tabs, 2 incognito open") and has the action "Switch to incognito tabs" (or "Switch to your tabs").
+from spec §3 and §4.1, and their word is their label. Tabs' circles read their names (Close all, New tab, Close incognito tabs, New incognito tab), and their tooltips say what each does; the tab button reads "Tabs, 3 open" (or "Tabs, 2 incognito open") and has the action "Switch to incognito tabs" (or "Switch to your tabs").
 
 ## Ways back for actions that change data
 
 - **Delete:** asks whether to remove only the entry (the default) or also move the file to Herb's DM's own Trash, where ☰ ▸ Trash ▸ Restore puts it back. Delete Forever and Empty Trash ask first, Cancel the default; they're the only steps that erase a file.
-  - Removing entries shows "N removed" with **Undo** just above the Downloads tab's bottom bar for a few seconds.
+  - Removing entries shows "N removed" with **Undo** just above Downloads' bottom bar for a few seconds.
 - **Restart:** asks first, Cancel the default.
 - **Pause on a download that can't resume:** asks first, Cancel the default.
 - **Rename, Move To:** do it again with the old name or folder.
 - **Note:** edit it or clear it.
 - **Unticking a source:** tick it again. **Removing a source:** add it again with Add Mirror….
 - **Removing a page from History, adding or removing a favorite:** a note with **Undo** for a few seconds. **Clear History** asks first, Cancel the default; it can't be undone.
-- **Leave Incognito:** deletes that session's cookies and site data at once, by design; there's nothing to bring back.
+- **Close incognito tabs:** deletes that session's cookies and site data at once, by design; there's nothing to bring back.
 - **Forgetting a site's permission:** a note with **Undo**. **Delete Browsing Data:** asks first, Cancel the default; can't be undone.
 - **Closing a tab, Close All:** a note with **Undo** for a few seconds ("Tab closed", "4 tabs closed"); Undo reopens them in their places. Downloads can't be closed.
 - **Found on this page's ✕ and Delete All:** a note with **Undo** ("Removed from the list", "Found list emptied"); Reload brings the items back too. Nothing in the download list is touched. Leave and closing the last incognito tab have no Undo (above).
 - **Settings:** each change can be changed back; nothing is erased.
-- **Quit:** asks while downloads run, Cancel the default.
+- **Exit:** asks while downloads run, Cancel the default.
 
 ## Words that differ from the desktop
 
@@ -717,8 +715,8 @@ from spec §3 and §4.1, and their word is their label. Tabs' circles read their
 - **Trash** for Herb's DM's own (the desktop moves files to the system's Trash or Recycle Bin).
 - **Share** where the desktop has Show in Finder / Show in Folder.
 - **Add to Queue** for the desktop's Add.
-- **"Herb's DM"** in the Sharesheet, the notification and Quit; the first tab is "Downloads".
-- **Quit Herb's DM**, as on the Mac.
+- **"Herb's DM"** in the Sharesheet, the notification and Exit's question; the home is "Downloads".
+- **Exit** for the Mac's Quit Herb's DM, as ADM and 1DM word it.
 
 ## What is remembered
 
@@ -726,7 +724,7 @@ The chosen filter chip, each download tab's last tab (Info, Connections…), eve
 Favorites, and each site's ad-blocker switch (not one set while incognito), each site's permission answers, the
 Reader View text settings, the downloaded translation languages, and the Browser settings,
 the last Save to folder, and every setting. Leaving the app (Back from Downloads, or Home) keeps the app running in the background with
-its notification while anything downloads or the queue waits; Quit Herb's DM stops it. Leaving any other tab
+its notification while anything downloads or the queue waits; Exit stops it. Leaving any other tab
 for another keeps it open.
 
 ## Command line and MCP

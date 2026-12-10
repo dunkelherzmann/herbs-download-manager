@@ -6,7 +6,7 @@ than trying to port app design conventions from the desktop apps into the mobile
 but you don't have to force it"; asked whether to redraw the Android mockups: "Yes, redraw both".
 
 This folder redraws every Android screen under that rule and holds the current Android mockups. `layout.md` here lists each screen's parts, the menu, the ways back and the sizes; `mockups.py`
-draws every picture light and dark (started from PR #177's `../mockups.py`); `sh render.sh` renders the PNGs (not in
+draws every picture light and dark (started from PR #177's `mockups.py`, since removed; git keeps it); `sh render.sh` renders the PNGs (not in
 git). Orange numbers in the pictures are the rows of the Elements table below.
 
 ## (a) The survey
