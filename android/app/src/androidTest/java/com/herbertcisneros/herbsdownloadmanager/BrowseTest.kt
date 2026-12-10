@@ -209,6 +209,23 @@ class BrowseTest : Base() {
         }
     }
 
+    /**
+     * Opens the Format picker of the card `card` matches, waiting for the card and trying again while the sheet settles.
+     * Found in the unmerged tree: in a full run (#342, 2026-12-09) the merged tree once had no Format button under
+     * "Me at the zoo" just after it was shown, while the unmerged tree had it.
+     */
+    private fun openFormats(card: androidx.compose.ui.test.SemanticsMatcher, what: String) {
+        val button = hasTestTag("Format to download") and hasAnyAncestor(card)
+        runCatching { waitUntil(30) { rule.onAllNodes(button, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }
+            .onFailure { throw AssertionError("no format to pick for $what", it) }
+        var last: Throwable? = null
+        for (round in 1..5) {
+            runCatching { rule.onNode(button, useUnmergedTree = true).performScrollTo().performClick() }.onFailure { last = it }
+            if (runCatching { waitUntil(3) { shown(hasTestTag("format:mp4")) } }.isSuccess) return
+        }
+        throw AssertionError("the Format picker for $what didn't open", last)
+    }
+
     private fun inCard(label: String, text: String) =
         rule.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(hasTestTag("played:$label")))
 
@@ -497,10 +514,7 @@ class BrowseTest : Base() {
             waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 && it.optString("url").contains(url.substringAfter("v=")) } }
             val title = page.items.first { it.optString("kind") == "youtube" && it.optString("url").contains(url.substringAfter("v=")) }.optString("title")
             foundSheet()
-            val card = hasTestTag("played:$title")
-            runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
-                .onFailure { throw AssertionError("no format to pick for $title", it) }
-            rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+            openFormats(hasTestTag("played:$title"), title)
             rule.onNodeWithTag("format:mp3").assertIsEnabled().performClick()
             inCard(title, "Download").performScrollTo().performClick()
             runCatching { finished(n, 600) }.getOrElse {
@@ -1209,7 +1223,7 @@ class BrowseTest : Base() {
             runCatching { waitUntil(10) { !shown(hasText("An MP3 made from other audio", substring = true)) } }
                 .onFailure { throw AssertionError("the tooltip stays", it) }
         }
-        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        openFormats(card, page.title)
         rule.onNodeWithTag("format:mp4").assertIsEnabled()
         rule.onNodeWithTag("format:mp3").assertIsEnabled()
         for (gone in listOf("mkv", "aac")) rule.onAllNodesWithTag("format:$gone").assertCountEquals(0)
@@ -1289,9 +1303,7 @@ class BrowseTest : Base() {
         w3ClipListed()
         foundSheet()
         val card = hasTestTag("played:mov_bbb.mp4")
-        runCatching { waitUntil(30) { shown(hasTestTag("Format to download") and hasAnyAncestor(card)) } }
-            .onFailure { throw AssertionError("no format to pick", it) }
-        rule.onNode(hasTestTag("Format to download") and hasAnyAncestor(card)).performScrollTo().performClick()
+        openFormats(card, "mov_bbb.mp4")
         for (gone in listOf("mkv", "aac")) rule.onAllNodesWithTag("format:$gone").assertCountEquals(0)
         rule.onNodeWithTag("format:mp3").assertIsEnabled().performClick()
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
