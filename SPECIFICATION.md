@@ -1697,9 +1697,9 @@ The Android version's screens, words and behaviour are specified in `design/andr
   with its own Found on this page; Find in page; Desktop site per tab (a computer's browser at a computer's page width; downloads go with that User-Agent); Share; Reader view (Mozilla's Readability);
   Translate (Firefox's own on-device translation); Save as PDF and Print; long-press menus on links and pictures;
   the page's own questions (drop-down lists, alerts, dates, colours, files, site logins) as the app's dialogs; full
-  screen video; links to other apps asked first; site permissions; HTTPS-Only Mode; a new-tab page with Favorites
+  screen video; links to other apps asked first; site permissions; HTTPS-Only mode; a new-tab page with Favorites
   and Most visited; suggestions while typing; pull to reload; Settings ▸ Browser (search engine, text size, save
-  passwords, site permissions, HTTPS-Only Mode, delete browsing data). uBlock Origin is one switch for all pages:
+  passwords, site permissions, HTTPS-Only mode, delete browsing data). uBlock Origin is one switch for all pages:
   the site in sight decides it.
 - **Server logins and kept cookies** (§9.1; layout.md [28], [79]): the app saves no password and has no Administrator
   Password. A server's login is asked for in the same box as the desktop's (§9.1) and kept until the app quits; its
