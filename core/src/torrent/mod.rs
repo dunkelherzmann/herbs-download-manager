@@ -537,13 +537,26 @@ impl Engine {
     }
 
     pub async fn resume(&self, torrent: &Torrent) -> Result<(), String> {
-        // One added paused (check_again) checks its pieces first, and librqbit's unpause does nothing while that runs:
-        // the check would end paused with nothing left to start it. So the check ends first, then its state decides.
-        torrent.handle.wait_until_initialized().await.map_err(|e| e.to_string())?;
-        if !matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Paused) {
-            return Ok(());
+        match torrent.handle.stats().state {
+            // One added paused (check_again) checks its pieces first, and librqbit's unpause then only marks it wanted:
+            // the check would still end paused. So it's started once the check ends, unless a Pause came meanwhile.
+            // Nothing waits for that here, so Pause, Remove and Quit stay quick; a failed check shows in its status.
+            librqbit::TorrentStatsState::Initializing { .. } => {
+                self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
+                let (session, handle) = (self.session.clone(), torrent.handle.clone());
+                tokio::spawn(async move {
+                    if handle.wait_until_initialized().await.is_ok()
+                        && !handle.is_paused()
+                        && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused)
+                    {
+                        let _ = session.unpause(&handle).await;
+                    }
+                });
+                Ok(())
+            }
+            librqbit::TorrentStatsState::Paused => self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string()),
+            _ => Ok(()),
         }
-        self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())
     }
 
     /// Takes it out of the engine, its files kept unless `delete_files`.
