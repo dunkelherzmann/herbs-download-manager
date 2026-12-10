@@ -2,3 +2,7 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
