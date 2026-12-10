@@ -10,7 +10,7 @@ stays out of the spec until the piece that builds it lands, so the spec keeps de
 its ideas only and none of its code. The pictures are in this folder (`README.md`). Android's screens for the four
 features it shares are drawn separately, from phone apps (design.md).
 
-**Approved by the Overlord on 2026-12-10, with two decisions shown to Herbert, his to change before the code pieces start:** (1) Language as a group on Settings ▸ General instead of the plan's own page "Settings ▸ Language"; (2) "Move finished files into their category's folder" on by default (Android: Auto-categorize on).
+**Approved by the Overlord on 2026-12-10, with two decisions shown to Herbert, his to change before the code pieces start:** (1) Language as a group on Settings ▸ General instead of the plan's own page "Settings ▸ Language"; (2) "Move finished files into their category's folder" on by default (Android: Auto-categorize on). <!-- humanize: ok -->
 
 Where each goes:
 
