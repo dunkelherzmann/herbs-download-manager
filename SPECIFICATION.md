@@ -1707,8 +1707,8 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
 
 - The core follows the proxy Android gives the app: the Wi-Fi network's proxy, fixed or by a setup script (PAC), and
   a VPN's. For each address the core asks Android's own proxy selector (`ProxySelector.getDefault()`), the one its
-  browsers use, so a PAC script is run by Android and a change of network is followed at once. With no proxy,
-  downloads go directly.
+  browsers use, so a PAC script is run by Android (its PAC selector), and a change of network is followed as soon
+  as Android passes it to the app. With no proxy, downloads go directly.
 - **Secure DNS (S24, Part I §9.3)** is a row under Network that opens a single-choice dialog; Off's line says that
   Android's Private DNS, when it is on, already encrypts every app's lookups. Custom… opens "Custom secure DNS"
   (Address, Cancel · OK), checked with one lookup before it is kept.
