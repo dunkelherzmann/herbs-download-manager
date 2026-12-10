@@ -168,8 +168,8 @@ claude mcp add herbs-download-manager -- \
 The Android app shares the desktop app's Rust core: the same engine, mirrors, queue, streams and browser extension.
 Its screens follow the best phone download managers and browsers, not the desktop window.
 
-- **Downloads** is the home screen: filter chips with their counts, one row per download with its thumbnail and a
-  slim bar of segments, and Search downloads at the foot.
+- **Downloads** is the home screen: Search at the top, filter chips with their counts, and one row per download with
+  its thumbnail and, until it finishes, a slim bar of segments.
 - **A browser of its own** (Mozilla's GeckoView, with uBlock Origin), with tabs, incognito tabs, History, Favorites,
   Reader View, Translate and Find in Page. The extension runs inside it, and **Found on this page** lists each
   page's files and streams.
