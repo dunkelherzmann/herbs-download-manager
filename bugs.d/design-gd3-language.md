@@ -1,0 +1,5 @@
+- [ ] 2026-12-10: **The approved unpacking mockups list RAR among the formats unpacked, though RAR stays packed.** *Found by the Designer* (GD3 mockups, round 1). `design/android/mdm-features/settings-files.svg` says "Zip, 7z, rar and tar files" and `design/desktop/mdm-features/settings-downloads-unpack.svg` ".zip, .7z, .rar, .tar…"; SPECIFICATION.md §20 says `.rar` and `.part1.rar` aren't read. The GD3 mockups say "Zip, 7z and tar files". Fix the two lines (and the built Settings texts, if already built that way).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
