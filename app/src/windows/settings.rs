@@ -581,17 +581,19 @@ impl SettingsWindow {
             ui.vertical(|ui| self.list(ui, Which::Types));
         });
         row(ui, t::FROM_BROWSERS, |ui| {
+            let color = theme::of(ui).secondary;
+            if self.s.takeover.browsers.is_empty() {
+                // On the row itself, so it lines up with its label; the help only means something beside boxes.
+                ui.label(RichText::new(t::NO_BROWSERS).color(color));
+                return;
+            }
             ui.vertical(|ui| {
                 ui.set_max_width(SITES_WIDTH + 60.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                let color = theme::of(ui).secondary;
-                if self.s.takeover.browsers.is_empty() {
-                    ui.label(RichText::new(t::NO_BROWSERS).color(color));
-                }
                 // In the extension's own order of browsers, not the alphabet's.
                 for name in hd_core::settings::BROWSERS {
                     let Some(b) = self.s.takeover.browsers.get_mut(name) else { continue };
-                    ui.checkbox(&mut b.on, name).on_hover_text(fill(t::BROWSER_HOVER, &[("browser", name)]));
+                    ui.add(widgets::Tick::new(&mut b.on, name)).on_hover_text(fill(t::BROWSER_HOVER, &[("browser", name)]));
                 }
                 ui.label(RichText::new(t::BROWSERS_HELP).size(11.0).color(color));
             });

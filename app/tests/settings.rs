@@ -184,6 +184,24 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(t::TYPE_FIELD).type_text("zip rar 7z");
         h.run_steps(2);
     });
+    both("browser_types_empty", &mut results, Page::Browser, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "File types").click();
+        h.run_steps(2);
+        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.run_steps(2);
+    });
+    both("browser_types_added", &mut results, Page::Browser, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "File types").click();
+        h.run_steps(2);
+        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.run_steps(2);
+        h.get_by_label(t::ADD_TYPE).click();
+        h.run_steps(2);
+        h.get_by_label(t::TYPE_FIELD).type_text("zip rar 7z");
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+    });
     both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD).hover();
         h.run_steps(4);
@@ -235,8 +253,9 @@ fn every_new_control_explains_itself_in_its_hover() {
     for (name, role, label) in queue {
         both(name, &mut results, Page::Queue, true, |h| hover(h, role, label));
     }
-    let browser: [(&str, Option<Role>, &str); 6] = [
+    let browser: [(&str, Option<Role>, &str); 7] = [
         ("hover_add_site", Some(Role::Button), t::ADD_SITE),
+        ("hover_remove_type_dimmed", Some(Role::Button), t::REMOVE_TYPE),
         ("hover_remove_site_dimmed", Some(Role::Button), t::REMOVE_SITE),
         ("hover_take_over", Some(Role::ComboBox), t::TAKE_OVER.trim_end_matches(':')),
         ("hover_add_type", Some(Role::Button), t::ADD_TYPE),
