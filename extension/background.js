@@ -12,12 +12,31 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.59";
+const SCRIPT_VERSION = "1.60";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
   const { on } = await api.storage.local.get({ on: true });
   return on && !(await steppedAside());
+}
+
+// This browser, named as the app's Settings ▸ Browser names it (§13.1, S23).
+const BROWSER = /\bEdg\//.test(navigator.userAgent) ? "Edge" : /\bVivaldi\//.test(navigator.userAgent) ? "Vivaldi"
+  : navigator.brave ? "Brave" : /\bFirefox\//.test(navigator.userAgent) ? "Firefox" : "Chrome";
+
+// Take over downloads is one setting with the app's From browsers box for this browser: the app keeps it. Told the
+// switch's new state (`on`), or asked for its own (the app's wins); quietly nothing when the app can't be reached.
+async function syncBrowser(on) {
+  const answer = await Promise.race([
+    api.runtime.sendNativeMessage(HOST, { command: "browser", browser: BROWSER, ...(on === undefined ? {} : { on: on !== false }) }).catch(() => null),
+    new Promise((done) => setTimeout(() => done(null), 1500)),
+  ]);
+  if (!answer || !answer.ok || typeof answer.on !== "boolean") return;
+  const { on: kept } = await api.storage.local.get({ on: true });
+  if (kept !== answer.on) {
+    await api.storage.local.set({ on: answer.on });
+    await showState();
+  }
 }
 
 // Edge can hold two copies at once: the one from Edge Add-ons, which the app registers (§13), and one loaded unpacked
@@ -109,6 +128,7 @@ async function setSite(tabId, on) {
 async function setOn(on) {
   await api.storage.local.set({ on: on !== false });
   await showState();
+  await syncBrowser(on !== false);
 }
 
 // The browser's own downloads panel (Chrome, Edge: `downloads.setUiOptions`) stays hidden while the app takes the
@@ -141,9 +161,10 @@ if (api.downloads.onChanged) {
 }
 
 // A short sign on the button when the app didn't take a download, with the reason in its hover text.
-async function tell(reason) {
+// `left`: the browser's own download that the app turned down; its reason names the rule (§13.1).
+async function tell(reason, left = false) {
   await api.action.setBadgeText({ text: "!" });
-  await api.action.setTitle({ title: `${NAME}: the browser kept the last download. ${reason}` });
+  await api.action.setTitle({ title: left ? `Left to the browser: ${reason}` : `${NAME}: the browser kept the last download. ${reason}` });
   setTimeout(async () => {
     await showState();
     const [tab] = await api.tabs.query({ active: true, currentWindow: true }).catch(() => []);
@@ -282,17 +303,19 @@ api.downloads.onCreated.addListener(async (item) => {
   const name = lastPart(paused.filename) || lastPart(item.filename) || lastPart(browserNames.get(item.id));
   browserNames.delete(item.id);
   // `takeover`: the app refuses a web page in this file's place, so the browser keeps its download.
-  const answer = await send(url, item.referrer, { takeover: true, store: item.cookieStoreId, ...(name ? { name } : {}) });
+  // Its browser and MIME type go too: Settings ▸ Browser's rules decide by browser, site and file type (§13.1).
+  const answer = await send(url, item.referrer, { takeover: true, store: item.cookieStoreId, browser: BROWSER, ...(name ? { name } : {}), ...(item.mime ? { mime: item.mime } : {}) });
   const [now] = await api.downloads.search({ id: item.id });
   if (answer && answer.ok) {
     await api.downloads.cancel(item.id).catch(() => {});
     await api.downloads.erase({ id: item.id }).catch(() => {});
+    watchRunning();
   } else {
     if (now && now.state !== "complete") {
       await browserKeeps(item.id);
       await api.downloads.resume(item.id).catch(() => {});
     }
-    await tell((answer && answer.error) || `${NAME} didn't answer.`);
+    await tell((answer && answer.error) || `${NAME} didn't answer.`, Boolean(answer && answer.error));
   }
 });
 
@@ -312,7 +335,7 @@ async function menuWords(ask = false) {
   const words = ask ? await appWords() : (await api.storage.session.get({ "app-words": {} }))["app-words"];
   return (key, english) => words[key] || english;
 }
-api.runtime.onInstalled.addListener((details) => { makeMenu(); showState(); applyPanel(); addToOpenTabs(details).catch(() => {}); });
+api.runtime.onInstalled.addListener((details) => { makeMenu(); showState(); applyPanel(); addToOpenTabs(details).catch(() => {}); syncBrowser(); watchRunning(); });
 
 // After the extension is installed, updated or reloaded, the tabs already open still run the old copy of its page
 // scripts, which can't reach it any more: the page's button turned red until the page was loaded again (bugs.md,
@@ -326,7 +349,7 @@ async function addToOpenTabs(details) {
     await api.scripting.executeScript({ target, files: ["content.js"], injectImmediately: true }).catch(() => {});
   }
 }
-api.runtime.onStartup.addListener(() => { makeMenu(); showState(); applyPanel(); });
+api.runtime.onStartup.addListener(() => { makeMenu(); showState(); applyPanel(); syncBrowser(); watchRunning(); });
 // Each time the background script starts (after sleeping too): the browser's downloads panel as the switch says.
 showBrowserDownloads().catch(() => {});
 
@@ -391,9 +414,51 @@ async function countFor(tabId, items) {
     await api.action.setBadgeText({ tabId, text: "off" }).catch(() => {});
     return;
   }
+  // While the app downloads, how many run, in its blue (§13.2); else what this tab has to download.
+  const { [runningKey]: running } = await api.storage.session.get({ [runningKey]: 0 });
+  await badgeColor(tabId, running);
+  if (running) {
+    await api.action.setBadgeText({ tabId, text: String(running) }).catch(() => {});
+    return;
+  }
   items = items || (await itemsOf(tabId));
   const n = items.filter((i) => !i.hidden && !i.removed).length;
   await api.action.setBadgeText({ tabId, text: n ? String(n) : "" }).catch(() => {});
+}
+
+// The app's running downloads, asked for every 2 seconds while some run (and once when one is handed over, the
+// browser starts and the list's Downloads is shown); kept in session storage, as the background script can sleep.
+const runningKey = "running-downloads";
+const APP_BLUE = "#007aff";
+// The tab's own colour comes back as the browser's default one (the button's colour with no tab named).
+async function badgeColor(tabId, running) {
+  try {
+    const color = running ? APP_BLUE : await api.action.getBadgeBackgroundColor({});
+    await api.action.setBadgeBackgroundColor({ tabId, color });
+  } catch {}
+}
+const RUNNING = ["connecting", "downloading", "finishing"];
+let watching = null;
+async function appDownloads() {
+  try {
+    return await api.runtime.sendNativeMessage(HOST, { command: "list", filter: "recent" });
+  } catch {
+    return { ok: false, error: `${NAME} isn't set up for this browser, or isn't installed.` };
+  }
+}
+async function noteRunning(answer) {
+  const running = answer && answer.ok ? (answer.downloads || []).filter((d) => RUNNING.includes(d.state)).length : 0;
+  const { [runningKey]: was } = await api.storage.session.get({ [runningKey]: 0 });
+  if (running !== was) {
+    await api.storage.session.set({ [runningKey]: running });
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+    if (tab) await countFor(tab.id);
+  }
+  if (running && !watching) watching = setTimeout(() => { watching = null; watchRunning(); }, 2000);
+  return running;
+}
+async function watchRunning() {
+  return noteRunning(await appDownloads());
 }
 
 // What a response is: {kind: "stream" | "dash" | "video" | "audio", size}, or null.
@@ -1134,6 +1199,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
     } else if (message.type === "words") {
       reply({ words: await appWords() });
     } else if (message.type === "state") {
+      if (message.sync) await syncBrowser();
       const tab = await api.tabs.get(message.tabId).catch(() => null);
       const order = await orderSetting();
       const rule = tab ? ruleFor(await rulesSetting(), tab.url) : null;
@@ -1269,6 +1335,19 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
         if (previews.size > 60) previews.delete(previews.keys().next().value);
       }
       reply(answer || { ok: false });
+    } else if (message.type === "downloads") {
+      // The list's Downloads (§13.2): the app's running, waiting and last ended downloads; the badge's count with them.
+      const answer = await appDownloads();
+      await noteRunning(answer);
+      reply(answer);
+    } else if (message.type === "control") {
+      // Its buttons: the same as the app's own (pause, resume, open, reveal, show, start-queue, stop-queue, stop-all).
+      try {
+        reply(await api.runtime.sendNativeMessage(HOST, { command: "control", action: message.action, ...(message.id === undefined ? {} : { ids: [message.id] }) }));
+      } catch {
+        reply({ ok: false, error: `${NAME} isn't set up for this browser, or isn't installed.` });
+      }
+      watchRunning();
     } else if (message.type === "set-site") {
       reply({ siteOn: await setSite(message.tabId, message.on) });
     } else if (message.type === "set-on") {

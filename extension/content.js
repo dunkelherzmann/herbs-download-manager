@@ -65,7 +65,7 @@
   // The button lives in its own shadow root, so the page's styles can't reach it. The host itself is a custom element
   // the page never defines, and a page may hide those until they're defined (Reddit's `:not(:defined)` rule made the
   // button invisible and untappable, 2026-12-03): its own style, marked important, outranks every rule of the page.
-  // Download as: MP4 video or MP3 sound, on a computer and a phone alike (Herbert, 2026-12-06: "Simplify the extension
+  // Download as: MP4 video or MP3 audio, on a computer and a phone alike (Herbert, 2026-12-06: "Simplify the extension
   // download as MP4 and MP3 only"; 2026-12-10, the phone's helper still offered MKV and AAC).
   const ANDROID = /Android/.test(navigator.userAgent);
   const FORMAT_ROWS = `<div class="row">${["mp4", "mp3"].map((f) => `<button type="button" data-format="${f}"></button>`).join("")}</div>`;

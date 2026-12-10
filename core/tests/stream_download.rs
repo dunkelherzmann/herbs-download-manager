@@ -205,7 +205,8 @@ fn a_paused_stream_continues_with_the_pieces_it_has() {
         }
         std::thread::sleep(Duration::from_millis(20));
     };
-    assert!(live.active_connections >= 1 && live.allowed_connections <= 6, "{}", live.connections_text);
+    // A stream never sets the connections auto speed-up uses: its number is the pieces it may fetch at once.
+    assert!(live.active_connections >= 1 && (live.active_connections..=6).contains(&live.allowed_connections), "{}", live.connections_text);
     assert_eq!(live.connections_text, format!("{} / {}", live.active_connections, live.allowed_connections));
     assert_eq!(live.mirrors_text, "1 / 1");
     m.pause(&[id]);

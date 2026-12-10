@@ -316,8 +316,11 @@ the file, that mirror becomes its link.
   fastest first; a connection handed off at the same time for another reason counts them where they are going, and
   a server whose 60 s wait is over is sent only the one more it tries. One that is no faster there tries one more; if
   it is no faster at that one either, or a speed limit changes, what the finished sources were getting is forgotten:
-  the line itself is slower. One that does well wherever it ends up starts that count over. A finished source that refuses or fails the connection sent to it is tried after the
-  others.
+  the line itself is slower. One that does well wherever it ends up starts that count over. A finished source that
+  refuses or fails the connection sent to it is tried after the others, but before a source marked Slow, which would
+  only hand it off again. A connection asked to leave (handed off, moved, or past the number in use) goes at
+  the next tick even while it receives nothing, so a server that fell silent doesn't keep its range, or the place it
+  holds, until the 20 s stall timeout.
 - The link counts no more than a mirror. At a fresh start every source is asked at once, so one that hangs or fails
   never holds up the others; the earliest in the list that answers with ranges and a size (within a moment of the
   first) is used. A server that sends no answer for 30 s counts as not answering, at the start and on every later
@@ -337,8 +340,18 @@ the file, that mirror becomes its link.
   between its pieces.
 
 - **Dynamic segmentation**: a download starts with one connection over the whole file. When the size is known and
-  ranges work, more connections open up to the limit; each new or freed connection takes the second half of the
-  largest remaining range and starts at its midpoint. No range is split below 256 KiB.
+  ranges work, more connections open; each new or freed connection takes the second half of the largest remaining
+  range and starts at its midpoint. No range is split below 256 KiB.
+- **Auto speed-up**: it opens up to 4 and adds one at a time while each added connection raises its speed by at least
+  10% over 5 seconds (the speed it really gets, after the speed limits; the first 5 seconds only warm up). When one
+  doesn't, it closes that one and stops adding. An added connection's 5 seconds start once it receives, so its
+  connecting isn't counted against it; one still not receiving after 5 seconds is judged as it is. It tries again if
+  the speed stays a quarter lower for two of those periods in a row. It adds none while a connection in use received
+  nothing all period (a server turning more away) or when what is left would come in within two periods. Connections
+  per download (S2, or the download's own number), S3 and each server's own limit (§7.4) are the ceiling. Setting the
+  number by hand (Control's connections, the Connections tab's + and −) stops auto speed-up for that run of the
+  download. While it holds a download below the ceiling, the list and the download's window count the connections in
+  use as its number, and + and − start from it.
 - **Takeover**: a connection that receives nothing for 20 s is closed, its range goes back to the pool, and the
   connection reconnects (to the same or another source).
 - **Writing**: data goes to `<name>.hdpart` next to the destination, written in place at its offset, and the file
@@ -1205,7 +1218,8 @@ has no Site Logins window: a server's login is asked for when a download needs i
 - **Connections**: S2, S3, S5, S6 and S10.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).
 - **Streamed Video**: S13, S14 and S15.
-- **Browser**: Take over downloads from (S17) and the sites list (S18, §13.1), then the browser extension.
+- **Browser**: under TAKE OVER DOWNLOADS, From sites (S17) and its list (S18), File types (S21) and its list (S22) and
+  From browsers (S23) (§13.1), then the browser extension.
 
 ### 9.2 The system's proxy
 
@@ -1318,9 +1332,10 @@ downloads to the app. The browser keeps a download the app doesn't take.
   is on (`downloads.setUiOptions`), so a download the app takes never opens it. It shows again while the browser
   keeps a download (the app isn't running, a private window, a page's own `blob:` or `data:` file) until that
   download ends, and whenever Take over downloads is off. Firefox has no such setting and still shows its panel briefly.
-- **Take over downloads** is changed only by its switch: the switch sends its own state (on or off), never "the other
-  one", and the setting is kept in the browser's storage, so reloading a tab, the list or the browser never changes
-  it.
+- **Take over downloads** is set only by its switch, to the switch's own state (on or off), never "the other one". It
+  is one setting with this browser's box under From browsers in Settings ▸ Browser (S23, §13.1): the switch tells the
+  app, and when the list opens it asks the app, whose value wins. The extension keeps the value in the browser's
+  storage too, so the switch works with the app closed and reloading a tab, the list or the browser never changes it.
 - **This site** (Herbert, 2026-12-06: "some pages I don't want it capturing anything from"), a switch beside Take
   downloads, turns the extension off for the tab's site (its host without `www.`, so `www.example.com` and
   `example.com` are one) until it's turned on again, without disabling the extension. Off: nothing its pages play is
@@ -1389,7 +1404,8 @@ downloads to the app. The browser keeps a download the app doesn't take.
   own pages), so the page's button works without loading the page again. The copy left from before steps aside and
   takes its button away, and the page's own script hands the new copy the manifests it received before (its newest
   60), so videos the page loaded earlier (Instagram's feed) are still found.
-- The extension talks to `hdm` (§12) by native messaging, which passes on only `add`, `ping`, `open`, `scan`, `preview`, `feed` (a YouTube video's pieces, §15) and `words` (the extension's texts in the app's language, Part I; English while the app isn't running). At each launch the
+- The extension talks to `hdm` (§12) by native messaging, which passes on only `add`, `ping`, `open`, `scan`, `preview`, `list` (the list's Downloads, §13.2), `control` (its
+  buttons), `browser` (Take over downloads in this browser, §13.1), `feed` (a YouTube video's pieces, §15) and `words` (the extension's texts in the app's language, Part I; English while the app isn't running). At each launch the
   app registers `hdm` with the browsers it finds for the user: a host manifest named
   `org.herbsdownloadmanager.hdm.json` in each browser's `NativeMessagingHosts` folder on the Mac and Linux (Firefox's
   `native-messaging-hosts`), or in the registry under `HKCU\Software\…\NativeMessagingHosts` on Windows. The Linux
@@ -1422,15 +1438,67 @@ downloads to the app. The browser keeps a download the app doesn't take.
 - Not yet: Safari, which only keeps extensions signed by an Apple developer; browsers in a Flatpak sandbox, which
   can't start `hdm`.
 
-### 13.1 Which sites are taken over
+### 13.1 Which downloads are taken over
 
-**Take over downloads from** (S17) is **All sites except these** (the default) or **Only these sites**, over a list of
-sites (S18) in Settings ▸ Browser: **+** adds a row typed in place, **−** removes the selected one, and a site is kept
-as its name alone (`example.com`: a link's scheme, path and `www.` go). A row that isn't a site's name stays red with
-"Not a site" under it until it is one. A site covers its subdomains, and a download counts as from a site when its link
-or the page it came from is. A download the list leaves to the browser stays there, and the extension's "!" says why:
-"*site* is on Herb's Download Manager's list of sites not taken over" or "*site* isn't on Herb's Download Manager's
-list of sites taken over".
+Settings ▸ Browser's group **TAKE OVER DOWNLOADS** holds three rules, and a download is taken over only when all three
+let it through:
+
+| Id | Setting | Default |
+|---|---|---|
+| S17 | From sites | All sites except these |
+| S18 | The sites | none |
+| S21 | File types | All types except these |
+| S22 | The file types | none |
+| S23 | From browsers | each browser the extension runs in, ticked |
+
+- **Sites (S17, S18):** **All sites except these** or **Only these sites**, over a list of sites: **+** adds a row
+  typed in place, **−** removes the selected one, and a site is kept as its name alone (`example.com`: a link's scheme,
+  path and `www.` go). A row that isn't a site's name stays red with "Not a site" under it until it is one. A site
+  covers its subdomains, and a download counts as from a site when its link or the page it came from is.
+- **File types (S21, S22)** work the same way: **All types except these** or **Only these types**, then a list of file
+  extensions typed without the dot (`pdf`, `zip`); a row may hold several, separated by spaces or commas, and each
+  becomes its own row. Case doesn't matter. A download's type is the extension of the name the browser gives it; with
+  no extension, its link's; with neither, its MIME type's usual one (`application/pdf` is `pdf`). A download with no
+  type always passes this rule. Empty, with All types except these, every type is taken over; empty, with Only these
+  types, none is, and the list says "No file types yet: no download is taken over". The hover text of + is "Add file
+  types: pdf, or several at once: zip rar 7z".
+- **Browsers (S23):** the browsers in which the extension has answered the app, each with a tick box, named as the
+  extension names its browser (Chrome, Edge, Brave, Vivaldi, Firefox). Unticked, that browser keeps its downloads.
+  This is the same setting as the extension's **Take over downloads** switch in that browser (§13): either one changes
+  it, and the other shows the change the next time it is shown. A ticked browser in which the extension hasn't answered in
+  30 days is dropped; an unticked one stays, so its "off" holds. With none yet, the row says "The extension hasn't run in any browser yet."
+- The app decides when the extension asks it to take a download (`add` with `takeover`, §13), which carries the
+  browser's name and the MIME type. Refused by a rule, the browser keeps the download, and the extension's button shows
+  "!" for 15 seconds, its hover text naming the rule: "Left to the browser: example.com is on Herb's DM's list",
+  "Left to the browser: .pdf files aren't taken over", "Left to the browser: Herb's DM doesn't take over Firefox's
+  downloads".
+- Only Take over downloads follows these rules. Download Now and Add to Queue from the right-click menu, the extension's
+  list and the page's own button are asked for by the user, and always go to the app.
+- Kept in `settings.json` under `takeover`: `mode`, `sites`, `types_mode`, `types`, and `browsers` (name → on, last
+  seen).
+
+### 13.2 The downloads pop-up on the browser's toolbar
+
+The extension's list (its toolbar button, §13) has a segmented row under its title line: **This Page** (what the tab
+played and the files found on it, §15) · **Downloads**. The last one shown comes back.
+
+- **Downloads** lists the app's downloads in short: first the running ones, then those waiting in the queue, then the
+  20 that ended last (finished, failed or paused). Each card shows its file's icon, its name, a thin bar while
+  unfinished, and under it "12.4 of 38.0 MB · 2.1 MB/s · 0:17 left" ("Waiting · 88.0 MB"; finished: "38.0 MB · Today
+  at 09:14"; failed: its reason in red). At the card's right are its buttons: **Pause** (running or waiting) or
+  **Resume** (paused or failed), and for a finished file **Open** and **Show in Finder** (Show in Folder on Linux and
+  Windows). A click on the card shows it in the app's window. A button the app refuses ("report.pdf isn't where it was
+  saved any more") says why in red under its download.
+- At the bottom: **Start Queue** or **Stop Queue**, **Stop All** (dimmed with nothing running or queued) and **Open
+  Herb's DM**. With no downloads the list says "No downloads yet"; with the app closed, "Herb's Download Manager isn't
+  running." over an **Open Herb's DM** button, the bottom bar's buttons dimmed.
+- While Downloads is shown, the extension asks the app once a second (`list` with the filter `recent` through `hdm`).
+  The buttons send `control` (`pause`, `resume`, `open`, `reveal`, `show`, `start-queue`, `stop-queue`, `stop-all`)
+  with the download's id: the same as the app's own buttons.
+- In the side panel (Chrome and Edge) the same row is shown, and Downloads works the same way.
+- The toolbar button's badge keeps its meaning ("off"). While the app downloads and the site's switch is on, it shows
+  how many downloads run ("2") in the app's blue, asking the app every 2 seconds until none runs; then the tab's own
+  count comes back.
 
 ## 15. Streamed video and audio
 

@@ -21,13 +21,13 @@ const SUMMARY_COLUMN: f32 = 220.0;
 const TICK_COLUMN: f32 = 150.0;
 /// The sites list's box: its width and the height of the rows it shows without scrolling.
 const SITES_WIDTH: f32 = 340.0;
-const SITES_HEIGHT: f32 = 150.0;
+const SITES_HEIGHT: f32 = 100.0;
 
 /// Every row's label on every page, for the one label column.
 const LABELS: &[&str] = &[
     t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER,
     t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::AT_ONCE, t::ON, t::WHEN_DONE, t::RETRY_UP_TO, t::RETRY_WAIT,
-    t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::EXTENSION,
+    t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::FILE_TYPES, t::FROM_BROWSERS, t::EXTENSION,
 ];
 
 const EXISTS: [(&str, WhenFileExists); 4] = [
@@ -39,6 +39,73 @@ const EXISTS: [(&str, WhenFileExists); 4] = [
 const DONE: [(&str, WhenDone); 4] =
     [(t::DONE_NOTHING, WhenDone::Nothing), (t::DONE_QUIT, WhenDone::Quit), (t::DONE_SLEEP, WhenDone::Sleep), (t::DONE_SHUT_DOWN, WhenDone::ShutDown)];
 const TAKEOVER: [(&str, TakeoverMode); 2] = [(t::ALL_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE, TakeoverMode::Only)];
+const TYPES_MODE: [(&str, TakeoverMode); 2] = [(t::ALL_TYPES_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE_TYPES, TakeoverMode::Only)];
+
+/// The two lists of Take over downloads: sites (S18) and file types (S22).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    Sites,
+    Types,
+}
+
+/// The words and rules of one of the two lists.
+struct ListWords {
+    salt: &'static str,
+    empty_all: &'static str,
+    empty_only: &'static str,
+    field: &'static str,
+    row_hover: &'static str,
+    add: &'static str,
+    add_hover: &'static str,
+    remove: &'static str,
+    remove_hover: &'static str,
+    help: &'static str,
+    bad: &'static str,
+}
+
+impl Which {
+    fn words(self) -> ListWords {
+        match self {
+            Which::Sites => ListWords {
+                salt: "sites",
+                empty_all: t::NO_SITES_ALL,
+                empty_only: t::NO_SITES_ONLY,
+                field: t::SITE_FIELD,
+                row_hover: t::SITE_HOVER,
+                add: t::ADD_SITE,
+                add_hover: t::ADD_SITE_HOVER,
+                remove: t::REMOVE_SITE,
+                remove_hover: t::REMOVE_SITE_HOVER,
+                help: t::SITES_HELP,
+                bad: t::NOT_A_SITE,
+            },
+            Which::Types => ListWords {
+                salt: "types",
+                empty_all: t::NO_TYPES_ALL,
+                empty_only: t::NO_TYPES_ONLY,
+                field: t::TYPE_FIELD,
+                row_hover: t::TYPE_HOVER,
+                add: t::ADD_TYPE,
+                add_hover: t::ADD_TYPE_HOVER,
+                remove: t::REMOVE_TYPE,
+                remove_hover: t::REMOVE_TYPE_HOVER,
+                help: t::TYPES_HELP,
+                bad: t::NOT_A_TYPE,
+            },
+        }
+    }
+
+    /// Whether typed text can be kept: a site, or one file type or several.
+    fn fits(self, text: &str) -> bool {
+        match self {
+            Which::Sites => is_site(text),
+            Which::Types => {
+                let types = hd_core::settings::file_types(text);
+                !types.is_empty() && types.iter().all(|t| hd_core::settings::is_file_type(t))
+            }
+        }
+    }
+}
 
 /// Settings' pages, in the order of their row (P1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,8 +161,9 @@ impl Login {
     }
 }
 
-/// A site being typed in the sites list (P5): its row (one past the last for a new one) and its text.
+/// A site or file type being typed in its list: its row (one past the last for a new one) and its text.
 struct Editing {
+    which: Which,
     row: usize,
     text: String,
     /// Focused once, when it starts.
@@ -116,8 +184,8 @@ pub struct SettingsWindow {
     /// Open at login's answer, from the thread that changes it (the Flatpak's portal may ask first).
     login_answer: Arc<Mutex<Option<Result<bool, String>>>>,
     login_busy: bool,
-    /// The sites list's selected row and the row being typed.
-    selected: Option<usize>,
+    /// The selected row of the sites or file types list, and the row being typed.
+    selected: Option<(Which, usize)>,
     editing: Option<Editing>,
     /// Check Now was pressed: the main window takes it (`take_check_now`) and asks GitHub.
     check_now: bool,
@@ -177,6 +245,11 @@ impl SettingsWindow {
         self.manager.set_settings(self.s.clone());
     }
 
+    /// The list this window changes the settings of.
+    pub fn manager(&self) -> &Manager {
+        &self.manager
+    }
+
     /// Whether Check Now was pressed since the last call: the main window asks GitHub (its Software Update window).
     pub fn take_check_now(&mut self) -> bool {
         std::mem::take(&mut self.check_now)
@@ -196,6 +269,9 @@ impl SettingsWindow {
         // updates is this window's.
         let live = self.manager.settings().updates;
         self.s.updates = hd_core::settings::Updates { check: self.s.updates.check, ..live };
+        // The browsers' extensions answer and flip their Take over downloads switch while this window is open (S23):
+        // the list shows them as they are, and a tick here is saved over them at once.
+        self.s.takeover.browsers = self.manager.settings().takeover.browsers;
         let before = self.s.clone();
         // One label column for every page, as wide as the widest label on this system, so the controls never move
         // sideways when the page changes.
@@ -485,6 +561,7 @@ impl SettingsWindow {
     }
 
     fn browser(&mut self, ui: &mut Ui) {
+        heading(ui, t::TAKE_OVER_HEADING);
         row(ui, t::TAKE_OVER, |ui| {
             let mut i = TAKEOVER.iter().position(|(_, m)| *m == self.s.takeover.mode).unwrap_or(0);
             if combo(ui, "takeover", t::TAKE_OVER, t::TAKE_OVER_HOVER, &mut i, &TAKEOVER.map(|m| m.0.to_string()), 200.0) {
@@ -492,7 +569,34 @@ impl SettingsWindow {
             }
         });
         row(ui, "", |ui| {
-            ui.vertical(|ui| self.sites(ui));
+            ui.vertical(|ui| self.list(ui, Which::Sites));
+        });
+        row(ui, t::FILE_TYPES, |ui| {
+            let mut i = TYPES_MODE.iter().position(|(_, m)| *m == self.s.takeover.types_mode).unwrap_or(0);
+            if combo(ui, "types", t::FILE_TYPES, t::FILE_TYPES_HOVER, &mut i, &TYPES_MODE.map(|m| m.0.to_string()), 200.0) {
+                self.s.takeover.types_mode = TYPES_MODE[i].1;
+            }
+        });
+        row(ui, "", |ui| {
+            ui.vertical(|ui| self.list(ui, Which::Types));
+        });
+        row(ui, t::FROM_BROWSERS, |ui| {
+            let color = theme::of(ui).secondary;
+            if self.s.takeover.browsers.is_empty() {
+                // On the row itself, so it lines up with its label; the help only means something beside boxes.
+                ui.label(RichText::new(t::NO_BROWSERS).color(color));
+                return;
+            }
+            ui.vertical(|ui| {
+                ui.set_max_width(SITES_WIDTH + 60.0);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                // In the extension's own order of browsers, not the alphabet's.
+                for name in hd_core::settings::BROWSERS {
+                    let Some(b) = self.s.takeover.browsers.get_mut(name) else { continue };
+                    ui.add(widgets::Tick::new(&mut b.on, name)).on_hover_text(fill(t::BROWSER_HOVER, &[("browser", name)]));
+                }
+                ui.label(RichText::new(t::BROWSERS_HELP).size(11.0).color(color));
+            });
         });
         ui.add_space(6.0);
         row(ui, t::EXTENSION, |ui| {
@@ -514,19 +618,34 @@ impl SettingsWindow {
         });
     }
 
-    /// The sites list (P5): a box of sites, one selected, a double-clicked or new one typed in place; + and − under it.
-    fn sites(&mut self, ui: &mut Ui) {
+    fn items(&mut self, which: Which) -> &mut Vec<String> {
+        match which {
+            Which::Sites => &mut self.s.takeover.sites,
+            Which::Types => &mut self.s.takeover.types,
+        }
+    }
+
+    /// The sites list (P5) or the file types list (P2): a box of rows, one selected, a double-clicked or new one typed
+    /// in place; + and − under it.
+    fn list(&mut self, ui: &mut Ui, which: Which) {
+        let w = which.words();
+        let only = match which {
+            Which::Sites => self.s.takeover.mode,
+            Which::Types => self.s.takeover.types_mode,
+        } == TakeoverMode::Only;
         let p = theme::of(ui);
         let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
         let mut finish = false;
+        let count = self.items(which).len();
+        let selected = self.selected.filter(|(l, _)| *l == which).map(|(_, i)| i);
         egui::Frame::new().stroke(stroke).fill(p.content).corner_radius(4).inner_margin(egui::Margin::same(3)).show(ui, |ui| {
             ui.set_width(SITES_WIDTH);
             ui.set_height(SITES_HEIGHT);
-            egui::ScrollArea::vertical().id_salt("sites").auto_shrink([false, false]).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt(w.salt).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let rows = self.s.takeover.sites.len() + usize::from(self.editing.as_ref().is_some_and(|e| e.row >= self.s.takeover.sites.len()));
+                let rows = count + usize::from(self.editing.as_ref().is_some_and(|e| e.which == which && e.row >= count));
                 if rows == 0 {
-                    let empty = if self.s.takeover.mode == TakeoverMode::Only { t::NO_SITES_ONLY } else { t::NO_SITES_ALL };
+                    let empty = if only { w.empty_only } else { w.empty_all };
                     let area = ui.available_rect_before_wrap();
                     let width = (area.width() - 40.0).min(240.0);
                     let text = RichText::new(empty).color(p.secondary);
@@ -541,13 +660,13 @@ impl SettingsWindow {
                     });
                 }
                 for i in 0..rows {
-                    if let Some(editing) = self.editing.as_mut().filter(|e| e.row == i) {
-                        let bad = !editing.text.trim().is_empty() && !is_site(&editing.text);
+                    if let Some(editing) = self.editing.as_mut().filter(|e| e.which == which && e.row == i) {
+                        let bad = !editing.text.trim().is_empty() && !which.fits(&editing.text);
                         let mut edit = egui::TextEdit::singleline(&mut editing.text).desired_width(f32::INFINITY);
                         if bad {
                             edit = edit.text_color(p.danger);
                         }
-                        let field = widgets::field(ui, edit, t::SITE_FIELD);
+                        let field = widgets::field(ui, edit, w.field);
                         if !editing.focused {
                             field.request_focus();
                             editing.focused = true;
@@ -559,87 +678,97 @@ impl SettingsWindow {
                             ui.add_space(2.0);
                             ui.horizontal(|ui| {
                                 ui.add_space(6.0);
-                                ui.label(RichText::new(t::NOT_A_SITE).size(11.0).color(p.danger));
+                                ui.label(RichText::new(w.bad).size(11.0).color(p.danger));
                             });
                             ui.add_space(2.0);
                         }
                         continue;
                     }
-                    let site = self.s.takeover.sites[i].clone();
-                    let on = self.selected == Some(i);
+                    let item = self.items(which)[i].clone();
+                    let on = selected == Some(i);
                     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
                     if on {
                         ui.painter().rect_filled(rect, 3.0, ui.visuals().selection.bg_fill);
                     }
                     let color = if on { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
                     let font = egui::TextStyle::Body.resolve(ui.style());
-                    ui.painter().text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, &site, font, color);
-                    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &site));
-                    let response = response.on_hover_text(t::SITE_HOVER);
+                    ui.painter().text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, &item, font, color);
+                    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &item));
+                    let response = response.on_hover_text(w.row_hover);
                     if response.double_clicked() {
-                        self.editing = Some(Editing { row: i, text: site, focused: false });
+                        self.editing = Some(Editing { which, row: i, text: item, focused: false });
                     } else if response.clicked() {
-                        self.selected = Some(i);
+                        self.selected = Some((which, i));
                     }
                 }
             });
         });
         if finish {
-            self.finish_site();
+            self.finish_typing();
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let small = vec2(26.0, 22.0);
             let add = ui.add(egui::Button::new("+").min_size(small));
-            add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t::ADD_SITE));
-            if add.on_hover_text(t::ADD_SITE_HOVER).clicked() && self.editing.is_none() {
-                self.editing = Some(Editing { row: self.s.takeover.sites.len(), text: String::new(), focused: false });
+            add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, w.add));
+            if add.on_hover_text(w.add_hover).clicked() && self.editing.is_none() {
+                self.editing = Some(Editing { which, row: count, text: String::new(), focused: false });
                 self.selected = None;
             }
-            let can_remove = self.selected.is_some_and(|i| i < self.s.takeover.sites.len()) && self.editing.is_none();
+            let can_remove = selected.is_some_and(|i| i < count) && self.editing.is_none();
             let remove = ui.add_enabled(can_remove, egui::Button::new("−").min_size(small));
-            remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can_remove, t::REMOVE_SITE));
-            if remove.on_hover_text(t::REMOVE_SITE_HOVER).on_disabled_hover_text(t::REMOVE_SITE_HOVER).clicked()
-                && let Some(i) = self.selected.take()
+            remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can_remove, w.remove));
+            if remove.on_hover_text(w.remove_hover).on_disabled_hover_text(w.remove_hover).clicked()
+                && let Some(i) = selected
             {
-                self.s.takeover.sites.remove(i);
+                self.selected = None;
+                self.items(which).remove(i);
             }
             ui.add_space(8.0);
-            ui.label(RichText::new(t::SITES_HELP).size(11.0).color(p.secondary));
+            ui.label(RichText::new(w.help).size(11.0).color(p.secondary));
         });
     }
 
-    /// A typed site ends (Return, or clicked away): kept as a site, dropped when empty, left red to fix when it isn't one.
-    fn finish_site(&mut self) {
+    /// A typed site or file type ends (Return, or clicked away): kept as a site (or one row per file type), dropped
+    /// when empty, left red to fix when it isn't one.
+    fn finish_typing(&mut self) {
         let Some(editing) = self.editing.take() else { return };
-        let text = editing.text.trim();
-        let sites = &mut self.s.takeover.sites;
+        let which = editing.which;
+        let text = editing.text.trim().to_string();
         if text.is_empty() {
-            if editing.row < sites.len() {
-                sites.remove(editing.row);
+            let items = self.items(which);
+            if editing.row < items.len() {
+                items.remove(editing.row);
             }
             self.selected = None;
             return;
         }
-        if !is_site(text) {
+        if !which.fits(&text) {
             self.editing = Some(Editing { focused: false, ..editing });
             return;
         }
-        let site = site_name(text);
-        if let Some(at) = sites.iter().position(|s| *s == site).filter(|at| *at != editing.row) {
-            if editing.row < sites.len() {
-                sites.remove(editing.row);
+        let typed = match which {
+            Which::Sites => vec![site_name(&text)],
+            Which::Types => hd_core::settings::file_types(&text),
+        };
+        let items = self.items(which);
+        let mut at = editing.row;
+        if at < items.len() {
+            items.remove(at);
+        }
+        let mut last = None;
+        for item in typed {
+            match items.iter().position(|s| *s == item) {
+                Some(i) => last = Some(i),
+                None => {
+                    at = at.min(items.len());
+                    items.insert(at, item);
+                    last = Some(at);
+                    at += 1;
+                }
             }
-            self.selected = Some(if at > editing.row && editing.row < sites.len() + 1 { at - 1 } else { at }.min(sites.len().saturating_sub(1)));
-            return;
         }
-        if editing.row < sites.len() {
-            sites[editing.row] = site;
-            self.selected = Some(editing.row);
-        } else {
-            sites.push(site);
-            self.selected = Some(sites.len() - 1);
-        }
+        self.selected = last.map(|i| (which, i));
     }
 }
 
