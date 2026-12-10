@@ -623,10 +623,10 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **FTP downloads.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (FTP support).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **FTP downloads.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert approved it from the pelican-down study (FTP support). An `ftp://` link downloads over one connection, signed in from the link, the session's sign-in or as anonymous, continues by REST after a pause or a dropped connection, and keeps the server's date (SPECIFICATION.md §8.1). Proved in #378: `core/tests/ftp.rs` and the feature "An FTP download, with the server's date" in each platform's test copy; live, ftp.gnu.org's hello-2.12.1.tar.gz paused and resumed by REST, its SHA-256 the same as curl's copy.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **The Windows icon's 40 and 48 px arrow in the same flat slate as 16–32 px.** *Requested 2026-12-07 · Windows.* The Overlord, after the Designer's note on #223: one machine shouldn't show two arrow styles (Windows uses the 40/48 px images on high-DPI taskbars, and 16–32 px elsewhere). Mockup: `design/windows/icon-40-48-arrow-mockup.png`. Shipped in #228. Proved on Windows 2026-12-07: a test copy built there from 9b327470 and installed with its setup; `PrivateExtractIcons` on the installed `.exe` gives 16–48 px images identical, pixel for pixel, to the branch's drawings, and the `.ico` built on Windows is byte-identical to the Mac's.
   - [x] Windows
 - [x] 2026-12-07 (Mac, asked through the Overlord, hook audit): the guard's two rules that only repeated the global guard (`scripts/check.sh` piped into tail or head, `pkill -f` inside ssh or mc-exec) are gone from `scripts/guard-bash.mjs`. The global guard blocks both in every folder, also inside `sh -c`, with no GUARD_OK waiver.

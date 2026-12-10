@@ -672,6 +672,11 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
     if reqwest::Url::parse(&req.url).is_err() {
         return Outcome::Failed(text("error.notValidLink"));
     }
+    // An ftp:// link has its own engine, over one connection (§8.1).
+    if crate::ftp::is_ftp(&req.url) {
+        drop(stop);
+        return crate::ftp::download(req, tuning, progress, control).await;
+    }
     let max_conns = req.connections.clamp(1, 32) as usize;
     // The saved state is this download's while its link is among the sources: a mirror made the main link (by hand
     // or on its own) keeps what was downloaded.
@@ -1030,21 +1035,48 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
         }
         let _ = job.file.set_len(got);
     }
-    if let Err(e) = job.file.sync_all() {
+    let finish = Finish {
+        progress: &job.progress,
+        file: &job.file,
+        dest: job.state.dest.clone(),
+        look: job.look_for_checksum_files.then_some((&job.client, job.state.url.as_str())),
+        server_date: if job.keep_server_date { job.state.server_date } else { None },
+        state_file: job.state_file.as_deref(),
+    };
+    finish_file(finish, || job.save()).await
+}
+
+/// A whole file's last steps, every byte in: what `finish_file` needs.
+pub(crate) struct Finish<'a> {
+    pub progress: &'a Progress,
+    pub file: &'a File,
+    /// The name it gets; the data is in its `.hdpart`.
+    pub dest: PathBuf,
+    /// Where to look for `<link>.sha256` and the like when no checksum is set (S8).
+    pub look: Option<(&'a reqwest::Client, &'a str)>,
+    /// The date the file gets (S12), when it's kept.
+    pub server_date: Option<u64>,
+    pub state_file: Option<&'a Path>,
+}
+
+/// Syncs the file, checks it against its checksum (§6) and gives it its name; `save` keeps the resume state when the
+/// check fails.
+pub(crate) async fn finish_file(f: Finish<'_>, save: impl Fn()) -> Outcome {
+    if let Err(e) = f.file.sync_all() {
         return Outcome::Failed(text_with("error.cantWrite", &[("error", &e.to_string())]));
     }
-    let dest = job.state.dest.clone();
+    let dest = f.dest.clone();
     // §6, S8: the whole file is checked against its checksum before it gets its name.
     let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let set = job.progress.checksum.lock().unwrap().clone();
-    let announced = job.progress.announced.lock().unwrap().clone();
+    let set = f.progress.checksum.lock().unwrap().clone();
+    let announced = f.progress.announced.lock().unwrap().clone();
     let expected = match (set, announced) {
         (Some(c), _) => Some((c, None)),
         (None, Some(c)) => Some((c, Some(text("checksum.announced")))),
-        (None, None) if job.look_for_checksum_files => {
-            crate::checksum::look_for(&job.client, &job.state.url, &name).await.map(|(c, from)| (c, Some(from)))
-        }
-        (None, None) => None,
+        (None, None) => match f.look {
+            Some((client, url)) => crate::checksum::look_for(client, url, &name).await.map(|(c, from)| (c, Some(from))),
+            None => None,
+        },
     };
     if let Some((expected, from)) = expected {
         let (part, algorithm) = (part_path(&dest), expected.algorithm);
@@ -1052,17 +1084,17 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
         let algorithm_name = algorithm.name();
         match tokio::task::spawn_blocking(move || crate::checksum::hash_file(&part, algorithm)).await {
             Ok(Ok(got)) if got == expected.value => {
-                *job.progress.verified.lock().unwrap() = Some(text_with("checksum.matchesFrom", &[("name", algorithm_name), ("from", &from)]));
+                *f.progress.verified.lock().unwrap() = Some(text_with("checksum.matchesFrom", &[("name", algorithm_name), ("from", &from)]));
             }
             Ok(Ok(_)) => {
-                job.save();
+                save();
                 return Outcome::Failed(text_with("checksum.failedFrom", &[("name", algorithm_name), ("from", &from)]));
             }
             _ => return Outcome::Failed(text("checksum.cantReadForCheck")),
         }
     }
     #[cfg(windows)]
-    sparse::clear(&job.file);
+    sparse::clear(f.file);
     let part = part_path(&dest);
     let named = tokio::task::spawn_blocking(move || name_finished(&part, &dest, rename_no_replace, RENAME_WAITS))
         .await
@@ -1070,13 +1102,12 @@ async fn run(job: Arc<Job>, first: Option<(usize, reqwest::Response)>, max_conns
     match named {
         Ok(dest) => {
             // S12: the server's date for the file, when it gives one.
-            if job.keep_server_date
-                && let Some(secs) = job.state.server_date
+            if let Some(secs) = f.server_date
                 && let Ok(file) = std::fs::OpenOptions::new().write(true).open(&dest)
             {
                 let _ = file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs));
             }
-            if let Some(path) = &job.state_file {
+            if let Some(path) = f.state_file {
                 let _ = std::fs::remove_file(path);
             }
             Outcome::Finished(dest)
@@ -2281,7 +2312,7 @@ impl Job {
 }
 
 #[cfg(unix)]
-fn write_at(file: &File, data: &[u8], offset: u64) -> std::io::Result<()> {
+pub(crate) fn write_at(file: &File, data: &[u8], offset: u64) -> std::io::Result<()> {
     std::os::unix::fs::FileExt::write_all_at(file, data, offset)
 }
 
@@ -2305,7 +2336,7 @@ fn read_at(file: &File, mut buf: &mut [u8], mut offset: u64) -> std::io::Result<
 }
 
 #[cfg(windows)]
-fn write_at(file: &File, mut data: &[u8], mut offset: u64) -> std::io::Result<()> {
+pub(crate) fn write_at(file: &File, mut data: &[u8], mut offset: u64) -> std::io::Result<()> {
     use std::os::windows::fs::FileExt;
     while !data.is_empty() {
         let n = file.seek_write(data, offset)?;
@@ -2449,7 +2480,7 @@ pub(crate) fn error_text(e: &reqwest::Error) -> String {
     }
 }
 
-fn retry_delay(tuning: &Tuning, attempt: usize) -> Duration {
+pub(crate) fn retry_delay(tuning: &Tuning, attempt: usize) -> Duration {
     tuning.retry_delays.get(attempt).or(tuning.retry_delays.last()).copied().unwrap_or_default()
 }
 
@@ -2457,12 +2488,12 @@ async fn stopped(mut rx: watch::Receiver<u8>) {
     let _ = rx.wait_for(|v| *v != RUN).await;
 }
 
-async fn stopped_ref(rx: &mut watch::Receiver<u8>) {
+pub(crate) async fn stopped_ref(rx: &mut watch::Receiver<u8>) {
     let _ = rx.wait_for(|v| *v != RUN).await;
 }
 
 /// Sleeps, or returns false early if the download stops.
-async fn sleep_unless_stopped(d: Duration, stop: &watch::Receiver<u8>) -> bool {
+pub(crate) async fn sleep_unless_stopped(d: Duration, stop: &watch::Receiver<u8>) -> bool {
     let mut rx = stop.clone();
     tokio::select! {
         _ = tokio::time::sleep(d) => *stop.borrow() == RUN,
@@ -2470,7 +2501,7 @@ async fn sleep_unless_stopped(d: Duration, stop: &watch::Receiver<u8>) -> bool {
     }
 }
 
-fn outcome_for_stop(stop: &watch::Receiver<u8>) -> Outcome {
+pub(crate) fn outcome_for_stop(stop: &watch::Receiver<u8>) -> Outcome {
     if *stop.borrow() == PAUSE { Outcome::Paused } else { Outcome::Failed(text("error.stopped")) }
 }
 
@@ -2635,7 +2666,7 @@ pub fn part_path(dest: &Path) -> PathBuf {
 /// Picks a free name like `unique_path` and creates its `.hdpart` file in the same step, so two downloads of the
 /// same file starting together never pick the same name: one that loses the race takes the next number. Once its
 /// `.hdpart` exists no other download can claim the name, so checking the finished name after creating it is enough.
-fn claim_path(folder: &Path, name: &str) -> std::io::Result<(PathBuf, File)> {
+pub(crate) fn claim_path(folder: &Path, name: &str) -> std::io::Result<(PathBuf, File)> {
     // A name every system takes, short enough for this folder (§5.6).
     let name = &crate::names::fit(folder, name);
     // On Windows a file that another download is deleting or renaming lingers "delete pending" for a moment, and

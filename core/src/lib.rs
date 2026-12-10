@@ -9,6 +9,7 @@ pub mod control;
 pub mod disk;
 pub mod dns;
 pub mod format;
+pub mod ftp;
 pub mod language;
 pub mod hosts;
 pub mod http;

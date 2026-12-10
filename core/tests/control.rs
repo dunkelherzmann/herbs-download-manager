@@ -94,7 +94,7 @@ fn the_command_line_adds_lists_notes_pauses_resumes_and_removes() {
 
     let wrong = ask(&dir, &["pause", "999999"]);
     assert_eq!(wrong.error.as_deref(), Some("There's no download with id 999999."));
-    assert!(!ask(&dir, &["add", "ftp://example.com/a"]).ok);
+    assert!(!ask(&dir, &["add", "gopher://example.com/a"]).ok, "a link Herb's DM can't fetch is refused");
 
     assert!(ask(&dir, &["remove", &id.to_string()]).ok);
     assert!(dir.join("files/small.bin").exists(), "remove without --delete-files keeps the file");

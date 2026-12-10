@@ -158,6 +158,14 @@ pub struct MainWindow {
     asked_login: std::collections::HashSet<u64>,
     /// `logic` already ran for the coming frame.
     logic_done: bool,
+    /// How many times `logic` ran, to tell this frame from the one before.
+    frames: u64,
+    /// The window that last took links (Add Links), and in which frame.
+    linked: Option<(egui::ViewportId, u64)>,
+    /// A window to bring in front in this frame: it took links from outside while the main window was brought back.
+    /// The main window's own focus was asked for a frame earlier, so this one is the last the system hears (sent
+    /// together, the main window's won on Windows and Add Links stayed hidden behind it).
+    front: Option<egui::ViewportId>,
     /// The system around the window: hiding, keeping awake, notifications.
     desktop: Box<dyn crate::desktop::Desktop>,
     batches: crate::desktop::Batches,
@@ -214,6 +222,9 @@ impl MainWindow {
             features: None,
             asked_login: Default::default(),
             logic_done: false,
+            frames: 0,
+            linked: None,
+            front: None,
             desktop: Box::new(crate::desktop::Plain),
             batches: crate::desktop::Batches::default(),
             awake: None,
@@ -388,6 +399,12 @@ impl MainWindow {
     /// countdown, a server's login).
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.logic_done = true;
+        self.frames += 1;
+        if let Some(id) = self.front.take()
+            && let Some(open) = self.windows.iter_mut().find(|o| o.id == id)
+        {
+            open.focus = true;
+        }
         // egui's own Ctrl+Q closes the window in front, which quits nothing: on Windows it hid the main window to the
         // notification area or closed New Download, the app left running. Quit is the app's command, with each
         // system's key (none on Windows, where Exit has none).
@@ -409,7 +426,7 @@ impl MainWindow {
         let ctx = ctx.clone();
         // A second launch or the status area's icon: Show brings the window back; Quit asks first while downloads run.
         match crate::desktop::take_asked() {
-            Some(crate::desktop::Asked::Show) => self.desktop.show(&ctx),
+            Some(crate::desktop::Asked::Show) => self.show_behind_links(&ctx),
             Some(crate::desktop::Asked::About) => {
                 self.desktop.show(&ctx);
                 self.run_command(Command::About);
@@ -1725,10 +1742,26 @@ impl MainWindow {
         for open in &mut self.windows {
             if let Kind::AddLinks(w) = &mut open.kind {
                 w.add(links);
+                self.linked = Some((open.id, self.frames));
                 return;
             }
         }
-        self.windows.push(Open::new(Kind::AddLinks(windows::add_links::AddLinks::new(manager, links))));
+        let open = Open::new(Kind::AddLinks(windows::add_links::AddLinks::new(manager, links)));
+        self.linked = Some((open.id, self.frames));
+        self.windows.push(open);
+    }
+
+    /// Brings the main window back for links handed over from outside (a second launch's files, a copy seen by
+    /// Monitor the clipboard). The window that took them, in this frame or the one before (the files and the ask
+    /// come from another thread, one after the other), is brought in front of it in the next frame.
+    fn show_behind_links(&mut self, ctx: &egui::Context) {
+        self.desktop.show(ctx);
+        if let Some((id, at)) = self.linked
+            && self.frames - at <= 1
+        {
+            self.front = Some(id);
+            ctx.request_repaint();
+        }
     }
 
     /// Monitor the clipboard (S16): started and stopped with the setting; a copy with links, made in another app,
@@ -1742,8 +1775,8 @@ impl MainWindow {
         for text in copies {
             let links = hd_core::links::find(&text);
             if !links.is_empty() {
-                self.desktop.show(ctx);
                 self.add_links(links);
+                self.show_behind_links(ctx);
             }
         }
     }

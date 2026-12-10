@@ -260,7 +260,7 @@ fn tools() -> Value {
              "ids": {"type": "array", "items": {"type": "integer"}, "description": "The downloads' ids, from list_downloads (all when left out)"}}},
          "annotations": {"readOnlyHint": true}},
         {"name": "add_downloads", "title": "Add downloads",
-         "description": "Adds http or https links as downloads. Links to the same file become one download with mirrors. They start now unless queue is true.",
+         "description": "Adds http, https or ftp links as downloads. Links to the same file become one download with mirrors. They start now unless queue is true.",
          "inputSchema": {"type": "object", "required": ["urls"], "properties": {
              "urls": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "The links to download"},
              "folder": {"type": "string", "description": "Full path of the folder to save to (default: the one set in Settings)"},
