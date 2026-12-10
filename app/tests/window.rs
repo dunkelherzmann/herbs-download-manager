@@ -568,6 +568,15 @@ fn removing_shows_the_undo_notice_in_the_footer() {
 }
 
 #[test]
+fn files_dragged_over_an_unfinished_download_highlight_only_its_row() {
+    let _pictures = both("drop_row", |h| {
+        row_named!(h, "photos-2026.zip").hover();
+        h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
+        h.run_steps(2);
+    });
+}
+
+#[test]
 fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
     let hover = |h: &mut Harness<'_, App>| {
         h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });

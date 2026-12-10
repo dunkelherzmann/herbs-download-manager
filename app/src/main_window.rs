@@ -559,7 +559,7 @@ impl MainWindow {
         let at = if files_over || !dropped.is_empty() { pointer } else { crate::drops::point().map(|(x, y)| egui::pos2(x / zoom, y / zoom)) };
         if files_over || crate::drops::hovering() {
             match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id)) {
-                Some((_, rect)) => mirror_highlight(ui, *rect),
+                Some((_, rect)) => mirror_highlight(ui, *rect, t::DROP_AS_MIRRORS),
                 None => drop_overlay(ui, &self.drop_words()),
             }
         }
@@ -744,6 +744,7 @@ impl MainWindow {
             ui.visuals_mut().selection.bg_fill = pressed;
             ui.visuals_mut().selection.stroke = ui.visuals().widgets.inactive.fg_stroke;
             egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+            let _wrap = WrapHovers::on();
             menu_style(ui);
             ui.set_min_width(240.0);
             let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
@@ -1826,7 +1827,11 @@ impl MainWindow {
                 Some(Command::CloseWindow) if !actions.iter().any(|(j, _)| *j == i) => actions.push((i, Action::Close)),
                 Some(Command::CloseWindow) => {}
                 Some(Command::Minimize) => ctx.send_viewport_cmd_to(open.id, egui::ViewportCommand::Minimized(true)),
-                Some(c) => self.queued = Some(c),
+                Some(c) => {
+                    // The main window runs it in its next frame, at once rather than at its next tick.
+                    self.queued = Some(c);
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                }
                 None => {}
             }
             if let Kind::AddLinks(w) = &mut open.kind
@@ -2225,10 +2230,11 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     }
     let hover = hover.unwrap_or_else(|| c.hover_with_key(s));
     let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
-    // Its hover text wraps to the menu's width (the items fill it), so it never spreads over the menu beside it.
+    // In the ☰ menu its hover text wraps to its menu's width (the items fill it), so it never spreads over the menu
+    // beside it. A context menu has none beside it, and wrapped there its hover grows down over the rows below.
     let ctx = ui.ctx().clone();
     let wide = ctx.global_style().spacing.tooltip_width;
-    let narrow = response.contains_pointer();
+    let narrow = WRAP_HOVERS.get() && response.contains_pointer();
     if narrow {
         ctx.global_style_mut(|style| style.spacing.tooltip_width = response.rect.width().clamp(MENU_HOVER_MIN, wide));
     }
@@ -2238,6 +2244,27 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     }
     if clicked {
         *command = Some(c);
+    }
+}
+
+thread_local! {
+    /// The ☰ menu is being drawn: its items' hover texts wrap to their menu.
+    static WRAP_HOVERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Sets `WRAP_HOVERS` while the ☰ menu draws, and clears it when dropped.
+struct WrapHovers;
+
+impl WrapHovers {
+    fn on() -> WrapHovers {
+        WRAP_HOVERS.set(true);
+        WrapHovers
+    }
+}
+
+impl Drop for WrapHovers {
+    fn drop(&mut self) {
+        WRAP_HOVERS.set(false);
     }
 }
 
@@ -2377,12 +2404,21 @@ fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], pale
     });
 }
 
-/// The download a drag is over, while a drop there would add mirrors: its row in the accent's tint, outlined.
-fn mirror_highlight(ui: &Ui, rect: egui::Rect) {
+/// The download a drag is over, while a drop there would add mirrors: its row in the accent's tint, outlined, with
+/// `said` at its right end on the window's own colour (layout.md `main-drop`).
+fn mirror_highlight(ui: &Ui, rect: egui::Rect, said: &str) {
     let accent = theme::accent(ui.visuals().dark_mode);
     let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop-row")));
     painter.rect_filled(rect, 4.0, accent.gamma_multiply(0.18));
     painter.rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+    let words = egui::WidgetText::from(theme::bold(RichText::new(said)))
+        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+    let pill = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - words.size().x - 22.0, rect.center().y - words.size().y / 2.0 - 2.0),
+        words.size() + vec2(14.0, 4.0),
+    );
+    painter.rect_filled(pill, 4.0, ui.visuals().window_fill);
+    painter.galley(pill.min + vec2(7.0, 2.0), words, accent);
 }
 
 /// Dims a window and says what a drop does, while links or files are dragged over the app (§5.4). Every window of

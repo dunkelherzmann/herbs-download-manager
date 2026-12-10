@@ -197,7 +197,10 @@ mod mac {
                         crate::drops::hand(what);
                         Bool::YES
                     }
-                    None => Bool::NO,
+                    None => {
+                        crate::drops::set_point(None);
+                        Bool::NO
+                    }
                 }
             }
 
@@ -372,8 +375,9 @@ mod win {
             self.dragged.borrow_mut().take();
             let what = data.as_ref().and_then(read);
             unsafe { *effect = if what.is_some() { DROPEFFECT_COPY } else { DROPEFFECT_NONE } };
-            if let Some(what) = what {
-                crate::drops::hand(what);
+            match what {
+                Some(what) => crate::drops::hand(what),
+                None => crate::drops::set_point(None),
             }
             Ok(())
         }
