@@ -150,7 +150,7 @@ mod linux {
         window.set_child(Some(view));
         let no_input = |w: &gtk::Window| {
             if let Some(surface) = w.surface() {
-                surface.set_input_region(&gtk::cairo::Region::create());
+                surface.set_input_region(Some(&gtk::cairo::Region::create()));
             }
         };
         window.connect_realize(no_input);
