@@ -20,7 +20,7 @@ Where each goes:
 | Categories | §21 | §2.1 sidebar, §9 Settings ▸ Categories (S31, S32) | its own list and settings, drawn apart |
 | Auto speed-up | §8 (changed) | §6 Connections tab, one line | the same line on its Connections tab |
 | Files from inside a zip | §22 | §5.1 New Download | its add sheet, drawn apart |
-| Proxy per download | §9.2 (changed) | §6 Options tab | its Options tab, drawn apart |
+| Proxy per download | Part II §9.2 (changed; its core rule serves Android too) | §6 Options tab | its Options tab, drawn apart |
 | Speed without the window | | §2 (S30) | Not used: the progress notification already shows it |
 | aria2 compatibility | §23 | §9 Settings ▸ Connections (S33 to S35) | Not used: no command line, no local server (Part III §12) |
 
@@ -122,7 +122,7 @@ sentence "The groups are fixed; there are no tags and no user labels." is remove
 
 ## Part I §8 Connections and segments (changed: auto speed-up)
 
-A download no longer opens S2's connections at once. It starts with up to 4 and adds one at a time while each added
+This replaces §8's Dynamic segmentation bullet, which starts with one connection and splits up to the limit. A download starts with one connection over the whole file and, once its size is known, opens up to 4 and adds one at a time while each added
 connection raises its speed by at least 10% over 5 seconds. When one doesn't, it closes that one and stops adding.
 It tries again if the speed later drops by a quarter. S2, S3 and each server's own limit (§7.4) are the ceiling. The Download
 window's Connections tab says so under the list: "6 of 32 connections in use: a 7th made it no faster" (while it is
@@ -149,7 +149,7 @@ keeps the number you set"). It needs no setting.
   adds the line "This server sends the zip only whole, so its files can't be picked: the whole zip is downloaded."
   with Connections dimmed at 1 (hover text: "Connections: dimmed; this server sends a file in one piece only").
 
-## Part I §9.2 The system's proxy (changed: a download's own proxy)
+## Part II §9.2 The system's proxy (changed: a download's own proxy; the core rule below serves Android too)
 
 A download has its own **Proxy** on the Download window's Options tab (and Android's): **System proxy** (the
 default, §9.2 as today), **No proxy**, or **Custom** with an address field (`socks5://`, `socks5h://` or `http://`,
