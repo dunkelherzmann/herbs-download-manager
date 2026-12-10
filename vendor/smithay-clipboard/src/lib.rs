@@ -30,6 +30,8 @@ pub trait DropHandler: Send + Sync {
     fn enter(&self, connection: &Connection, offer: DragOffer);
     /// The drag's source said which actions it allows.
     fn source_actions(&self, offer: &mut DragOffer);
+    /// The drag moved over the window it entered, to `x`, `y` (surface points from its top left).
+    fn motion(&self, _x: f64, _y: f64) {}
     /// The drag left the app's windows.
     fn leave(&self);
     /// The drag was dropped on one of the app's windows.

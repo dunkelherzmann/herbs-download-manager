@@ -169,17 +169,18 @@ mod mac {
 
             #[unsafe(method(draggingEntered:))]
             fn dragging_entered(&self, sender: &AnyObject) -> NSDragOperation {
-                hovering(sender)
+                hovering(self, sender)
             }
 
             #[unsafe(method(draggingUpdated:))]
             fn dragging_updated(&self, sender: &AnyObject) -> NSDragOperation {
-                hovering(sender)
+                hovering(self, sender)
             }
 
             #[unsafe(method(draggingExited:))]
             fn dragging_exited(&self, _sender: Option<&AnyObject>) {
                 crate::drops::set_hovering(false);
+                crate::drops::set_point(None);
             }
 
             #[unsafe(method(prepareForDragOperation:))]
@@ -190,6 +191,7 @@ mod mac {
             #[unsafe(method(performDragOperation:))]
             fn perform(&self, sender: &AnyObject) -> Bool {
                 crate::drops::set_hovering(false);
+                crate::drops::set_point(point(self, sender));
                 match dragged(sender) {
                     Some(what) => {
                         crate::drops::hand(what);
@@ -202,13 +204,30 @@ mod mac {
             #[unsafe(method(concludeDragOperation:))]
             fn conclude(&self, _sender: Option<&AnyObject>) {
                 crate::drops::set_hovering(false);
+                crate::drops::set_point(None);
             }
         }
     );
 
-    fn hovering(sender: &AnyObject) -> NSDragOperation {
+    /// The main window's content view, whose drop view says where a drag is.
+    static MAIN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// Where the drag is over the main window, from its top left; `None` over another window.
+    fn point(view: &DropView, sender: &AnyObject) -> Option<(f32, f32)> {
+        let over = unsafe { view.superview() }?;
+        if Retained::as_ptr(&over) as usize != MAIN.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        let at: NSPoint = unsafe { msg_send![sender, draggingLocation] };
+        let at = view.convertPoint_fromView(at, None);
+        let y = if view.isFlipped() { at.y } else { view.bounds().size.height - at.y };
+        Some((at.x as f32, y as f32))
+    }
+
+    fn hovering(view: &DropView, sender: &AnyObject) -> NSDragOperation {
         let take = dragged(sender).is_some_and(|w| super::takes(&w));
         crate::drops::set_hovering(take);
+        crate::drops::set_point(if take { point(view, sender) } else { None });
         if take { NSDragOperation::Copy } else { NSDragOperation::None }
     }
 
@@ -242,6 +261,7 @@ mod mac {
         let Ok(handle) = cc.window_handle() else { return };
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else { return };
         let view: &NSView = unsafe { appkit.ns_view.cast().as_ref() };
+        MAIN.store(view as *const NSView as usize, std::sync::atomic::Ordering::Relaxed);
         cover(view, mtm);
     }
 
@@ -274,7 +294,9 @@ mod win {
 
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::core::BOOL;
-    use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, POINTL};
+    use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, POINT, POINTL};
+    use windows::Win32::Graphics::Gdi::ScreenToClient;
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, IsWindow, IsWindowVisible};
     use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
@@ -293,36 +315,60 @@ mod win {
     struct Target {
         /// What the drag over the window holds, read as it came in.
         dragged: RefCell<Option<crate::drops::Handed>>,
+        /// The window it covers, and whether it is the main one (where a drop on a row adds mirrors).
+        hwnd: isize,
+        main: bool,
     }
 
     impl Target {
+        /// Where the drag (`at`, on the screen) is over the main window, in its points from the top left.
+        fn point(&self, at: &POINTL) -> Option<(f32, f32)> {
+            if !self.main {
+                return None;
+            }
+            let hwnd = HWND(self.hwnd as *mut _);
+            let mut p = POINT { x: at.x, y: at.y };
+            let scale = unsafe {
+                if !ScreenToClient(hwnd, &mut p).as_bool() {
+                    return None;
+                }
+                GetDpiForWindow(hwnd).max(96) as f32 / 96.0
+            };
+            Some((p.x as f32 / scale, p.y as f32 / scale))
+        }
+
         fn effect(&self) -> DROPEFFECT {
             if self.dragged.borrow().as_ref().is_some_and(super::takes) { DROPEFFECT_COPY } else { DROPEFFECT_NONE }
         }
     }
 
     impl IDropTarget_Impl for Target_Impl {
-        fn DragEnter(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn DragEnter(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             *self.dragged.borrow_mut() = data.as_ref().and_then(read);
             let e = self.effect();
             crate::drops::set_hovering(e == DROPEFFECT_COPY);
+            crate::drops::set_point(if e == DROPEFFECT_COPY { self.point(at) } else { None });
             unsafe { *effect = e };
             Ok(())
         }
 
-        fn DragOver(&self, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
-            unsafe { *effect = self.effect() };
+        fn DragOver(&self, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+            let e = self.effect();
+            crate::drops::set_point(if e == DROPEFFECT_COPY { self.point(at) } else { None });
+            unsafe { *effect = e };
             Ok(())
         }
 
         fn DragLeave(&self) -> windows::core::Result<()> {
             *self.dragged.borrow_mut() = None;
             crate::drops::set_hovering(false);
+            crate::drops::set_point(None);
             Ok(())
         }
 
-        fn Drop(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
+        fn Drop(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> windows::core::Result<()> {
             crate::drops::set_hovering(false);
+            crate::drops::set_point(self.point(at));
             self.dragged.borrow_mut().take();
             let what = data.as_ref().and_then(read);
             unsafe { *effect = if what.is_some() { DROPEFFECT_COPY } else { DROPEFFECT_NONE } };
@@ -411,7 +457,7 @@ mod win {
                 return;
             }
         }
-        cover(hwnd);
+        cover(hwnd, true);
     }
 
     thread_local! {
@@ -426,7 +472,7 @@ mod win {
         COVERED.with(|c| c.borrow_mut().retain(|h| unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool()));
         unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> BOOL {
             if unsafe { IsWindowVisible(hwnd) }.as_bool() && !COVERED.with(|c| c.borrow().contains(&(hwnd.0 as isize))) {
-                cover(hwnd);
+                cover(hwnd, false);
             }
             BOOL(1)
         }
@@ -435,11 +481,11 @@ mod win {
         }
     }
 
-    fn cover(hwnd: HWND) {
+    fn cover(hwnd: HWND, main: bool) {
         COVERED.with(|c| c.borrow_mut().push(hwnd.0 as isize));
         unsafe {
             let _ = RevokeDragDrop(hwnd);
-            let target: IDropTarget = Target { dragged: RefCell::new(None) }.into();
+            let target: IDropTarget = Target { dragged: RefCell::new(None), hwnd: hwnd.0 as isize, main }.into();
             if let Err(e) = RegisterDragDrop(hwnd, &target) {
                 eprintln!("Herb's Download Manager can't take drops: {e}");
             }
@@ -501,7 +547,9 @@ mod wayland {
     //! winit takes no drops at all on Wayland (only X11's files). They come through egui's clipboard instead: the
     //! compositor keeps one data device per app, and the clipboard's is it (vendor/smithay-clipboard/PATCH.md).
     use std::io::Read;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    use smithay_clipboard::sctk::reexports::client::Proxy;
     use smithay_clipboard::sctk::data_device_manager::data_offer::DragOffer;
     use smithay_clipboard::sctk::reexports::client::Connection;
     use smithay_clipboard::sctk::reexports::client::protocol::wl_data_device_manager::DndAction;
@@ -532,10 +580,17 @@ mod wayland {
 
     struct Drops;
 
+    /// The main window's surface, and whether the drag is over it (where a drop on a row adds mirrors).
+    static MAIN: AtomicUsize = AtomicUsize::new(0);
+    static OVER_MAIN: AtomicBool = AtomicBool::new(false);
+
     impl smithay_clipboard::DropHandler for Drops {
         fn enter(&self, conn: &Connection, offer: DragOffer) {
             let serial = offer.serial;
             let drag = crate::drops::drag_entered();
+            let main = offer.surface.id().as_ptr() as usize == MAIN.load(Ordering::Relaxed);
+            OVER_MAIN.store(main, Ordering::Relaxed);
+            crate::drops::set_point(main.then_some((offer.x as f32, offer.y as f32)));
             let Some(kind) = kind_of(&offer) else {
                 offer.accept_mime_type(serial, None);
                 offer.set_actions(DndAction::empty(), DndAction::empty());
@@ -562,11 +617,18 @@ mod wayland {
             }
         }
 
+        fn motion(&self, x: f64, y: f64) {
+            if OVER_MAIN.load(Ordering::Relaxed) {
+                crate::drops::set_point(Some((x as f32, y as f32)));
+            }
+        }
+
         fn leave(&self) {
             crate::drops::drag_ended();
         }
 
         fn drop_performed(&self, conn: &Connection, offer: DragOffer) {
+            let at = crate::drops::point();
             crate::drops::drag_ended();
             let Some(kind) = kind_of(&offer) else { return };
             let conn = conn.clone();
@@ -576,29 +638,34 @@ mod wayland {
                 offer.destroy();
                 let _ = conn.flush();
                 if let Some(what) = what {
-                    crate::drops::hand(what);
+                    crate::drops::hand_at(what, at);
                 }
             });
         }
     }
 
     /// The window's Wayland display, for reading the clipboard through the app's one data device.
-    static DISPLAY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static DISPLAY: AtomicUsize = AtomicUsize::new(0);
 
     pub fn install(cc: &eframe::CreationContext<'_>) {
         smithay_clipboard::set_drop_handler(Box::new(Drops));
-        use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+        use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+        if let Ok(handle) = cc.window_handle()
+            && let RawWindowHandle::Wayland(w) = handle.as_raw()
+        {
+            MAIN.store(w.surface.as_ptr() as usize, Ordering::Relaxed);
+        }
         if let Ok(handle) = cc.display_handle()
             && let RawDisplayHandle::Wayland(w) = handle.as_raw()
         {
-            DISPLAY.store(w.display.as_ptr() as usize, std::sync::atomic::Ordering::Relaxed);
+            DISPLAY.store(w.display.as_ptr() as usize, Ordering::Relaxed);
         }
     }
 
     /// The clipboard's HTML and the page Chromium's browsers (`chromium/x-source-url`) or Firefox
     /// (`text/x-moz-url-priv`) store with it; `None` under X11, where there is no Wayland display.
     pub fn copied_page() -> Option<super::CopiedPage> {
-        let display = DISPLAY.load(std::sync::atomic::Ordering::Relaxed);
+        let display = DISPLAY.load(Ordering::Relaxed);
         if display == 0 {
             return None;
         }

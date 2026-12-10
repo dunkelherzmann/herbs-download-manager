@@ -418,7 +418,11 @@ impl DataDeviceHandler for State {
         }
     }
 
-    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, x: f64, y: f64) {
+        if let Some(handler) = crate::drop_handler() {
+            handler.motion(x, y);
+        }
+    }
 
     fn drop_performed(&mut self, connection: &Connection, _: &QueueHandle<Self>, device: &WlDataDevice) {
         if let (Some(handler), Some(offer)) = (crate::drop_handler(), self.drag_offer(device)) {

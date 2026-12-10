@@ -108,6 +108,8 @@ pub struct MainWindow {
     refreshed: Option<Instant>,
     pub layout: Layout,
     selection: Selection,
+    /// Where each shown row was drawn last frame: a drop on an unfinished one adds mirrors (§7.1).
+    row_rects: Vec<(u64, egui::Rect)>,
     /// The find bar's text, while it is open.
     search: Option<String>,
     focus_search: bool,
@@ -178,6 +180,7 @@ impl MainWindow {
             refreshed: None,
             layout: Layout::default(),
             selection: Selection::default(),
+            row_rects: Vec::new(),
             search: None,
             focus_search: false,
             typing: false,
@@ -386,11 +389,9 @@ impl MainWindow {
         self.feature_steps(ctx);
         self.step_adds();
         crate::drop_target::cover_windows();
-        for handed in crate::drops::take() {
-            match handed {
-                crate::drops::Handed::Files(paths) => self.drop_files(&paths),
-                crate::drops::Handed::Text(text) => self.drop_text(&text),
-            }
+        let zoom = ctx.zoom_factor();
+        for dropped in crate::drops::take() {
+            self.drop_at(dropped.what, dropped.at.map(|(x, y)| egui::pos2(x / zoom, y / zoom)));
         }
         self.watch_clipboard(ctx);
         let ctx = ctx.clone();
@@ -552,15 +553,63 @@ impl MainWindow {
     /// egui sees only files, and on Wayland nothing: links and text from a browser come through each system's own
     /// code (`drop_target`), taken in `logic`.
     fn drops(&mut self, ui: &mut Ui) {
-        let (hovering, dropped) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
-        let hovering = hovering || crate::drops::hovering();
-        if hovering {
-            drop_overlay(ui, &self.drop_words());
+        let (files_over, dropped, pointer) = ui.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone(), i.pointer.hover_pos()));
+        // egui's own file drags (X11) say where they are through the pointer; the systems' drop targets, through `drops`.
+        let zoom = ui.ctx().zoom_factor();
+        let at = if files_over || !dropped.is_empty() { pointer } else { crate::drops::point().map(|(x, y)| egui::pos2(x / zoom, y / zoom)) };
+        if files_over || crate::drops::hovering() {
+            match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id)) {
+                Some((_, rect)) => mirror_highlight(ui, *rect),
+                None => drop_overlay(ui, &self.drop_words()),
+            }
         }
         let paths: Vec<PathBuf> = dropped.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         if !paths.is_empty() {
-            self.drop_files(&paths);
+            self.drop_at(crate::drops::Handed::Files(paths), at);
         }
+    }
+
+    /// The unfinished download whose row is at `at`: its id and name.
+    fn drop_row(&self, at: egui::Pos2) -> Option<(u64, String)> {
+        let (id, _) = self.row_rects.iter().find(|(_, rect)| rect.contains(at))?;
+        let r = self.rows.iter().find(|r| r.id == *id)?;
+        (!matches!(r.status, Status::Finished | Status::Finishing)).then(|| (r.id, r.name.clone()))
+    }
+
+    /// A drop at `at` on this window (`None` elsewhere): on an unfinished download its links become that download's
+    /// mirrors; anywhere else they open Add Links (§5.4, §7.1).
+    pub fn drop_at(&mut self, what: crate::drops::Handed, at: Option<egui::Pos2>) {
+        use crate::drops::Handed;
+        let Some((id, name)) = at.and_then(|p| self.drop_row(p)) else {
+            return match what {
+                Handed::Files(paths) => self.drop_files(&paths),
+                Handed::Text(text) => self.drop_text(&text),
+            };
+        };
+        let text = match what {
+            Handed::Files(paths) => paths.iter().filter_map(|p| hd_core::links::text_of_file(p)).collect::<Vec<_>>().join("\n"),
+            Handed::Text(text) => text,
+        };
+        let links = hd_core::links::find(&text);
+        if links.is_empty() {
+            self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
+        } else {
+            let one = fill(&crate::text::text("model.addedAsMirror"), &[("name", &name)]);
+            self.mirrors_added(id, &name, &links, &one);
+        }
+    }
+
+    /// Adds `links` as mirrors of download `id` and says so in the footer; `one` when a single one was added.
+    fn mirrors_added(&mut self, id: u64, name: &str, links: &[String], one: &str) {
+        let added = self.engine.add_mirrors(id, links);
+        let n = added.to_string();
+        let text = match (added, links.len()) {
+            (0, 1) => fill(t::MIRRORS_ALREADY_ONE, &[("name", name)]),
+            (0, _) => fill(t::MIRRORS_ALREADY, &[("name", name)]),
+            (1, _) => one.to_string(),
+            _ => fill(t::MIRRORS_ADDED, &[("n", &n), ("name", name)]),
+        };
+        self.notice = Some(Notice { text, at: Instant::now(), undo: false });
     }
 
     /// What the drop overlay says: with Add Links open, what is dropped joins its list (§5.3).
@@ -932,6 +981,7 @@ impl MainWindow {
         let mut titles: Vec<(Column, egui::Rect)> = Vec::new();
         let mut dragging = self.column_drag;
         let mut moved: Option<(Column, Option<Column>)> = None;
+        let mut row_rects: Vec<(u64, egui::Rect)> = Vec::new();
         let selection = &self.selection;
         let layout = &self.layout;
         let window = &*self;
@@ -1022,6 +1072,7 @@ impl MainWindow {
                             });
                         }
                         let response = row.response();
+                        row_rects.push((r.id, response.rect));
                         if response.clicked() {
                             clicked = Some((r.id, false));
                         }
@@ -1067,6 +1118,7 @@ impl MainWindow {
             }
         });
         self.column_drag = dragging;
+        self.row_rects = row_rects;
         if let Some((c, before)) = moved {
             self.layout.move_column(c, before);
         }
@@ -1324,15 +1376,7 @@ impl MainWindow {
                 if links.is_empty() {
                     self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
                 } else {
-                    let added = self.engine.add_mirrors(id, &links);
-                    let n = added.to_string();
-                    let text = match (added, links.len()) {
-                        (0, 1) => fill(t::MIRRORS_ALREADY_ONE, &[("name", &name)]),
-                        (0, _) => fill(t::MIRRORS_ALREADY, &[("name", &name)]),
-                        (1, _) => fill(t::MIRRORS_ADDED_ONE, &[("name", &name)]),
-                        _ => fill(t::MIRRORS_ADDED, &[("n", &n), ("name", &name)]),
-                    };
-                    self.notice = Some(Notice { text, at: Instant::now(), undo: false });
+                    self.mirrors_added(id, &name, &links, &fill(t::MIRRORS_ADDED_ONE, &[("name", &name)]));
                 }
             }
             (Dialog::PauseLost { all: true, .. }, _) => self.engine.pause_all(),
@@ -2331,6 +2375,14 @@ fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], pale
         crate::segments_bar::paint(ui.painter(), track, r, segments, crate::segments_bar::Colors::of(ui));
         response.on_hover_text(list::bar_hover(r));
     });
+}
+
+/// The download a drag is over, while a drop there would add mirrors: its row in the accent's tint, outlined.
+fn mirror_highlight(ui: &Ui, rect: egui::Rect) {
+    let accent = theme::accent(ui.visuals().dark_mode);
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("hdm-drop-row")));
+    painter.rect_filled(rect, 4.0, accent.gamma_multiply(0.18));
+    painter.rect_stroke(rect.shrink(1.0), 4.0, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
 }
 
 /// Dims a window and says what a drop does, while links or files are dragged over the app (§5.4). Every window of
