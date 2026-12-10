@@ -6,12 +6,12 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #PR's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`.
+- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #PR's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use.
+- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows

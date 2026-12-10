@@ -480,7 +480,7 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [x] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again. Fixed in #PR: a stream stopped before its engine begins counts the pieces it keeps (`a_stream_paused_before_it_begins_counts_the_pieces_it_keeps`). Shared core.
+- [x] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again. Fixed in #348: a stream stopped before its engine begins counts the pieces it keeps (`a_stream_paused_before_it_begins_counts_the_pieces_it_keeps`). Shared core.
   - [x] Mac
   - [x] Linux
   - [x] Windows
@@ -599,7 +599,7 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a"). Fixed in #PR: Audio only saves AAC as an `.aac` file (ADTS, byte for byte ffmpeg's `-c copy`), never re-encoded; AAC that ADTS can't describe stays an `.m4a`, and the MP3 choice still converts from MP4. Shared core, so the same on every system (Linux and Windows by GitHub's jobs and check.sh, not a live try).
+- [x] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a"). Fixed in #348: Audio only saves AAC as an `.aac` file (ADTS, byte for byte ffmpeg's `-c copy`), never re-encoded; AAC that ADTS can't describe stays an `.m4a`, and the MP3 choice still converts from MP4. Shared core, so the same on every system (Linux and Windows by GitHub's jobs and check.sh, not a live try).
   - [x] Mac
   - [x] Linux
   - [x] Windows
