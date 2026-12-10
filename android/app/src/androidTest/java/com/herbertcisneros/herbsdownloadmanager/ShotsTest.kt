@@ -1790,6 +1790,49 @@ class ShotsTest : Base() {
         device.pressBack()
     }
 
+    /** Torrents and Open with (SHOTS_TEST=torrentPictures): New download for a magnet link while it reads the details,
+     *  then for a .torrent with its files; the torrent's screen on Files and Options; a file link from another app. */
+    @Test fun torrentPictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        fun onMain(what: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(what)
+        fun ui() = com.herbertcisneros.herbsdownloadmanager.ui.Ui.last!!
+        fun view(uri: android.net.Uri, type: String? = null) {
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setClass(ctx, ShareActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (type == null) intent.data = uri else intent.setDataAndType(uri, type)
+            androidx.test.core.app.ActivityScenario.launch<ShareActivity>(intent)
+        }
+        view(android.net.Uri.parse("magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=TEST+magnet"))
+        waitFor("Getting the torrent's details from peers…")
+        shot("torrent-sheet-loading")
+        rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        waitUntil { ui().newDownload == null }
+        val f = File(ctx.cacheDir, "TEST torrent.torrent")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("test.torrent").use { i -> f.outputStream().use { i.copyTo(it) } }
+        onMain { ui().newDownload = com.herbertcisneros.herbsdownloadmanager.ui.NewRequest(f.path) }
+        waitFor("3 of 3 files")
+        shot("torrent-sheet")
+        onMain { ui().newDownload = null }
+        val d = model.core.torrentDetails(f.path)
+        val id = model.core.addTorrent(d.hash, dl.path, listOf(0u, 2u), false, false)
+        model.refresh()
+        onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id)) }
+        waitFor("Files")
+        rule.onNode(hasText("Files") and hasClickAction()).performClick()
+        waitFor("Skipped")
+        shot("torrent-files")
+        rule.onNode(hasText("Options") and hasClickAction()).performClick()
+        waitFor("No checksum to set")
+        shot("torrent-options")
+        rule.runOnUiThread { ui().back() }
+        rule.waitForIdle()
+        view(android.net.Uri.parse("$L/small.bin"))
+        waitFor("New download")
+        waitUntil { ui().newDownload?.url == "$L/small.bin" }
+        shot("open-with-new-download")
+    }
+
     /** Add Links from several shared links. */
     private fun ui() {
         val intent = android.content.Intent(ctx, ShareActivity::class.java).setAction(android.content.Intent.ACTION_SEND).setType("text/plain")

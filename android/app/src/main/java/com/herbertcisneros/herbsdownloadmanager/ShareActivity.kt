@@ -20,6 +20,7 @@ class ShareActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_VIEW) {
             val link = openedLink(intent.data)
             if (link != null) startActivity(main.setAction(MainActivity.ACTION_OPEN).putExtra(MainActivity.EXTRA_LINK, link))
+            else android.widget.Toast.makeText(this, t("torrentUi.notOpened"), android.widget.Toast.LENGTH_LONG).show()
         } else {
             startActivity(
                 main.setAction(MainActivity.ACTION_LINKS)
@@ -39,7 +40,7 @@ class ShareActivity : ComponentActivity() {
         uri ?: return null
         return when (uri.scheme?.lowercase()) {
             "http", "https", "magnet" -> uri.toString()
-            "content", "file" -> runCatching { copyTorrent(uri) }.getOrNull()
+            "content" -> runCatching { copyTorrent(uri) }.getOrNull()
             else -> null
         }
     }
@@ -50,7 +51,12 @@ class ShareActivity : ComponentActivity() {
         } ?: uri.lastPathSegment
         // Only its last part, ending in .torrent, so the name can't reach outside the folder and the core takes it.
         val name = File(shown ?: "opened").name.ifEmpty { "opened" }.let { if (it.lowercase().endsWith(".torrent")) it else "$it.torrent" }
-        val dir = File(cacheDir, "opened").apply { mkdirs() }
+        // Each copy in a folder of its own: two files of the same name (a browser's "download.torrent") never overwrite
+        // each other. Copies older than a day go; the core has read them by then.
+        val opened = File(cacheDir, "opened")
+        val day = System.currentTimeMillis() - 86_400_000L
+        opened.listFiles()?.filter { it.lastModified() < day }?.forEach { it.deleteRecursively() }
+        val dir = File(opened, System.nanoTime().toString()).apply { mkdirs() }
         val file = File(dir, name)
         contentResolver.openInputStream(uri)?.use { input ->
             // A .torrent is small: anything past 20 MB isn't one, and isn't kept.

@@ -26,5 +26,6 @@
   "torrentUi.noPeers": "No peers connected yet. It keeps looking while it runs.",
   "torrentUi.encryptedLeftOut": "Peers that take only encrypted connections are left out",
   "torrentUi.noTrackers": "No trackers: peers come from the DHT and from other peers",
-  "torrentUi.noChecksum": "No checksum to set: every piece is checked against the torrent's hash as it arrives."
+  "torrentUi.noChecksum": "No checksum to set: every piece is checked against the torrent's hash as it arrives.",
+  "torrentUi.notOpened": "Couldn't open that file as a torrent: it couldn't be read, or it's over 20 MB."
 }

@@ -83,6 +83,22 @@ class OpenWithTest : Base() {
         open(fileUri(ctx, f.path), "application/x-bittorrent")
         waitFor("TEST torrent")
         waitFor("3 of 3 files")
-        assertTrue("read from the app's own copy", ui.newDownload!!.url.endsWith("/opened/TEST shared.torrent"))
+        val url = ui.newDownload!!.url
+        assertTrue("read from the app's own copy: $url", url.contains("/opened/") && url.endsWith("/TEST shared.torrent"))
+    }
+
+    /** Two different .torrent files of the same name (a browser's "download.torrent") each keep their own copy. */
+    @Test fun twoTorrentFilesOfTheSameNameKeepTheirOwnCopies() {
+        val f = File(ctx.cacheDir, "shared/TEST shared.torrent").apply { parentFile!!.mkdirs() }
+        InstrumentationRegistry.getInstrumentation().context.assets.open("test.torrent").use { i -> f.outputStream().use { i.copyTo(it) } }
+        open(fileUri(ctx, f.path), "application/x-bittorrent")
+        waitUntil { ui.newDownload != null }
+        val first = ui.newDownload!!.url
+        Espresso.pressBack()
+        waitUntil { ui.newDownload == null }
+        open(fileUri(ctx, f.path), "application/x-bittorrent")
+        waitUntil { ui.newDownload != null }
+        val second = ui.newDownload!!.url
+        assertTrue("two copies: $first, $second", first != second && File(first).exists() && File(second).exists())
     }
 }
