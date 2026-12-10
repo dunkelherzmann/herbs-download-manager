@@ -3,5 +3,7 @@
   "torrent.peers": "{n} pares ({sending} enviando)",
   "torrent.noDetails": "Ningún par envió los detalles del torrent: inténtalo más tarde",
   "torrent.damaged": "El archivo torrent está dañado",
-  "torrent.inUse": "«{name}» ya está en {folder}"
+  "torrent.inUse": "«{name}» ya está en {folder}",
+  "torrent.sharing": "Compartiendo · ↑ {speed}",
+  "torrent.shared": "Terminada · compartida {ratio}×"
 }

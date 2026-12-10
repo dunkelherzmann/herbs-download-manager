@@ -52,17 +52,26 @@ impl Places {
         self.chosen.lock().unwrap().clone()
     }
 
-    /// Chooses files: the pieces kept for a newly chosen file move into its place first.
-    pub(super) fn choose(&self, chosen: &[usize]) -> std::io::Result<()> {
+    pub(super) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Chooses files: the pieces kept for a newly chosen file move into its place first. Returns the files whose
+    /// part was dropped because the file itself was already in place: the pieces librqbit counts as had for them
+    /// were the part's, so they must be checked again in the file.
+    pub(super) fn choose(&self, chosen: &[usize]) -> std::io::Result<Vec<usize>> {
         let mut open = self.open.lock().unwrap();
         let mut set = self.chosen.lock().unwrap();
+        let mut dropped = Vec::new();
         for &id in chosen {
             let (part, real) = (self.part(id), self.real(id));
             if !set.contains(&id) && part.exists() {
                 open.remove(&id);
                 if real.exists() {
-                    // The file was already in place (added again over its own files): the part kept beside it goes.
+                    // The file was already in place (added again over its own files, or put there by another
+                    // program): the part kept beside it goes, and its pieces are checked again in the file.
                     std::fs::remove_file(&part)?;
+                    dropped.push(id);
                 } else {
                     if let Some(parent) = real.parent() {
                         std::fs::create_dir_all(parent)?;
@@ -72,7 +81,7 @@ impl Places {
             }
         }
         *set = chosen.iter().copied().collect();
-        Ok(())
+        Ok(dropped)
     }
 
     /// Runs `f` on the file `id`, opened (and made, with its folders) where it belongs now.
@@ -92,10 +101,14 @@ impl Places {
         Ok(f(file)?)
     }
 
-    /// Removes the `.hdparts` folder (as the torrent is deleted with its files).
+    /// Removes the parts it kept (as the torrent is deleted with its files), and `.hdparts` once that is empty: a
+    /// folder shared with other downloads can hold other torrents' parts too.
     pub(super) fn remove_parts(&self) {
         self.open.lock().unwrap().clear();
-        let _ = std::fs::remove_dir_all(self.folder.join(PARTS));
+        for id in 0..self.paths.len() {
+            let _ = std::fs::remove_file(self.part(id));
+        }
+        let _ = std::fs::remove_dir(self.folder.join(PARTS));
     }
 }
 
@@ -204,7 +217,7 @@ mod tests {
         let places = Places::new(&dir, vec![vec!["a".into()], vec!["b".into()]], &[0]);
         places.with(1, |f| f.write_all(b"part")).unwrap();
         std::fs::write(dir.join("b"), b"TEST in place").unwrap();
-        places.choose(&[0, 1]).unwrap();
+        assert_eq!(places.choose(&[0, 1]).unwrap(), [1]);
         assert!(!places.part(1).exists());
         assert_eq!(std::fs::read(dir.join("b")).unwrap(), b"TEST in place");
         let _ = std::fs::remove_dir_all(&dir);

@@ -32,7 +32,7 @@ add starts the downloads now, or with --queue leaves them waiting in the queue; 
 Settings unless --folder gives another. For a streamed video, --quality and --sound (a language code such as de)
 choose its quality and sound track instead of Settings', and --sound-only saves just its sound (.aac, or .mp3),
 never re-encoded; --mp3 saves just its sound as an MP3, converted at the sound's own quality when it isn't MP3; --subtitles keeps a language's subtitles (or all, or none) in the file. remove takes downloads off the list and leaves their files, or with
---delete-files moves the files to the Trash too. IDs are the numbers hdm list shows.
+--delete-files moves the files to the Trash too. IDs are the numbers hdm list shows. A LINK can also be a magnet link or a .torrent file (a link or a file here).
 hdm language works on the app's data folder and needs no running app.
 ";
 
@@ -177,7 +177,8 @@ pub fn parse(args: &[String]) -> Result<(Request, bool), String> {
     };
     match r.command.as_str() {
         "list" if words.is_empty() => {}
-        "add" => r.urls = words,
+        // A `.torrent` file on this computer is passed on as its full path: the app runs from another folder.
+        "add" => r.urls = words.iter().map(|w| if !w.contains("://") && !w.starts_with("magnet:") && crate::manager::is_torrent_link(w) { absolute(w) } else { w.clone() }).collect(),
         "scan" if words.len() == 1 => r.urls = words,
         "pause" | "resume" | "remove" | "export" => r.ids = ids(&words)?,
         "note" if !words.is_empty() => {
@@ -515,6 +516,17 @@ pub fn mcp_reply(line: &str, dir: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hdm_add_passes_a_torrent_file_here_as_its_full_path_and_links_as_they_are() {
+        let urls = |w: &[&str]| parse(&w.iter().map(|a| a.to_string()).collect::<Vec<_>>()).unwrap().0.urls;
+        let here = std::env::current_dir().unwrap();
+        let magnet = "magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=a.torrent";
+        assert_eq!(
+            urls(&["add", "Ubuntu.torrent", "https://example.com/u.torrent", magnet, "notes.txt"]),
+            [here.join("Ubuntu.torrent").display().to_string(), "https://example.com/u.torrent".into(), magnet.into(), "notes.txt".into()]
+        );
+    }
 
     fn run(args: &[&str], dir: &Path) -> Result<String, String> {
         let mut out = Vec::new();
