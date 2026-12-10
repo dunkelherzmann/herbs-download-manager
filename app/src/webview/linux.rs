@@ -14,7 +14,7 @@ pub struct Helper {
 }
 
 impl Helper {
-    pub fn start(events: Sender<Input>) -> Result<Helper, String> {
+    pub fn start(events: Sender<Input>, start: u64) -> Result<Helper, String> {
         let program = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("hdm-pages")));
         let no_engine = || hd_core::language::text("desktop.add.noEngine");
         let program = program.filter(|p| p.is_file()).ok_or_else(no_engine)?;
@@ -41,7 +41,7 @@ impl Helper {
                     }
                 }
                 // It ended (WebKitGTK missing, or it crashed): its pages with it.
-                let _ = events.send(Input::Event(Event::Gone));
+                let _ = events.send(Input::Event(Event::Gone(start)));
             })
             .map_err(|e| e.to_string())?;
         Ok(Helper { child, input })

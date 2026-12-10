@@ -35,8 +35,8 @@ pub enum Event {
     Message(u64, String),
     /// The page closed on its own (its web process ended).
     Closed(u64),
-    /// The backend stopped (Linux's helper ended): every page with it.
-    Gone,
+    /// The backend started as number N (`Make`'s second argument) stopped, Linux's helper ended: every page with it.
+    Gone(u64),
 }
 
 /// A system's web engine, as the driver sees it.
@@ -44,8 +44,9 @@ pub trait Backend: Send {
     fn send(&mut self, command: Command) -> Result<(), String>;
 }
 
-/// Makes the system's backend, which sends its events through `events`.
-type Make = Box<dyn Fn(Sender<Input>) -> Result<Box<dyn Backend>, String> + Send>;
+/// Makes the system's backend, which sends its events through `events`; the number tells this start from earlier ones,
+/// so a late `Gone` from a backend already replaced ends nothing.
+type Make = Box<dyn Fn(Sender<Input>, u64) -> Result<Box<dyn Backend>, String> + Send>;
 
 /// What the driver's thread waits on.
 pub enum Input {
@@ -93,11 +94,11 @@ fn driver() -> &'static Mutex<Sender<Input>> {
 }
 
 #[allow(unused_variables)]
-fn system_backend(events: Sender<Input>) -> Result<Box<dyn Backend>, String> {
+fn system_backend(events: Sender<Input>, start: u64) -> Result<Box<dyn Backend>, String> {
     #[cfg(target_os = "macos")]
     return Ok(Box::new(mac::Pages::new(events)));
     #[cfg(target_os = "linux")]
-    return linux::Helper::start(events).map(|h| Box::new(h) as Box<dyn Backend>);
+    return linux::Helper::start(events, start).map(|h| Box::new(h) as Box<dyn Backend>);
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     return Err(hd_core::language::text("desktop.add.noEngine"));
 }
@@ -124,11 +125,13 @@ pub struct Driver {
     backend: Option<Box<dyn Backend>>,
     pages: HashMap<u64, Page>,
     next: u64,
+    /// How many backends were started: the current one's number.
+    started: u64,
 }
 
 impl Driver {
     pub fn new(make: Make, events: Sender<Input>) -> Driver {
-        Driver { make, events, backend: None, pages: HashMap::new(), next: 1 }
+        Driver { make, events, backend: None, pages: HashMap::new(), next: 1, started: 0 }
     }
 
     fn run(mut self, inputs: Receiver<Input>) {
@@ -171,8 +174,12 @@ impl Driver {
                 }
             }
             Input::Event(Event::Message(id, line)) => self.message(id, &line),
-            Input::Event(Event::Closed(id)) => self.finish(id, Some(hd_core::language::text("youtube.playerNoStart")), false),
-            Input::Event(Event::Gone) => {
+            // Its web process ended, but the backend still holds its window and view: closed too.
+            Input::Event(Event::Closed(id)) => self.finish(id, Some(hd_core::language::text("youtube.playerNoStart")), true),
+            Input::Event(Event::Gone(start)) => {
+                if start != self.started {
+                    return;
+                }
                 self.backend = None;
                 let ids: Vec<u64> = self.pages.keys().copied().collect();
                 for id in ids {
@@ -207,7 +214,8 @@ impl Driver {
 
     fn open(&mut self, url: &str, scripts: Vec<String>, all_frames: bool, page: Page) -> Result<(), String> {
         if self.backend.is_none() {
-            match (self.make)(self.events.clone()) {
+            self.started += 1;
+            match (self.make)(self.events.clone(), self.started) {
                 Ok(b) => self.backend = Some(b),
                 Err(e) => {
                     eprintln!("Pages out of sight: {e}");
@@ -271,11 +279,15 @@ impl Driver {
                         };
                         let track = json.get("track").and_then(|t| t.as_u64()).unwrap_or(0) as usize;
                         let init = json.get("init").and_then(|i| i.as_bool()).unwrap_or(false);
-                        let ok = feed::put_base64(&want.feed, track, init, data).is_ok();
+                        let put = feed::put_base64(&want.feed, track, init, data);
                         let quoted = serde_json::to_string(ack).unwrap_or_else(|_| "\"\"".into());
-                        let _ = self.command(Command::Eval { id, js: format!("__hdmYouTube.ack({quoted}, {ok})") });
-                        // Paused, cancelled or gone: the page stops at the ack and the download needs nothing more.
-                        if !ok {
+                        let _ = self.command(Command::Eval { id, js: format!("__hdmYouTube.ack({quoted}, {})", put.is_ok()) });
+                        // The page stops at a refused piece. Paused, cancelled or gone, the download needs nothing
+                        // more; otherwise (its file couldn't be written) it fails now, saying why.
+                        if let Err(e) = put {
+                            if let Some(reason) = piece_failure(&e) {
+                                let _ = feed::end(&want.feed, Some(reason));
+                            }
                             self.close(id);
                         }
                     }
@@ -338,6 +350,12 @@ impl Driver {
     }
 }
 
+/// Why a fed download fails when its piece was refused: `None` when it was paused, cancelled or gone (or hasn't
+/// started), which needs nothing more.
+fn piece_failure(error: &str) -> Option<String> {
+    (error != feed::STOPPED && error != feed::WAITING).then(|| error.to_string())
+}
+
 fn youtube_scripts() -> Vec<String> {
     vec![youtube::SCRIPT.to_string(), youtube::BRIDGE.to_string()]
 }
@@ -373,7 +391,7 @@ mod tests {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let s = sent.clone();
         let (events, _) = channel();
-        (Driver::new(Box::new(move |_| Ok(Box::new(Fake(s.clone())) as Box<dyn Backend>)), events), sent)
+        (Driver::new(Box::new(move |_, _| Ok(Box::new(Fake(s.clone())) as Box<dyn Backend>)), events), sent)
     }
 
     fn line(url: &str, mime: &str) -> String {
@@ -423,7 +441,7 @@ mod tests {
         assert_eq!(rx.try_recv().unwrap(), None);
         let (tx, rx) = channel();
         d.handle(Input::Describe("https://www.youtube.com/watch?v=aqz-KE-bpKQ".into(), tx));
-        d.handle(Input::Event(Event::Gone));
+        d.handle(Input::Event(Event::Gone(1)));
         assert_eq!(rx.try_recv().unwrap(), None);
         let (tx, rx) = channel();
         d.handle(Input::Describe("https://example.com/not-youtube".into(), tx));
@@ -433,7 +451,7 @@ mod tests {
     #[test]
     fn without_a_web_engine_every_question_still_gets_its_answer() {
         let (events, _) = channel();
-        let mut d = Driver::new(Box::new(|_| Err("no engine".into())), events);
+        let mut d = Driver::new(Box::new(|_, _| Err("no engine".into())), events);
         let (tx, rx) = channel();
         d.handle(Input::Played("https://vimeo.com/1".into(), tx));
         assert_eq!(rx.try_recv().unwrap(), Vec::<String>::new());
@@ -459,5 +477,61 @@ mod tests {
         assert_eq!(sent[sent.len() - 2], Command::Eval { id: 1, js: r#"__hdmYouTube.ack("a\"1", false)"#.into() });
         assert_eq!(sent.last(), Some(&Command::Close { id: 1 }));
         assert_eq!(d.open_pages(), 0);
+    }
+
+    #[test]
+    fn a_refused_piece_fails_its_download_only_when_something_went_wrong() {
+        assert_eq!(piece_failure(feed::STOPPED), None);
+        assert_eq!(piece_failure(feed::WAITING), None);
+        assert_eq!(piece_failure("No room left on the disk").as_deref(), Some("No room left on the disk"));
+    }
+
+    #[test]
+    fn a_page_whose_web_process_ended_is_closed_in_the_backend_too() {
+        let (mut d, sent) = driver();
+        let (tx, rx) = channel();
+        d.handle(Input::Describe("https://www.youtube.com/watch?v=aqz-KE-bpKQ".into(), tx));
+        d.handle(Input::Event(Event::Closed(1)));
+        assert_eq!(rx.try_recv().unwrap(), None);
+        assert_eq!(sent.lock().unwrap().last(), Some(&Command::Close { id: 1 }));
+        assert_eq!(d.open_pages(), 0);
+    }
+
+    #[test]
+    fn a_late_gone_from_a_replaced_backend_ends_nothing() {
+        let starts = Arc::new(Mutex::new(Vec::new()));
+        let s = starts.clone();
+        let (events, _) = channel();
+        // The first backend refuses its second command (it died); the next one works.
+        let mut d = Driver::new(
+            Box::new(move |_, n| {
+                s.lock().unwrap().push(n);
+                Ok(Box::new(Dying(n == 1, 0)) as Box<dyn Backend>)
+            }),
+            events,
+        );
+        let (tx, _rx1) = channel();
+        d.handle(Input::Describe("https://youtu.be/aqz-KE-bpKQ".into(), tx));
+        let (tx, _rx2) = channel();
+        d.handle(Input::Describe("https://youtu.be/aqz-KE-bpKQ".into(), tx));
+        let (tx, rx3) = channel();
+        d.handle(Input::Describe("https://youtu.be/aqz-KE-bpKQ".into(), tx));
+        assert_eq!(*starts.lock().unwrap(), vec![1, 2]);
+        let open = d.open_pages();
+        d.handle(Input::Event(Event::Gone(1)));
+        assert_eq!(d.open_pages(), open);
+        assert!(rx3.try_recv().is_err());
+        d.handle(Input::Event(Event::Gone(2)));
+        assert_eq!(d.open_pages(), 0);
+        assert_eq!(rx3.try_recv().unwrap(), None);
+    }
+
+    /// A backend that, when `dies`, refuses everything after its first command.
+    struct Dying(bool, usize);
+    impl Backend for Dying {
+        fn send(&mut self, _: Command) -> Result<(), String> {
+            self.1 += 1;
+            if self.0 && self.1 > 1 { Err("gone".into()) } else { Ok(()) }
+        }
     }
 }
