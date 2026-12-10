@@ -555,6 +555,12 @@ test("the page's button asks to play it first when several streams and no length
   await b.get("setItems")(1, [short]);
   await b.ask({ type: "page-button", player }, { tab: PAGE });
   assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], short.url);
+  // A live player (endless, so 0 s too) beside a finished stream listed first: the live stream, never "play it first".
+  const onAir = { url: "https://cdn.example.com/live/index.m3u8", kind: "stream", live: true, hidden: false, seen: 3 };
+  await b.get("setItems")(1, [short, onAir]);
+  const answer2 = await b.ask({ type: "page-button", player: { ...player, live: true } }, { tab: PAGE });
+  assert.equal(answer2.ok, true);
+  assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], onAir.url);
 });
 
 // Download as: MP4, or the sound alone as MP3 (Herbert, 2026-12-06: "Simplify the extension download as MP4 and MP3

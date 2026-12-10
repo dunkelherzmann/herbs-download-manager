@@ -540,7 +540,7 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   that picture or video until the page loads again. A file with its own address is handed over as it is (a picture or another file keeps its own name; a
   video or audio follows its site's naming rule, which applies to videos, audio files and streams only). A video played
   through a `blob:` address is matched against what the tab fetched, as §15 says (never a live stream when the video has a
-  length), or taken from the page's own copy;
+  length; a live player takes the live stream), or taken from the page's own copy;
   with nothing to match the button
   turns red with "Nothing to download yet: play it first.", and a video that hasn't loaded its length on a page of
   several streams, which nothing tells apart, with "This page has several videos: play this one first, so its length

@@ -714,7 +714,7 @@ const STREAMED = ["stream", "dash", "page-dash", "youtube"];
 // `itemForPlayer`'s answer for a player with no length yet on a page of several streams: nothing tells which it plays.
 const UNSURE = Object.freeze({ unsure: true });
 
-// The listed item an element of the page plays (`player`: {src, kind, seconds, width, height}), or null; UNSURE when
+// The listed item an element of the page plays (`player`: {src, kind, seconds, live, width, height}), or null; UNSURE when
 // several streams could be it and the player hasn't loaded its length.
 async function itemForPlayer(tab, player, frame = null) {
   const src = player.src || "";
@@ -765,7 +765,10 @@ async function itemForPlayer(tab, player, frame = null) {
   // first one listed whichever was pressed, 2026-12-04), else the stream the list shows first. Never a live one for a
   // video with a length: a feed's live preview isn't the video pressed (TikTok's For You). A player with no length yet
   // on a page of several streams is asked to play first: the first listed was the guide's background clip (2026-12-07).
-  if (!player.seconds && streams.length > 1) return UNSURE;
+  // A live player (endless, so 0 s too) takes the live stream listed first.
+  const live = player.live ? streams.find((i) => i.live) : null;
+  if (live) return live;
+  if (!player.seconds && !player.live && streams.length > 1) return UNSURE;
   const timed = player.seconds ? streams.filter((i) => i.seconds > 0 && near(i) < 1.5).sort((a, b) => near(a) - near(b)) : [];
   return timed[0] || streams.find((i) => (i.kind !== "page-dash" || !player.seconds) && !(i.live && player.seconds)) || null;
 }
