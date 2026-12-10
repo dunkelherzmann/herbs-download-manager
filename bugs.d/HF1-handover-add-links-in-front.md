@@ -1,0 +1,4 @@
+- [ ] **Links handed over by a second launch open Add Links behind the main window** (*found in testing* 2026-12-10, W1-windows, a test copy of main at c6322f71; this entry takes over the open one W1 wrote in `bugs.md`). Started from File Explorer with a file of links (`herbs-download-manager.exe links.txt`, as Open With or a double-click does), the running copy opens "Add 1 Link", but the main window it shows for the handover takes the focus and stays in front, so Add Links sits hidden behind it until clicked in the taskbar. Pasting (Ctrl+V) opens Add Links in front. Cause: the main window's focus was asked for in the same frame Add Links was made, and reached the system last. Fix: the main window is brought back first, and the window that took the links asks for the focus in the next frame (`show_behind_links`, `app/src/main_window.rs`); Monitor the clipboard's copies go the same way. Tests: `app/tests/handover.rs`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
