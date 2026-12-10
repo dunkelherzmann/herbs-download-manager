@@ -1,6 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager
 
 import android.content.Intent
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -202,15 +203,36 @@ class ScreensTest : Base() {
         rule.onNodeWithTag("button-row").assertIsDisplayed()
     }
 
-    /** Downloads' bottom row has four slots: Browser (the globe), + New download, the tab button and ☰ (home-tooltips.png). */
-    @Test fun downloadsRowHasBrowserNewDownloadTabsAndMenu() {
-        rule.onNodeWithTag("browser-button").assertIsDisplayed()
+    /**
+     * Downloads' bottom row has five equal slots, in order: + New download, Start or Stop queue, Browser (the globe), the
+     * tab button and ☰ (Herbert, 2026-12-10; downloads-bar.png); the queue's slot shows a play or a stop by its state.
+     */
+    @Test fun downloadsRowHasNewDownloadQueueBrowserTabsAndMenu() {
+        val row = rule.onNodeWithTag("button-row").fetchSemanticsNode().boundsInRoot
+        val slots = listOf(
+            rule.onNodeWithContentDescription("New download"),
+            rule.onNodeWithTag("queue-button"),
+            rule.onNodeWithTag("browser-button"),
+            rule.onNodeWithTag("tabs-button"),
+            rule.onNodeWithContentDescription("Main menu"),
+        ).map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        // Left to right, each a fifth of the row and as tall as it: one size, aligned.
+        for ((i, b) in slots.withIndex()) {
+            assertEquals("slot $i's width", row.width / 5, b.width, 2f)
+            assertEquals("slot $i's top", row.top, b.top, 1f)
+            assertEquals("slot $i's height", row.height, b.height, 1f)
+            if (i > 0) assertTrue("slot $i after slot ${i - 1}", b.left >= slots[i - 1].right - 1f)
+        }
         rule.onNodeWithContentDescription("Browser").assertIsDisplayed()
-        rule.onNodeWithContentDescription("New download").assertIsDisplayed()
-        rule.onNodeWithTag("tabs-button").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Main menu").assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").assertDoesNotExist()
         rule.onNodeWithContentDescription("Tabs, 0 open").assertExists()
+        // The queue's slot: Start queue while stopped, Stop queue while it runs, and a tap switches it.
+        assertFalse(model.queueRunning.value)
+        rule.onNodeWithTag("queue-button").assertContentDescriptionEquals("Start queue").performClick()
+        waitUntil { model.queueRunning.value }
+        rule.onNodeWithTag("queue-button").assertContentDescriptionEquals("Stop queue").performClick()
+        waitUntil { !model.queueRunning.value }
+        rule.onNodeWithTag("queue-button").assertContentDescriptionEquals("Start queue")
     }
 
     /** A tabs.json from an older build, with Settings, Trash, History, Favorites and a download's tabs: only pages come back. */

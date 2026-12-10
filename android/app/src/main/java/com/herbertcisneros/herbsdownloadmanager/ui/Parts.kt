@@ -20,8 +20,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.herbertcisneros.herbsdownloadmanager.Note
@@ -305,23 +303,6 @@ fun Modifier.scrollBar(state: androidx.compose.foundation.ScrollState): Modifier
 fun RowScope.NoteText(note: Note, onAction: () -> Unit) {
     Text(note.text, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
     if (note.action != null) TextButton(onClick = onAction) { Text(note.action) }
-}
-
-/**
- * Start Queue's glyph (spec §3): three lines with a small play before the first, on Material's 24 grid. Material's
- * PlaylistPlay puts the play after the lines.
- */
-val StartQueueIcon: ImageVector by lazy {
-    ImageVector.Builder("StartQueue", 24.dp, 24.dp, 24f, 24f).apply {
-        path(fill = SolidColor(Color.Black)) {
-            // The play, before the first line.
-            moveTo(3f, 4f); lineTo(8f, 7f); lineTo(3f, 10f); close()
-            // The first line, after the play; then two full lines.
-            moveTo(10f, 6f); lineTo(21f, 6f); lineTo(21f, 8f); lineTo(10f, 8f); close()
-            moveTo(3f, 12f); lineTo(21f, 12f); lineTo(21f, 14f); lineTo(3f, 14f); close()
-            moveTo(3f, 18f); lineTo(21f, 18f); lineTo(21f, 20f); lineTo(3f, 20f); close()
-        }
-    }.build()
 }
 
 /** A command in a tab's own row over the bars [104]: a 20 dp icon over its 11.5 sp word, which is its label. The word is
