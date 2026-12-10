@@ -433,7 +433,8 @@ system's DNS. It is on Settings ▸ Connections on the desktop and Settings ▸ 
   and the proxy's own name. Addresses typed as numbers need no lookup.
 - Through a proxy (Part II §9.2, Part III §9.2) the proxy looks up the name, so secure DNS applies only to direct connections.
   The row's hover text says so.
-- Answers are kept for their time to live, held between 10 seconds and 5 minutes, and forgotten when S24 changes.
+- Answers are kept for their time to live, held between 10 seconds and 5 minutes, and forgotten when S24 changes;
+  an answer where one family's question failed is used but not kept.
   The provider is asked over HTTP/2 (Quad9 refuses HTTP/1.1); downloads themselves stay on HTTP/1.1.
 - Kept in `settings.json` under `dns`: `off`, `cloudflare`, `google`, `quad9`, or the custom address.
 
