@@ -1157,3 +1157,13 @@ fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
         picture(&mut h, &format!("main_window/torrent_rows_menu_{}_{suffix}", common::SYSTEM), &mut results);
     }
 }
+
+/// The first width fits a narrow screen with a 40 margin, and is the mockup's on a wide one.
+#[test]
+fn the_first_width_keeps_a_margin_on_a_narrow_screen() {
+    assert_eq!(hdm_app::first_width(1280.0), 1240.0);
+    assert_eq!(hdm_app::first_width(1311.0), 1271.0);
+    assert_eq!(hdm_app::first_width(1312.0), hdm_app::FIRST_SIZE[0]);
+    assert_eq!(hdm_app::first_width(2560.0), hdm_app::FIRST_SIZE[0]);
+    assert_eq!(hdm_app::first_width(700.0), 760.0, "never under the window's least width");
+}

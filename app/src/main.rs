@@ -17,6 +17,8 @@ const LAYOUT_KEY: &str = "main-window";
 struct App {
     window: MainWindow,
     manager: Manager,
+    /// Frames left to learn the screen's width at the first start, to fit the first size to it (`first_width`).
+    fit_first: u32,
 }
 
 /// The app outlives its window where a window closes for real (Wayland, `Desktop::closes_for_real`): each window
@@ -32,7 +34,19 @@ impl Shared {
 
 impl eframe::App for Shared {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.with(|app| app.window.logic(ctx));
+        self.with(|app| {
+            if app.fit_first > 0 {
+                app.fit_first -= 1;
+                if let Some(screen) = ctx.input(|i| i.viewport().monitor_size) {
+                    app.fit_first = 0;
+                    let width = hdm_app::first_width(screen.x);
+                    if width < hdm_app::FIRST_SIZE[0] {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(width, hdm_app::FIRST_SIZE[1])));
+                    }
+                }
+            }
+            app.window.logic(ctx)
+        });
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -188,6 +202,8 @@ fn main() -> eframe::Result {
     let shared = Shared::default();
     loop {
         let app = shared.clone();
+        // A first start (no window size kept yet) fits its width to a narrow screen once the screen is known.
+        let fit_first = if data_dir.join("window.ron").exists() { 0 } else { 30 };
         let (manager, data_dir) = (manager.clone(), data_dir.clone());
         let shown = eframe::run_native(
             APP_NAME,
@@ -241,7 +257,7 @@ fn main() -> eframe::Result {
                         objc2_app_kit::NSApplication::sharedApplication(mtm).deactivate();
                     }
                 }
-                *app.0.borrow_mut() = Some(App { window, manager });
+                *app.0.borrow_mut() = Some(App { window, manager, fit_first });
                 Ok(Box::new(app))
             }),
         );
