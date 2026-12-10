@@ -154,7 +154,33 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.run_steps(4);
     });
     both("connections_dns_custom_failed", &mut results, Page::Connections, true, |h| {
-        custom_dns(h, "https://dns.example.com/dns-query");
+        // A long address, as a provider's with a profile id is: the field slides it, and the message stays under it.
+        custom_dns(h, "https://dns.example.com/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c");
+    });
+    // A provider's hover, beside the open menu.
+    both("hover_dns_menu_cloudflare", &mut results, Page::Connections, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_CLOUDFLARE).hover();
+        h.run_steps(4);
+    });
+    // Custom…'s field and its hover, then its check under way.
+    both("hover_dns_address", &mut results, Page::Connections, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_CUSTOM).click();
+        h.run_steps(2);
+        h.get_by_label(t::DNS_ADDRESS).hover();
+        h.run_steps(4);
+    });
+    both("connections_dns_checking", &mut results, Page::Connections, true, |h| {
+        let w = &mut h.state_mut().window;
+        w.dns_custom = true;
+        w.dns_busy = true;
+        w.dns_text = "https://dns.example.com/dns-query".into();
+        // The spinner's arc grows with the clock's sine: start it where the arc is long, not a dot.
+        h.input_mut().time = Some(1.0);
+        h.run_steps(2);
     });
     both("browser", &mut results, Page::Browser, true, |h| {
         let w = &mut h.state_mut().window;

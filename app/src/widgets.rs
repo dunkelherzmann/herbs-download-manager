@@ -350,3 +350,28 @@ pub fn title_lines(ui: &Ui, left: f32, widths: &[f32], band: egui::Rect, from: u
     }
 }
 
+
+/// A menu item's hover text beside the menu (to its right, or its left where there's no room), so it never covers the
+/// menu's other choices; also the item's accessible description, as `on_hover_text` makes it.
+pub fn hover_beside(response: Response, text: &str) -> Response {
+    if response.ctx.has_accesskit_node(response.id) {
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            if node.description().is_none() {
+                node.set_description(text);
+            }
+        });
+    }
+    // As wide as the room on the right allows (past the menu's frame, the gap and the tooltip's own margins), down to
+    // the narrowest that still reads well; with less room it goes on the left.
+    let screen = response.ctx.content_rect();
+    let wide = response.ctx.global_style().spacing.tooltip_width;
+    let room = (screen.right() - response.rect.right() - 32.0).max(response.rect.left() - screen.left() - 32.0);
+    let width = room.clamp(180.0, wide);
+    let mut tip = egui::Tooltip::for_enabled(&response).width(width);
+    tip.popup = tip.popup.align(egui::RectAlign::RIGHT_START).align_alternatives(&[egui::RectAlign::LEFT_START]).gap(12.0);
+    tip.show(|ui| {
+        ui.set_max_width(width);
+        ui.add(egui::Label::new(text));
+    });
+    response
+}

@@ -15,6 +15,8 @@ import java.io.File
 
 /** Secure DNS in Settings ▸ Network (S24, Part I §9.3) and the phone's proxy (Part III §9.2). */
 class SecureDnsTest : Base() {
+    private val LONG = "http://127.0.0.1:1/dns-query/0f3a9c1e7b5d42a8b6c0e19f7d3a5b2c"
+
     /** With `shots` (light or dark) and `shotsDir`, as shots.sh passes them, the dialogs are pictured for the design check. */
     private val shotsMode = InstrumentationRegistry.getArguments().getString("shots")
     private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
@@ -58,7 +60,8 @@ class SecureDnsTest : Base() {
         rule.onNodeWithText("Secure DNS").performClick()
         rule.onNodeWithText("Custom…").performClick()
         waitFor("Custom secure DNS")
-        rule.onNode(hasSetTextAction()).performTextInput("http://127.0.0.1:1/dns-query")
+        // A long address, as a provider's with a profile id is: it wraps in the field, the message under it.
+        rule.onNode(hasSetTextAction()).performTextInput(LONG)
         rule.onNodeWithText("OK").performClick()
         waitFor("Couldn't reach 127.0.0.1: it stays Off")
         picture("secure-dns-custom-failed")
@@ -69,6 +72,12 @@ class SecureDnsTest : Base() {
                 rule.onNodeWithText("Secure DNS").performScrollTo().performClick()
                 waitFor("Private DNS")
                 picture("secure-dns-large")
+                rule.onNodeWithText("Custom…").performClick()
+                waitFor("Custom secure DNS")
+                rule.onNode(hasSetTextAction()).performTextInput(LONG)
+                rule.onNodeWithText("OK").performClick()
+                waitFor("Couldn't reach 127.0.0.1: it stays Off")
+                picture("secure-dns-custom-failed-large")
                 rule.onNodeWithText("Cancel").performClick()
             }
         }

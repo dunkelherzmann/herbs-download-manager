@@ -16,6 +16,8 @@ use crate::{theme, widgets};
 /// The width the mockups draw, and the tallest page's height (Queue), so the window opened at any page fits it.
 pub const SIZE: egui::Vec2 = vec2(680.0, 560.0);
 const LABEL: f32 = 170.0;
+/// Secure DNS's address field: as wide as the rows' controls reach (to Server limits' Forget), for a long address.
+const DNS_FIELD: f32 = 312.0;
 /// The window's least height, under every page's own.
 pub const MIN_HEIGHT: f32 = 120.0;
 const SUMMARY_COLUMN: f32 = 220.0;
@@ -198,10 +200,10 @@ pub struct SettingsWindow {
     /// The page's content height in the last frame, for the window's height.
     content: f32,
     /// Secure DNS (S24): Custom… chosen, the address typed, its check's answer from its thread, and why it failed.
-    dns_custom: bool,
-    dns_text: String,
+    pub dns_custom: bool,
+    pub dns_text: String,
     dns_answer: Arc<Mutex<Option<Result<SecureDns, String>>>>,
-    dns_busy: bool,
+    pub dns_busy: bool,
     dns_error: Option<String>,
 }
 
@@ -498,7 +500,7 @@ impl SettingsWindow {
                 .width(190.0)
                 .show_ui(ui, |ui| {
                     for (i, (name, hover)) in choices.iter().enumerate() {
-                        ui.selectable_value(&mut index, i, *name).on_hover_text(*hover);
+                        widgets::hover_beside(ui.selectable_value(&mut index, i, *name), hover);
                     }
                 })
                 .response
@@ -524,10 +526,12 @@ impl SettingsWindow {
         }
         let bad = self.dns_error.is_some();
         let mut submit = false;
+        let mut field_left = 0.0;
         row(ui, "", |ui| {
             let p = theme::of(ui);
-            let edit = egui::TextEdit::singleline(&mut self.dns_text).hint_text(t::DNS_ADDRESS_HINT).desired_width(300.0);
+            let edit = egui::TextEdit::singleline(&mut self.dns_text).hint_text(t::DNS_ADDRESS_HINT).desired_width(DNS_FIELD);
             let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::field(ui, edit, t::DNS_ADDRESS).on_hover_text(t::DNS_ADDRESS_HOVER)).inner;
+            field_left = field.rect.left();
             if bad {
                 ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
             }
@@ -544,7 +548,8 @@ impl SettingsWindow {
             // Right under the field, as a field's own message.
             ui.add_space(-ui.spacing().item_spacing.y - 2.0);
             ui.horizontal(|ui| {
-                ui.add_space(ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("settings label column"))).unwrap_or(LABEL) + ui.spacing().item_spacing.x + 6.0);
+                // Its first letter under the field's frame.
+                ui.add_space((field_left - ui.cursor().left()).max(0.0));
                 ui.label(RichText::new(why).size(11.0).color(theme::of(ui).danger));
             });
         }

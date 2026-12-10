@@ -276,9 +276,10 @@ private fun CustomDns(start: String, onDone: () -> Unit, keep: (String) -> Unit)
                 address, { address = it; error = null }, label = { Text(t("settings.dnsAddress")) },
                 isError = error != null, supportingText = error?.let { e -> { Text(e) } }, enabled = !checking,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
             )
         },
-        dismissButton = { TextButton(onClick = onDone) { Text(t("common.cancel")) } },
+        dismissButton = { TextButton(colors = mainTextButton(), onClick = onDone) { Text(t("common.cancel")) } },
         confirmButton = {
             Button(enabled = !checking && address.isNotBlank(), onClick = {
                 checking = true
