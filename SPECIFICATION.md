@@ -1673,8 +1673,8 @@ The Android version's screens, words and behaviour are specified in `design/andr
 
 - **The in-app browser** (Browser, layout.md [41–45]): GeckoView with uBlock Origin and this extension (§13) running
   unchanged inside it; a page's downloads open New Download with the page's cookies, address and User-Agent.
-- **Two homes, and screens pushed over them** (layout.md [97–107], `design/android/phone/`): only Downloads (always
-  first, never closed) and web pages are tabs. Settings, Trash, History, Favorites, Language, Site
+- **Two homes, and screens pushed over them** (layout.md [97–107], `design/android/phone/`): only web pages are tabs;
+  Downloads (always there, never closed) is the home, a page's middle slot, with no row in Tabs. Settings, Trash, History, Favorites, Language, Site
   permissions, Add links and a download's screen open over the screen in sight, as Chrome and Firefox on phones open
   theirs: a 52 dp top app bar with ← ("Navigate up", its tooltip naming the screen under it) and the title, and no
   bottom row; ← or Android's Back (predictive back) returns to the screen under it, and one already open comes back to
