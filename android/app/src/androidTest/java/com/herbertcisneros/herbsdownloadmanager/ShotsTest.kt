@@ -1821,6 +1821,7 @@ class ShotsTest : Base() {
         rule.onNode(hasText("Files") and hasClickAction()).performClick()
         waitFor("Skipped")
         shot("torrent-files-tree")
+        fontScale(1.3f) { waitFor("Skipped"); shot("torrent-files-tree-large") }
         rule.runOnUiThread { ui().back() }
         rule.waitForIdle()
         model.core.remove(listOf(waiting), true)
@@ -1841,7 +1842,10 @@ class ShotsTest : Base() {
             onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id)) }
             // The test clock stands still: move it on so the screen shows the torrent as it is now.
             fun now() { model.refresh(); rule.mainClock.advanceTimeBy(3000); rule.waitForIdle() }
+            // The screen opens on the tab used last (Files, above): Info is chosen first.
+            rule.onNode(hasText("Info") and hasClickAction()).performClick()
             now()
+            waitFor(d.hash)
             shot("torrent-info")
             fontScale(1.3f) { now(); shot("torrent-info-large") }
             for ((tab, picture) in listOf("Files" to "torrent-files", "Peers" to "torrent-peers", "Trackers" to "torrent-trackers", "Options" to "torrent-options")) {
@@ -1850,6 +1854,24 @@ class ShotsTest : Base() {
                 shot(picture)
                 fontScale(1.3f) { now(); shot("$picture-large") }
             }
+            // Paused, its Peers tab says none are connected.
+            model.core.pause(listOf(id))
+            rule.onNode(hasText("Peers") and hasClickAction()).performClick()
+            runCatching { waitUntil(30) { model.core.torrent(id)?.peers?.isEmpty() == true } }
+                .onFailure { throw AssertionError("Paused, the core still lists peers: ${model.core.torrent(id)?.peers?.size}", it) }
+            now()
+            waitFor("No peers connected.")
+            shot("torrent-peers-none")
+            // Finished at full speed, it shares: the header says Sharing and Info offers Stop sharing.
+            model.core.setSpeedLimit(id, null)
+            model.core.resume(listOf(id))
+            runCatching { waitUntil(180) { model.core.torrent(id)?.sharing == true } }
+                .onFailure { throw AssertionError("Debian's netinst didn't finish and share: ${model.rows.value.firstOrNull { it.id == id }}", it) }
+            rule.onNode(hasText("Info") and hasClickAction()).performClick()
+            now()
+            waitFor("Sharing")
+            shot("torrent-sharing")
+            fontScale(1.3f) { now(); shot("torrent-sharing-large") }
         } finally {
             model.core.remove(listOf(id), true)
         }

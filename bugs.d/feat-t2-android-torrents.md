@@ -3,3 +3,10 @@
   - [x] Linux
   - [x] Windows
   - [x] Android
+- [ ] **Android torrents: zero and small figures read "0 bytes/s" where torrent apps write "0 B/s"** (*found in review* 2026-12-10, #369's Designer round 3; low). The Peers tab repeats "↑ 0 bytes/s" on every row and Files shows "0 bytes / 500 KB"; the core's size wording spells out bytes everywhere, so a change there touches every platform.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android torrents: the screen's bar is plain progress, not the mockup's piece map** (*found in review* 2026-12-10, #369's Designer round 3; low). design/android/mdm-features torrent-files and torrent-options draw the pieces that are in, like the list's parts bar; the core would have to give the torrent's piece map.
+  - [ ] Android

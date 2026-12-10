@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -258,9 +259,9 @@ fun TorrentSheet(ui: Ui, request: NewRequest, link: String, onLink: (String) -> 
                         CircularProgressIndicator(Modifier.size(32.dp))
                         Spacer(Modifier.height(16.dp))
                         if (link.trim().startsWith("magnet:", ignoreCase = true)) {
-                            Text(t("torrentUi.gettingDetails"), style = MaterialTheme.typography.bodyLarge)
+                            Text(t("torrentUi.gettingDetails"), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                             Secondary(t("torrentUi.upToAMinute"))
-                        } else Text(t("torrentUi.reading"), style = MaterialTheme.typography.bodyLarge)
+                        } else Text(t("torrentUi.reading"), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                     } else Text(p, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("torrentProblem"))
                 }
             } else {
@@ -367,7 +368,9 @@ private fun PeersTab(torrent: TorrentInfo, running: Boolean) {
         for (p in torrent.peers) {
             Column(Modifier.padding(vertical = 6.dp)) {
                 Text(p.address, style = MaterialTheme.typography.bodyMedium)
-                Secondary(listOfNotNull(p.client, "↓ ${bytesText(p.down)}/s", "↑ ${bytesText(p.up)}/s").joinToString(" · "))
+                // Its speeds first: a long client name is cut on a line of its own, never them.
+                Secondary("↓ ${bytesText(p.down)}/s · ↑ ${bytesText(p.up)}/s")
+                p.client?.takeIf { it.isNotEmpty() }?.let { Secondary(it) }
             }
             HorizontalDivider()
         }

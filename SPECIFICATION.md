@@ -1679,12 +1679,12 @@ A download's screen opens over the list with ← (§16), with §6's Info, Connec
 Pause or Resume, Restart, Share, Remove, Trash and Delete over the button row; Copy link is the button beside the
 link on Info.
 
-A torrent's screen (torrent-files, torrent-options) has the same bar, figures and button row, the torrent's speeds and
-peers under the figures ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"), and the tabs Info · Files · Peers ·
+A torrent's screen (torrent-files, torrent-options) has the same bar, figures (without a speed) and button row, the
+torrent's speeds and peers under them ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"), and the tabs Info · Files · Peers ·
 Trackers · Options. Info: the link (copy), folder, "12 of 14 files · 3.8 GB", the info hash (copy), pieces "1,204 of
-3,120", Shared "1.2 GB · ratio 0.31", and **Stop sharing** while it shares. Files: the tree, each file and folder with
+3,120", Shared "1.2 GB · ratio 0.31", and **Stop sharing** while it shares; the header then says Sharing. Files: the tree, each file and folder with
 its bar and "1.8 GB · 60%", unticked ones "Skipped"; ticking or unticking applies at once, and unticking the last one
-says to use Remove instead. Peers: address, client, ↓ and ↑, and "Peers that take only encrypted connections are left
+says to use Remove instead. Peers: address, then ↓ and ↑, then the client (cut short when long), and "Peers that take only encrypted connections are left
 out". Trackers: their addresses. Options: the speed limit only, and "No checksum to set: every piece is checked
 against the torrent's hash as it arrives."
 

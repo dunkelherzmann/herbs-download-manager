@@ -131,7 +131,9 @@ fun DetailScreen(ui: Ui, id: ULong) {
                     }
                     Column {
                         Text(row.sizeText, style = MaterialTheme.typography.titleMedium)
-                        if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
+                        // A torrent's speeds are on its own line below, so its figures don't say a second one.
+                        val speed = row.speedText.takeIf { torrent == null }
+                        if (row.status.isRunning) Secondary(listOfNotNull(speed, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
                         torrent?.line?.takeIf { it.isNotEmpty() }?.let { PartsText(it, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
