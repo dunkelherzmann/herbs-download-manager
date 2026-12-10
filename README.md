@@ -163,13 +163,13 @@ claude mcp add herbs-download-manager -- \
 
 ## On Android
 
-<table align="right"><tr><td><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with filter chips, file thumbnails and Search downloads above a bottom row with Browse and a round + button" width="220"></td></tr></table>
+<table align="right"><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="design/android/list-thumbnails-dark.png"><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with Search at the top, All, Downloading, Paused and Finished chips, thumbnails of a song, a video and a picture, and a bottom row with New download, Start queue, Browser, Tabs and the main menu" width="220"></picture></td></tr></table>
 
 The Android app shares the desktop app's Rust core: the same engine, mirrors, queue, streams and browser extension.
 Its screens follow the best phone download managers and browsers, not the desktop window.
 
-- **Downloads** is the home screen: filter chips with their counts, one row per download with its thumbnail and a
-  slim bar of segments, and Search downloads at the foot.
+- **Downloads** is the home screen: Search at the top, filter chips with their counts, and one row per download with
+  its thumbnail and, until it finishes, a slim bar of segments.
 - **A browser of its own** (Mozilla's GeckoView, with uBlock Origin), with tabs, incognito tabs, History, Favorites,
   Reader View, Translate and Find in Page. The extension runs inside it, and **Found on this page** lists each
   page's files and streams.

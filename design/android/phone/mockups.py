@@ -1756,8 +1756,9 @@ def about(c):
              (f"core {VERSION}", 12, "faint", False), None,
              ("A download manager · Many connections ·", 13, "text", False), ("Mirrors · Streams", 13, "text", False),
              None, ("By dunkelherzmann", 13, "dim", False), None,
-             ("The app's home (the desktop version):", 12, "dim", False),
-             ("github.com/dunkelherzmann/herbs-download-manager", 11.5, "acc", False), None,
+             ("The app's home:", 12, "dim", False),
+             # The app breaks the link after its slash, as the phone draws it (ShotsTest en-about).
+             ("github.com/dunkelherzmann/", 11.5, "acc", False), ("herbs-download-manager", 11.5, "acc", False), None,
              # The "as is" notice's short form (enhancements.md), then Licence: the full notice and LICENSE.
              ("Provided as is, without warranty. You're responsible", 11.5, "dim", False),
              ("for what you download and for using it lawfully;", 11.5, "dim", False),
@@ -1974,7 +1975,7 @@ def icon_sheet(c):
 
 HISTORY = [("Today", [("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 09:32"),
                       ("U", "Download Ubuntu Desktop", "ubuntu.com · 09:30"),
-                      ("G", "ubuntu 24.04 iso", "Google search · 08:12")]),
+                      ("G", "ubuntu 24.04 iso", "google.com · 08:12")]),
            ("Yesterday", [("A", "Big Buck Bunny", "archive.org · 21:05"),
                           ("B", "Blender 4.3", "blender.org · 20:48")]),
            ("Monday, November 30", [("M", "Release notes podcast", "media.example.org · 09:12"),
@@ -2323,7 +2324,7 @@ def browser_tooltips(c):
 
 ALL_TABS = [("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 5 found", True),     # only web pages are tabs now
             ("A", "Big Buck Bunny", "archive.org · 2 found", True),
-            ("G", "ubuntu 24.04 iso", "Google search", True)]
+            ("G", "ubuntu 24.04 iso", "www.google.com", True)]
 
 
 INC_TABS = [("V", "Video page", "videos.example.net · 1 found", True),
