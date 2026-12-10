@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoveToInbox
@@ -46,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,9 +169,9 @@ fun TitleRow(
 }
 
 /**
- * The button row of the two homes, 48 dp, icons only, each slot with its tooltip, the tab button and ☰ last on both:
- * Downloads has four slots (Browser · + New download · the tab button · ☰), a page five (‹ · › · Downloads · the tab
- * button · ☰). Tabs shows the page row.
+ * The button row of the two homes, 48 dp, five equal slots of 24 dp icons, each with its tooltip, the tab button and ☰
+ * last on both: Downloads (+ New download · Start or Stop queue · Browser · the tab button · ☰), a page (‹ · › ·
+ * Downloads · the tab button · ☰). Tabs shows the page row.
  */
 @Composable
 fun ButtonRow(
@@ -182,8 +185,13 @@ fun ButtonRow(
     val downloads = ui.current.id == 0L && !ui.showTabs
     Row(Modifier.fillMaxWidth().height(48.dp).testTag("button-row"), verticalAlignment = Alignment.CenterVertically) {
         if (downloads) {
+            // Five plain slots like a page's (Herbert, 2026-12-10: "the same size as the ones from the browser tab"):
+            // + · Start/Stop queue, a play or a stop by what a tap does · the globe in the middle, where a page has Downloads.
+            Slot(Icons.Outlined.Add, t("bars.newDownload"), t("bars.newDownloadTip")) { ui.newDownload = NewRequest() }
+            val running by ui.model.queueRunning.collectAsState()
+            if (running) Slot(Icons.Filled.Stop, t("main.stopQueue"), t("main.stopQueueTip"), tag = "queue-button") { ui.model.stopQueue() }
+            else Slot(Icons.Filled.PlayArrow, t("main.startQueue"), t("main.startQueueTip"), tag = "queue-button") { ui.model.startQueue() }
             Slot(Icons.Outlined.Public, t("bars.browser"), t("bars.browserTip"), tag = "browser-button") { ui.browse() }
-            Slot(Icons.Outlined.Add, t("bars.newDownload"), t("bars.newDownloadTip"), filled = true) { ui.newDownload = NewRequest() }
         } else {
             Slot(Icons.AutoMirrored.Outlined.ArrowBack, t("common.back"), t("bars.backTip"), if (onBack != null) backEnabled else true, onClick = onBack ?: ui::back)
             Slot(Icons.AutoMirrored.Outlined.ArrowForward, t("bars.forward"), t("bars.forwardTip"), forwardEnabled && onForward != null) { onForward?.invoke() }
@@ -214,7 +222,6 @@ private fun RowScope.Slot(
     label: String,
     tip: String,
     enabled: Boolean = true,
-    filled: Boolean = false,
     pressed: Boolean = false,
     tag: String? = null,
     hold: Pair<String, () -> Unit>? = null,
@@ -240,13 +247,11 @@ private fun RowScope.Slot(
         ) {
             val tint = when {
                 !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
-                filled -> MaterialTheme.colorScheme.onPrimary
                 else -> LocalContentColor.current
             }
             Box(
                 Modifier.let { m ->
                     when {
-                        filled -> m.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)).padding(horizontal = 18.dp, vertical = 6.dp)
                         pressed -> m.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 6.dp)
                         else -> m
                     }

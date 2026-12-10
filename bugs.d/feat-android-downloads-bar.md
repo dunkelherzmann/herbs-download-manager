@@ -1,0 +1,6 @@
+- [ ] **A Spanish picture at font scale 2 draws the core's texts in English.** *Found 2026-12-10 · Android (the Designer, judging B1's pictures).* ShotsTest's `es-downloads-large-light.png`, taken on the test Pixel 10, shows "Queue stopped, 1 waiting", "Waiting" and "Finished · 4.2 MB", while its `.controls.json`, written the same second, holds "Cola detenida · 1 en espera", "En espera" and "Terminada · 4,2 MB". Either the app draws a stale English frame or the capture races the language switch. Board piece AF2. <!-- humanize: ok -->
+  - [ ] Android
+- [ ] **The tab button reads 0 with only Downloads open.** *Found 2026-12-10 · Android (the Designer, judging B1's pictures).* Every Downloads picture shows "0" ("Tabs, 0 open"). `design/android/layout.md` (lines 49 and 143) says it reads 1 with nothing else open, and SPECIFICATION.md Part III says it counts the pages open. The two need to agree, and the app then built to match. Board piece AD1.
+  - [ ] Android
+- [ ] **Pictures taken on the Pixel can catch a real notification.** *Found 2026-12-10 · Android.* Two of B1's dark large-text pictures caught a messaging app's notification, showing a person's name, over the title row. They were deleted and never committed. `android/scripts/shots.sh` should turn Do Not Disturb on for the run and back off after. Board piece AF2.
+  - [ ] Android

@@ -1543,8 +1543,8 @@ how many of the downloads match). The chips scroll to the chosen one as the scre
 ## 3. No toolbar, no Keep on Top
 
 A phone has no toolbar row and no Keep on Top (Herbert's decision: the app doesn't compete with the phone's browser):
-the notification shows the progress outside the app, and Start Queue or Stop Queue sits at the end of Downloads'
-top app bar.
+the notification shows the progress outside the app, and Start Queue or Stop Queue is a slot of Downloads' bottom
+row: a solid play while the queue is stopped, a solid stop while it runs (the desktop's §3 glyphs aren't used).
 
 ## 4. Menus
 
@@ -1680,8 +1680,8 @@ The Android version's screens, words and behaviour are specified in `design/andr
   theirs: a 52 dp top app bar with ← ("Navigate up", its tooltip naming the screen under it) and the title, and no
   bottom row; ← or Android's Back (predictive back) returns to the screen under it, and one already open comes back to
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
-  Downloads has four slots (Browser, the globe: the page last in sight or a new tab · + New download · the tab button ·
-  ☰), a page five (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
+  both have five equal plain slots. Downloads: + New download · Start or Stop Queue · Browser (the globe: the page last
+  in sight or a new tab) · the tab button · ☰; a page (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
   History's Clear History…, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito

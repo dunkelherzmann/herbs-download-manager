@@ -28,8 +28,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -75,7 +73,6 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -174,9 +171,8 @@ fun MainScreen(ui: Ui) {
         titleEnd = {
             if (!selecting) {
                 // Dimmed on an empty Downloads, as on an empty History: nothing to search (phone/README.md, round 5).
+                // (Start / Stop queue is a slot of the bottom row now, Bars.kt.)
                 TipButton(Icons.Outlined.Search, t("main.search"), t("main.searchTip"), enabled = rows.isNotEmpty(), modifier = Modifier.testTag("search-button")) { searchOpen = true; focusSearch = true }
-                Spacer(Modifier.width(4.dp))
-                QueueButton(running, model::startQueue, model::stopQueue)
             }
         },
         // Open, the field is the only one that can have the keyboard: no focus flag of its own (one lagging behind a
@@ -256,28 +252,6 @@ private fun DamagedMessage(ui: Ui) {
         text = { Text(body) },
         confirmButton = { TextButton(onClick = ui.model::damagedSaid) { Text(t("common.ok")) } },
     )
-}
-
-/** Stop Queue (Start Queue while it's stopped) at the title row's right end: a 46 × 32 dp outlined pill. */
-@Composable
-private fun QueueButton(running: Boolean, start: () -> Unit, stop: () -> Unit) {
-    val (icon, label, tip) = if (running) Triple(Icons.Outlined.StopCircle, t("main.stopQueue"), t("main.stopQueueTip"))
-    else Triple(StartQueueIcon, t("main.startQueue"), t("main.startQueueTip"))
-    // Drawn as the pill itself: an IconButton keeps a 48 dp box around anything smaller and frames that instead.
-    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-    androidx.compose.material3.TooltipBox(
-        positionProvider = androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(tip) } },
-        state = androidx.compose.material3.rememberTooltipState(),
-    ) {
-        Box(
-            Modifier.size(46.dp, 32.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = if (running) stop else start)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
-    }
 }
 
 /** The height of a search field and of a button beside one: 40 dp, or what its line of text needs at large sizes. */
