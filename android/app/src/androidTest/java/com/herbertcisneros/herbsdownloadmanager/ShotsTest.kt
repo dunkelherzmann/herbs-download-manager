@@ -1320,7 +1320,8 @@ class ShotsTest : Base() {
         val dark = "<meta name=viewport content='width=device-width'><title>Dark page</title>" +
             "<body style='background:#121212;color:#e3e3e3;font:18px sans-serif;margin:24px'><h1>Dark page</h1>" +
             "<p>needle one, needle two, needle three.</p></body>"
-        rule.runOnUiThread { page.go("data:text/html;charset=utf-8," + android.net.Uri.encode(dark)) }
+        // Straight to the session: the address bar's go() reads "data:" as words to search for.
+        rule.runOnUiThread { page.session.loadUri("data:text/html;charset=utf-8," + android.net.Uri.encode(dark)) }
         waitUntil(30) { page.title == "Dark page" && !page.loading }
         Thread.sleep(1000)
         menu()
