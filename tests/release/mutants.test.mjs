@@ -122,6 +122,7 @@ case $1 in
 esac
 case $1 in
     *"echo %TEMP%"*) echo 'C:\\Users\\t\\AppData\\Local\\Temp'; exit 0 ;;
+    *'echo $HOME'*) echo "$FAKE/$m-home"; exit 0 ;;
     *"worktree remove"*) echo "$m clean" >>"$LOG"; exit 0 ;;
     *"worktree add"*)
         echo "$m setup $(printf '%s' "$1" | sed -n 's/.*--detach [^ ]* \\([0-9a-f]*\\).*/\\1/p')" >>"$LOG"
@@ -197,6 +198,11 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
         return {
             name: path.basename(repo), head: git("rev-parse", "HEAD").stdout.toString().trim(), status: run.status, out: run.stdout + run.stderr, log: read(log), left,
             windowsLeft: (() => { try { return fs.readFileSync(path.join(repo, ".build/mutants/windows-left.log"), "utf8"); } catch { return ""; } })(),
+            kept: (() => {
+                const k = path.join(home, "Library/Logs/hdm-mutants");
+                if (!fs.existsSync(k)) return [];
+                return fs.readdirSync(k).map((name) => ({ name, files: fs.readdirSync(path.join(k, name)).sort(), windowsLeft: fs.existsSync(path.join(k, name, "windows-left.log")) ? fs.readFileSync(path.join(k, name, "windows-left.log"), "utf8") : "" }));
+            })(),
             lanes: fs.existsSync(path.join(home, ".cache/hdm-mutants-lanes")) ? fs.readdirSync(path.join(home, ".cache/hdm-mutants-lanes")).sort() : [],
             againStatus: again?.status, againLeft: then ? snapshots() : undefined,
             memory: read(path.join(repo, ".build/mutants/memory.log")),
@@ -580,6 +586,11 @@ test("a worker whose checkout is gone leaves at once, naming it, and logs what i
     assert.match(r.out, /mutants: windows left the run: its checkout C:\\Users.*\\Temp\\hdm-mutants-[\w-]+ is gone \(chunk \d+\/12 goes back; what was there and git worktree list: .*windows-left\.log\)/);
     assert.match(r.windowsLeft, /mutants: checkout gone: C:\\Users.*\\Temp\\hdm-mutants-[\w-]+/);
     assert.match(r.windowsLeft, /worktree list: main only/);
+    // The left log outlives the worktree: a copy goes under ~/Library/Logs/hdm-mutants/<branch>-<time>/.
+    assert.equal(r.kept.length, 1, JSON.stringify(r.kept));
+    assert.deepEqual(r.kept[0].files, ["run.log", "windows-left.log"]);
+    assert.match(r.kept[0].windowsLeft, /mutants: checkout gone: /);
+    assert.match(r.out, /mutants: the workers' left logs are kept in .*Library\/Logs\/hdm-mutants\//);
 });
 
 test("each worker's chunk first checks its checkout is there, and lists the folders and worktrees when not", () => {
@@ -588,4 +599,14 @@ test("each worker's chunk first checks its checkout is there, and lists the fold
     assert.match(text, /gone="\(if not exist \$base\\\\scripts\\\\mutants-job\.py \(echo mutants: checkout gone: \$base& echo %DATE% %TIME%& dir \/a \/t:c \$base\*& dir \/a \/t:w \$base& cd \/d \$repo& git worktree list& exit 86\)\) & "/);
     assert.match(text, /rtpl="\$\{gone\}cd \/d \$base && /);
     assert.match(text, /rtpl="\$\{gone\}cd \$base && /);
+});
+
+test("Linux's lane works in its home's .cache on disk, not /tmp, and clears its copies after each chunk", () => {
+    // /tmp there is a 12 GB tmpfs with per-user quotas: every chunk's build stopped with "Disk quota exceeded" (2026-12-10).
+    const text = fs.readFileSync(script, "utf8");
+    assert.match(text, /base="\$home\/\.cache\/\$name" sep=\//);
+    assert.doesNotMatch(text, /base="\/tmp\//);
+    assert.match(text, /\$\(disk "\$home\/\.cache"\)/);
+    assert.match(text, /rtpl="\$\{gone\}cd \$base && TMPDIR=\$base\.tmp PATH=\\\$HOME\/\.cargo\/bin:\\\$PATH CARGO_PROFILE_DEV_DEBUG=line-tables-only /);
+    assert.match(text, /c=\\\$\?; rm -rf \$base\.tmp; mkdir -p \$base\.tmp; tar -cf /);
 });
