@@ -444,8 +444,11 @@ private fun ChoiceAsk(p: PagePrompt, q: PromptDelegate.ChoicePrompt) {
 private fun AuthAsk(p: PagePrompt, host: String, q: PromptDelegate.AuthPrompt) {
     var user by remember { mutableStateOf(q.authOptions.username.orEmpty()) }
     var pass by remember { mutableStateOf(q.authOptions.password.orEmpty()) }
+    // Sign in tells the phone's password manager the login was sent (it then offers to save it), Cancel that it wasn't:
+    // Compose's fields leave both to the app.
+    val autofill = androidx.compose.ui.platform.LocalAutofillManager.current
     TopAlertDialog(
-        onDismissRequest = { p.dismiss() },
+        onDismissRequest = { autofill?.cancel(); p.dismiss() },
         title = { Text(t("browse.prompt.signInTo", "host" to host)) },
         text = {
             Column {
@@ -455,9 +458,9 @@ private fun AuthAsk(p: PagePrompt, host: String, q: PromptDelegate.AuthPrompt) {
                 PasswordField(pass, { pass = it }, t("browse.prompt.password"), Modifier.padding(top = 8.dp).testTag("auth-password"))
             }
         },
-        dismissButton = { TextButton(onClick = { p.dismiss() }) { Text(t("common.cancel")) } },
+        dismissButton = { TextButton(onClick = { autofill?.cancel(); p.dismiss() }) { Text(t("common.cancel")) } },
         confirmButton = {
-            Button(onClick = { p.answer(q.confirm(user, pass)) }, enabled = user.isNotEmpty()) { Text(t("browse.prompt.signIn")) }
+            Button(onClick = { autofill?.commit(); p.answer(q.confirm(user, pass)) }, enabled = user.isNotEmpty()) { Text(t("browse.prompt.signIn")) }
         },
     )
 }
