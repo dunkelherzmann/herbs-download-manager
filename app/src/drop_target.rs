@@ -685,6 +685,23 @@ mod tests {
     use crate::drops::Handed;
 
     #[test]
+    fn windows_html_format_gives_the_page_and_the_address_it_came_from() {
+        let raw = "Version:0.9\r\nStartHTML:00000105\r\nEndHTML:00000200\r\nSourceURL:https://example.com/dl/index.html\r\n<html><body><a href=\"files/a.zip\">a</a></body></html>\0";
+        let page = html_format(raw);
+        assert_eq!(page.from.as_deref(), Some("https://example.com/dl/index.html"));
+        assert_eq!(page.html, "<html><body><a href=\"files/a.zip\">a</a></body></html>");
+        assert_eq!(html_format("<p>no header</p>"), CopiedPage { html: "<p>no header</p>".into(), from: None });
+    }
+
+    #[test]
+    fn a_pasted_pages_relative_links_count_against_the_page() {
+        let page = CopiedPage { html: "<a href=\"files/a.zip\">a</a>".into(), from: Some("https://example.com/dl/index.html".into()) };
+        let text = crate::main_window::copied_links(Some("a".into()), Some(page)).unwrap();
+        assert!(hd_core::links::find(&text).contains(&"https://example.com/dl/files/a.zip".to_string()), "{text}");
+        assert_eq!(crate::main_window::copied_links(None, None), None);
+    }
+
+    #[test]
     fn a_drag_is_read_files_first_then_links_then_text_then_html() {
         let files = vec![std::path::PathBuf::from("/tmp/links.txt")];
         assert_eq!(read(files.clone(), &["https://a/x.zip".into()], Some("t".into()), None), Some(Handed::Files(files)));

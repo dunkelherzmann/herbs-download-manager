@@ -92,7 +92,7 @@
 {"role": "Label", "label": "1 of 1", "x": 1012.0, "y": 284.0, "w": 28.8, "h": 16.0},
 {"role": "Label", "label": "Today at 06:00", "x": 1072.0, "y": 284.0, "w": 86.2, "h": 16.0},
 {"role": "Button", "label": "Restart…", "x": 301.0, "y": 294.0, "w": 220.0, "h": 22.0},
-{"role": "Label", "label": "Pause: stop the selected downloads, keeping what's downloaded (⌘.)", "x": 308.0, "y": 303.0, "w": 293.8, "h": 32.0},
+{"role": "Label", "label": "Pause: stop the selected downloads, keeping what's downloaded (⌘.)", "x": 308.0, "y": 303.0, "w": 205.8, "h": 32.0},
 {"role": "Button", "label": "Paused, 2", "x": 8.0, "y": 305.0, "w": 183.0, "h": 26.0},
 {"role": "Button", "label": "Show or hide the file types under Paused", "x": 11.0, "y": 307.0, "w": 18.0, "h": 22.0},
 {"role": "Label", "label": "README.md, Finished", "x": 228.0, "y": 324.0, "w": 73.2, "h": 16.0},

@@ -164,6 +164,20 @@ fn each_system_has_its_own_words_and_keys() {
 }
 
 #[test]
+fn the_main_windows_keys_work_from_its_other_windows_except_their_fields_own() {
+    for system in [System::Mac, System::Linux, System::Windows] {
+        let keys = Command::from_other_windows(system);
+        for c in [Command::NewDownload, Command::Settings, Command::Pause] {
+            assert!(keys.contains(&c), "{c:?} from New Download on {system:?}");
+        }
+        for c in [Command::DeleteSelected, Command::Rename, Command::Redo, Command::Quit] {
+            assert!(!keys.contains(&c), "{c:?} stays the window's own on {system:?}");
+        }
+        assert!(keys.iter().all(|c| Command::with_keys(system).contains(c)), "only commands with keys");
+    }
+}
+
+#[test]
 fn keys_with_more_modifiers_are_read_first() {
     for system in [System::Mac, System::Linux, System::Windows] {
         let order = Command::with_keys(system);
