@@ -10,6 +10,12 @@ use hd_core::dns::SecureDns;
 /// A stand-in DoH provider: answers `files.example.test` with 127.0.0.1 (A only), or every query with `status` when
 /// it isn't 200. Keeps the names it was asked.
 async fn provider(status: u16) -> (String, Arc<Mutex<Vec<String>>>) {
+    provider_with(status, false).await
+}
+
+/// `provider`, whose first AAAA question gets a 500 when `aaaa_fails_once`.
+async fn provider_with(status: u16, aaaa_fails_once: bool) -> (String, Arc<Mutex<Vec<String>>>) {
+    let aaaa_failed = Arc::new(std::sync::atomic::AtomicBool::new(!aaaa_fails_once));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let asked = Arc::new(Mutex::new(Vec::new()));
@@ -17,6 +23,7 @@ async fn provider(status: u16) -> (String, Arc<Mutex<Vec<String>>>) {
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
             let kept = kept.clone();
+            let aaaa_failed = aaaa_failed.clone();
             tokio::spawn(async move {
                 let mut buf = vec![0u8; 8192];
                 loop {
@@ -31,7 +38,10 @@ async fn provider(status: u16) -> (String, Arc<Mutex<Vec<String>>>) {
                     let (name, end) = name_at(&query, 12);
                     let qtype = u16::from_be_bytes([query[end], query[end + 1]]);
                     kept.lock().unwrap().push(name.clone());
-                    let reply = if status != 200 {
+                    let fail_now = qtype == 28 && !aaaa_failed.swap(true, std::sync::atomic::Ordering::SeqCst);
+                    let reply = if fail_now {
+                        b"HTTP/1.1 500 Error\r\nContent-Length: 0\r\n\r\n".to_vec()
+                    } else if status != 200 {
                         format!("HTTP/1.1 {status} Error\r\nContent-Length: 0\r\n\r\n").into_bytes()
                     } else {
                         let mut msg = query[..end + 4].to_vec();
@@ -128,5 +138,31 @@ async fn names_are_looked_up_at_the_chosen_provider_and_never_quietly_by_the_sys
     assert_eq!(hd_core::dns::check(&endpoint).await, Ok(SecureDns::Custom(endpoint.clone())));
     assert_eq!(hd_core::dns::check(&failing).await, Err("Couldn't reach 127.0.0.1: it stays Off".to_string()));
     assert!(hd_core::dns::check("ftp://dns.example.com/q").await.unwrap_err().contains("https://"));
+
+    // A whole answer is kept for its time to live: the provider isn't asked again.
+    hd_core::dns::set(SecureDns::Custom(endpoint.clone()));
+    let host = "files.example.test";
+    hd_core::dns::lookup(host).await.unwrap();
+    let before = asked.lock().unwrap().len();
+    hd_core::dns::lookup(host).await.unwrap();
+    assert_eq!(asked.lock().unwrap().len(), before, "a whole answer was asked again");
+
+    // A half answer (the AAAA question failed) is used but not kept, so the next lookup asks again.
+    let (half, half_asked) = provider_with(200, true).await;
+    hd_core::dns::set(SecureDns::Custom(half.clone()));
+    assert_eq!(hd_core::dns::lookup(host).await.unwrap(), ["127.0.0.1".parse::<std::net::IpAddr>().unwrap()]);
+    assert_eq!(half_asked.lock().unwrap().len(), 2);
+    hd_core::dns::lookup(host).await.unwrap();
+    assert_eq!(half_asked.lock().unwrap().len(), 4, "the half answer was kept");
+
+    // Custom…'s check from a window's thread (its own runtime, gone after it) leaves the lookups working.
+    for _ in 0..20 {
+        let e = endpoint.clone();
+        let checked = tokio::task::spawn_blocking(move || hd_core::dns::check_now(&e)).await.unwrap();
+        assert_eq!(checked, Ok(SecureDns::Custom(endpoint.clone())));
+        hd_core::dns::set(SecureDns::Off);
+        hd_core::dns::set(SecureDns::Custom(endpoint.clone()));
+        hd_core::dns::lookup(host).await.unwrap();
+    }
     hd_core::dns::set(SecureDns::Off);
 }

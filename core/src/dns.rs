@@ -106,8 +106,10 @@ fn current_cell() -> &'static RwLock<SecureDns> {
 }
 
 /// Answers kept until their time to live runs out: (provider, name) → (addresses, until).
-fn cache() -> &'static Mutex<HashMap<(String, String), (Vec<IpAddr>, Instant)>> {
-    static CACHE: OnceLock<Mutex<HashMap<(String, String), (Vec<IpAddr>, Instant)>>> = OnceLock::new();
+type Cache = Mutex<HashMap<(String, String), (Vec<IpAddr>, Instant)>>;
+
+fn cache() -> &'static Cache {
+    static CACHE: OnceLock<Cache> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
@@ -147,6 +149,22 @@ fn stays_local(host: &str) -> bool {
     !host.contains('.')
         || ["localhost", "local", "home.arpa", "internal", "lan"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
         || proxy_hosts().lock().unwrap().contains(&host)
+        || proxy_names(PROXY_VARS.iter().filter_map(|v| std::env::var(v).ok())).contains(&host)
+}
+
+/// The variables a proxy may be named in (reqwest's client uses them as they are, with no resolver of ours).
+const PROXY_VARS: [&str; 6] = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"];
+
+/// The proxies' names in these variables' values (a bare `host:port` counts as http), addresses typed as numbers left out.
+fn proxy_names(values: impl Iterator<Item = String>) -> HashSet<String> {
+    values
+        .filter_map(|v| {
+            let v = v.trim();
+            let url = if v.contains("://") { reqwest::Url::parse(v) } else { reqwest::Url::parse(&format!("http://{v}")) };
+            url.ok()?.host_str().map(|h| h.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase())
+        })
+        .filter(|h| !h.is_empty() && h.parse::<IpAddr>().is_err())
+        .collect()
 }
 
 /// The addresses of `host`, by the system or the provider chosen in S24.
@@ -162,7 +180,8 @@ pub async fn lookup(host: &str) -> std::io::Result<Vec<IpAddr>> {
 pub async fn check(address: &str) -> Result<SecureDns, String> {
     let url = usable(address)?;
     let host = url.host_str().unwrap_or_default().to_string();
-    match ask(url.as_str(), "example.com", A).await {
+    // A client of its own: one pooled in the shared client would die with check_now's runtime.
+    match ask(&new_provider_client(), url.as_str(), "example.com", A).await {
         Some(_) => Ok(SecureDns::Custom(url.to_string())),
         None => Err(text_with("dns.unreachable", &[("host", &host)])),
     }
@@ -185,7 +204,10 @@ async fn over_https(endpoint: &str, host: &str) -> Option<Vec<IpAddr>> {
     {
         return Some(addrs.clone());
     }
-    let (v6, v4) = tokio::join!(ask(endpoint, host, AAAA), ask(endpoint, host, A));
+    let client = provider_client();
+    let (v6, v4) = tokio::join!(ask(client, endpoint, host, AAAA), ask(client, endpoint, host, A));
+    // A half answer (one family's question failed) is used but not kept, or the cache would hide the failure.
+    let whole = v6.is_some() && v4.is_some();
     let mut addrs = Vec::new();
     let mut ttl = u32::MAX;
     for (found, t) in [v6, v4].into_iter().flatten() {
@@ -195,8 +217,10 @@ async fn over_https(endpoint: &str, host: &str) -> Option<Vec<IpAddr>> {
     if addrs.is_empty() {
         return None;
     }
-    let until = Instant::now() + Duration::from_secs(ttl.clamp(10, 300) as u64);
-    cache().lock().unwrap().insert(key, (addrs.clone(), until));
+    if whole {
+        let until = Instant::now() + Duration::from_secs(ttl.clamp(10, 300) as u64);
+        cache().lock().unwrap().insert(key, (addrs.clone(), until));
+    }
     Some(addrs)
 }
 
@@ -204,25 +228,27 @@ async fn over_https(endpoint: &str, host: &str) -> Option<Vec<IpAddr>> {
 /// provider's own name.
 fn provider_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let b = reqwest::Client::builder()
-            .no_proxy()
-            .user_agent(format!("HerbsDownloadManager/{}", crate::version()))
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(15));
-        #[cfg(target_os = "android")]
-        let b = b.tls_certs_only(crate::http::android_roots());
-        b.build().expect("the DNS client's settings are fixed and valid")
-    })
+    CLIENT.get_or_init(new_provider_client)
+}
+
+fn new_provider_client() -> reqwest::Client {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let b = reqwest::Client::builder()
+        .no_proxy()
+        .user_agent(format!("HerbsDownloadManager/{}", crate::version()))
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(15));
+    #[cfg(target_os = "android")]
+    let b = b.tls_certs_only(crate::http::android_roots());
+    b.build().expect("the DNS client's settings are fixed and valid")
 }
 
 /// One question to the provider: the addresses of `qtype` and their time to live, or None when it couldn't answer.
-async fn ask(endpoint: &str, host: &str, qtype: u16) -> Option<(Vec<IpAddr>, u32)> {
+async fn ask(client: &reqwest::Client, endpoint: &str, host: &str, qtype: u16) -> Option<(Vec<IpAddr>, u32)> {
     use base64::Engine;
     let query = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(query(host, qtype)?);
     let separator = if endpoint.contains('?') { '&' } else { '?' };
-    let response = provider_client()
+    let response = client
         .get(format!("{endpoint}{separator}dns={query}"))
         .header(reqwest::header::ACCEPT, "application/dns-message")
         .send()
@@ -350,6 +376,15 @@ mod tests {
         }
         proxy_host("proxy.corp.example");
         assert!(stays_local("proxy.corp.example"));
+    }
+
+    #[test]
+    fn a_proxy_named_in_the_environment_is_looked_up_by_the_system() {
+        let values = ["http://Proxy.Corp:3128", "socks5h://user:pw@socks.corp:1080/", "bare.corp:8080", "http://10.0.0.1:3128", "http://[::1]:8080", ""];
+        let names = proxy_names(values.iter().map(|v| v.to_string()));
+        let mut names: Vec<_> = names.into_iter().collect();
+        names.sort();
+        assert_eq!(names, ["bare.corp", "proxy.corp", "socks.corp"]);
     }
 
     #[test]
