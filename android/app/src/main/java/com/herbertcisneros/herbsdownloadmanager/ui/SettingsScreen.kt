@@ -252,7 +252,9 @@ private val DNS_KEYS = listOf("off", "cloudflare", "google", "quad9", "custom")
 /** A Secure DNS setting's name: "Off", "Cloudflare (1.1.1.1)", or a custom address's host. */
 private fun dnsName(key: String): String = when (key) {
     "off" -> t("settings.off")
-    "cloudflare", "google", "quad9" -> t("dns.$key")
+    "cloudflare" -> t("dns.cloudflare")
+    "google" -> t("dns.google")
+    "quad9" -> t("dns.quad9")
     "custom" -> t("dns.custom")
     else -> runCatching { java.net.URI(key).host }.getOrNull() ?: key
 }
