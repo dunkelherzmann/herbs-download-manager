@@ -3790,6 +3790,10 @@ mod tests {
         speed_period(&job, 3, |_| 400_000).await;
         speed_period(&job, 3, |_| 441_000).await;
         assert_eq!(job.allowed(), 6, "over 10% faster");
+        let (_folder, job) = speed_job("tenth-exact", 32, 3);
+        speed_period(&job, 3, |_| 400_000).await;
+        speed_period(&job, 3, |_| 440_000).await;
+        assert_eq!(job.allowed(), 6, "at least 10% faster: a tenth exactly counts");
         drop(job);
     }
 
