@@ -25,12 +25,13 @@ try {
     $arguments = @('--features', $(if ($env:SCENARIO) { $env:SCENARIO } else { Join-Path $root 'tests\features.scenario' }), $report,
         "L=http://127.0.0.1:$port", "M1=http://127.0.0.1:$($port + 1)", "M2=http://127.0.0.1:$($port + 2)", "F=ftp://127.0.0.1:$($port + 3)",
         "DL=$($env:HD_DOWNLOADS_DIR)", "SMALL_SHA256=$sum")
+    # The app's own build folder is the test's (it checks it can write beside itself).
     # The master-control skill watches the run when it's installed (HD_NO_OBSERVE=1 skips it): a crash, a hang, or a
     # change to the real app's data, the browsers' native-host registration or the startup programs fails the run.
     $observer = Join-Path $HOME '.agents\library\master-control\scripts\observer.py'
     if ((Test-Path $observer) -and -not $env:HD_NO_OBSERVE) {
         $ErrorActionPreference = 'Continue'  # the verdict comes on stderr, which 'Stop' would throw
-        $verdict = @(& python $observer run --out (Join-Path $work 'observer') --name features --timeout 300 `
+        $verdict = @(& python $observer run --out (Join-Path $work 'observer') --name features --timeout 300 --allow (Split-Path $exe) `
             --guard "$env:LOCALAPPDATA\Herb's Download Manager" --guard 'HKCU\Software\Google\Chrome\NativeMessagingHosts' `
             --guard 'HKCU\Software\Microsoft\Edge\NativeMessagingHosts' --guard 'HKCU\Software\Mozilla\NativeMessagingHosts' `
             --guard 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' -- $exe @arguments 2>&1 | ForEach-Object { "$_" })
