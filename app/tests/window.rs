@@ -578,6 +578,18 @@ fn files_dragged_over_an_unfinished_download_highlight_only_its_row() {
 }
 
 #[test]
+fn files_dragged_over_the_footer_below_a_cut_off_row_open_add_links_not_mirrors() {
+    let rows: Vec<_> = (1..=60).map(|i| common::row(i, &format!("TEST part {i}.zip"), hd_core::manager::Status::Downloading)).collect();
+    let mut h = harness(&Fake::with(rows), Theme::Light);
+    h.run_steps(2);
+    let bottom = h.ctx.content_rect().bottom();
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(300.0, bottom - 6.0)));
+    h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
+    h.run_steps(2);
+    assert!(h.query_by_label(t::DROP_AS_MIRRORS).is_none(), "a drag over the footer highlighted a row cut off above it");
+}
+
+#[test]
 fn files_dragged_over_the_window_dim_it_and_say_drop_links_here() {
     let hover = |h: &mut Harness<'_, App>| {
         h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });

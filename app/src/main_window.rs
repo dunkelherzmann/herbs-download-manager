@@ -1109,9 +1109,12 @@ impl MainWindow {
                     });
                 });
             // Rows as the list shows them: inside its columns and below its titles.
+            // A row cut off at the bottom ends where the list does, not over the footer.
+            let list_bottom = ui.clip_rect().bottom();
             for (_, r) in &mut row_rects {
                 r.max.x = r.max.x.min(header_band.right());
                 r.min.y = r.min.y.max(header_band.bottom());
+                r.max.y = r.max.y.min(list_bottom);
             }
             row_rects.retain(|(_, r)| r.height() > 0.0);
             name_right = titles.iter().find(|(c, _)| *c == Column::Name).map(|(_, r)| r.right());
@@ -2441,7 +2444,7 @@ fn mirror_highlight(ui: &Ui, rect: egui::Rect, name_right: Option<f32>, said: &s
     let left = name_right.filter(|x| *x > rect.left() && *x < rect.right() - 60.0).unwrap_or(rect.left()) + 4.0;
     let cells = egui::Rect::from_min_max(egui::pos2(left, rect.top() + 2.0), egui::pos2(rect.right() - 2.0, rect.bottom() - 2.0));
     // An area of its own over the list, so the words are a label a screen reader reads.
-    egui::Area::new(Id::unique("hdm-drop-row"))
+    egui::Area::new(Id::new("hdm-drop-row"))
         .order(egui::Order::Foreground)
         .fixed_pos(rect.min)
         .interactable(false)
