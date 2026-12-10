@@ -984,6 +984,46 @@ class ShotsTest : Base() {
         shot("row-menu", wait = 400)
     }
 
+    /**
+     * The README's picture (AS1): a real day's list from hd-mock's /readme/ files, believable names and sizes in every
+     * state: a Linux ISO downloading with its bar moving, a podcast episode paused partway, a backup archive waiting
+     * in the queue, and a video, a photo and a song finished with their thumbnails.
+     */
+    @Test fun readmePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val MiB = 1uL shl 20
+        val before = model.settings.value
+        fun rows() = model.rows.value.map { "${it.name} ${it.status} ${it.downloaded} of ${it.size}" }
+        fun row(id: ULong) = model.rows.value.first { it.id == id }
+        try {
+            model.setSettings(before.copy(speedLimit = null))
+            for (n in listOf("IMG_20261207_181233.jpg", "fractal-zoom.mp4", "lofi-beats-vol-3.mp3")) addDirect("$L/readme/$n")
+            runCatching { waitUntil(90) { model.rows.value.size == 3 && model.rows.value.all { it.status.isFinished } } }
+                .onFailure { throw AssertionError("finished: ${rows()}", it) }
+            rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size == 3 }
+            // The episode (1 MiB/s a connection) paused about a third of the way in.
+            val episode = addDirect("$L/readme/tech-talk-episode-142.mp3")
+            runCatching { waitUntil(60) { row(episode).downloaded >= 19uL * MiB } }.onFailure { throw AssertionError("episode: ${rows()}", it) }
+            model.pause(listOf(episode))
+            // The ISO downloading, and with one download at a time the archive waits behind it.
+            val iso = addDirect("$L/readme/debian-13.2.0-amd64-netinst.iso")
+            model.setSettings(model.settings.value.copy(downloadsAtOnce = 1u))
+            val archive = addDirect("$L/readme/project-backup-2026-12.zip", start = false)
+            model.startQueue()
+            runCatching {
+                waitUntil(90) {
+                    row(episode).status.isPaused && row(archive).status.isWaiting &&
+                        row(iso).status is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Downloading && row(iso).downloaded >= 90uL * MiB
+                }
+            }.onFailure { throw AssertionError("states: ${rows()}", it) }
+            shot("readme-downloads", wait = 1500)
+        } finally {
+            model.pause(model.rows.value.filter { it.status.isRunning }.map { it.id })
+            model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce, speedLimit = before.speedLimit))
+        }
+    }
+
     /** Found on this page's files with their thumbnail and type (enhancements.md 2026-12-03), on Wikimedia Commons. */
     @Test fun foundFilesPictures() {
         assumeTrue(mode != null)
