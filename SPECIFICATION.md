@@ -938,10 +938,11 @@ The desktop app's window, toolbar and icons follow AB Download Manager's layout;
 as in Herb's Terminal.
 
 The macOS version is the reference. The Linux and Windows versions look and work 1:1 like it, except the window
-controls: minimize, maximize and close sit on the right. On Linux the Main Menu (☰) takes the left corner of the title
-bar; on Windows it stays at the right end of the toolbar, as on the Mac, just before the window controls. Every version
-follows the system's light or dark appearance (on Windows, Settings ▸ Personalization ▸ Colors ▸ Choose your app mode),
-with the Mac window's colours in each.
+controls: minimize, maximize and close sit on the right. Every version keeps the system's own title bar, the smallest
+it has, with the title only; the toolbar is a row below it and ends with the Main Menu (☰) on every system. Every
+version follows the system's light or dark appearance (on Windows, Settings ▸ Personalization ▸ Colors ▸ Choose your
+app mode), in that system's own colours: Finder's on the Mac, GNOME Files' on Linux and File Explorer's on Windows
+(`app/src/theme.rs`). The layout and the shapes are the app's own, the same everywhere.
 
 **App icon** (`icon/icon.svg`, its own design): a frosted-white drive, its lid narrower at the top, with a gray
 download arrow coming in from above and a blue light on the right of its base, on a blue macOS-style rounded square
@@ -979,19 +980,22 @@ names another copy at this one. A test copy (`HD_DATA_DIR` set) can't open at lo
 
 The layout, top to bottom:
 
-1. **Title bar**: the window controls, the title "Herb's Download Manager", the toolbar (§3), **Search** (🔍, T10)
-   and, at the right end on macOS (on Windows just before the window controls), the **Main Menu** (☰, §4). Search opens a find bar at the top right of the list,
-   as in Herb's Terminal: it shows only downloads whose name, link or description contains the text as you type, and Done (Esc)
-   hides it and shows every download again. Every menu is in the window, so on a wide screen no
+1. **Title bar**: the system's own, with the window controls and the title "Herb's Download Manager" only.
+2. **Toolbar** (§3): the buttons, then at its right end **Search** (🔍, T10), **Keep on Top** (📌, T11) and the
+   **Main Menu** (☰, §4). Search opens a find bar across the top of the list, its field on the left (with "3 of 12
+   shown") and Done on the right: it shows only downloads whose name, link or description contains the text as you
+   type, and Done (Esc) hides it and shows every download again. Every menu is in the window, so on a wide screen no
    command needs a trip to the top of the screen.
-2. **Toolbar** (§3).
 3. **Sidebar** on the left, resizable by dragging its edge: the status filters (§2.1).
 4. **Download list** (§2.2) to the right of the sidebar.
-5. **Footer**: number of selected downloads, number of active downloads, total download speed.
+5. **Footer**: the number of selected downloads, the number of active downloads, the total download speed and the
+   queue's state (§11), as "1 selected · 2 active · 10.7 MB/s · Queue running, 1 waiting". The selected count and the
+   speed are left out while they are zero; the active count and the queue's state always show ("0 active · Queue
+   stopped").
 
 Closing the window (its close button, Close Window, Hide Herb's DM) leaves the app running, so downloads carry on: on
 the Mac in the Dock, on Windows in the notification area, where a click on its icon brings the window back and a
-right-click offers Show and Quit, on Linux in the status area (a StatusNotifierItem, which GNOME shows through its
+right-click offers Show Herb's Download Manager and Exit, on Linux in the status area (a StatusNotifierItem, which GNOME shows through its
 AppIndicator extension and KDE itself), where a click on its icon or Show Herb's Download Manager brings the window
 back and Quit Herb's DM quits; where nothing shows that icon (GNOME without the extension), the window is minimized
 instead, so the dock still shows the app. Anything that needs the window meanwhile (Add Links from Monitor the clipboard, a
@@ -1007,7 +1011,7 @@ mirror ("Added as a mirror of “file.zip”").
 ### 2.1 Sidebar filters
 
 The sidebar lists §2's filters (F1–F5, Part I), each with its icon: All a folder, Downloading an arrow down, Paused a
-pause sign, Finished a checkmark in a circle, Unfinished a clock with an arrow.
+pause sign, Finished a checkmark in a circle, Unfinished a clock.
 
 Each filter shows its count. Under each filter, file-type groups (Compressed, Documents, Music, Pictures, Video,
 Programs, Other) narrow the list by file extension. The groups are fixed; there are no tags and no user labels.
@@ -1046,34 +1050,24 @@ accessibility label. Buttons that don't apply to the selection are disabled.
 | T5 | Stop Queue | "Stop Queue: stop starting new items from the queue" | — |
 | T6 | Stop All | "Stop All: stop the queue and pause every running download" | ⌥⌘. / Ctrl+Alt+. |
 | T7 | Delete | "Delete: remove the selected downloads from the list" | ⌘⌫ / Delete |
-| T8 | Settings | "Settings" | ⌘, / Ctrl+, |
+| T8 | Settings | "Settings: the folder, connections, queue, scheduler and the rest" | ⌘, / Ctrl+, |
 | T10 | Search (🔍): opens the find bar (§2) | "Search: show only downloads whose name, link or description contains some text" | ⌘F / Ctrl+F |
-| T11 | Keep on Top (📌, between Settings and Search; filled and tinted while on). On Linux (GNOME on Wayland lets no app keep itself above others) the app installs a small GNOME Shell extension of its own, `keep-on-top@herbsdownloadmanager.org`, and asks it; GNOME starts a newly installed one only at the next login, so the first time it says to log out and back in once, and Keep on Top stays on. On a desktop without GNOME Shell it says Keep on Top needs GNOME and turns off | "Keep on Top: keep Herb's DM above every other app's windows" | ⌃⌘T / Ctrl+Alt+T (Linux: Ctrl+Super+T, since Ubuntu opens a terminal on Ctrl+Alt+T) |
-| T9 | Main Menu (☰, after the search field on macOS and Windows; the left corner on Linux) | "Main Menu: every command, from File, Edit, Tasks, View, Window and Help to Settings and Quit" | — |
+| T11 | Keep on Top (📌, between Search and the Main Menu; filled and tinted while on). On Linux (GNOME on Wayland lets no app keep itself above others) the app installs a small GNOME Shell extension of its own, `keep-on-top@herbsdownloadmanager.org`, and asks it; GNOME starts a newly installed one only at the next login, so the first time it says to log out and back in once, and Keep on Top stays on. On a desktop without GNOME Shell it says Keep on Top needs GNOME and turns off | "Keep on Top: keep Herb's DM above every other app's windows" | ⌃⌘T / Ctrl+Alt+T (Linux: Ctrl+Super+T, since Ubuntu opens a terminal on Ctrl+Alt+T) |
+| T9 | Main Menu (☰, the toolbar's right end, after Keep on Top, on every system) | "Main Menu: every command, from File, Edit, Tasks, View, Window and Help to Settings and Quit" | — | <!-- humanize: ok -->
 
 Separators group T2–T3, T4–T5, T6, T7 and T8, as in AB Download Manager.
 
-Icons use each platform's own monochrome symbols, never another app's artwork:
-
-| Action | macOS (SF Symbols) | Linux (Adwaita symbolic) | Windows (Segoe Fluent Icons) |
-|---|---|---|---|
-| New Download | `link.badge.plus` | `list-add-symbolic` | Link with a small Add |
-| Resume | `play.fill` | `media-playback-start-symbolic` | PlaySolid |
-| Pause | `pause.fill` | `media-playback-pause-symbolic` | PauseSolid |
-| Start Queue | `text.line.first.and.arrowtriangle.forward` | `media-seek-forward-symbolic` | three lines, a small PlaySolid before the first |
-| Stop Queue | `stop.circle` | `media-playback-stop-symbolic` | a circle with a small StopSolid |
-| Stop All | `stop.fill` | `process-stop-symbolic` | StopSolid (rounded) |
-| Delete | `trash` | `user-trash-symbolic` | Delete |
-| Settings | `gearshape` | `emblem-system-symbolic` | Settings |
-| Search | `magnifyingglass` | `system-search-symbolic` | Search |
-| Keep on Top | `pin` / `pin.fill` | `view-pin-symbolic` | Pin / Pinned |
-| Main Menu | `line.3.horizontal` | `open-menu-symbolic` | GlobalNavigationButton |
+The app draws its own monochrome icons, the same on every system (`app/src/icons.rs`), never another app's artwork:
+a link with a plus (New Download), play and pause, lines with a play sign before the first (Start Queue), a circled
+stop (Stop Queue), a stop square (Stop All), a bin (Delete), a gear (Settings), a magnifying glass (Search), a pin,
+filled while on (Keep on Top), and three lines (Main Menu).
 
 ## 4. Menus
 
 Every menu is in the **Main Menu** (☰, T9), as in Herb's Terminal: one submenu per menu below, following AB Download
 Manager's File / Tasks / Tools / Help fitted to each platform's conventions (Edit and Window are the standard menus),
-then Settings…, About Herb's Download Manager, Hide Herb's DM (macOS) and Quit Herb's DM. On macOS the system menu bar
+then Settings…, About Herb's Download Manager, Hide Herb's DM (the Mac and Windows) and the last item, which is
+Quit Herb's DM (⌘Q) on the Mac, Quit (Ctrl+Q) on Linux and Exit on Windows. On macOS the system menu bar
 keeps only the app menu (Herb's DM), which macOS always shows there. On every platform the shortcuts work from any of
 the app's windows (Close Window and Minimize act on the window in front), Cut, Copy and Paste in text fields included.
 Windows' Exit has no key, so Ctrl+Q does nothing there.
@@ -1081,13 +1075,13 @@ Windows' Exit has no key, so Ctrl+Q does nothing there.
 | Menu | Items |
 |---|---|
 | Herb's DM (macOS menu bar only) | About Herb's Download Manager · Check for Updates… · Settings… ⌘, · Hide Herb's DM / Hide Others / Show All · Quit Herb's DM ⌘Q |
-| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W · (Linux: Exit) |
-| Edit | standard (Undo, Cut, Copy, Paste, Select All) · Find ⌘F (opens the find bar) |
+| File | New Download… ⌘N · Import Links… ⇧⌘O · Add from Clipboard ⇧⌘V · Batch Download… ⇧⌘N · Export Links… ⇧⌘E · — · Close Window ⌘W | <!-- humanize: ok -->
+| Edit | Undo · Redo ⇧⌘Z (Ctrl+Y on Windows) · — · Cut, Copy, Paste, Select All · — · Find ⌘F (opens the find bar) | <!-- humanize: ok -->
 | Tasks | Resume ⌘R · Pause ⌘. · — · Start Queue ⇧⌘R · Stop Queue · — · Stop All ⌥⌘. · — · Add Mirror… ⌥⌘M · Properties ⌘I · — · Rename… · Move To… · Description… · — · Delete ▸ (Selected ⌘⌫, All Finished, All Unfinished, All Missing Files, Entire List) | <!-- humanize: ok -->
 | View | Show Sidebar ⌃⌘S · Keep on Top ⌃⌘T (checkmark while on: every window of the app stays above other apps' windows, full-screen ones included; remembered) · Columns ▸ · Show Download Window ⌘O |
-| Window | standard (macOS); Minimize ⌘M · Zoom · — · Bring All to Front (Windows, Linux) |
+| Window | Minimize ⌘M · Zoom · — · Bring All to Front | <!-- humanize: ok -->
 | Help | Herb's Download Manager Help ⌘? (F1 on Linux and Windows): opens the guide, `HELP.md`, on the project's page · — · Check for Updates… (§18) | <!-- humanize: ok -->
-| (end of the Main Menu) | Settings… ⌘, · About Herb's Download Manager · — · Hide Herb's DM ⌘H (macOS; Ctrl+H on Windows, which closes the window to the notification area) · Quit Herb's DM ⌘Q |
+| (end of the Main Menu) | Settings… ⌘, · About Herb's Download Manager · — · Hide Herb's DM ⌘H (the Mac; Ctrl+H on Windows, which closes the window to the notification area; none on Linux) · Quit Herb's DM ⌘Q (the Mac), Quit Ctrl+Q (Linux), Exit (Windows, no key) | <!-- humanize: ok -->
 
 **About Herb's Download Manager** shows the app's icon, name, version and core version ("Version 0.1.178 (core
 0.1.178)"), "A download manager · Many connections ·
@@ -1106,9 +1100,10 @@ the default on the right, more stacked with the default on top), in the light or
 ### 4.1 Download context menu
 
 Right-clicking downloads shows: Open · Open With ▸ · Show in Finder (Show in Folder) · Rename… · Move To… · Description… · — · Resume · Pause · <!-- humanize: ok -->
-Restart · — · **Add Mirror…** · **Connections ▸** (Add Connection, Remove Connection, the live list) · — ·
-Copy Link · Properties · — · Delete. Items that don't apply are hidden (Connections for finished downloads) or
-disabled. Open With ▸ lists the apps the system suggests for the file, the default one first and marked "(default)";
+Restart… · — · **Add Mirror…** · **Connections ▸** (Add Connection, Remove Connection, the live list) · — · <!-- humanize: ok -->
+Copy Link · Properties · — · Delete…. Restart… and Delete… ask first. Items that don't apply are hidden (Connections <!-- humanize: ok -->
+for finished downloads) or disabled. Open With ▸ stays enabled for an unfinished download and holds only "No File
+Yet", dimmed. Open With ▸ lists the apps the system suggests for the file, the default one first and marked "(default)";
 on Windows it ends with Choose Another App…, Windows' own "Open with" window. In the Linux Flatpak, which can't see the
 desktop's apps, it holds Choose an App…, the desktop's own app chooser.
 
@@ -1186,8 +1181,8 @@ is kept".
 ## 9. Settings
 
 The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
-of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them, and
-§9.1's Manage… window. The window has six pages, chosen in a centred row at its top, and is as tall as the page shown
+of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them. It
+has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has six pages, chosen in a centred row at its top, and is as tall as the page shown
 (`design/desktop/pelican-features/settings-*.png`):
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
@@ -1208,8 +1203,9 @@ the proxy a Wi-Fi network or a VPN brings (or takes away) is followed without a 
 exceptions, and automatic setup (an automatic setup script, PAC, or automatic discovery), the Mac through CFNetwork,
 which runs the script as the system does (read again after five minutes, and at once when the settings change),
 Windows through WinHTTP (the script, or "Automatically detect settings"; when it can't be read or run, the fixed
-proxy). A proxy the environment variables name is used instead, as it is. A test copy can name its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never
-change for a test. HTTP and SOCKS proxies are both used.
+proxy). A proxy the environment variables name is used instead, as it is. A test copy on the Mac or Windows can name
+its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never change for a test; Linux
+takes no `--pac`, since it asks the desktop, whose settings name the script. HTTP and SOCKS proxies are both used.
 
 ## 10. Stop and resume
 
@@ -1230,7 +1226,9 @@ change for a test. HTTP and SOCKS proxies are both used.
   Remove takes the downloads off the list and leaves their files (Undo brings them back); Trash also moves the files
   to the Trash (the Recycle Bin on Windows, where the button reads "Recycle Bin"), so they can be put back; Delete
   erases the files at once, which can't be undone. Each button's hover text says this in a line. A file that can't go
-  to the Trash (a drive without one) stays where it is, and the footer says so.
+  to the Trash (a drive without one) stays where it is, and the footer says so. A test copy (`HD_DATA_DIR` set) keeps a
+  Trash folder of its own in its data folder (`Trash/`), so Trash and `hdm remove --delete-files` never fill the
+  system's.
 
 - **Damaged data is said once:** when the list or the settings were set aside at launch (Part I §10), the window
   says so once in a message that names the file kept and whether the last good copy came back.
@@ -1272,13 +1270,14 @@ Linux Flatpak (`flatpak run --command=hdm org.herbsdownloadmanager.app`).
 | Command | What it does |
 |---|---|
 | `hdm list [--filter all\|downloading\|paused\|finished\|unfinished] [--search TEXT] [--json]` | id, status, size, name and description; `--json` gives every field |
-| `hdm add LINK… [--folder FOLDER] [--queue] [--quality Q] [--sound LANGUAGE] [--sound-only] [--subtitles LANGUAGE|all|none] [--from H:MM:SS] [--to H:MM:SS]` | adds http and https links through the add flow (§5): links to one file become one download with mirrors; a name already in use is kept under a new name, never replaced. Starts them, or with `--queue` leaves them waiting. The folder is S1 unless given. For a stream, `--quality` (`highest`, or lines such as `1080`) and `--sound` (a language code such as `de`) choose instead of S13 and S14, `--subtitles` keeps a language's subtitles (or `all`, or `none`) instead of S15, `--sound-only` saves just its audio (§15; a link that isn't a stream is refused), and `--from`/`--to` download only a section of it (§15); the MCP tool `add_downloads` takes `quality`, `sound`, `subtitles`, `sound_only`, `from` and `to` the same way |
+| `hdm add LINK… [--folder FOLDER] [--queue] [--quality Q] [--sound LANGUAGE] [--sound-only] [--mp3] [--subtitles LANGUAGE|all|none] [--from H:MM:SS] [--to H:MM:SS]` | adds http and https links through the add flow (§5): links to one file become one download with mirrors; a name already in use is kept under a new name, never replaced. Starts them, or with `--queue` leaves them waiting. The folder is S1 unless given. For a stream, `--quality` (`highest`, or lines such as `1080`) and `--sound` (a language code such as `de`) choose instead of S13 and S14, `--subtitles` keeps a language's subtitles (or `all`, or `none`) instead of S15, `--sound-only` saves just its audio (§15; a link that isn't a stream is refused), `--mp3` saves just its sound as an MP3 (Part I), and `--from`/`--to` download only a section of it (§15); the MCP tool `add_downloads` takes `quality`, `sound`, `subtitles`, `sound_only`, `from` and `to` the same way |
 | `hdm pause ID…` · `hdm resume ID…` | as Pause and Resume |
 | `hdm remove ID… [--delete-files]` | takes downloads off the list; with `--delete-files` their files go to the Trash (Recycle Bin) |
 | `hdm note ID TEXT…` | sets the description (§4.1); empty text removes it |
 | `hdm export [ID…]` | prints those downloads (all without IDs) as a tree of names with their links and mirrors (§5.8) |
+| `hdm scan PAGE [--json] [--add]` | lists a web page's files and media (kind, size, name, then the link; `--json` gives every field), as the page's scan in Part I; `--add` puts them all in the queue |
 | `hdm language list` · `hdm language export [FILE]` · `hdm language import FILE` | the languages the app has (code, name, built-in or imported, texts translated of English's); the whole English file, to translate (to standard output without `FILE`); a translated file added as a language after the checks of Part I, with the same message as Settings. These work on the data folder and need no running app |
-| `hdm mcp` | an MCP server on standard input and output with the same commands as tools: `list_downloads`, `add_downloads`, `pause_downloads`, `resume_downloads`, `remove_downloads` (marked destructive) and `set_note` |
+| `hdm mcp` | an MCP server on standard input and output with the same commands as tools: `list_downloads`, `export_links`, `add_downloads`, `pause_downloads`, `resume_downloads`, `remove_downloads` (marked destructive), `scan_page` and `set_note` |
 
 While the app runs it listens on 127.0.0.1 only, at a port it picks, and writes the port and a random token to
 `control.json` in its data folder, readable only by the user; a request without the token is refused, and quitting
@@ -1375,7 +1374,7 @@ downloads to the app. The browser keeps a download the app doesn't take.
   own pages), so the page's button works without loading the page again. The copy left from before steps aside and
   takes its button away, and the page's own script hands the new copy the manifests it received before (its newest
   60), so videos the page loaded earlier (Instagram's feed) are still found.
-- The extension talks to `hdm` (§12) by native messaging, which passes on only `add`, `ping`, `open`, `scan`, `preview` and `feed` (a YouTube video's pieces, §15). At each launch the
+- The extension talks to `hdm` (§12) by native messaging, which passes on only `add`, `ping`, `open`, `scan`, `preview`, `feed` (a YouTube video's pieces, §15) and `words` (the extension's texts in the app's language, Part I; English while the app isn't running). At each launch the
   app registers `hdm` with the browsers it finds for the user: a host manifest named
   `org.herbsdownloadmanager.hdm.json` in each browser's `NativeMessagingHosts` folder on the Mac and Linux (Firefox's
   `native-messaging-hosts`), or in the registry under `HKCU\Software\…\NativeMessagingHosts` on Windows. The Linux
