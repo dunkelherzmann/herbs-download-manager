@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Manager, Running, Status};
+use super::{Entry, Manager, Running, Status};
 use crate::torrent::{Adding, Config, DETAILS_WAIT, Details, Engine, Source, State, Torrent, sharing_done};
 use crate::transfer::Outcome;
 
@@ -27,6 +27,8 @@ pub struct TorrentEntry {
     pub uploaded: u64,
     /// The files on the disk are its own: true once it was first added (or added to share files you have).
     pub existing: bool,
+    /// Its files were on the disk before it was added (added to share them): Restart sends them to the Trash.
+    pub theirs: bool,
 }
 
 /// A torrent to add with its details known (New Download for a torrent).
@@ -253,6 +255,7 @@ impl Manager {
                 chosen: new.chosen.clone(),
                 uploaded: 0,
                 existing: new.existing,
+                theirs: new.existing,
             });
         });
         self.inner.torrents.details.lock().unwrap().insert(d.hash.clone(), d.clone());
@@ -297,7 +300,7 @@ impl Manager {
         let mut te = entry.torrent.clone().unwrap_or_default();
         // Still in the engine (paused): carries on there.
         let held = self.inner.torrents.runs.lock().unwrap().get(&id).map(|r| r.torrent.clone());
-        let torrent = match held {
+        let mut torrent = match held {
             Some(t) => {
                 if let Err(e) = engine.resume(&t).await {
                     return Outcome::Failed(e);
@@ -358,6 +361,10 @@ impl Manager {
             }
         };
         loop {
+            // Choosing files can check it again, which puts a new torrent in the engine in place of this one.
+            if let Some(now) = self.inner.torrents.runs.lock().unwrap().get(&id).map(|r| r.torrent.clone()) {
+                torrent = now;
+            }
             let status = engine.status(&torrent);
             let p = &running.progress;
             p.size.store(status.size, Ordering::SeqCst);
@@ -406,13 +413,15 @@ impl Manager {
             run.sharing = true;
         }
         let this = Manager { _runtime: None, ..self.clone() };
-        let (engine, torrent) = (engine.clone(), torrent.clone());
+        let engine = engine.clone();
         self.handle.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
-                let Some(status) = this.inner.torrents.runs.lock().unwrap().get(&id).filter(|r| r.sharing).map(|_| engine.status(&torrent)) else {
+                // Its torrent as it is now: choosing files can have put a new one in the engine.
+                let Some(torrent) = this.inner.torrents.runs.lock().unwrap().get(&id).filter(|r| r.sharing).map(|r| r.torrent.clone()) else {
                     break;
                 };
+                let status = engine.status(&torrent);
                 if let Some(run) = this.inner.torrents.runs.lock().unwrap().get_mut(&id) {
                     run.last = Some(status);
                 }
@@ -465,25 +474,49 @@ impl Manager {
         self.wait_on(async move { this.drop_torrent(id, delete_files).await });
     }
 
-    /// Restart: its files and the parts kept for files not chosen go, and it's added anew.
+    /// Restart: its files and the parts kept for files not chosen go, and it's added anew. Files that were his before it
+    /// was added go to the Trash, never deleted for good.
     pub(super) fn discard_torrent(&self, id: u64) {
-        self.drop_torrent_now(id, true);
-        let mut slots = self.inner.slots.lock().unwrap();
-        let Some(slot) = slots.iter_mut().find(|s| s.entry.id == id) else { return };
-        let e = &mut slot.entry;
-        if let Some(dest) = e.dest.take() {
-            if dest.is_dir() && dest != e.folder {
-                let _ = std::fs::remove_dir_all(&dest);
+        let Some(entry) = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).map(|s| s.entry.clone()) else {
+            return;
+        };
+        let theirs = entry.torrent.as_ref().is_some_and(|t| t.theirs);
+        self.drop_torrent_now(id, !theirs);
+        for f in self.torrent_files(&entry).into_iter().filter(|f| f.exists()) {
+            let _ = if theirs {
+                self.trash(&f)
+            } else if f.is_dir() {
+                std::fs::remove_dir_all(&f)
             } else {
-                let _ = std::fs::remove_file(&dest);
+                std::fs::remove_file(&f)
+            };
+        }
+        let _ = std::fs::remove_dir(entry.folder.join(crate::torrent::PARTS));
+        self.edit_entry(id, |e| {
+            e.dest = None;
+            if let Some(t) = e.torrent.as_mut() {
+                t.existing = false;
+                t.theirs = false;
+                t.uploaded = 0;
             }
-            let parts = if dest.is_dir() { dest.join(crate::torrent::PARTS) } else { e.folder.join(crate::torrent::PARTS) };
-            let _ = std::fs::remove_dir_all(parts);
+        });
+    }
+
+    /// A torrent's own files on the disk: its folder, or in a folder shared with other downloads its files and the
+    /// parts kept of its files not chosen (other torrents can keep parts there too).
+    pub(super) fn torrent_files(&self, entry: &Entry) -> Vec<PathBuf> {
+        let Some(dest) = entry.dest.clone() else { return Vec::new() };
+        if dest != entry.folder {
+            return vec![dest];
         }
-        if let Some(t) = e.torrent.as_mut() {
-            t.existing = false;
-            t.uploaded = 0;
-        }
+        let hash = entry.torrent.as_ref().and_then(|t| t.hash.clone());
+        let Some(details) = self.stored_details(entry.id, hash.as_deref()) else { return Vec::new() };
+        let parts = entry.folder.join(crate::torrent::PARTS);
+        details
+            .files
+            .iter()
+            .flat_map(|f| [f.path.iter().fold(entry.folder.clone(), |p, s| p.join(s)), parts.join(f.index.to_string())])
+            .collect()
     }
 
     /// Quitting: what each torrent sent is kept, and the engine stops.
@@ -523,14 +556,15 @@ impl Manager {
             return Ok(());
         };
         let before = te.chosen.clone().unwrap_or_else(|| all(&details));
+        let more = chosen.iter().any(|i| !before.contains(i));
         let size: u64 = details.files.iter().filter(|f| chosen.contains(&f.index)).map(|f| f.size).sum();
         let held = {
             let mut runs = self.inner.torrents.runs.lock().unwrap();
             runs.get_mut(&id).map(|run| {
-                // A check again starts the engine's count of what it sent anew.
-                run.base += run.last.as_ref().map_or(0, |s| s.uploaded);
-                run.last = None;
-                run.sharing = false;
+                // A finished one given more files downloads them: it shares again once it has them.
+                if more {
+                    run.sharing = false;
+                }
                 run.torrent.clone()
             })
         };
@@ -541,8 +575,12 @@ impl Manager {
                 (r, torrent)
             });
             match done {
-                Some((Ok(()), torrent)) => {
+                Some((Ok(anew), torrent)) => {
                     if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
+                        // Checked again, the engine counts what it sends anew.
+                        if anew {
+                            run.base += run.last.take().map_or(0, |s| s.uploaded);
+                        }
                         run.torrent = torrent;
                     }
                 }
@@ -550,7 +588,6 @@ impl Manager {
                 None => return Err(crate::language::text("error.stopped")),
             }
         }
-        let more = chosen.iter().any(|i| !before.contains(i));
         let mut again = false;
         self.edit_entry(id, |e| {
             e.torrent.as_mut().unwrap().chosen = Some(chosen);

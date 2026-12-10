@@ -126,7 +126,7 @@ async fn a_torrent_file_downloads_only_the_files_chosen() {
     assert!(into.join(hd_core::torrent::PARTS).join("1").exists(), "the shared piece wasn't kept");
 
     // Ticked while it runs: b.bin is downloaded too, starting from the piece kept.
-    engine.choose(&mut torrent, &[1, 2]).await.unwrap();
+    assert!(!engine.choose(&mut torrent, &[1, 2]).await.unwrap(), "nothing to check again");
     assert_eq!(torrent.size(), 205_000);
     wait_for(&engine, &torrent, "the file ticked later", |s| s.finished && s.have == 205_000).await;
     assert_file(&into, "Sub/b.bin", 200_000, 13);
@@ -313,7 +313,7 @@ async fn a_file_put_in_place_by_another_program_is_checked_again_when_chosen() {
     assert!(into.join(hd_core::torrent::PARTS).join("1").exists(), "the shared piece wasn't kept");
     std::fs::create_dir_all(into.join("Sub")).unwrap();
     std::fs::write(into.join("Sub/b.bin"), vec![0u8; 200_000]).unwrap();
-    engine.choose(&mut torrent, &[1, 2]).await.unwrap();
+    assert!(engine.choose(&mut torrent, &[1, 2]).await.unwrap(), "b.bin's part went, so it was checked again");
     wait_for(&engine, &torrent, "b.bin", |s| s.finished && s.have == 205_000).await;
     assert_file(&into, "Sub/b.bin", 200_000, 13);
     assert_file(&into, "c.txt", 5_000, 29);
@@ -454,4 +454,52 @@ fn a_finished_torrent_given_another_file_downloads_it() {
     assert_eq!(view.files.iter().filter(|f| f.chosen).count(), 2);
     assert!(m.quit(Duration::from_secs(5)));
     rt.block_on(seed.stop());
+}
+
+/// A torrent added to share files he already has sends them to a peer; choosing its files again doesn't count what it
+/// sent twice, and Restart puts his files in the Trash rather than deleting them.
+#[test]
+fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_them() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let leech_dir = scratch("own-leech");
+    let leech = rt.block_on(Engine::start(config(&leech_dir))).unwrap();
+    let leech_details = rt.block_on(leech.details(&Source::File(torrent_file()), Duration::from_secs(5))).unwrap();
+    let leeching = rt
+        .block_on(leech.add(&leech_details, &leech_details.folder_in(&leech_dir), &all(&leech_details), Adding::New, false))
+        .unwrap();
+    let at = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), leech.port().unwrap());
+    let dir = scratch("own");
+    let folder = dir.join("Downloads");
+    for (path, len, seed) in FILES {
+        let file = folder.join("TEST torrent").join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content(len, seed)).unwrap();
+    }
+    std::fs::write(dir.join("TEST.torrent"), torrent_file()).unwrap();
+    let trash = dir.join("Trash");
+    std::fs::create_dir_all(&trash).unwrap();
+    let m = list(&dir, None, AfterFinish::ShareUntilStopped);
+    m.use_trash_folder(&trash);
+    let mut details = m.torrent_details(dir.join("TEST.torrent").to_str().unwrap()).unwrap();
+    details.peers = vec![at];
+    let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: None, start: true, existing: true });
+    rt.block_on(wait_for(&leech, &leeching, "the peer to get every file", |s| s.finished));
+    let start = std::time::Instant::now();
+    while m.torrent(id).unwrap().uploaded < 505_000 {
+        assert!(start.elapsed() < Duration::from_secs(30), "sent only {}", m.torrent(id).unwrap().uploaded);
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // Its sharing loop reads what it sent once a second.
+    std::thread::sleep(Duration::from_millis(1500));
+    let sent = m.torrent(id).unwrap().uploaded;
+    m.choose_torrent_files(id, &[0, 1, 2]).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let view = m.torrent(id).unwrap();
+    assert!(view.uploaded <= sent + 16_384, "sent {sent}, then {} with nothing more sent", view.uploaded);
+    assert!(view.sharing, "choosing the same files stopped its sharing");
+    m.restart(&[id]);
+    assert!(trash.join("TEST torrent").join("a.bin").exists(), "his files didn't go to the Trash");
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(leech.stop());
 }

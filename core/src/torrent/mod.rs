@@ -451,11 +451,13 @@ impl Engine {
         Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone() })
     }
 
-    /// Chooses which files it downloads, also while it runs.
-    pub async fn choose(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
+    /// Chooses which files it downloads, also while it runs. True when it had to be checked again: taken out and added
+    /// anew, its count of what it sent starts again from nothing.
+    pub async fn choose(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<bool, String> {
         let set: HashSet<usize> = chosen.iter().copied().collect();
         let dropped = torrent.places.choose(chosen).map_err(|e| e.to_string())?;
-        if dropped.is_empty() {
+        let anew = !dropped.is_empty();
+        if !anew {
             self.session.update_only_files(&torrent.handle, &set).await.map_err(|e| e.to_string())?;
         } else {
             // A chosen file was already in place, so the part kept for it went: librqbit still counts that part's
@@ -466,7 +468,7 @@ impl Engine {
             .handle
             .with_metadata(|m| files_of(&m.info).iter().filter(|f| set.contains(&f.index)).map(|f| f.size).sum())
             .unwrap_or(torrent.size);
-        Ok(())
+        Ok(anew)
     }
 
     /// Checks every piece of the torrent again, in the files where they are now: librqbit can't be asked to check a

@@ -101,10 +101,14 @@ impl Places {
         Ok(f(file)?)
     }
 
-    /// Removes the `.hdparts` folder (as the torrent is deleted with its files).
+    /// Removes the parts it kept (as the torrent is deleted with its files), and `.hdparts` once that is empty: a
+    /// folder shared with other downloads can hold other torrents' parts too.
     pub(super) fn remove_parts(&self) {
         self.open.lock().unwrap().clear();
-        let _ = std::fs::remove_dir_all(self.folder.join(PARTS));
+        for id in 0..self.paths.len() {
+            let _ = std::fs::remove_file(self.part(id));
+        }
+        let _ = std::fs::remove_dir(self.folder.join(PARTS));
     }
 }
 

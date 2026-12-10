@@ -1284,13 +1284,8 @@ impl Manager {
                 entry.dest = ResumeState::load(&self.state_file(entry.id)).ok().map(|s| s.dest);
             }
             let files: Vec<PathBuf> = match (&entry.dest, delete_files) {
-                // A torrent's folder or file, and the parts kept of the files around those chosen.
-                (Some(dest), true) if entry.torrent.is_some() => {
-                    let parts = if dest.is_dir() { dest.join(crate::torrent::PARTS) } else { entry.folder.join(crate::torrent::PARTS) };
-                    let own = Some(dest.clone()).filter(|d| *d != entry.folder);
-                    let inside = own.as_ref().is_some_and(|d| d.is_dir());
-                    [parts].into_iter().filter(|_| !inside).chain(own).filter(|f| f.exists()).collect()
-                }
+                // A torrent's own files: its folder, or its files and their kept parts in a folder shared with others.
+                (Some(_), true) if entry.torrent.is_some() => self.torrent_files(&entry).into_iter().filter(|f| f.exists()).collect(),
                 (Some(dest), true) => {
                     let part = transfer::part_path(dest);
                     let pieces = entry.stream.then(|| crate::media::download::parts_folder(dest));
