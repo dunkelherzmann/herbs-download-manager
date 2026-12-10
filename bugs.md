@@ -421,14 +421,14 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [x] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline. Fixed in #165: the field takes the screen's colour with a thin outline like the search fields, light and dark; incognito keeps its own colour; editing stays darkest with the blue outline.
