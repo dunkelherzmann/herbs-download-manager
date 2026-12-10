@@ -667,6 +667,31 @@ async fn a_stream_paused_before_it_begins_doesnt_run() {
     assert_eq!(s.stats("/h264-ts/index.m3u8").requests, 0);
 }
 
+/// Paused before its engine began, a partly fetched stream lists the pieces it keeps, not 0 bytes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_paused_before_it_begins_counts_the_pieces_it_keeps() {
+    let s = MockServer::start().await.unwrap();
+    serve(&s, "h264-ts", None);
+    let dir = folder("paused-before-kept");
+    let parts = dir.join("files/kept.mp4.hdparts");
+    std::fs::create_dir_all(&parts).unwrap();
+    std::fs::write(parts.join("0-0.ts"), vec![0u8; 1000]).unwrap();
+    std::fs::write(parts.join("0-1.ts"), vec![0u8; 500]).unwrap();
+    // A piece still coming in, the joiner's spool and the tracks' note aren't pieces.
+    std::fs::write(parts.join("0-2.ts.tmp"), vec![0u8; 300]).unwrap();
+    std::fs::write(parts.join("spool"), vec![0u8; 70]).unwrap();
+    std::fs::write(parts.join("tracks"), "1").unwrap();
+    let control = hd_core::transfer::control();
+    control.pause();
+    let req = hd_core::media::download::StreamRequest { url: s.url("/h264-ts/index.m3u8"), mirrors: Vec::new(), folder: dir.join("files"),
+        name: "kept.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+    let progress = hd_core::transfer::Progress::new();
+    let outcome = hd_core::media::download::download(&hd_core::http::client(), req, progress.clone(), control).await;
+    assert_eq!(outcome, hd_core::transfer::Outcome::Paused);
+    assert_eq!(progress.downloaded.load(std::sync::atomic::Ordering::SeqCst), 1500, "the two pieces kept");
+    assert_eq!(s.stats("/h264-ts/index.m3u8").requests, 0);
+}
+
 /// A restarted stream still holds its name until it's joined again.
 #[test]
 fn a_restarted_streams_name_is_still_its_own() {

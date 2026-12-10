@@ -177,8 +177,13 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
     let stop = control.begin();
     *progress.name.lock().unwrap() = Some(req.name.clone());
     if let Some(outcome) = transfer::stop_outcome(&stop) {
-        // A fed download stopped before it began tells the browser to stop sending.
-        super::feed::stop(&req.url);
+        if super::feed::is_feed_link(&req.url) {
+            // A fed download stopped before it began tells the browser to stop sending.
+            super::feed::stop(&req.url);
+        } else {
+            // The pieces an earlier run kept are still there, and still count: the list doesn't drop to 0 bytes.
+            progress.downloaded.store(count_parts(&parts_folder(&req.folder.join(&req.name))).1, Ordering::SeqCst);
+        }
         return outcome;
     }
     // A stream the browser fetches and hands over piece by piece (YouTube's).

@@ -34,7 +34,7 @@ pub struct StreamChoice {
     pub quality: Option<u32>,
     /// Sound languages in order of preference (`en`, `de`…); empty, or none of them there, is the stream's own.
     pub sound: Vec<String>,
-    /// Only the sound track is downloaded and saved as it is (`.m4a`, or `.mp3`): the picture is left out.
+    /// Only the sound track is downloaded and saved as it is (`.aac`, or `.mp3`): the picture is left out.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sound_only: bool,
     /// The sound is saved as MP3 (with `sound_only`): kept as it came when it is MP3, otherwise converted at the

@@ -480,11 +480,11 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [ ] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **A stream paused the instant it resumes lists 0 bytes** (*found in review* 2026-12-05, the fix above; low). Paused or quit before its engine began, a partly fetched stream shows nothing downloaded until it's resumed; the pieces are kept and counted again. Fixed in #PR: a stream stopped before its engine begins counts the pieces it keeps (`a_stream_paused_before_it_begins_counts_the_pieces_it_keeps`). Shared core.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A browser-fed download paused before it begins doesn't tell the browser to stop** (*found in review* 2026-12-05, the fix above; low). Its feed isn't registered yet, so the extension keeps offering pieces for up to 60 s before giving up. Fixed in the shared core: a fed download paused or deleted before its engine began now answers the browser's next piece with "stopped", and the extension stops at once. Resumed, it takes pieces again: the browser's next piece waits until the engine begins. Tests: four new cases in `core/tests/feed_download.rs`, each failing first (the resume case failed on the Linux worker only, where the engine began after the first piece).
   - [x] Mac
   - [x] Linux
@@ -599,10 +599,10 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a").
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **"aac files are being saved as m4a"** (Herbert, 2026-12-06, the same test copy: the button's AAC choice saved "… TikTok 3.m4a"). Fixed in #PR: Audio only saves AAC as an `.aac` file (ADTS, byte for byte ffmpeg's `-c copy`), never re-encoded; AAC that ADTS can't describe stays an `.m4a`, and the MP3 choice still converts from MP4. Shared core, so the same on every system (Linux and Windows by GitHub's jobs and check.sh, not a live try).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **TikTok: two downloads of the page itself, with no extension** (*found* 2026-12-06, in Herbert's try of the 1.51 test copy: "7715923057365323026", 414 KB, and "0b489e0d-…", 5.1 KB, both TikTok's HTML). Not the extension: New Download (its Link filled from the clipboard) downloaded the page when Download was pressed before its check said "A web page", and took the https part of a copied `blob:` video address as a link. Fixed: Download waits for the answer, so a page lists its files in Add Links; a `blob:` address is no link. Fixed in #174. Linux and Windows ticked from shared code (the same app code; tests run by check.sh), not a live try.
   - [x] Mac
   - [x] Linux

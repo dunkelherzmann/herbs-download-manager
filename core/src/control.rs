@@ -83,7 +83,7 @@ pub struct Request {
     pub subtitles: Option<String>,
     /// add: a sub-folder of the folder (`Music/Live`), made if need be; its parts are made safe and can't leave it.
     pub subfolder: Option<String>,
-    /// add, a stream or a whole MP4 file: only its sound (`.m4a`, or `.mp3`), never re-encoded.
+    /// add, a stream or a whole MP4 file: only its sound (`.aac`, or `.mp3`), never re-encoded.
     pub sound_only: bool,
     /// add, a stream or a whole MP4 file: only its sound, as MP3: kept as it came when it is MP3, else converted at
     /// the source's quality (§15).
@@ -951,7 +951,7 @@ mod tests {
         let c = stream_choice(&settings, &Request { mkv: true, ..Default::default() }).unwrap().unwrap();
         assert_eq!((c.quality, c.mkv), (Some(720), true), "MKV keeps Settings' quality");
         let c = stream_choice(&settings, &Request { mkv: true, sound_only: true, ..Default::default() }).unwrap().unwrap();
-        assert!(c.sound_only && !c.mkv, "sound only is .m4a or .mp3, never Matroska");
+        assert!(c.sound_only && !c.mkv, "sound only is .aac or .mp3, never Matroska");
         let c = stream_choice(&settings, &Request { mp3: true, mkv: true, ..Default::default() }).unwrap().unwrap();
         assert!(c.mp3 && c.sound_only && !c.mkv, "MP3 is sound only (§15.9)");
         let (r, _) = crate::cli::parse(&["add".into(), "https://x/a.m3u8".into(), "--mp3".into()]).unwrap();
