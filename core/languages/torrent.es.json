@@ -3,6 +3,7 @@
   "torrent.files.other": "{chosen} de {n} archivos · {size}",
   "torrent.peers.one": "{n} par ({sending} enviando)",
   "torrent.peers.other": "{n} pares ({sending} enviando)",
+  "torrent.noPeers": "Sin pares",
   "torrent.noDetails": "Ningún par envió los detalles del torrent: inténtalo más tarde",
   "torrent.damaged": "El archivo torrent está dañado",
   "torrent.inUse": "«{name}» ya está en {folder}",

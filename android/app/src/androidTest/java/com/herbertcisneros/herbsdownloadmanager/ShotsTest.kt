@@ -1862,6 +1862,7 @@ class ShotsTest : Base() {
             now()
             waitFor("No peers connected.")
             shot("torrent-peers-none")
+            fontScale(1.3f) { now(); waitFor("No peers connected."); shot("torrent-peers-none-large") }
             // Finished at full speed, it shares: the header says Sharing and Info offers Stop sharing.
             model.core.setSpeedLimit(id, null)
             model.core.resume(listOf(id))

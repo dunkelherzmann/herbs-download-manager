@@ -893,7 +893,8 @@ until then.
   a chosen file and one not chosen keeps the other file's part in the hidden `.hdparts` folder in the torrent's
   folder, and that part moves into place when its file is chosen later. Progress and size count the chosen files only.
 - **Progress:** bytes and pieces it has, ↓ and ↑ speeds, the peers connected and how many sent something
-  ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"), and per peer its address, client and speeds.
+  ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"; "No peers" with none; finished, only "↑ 180 KB/s · …"; nothing
+  while paused), and per peer its address, client and speeds.
 - **Checking.** Every piece is checked against the torrent's hash as it arrives. A torrent added again (after a
   restart) checks the pieces already in its files and carries on from them.
 - **Sharing.** S25 (After a torrent finishes): Share until ratio 1.0 (the default: it stops once it has sent as much

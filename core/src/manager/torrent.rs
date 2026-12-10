@@ -694,7 +694,7 @@ impl Manager {
         row.mirrors_sort = 0;
         if let Some(s) = run.and_then(|r| r.last.as_ref()) {
             row.connections_text =
-                crate::language::plural("torrent.peers", s.peers as u64, &[("sending", &s.sending.to_string())]);
+                crate::torrent::peers_text(s.peers, s.sending);
             row.connections_sort = s.peers;
         } else if row.status != Status::Downloading && row.status != Status::Connecting {
             row.connections_text = String::new();

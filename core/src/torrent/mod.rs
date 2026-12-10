@@ -664,9 +664,24 @@ pub fn sharing_done(after: AfterFinish, uploaded: u64, size: u64) -> bool {
 }
 
 /// The Status cell's hover text and the window's header: "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)".
+/// Empty while paused; a finished torrent only sends, so its ↓ (still fading in librqbit's 5 s average) is left out.
 pub fn status_line(status: &Status) -> String {
-    let peers = crate::language::plural("torrent.peers", status.peers as u64, &[("sending", &status.sending.to_string())]);
+    if status.state == State::Paused {
+        return String::new();
+    }
+    let peers = peers_text(status.peers, status.sending);
+    if status.finished {
+        return format!("↑ {} · {peers}", speed(status.up));
+    }
     format!("↓ {} · ↑ {} · {peers}", speed(status.down), speed(status.up))
+}
+
+/// "14 peers (3 sending)", or "No peers".
+pub fn peers_text(peers: u32, sending: u32) -> String {
+    if peers == 0 {
+        return crate::language::text("torrent.noPeers");
+    }
+    crate::language::plural("torrent.peers", peers as u64, &[("sending", &sending.to_string())])
 }
 
 /// A torrent's speed, "0 bytes/s" when nothing moves: the list's speed_text leaves 0 empty, which read "↓  · ↑ " here.
@@ -818,5 +833,12 @@ mod tests {
         assert!(status_line(&one).ends_with("1 peer (0 sending)"), "{}", status_line(&one));
         // Nothing moving still says so (the phone showed "↓  · ↑ " while sharing, 2026-12-10).
         assert!(status_line(&s).starts_with("↓ 0 bytes/s · ↑ 0 bytes/s · "), "{}", status_line(&s));
+        // Finished, it only sends: no fading ↓ from the last seconds of its download.
+        let sharing = Status { finished: true, down: 2_500_000, up: 180_000, peers: 2, sending: 0, ..s.clone() };
+        assert_eq!(status_line(&sharing), "↑ 180 KB/s · 2 peers (0 sending)");
+        // No peer at all says so, without "(0 sending)".
+        assert!(status_line(&Status { peers: 0, sending: 0, ..s.clone() }).ends_with(" · No peers"));
+        // Paused, every figure is 0: no line.
+        assert_eq!(status_line(&Status { state: State::Paused, ..s.clone() }), "");
     }
 }
