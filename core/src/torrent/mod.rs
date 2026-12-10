@@ -510,7 +510,8 @@ impl Engine {
     /// torrent it holds, so it's taken out (its files kept) and added again over the same places, paused or not as it
     /// was, with the peers it had.
     async fn check_again(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
-        let paused = torrent.handle.is_paused();
+        // Ours too: a Pause as its check ended left librqbit's flag cleared (Engine::pause).
+        let paused = torrent.hold.load(std::sync::atomic::Ordering::SeqCst) || torrent.handle.is_paused();
         let bytes = torrent.handle.with_metadata(|m| m.torrent_bytes.clone()).map_err(|e| e.to_string())?;
         let mut peers: Vec<SocketAddr> = self.peers(torrent).iter().filter_map(|p| p.address.parse().ok()).collect();
         peers.extend(torrent.peers.iter().filter(|p| !peers.contains(p)).copied().collect::<Vec<_>>());
@@ -546,13 +547,14 @@ impl Engine {
     }
 
     pub async fn resume(&self, torrent: &Torrent) -> Result<(), String> {
-        torrent.hold.store(false, std::sync::atomic::Ordering::SeqCst);
+        let free = || torrent.hold.store(false, std::sync::atomic::Ordering::SeqCst);
         match torrent.handle.stats().state {
             // One added paused (check_again) checks its pieces first, and librqbit's unpause then only marks it wanted:
             // the check would still end paused. So it's started once the check ends, unless a Pause came meanwhile.
             // Nothing waits for that here, so Pause, Remove and Quit stay quick; a failed check shows in its status.
             librqbit::TorrentStatsState::Initializing { .. } => {
                 self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
+                free();
                 let (session, handle, hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.clone());
                 let held = move || hold.load(std::sync::atomic::Ordering::SeqCst);
                 tokio::spawn(async move {
@@ -569,8 +571,15 @@ impl Engine {
                 });
                 Ok(())
             }
-            librqbit::TorrentStatsState::Paused => self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string()),
-            _ => Ok(()),
+            librqbit::TorrentStatsState::Paused => {
+                self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
+                free();
+                Ok(())
+            }
+            _ => {
+                free();
+                Ok(())
+            }
         }
     }
 
